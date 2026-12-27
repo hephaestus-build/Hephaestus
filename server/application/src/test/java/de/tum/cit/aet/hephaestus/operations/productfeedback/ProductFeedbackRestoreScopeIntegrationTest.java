@@ -35,13 +35,13 @@ class ProductFeedbackRestoreScopeIntegrationTest extends BaseIntegrationTest {
                 ON CONFLICT (id) DO UPDATE SET held_since = excluded.held_since,
                      lifted_at = excluded.lifted_at, lift_counts = excluded.lift_counts
                 """);
-            queue.enqueue(new FileIssueAdapter.Payload(reportId, 1, repository, requested, null), null, reportCreated);
-            queue.publish(reportId, requested, null, reportCreated);
+            queue.enqueue(new FileIssueAdapter.File(reportId, 1, repository, requested, null), null, reportCreated);
+            queue.publish(reportId, "I_1", requested, null, reportCreated);
 
             assertThat(jdbc.queryForList("""
                     SELECT kind || ':' || restore_outcome FROM agent_action WHERE lane_key = ?
-                    """, String.class, FileIssueAdapter.lane(reportId)))
-                    .containsExactlyInAnyOrder("FILE_ISSUE:PENDING", "PUBLISH_REPORT:PENDING");
+                    """, String.class, ReportIssues.lane(reportId)))
+                    .containsExactly("FILE_ISSUE:PENDING", "FILE_ISSUE:PENDING");
             status.setRollbackOnly();
         });
     }

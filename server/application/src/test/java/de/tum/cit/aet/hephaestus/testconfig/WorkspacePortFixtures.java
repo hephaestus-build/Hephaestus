@@ -7,15 +7,12 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceCommandsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceMembershipsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Optional;
@@ -26,10 +23,7 @@ public final class WorkspacePortFixtures {
 
     public static WorkspaceQueries queries(WorkspaceRepository repository) {
         return new WorkspaceQueriesAdapter(
-                repository,
-                mock(RepositoryToMonitorRepository.class),
-                mock(ReviewScopeRepositoryRepository.class),
-                mock(WorkspaceQueryService.class));
+                repository, mock(ReviewScopeRepositoryRepository.class), mock(WorkspaceQueryService.class));
     }
 
     public static WorkspaceMemberships memberships(MembershipRepository memberships) {
@@ -39,11 +33,6 @@ public final class WorkspacePortFixtures {
                 mock(MembershipService.class),
                 mock(MembershipByLink.class),
                 mock(AuditLog.class));
-    }
-
-    public static WorkspaceCommands commands(WorkspaceRepository repository) {
-        return new WorkspaceCommandsAdapter(
-                repository, mock(RepositoryToMonitorRepository.class), mock(ReviewScopeRepositoryRepository.class));
     }
 
     public static WorkspaceQueries.ReviewWorkspace reviewWorkspace(Workspace workspace) {

@@ -36,7 +36,7 @@ export const FEEDBACK_STATE_DEFS: Record<FeedbackState, FeedbackStateDef> = {
 		label: "New",
 		icon: SparkleIcon,
 		badgeVariant: "outline",
-		className: "border-highlight/35 text-highlight",
+		className: "border-brand/45 text-highlight",
 		description: "Feedback you have not opened yet.",
 	},
 	open: {

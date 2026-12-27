@@ -4,7 +4,7 @@
 **Date:** 2026-12-19
 **Authors:** Hephaestus maintainers
 
-**Related:** [ADR 0188](0188-twelve-verticals-as-closed-modules-one-integration-framework.md)
+**Related:** [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md)
 
 ## Context
 
@@ -53,3 +53,8 @@ The Storybook address of a moved story changes, so an old link to a story no lon
 ## Confirmation
 
 `scripts/check-webapp-areas.ts` reads each import and refuses a new one that breaks the rules.
+
+## Update — 2026-12-26: the area `delivery`
+
+Silent mode moved to the server module Delivery, so its cards moved from `operations` to the new area `delivery`.
+Ten areas now have the name of their server module.

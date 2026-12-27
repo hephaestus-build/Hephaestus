@@ -53,7 +53,7 @@ The Tool Writer is the other half of the Tool Reader in [Work](./work.mdx): Work
 
 | Interface | A case that needs it | On main |
 | --- | --- | --- |
-| Delivery API | An instance admin turns on silent mode. An admin tries a message again. A person chooses which emails they get. | **Yes** for the emails. Silent mode is in `operations` ([#7543](https://github.com/hephaestus-build/Hephaestus/issues/7543)). The list of what did not arrive: **not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505), [#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)) |
+| Delivery API | An instance admin turns on silent mode. An admin tries a message again. A person chooses which emails they get. | **Yes** for silent mode and the emails. The list of what did not arrive: **not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505), [#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)) |
 | Provider Write Guard | A copy of production starts from a backup. Connections asks before each write leaves. | **Yes** |
 | Messages | The Mentor wants one comment under a pull request. Just before the text is written, the Outbox asks the Mentor if it may still go. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
 | Active Connections | GitHub refuses our credential. The comment waits and does not fail. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)) |

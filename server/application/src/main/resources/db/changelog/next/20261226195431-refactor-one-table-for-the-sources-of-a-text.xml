@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798240906232-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <tableExists tableName="feedback_basis"/>
+            <tableExists tableName="basis_edge"/>
+            <tableExists tableName="basis_source_edge"/>
+        </preConditions>
+        <comment>Keep each feedback citation with its id and each attempt's reads with their revisions. All roles stop for this conversion. The locks keep the three inputs fixed until the checks and the drop commit together.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.feedback_basis, public.basis_edge, public.basis_source_edge IN ACCESS EXCLUSIVE MODE;
+
+-- Keep the citation rows, their keys and the workspace and audience checks in place.
+DO $$
+DECLARE
+    citations bigint;
+BEGIN
+    SELECT count(*) INTO citations FROM public.feedback_basis;
+    ALTER TABLE public.feedback_basis RENAME TO text_source;
+    DROP TRIGGER feedback_basis_one_audience ON public.text_source;
+    DROP TRIGGER feedback_basis_one_audience_update ON public.text_source;
+    ALTER TABLE public.text_source RENAME CONSTRAINT feedback_basis_pkey TO text_source_pkey;
+    ALTER TABLE public.text_source RENAME CONSTRAINT uk_feedback_basis_workspace_id TO uk_text_source_workspace_id;
+    ALTER TABLE public.text_source RENAME CONSTRAINT ck_feedback_basis_ordinal TO ck_text_source_ordinal;
+    ALTER TABLE public.text_source RENAME CONSTRAINT sfk_feedback_basis_workspace TO sfk_text_source_workspace;
+    ALTER TABLE public.text_source RENAME CONSTRAINT sfk_feedback_basis_feedback TO sfk_text_source_feedback;
+    ALTER TABLE public.text_source RENAME CONSTRAINT sfk_feedback_basis_feedback_person TO sfk_text_source_feedback_person;
+    ALTER TABLE public.text_source RENAME CONSTRAINT sfk_feedback_basis_problem TO sfk_text_source_problem;
+    ALTER TABLE public.text_source RENAME CONSTRAINT sfk_feedback_basis_result TO sfk_text_source_result;
+    ALTER TABLE public.text_source RENAME CONSTRAINT sfk_feedback_basis_result_person TO sfk_text_source_result_person;
+    ALTER INDEX public.idx_feedback_basis_order RENAME TO idx_text_source_order;
+    ALTER INDEX public.idx_feedback_basis_result RENAME TO idx_text_source_result;
+    DROP INDEX public.idx_feedback_basis_workspace_id;
+    ALTER INDEX public.idx_feedback_basis_problem RENAME TO idx_text_source_problem;
+
+    ALTER TABLE public.text_source
+        ALTER COLUMN id SET DEFAULT gen_random_uuid(),
+        ALTER COLUMN feedback_id DROP NOT NULL,
+        ALTER COLUMN result_id DROP NOT NULL,
+        ALTER COLUMN person_account_id DROP NOT NULL,
+        ALTER COLUMN ordinal DROP NOT NULL,
+        DROP CONSTRAINT uk_feedback_basis_ref,
+        ADD COLUMN composed_id uuid,
+        ADD COLUMN basis_id uuid,
+        ADD COLUMN entry_id uuid,
+        ADD COLUMN turn_id uuid,
+        ADD COLUMN read_id varchar(64),
+        ADD COLUMN source_kind varchar(32) NOT NULL DEFAULT 'RESULT',
+        ADD COLUMN source_id varchar(64) GENERATED ALWAYS AS (coalesce(result_id::text, entry_id::text, read_id)) STORED NOT NULL,
+        ADD COLUMN source_revision text,
+        ADD COLUMN via varchar(16),
+        ADD COLUMN file varchar(128),
+        ADD CONSTRAINT ck_text_source_source_kind CHECK (source_kind IN ('ENTRY','OUTLINE_DOCUMENT','REPOSITORY',
+            'TEAM_EVIDENCE','GOAL','PERSON','SCM_ITEM','WORK_ITEM','CHAT_THREAD','RESULT','FEEDBACK')),
+        ADD CONSTRAINT ck_text_source_via CHECK (via IN ('ARCHIVE','FETCH','LOAD','SITUATION')),
+        ADD CONSTRAINT ck_text_source_owner CHECK (
+            (composed_id IS NOT NULL AND feedback_id IS NULL AND basis_id IS NULL AND entry_id IS NULL
+                AND turn_id IS NULL AND person_account_id IS NULL AND result_id IS NULL AND problem_id IS NULL
+                AND ordinal IS NULL AND via IS NULL AND file IS NULL AND read_id IS NOT NULL
+                AND (source_kind = 'WORK_ITEM' OR (source_kind IN ('RESULT','FEEDBACK') AND source_revision IS NULL)))
+            OR (composed_id IS NULL AND feedback_id IS NOT NULL AND source_kind = 'RESULT' AND result_id IS NOT NULL
+                AND person_account_id IS NOT NULL AND ordinal IS NOT NULL
+                AND basis_id IS NULL AND entry_id IS NULL AND turn_id IS NULL AND read_id IS NULL
+                AND source_revision IS NULL AND via IS NULL AND file IS NULL)
+            OR (composed_id IS NULL AND basis_id IS NOT NULL AND feedback_id IS NULL AND source_kind <> 'WORK_ITEM' AND result_id IS NULL AND problem_id IS NULL
+                AND person_account_id IS NULL AND ordinal IS NULL AND (
+                    (source_kind = 'ENTRY' AND entry_id IS NOT NULL AND source_revision IS NOT NULL
+                        AND turn_id IS NULL AND read_id IS NULL AND via IS NULL AND file IS NULL)
+                    OR (source_kind <> 'ENTRY' AND entry_id IS NULL AND turn_id IS NOT NULL
+                        AND read_id IS NOT NULL AND via IS NOT NULL AND file IS NOT NULL
+                        AND (source_kind NOT IN ('GOAL','RESULT','FEEDBACK') OR source_revision IS NULL))))),
+        ADD CONSTRAINT uk_text_source_entry UNIQUE (basis_id,entry_id),
+        ADD CONSTRAINT uk_text_source_read UNIQUE (basis_id,file,read_id,source_kind,via),
+        ADD CONSTRAINT sfk_text_source_entry FOREIGN KEY (entry_id,workspace_id)
+            REFERENCES public.conversation_entry(id,workspace_id) ON DELETE CASCADE,
+        ADD CONSTRAINT sfk_text_source_turn FOREIGN KEY (turn_id,workspace_id)
+            REFERENCES public.conversation_turn(id,workspace_id) ON DELETE CASCADE,
+        ADD CONSTRAINT sfk_text_source_composed FOREIGN KEY (composed_id,workspace_id)
+            REFERENCES public.feedback(id,workspace_id) ON DELETE CASCADE;
+
+    INSERT INTO public.text_source (workspace_id, basis_id, entry_id, source_kind, source_revision)
+    SELECT workspace_id, basis_id, source_id, source_kind, source_revision::text FROM public.basis_edge;
+    INSERT INTO public.text_source (workspace_id, basis_id, turn_id, source_kind, read_id, source_revision, via, file)
+    SELECT workspace_id, basis_id, turn_id, source_kind,
+           CASE WHEN source_kind IN ('RESULT','FEEDBACK','GOAL') THEN source_revision ELSE source_id::text END,
+           CASE WHEN source_kind NOT IN ('RESULT','FEEDBACK','GOAL') THEN source_revision END, via, file
+    FROM public.basis_source_edge;
+    IF (SELECT count(*) FROM public.text_source WHERE feedback_id IS NOT NULL) <> citations
+    OR (SELECT count(*) FROM public.text_source) <>
+        citations + (SELECT count(*) FROM public.basis_edge) + (SELECT count(*) FROM public.basis_source_edge)
+    OR EXISTS (
+        SELECT workspace_id, basis_id, source_kind, source_id::text, source_revision::text FROM public.basis_edge
+        EXCEPT ALL
+        SELECT workspace_id, basis_id, source_kind, source_id, source_revision FROM public.text_source WHERE entry_id IS NOT NULL)
+    OR EXISTS (
+        SELECT workspace_id, basis_id, turn_id, source_kind, via, file,
+               CASE WHEN source_kind IN ('GOAL','RESULT','FEEDBACK') THEN source_revision ELSE source_id::text END,
+               CASE WHEN source_kind NOT IN ('GOAL','RESULT','FEEDBACK') THEN source_revision END
+        FROM public.basis_source_edge
+        EXCEPT ALL
+        SELECT workspace_id, basis_id, turn_id, source_kind, via, file, source_id, source_revision
+        FROM public.text_source WHERE turn_id IS NOT NULL)
+    THEN RAISE EXCEPTION 'The sources of the texts do not match the previous records.';
+    END IF;
+END $$;
+
+CREATE UNIQUE INDEX uk_text_source_ref ON public.text_source (feedback_id,result_id,problem_id)
+    NULLS NOT DISTINCT WHERE feedback_id IS NOT NULL;
+CREATE UNIQUE INDEX uk_text_source_goal ON public.text_source (basis_id) WHERE source_kind = 'GOAL';
+CREATE INDEX idx_text_source_composed ON public.text_source (composed_id,workspace_id);
+CREATE INDEX idx_text_source_entry ON public.text_source (entry_id,workspace_id);
+CREATE INDEX idx_text_source_source ON public.text_source (workspace_id,source_kind,source_id);
+CREATE INDEX idx_text_source_turn ON public.text_source (turn_id,workspace_id);
+
+CREATE TRIGGER text_source_one_audience BEFORE INSERT ON public.text_source
+    FOR EACH ROW WHEN (NEW.feedback_id IS NOT NULL) EXECUTE FUNCTION public.admit_feedback_basis_audience();
+CREATE TRIGGER text_source_one_audience_update AFTER UPDATE OF feedback_id, result_id, workspace_id ON public.text_source
+    FOR EACH ROW WHEN (NEW.feedback_id IS NOT NULL) EXECUTE FUNCTION public.admit_feedback_basis_audience();
+
+CREATE OR REPLACE FUNCTION public.feedback_content_digest(p_id uuid) RETURNS character varying
+    LANGUAGE sql STABLE STRICT
+    AS $$
+ SELECT encode(sha256(convert_to(jsonb_build_object('workspaceId',f.workspace_id,'reviewId',f.review_id,'developerId',f.person_account_id,'destination',f.destination,'itemId',f.item_id,'itemVersion',r.item_version,'body',f.body,
+ 'basis',COALESCE((SELECT jsonb_agg(jsonb_build_object('resultId',b.result_id,'problemId',b.problem_id) ORDER BY b.result_id::text,b.problem_id::text NULLS FIRST) FROM public.text_source b WHERE b.feedback_id=f.id),'[]'::jsonb),
+ 'copies',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',v.id,'kind',CASE WHEN v.kind IN('LINE_NOTE','FILE_NOTE') THEN 'NOTE' ELSE v.kind END,'position',v.position,'body',CASE WHEN v.kind='CHAT_TURN' THEN NULL ELSE v.body END,'path',v.path,'startLine',v.start_line,'endLine',v.end_line,'side',v.side) ORDER BY v.position) FROM public.feedback_copy v WHERE v.feedback_id=f.id),'[]'::jsonb))::text,'UTF8')),'hex')::varchar(64)
+ FROM public.feedback f JOIN public.review r ON r.id=f.review_id AND r.workspace_id=f.workspace_id WHERE f.id=p_id
+$$;
+
+DROP TABLE public.basis_edge, public.basis_source_edge;
+        ]]></sql>
+        <rollback>
+            <stop>Restore the verified backup from before the sources of feedback and answers moved. The previous schema cannot keep the full ids of new reads.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

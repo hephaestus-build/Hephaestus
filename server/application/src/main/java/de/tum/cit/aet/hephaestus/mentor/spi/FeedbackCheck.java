@@ -10,8 +10,16 @@ public record FeedbackCheck(
         Instant checkedAt,
         FeedbackCheckFacts facts) {
     /** This check of feedback that rests on a result that Reviews says has ended. */
-    public FeedbackCheck withEndedResult() {
+    public FeedbackCheck withEndedResult(boolean workChanged) {
+        if (!allowed
+                && (!workChanged
+                        || (reason != FeedbackStopReason.REVIEWED_VERSION_CHANGED
+                                && reason != FeedbackStopReason.PRACTICE_CHANGED))) return this;
         return new FeedbackCheck(
-                stage, false, FeedbackStopReason.REVIEWED_VERSION_CHANGED, checkedAt, facts.notCurrent());
+                stage,
+                false,
+                FeedbackStopReason.versionChange(workChanged, reason == FeedbackStopReason.PRACTICE_CHANGED),
+                checkedAt,
+                facts.notCurrent());
     }
 }

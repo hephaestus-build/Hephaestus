@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
@@ -12,13 +9,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -29,10 +21,10 @@ class RunModelBudgetsTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 42L;
 
     @Mock
-    private LlmUsageEventRepository usageRepository;
+    private LlmBudgetRepository totals;
 
     @Mock
-    private WorkspaceRepository workspaceRepository;
+    private WorkspaceBudgets balances;
 
     @Mock
     private ModelCharges modelCharges;
@@ -41,8 +33,7 @@ class RunModelBudgetsTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        budgets =
-                new LlmBudgetService(usageRepository, WorkspacePortFixtures.queries(workspaceRepository), modelCharges);
+        budgets = new LlmBudgetService(totals, balances, modelCharges);
     }
 
     private static ModelRoute route(UsageFundingSource funding) {
@@ -52,25 +43,30 @@ class RunModelBudgetsTest extends BaseUnitTest {
 
     /** The host's purse is spent; the workspace's own provider has an unpriced call under its cap. */
     private void spentInstanceAndUnpricedOwnProvider() {
-        Workspace workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
-        workspace.chooseInstanceLlmBudget(new BigDecimal("10.00"));
-        workspace.chooseOwnProviderLlmBudget(new BigDecimal("25.00"));
-        when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
-        lenient()
-                .when(usageRepository.sumCost(eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))
-                .thenReturn(new BigDecimal("10.00"));
-        lenient()
-                .when(usageRepository.existsUnpricedInstanceFunded(
-                        eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))
-                .thenReturn(false);
-        lenient()
-                .when(usageRepository.sumByoCost(eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))
-                .thenReturn(new BigDecimal("1.00"));
-        lenient()
-                .when(usageRepository.existsUnpricedWorkspaceFunded(
-                        eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))
-                .thenReturn(true);
+        when(balances.read(WORKSPACE_ID))
+                .thenReturn(new WorkspaceBudgets.Pair(
+                        new LlmBudget.Balance(
+                                "INSTANCE",
+                                BigDecimal.TEN,
+                                null,
+                                BigDecimal.TEN,
+                                BigDecimal.ZERO,
+                                BigDecimal.ZERO,
+                                0,
+                                false),
+                        new LlmBudget.Balance(
+                                "WORKSPACE",
+                                new BigDecimal("25"),
+                                null,
+                                BigDecimal.ONE,
+                                BigDecimal.ZERO,
+                                BigDecimal.ZERO,
+                                0,
+                                true)));
+    }
+
+    private static LlmBudget.Balance unlimited(String purse) {
+        return new LlmBudget.Balance(purse, null, "ADMIN", BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0, false);
     }
 
     @Test
@@ -92,12 +88,8 @@ class RunModelBudgetsTest extends BaseUnitTest {
 
     @Test
     void shouldAllowAWorkspaceWithoutCaps() {
-        Workspace workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
-        workspace.chooseInstanceLlmBudget(null);
-        workspace.chooseOwnProviderLlmBudget(null);
-        when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
-
+        when(balances.read(WORKSPACE_ID))
+                .thenReturn(new WorkspaceBudgets.Pair(unlimited("INSTANCE"), unlimited("WORKSPACE")));
         assertThat(budgets.verdict(WORKSPACE_ID, null)).isEqualTo(LlmBudgetBlockReason.NONE);
         assertThat(budgets.verdict(WORKSPACE_ID, route(UsageFundingSource.INSTANCE)))
                 .isEqualTo(LlmBudgetBlockReason.NONE);
@@ -109,10 +101,8 @@ class RunModelBudgetsTest extends BaseUnitTest {
      */
     @Test
     void shouldRefuseOnlyAPaidModelOfThePurseThatNobodyChose() {
-        Workspace workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
-        workspace.chooseInstanceLlmBudget(null);
-        when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+        when(balances.read(WORKSPACE_ID))
+                .thenReturn(new WorkspaceBudgets.Pair(unlimited("INSTANCE"), LlmBudget.Balance.empty("WORKSPACE")));
         ModelRoute ownProvider = route(UsageFundingSource.WORKSPACE);
 
         assertThat(budgets.verdict(WORKSPACE_ID, ownProvider)).isEqualTo(LlmBudgetBlockReason.NOT_CHOSEN);

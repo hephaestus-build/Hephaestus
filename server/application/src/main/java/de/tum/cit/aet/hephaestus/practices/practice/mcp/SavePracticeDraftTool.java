@@ -50,9 +50,9 @@ class SavePracticeDraftTool implements McpTool {
 
     static final String OUTPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "required": ["slug", "name", "kind", "groupSlug", "state", "versionId", "versionNumber", "current", "warnings"],
+             "required": ["slug", "etag", "name", "kind", "groupSlug", "state", "versionId", "versionNumber", "current", "warnings"],
              "properties": {
-               "slug": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"},
+               "etag": {"type": "string"}, "slug": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"},
                "groupSlug": {"type": ["string", "null"]}, "state": {"type": "string"},
                "versionId": {"type": "string", "description": "The version to pass to try_practice"},
                "versionNumber": {"type": "integer"},
@@ -124,6 +124,7 @@ class SavePracticeDraftTool implements McpTool {
     /** What the save reports: the practice's configuration fields and codes, and the version to try. */
     record SavedDraft(
             String slug,
+            String etag,
             String name,
             String kind,
             @Nullable String groupSlug,
@@ -142,6 +143,7 @@ class SavePracticeDraftTool implements McpTool {
         static SavedDraft of(PracticeDraftDTO saved) {
             return new SavedDraft(
                     saved.slug(),
+                    saved.etag(),
                     saved.name(),
                     saved.kind(),
                     saved.groupSlug(),

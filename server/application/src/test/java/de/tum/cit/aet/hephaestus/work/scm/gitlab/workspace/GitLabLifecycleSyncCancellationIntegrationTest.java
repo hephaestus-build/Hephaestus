@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabRepositorySync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -65,14 +66,13 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -89,10 +89,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.concurrent.ConcurrentTaskExecutor;
 import reactor.core.publisher.Mono;
 
 /** Runs the lifecycle trigger over the one GitLab sync body and real job transactions; provider responses are controlled. */
@@ -158,7 +156,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private GitLabGraphQlResponseHandler graphQlResponseHandler;
 
     @Autowired
-    private GitLabInstance gitLabInstance;
+    private GitLabCalls gitLabInstance;
 
     @Autowired
     private GitLabSyncProperties gitLabProperties;
@@ -795,8 +793,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 absent.getBeanProvider(GitLabDataSyncTrigger.class),
                 discoveryConfig,
                 organizationLinkService,
-                repositoryMonitors,
-                new ConcurrentTaskExecutor(new SyncTaskExecutor()));
+                repositoryMonitors);
         projects = mock(GitLabProjectSyncService.class);
         for (Repository repository : List.of(first, second)) {
             var metadata = new GitLabProjectResponse(

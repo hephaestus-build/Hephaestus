@@ -10,8 +10,8 @@ import type { ReactNode } from "react";
 import { readRetry } from "@/components/common/panel-state";
 import type { Route as RootRoute } from "@/routes/__root";
 
-import { adminGetInstanceSettingsOptions } from "@/api/@tanstack/react-query.gen";
-import { SilentModeBanner } from "@/areas/operations/admin/instance/SilentModeBanner";
+import { adminGetSilentModeOptions } from "@/api/@tanstack/react-query.gen";
+import { SilentModeBanner } from "@/areas/delivery/admin/instance/SilentModeBanner";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { isAppAdmin, resolveCurrentUser } from "@/runtime/auth/guard";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -37,25 +37,25 @@ export const Route = createFileRoute("/_authenticated/admin")({
 });
 
 function AdminLayout() {
-	const settingsOptions = adminGetInstanceSettingsOptions();
-	const settingsQuery = useQuery(settingsOptions);
-	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
-	const settings =
-		settingsQuery.isError && !queryErrorIsRetryable(settingsQuery.error)
+	const silentModeOptions = adminGetSilentModeOptions();
+	const silentModeQuery = useQuery(silentModeOptions);
+	useQueryReadRefusal(silentModeOptions.queryKey, silentModeQuery.isError, silentModeQuery.error);
+	const silentMode =
+		silentModeQuery.isError && !queryErrorIsRetryable(silentModeQuery.error)
 			? undefined
-			: settingsQuery.data;
+			: silentModeQuery.data;
 	// The settings page owns this query's error; a second alert here would just stack on it.
 	const onSettingsPage = useMatchRoute()({ to: "/admin/settings" }) !== false;
 	let topStrip: ReactNode = null;
-	if (settings?.silentModeEngaged === true) {
-		topStrip = <SilentModeBanner settings={settings} />;
-	} else if (settingsQuery.isError && !onSettingsPage) {
+	if (silentMode?.engaged === true) {
+		topStrip = <SilentModeBanner silentMode={silentMode} />;
+	} else if (silentModeQuery.isError && !onSettingsPage) {
 		// Unknown delivery state is not "delivering": say so rather than silently showing nothing.
 		topStrip = (
 			<QueryErrorAlert
-				error={settingsQuery.error}
+				error={silentModeQuery.error}
 				title="We could not load the instance delivery state"
-				{...readRetry(settingsQuery)}
+				{...readRetry(silentModeQuery)}
 			/>
 		);
 	}

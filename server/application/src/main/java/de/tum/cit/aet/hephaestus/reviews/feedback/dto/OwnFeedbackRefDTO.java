@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.feedback.dto;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

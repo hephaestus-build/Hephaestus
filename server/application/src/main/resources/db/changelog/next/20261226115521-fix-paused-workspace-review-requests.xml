@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798286121446-1" author="hephaestus">
+        <comment>The runner lists personal reviews in active workspaces before it limits the number of accounts.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_review_due(lim integer, max_claims integer) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT r.account_id FROM public.mentor_request r
+        JOIN public.workspace w ON w.id = r.workspace_id AND w.status = 'ACTIVE'
+        JOIN public.mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
+            AND a.owner_kind = 'PERSONAL'
+        WHERE r.owner_kind = 'PERSONAL' AND r.kind = 'REVIEW' AND r.state IN ('OPEN', 'RUNNING')
+            AND r.version = a.request_version AND r.deadline > statement_timestamp()
+            AND a.work_class = 'BACKGROUND' AND a.deadline > statement_timestamp()
+            AND ((a.state = 'QUEUED' AND a.due_at <= statement_timestamp())
+                OR (a.state = 'LEASED' AND a.leased_until <= statement_timestamp() AND a.claims < $2))
+        GROUP BY r.account_id
+        ORDER BY min(r.deadline), r.account_id
+        LIMIT $1
+    $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_review_due(lim integer, max_claims integer) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT r.account_id FROM public.mentor_request r
+        JOIN public.mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
+            AND a.owner_kind = 'PERSONAL'
+        WHERE r.owner_kind = 'PERSONAL' AND r.kind = 'REVIEW' AND r.state IN ('OPEN', 'RUNNING')
+            AND r.version = a.request_version AND r.deadline > statement_timestamp()
+            AND a.work_class = 'BACKGROUND' AND a.deadline > statement_timestamp()
+            AND ((a.state = 'QUEUED' AND a.due_at <= statement_timestamp())
+                OR (a.state = 'LEASED' AND a.leased_until <= statement_timestamp() AND a.claims < $2))
+        GROUP BY r.account_id
+        ORDER BY min(r.deadline), r.account_id
+        LIMIT $1
+    $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798286121446-2" author="hephaestus">
+        <comment>The waiting age for personal reviews counts events and queued attempts in active workspaces.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_review_oldest_waiting() RETURNS TABLE(stage text, seconds double precision)
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT 'event'::text,
+               COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - min(e.occurred_at)), 0)::double precision
+            FROM public.mentor_event e
+            JOIN public.workspace w ON w.id = e.workspace_id AND w.status = 'ACTIVE'
+            WHERE e.owner_kind = 'PERSONAL' AND e.kind = 'REVIEW_SEALED' AND e.disposition = 'PENDING'
+        UNION ALL
+        SELECT 'attempt'::text,
+               COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - min(a.due_at)), 0)::double precision
+            FROM public.mentor_attempt a
+            JOIN public.mentor_request r ON r.id = a.request_id
+            JOIN public.workspace w ON w.id = r.workspace_id AND w.status = 'ACTIVE'
+            WHERE a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL' AND r.kind = 'REVIEW'
+                AND r.state IN ('OPEN', 'RUNNING') AND a.state = 'QUEUED' AND a.due_at <= clock_timestamp()
+    $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_review_oldest_waiting() RETURNS TABLE(stage text, seconds double precision)
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT 'event'::text,
+               COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - min(e.occurred_at)), 0)::double precision
+            FROM public.mentor_event e
+            WHERE e.owner_kind = 'PERSONAL' AND e.kind = 'REVIEW_SEALED' AND e.disposition = 'PENDING'
+        UNION ALL
+        SELECT 'attempt'::text,
+               COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - min(a.due_at)), 0)::double precision
+            FROM public.mentor_attempt a
+            JOIN public.mentor_request r ON r.id = a.request_id
+            WHERE a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL' AND r.kind = 'REVIEW'
+                AND r.state IN ('OPEN', 'RUNNING') AND a.state = 'QUEUED' AND a.due_at <= clock_timestamp()
+    $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

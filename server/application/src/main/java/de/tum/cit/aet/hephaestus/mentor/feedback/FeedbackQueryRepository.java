@@ -73,7 +73,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             AND (q->>'from' IS NULL OR f.created_at>=CAST(q->>'from' AS timestamptz))
             AND (q->>'to' IS NULL OR f.created_at<CAST(q->>'to' AS timestamptz))
             AND (q->>'practiceIds' IS NULL OR EXISTS (
-              SELECT 1 FROM feedback_basis b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
+              SELECT 1 FROM text_source b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
               WHERE b.feedback_id=f.id AND b.workspace_id=f.workspace_id
                 AND q->'practiceIds' @> to_jsonb(r.practice_id)
                 AND\s""" + TeamAudience.STAFF_RESULT + """
@@ -97,7 +97,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         JOIN conversation mc ON mc.id=e.conversation_id AND mc.workspace_id=e.workspace_id
         JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
         WHERE c.workspace_id=:workspaceId AND c.feedback_id IN (:feedbackIds)
-          AND c.kind='CHAT_TURN' AND c.posted_at IS NOT NULL
+          AND c.kind='CHAT_TURN' AND c.chat_posted_at IS NOT NULL
           AND mc.account_id=f.person_account_id AND f.destination='CONVERSATION'
         ORDER BY c.feedback_id,c.position
         """, nativeQuery = true)
@@ -171,18 +171,20 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     }
 
     String RECEIPTS = """
-        SELECT c.external_ref AS externalRef,c.external_url AS url
+        SELECT cp.external_ref AS externalRef,cp.external_url AS url
         FROM feedback_copy c JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
-        WHERE c.state IN (:states) AND c.external_ref IS NOT NULL
+        JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
+        WHERE cp.state IN (:states) AND cp.external_ref IS NOT NULL
         """;
 
+    String ISSUE_RECEIPTS = RECEIPTS + " AND f.item_id=ANY(CAST(:itemIds AS bigint[])) AND c.kind=:summaryKind";
+    String PULL_REQUEST_RECEIPTS = RECEIPTS + " AND f.workspace_id=:workspaceId AND f.item_id=:itemId";
+
     @WorkspaceAgnostic("Provider-ingest provenance for the same native issue across its monitoring workspaces")
-    @Query(
-            value = RECEIPTS + " AND f.item_id=ANY(CAST(:itemIds AS bigint[])) AND c.kind=:summaryKind",
-            nativeQuery = true)
+    @Query(value = ISSUE_RECEIPTS, nativeQuery = true)
     List<Receipt> issueReceipts(Long[] itemIds, String summaryKind, List<String> states);
 
-    @Query(value = RECEIPTS + " AND f.workspace_id=:workspaceId AND f.item_id=:itemId", nativeQuery = true)
+    @Query(value = PULL_REQUEST_RECEIPTS, nativeQuery = true)
     List<Receipt> pullRequestReceipts(long workspaceId, long itemId, List<String> states);
 
     interface Receipt {

@@ -1,6 +1,6 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
-import type { PracticeReviewSettings, UpdatePracticeReviewSettingsRequest } from "@/api/types.gen";
+import type { ReviewSettings, UpdateReviewSettingsRequest } from "@/api/types.gen";
 import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
@@ -28,10 +28,10 @@ import {
 } from "./WorkspacePracticeReviewScopeSettings";
 
 export interface WorkspaceGeneratedPathsSettingsProps {
-	settings: PracticeReviewSettings;
+	settings: ReviewSettings;
 	repositories: RepositoryScopeOptions;
 	pending: boolean;
-	onSave: (patch: UpdatePracticeReviewSettingsRequest, sourceEtag?: string) => Promise<void>;
+	onSave: (patch: UpdateReviewSettingsRequest, sourceEtag?: string) => Promise<void>;
 }
 
 function matches(repository: RepositoryOption, needle: string): boolean {

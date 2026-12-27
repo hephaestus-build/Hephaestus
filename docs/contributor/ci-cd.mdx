@@ -57,9 +57,9 @@ Pinned upstream images
 Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests, Windows, Clean install, Webapp stories (1 of 2), Webapp stories (2 of 2), Webapp Storybook build, Webapp story plays
 Server package
 Server test classes
-Build / Generated API, Database migrations
+Build / Generated API, Database migrations (1 of 2), Database migrations (2 of 2), PostgreSQL drills
 Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 7) … Integration (7 of 7)
-Browser tests / Webapp, Extension, Restarts
+Browser tests / Webapp, Extension
 Images / linux/amd64, linux/arm64, Tag unchanged images
 Image publication / Scan, Manifest
 Kubernetes / k3s 1.37 amd64, k3s 1.37 amd64 drills, k3s 1.37 amd64 restore, k3s 1.35 amd64, k3s 1.35 arm64, kind 1.35 Calico
@@ -117,10 +117,10 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Server package | `./gradlew :application:bootJar :application:processTestResources`. Uploads the main classes, the resources and the JARs once | — |
 | Server test classes | `./gradlew :application:compileTestJava`, beside the package. Uploads only the compiled tests | — |
 | Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
-| Build → Database migrations | The PostgreSQL drills: `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`. Then the Gradle `databaseTest` task in four JVMs, each with its own PostgreSQL container. A run can select one of the two sets. After a failed check, the others still run. **Re-run failed jobs** repeats all that the run selected | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init`. For `databaseTest`, see [Reproduce a queue-tier failure](#reproduce-a-queue-tier-failure) |
+| Build → Database migrations (1 of 2) and (2 of 2)                      | One part of the Gradle `databaseTest` classes each ([Database test jobs](#database-test-jobs)), in four JVMs, each with its own PostgreSQL container                                                                                                                                            | —                                                                        |
+| Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
-| Browser tests → Extension                                                  | Playwright with the extension's `e2e` build — not the production zip — against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run. Then the [promise tests](./e2e-testing.mdx#promises) run on the same server | `vp run test:extension:e2e`                                              |
-| Browser tests → Restarts                                                   | The [promise test](./e2e-testing.mdx#promises) that stops the packaged server and restores its database. It has a server and a database of its own, and no browser | —                                                                        |
+| Browser tests → Extension                                                  | Playwright with the extension's `e2e` build — not the production zip — against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run. Then the [promise tests](./e2e-testing.mdx#promises) run on the same server. The last promise test stops its server and restores its database. It runs on a new server and a new database, also after a failed test | `vp run test:extension:e2e`                                              |
 | Server tests → Unit, Architecture, Integration | the package job's main classes and the compiled tests, without compiling again                                                                                                                                               | `vp run test:server:verification`, `test:server:integration`             |
 | Dependency review → New dependency risk                                          | informational dependency review. Pull requests that change a dependency input. Independent of CI Status Gate                                                                                                                                                           | —                                                                        |
 | Security → Dependencies, secrets and policy                            | Trivy filesystem scan, dependency vulnerability gate, TruffleHog, changelog immutability and compatibility guards, legacy-reference guards                                                            | —                                                                        |
@@ -132,11 +132,11 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Feedback eval gate | The deterministic checks of the [feedback eval gate](./feedback-quality-evals.mdx#feedback-eval-gate): valid fixtures and case lists, literal checks, practice occasions, practice-script snapshots and the call ceiling. Keeps the `feedback-eval-gate` artifact. The model panel and the prompt-safety subset run in `feedback-eval-panel.yml` | `node scripts/feedback-eval-gate.ts` |
 | PR → Validate PR                                                        | Conventional Commit title. Every commit’s primary author resolves to the PR author’s GitHub account (including bot accounts) or a listed review-policy maintainer. The title, body, and every commit message contain no `Claude-Session:` trailer, "Generated with" line, or session link (a `Co-authored-by:` trailer is allowed) | —                                                                        |
 
-The three browser test rows, `Build → Database migrations` with its PostgreSQL drills, and the numbered integration shards are the queue tier.
+The PostgreSQL drills, the two browser test rows, `Build → Database migrations` and the numbered integration shards are the queue tier.
 A migration pull request, a fork pull request and `ci:full` run some of them earlier ([Two verification tiers](#two-verification-tiers)).
 
-The browser jobs retain `webapp-e2e-results`, `extension-e2e-results` and `restarts-e2e-results`, each including
-`e2e-server.log`, for seven days on success as well as failure. Inspect server startup and shutdown output even when browser assertions
+The browser jobs retain `webapp-e2e-results` and `extension-e2e-results` with `e2e-server.log`, and `restarts-e2e-results` with
+`restarts-server.log`, for seven days on success as well as failure. Inspect server startup and shutdown output even when browser assertions
 pass. A passing suite does not prove that background work started correctly. Its coverage summary
 names credential-gated live checks and their skipped reasons. The ordinary suite is not evidence
 of live-provider behavior.
@@ -926,7 +926,7 @@ It is three repository settings:
 | --- | --- | --- |
 | `CI_LLM_BASE_URL` | Secret | The OpenAI-compatible base URL. A request goes to `<base>/v1/chat/completions`, or to `<base>/chat/completions` when the base ends with `/v1`. It is a secret so that public run logs never show it |
 | `CI_LLM_API_KEY` | Secret | A key for CI only |
-| `CI_LLM_MODEL` | Variable | The model name at that endpoint |
+| `CI_LLM_MODEL` | Variable | The model name at that endpoint. It [can be an alias](./feedback-quality-evals.mdx#the-served-model) |
 
 A workflow passes them to the live tests as the three `HEPHAESTUS_LIVE_LLM_*` variables, and never prints either secret.
 A job condition cannot read a secret, so a workflow checks the settings in a step.
@@ -984,6 +984,7 @@ The required checks are job names, so a display name does not change them.
 | `ci-visual-review.yml` | `visual-review` label on a pull request from this repository | Publishes the Storybook preview, diffs the affected stories and posts the preview comment and status, outside CI Status Gate |
 | `cache-toolchain.yml`                 | Main push changing install inputs or setup                                    | Seeds trusted Linux x64, Linux arm64 and Windows install caches without repeating quality gates                                                                                                                                  |
 | `cache-gradle.yml`                    | Main push changing Gradle inputs, daily, or dispatch                          | The only Gradle cache producer: builds what the server jobs restore                                                                                                                                                              |
+| `cache-action-metadata.yml` | Main push changing a workflow or an action, or dispatch | Writes the cache entry of the pinned actions' `action.yml` files that `Workflow lint` reads ([Workflow validation](#workflow-validation)) |
 | `cache-images.yml` | Main push changing the image actions or the job, daily, or dispatch | Writes the cache entries of the digest-pinned Docker Hub images that jobs run |
 | `ci-browser-tests.yml`              | Called by cicd.yml | Webapp and extension browser suites, and the test that restarts the server, from the packaged server |
 | `ci-build.yml`                        | Called by cicd.yml                                                            | Runs the OpenAPI, schema, database and PostgreSQL drill gates against the server artifact packaged by cicd.yml                                                                                                                        |
@@ -1048,7 +1049,7 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 | `setup-caches`                 | Sets up the JDK from `.java-version`, validates the wrapper and uses the official Gradle action for dependency and build caches. The trusted package job publishes caches. Consumers are read-only                                                                                                                                                                                                                                                     |
 | `restore-server-build`         | Downloads and validates the packaged JARs, main classes and resources. With `test-classes`, which only the jobs that run Gradle suites set, it also restores the compiled tests. `start` runs right after checkout and downloads in the background, beside the setup. `wait` fails as the download failed, validates the build and outputs the path of the executable JAR                                                                                                                                                                                                                                                                                             |
 | `download-artifact-retry` | Downloads one artifact by name or ID in up to three attempts, with a minimum speed and a time limit for each. Checks the digest that GitHub recorded. `start` downloads in the background, and `wait` with the same `path` fails as that download failed |
-| `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit. In a merge group, that is the commit where the group leaves `main`. It builds `docker/postgres` when the run changed it or no image is published. `Database migrations` also builds it when the run changed this action or another input of the drills. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
+| `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit. In a merge group, that is the commit where the group leaves `main`. It builds `docker/postgres` when the run changed it or no image is published. The PostgreSQL drills job also builds it when the run changed this action or another input of the drills. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
 | `setup-browsers`               | Pulls the digest-pinned Playwright image that matches the package version                                                                                                                                                                                                                                                                                                                                                                |
 | `setup-release-security-tools` | Installs Cosign, Trivy, and optionally Syft and Grype with its newest database or the one in the [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot). With `grype-database: separate`, a later step downloads the database                                                                                                                                                                                                                                                                                                            |
 | `download-trivy-db`            | Downloads the newest database with retries and mirror fallback, or the committed [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot), or restores the CI run's immutable advisory artifact. Checks freshness at consumption and records metadata as requested — [database identity](./vulnerability-remediation.mdx#advisory-database-identity) owns the rerun contract                                                                                                                                                                          |
@@ -1103,7 +1104,7 @@ attestation verification, including rejection before alias publication. Signing 
 A run restores caches from its own branch and from `main`, never from a sibling branch. Task-cache
 entries are content-addressed, so a pull request saves them for its own reruns.
 
-Only a `main` run saves the pnpm store, the pnpm executable, the pinned CI tools and the Gradle caches.
+Only a `main` run saves the pnpm store, the pnpm executable, the pinned CI tools, the [action metadata](#workflow-validation) and the Gradle caches.
 Each merge group runs on a new `gh-readonly-queue/*` branch, so no later run can read an entry that it saves.
 Such entries filled the repository's 10 GB cache, and GitHub then evicted the `main` entries that every run restores.
 
@@ -1342,10 +1343,10 @@ The merge group runs every class.
 When the pull request changes a Spring Data repository, the job also runs `RepositoryMethodsTenancyIntegrationTest`, outside this limit.
 That class calls each method that the repositories declare, so a change in another package can break it.
 
-**Database migrations** runs when the pull request changes a Spring Data repository.
+The **Database migrations** jobs run when the pull request changes a Spring Data repository.
 The Spring Data type in the source decides, not the file name.
 Thus, a query interface with another name counts, and an entity named `Repository` does not.
-It also runs for a changed fragment implementation (`*Impl`) whose interface a repository extends.
+They also run for a changed fragment implementation (`*Impl`) whose interface a repository extends.
 A database test slice builds every repository with its fragments.
 A fragment that needs a bean outside the slice stops the slice from starting.
 
@@ -1404,7 +1405,7 @@ The chart's templates and values do not reach the drills. The cluster legs test 
 Before this filter, the drills first ran on such a change in the merge group.
 In the 7 days to 2026-11-25, 5 of 266 new PRs changed these files.
 Three of them ran the drills anyway for a migration change.
-In a job of their own, the drills took a median of 4 runner minutes.
+The drills take a median of about 3 runner minutes.
 
 ### Release checks on the change
 
@@ -1682,6 +1683,7 @@ Any other pull request builds no image. The merge group builds every changed ima
 | Quality jobs that use the shared toolchain | `vite.config.ts`, `scripts/lib/push-gates.ts`, `.vite-hooks/**`, `.java-version`, `cicd.yml`, `ci-quality-gates.yml` and the setup actions. This includes Android, which uses the repository JDK. |
 | Build artifact gates       | contracts: the Server paths, `docker/postgres/**`, or a generated client and its generator config (`api-clients`). E2E: webapp source and the server main sources. Extension E2E: `extension/**`, `scripts/promises/**`, `server/openapi.yaml`, the vocabulary registries and the server main sources. Image: `server/application/src/main/**`, the Gradle build scripts, catalog, locks and wrapper, `server/application/project.toml`, `server/generated-clients/**` |
 | Docker images              | `server-image`: the server sources and, because the server packages the web app (ADR 0100), the web app's build inputs and non-test source. `agent-images`: `docker/agents/**` and the agent runtime files that the agent image copies. `postgres-image`: `docker/postgres/**`                                                                                                                                                                                                                                                                                           |
+| Workflow lint → Scorecard image | `.github/workflows/scorecard.yml`, `scripts/check-scorecard-image.ts` and the files that this script imports |
 | CI config                  | one filter per leg naming its own workflow files and actions. Any `.github/workflows/**` or `.github/actions/**` change runs Actionlint and Zizmor                                                                                                                                                                                                                                                                                |
 
 `docker/agents/**` is in both the tooling and the agent-image filters: `test:agents` and
@@ -1792,7 +1794,7 @@ CI then reads Docker Hub images in these ways:
 | --- | --- | --- |
 | `semgrep/semgrep` | Security / Semgrep | Cache |
 | `prom/prometheus` | Quality / Tooling and docs | Cache |
-| `postgres:18-bookworm` | Build / Database migrations, init drill | Cache |
+| `postgres:18-bookworm` | Build / PostgreSQL drills, init drill | Cache |
 | `node` (trixie-slim) | Migrate a seeded database, provider recorder | Cache |
 | `bitnamilegacy/minio`, `axllent/mailpit` | Server tests / Integration | Cache. The fixtures that start them pin the same references |
 | `swift` | Quality / Client generators | Pull with backoff. At 1.2 GB the image is too large for the cache budget |
@@ -1803,7 +1805,7 @@ CI then reads Docker Hub images in these ways:
 | The PostgreSQL image's base | The database jobs, when no published image fits | Mirror, then Docker Hub |
 | Any other Docker Hub image that dockerd pulls | Every job after `setup-toolchain` | Docker Hub |
 
-The integration jobs and Database migrations set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers starts no Ryuk and pulls no `testcontainers/ryuk` image.
+The integration jobs and the Database migrations jobs set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers starts no Ryuk and pulls no `testcontainers/ryuk` image.
 Ryuk removes a JVM's containers after the JVM exits. The hosted runner is discarded after the job, so CI does not need it.
 Local runs keep Ryuk.
 
@@ -1851,7 +1853,7 @@ That job also compiles the main classes, but only as the classpath of the tests,
 Every suite runs the main classes of `Server package`, so the tested classes stay the shipped classes.
 The job has no secret and only the `contents: read` permission.
 
-The job runs when a job that reads the compiled tests can run: a server suite, or `Database migrations`.
+The job runs when a job that reads the compiled tests can run: a server suite, or a `Database migrations` job.
 A push to `main` runs it only for a version bump, because no other push runs those suites.
 A version bump can reuse the package of its merge group, but it compiles the tests again.
 A push reuses that package only if `Server test classes` also passed in the merge group's run.
@@ -2288,6 +2290,26 @@ When server suites are selected, the merge group runs every shard, so a partitio
 Each shard's job summary lists its classes, their seconds and their context boots.
 To repeat a failure locally, run its class with `--tests`, or run the shard with `HEPHAESTUS_INTEGRATION_SHARD=<n>`.
 
+### Database test jobs
+
+Two jobs run the `databaseTest` task. `HEPHAESTUS_DATABASE_SHARD` selects the part of each job.
+Locally, the variable is unset and the task runs every class.
+
+`server/application/database-test-durations.json` has the number of jobs and the seconds of each class.
+Gradle gives each class to the job with the fewest seconds, the longest class first.
+A class without recorded seconds, such as a new class, goes to job `hash(class) mod n + 1`.
+When one job is usually more than a minute longer than the other, update the seconds by hand from the `database-<n>-test-reports` artifacts of recent merge groups.
+`integration-test-durations.ts` does not read these reports.
+
+`vp run test:server:selection` proves that the jobs run each database test exactly once.
+
+To change the number of jobs, change `shards` in the file.
+Then add or remove a `server-database-<n>` job in `ci-build.yml`, and correct the total in each job name.
+The contract tests fail until these places agree.
+For one job, set `shards` to 1, remove `server-database-2`, and name the other job `Database migrations (1 of 1)`.
+
+To repeat one job locally, run this from `server/`: `HEPHAESTUS_DATABASE_SHARD=2 ./gradlew :application:databaseTest`.
+
 ## Recovery tests
 
 The job **Kubernetes / k3s 1.37 amd64 restore** runs the replacement-storage recovery drill on its own cluster nightly. A merge group that changes the drill's inputs runs it too, and so does such a pull request if it [runs the cluster](#two-verification-tiers).
@@ -2346,9 +2368,22 @@ A change elsewhere in `operations/release` does not select the drill. Its integr
 For a workflow that uses native steps, the first validator also reads the `action.yml` of each
 public action pinned to a commit from `raw.githubusercontent.com`, without credentials.
 It checks that action's inputs and outputs, and fails when the file is unavailable.
-Thus, this check needs network access. Nothing it reads is stored in the repository.
+Nothing it reads is stored in the repository.
+
+A file at a commit never changes, so CI keeps these files in the Actions cache.
+It downloads only a pin that the cache does not hold.
+`cache-action-metadata.yml` runs the same check on `main` after a workflow or an action changes, and only it saves the entry.
+`Workflow lint` restores the newest entry and saves nothing.
+
+Nothing compares a restored file with GitHub, so the entry must come from `main`.
+GitHub keeps the cache of a pull request in the scope of that pull request ([cache restrictions](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)). A merge group cannot read it.
+
+Each file starts with its SHA-256. The validator downloads a missing or damaged file again.
+It never replaces a file that matches its SHA-256. To start again from GitHub, increase the version in `key` and `restore-keys` in both workflows.
+Outside CI, the validator downloads every file, unless `ACTION_METADATA_DIRECTORY` names a directory to keep them in.
+
 `vp run test:tooling` runs the validator's own tests.
-The job also verifies the pinned Scorecard image ([Scorecard image](./supply-chain-security.mdx#scorecard-image)).
+When the pin or its check changes, the job also verifies the pinned Scorecard image ([Scorecard image](./supply-chain-security.mdx#scorecard-image)).
 
 Pull request policy runs cancel earlier runs only when a new commit arrives.
 An edit therefore cannot replace a successful policy check on the same head with a cancelled check.

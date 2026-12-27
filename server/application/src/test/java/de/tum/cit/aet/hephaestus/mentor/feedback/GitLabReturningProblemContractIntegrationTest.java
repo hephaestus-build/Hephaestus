@@ -35,8 +35,7 @@ import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -48,11 +47,14 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -68,9 +70,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -165,9 +166,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     private CredentialBundleConverter credentials;
 
     @Autowired
-    private InstanceSettingsService settings;
-
-    @Autowired
     private ActionExecutor executor;
 
     @Autowired
@@ -183,7 +181,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
     @BeforeEach
     void deliverPublicCopies() {
-        silencedBefore = settings.get().isSilentModeEngaged();
+        silencedBefore = SilentModeRows.isOn(jdbc);
         silence(false);
     }
 
@@ -409,6 +407,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         var workspace = scenario.workspace();
         // A practice override cannot enable a work copy if the workspace has no default.
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
         FeedbackSettingsFixtures.pauses(workspace.getId(), 0);
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, ScriptedGitLabNotes.SERVER)
@@ -697,16 +696,12 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                                 result.resultId()),
                         null)),
                 true,
-                publicationContext);
+                publicationContext,
+                null,
+                null);
     }
 
     private void silence(boolean engaged) {
-        var current = settings.get();
-        if (current.isSilentModeEngaged() != engaged)
-            settings.updateSilentMode(
-                    engaged,
-                    engaged ? "restored after the GitLab returning problem test" : null,
-                    null,
-                    EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
+        SilentModeRows.set(jdbc, engaged);
     }
 }

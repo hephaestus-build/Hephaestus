@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -116,11 +117,13 @@ public final class ScmReviewFixtures {
             UUID problem = UUID.randomUUID();
             jdbc.update(
                     "INSERT INTO"
-                            + " review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,rollout_revision,ordered_at,created_at,admitted_at,completed_at,checks,version_kind,audience)"
-                            + " VALUES (?,?,?,'ITEM',?,'REQUEST',?,'COMPLETE',0,?,?,?,?, '{}'::jsonb,'ITEM_REVISION','PERSONAL')",
+                            + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,rollout_revision,ordered_at,created_at,admitted_at,completed_at,checks,version_kind,audience)"
+                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',?,'REQUEST',?,'COMPLETE',0,?,?,?,?, '{}'::jsonb,'ITEM_REVISION','PERSONAL')",
                     review,
                     workspaceId,
                     item.itemId(),
+                    item.itemId(),
+                    workspaceId,
                     version,
                     developer,
                     Timestamp.from(at),
@@ -136,12 +139,16 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     versionId);
             jdbc.update(
-                    "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_version,state) VALUES"
-                            + " (?,?,?,?,?,'LISTED')",
+                    "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state) VALUES"
+                            + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'LISTED')",
                     workspaceId,
                     review,
                     practiceId,
                     item.itemId(),
+                    item.itemId(),
+                    workspaceId,
+                    item.itemId(),
+                    workspaceId,
                     version);
             String quote = issue.getBody() == null || issue.getBody().isBlank() ? issue.getTitle() : issue.getBody();
             var citation = mapper.createObjectNode()
@@ -156,8 +163,8 @@ public final class ScmReviewFixtures {
             var evidence = mapper.createObjectNode().set("citations", citations);
             jdbc.update(
                     "INSERT INTO"
-                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,severity,summary,explanation,evidence,evidence_version,recorded_at)"
-                            + " VALUES (?,?,?,?,?,?,?,?,'NOT_MET','MAJOR','Work needs trackable steps','The fixture work"
+                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,severity,summary,explanation,evidence,evidence_version,recorded_at)"
+                            + " VALUES (?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,?,'NOT_MET','MAJOR','Work needs trackable steps','The fixture work"
                             + " contains no trackable steps.',?::jsonb,1,?)",
                     result,
                     workspaceId,
@@ -165,6 +172,10 @@ public final class ScmReviewFixtures {
                     practiceId,
                     versionId,
                     item.itemId(),
+                    item.itemId(),
+                    workspaceId,
+                    item.itemId(),
+                    workspaceId,
                     version,
                     developer,
                     evidence.toString(),
@@ -211,7 +222,7 @@ public final class ScmReviewFixtures {
                     Timestamp.from(at));
             jdbc.update(
                     "INSERT INTO"
-                            + " feedback_basis(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)"
+                            + " text_source(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)"
                             + " VALUES (?,?,?,?,?,?,0)",
                     UUID.randomUUID(),
                     workspaceId,
@@ -219,20 +230,29 @@ public final class ScmReviewFixtures {
                     recorded.resultId(),
                     recorded.problemId(),
                     recorded.developerId());
-            jdbc.update(
-                    "INSERT INTO"
-                            + " feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,write_key,write_marker,external_ref,external_url,created_at,posted_at)"
-                            + " VALUES (?,?,?,'SUMMARY',0,'POSTED',?,?,?,?,?,?,?)",
-                    copy,
-                    workspaceId,
-                    feedback,
-                    Timestamp.from(at),
-                    copy.toString(),
-                    FeedbackTestMarkers.copyMarker(copy),
-                    ref,
-                    url,
-                    Timestamp.from(at),
-                    Timestamp.from(at));
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            """
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,write_key,write_marker,external_ref,external_url,created_at,posted_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',CAST(? AS timestamptz),?,?,?,?,CAST(? AS timestamptz),CAST(? AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,write_key,write_marker,external_ref,external_url,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_started_at,write_key,write_marker,external_ref,external_url,posted_at FROM sample JOIN stored USING(id)
+                """,
+                            copy,
+                            workspaceId,
+                            feedback,
+                            Timestamp.from(at),
+                            copy.toString(),
+                            FeedbackTestMarkers.copyMarker(copy),
+                            ref,
+                            url,
+                            Timestamp.from(at),
+                            Timestamp.from(at));
         });
     }
 

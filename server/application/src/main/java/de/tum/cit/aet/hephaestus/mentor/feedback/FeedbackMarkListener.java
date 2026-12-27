@@ -7,10 +7,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -42,13 +42,14 @@ public class FeedbackMarkListener {
     public void marked(ResultMarkChanged mark) {
         if (mark.kind() != ResultMarkKind.INCORRECT) return;
         var ids = basis.findByWorkspaceIdAndResultId(mark.workspaceId(), mark.resultId()).stream()
-                .map(FeedbackBasis::getFeedbackId)
+                .map(TextSource::getFeedbackId)
                 .distinct()
                 .sorted(Comparator.comparing(UUID::toString))
                 .toList();
         for (UUID id : ids) {
             var row = feedback.lockByIdAndWorkspaceId(id, mark.workspaceId())
                     .orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
+            if (row.getDestination() == FeedbackDestination.ON_WORK) sendQueue.selectCorrections(row);
             if (mark.removed()) restore(row);
             else withholdIncorrect(row);
         }
@@ -62,17 +63,21 @@ public class FeedbackMarkListener {
         if (onWork) copies.withholdIncorrect(workspaceId, id);
         else copies.withholdPlanned(workspaceId, id, FeedbackStopReason.RESULT_MARKED_INCORRECT.name());
         var incorrect = copies.incorrectCopyIds(workspaceId, id);
-        if (onWork
+        boolean posted = onWork
                 && children.stream()
-                        .anyMatch(c -> c.getState() == FeedbackCopyState.POSTED && incorrect.contains(c.getId()))) {
-            var send = sendQueue.current(workspaceId, id);
-            if (send.isEmpty() || send.get().getState() == FeedbackSendState.DONE)
-                sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
-        } else if (row.getState() != FeedbackState.WITHHELD
+                        .anyMatch(c -> c.getState() == FeedbackCopyState.POSTED && incorrect.contains(c.getId()));
+        // A found comment can need removal even when the mark withholds all the words of this feedback.
+        if (!posted
+                && row.getState() != FeedbackState.WITHHELD
                 && (!onWork || basis.isIncorrect(workspaceId, id))
                 && children.stream().noneMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED)) {
             // Feedback that something else withheld keeps that reason, so the removal of the mark cannot show it.
             policy.withhold(row, FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        }
+        if (onWork && (posted || children.stream().anyMatch(c -> c.needsRemoval() && incorrect.contains(c.getId())))) {
+            var send = sendQueue.current(workspaceId, id);
+            if (send.isEmpty() || send.get().getState() == FeedbackSendState.DONE)
+                sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
         }
     }
 
@@ -238,7 +243,7 @@ public class FeedbackMarkListener {
                 copies.withholdPlanned(workspaceId, id, reason == null ? null : reason.name());
             // No send comes for these copies, so they end as the others did. An open write returned before this.
             else if (row.getState() == FeedbackState.FAILED || row.getState() == FeedbackState.UNCONFIRMED)
-                copies.failUnstarted(workspaceId, id);
+                copies.failUnstarted(workspaceId, id, false);
             return;
         }
         // Without its work, the send cannot be queued again. It then posts the other copies, and its end decides. A

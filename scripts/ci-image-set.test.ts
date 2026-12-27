@@ -9,7 +9,6 @@ import { isMap, isSeq, parseDocument } from "yaml";
 import { pathFilters } from "./check-affected.ts";
 import {
 	bashRunsRunnerSteps,
-	databaseChecksRun,
 	expandExpressions,
 	jobRuns,
 	jobsOf,
@@ -17,6 +16,7 @@ import {
 	render,
 	runScript,
 	runStep,
+	databaseWorkers,
 } from "./ci-contract-support.ts";
 
 // The Kubernetes legs and the release preflight install every image under the
@@ -604,9 +604,8 @@ for (const event of ["pull_request", "merge_group"]) {
 				{
 					package: result.packaged,
 					generatedApi: buildJob("server-api"),
-					databaseMigrations:
-						job("Build") && databaseChecksRun(build, "RUN_DATABASE_TESTS", event, inputs),
-					postgresDrills: job("Build") && databaseChecksRun(build, "RUN_DRILLS", event, inputs),
+					databaseMigrations: databaseWorkers.every(buildJob),
+					postgresDrills: buildJob("postgres-drill"),
 					seededUpgrade: job("Database-upgrade"),
 					startup: job("Server-image"),
 					builtImages: result.built,

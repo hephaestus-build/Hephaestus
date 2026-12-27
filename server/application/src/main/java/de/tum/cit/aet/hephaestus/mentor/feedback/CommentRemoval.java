@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CommentRemoval {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
+    private final CommentWishes wishes;
     private final FeedbackSendQueue sendQueue;
     private final FeedbackDeliveryPolicy policy;
 
@@ -67,14 +68,14 @@ public class CommentRemoval {
     private void ask(Feedback row, Collection<UUID> asked) {
         long workspaceId = row.getWorkspaceId();
         UUID id = row.getId();
-        copies.lockByFeedbackId(workspaceId, id);
-        boolean first = copies.askRemoval(workspaceId, id, asked) > 0;
+        boolean first = wishes.askRemoval(row, asked) > 0;
         var children = copies.lockByFeedbackId(workspaceId, id);
         if (!first
                 && children.stream()
                         .noneMatch(copy -> asked.contains(copy.getId())
-                                && (copy.removalRetryable() || copy.getState() == FeedbackCopyState.WRITE_STARTED)))
-            return;
+                                && (copy.removalRetryable()
+                                        || copy.needsRemoval()
+                                        || copy.getState() == FeedbackCopyState.WRITE_STARTED))) return;
         // A send that runs or waits sees the request when it ends (FeedbackSendTransactions#ended).
         boolean idle = sendQueue
                 .current(workspaceId, id)
@@ -86,7 +87,8 @@ public class CommentRemoval {
             // Only a read of the provider finds a comment whose write lost its answer. The removal of each copy follows
             // it, because a removal waits for that proof.
             if (idle) sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
-        } else if (has(children, asked, Set.of(FeedbackCopyState.POSTED, FeedbackCopyState.RETRACTED))) {
+        } else if (has(children, asked, Set.of(FeedbackCopyState.POSTED, FeedbackCopyState.RETRACTED))
+                || children.stream().anyMatch(FeedbackCopy::needsRemoval)) {
             if (idle) sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
         } else if (row.getState() != FeedbackState.WITHHELD
                 && children.stream().allMatch(copy -> copy.getState() == FeedbackCopyState.WITHHELD)) {

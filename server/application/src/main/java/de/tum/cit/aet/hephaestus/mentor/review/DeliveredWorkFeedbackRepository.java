@@ -61,26 +61,27 @@ interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
     }
 
     @Query(value = """
-        SELECT f.id,COALESCE(f.delivered_at,min(c.posted_at)) AS deliveredAt
-        FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id
+        SELECT f.id,COALESCE(f.delivered_at,min(cp.posted_at)) AS deliveredAt
+        FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
         WHERE f.workspace_id=:ws AND f.person_account_id=:developer AND f.item_id=:item AND f.destination='ON_WORK'
-          AND f.state<>'REPLACED' AND c.state='POSTED' AND c.posted_at IS NOT NULL AND\s""" + TeamAudience.FEEDBACK + """
-        GROUP BY f.id,f.delivered_at ORDER BY COALESCE(f.delivered_at,min(c.posted_at)) DESC,f.id::text DESC LIMIT 50
+          AND f.state<>'REPLACED' AND cp.state='POSTED' AND cp.posted_at IS NOT NULL AND\s""" + TeamAudience.FEEDBACK + """
+        GROUP BY f.id,f.delivered_at ORDER BY COALESCE(f.delivered_at,min(cp.posted_at)) DESC,f.id::text DESC LIMIT 50
         """, nativeQuery = true)
     List<DeliveredRow> delivered(long ws, long developer, long item);
 
     /** Each result behind the pieces once, with the version of the practice that it was checked with. */
     @Query(value = """
         SELECT DISTINCT b.feedback_id AS feedbackId,b.result_id AS resultId,r.practice_version_id AS versionId
-        FROM feedback_basis b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
+        FROM text_source b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
         WHERE b.workspace_id=:ws AND b.feedback_id IN (:feedback)
         """, nativeQuery = true)
     List<BasisRow> basis(long ws, Collection<UUID> feedback);
 
     @Query(value = """
         SELECT feedback_id AS feedbackId,id,kind,external_ref AS externalRef,external_url AS externalUrl,path,
-          start_line AS startLine,end_line AS endLine,side,posted_at AS postedAt FROM feedback_copy
-        WHERE workspace_id=:ws AND feedback_id IN (:feedback) AND state='POSTED' AND posted_at IS NOT NULL
+          start_line AS startLine,end_line AS endLine,side,posted_at AS postedAt FROM feedback_copy c
+        JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
+        WHERE c.workspace_id=:ws AND feedback_id IN (:feedback) AND state='POSTED' AND posted_at IS NOT NULL
         ORDER BY position,id::text
         """, nativeQuery = true)
     List<CopyRow> copies(long ws, Collection<UUID> feedback);

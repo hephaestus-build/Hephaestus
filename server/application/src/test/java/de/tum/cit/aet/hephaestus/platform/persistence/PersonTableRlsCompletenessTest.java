@@ -23,6 +23,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String OWNER_POLICY = "(account_id = current_owner_account())";
     private static final String WORKSPACE_POLICY = "(workspace_id = current_owner_workspace())";
+    private static final String SHARED_POLICY = "(workspace_id = COALESCE(current_owner_workspace(), workspace_id))";
+    // No names except external_url and edited_url, the address of our own comment, which can contain
+    // the owner and the name of the repository.
+    private static final Set<String> SHARED_WORKSPACE_TABLES = Set.of("comment_placement");
     private static final String TEAM_READER = "(team_id = current_owner_team())";
     private static final String TEAM_OWNER = "(" + WORKSPACE_POLICY + " AND " + TEAM_READER + ")";
     private static final String PERSONAL_POLICY =
@@ -96,6 +100,15 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 switch (scope) {
                     case PERSON, PERSON_OR_AUDIENCE -> assertSecurity(table);
                     case WORKSPACE -> assertWorkspaceSecurity(table, false);
+                    case INSTANCE_OR_WORKSPACE -> {
+                        assertThat(table).isEqualTo("llm_budget");
+                        assertPolicies(
+                                table,
+                                List.of(
+                                        new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                                        new Policy("*", "(workspace_id IS NULL)", "(workspace_id IS NULL)")));
+                        assertInvokerViews(table);
+                    }
                     case TEAM -> assertWorkspaceSecurity(table, true);
                     default -> throw new AssertionError("Declare the owner policy of " + table);
                 }
@@ -117,7 +130,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                     new Policy("restrictive *", WORKSPACE_POLICY, WORKSPACE_POLICY),
                     new Policy("*", TEAM_READER, TEAM_READER));
         } else {
-            expected = List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY));
+            String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;
+            expected = List.of(new Policy("*", policy, policy));
         }
         assertPolicies(table, expected);
         assertInvokerViews(table);
@@ -141,6 +155,14 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                         WITH CHECK (workspace_id = public.current_owner_workspace())
                     """);
             assertWorkspaceSecurity("workspace_policy_fixture", false);
+            owner.execute("""
+                    ALTER POLICY workspace_owner ON public.workspace_policy_fixture
+                        USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
+                        WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
+                    """);
+            assertThatThrownBy(() -> assertWorkspaceSecurity("workspace_policy_fixture", false))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageContaining("owner policy");
         } finally {
             owner.execute("DROP TABLE public.workspace_policy_fixture");
         }

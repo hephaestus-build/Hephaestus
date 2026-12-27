@@ -7,12 +7,15 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
  * refuses it.
  */
 public interface AttemptCallFence extends CallOwner {
-    /** Runs {@code send} on the calling thread only while the attempt may still call {@code model}. */
+    /**
+     * Runs {@code send} on the calling thread only while the attempt may still call {@code model}. The answer names no
+     * reason for a refusal: {@link AttemptCallScope#refusal} does, without a lock.
+     */
     Sent send(CallAttempt attempt, ModelTarget model, Runnable send);
 
     enum Sent {
         SENT,
-        /** A writer holds a lock that the fence needs. Nothing was sent, and the call may ask again. */
+        /** The fence has no answer now, as when a writer holds a lock. Nothing was sent, and the call may ask again. */
         BUSY,
         /** The attempt may no longer call. Nothing was sent. */
         ENDED

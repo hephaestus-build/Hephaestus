@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
+import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import java.util.Collection;
 import java.util.UUID;
 
@@ -12,6 +13,8 @@ public interface ReviewFreshness {
      * the item's record from this server's mirror, which can take a while, so it runs before the locked start and holds
      * no review, job or run lock (docs/contributor/agent-runs.mdx § Locks and slow work). A source that changes after it
      * is caught when the review's results are admitted, as any change after a start is.
+     *
+     * @throws CheckoutUnverifiedException when the sources cannot be read because the provider pauses the tool
      */
     PracticeStartCheck startCurrentness(long workspaceId, ReviewAssignmentId assignment);
 

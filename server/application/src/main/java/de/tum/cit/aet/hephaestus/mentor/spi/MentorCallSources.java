@@ -13,9 +13,10 @@ public interface MentorCallSources {
 
     /**
      * Holds what a call's ledger row needs before it is written, in the caller's transaction: the person-data copy
-     * fence shared, then for a person's attempt the owner's account write fence, so an erasure either sees the row or
-     * refuses it. False when the lease no longer holds the attempt, or the owner's writes are refused: the caller writes
-     * no row.
+     * fence shared, the attempt's workspace shared, then for a person's attempt the owner's account write fence. So an
+     * erasure either sees the row or refuses it, and a purge of the workspace waits for the caller. False when the lease
+     * no longer holds the attempt, the workspace is not active, or the owner's writes are refused: the caller writes no
+     * row.
      */
     boolean holdForCall(UUID attemptId, long leaseEpoch);
 

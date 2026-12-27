@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.practices.practice.feedbackmode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeSource;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 

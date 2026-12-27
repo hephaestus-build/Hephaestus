@@ -23,11 +23,12 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -45,7 +46,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -475,7 +475,7 @@ class WeeklyDigestIntegrationTest extends BaseIntegrationTest {
                 .createdAt(at.minusSeconds(30))
                 .deliveredAt(deliveredAt)
                 .build());
-        basisRepository.saveAndFlush(FeedbackBasis.builder()
+        basisRepository.saveAndFlush(TextSource.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .feedbackId(feedback.getId())

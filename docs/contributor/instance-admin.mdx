@@ -69,14 +69,14 @@ Instance metadata endpoints under `/admin`, all gated by `hasAuthority('app_admi
 | `GET`/`PUT /admin/llm/personal` (`adminGetPersonalAiSettings`, `adminUpdatePersonalAiSettings`) | The models and the two monthly budgets of personal conversations, which have no workspace. `PUT` replaces all four values and needs the `ETag` of the last read in `If-Match`. Every field is required: `null` clears it. Without a model, or with a budget cleared, personal conversations are off. Audited as `LLM_SETTINGS_CHANGED`. |
 | `GET /admin/llm/usage` (`adminGetLlmUsageReport`) | Cross-workspace monthly LLM usage and budget report, split by purse (shared models vs each workspace's own provider). |
 | `PUT /admin/workspaces/{workspaceSlug}/llm/budget` (`adminUpdateWorkspaceLlmBudget`) | Choose a workspace's monthly budget for **shared-model** spend: an amount in `monthlyBudgetUsd`, or no limit with `{"unlimited": true}`. A null amount alone gets 422 `budget-choice-required`. There is no `DELETE` mapping. It returns 405. The workspace's cap on its own provider is a different endpoint under `/workspaces/**`, set by the workspace's own admin. |
-| `GET /admin/settings` / `PATCH /admin/settings/silent-mode` | Read or change the instance-wide outbound delivery brake. Releasing requires `If-Match` with the ETag returned by `GET`, so a stale browser cannot release a newer incident response. It also needs a recent sign-in. Engaging needs neither. Where instance administration needs a passkey, engaging accepts a check inside `adminMaxAge`, and releasing needs a new one. |
+| `GET`/`PATCH /admin/settings/silent-mode` (`adminGetSilentMode`, `adminUpdateSilentMode`) | Read or change the instance-wide outbound delivery brake. Delivery keeps it in the table `silent_mode`. Without a row, silent mode is on. Releasing requires `If-Match` with the ETag returned by `GET`, so a stale browser cannot release a newer incident response. It also needs a recent sign-in. Engaging needs neither. Where instance administration needs a passkey, engaging accepts a check inside `adminMaxAge`, and releasing needs a new one. A change to another setting leaves the silent mode ETag unchanged. |
 | `GET`/`PUT /admin/settings/public-address` (`adminGetPublicAddress`, `adminConfirmPublicAddress`) | Read or confirm the public address that the database belongs to. Connections keeps one revision for the address and the hold. A change to silent mode leaves this revision unchanged. `PUT` names the configured address, needs the last `ETag` in `If-Match` and a recent sign-in, and ends a hold. Audited as `PUBLIC_ADDRESS_CONFIRMED`. |
 | `POST /admin/settings/public-address/hold` (`adminHoldProviderChanges`) | Stop changes to webhooks and tokens at the providers until the next confirmation. Needs a recent sign-in. Audited as `PROVIDER_CHANGES_HELD`. |
 
 ## Instance silent mode
 
 [Instance administration](/admin/instance-admin#silent-mode) owns operator behavior and recovery.
-`GET /admin/settings` returns an ETag. `PATCH /admin/settings/silent-mode` requires `If-Match`
+`GET /admin/settings/silent-mode` returns an ETag, and each change gives a new one. `PATCH` requires `If-Match`
 when releasing the brake. Provider gateways enforce it independently from result persistence.
 
 ## Recent sign-in gate
@@ -99,7 +99,7 @@ It also applies when an instance admin turns silent mode off, because every work
 Turning silent mode on does not ask for a recent sign-in.
 When the instance administration needs a passkey, turning silent mode off needs a passkey check younger than the same window.
 Turning it on accepts a passkey check inside `adminMaxAge`, as a read does.
-One handler serves both, so it declares `@RecentSignInExempt` and `@EarlierPasskeyCheckSuffices`, and `InstanceSettingsService.releaseSilentMode` carries both requirements.
+One handler serves both, so it declares `@RecentSignInExempt` and `@EarlierPasskeyCheckSuffices`, and `SilentModeService.turnOff` carries both requirements.
 
 A refusal for the sign-in records `SILENT_MODE_CHANGED`.
 A refusal for the passkey records `PASSKEY_VERIFIED` with the result `FAILURE`.
@@ -135,7 +135,7 @@ The current role is known only under the workspace lock.
 Thus, those handlers declare `@RequiresRecentSignIn(OWNER_CHANGE)`, and the method interceptor does not ask.
 `MembershipRequest` says if the change needs it, and `MembershipDecisions` then asks under the workspace lock, with the same policy.
 Every HTTP path that those handlers serve does this.
-Provider role sync (`syncWorkspaceMembers`, `applyProviderGrant`) never asks.
+Provider role sync (`ProviderMembers`) never asks.
 
 The architecture test refuses `OWNER_CHANGE` on any other handler, because there it would ask for nothing.
 A refusal records `WORKSPACE_OWNER_CHANGE` as `FAILURE`.
@@ -242,5 +242,5 @@ under `/admin/llm/*`, prices them, and grants them to workspaces. A workspace ma
 connection when instance settings permit it. Usage is metered into `llm_usage_event`.
 Two independent monthly budgets cap it: the instance cap on shared-model spend and the workspace cap on its own provider.
 The budgets are never summed.
-[ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md)
+[ADR 0083](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md)
 records the decision.

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -10,10 +11,18 @@ import org.springframework.modulith.NamedInterface;
  * Which repositories the workspaces follow. Work implements it. An ID is the one that the provider gave
  * the repository, so it names one repository only together with the source of the workspace.
  *
- * <p>Each method joins the transaction of its caller. Only {@link #follow} takes locks.
+ * <p>Each method joins the transaction of its caller. Only {@link #follow} and {@link #followFirst} take locks.
  */
 @NamedInterface(name = "spi", propagate = false)
 public interface ConnectedRepositories {
+    /**
+     * Whether no workspace may start to follow this repository. Its name or its ID is enough. The answer can change
+     * while the server runs.
+     *
+     * @param nativeId null while the caller has only the name
+     */
+    boolean isExcluded(String nameWithOwner, @Nullable Long nativeId);
+
     /** Also a repository that the provider reported as missing. */
     Set<Long> followedIds(long workspaceId);
 
@@ -46,4 +55,13 @@ public interface ConnectedRepositories {
             @Nullable Long workspaceId,
             boolean storesProfile,
             List<FirstRepository> repositories);
+
+    /**
+     * Stores what a new workspace follows, in the transaction that creates it. It locks the row of the workspace, so
+     * the caller takes the row of the connection only after it.
+     *
+     * @param all whether the workspace follows its whole account. A sync finds those repositories
+     * @param first the repositories to follow from the start, empty if {@code all}
+     */
+    void followFirst(long workspaceId, boolean all, List<SelectedRepository> first);
 }

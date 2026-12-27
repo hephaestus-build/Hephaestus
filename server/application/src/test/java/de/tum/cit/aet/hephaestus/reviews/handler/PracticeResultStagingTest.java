@@ -61,6 +61,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
+    private final ReviewCompositionBasisRepository bases = mock(ReviewCompositionBasisRepository.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final AdmissionIdentity identity = new AdmissionIdentity(job.getId(), 1, 0, job.getRunId());
     private final PracticeResultStaging staging = new PracticeResultStaging(
@@ -70,7 +71,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
             assignments,
             reads,
             receipts,
-            mock(ReviewCompositionBasisRepository.class),
+            bases,
             mapper,
             new PracticeCatalogInjector(mapper),
             mock(ReviewJobRepository.class),
@@ -315,11 +316,15 @@ class PracticeResultStagingTest extends BaseUnitTest {
         var staged = ArgumentCaptor.forClass(PracticeStagingStore.StagedPractice.class);
         verify(store).stage(eq(1L), eq(job.getId()), staged.capture());
         var evidence = staged.getValue().evidence();
-        if (origin == ReviewOrigin.TRIAL)
+        if (origin == ReviewOrigin.TRIAL) {
+            verify(bases, never()).save(any());
             assertThat(evidence.get("questions"))
                     .isEqualTo(mapper.readTree(mapper.writeValueAsString(answers(SLUG, "names-goal", "names-risk"))
                             .replace(KEY, "glpat-***")));
-        else assertThat(evidence.has("questions")).isFalse();
+        } else {
+            verify(bases).save(any());
+            assertThat(evidence.has("questions")).isFalse();
+        }
     }
 
     @Test

@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -144,6 +145,7 @@ final class FilingDTOs {
      * @param llmModelId the instance model that drafts issues, or null for none (reports then go private undrafted)
      * @param draftsToday drafts made since midnight UTC, against {@code dailyDraftLimit}
      * @param reportsToMove saved reports that the private repository can take now; 0 without one or while paused
+     * @param reportIdsToMove the next batch of saved reports to file on GitHub, oldest first
      * @param oldestWaitingSince the oldest report not yet on GitHub or saved for the admins
      */
     record ProductFeedbackDestinationsDTO(
@@ -157,6 +159,7 @@ final class FilingDTOs {
             @NonNull RepositoryCheck privateCheck,
             @Schema(requiredMode = RequiredMode.REQUIRED) long draftsToday,
             @Schema(requiredMode = RequiredMode.REQUIRED) long reportsToMove,
+            @NonNull List<UUID> reportIdsToMove,
             @Schema(requiredMode = RequiredMode.REQUIRED) long needsAction,
             @Nullable Instant lastFiledAt,
             @Nullable Instant oldestWaitingSince,
@@ -206,7 +209,7 @@ final class FilingDTOs {
      */
     record ProductFeedbackCleanupActionDTO(
             @NonNull UUID id,
-            ProductFeedbackCleanup.@NonNull ManualStep step,
+            @NonNull ManualStep step,
             @NonNull String repository,
             @Nullable Long issueNumber,
             @Nullable String issueUrl,
@@ -223,4 +226,9 @@ final class FilingDTOs {
     record ProductFeedbackNeedsActionListDTO(
             @NonNull List<ProductFeedbackNeedsActionDTO> items,
             @NonNull List<ProductFeedbackCleanupActionDTO> cleanups) {}
+
+    /** @param reportIds saved reports to file on GitHub */
+    record FileSavedProductFeedbackDTO(
+            @NotNull @Size(min = 1, max = FilingService.MOVE_BATCH) @NonNull
+            List<@NotNull UUID> reportIds) {}
 }

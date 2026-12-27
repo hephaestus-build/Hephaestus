@@ -16,7 +16,7 @@ import { comments, emails, hold, release, slackMessages } from "../stand-in.ts";
 import { backUp, neverRestored, restoredLongAgo, sendsOf, waitIsOver } from "../state.ts";
 
 const silentMode = async (admin: Person, engaged: boolean) =>
-	admin.change("/admin/settings", { engaged }, "/silent-mode");
+	admin.change("/admin/settings/silent-mode", { engaged });
 
 const commentOn = async ({ project }: Ready) =>
 	eventually(`the comment on ${project}`, async () => {

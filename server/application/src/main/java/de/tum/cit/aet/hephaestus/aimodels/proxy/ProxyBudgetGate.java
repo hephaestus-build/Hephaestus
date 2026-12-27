@@ -19,9 +19,9 @@ import org.springframework.stereotype.Component;
  * In-flight budget backstop for the LLM proxy: the submit and claim gates only decide whether a job
  * may <em>start</em>. The ledger holds each call's upper bound from the moment the call opens, and its cost once it is
  * measured. A call opens only while its own bound fits under the cap ({@link #holdRefusal}), like an authorization
- * hold. The holds of one workspace run one at a time ({@link LlmBudgetService#hold}), so calls that open at the same
+ * hold. The holds of one budget run one at a time ({@link LlmBudgetService#hold}), so calls that open at the same
  * time cannot pass the cap together.
- * The bound: {@code docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md}.
+ * The bound: {@code docs/decisions/0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md}.
  */
 @Component
 @ConditionalOnAgentRuntime
@@ -69,7 +69,7 @@ class ProxyBudgetGate {
      * Why the call cannot open, or {@code null} if its purse can hold its upper bound. A route without a workspace
      * passes, because instance model tests and drafts use the installation budget. For a capped purse, the ledger
      * counts this month's spend and the bounds of open and unmeasured calls. This call's bound must fit too. The
-     * check runs under the workspace's hold lock just before the insert in the same transaction. It sees calls from
+     * check runs under the lock of that budget just before the insert in the same transaction. It sees calls from
      * every replica without a cache.
      *
      * @param purse the funding source of the row. A turn with unreadable rates uses the instance purse on any route.

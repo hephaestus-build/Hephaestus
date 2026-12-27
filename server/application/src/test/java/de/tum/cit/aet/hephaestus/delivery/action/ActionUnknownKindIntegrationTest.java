@@ -394,7 +394,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                                 sql,
                                 repository,
                                 barrier,
-                                new ActionStore(repository, mapper),
+                                new ActionStore(repository, mapper, new SimpleMeterRegistry()),
                                 ActionAdmission.of(adapters)));
                     }
                 } finally {

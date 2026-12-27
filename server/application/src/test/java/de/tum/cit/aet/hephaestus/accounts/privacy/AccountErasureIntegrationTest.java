@@ -49,7 +49,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -81,6 +80,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
@@ -105,6 +105,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -113,6 +114,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -124,7 +126,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceReservation;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -195,6 +196,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
+
+    @Autowired
+    private RecordedScmWork recordedWork;
 
     @Autowired
     private PersonDataCopyFence copyFence;
@@ -858,7 +862,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 provider + "." + team + ".channel.message",
                 delivery,
                 false,
-                Map.of(ProviderEvent.SOURCE_SERVER_URL, origin),
+                ProviderEvents.from(origin),
                 body.getBytes(StandardCharsets.UTF_8))));
         return delivery;
     }
@@ -1872,10 +1876,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     void shouldStopBeforeTheFirstStepForACopyThatAppearedAfterTheAdmission() {
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
         // The fixture's own copy is an unresolved write, which no resume could erase.
-        jdbc.update(
-                "UPDATE feedback_copy SET state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-19'"
-                        + " WHERE feedback_id=?",
-                fixture.feedbackId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-19'"
+                                + " WHERE owner_id=?",
+                        fixture.feedbackId());
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         UUID request = preview.request().getId();
@@ -1963,9 +1968,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountTheRowOfAnOpenSyncWhenTheRequestWasAdmittedAsStopped() throws Exception {
         var fixture = plannedCopyFixture();
-        jdbc.update(
-                "UPDATE feedback_copy SET state='WRITE_STARTED',write_started_at=CURRENT_TIMESTAMP WHERE feedback_id=?",
-                fixture.feedbackId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='WRITE_STARTED',write_started_at=CURRENT_TIMESTAMP WHERE owner_id=?",
+                        fixture.feedbackId());
         long repository = Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,pushed_at,visibility)
@@ -1992,8 +1998,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         beans.getBean(ScmRestrictedIdentitySweep.class).repairAll();
 
         // The delivery check proved the copy absent.
-        jdbc.update(
-                "UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE feedback_id=?", fixture.feedbackId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='FAILED',readback='ABSENT' WHERE owner_id=?",
+                        fixture.feedbackId());
         personData.requestErasure(request, fixture.administratorId(), false, false);
         personData.run(request);
 
@@ -2045,15 +2053,17 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void post(ExternalInspectionFixture fixture) {
-        assertThat(jdbc.update(
-                        "UPDATE feedback_copy SET state='WRITE_STARTED',write_started_at=CURRENT_TIMESTAMP"
-                                + " WHERE feedback_id=? AND state='PLANNED'",
-                        fixture.feedbackId()))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE comment_placement SET state='WRITE_STARTED',write_started_at=CURRENT_TIMESTAMP"
+                                        + " WHERE owner_id=? AND state='PLANNED'",
+                                fixture.feedbackId()))
                 .isOne();
-        jdbc.update(
-                "UPDATE feedback_copy SET state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-19'"
-                        + " WHERE feedback_id=?",
-                fixture.feedbackId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-19'"
+                                + " WHERE owner_id=?",
+                        fixture.feedbackId());
     }
 
     private void assertStoppedForThePostedCopy(ExternalInspectionFixture fixture, UUID request) {
@@ -2073,17 +2083,24 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     /** A posted copy of the fixture's feedback, whose record committed after the preview and the admission. */
     private void lateCopy(ExternalInspectionFixture fixture) {
         var late = FeedbackIds.copy(fixture.feedbackId(), FeedbackCopyKind.SUMMARY, 1);
-        jdbc.update(
-                """
-                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_marker,
-                  write_started_at,posted_at,external_ref,created_at)
-                VALUES (?,?,?,'SUMMARY',1,'POSTED',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'note-late',CURRENT_TIMESTAMP)
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_key,write_marker,write_started_at,posted_at,external_ref,created_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',1,'POSTED',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'note-late',CURRENT_TIMESTAMP)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_marker,write_started_at,posted_at,external_ref)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_key,write_marker,write_started_at,posted_at,external_ref FROM sample JOIN stored USING(id)
                 """,
-                late,
-                fixture.workspaceId(),
-                fixture.feedbackId(),
-                late.toString(),
-                FeedbackTestMarkers.copyMarker(late));
+                        late,
+                        fixture.workspaceId(),
+                        fixture.feedbackId(),
+                        late.toString(),
+                        FeedbackTestMarkers.copyMarker(late));
     }
 
     @Test
@@ -2091,11 +2108,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
-        jdbc.update(
-                "UPDATE feedback_copy SET"
-                        + " state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-99'"
-                        + " WHERE feedback_id=?",
-                fixture.feedbackId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET"
+                                + " state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-99'"
+                                + " WHERE owner_id=?",
+                        fixture.feedbackId());
         assertThatThrownBy(() ->
                         personData.requestErasure(preview.request().getId(), fixture.administratorId(), true, false))
                 .isInstanceOf(ResponseStatusException.class)
@@ -2107,10 +2125,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSuppressSelectedJobsAndRevokeCredentialsWhenErasureFinishes() {
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
-        jdbc.update(
-                "UPDATE feedback_copy SET state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-99' WHERE"
-                        + " feedback_id=?",
-                fixture.feedbackId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-99' WHERE"
+                                + " owner_id=?",
+                        fixture.feedbackId());
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         personData.requestErasure(preview.request().getId(), fixture.administratorId(), true, false);
@@ -2428,19 +2447,27 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
               FROM feedback f WHERE f.workspace_id=? AND f.id=?
             """, workspace.getId(), feedback.getId());
         var copyId = FeedbackIds.copy(feedback.getId(), FeedbackCopyKind.SUMMARY, 0);
-        jdbc.update(
-                """
-                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,body,write_key,write_marker,write_started_at,external_url,created_at)
-                VALUES (?,?,?,'SUMMARY',0,?,NULL,?,?,CASE WHEN ? THEN CURRENT_TIMESTAMP END,?,CURRENT_TIMESTAMP)
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,body,write_key,write_marker,write_started_at,external_url,created_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,?,NULL,?,?,CASE WHEN ? THEN CURRENT_TIMESTAMP END,?,CURRENT_TIMESTAMP)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,body,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,body,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_marker,write_started_at,external_url)
+                SELECT id,workspace_id,feedback_id,'PRESENT',CASE state WHEN 'POSTED' THEN 'PRESENT' WHEN 'RETRACTED' THEN 'GONE' WHEN 'WRITE_STARTED' THEN 'UNKNOWN' ELSE 'NOTHING' END,
+                       state,write_key,write_marker,write_started_at,external_url FROM sample JOIN stored USING(id)
                 """,
-                copyId,
-                workspace.getId(),
-                feedback.getId(),
-                state.name(),
-                copyId.toString(),
-                FeedbackTestMarkers.copyMarker(copyId),
-                state == FeedbackCopyState.WRITE_STARTED,
-                reviewedWorkUrl);
+                        copyId,
+                        workspace.getId(),
+                        feedback.getId(),
+                        state.name(),
+                        copyId.toString(),
+                        FeedbackTestMarkers.copyMarker(copyId),
+                        state == FeedbackCopyState.WRITE_STARTED,
+                        reviewedWorkUrl);
         return new ExternalInspectionFixture(
                 Objects.requireNonNull(administrator.getId()),
                 Objects.requireNonNull(provider.getId()),
@@ -2566,6 +2593,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 namedJdbc,
                 mapper,
+                recordedWork,
                 new DefaultListableBeanFactory().getBeanProvider(ReviewAttemptCustody.class),
                 new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                 new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
@@ -2606,6 +2634,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     administrator.getId(),
                     Objects.requireNonNull(targetAccount.getId()).toString());
+            jdbc.update(
+                    """
+                    INSERT INTO config_audit_event(occurred_at,workspace_id,actor_kind,actor_account_id,
+                        entity_type,entity_id,action,changed_keys)
+                    VALUES (CURRENT_TIMESTAMP,?,'USER',?,'ACTIVITY_AUTOMATION',?,'UPDATED',ARRAY['treatAsAutomation'])
+                    """,
+                    workspace.getId(),
+                    administrator.getId(),
+                    Objects.requireNonNull(target.getId()).toString());
             SlackThread shared = slackThread(workspace, "100.1", target, other);
             sharedThreads.add(shared.getId());
             message(workspace, team, "100.1", "100.1", "UTARGET", target, "Target's collected work");
@@ -2660,6 +2697,30 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 firstResult.getId(),
                 onWork.getId());
         allStores.seed(subject);
+        var secondWork = modelFixtures.feedback(
+                practiceResultRepository
+                        .findById(targetDerived.getLast().practiceResultIds().getFirst())
+                        .orElseThrow(),
+                FeedbackDestination.ON_WORK,
+                FeedbackState.READY,
+                "Practice guidance for developer " + target.getId());
+        var otherWork = modelFixtures.feedback(
+                practiceResultRepository
+                        .findById(otherDerived.getLast().practiceResultIds().getFirst())
+                        .orElseThrow(),
+                FeedbackDestination.ON_WORK,
+                FeedbackState.READY,
+                "Practice guidance for developer " + other.getId());
+        for (var work : List.of(secondWork, otherWork)) {
+            jdbc.update("""
+                WITH stored AS (
+                  INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position)
+                  VALUES (gen_random_uuid(),?,?, 'SUMMARY',0) RETURNING id,workspace_id,feedback_id
+                )
+                INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state)
+                SELECT id,workspace_id,feedback_id,'PRESENT','NOTHING','PLANNED' FROM stored
+                """, work.getWorkspaceId(), work.getId());
+        }
         allStores.seedScm(target.getId(), Objects.requireNonNull(scm.getId()), 997000L);
         var github = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
@@ -2690,7 +2751,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 firstWorkspace, IntegrationKind.OUTLINE, new OutlineConfig(outline.getServerUrl(), "privacy-team")));
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
-        otherSourceRows.seedScm(other.getId(), Objects.requireNonNull(scm.getId()), 997100L);
+        otherSourceRows.seedScm(other.getId(), Objects.requireNonNull(scm.getId()), 997400L);
         otherSourceRows.seedReplyCoverage(
                 Objects.requireNonNull(otherAccount.getId()), firstWorkspace, "other-person-coverage");
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
@@ -2831,6 +2892,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
                 personalSpace,
                 targetAccount.getId());
+        WorkspaceTestFixtures.chooseTestBudgets(jdbc, Objects.requireNonNull(personalSpace));
         long administratorId = Objects.requireNonNull(administrator.getId());
         long targetId = Objects.requireNonNull(targetAccount.getId());
         long recoveryWorkspaceId = Objects.requireNonNull(nonceWorkspace.getId());
@@ -2931,16 +2993,24 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain("MOUNTED-PROFILE-CANARY", "credential-canary", "unrelated-profile-canary");
         targetFolders.forEach(path -> assertThat(path).exists());
         otherFolders.forEach(path -> assertThat(path).exists());
-        assertThat(counts.get("feedback")).isEqualTo(5L);
+        assertThat(counts.get("feedback")).isEqualTo(6L);
         assertThat(preview.externalDeliveries()).isEmpty();
         // Each delivered feedback has its own conversation copy and the copy in another person's conversation.
         // The feedback on the work has the copy that the fixture's thread resolution goes with.
+        assertThat(export.path("stores").path("feedback_copy"))
+                .filteredOn(row ->
+                        row.path("feedback_id").asString().equals(onWork.getId().toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("state").asString()).isEqualTo("PLANNED"));
+        assertThat(export.path("stores").path("feedback_copy"))
+                .extracting(row -> row.path("id").asString())
+                .isSorted();
         assertThat(export.path("stores").path("feedback_copy"))
                 .extracting(row -> row.path("feedback_id").asString())
                 .containsExactlyInAnyOrderElementsOf(Stream.concat(
                                 targetDerived.stream()
                                         .flatMap(derived -> Stream.of(derived.deliveredId(), derived.deliveredId())),
-                                Stream.of(onWork.getId()))
+                                Stream.of(onWork.getId(), secondWork.getId()))
                         .map(UUID::toString)
                         .toList());
         // One of them is the earlier result that the fixture's problem lineage compares with, and one belongs to the
@@ -2969,7 +3039,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("result_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())
                         .isIn("Correction before access request", PersonErasureAllStoresFixture.CANARY));
-        assertThat(counts.get("config_audit_event_membership_subject")).isEqualTo(3L);
+        assertThat(counts.get("config_audit_event_membership_subject")).isEqualTo(5L);
         assertThat(counts.get("conversation")).isEqualTo(2L);
         assertThat(counts.get("conversation_entry")).isEqualTo(3L);
         // The two team workspaces, and the personal space, whose sandboxes hold the person's own copies.
@@ -3110,11 +3180,20 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         allStores.assertNoPersonalContentOrReferences(subject, mapper);
+        String placements = "SELECT count(*) FROM comment_placement WHERE workspace_id=? AND owner_id=?";
+        for (var work : List.of(onWork, secondWork)) {
+            assertThat(jdbc.queryForObject(placements, Long.class, work.getWorkspaceId(), work.getId()))
+                    .isZero();
+        }
+        assertThat(jdbc.queryForObject(placements, Long.class, otherWork.getWorkspaceId(), otherWork.getId()))
+                .isOne();
         assertThat(otherSourceRows.snapshot())
                 .as("another person's GitHub, GitLab and Outline source rows")
                 .isEqualTo(preservedSourceRows);
         var receipt = personData.get(requestId).request();
         assertThat(receipt.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(ownerJdbc.queryForList("SELECT id FROM llm_budget WHERE workspace_id = ?", personalSpace))
+                .isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM workspace WHERE id = ?", Long.class, personalSpace))
                 .isZero();
         assertThat(receipt.getScopeJson()).isNull();
@@ -3228,6 +3307,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                                 + " entity_type='WORKSPACE_ROLE' AND entity_id='ERASED' AND"
                                 + " (old_value::jsonb)->>'role'='MEMBER' AND (new_value::jsonb)->>'role'='ADMIN'"
                                 + " AND actor_account_id=?",
+                        Long.class,
+                        administrator.getId()))
+                .isEqualTo(2L);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM config_audit_event WHERE entity_type='ACTIVITY_AUTOMATION'"
+                                + " AND entity_id='ERASED' AND actor_account_id=?",
                         Long.class,
                         administrator.getId()))
                 .isEqualTo(2L);
@@ -3974,7 +4059,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 FeedbackState.DELIVERED,
                 "Practice guidance for developer " + owner.getId());
         UUID copyId = FeedbackIds.copy(delivered.getId(), FeedbackCopyKind.CHAT_TURN, 0);
-        feedbackCopyRepository.save(FeedbackCopy.builder()
+        feedbackCopyRepository.saveAndFlush(FeedbackCopy.builder()
                 .id(copyId)
                 .writeKey(copyId.toString())
                 .writeMarker(FeedbackTestMarkers.copyMarker(copyId))

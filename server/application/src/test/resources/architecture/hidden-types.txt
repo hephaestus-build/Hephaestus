@@ -200,16 +200,6 @@ de.tum.cit.aet.hephaestus.work.project.HostSubmissionController -> de.tum.cit.ae
 de.tum.cit.aet.hephaestus.reviews.project.HostReviewController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal$HostTeamScope x4
 de.tum.cit.aet.hephaestus.work.project.HostSubmissionController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal$HostTeamScope x1
 
-# Workspaces has no interface with workspaces.review.dto.ReviewScopeRepositoryDTO yet.
-de.tum.cit.aet.hephaestus.reviews.mcp.ReviewSettingsProjection -> de.tum.cit.aet.hephaestus.workspaces.review.dto.ReviewScopeRepositoryDTO x2
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService -> de.tum.cit.aet.hephaestus.workspaces.review.dto.ReviewScopeRepositoryDTO x3
-
-# Workspaces has no interface with workspaces.review.dto.WorkspaceReviewScopeDTO yet.
-de.tum.cit.aet.hephaestus.reviews.mcp.ReviewSettingsProjection -> de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO x4
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService -> de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO x7
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewSettingsController -> de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO x1
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewSettingsService -> de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO x1
-
 # Workspaces has no interface with workspaces.review.setup.ReviewSetupRepository yet.
 de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x5
 de.tum.cit.aet.hephaestus.reviews.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x4
@@ -240,7 +230,7 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit
 # Reviews has no interface with reviews.agent.job.ReviewJob yet.
 de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x11
 de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x8
-de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x40
+de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x39
 de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x1
 de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x21
 de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceDrafts -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x4

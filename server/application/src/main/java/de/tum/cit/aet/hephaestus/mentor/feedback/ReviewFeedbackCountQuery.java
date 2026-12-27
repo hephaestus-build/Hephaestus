@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.AbstractQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -46,7 +46,7 @@ class ReviewFeedbackCountQuery {
         var cb = entities.getCriteriaBuilder();
         var query = cb.createQuery(StateCount.class);
         var feedback = query.from(Feedback.class);
-        var basis = query.from(FeedbackBasis.class);
+        var basis = query.from(TextSource.class);
         var result = basis.<UUID>get("resultId");
         var state = feedback.<FeedbackState>get("state");
         query.select(cb.construct(StateCount.class, result, state, cb.countDistinct(feedback)))
@@ -64,7 +64,7 @@ class ReviewFeedbackCountQuery {
     private static Predicate available(
             AbstractQuery<?> query, CriteriaBuilder cb, Root<Feedback> feedback, TeamContent content) {
         var ended = query.subquery(Integer.class);
-        var basis = ended.from(FeedbackBasis.class);
+        var basis = ended.from(TextSource.class);
         ended.select(cb.literal(1))
                 .where(
                         cb.equal(basis.get("feedbackId"), feedback.get("id")),

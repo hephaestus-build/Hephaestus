@@ -17,6 +17,7 @@ import path from "node:path";
 
 import { NEXT_CHANGELOG_DIRECTORY, migrationTime } from "./lib/changelog.ts";
 import { requiredEnv } from "./lib/env.ts";
+import { databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString } from "./lib/json.ts";
 import { ghApi } from "./resolve-server-build.ts";
 
@@ -126,9 +127,6 @@ export function ownDiff(head: string, base: string): Map<string, string> {
 	return diff;
 }
 
-/** The step of `Build / Database migrations` that runs the database tests. The job also runs for the drills alone. */
-export const DATABASE_TESTS_STEP = "Run database contract tests";
-
 /**
  * Whether a run passed the suites that a rename-only head skips and a ready run selects for a migration:
  * the database tests. A green run of a draft or a stack layer skipped them, so it proves nothing about
@@ -136,18 +134,12 @@ export const DATABASE_TESTS_STEP = "Run database contract tests";
  * ran passed too. The numbered integration shards wait for the merge group.
  */
 export function passedSkippedSuites(
-	jobs: readonly {
-		readonly name: string;
-		readonly conclusion: string | null;
-		readonly passedSteps?: readonly string[];
-	}[],
+	jobs: readonly { readonly name: string; readonly conclusion: string | null }[],
 ): boolean {
-	const database = jobs.filter((job) => job.name === "Build / Database migrations");
-	return (
-		database.length === 1 &&
-		database[0]?.conclusion === "success" &&
-		database[0].passedSteps?.includes(DATABASE_TESTS_STEP) === true
-	);
+	return databaseJobs().every((name) => {
+		const database = jobs.filter((job) => job.name === name);
+		return database.length === 1 && database[0]?.conclusion === "success";
+	});
 }
 
 async function runJobs(repository: string, runId: number) {
@@ -161,10 +153,6 @@ async function runJobs(repository: string, runId: number) {
 			return {
 				name: asString(job.name, "job name"),
 				conclusion: typeof job.conclusion === "string" ? job.conclusion : null,
-				passedSteps: asArray(job.steps ?? [], "job steps")
-					.map((step) => asRecord(step, "job step"))
-					.filter((step) => step.conclusion === "success")
-					.map((step) => asString(step.name, "step name")),
 			};
 		}),
 	);

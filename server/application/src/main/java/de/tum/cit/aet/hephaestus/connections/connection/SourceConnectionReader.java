@@ -50,7 +50,9 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
 
     @Override
     public Optional<ActiveConnection> findForRequests(long workspaceId) {
-        return findActive(workspaceId).filter(source -> mayAsk(workspaces, workspaceId));
+        return findActive(workspaceId)
+                .filter(source -> !source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
+                .filter(source -> mayAsk(workspaces, workspaceId));
     }
 
     /** Ask this after the read of the connection, so that a workspace that stops between the two reads is refused. */
@@ -70,6 +72,11 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
                 .filter(stored ->
                         stored instanceof BearerToken bearer && !bearer.token().isBlank())
                 .isPresent();
+    }
+
+    @Override
+    public Optional<Long> findActiveId(long workspaceId, IntegrationKind kind) {
+        return connections.findActiveId(workspaceId, kind);
     }
 
     @Override

@@ -34,7 +34,7 @@ final class CallOwnerFixtures {
                 complete(GatewayAttempts.class, given, CallSource.REVIEW, CallSource.TURN),
                 complete(AttemptCallScope.class, given, CallSource.values()),
                 complete(AttemptCallBilling.class, given, CallSource.values()),
-                complete(AttemptCallFence.class, given, CallSource.TURN, CallSource.MENTOR),
+                complete(AttemptCallFence.class, given, CallSource.values()),
                 complete(AttemptCallLimits.class, given, CallSource.REVIEW, CallSource.MENTOR));
     }
 

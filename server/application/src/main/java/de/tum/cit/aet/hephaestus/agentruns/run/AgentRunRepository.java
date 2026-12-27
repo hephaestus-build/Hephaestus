@@ -379,7 +379,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @WorkspaceAgnostic("The runs of the whole instance; the gauges name no workspace")
     @Query(value = TURN_STIMULI + """
             SELECT o.kind AS "kind", o.band AS "band", o.state AS "state",
-                   CASE WHEN o.hold_reason = 'SOURCE' AND due.id IS NOT NULL THEN NULL ELSE o.hold_reason END
+                   CASE WHEN o.hold_reason IN ('SOURCE', 'SOURCE_PAUSED') AND due.id IS NOT NULL THEN NULL ELSE o.hold_reason END
                        AS "holdReason",
                    count(*) AS "runs",
                    count(due.id) AS "due",
@@ -390,7 +390,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
               FROM agent_run o
               LEFT JOIN (SELECT r.id AS id
             """ + CLAIMABLE + """
-                          AND (r.hold_reason IS NULL OR r.hold_reason = 'SOURCE'
+                          AND (r.hold_reason IS NULL OR r.hold_reason IN ('SOURCE', 'SOURCE_PAUSED')
                                OR (r.hold_reason = 'MODEL_POOL' AND r.deferred_until <= clock_timestamp()))
                         ) due ON due.id = o.id
              WHERE o.state <> 'ENDED'
@@ -776,11 +776,11 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     /** {@link #settleOpenCalls} for every claim of a run that someone other than its holder ends. */
     @Modifying(flushAutomatically = true)
     @Query(value = SETTLE + """
-             WHERE run_id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND call_state = 'OPEN'
+             WHERE run_id IN (:runIds) AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND call_state = 'OPEN'
             """, nativeQuery = true)
-    int settleOpenCallsOfRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
+    int settleCancelledCalls(@Param("runIds") Collection<UUID> runIds, @Param("workspaceId") long workspaceId);
 
-    /** {@link #settleOpenCallsOfRun} for sandbox runs that a fleet-wide verdict ends in every workspace. */
+    /** {@link #settleCancelledCalls} for sandbox runs that a fleet-wide verdict ends in every workspace. */
     @WorkspaceAgnostic("A fleet-wide verdict ends the runs it selected in every workspace")
     @Modifying(flushAutomatically = true)
     @Query(value = SETTLE + """

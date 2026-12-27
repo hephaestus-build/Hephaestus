@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Map;
 import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -44,7 +43,8 @@ public record TestEventAttempt(ProviderEvent stored, TransactionOperations trans
     }
 
     static TestEventAttempt receivedAt(Instant receivedAt, TransactionOperations transactions) {
-        var event = new ProviderEvent("test.event", Map.of(), "{}".getBytes(StandardCharsets.UTF_8), receivedAt);
+        var event = new ProviderEvent(
+                "test.event", ProviderEvents.details(), "{}".getBytes(StandardCharsets.UTF_8), receivedAt);
         return new TestEventAttempt(event, transactions, false);
     }
 

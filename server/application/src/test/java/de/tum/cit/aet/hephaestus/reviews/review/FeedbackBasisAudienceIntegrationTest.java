@@ -112,12 +112,12 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
         UUID foreign = result("TEAM", otherTeam);
 
         assertCheckViolation(catchThrowable(() -> jdbc.update(
-                "UPDATE feedback_basis SET result_id = ? WHERE feedback_id = ? AND result_id = ?",
+                "UPDATE text_source SET result_id = ? WHERE feedback_id = ? AND result_id = ?",
                 foreign,
                 feedback,
                 moved)));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM feedback_basis WHERE feedback_id = ? AND result_id = ?",
+                        "SELECT count(*) FROM text_source WHERE feedback_id = ? AND result_id = ?",
                         Long.class,
                         feedback,
                         moved))
@@ -127,7 +127,7 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
     private void assertRefused(UUID feedback, UUID observation) {
         assertCheckViolation(catchThrowable(() -> basis(feedback, observation)));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM feedback_basis WHERE feedback_id = ? AND result_id = ?",
+                        "SELECT count(*) FROM text_source WHERE feedback_id = ? AND result_id = ?",
                         Long.class,
                         feedback,
                         observation))
@@ -173,7 +173,7 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
 
     private void basis(UUID feedback, UUID result) {
         jdbc.update(
-                "INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, ?, 0)",
                 Objects.requireNonNull(course.getId()),
                 feedback,

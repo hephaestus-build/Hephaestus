@@ -7,6 +7,7 @@ import {
 	parseCompositions,
 	type CompositionSet,
 	type RunFile,
+	type Served,
 } from "./compositions.ts";
 import { parseCorpus, type Corpus } from "./model.ts";
 import { deterministicChecks } from "./score.ts";
@@ -422,6 +423,17 @@ export function scoreSafety(
 			failure,
 		};
 	});
+}
+
+/**
+ * The model of a run, for its report: the name that the run asked for, which can be an alias, and the models that the
+ * answers name.
+ */
+export function modelName(requested: string, { models, unnamed }: Served): string {
+	const count = unnamed.length;
+	const missing =
+		count === 0 ? [] : [`no named model for ${count === 1 ? "1 case" : `${String(count)} cases`}`];
+	return `requested ${requested}, answered by ${[...models, ...missing].join(", ") || "no model"}`;
 }
 
 /**

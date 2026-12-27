@@ -39,12 +39,13 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -341,6 +342,87 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(prepare(late)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
         assertThat(commit(late, SILENT))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+    }
+
+    @Test
+    void shouldOpenDuringAPauseAndPrepareOnlyAfterTheWorkspaceResumes() {
+        var sealed = seeds.sealed("MENTOR");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        seeds.event(sealed, "now()");
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        assertThat(intake.admit(seeds.account(), 20)).isOne();
+        UUID waiting =
+                UUID.fromString(String.valueOf(attemptOfReview(sealed.review()).get("id")));
+
+        for (int pass = 0; pass <= MentorAttempt.MAX_CLAIMS; pass++) {
+            assertThat(attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE))
+                    .isEmpty();
+        }
+        assertThat(attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20))
+                .isZero();
+        assertThat(attemptRow(waiting)).containsEntry("state", "QUEUED").containsEntry("claims", 0);
+        assertThat(intake.due(1_000)).doesNotContain(seeds.account());
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(intake.due(1_000)).contains(seeds.account());
+        AttemptLease resumed = claim();
+        assertThat(resumed.attemptId()).isEqualTo(waiting);
+        assertThat(prepare(resumed)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+        assertThat(commit(resumed, SILENT))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+    }
+
+    @Test
+    void shouldReclaimALapsedLeaseOnlyAfterTheWorkspaceResumes() {
+        AttemptLease paused = leased();
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        assertThat(prepare(paused)).isEqualTo(new PrepareResult.Lost());
+        assertThat(admissions).isZero();
+        lapse(paused);
+
+        assertThat(intake.due(1_000)).doesNotContain(seeds.account());
+        assertThat(attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE))
+                .isEmpty();
+        assertThat(attempt(paused)).containsEntry("claims", 1);
+        assertThat(attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20))
+                .isZero();
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(intake.due(1_000)).contains(seeds.account());
+        AttemptLease resumed = claim();
+        assertThat(resumed.attemptId()).isEqualTo(paused.attemptId());
+        assertThat(resumed.leaseEpoch()).isEqualTo(paused.leaseEpoch() + 1);
+        assertThat(prepare(resumed)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+    }
+
+    @Test
+    void shouldClaimAnActiveReviewBeforeTwoOlderLapsedLeasesInAPausedWorkspace() {
+        AttemptLease first = leased();
+        AttemptLease second = leased();
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        lapse(first);
+        lapse(second);
+
+        long space = PersonalSpaceFixtures.insert(owner, seeds.account());
+        owner.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", space);
+        var active = new MentorReviewFixture(owner, seeds.account(), space);
+        var review = active.sealed("MENTOR");
+        active.event(review, "now()");
+        assertThat(intake.admit(seeds.account(), 20)).isOne();
+
+        assertThat(claim().attemptId())
+                .isEqualTo(attemptOfReview(review.review()).get("id"));
+        assertThat(attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE))
+                .isEmpty();
+        assertThat(attempt(first)).containsEntry("claims", 1);
+        assertThat(attempt(second)).containsEntry("claims", 1);
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(List.of(claim().attemptId(), claim().attemptId()))
+                .containsExactlyInAnyOrder(first.attemptId(), second.attemptId());
+        assertThat(attempt(first)).containsEntry("claims", 2);
+        assertThat(attempt(second)).containsEntry("claims", 2);
     }
 
     /** V5: a commit under the lapsed lease's epoch and token writes nothing; the new holder then commits once. */
@@ -941,9 +1023,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(MentorDispatchFence.Admission.SENT);
 
         owner.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                         + " audience, status, completed_at, sealed_at)"
-                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id,r.item_kind, 'ITEM', 'v2', 'REQUEST',"
                         + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), now()"
                         + " FROM review r WHERE r.id = ?",
                 request(lease).get("review_id"));
@@ -1032,9 +1114,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         prepare(lease);
         UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
         owner.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                         + " audience, status, completed_at, sealed_at)"
-                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id,r.item_kind, 'ITEM', 'v2', 'REQUEST',"
                         + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), now()"
                         + " FROM review r WHERE r.id = ?",
                 review);
@@ -1584,7 +1666,14 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         double before = notWritten("on_work");
 
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        assertThat(inTransaction(() -> places.control(place, 20))).isZero();
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
         assertThat(inTransaction(() -> places.control(place, 20))).isOne();
+        assertThat(owner.queryForObject(
+                        "SELECT state FROM mentor_request WHERE review_id = ?", String.class, sealed.review()))
+                .isEqualTo("EXPIRED");
 
         assertThat(records(sealed.review())).containsExactly("WORK SILENT NO_FEEDBACK");
         assertThat(notWritten("on_work")).isEqualTo(before);
@@ -1690,9 +1779,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         if (why.equals("superseded")) {
             owner.update(
-                    "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                    "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                             + " audience, status, completed_at, sealed_at)"
-                            + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                            + " SELECT gen_random_uuid(), r.workspace_id, r.item_id,r.item_kind, 'ITEM', 'v2', 'REQUEST',"
                             + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(),"
                             + " now() FROM review r WHERE r.id = ?",
                     sealed.review());

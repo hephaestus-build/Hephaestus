@@ -1,10 +1,8 @@
 /**
- * Instance-wide operator settings: one row shared by every workspace, holding the emergency
- * silent-mode brake. Maintenance and incident controls, not the
- * per-workspace rollout flow.
+ * Instance-wide operator settings: one row shared by every workspace, with the operator statement, the public usage
+ * page and the last restore.
  *
  * <p>Other modules read the operator statement through {@code workspaces.instance}.
- * Writes to other systems ask for the brake through {@code SilentModeQuery}, which this package answers.
  */
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.operations.settings;

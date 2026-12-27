@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
@@ -68,18 +70,16 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
@@ -981,10 +981,13 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void spendTheBudget(Work work) {
-        assertThat(jdbc.update(
-                        "UPDATE workspace SET monthly_llm_budget_usd = 0, monthly_byo_llm_budget_usd = 0 WHERE id = ?",
-                        work.workspace().getId()))
-                .isEqualTo(1);
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                work.workspace().getId(),
+                bound -> assertThat(bound.update(
+                                "UPDATE llm_budget SET monthly_usd = 0, origin = NULL WHERE workspace_id = ?",
+                                work.workspace().getId()))
+                        .isEqualTo(2));
     }
 
     @Test
@@ -1652,14 +1655,18 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var admin = persistUser("trial-admin-" + UUID.randomUUID());
         ensureMembership(work.workspace(), admin, Membership.WorkspaceRole.ADMIN);
         long account = accountId(admin);
-        UUID trial = reviews.request(ReviewRequest.builder()
+        var request = ReviewRequest.builder()
+                .requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
                 .workspaceId(workspace)
                 .itemId(work.item().itemId())
                 .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(account)
                 .practiceIds(List.of(practice.getId()))
-                .build());
+                .build();
+        UUID trial = reviews.request(request);
+        assertThat(reviews.request(request)).isEqualTo(trial);
         sandbox.prepare(() -> {
             readTrial(work, trial, account).expectStatus().isOk().expectBody(Void.class);
             jdbc.update(
@@ -1671,6 +1678,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         runtime.settle(trial);
 
         assertThat(reviewRow(trial)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(reviews.request(request)).isEqualTo(trial);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id = ?", Long.class, trial))
+                .isOne();
         assertThat(membership(trial, practice)).containsEntry("state", "TRIED");
         readTrial(work, trial, account).expectStatus().isForbidden().expectBody(Void.class);
         assertNoResultAndNoFeedback(work, trial);
@@ -1697,7 +1707,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = work(IdentityProviderType.GITHUB);
         long workspace = work.workspace().getId();
         var practice = practice(work.workspace(), Reads.THE_WORK);
-        jdbc.update("UPDATE workspace SET practice_cooldown_minutes = 60 WHERE id = ?", workspace);
         jdbc.update(
                 "UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
                 accountId(work.developer()));

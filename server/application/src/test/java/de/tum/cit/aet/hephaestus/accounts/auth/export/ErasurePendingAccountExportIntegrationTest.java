@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -211,7 +212,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldLeaveOutTheTextAfterTheBasisStepDeletedTheBasis() {
         fail(admit());
-        jdbc.update("DELETE FROM feedback_basis WHERE feedback_id=?", derived);
+        jdbc.update("DELETE FROM text_source WHERE feedback_id=?", derived);
 
         assertThat(received())
                 .filteredOn(row -> row.feedbackId().equals(derived))
@@ -279,7 +280,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     /** Row 8: an erasure that froze none of an account's feedback leaves that account's export ready. */
     @Test
     void shouldKeepTheReadyExportOfAnAccountWhoseFeedbackTheErasureDidNotFreeze() {
-        jdbc.update("DELETE FROM feedback_basis WHERE feedback_id=?", derived);
+        jdbc.update("DELETE FROM text_source WHERE feedback_id=?", derived);
         jdbc.update("DELETE FROM feedback_response WHERE feedback_id=?", derived);
         jdbc.update("DELETE FROM feedback_copy WHERE feedback_id=?", derived);
         jdbc.update("DELETE FROM feedback WHERE id=?", derived);
@@ -332,7 +333,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 Timestamp.from(AT),
                 Timestamp.from(AT));
         jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,"
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,conversation_turn_id,"
                         + "created_at) VALUES (?,?,?,'CHAT_TURN',1,NULL,'PLANNED',?,?)",
                 UUID.randomUUID(),
                 workspace.getId(),
@@ -400,8 +401,8 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 DERIVED,
                 Timestamp.from(AT.plusSeconds(2)));
         jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,"
-                        + "conversation_entry_id,created_at,posted_at) VALUES (?,?,?,'CHAT_TURN',1,NULL,'POSTED',?,?,?,?)",
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,conversation_turn_id,"
+                        + "conversation_entry_id,created_at,chat_posted_at) VALUES (?,?,?,'CHAT_TURN',1,NULL,'POSTED',?,?,?,?)",
                 UUID.randomUUID(),
                 workspace.getId(),
                 derived,
@@ -528,7 +529,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 Timestamp.from(AT),
                 Timestamp.from(deliveredAt));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),
@@ -539,15 +540,25 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void copy(UUID feedback, String body) {
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,created_at,"
-                        + "posted_at) VALUES (?,?,?,'FILE_NOTE',0,'src/Example.java',?,'POSTED',?,?)",
-                UUID.randomUUID(),
-                workspace.getId(),
-                feedback,
-                body,
-                Timestamp.from(AT),
-                Timestamp.from(AT.plusSeconds(10)));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,created_at,posted_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'FILE_NOTE',0,'src/Example.java',?,'POSTED',CAST(? AS timestamptz),CAST(? AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,posted_at FROM sample JOIN stored USING(id)
+                """,
+                        UUID.randomUUID(),
+                        workspace.getId(),
+                        feedback,
+                        body,
+                        Timestamp.from(AT),
+                        Timestamp.from(AT.plusSeconds(10)));
     }
 
     private void response(UUID feedback, String comment, Instant at) {

@@ -1,42 +1,48 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.delivery.action.CommentPlacements;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+/** The Mentor owns the words and the decision to withhold them. Delivery records the provider's answer. */
+@Repository
 @Transactional
-public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID> {
-
-    /** The copies that staff read, by state: {@link StaffStopReasons#hidesCopy} in JPQL. */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository$CopyCount(
-            c.feedbackId, c.state, COUNT(c), COUNT(c.body))
-        FROM FeedbackCopy c WHERE c.workspaceId = :workspaceId AND c.feedbackId IN :feedbackIds
-          AND NOT EXISTS (SELECT 1 FROM Feedback f WHERE f.workspaceId = c.workspaceId AND f.id = c.feedbackId AND (
-              (f.destination = de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination.ON_WORK
-                  AND f.stopReason IN :privateReasons)
-              OR (c.stopReason IN :privateReasons AND (f.stopReason IS NULL OR f.stopReason NOT IN :privateReasons))))
-        GROUP BY c.feedbackId, c.state
-        """)
-    List<CopyCount> copyCounts(long workspaceId, Collection<UUID> feedbackIds, Set<FeedbackStopReason> privateReasons);
-
+@RequiredArgsConstructor
+public class FeedbackCopyRepository {
+    private final FeedbackCopyRows rows;
+    private final CommentPlacements placements;
+    private final CommentPlacements.Writes writes;
+    private final CommentPlacements.Plans plans;
+    private final CommentPlacements.Corrections corrections;
+    static final String SUPPORT_OF_COPY = FeedbackCopyRows.SUPPORT_OF_COPY;
+    static final String RESTS_ON_INCORRECT_RESULT = FeedbackCopyRows.RESTS_ON_INCORRECT_RESULT;
+    /**
+     * Whether copy {@code c} may still be written: {@link FeedbackCopyCleanupCustody#release} in SQL. A
+     * settled conversation copy is resolved, as a posted one is (#5449). So is an edit that names its comment.
+     */
+    static final String UNRESOLVED = " " + """
+        (coalesce(cp.posted_at,c.chat_posted_at) IS NULL AND cp.edited_ref IS NULL
+         AND (coalesce(cp.write_started_at,c.chat_write_started_at) IS NOT NULL OR coalesce(cp.state,c.chat_state) = 'WRITE_STARTED')
+         AND NOT (coalesce(cp.state,c.chat_state) IN ('FAILED','WITHHELD') AND coalesce(cp.readback,c.chat_readback) IS NOT DISTINCT FROM 'ABSENT')
+         AND NOT (c.kind = 'CHAT_TURN' AND coalesce(cp.last_error,c.chat_last_error) IS NOT NULL))
+        """;
     /** A conversation copy of feedback: the turn that claimed it and the answer that a receipt bound, where known. */
-    interface ChatCopy {
+    public interface ChatCopy {
         @Nullable
         UUID getTurn();
 
@@ -44,710 +50,15 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         UUID getEntry();
     }
 
-    @Query(value = """
-        SELECT c.conversation_turn_id AS turn, c.conversation_entry_id AS entry FROM feedback_copy c
-        WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[])) AND c.kind = 'CHAT_TURN'
-          AND (c.conversation_turn_id IS NOT NULL OR c.conversation_entry_id IS NOT NULL)
-        """, nativeQuery = true)
-    List<ChatCopy> chatCopiesOf(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
+    public record CopyCount(UUID feedbackId, FeedbackCopyState state, long count, long bodyCount) {}
 
-    record CopyCount(UUID feedbackId, FeedbackCopyState state, long count, long bodyCount) {}
-
-    /**
-     * Locks the copies of these feedback without waiting, and returns the feedback with a copy that another transaction
-     * holds. Until the caller commits, no other transaction can add a thread to a locked copy.
-     */
-    @Query(value = """
-        WITH locked AS (
-          SELECT c.id FROM feedback_copy c
-          WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
-          FOR UPDATE SKIP LOCKED)
-        SELECT DISTINCT c.feedback_id FROM feedback_copy c
-        WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
-          AND c.id NOT IN (SELECT id FROM locked)
-        """, nativeQuery = true)
-    List<UUID> lockCopiesAndFindHeld(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
-
-    /**
-     * Locks the threads that the copies of these feedback start, without waiting, and returns the feedback with a thread
-     * that another transaction holds. Call it after {@link #lockCopiesAndFindHeld}, as a statement of its own: only then
-     * does it see every thread that was added before the copies were locked.
-     */
-    @Query(value = """
-        WITH locked AS (
-          SELECT t.id FROM feedback_thread_resolution t
-          JOIN feedback_copy c ON c.id = t.copy_id AND c.workspace_id = t.workspace_id
-          WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
-          FOR UPDATE OF t SKIP LOCKED)
-        SELECT DISTINCT c.feedback_id FROM feedback_copy c
-        JOIN feedback_thread_resolution t ON t.copy_id = c.id AND t.workspace_id = c.workspace_id
-        WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
-          AND t.id NOT IN (SELECT id FROM locked)
-        """, nativeQuery = true)
-    List<UUID> lockThreadsAndFindHeld(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
-
-    /**
-     * Whether copy {@code c} may still be written: {@link FeedbackCopyCleanupCustody#release} in SQL. A
-     * settled conversation copy is resolved, as a posted one is (#5449). So is an edit that names its comment.
-     */
-    String UNRESOLVED = " " + """
-        (c.posted_at IS NULL AND c.edited_ref IS NULL
-         AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
-         AND NOT (c.state IN ('FAILED','WITHHELD') AND c.readback IS NOT DISTINCT FROM 'ABSENT')
-         AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL))
-        """;
-
-    /**
-     * The results that copy {@code c} rests on, each with its problem, or with none for the whole result. The composition
-     * trace names each copy's exact support. A copy that it does not name rests on every basis of its feedback.
-     */
-    String SUPPORT_OF_COPY = """
-        (WITH traced AS (SELECT named.value -> 'basedOn' AS based_on
-             FROM feedback f JOIN review r ON r.id = f.review_id AND r.workspace_id = f.workspace_id,
-               jsonb_array_elements(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') named
-            WHERE f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-              AND named.value ->> 'kind' = c.kind AND (named.value ->> 'position')::int = c.position)
-         SELECT (based.value ->> 'resultId')::uuid AS result_id, (based.value ->> 'problemId')::uuid AS problem_id
-           FROM traced, jsonb_array_elements(traced.based_on) based
-         UNION ALL
-         SELECT b.result_id, b.problem_id FROM feedback_basis b
-          WHERE b.workspace_id = c.workspace_id AND b.feedback_id = c.feedback_id
-            AND NOT EXISTS (SELECT 1 FROM traced))
-        """;
-
-    /** The results that copy {@code c} rests on. */
-    String RESULTS_OF_COPY = "(SELECT support.result_id FROM " + SUPPORT_OF_COPY + " support)";
-
-    /** Whether copy {@code c} rests on a result marked incorrect. */
-    String RESTS_ON_INCORRECT_RESULT = " " + """
-        EXISTS (SELECT 1 FROM result_mark m
-         WHERE m.workspace_id = c.workspace_id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL
-           AND m.result_id IN\s""" + RESULTS_OF_COPY + ")";
-
-    /** The copies of these pieces of feedback that rest on a result marked incorrect. */
-    @Query(
-            value = "SELECT c.id FROM feedback_copy c"
-                    + " WHERE c.workspace_id = :workspaceId AND c.feedback_id IN (:feedbackIds) AND"
-                    + RESTS_ON_INCORRECT_RESULT,
-            nativeQuery = true)
-    Set<UUID> incorrectCopyIdsOf(
-            @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
-
-    default Set<UUID> incorrectCopyIds(long workspaceId, UUID feedbackId) {
-        return incorrectCopyIdsOf(workspaceId, List.of(feedbackId));
-    }
-
-    @Query(
-            value = "SELECT c.id FROM feedback_copy c WHERE c.workspace_id = :workspaceId"
-                    + " AND c.feedback_id = :feedbackId AND c.removal_asked_at IS NOT NULL",
-            nativeQuery = true)
-    Set<UUID> removalAskedCopyIds(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
-
-    /** The copies of this feedback that may not stand on the work: on a result marked incorrect, or asked to be removed. */
-    default Set<UUID> copyIdsToRemove(long workspaceId, UUID feedbackId) {
-        var ids = new HashSet<>(incorrectCopyIds(workspaceId, feedbackId));
-        ids.addAll(removalAskedCopyIds(workspaceId, feedbackId));
-        return ids;
-    }
-
-    /** Whether the developer asked to remove this copy, read again because the answer can commit while a send runs. */
-    boolean existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(UUID id, long workspaceId);
-
-    /**
-     * The copies on the work of {@code itemIds} that rest on a problem of the {@code asked} feedback. A card on the
-     * practice page also rests on results of earlier work, whose comments it does not reach.
-     */
-    String COPIES_ABOUT_A_CARD = """
-            FROM feedback asked JOIN feedback own ON own.workspace_id = asked.workspace_id AND own.item_id IN (:itemIds)
-            JOIN feedback_copy c ON c.feedback_id = own.id AND c.workspace_id = own.workspace_id
-           WHERE asked.workspace_id = :workspaceId AND asked.id IN (:feedbackIds) AND own.person_account_id = :developerId
-             AND own.destination = 'ON_WORK' AND c.kind <> 'CHAT_TURN'
-             AND own.id IN (SELECT shared.feedback_id FROM feedback_basis shared
-               JOIN feedback_basis card ON card.workspace_id = shared.workspace_id AND card.result_id = shared.result_id
-              WHERE card.workspace_id = :workspaceId AND card.feedback_id = asked.id)
-             AND EXISTS (SELECT 1 FROM feedback_basis card JOIN\s""" + SUPPORT_OF_COPY + """
-                support ON support.result_id = card.result_id
-                  AND (support.problem_id IS NULL OR card.problem_id IS NULL OR support.problem_id = card.problem_id)
-              WHERE card.workspace_id = c.workspace_id AND card.feedback_id = asked.id)
-        """;
-
-    /**
-     * The copies that a removal asked from this one feedback is about: each comment that rests on one of its problems,
-     * and each other copy of the same comment, such as a later edit. An edit that has written nothing yet names no
-     * comment, so its comment is that of the copy that it edits. Only a posted copy is edited, so that copy names it.
-     */
-    @Query(value = """
-        WITH about AS (
-          SELECT c.id, own.item_id, COALESCE(c.external_ref, c.edited_ref, (
-              SELECT edited.external_ref FROM feedback_copy edited
-               WHERE edited.workspace_id = own.workspace_id AND edited.feedback_id = own.replaces_id
-                 AND edited.kind = c.kind AND edited.position = c.position
-                 AND own.composition ->> 'editOf' = own.replaces_id::text)) AS comment
-        """ + COPIES_ABOUT_A_CARD + """
-        )
-        SELECT about.id FROM about
-        UNION
-        SELECT same.id FROM about
-          JOIN feedback other ON other.workspace_id = :workspaceId AND other.item_id = about.item_id
-            AND other.person_account_id = :developerId AND other.destination = 'ON_WORK'
-          JOIN feedback_copy same ON same.workspace_id = other.workspace_id AND same.feedback_id = other.id
-            AND about.comment IN (same.external_ref, same.edited_ref)
-        """, nativeQuery = true)
-    Set<UUID> copyIdsAbout(
-            @Param("workspaceId") long workspaceId,
-            @Param("developerId") long developerId,
-            @Param("feedbackIds") Collection<UUID> feedbackIds,
-            @Param("itemIds") Collection<Long> itemIds);
-
-    /**
-     * The feedback among {@code feedbackIds} with a comment that a removal can take off the work, or keep from getting
-     * there, with the work of the comment. The caller takes only the card's own work. A removal that ended for good is
-     * not tried again.
-     */
-    @Query(
-            value = "SELECT DISTINCT asked.id AS \"feedbackId\", own.item_id AS \"itemId\" " + COPIES_ABOUT_A_CARD
-                    + """
-             AND (c.state IN ('PLANNED','WRITE_STARTED')
-               OR (c.state IN ('POSTED','RETRACTED') AND (c.removal_asked_at IS NULL OR c.readback = 'TRANSIENT'))
-               OR (c.state = 'POSTED' AND (c.last_error IS NULL OR c.stop_reason = 'WRITTEN_BY_ANOTHER_ACCOUNT')))
-        """,
-            nativeQuery = true)
-    List<RemovableCopy> withRemovableCopy(
-            @Param("workspaceId") long workspaceId,
-            @Param("developerId") long developerId,
-            @Param("feedbackIds") Collection<UUID> feedbackIds,
-            @Param("itemIds") Collection<Long> itemIds);
-
-    interface RemovableCopy {
+    public interface RemovableCopy {
         UUID getFeedbackId();
 
         long getItemId();
     }
 
-    /**
-     * Records that the developer asked to remove these copies. A posted copy gets a new try, without the error of an
-     * earlier one. A retracted copy still shows that it was withdrawn, so its removal is owed as after a restore that was
-     * not confirmed. A planned copy is never sent, and neither is a copy that a mark holds back. The time is of the
-     * database's clock, as the creation of a send is, so each send that the removal queues is later.
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET removal_asked_at = clock_timestamp(),
-          stop_reason = CASE
-            WHEN state = 'PLANNED' OR (state = 'WITHHELD' AND stop_reason = 'RESULT_MARKED_INCORRECT') THEN 'REACTED_DISAGREE'
-            WHEN state IN ('POSTED','RETRACTED') THEN NULL
-            ELSE stop_reason END,
-          last_error = CASE WHEN state IN ('PLANNED','POSTED','RETRACTED') THEN NULL ELSE last_error END,
-          readback = CASE WHEN state = 'RETRACTED' THEN 'TRANSIENT' ELSE readback END,
-          state = CASE WHEN state = 'PLANNED' THEN 'WITHHELD' ELSE state END
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id IN (:copyIds)
-           AND removal_asked_at IS NULL AND kind <> 'CHAT_TURN'
-        """, nativeQuery = true)
-    int askRemoval(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyIds") Collection<UUID> copyIds);
-
-    /**
-     * Records that a copy still owes its removal: the developer asked for it while a withdrawal or a mark only edited the
-     * comment. The next attempt deletes the comment, also when the edit failed.
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET readback = CASE WHEN state = 'RETRACTED' THEN 'TRANSIENT' ELSE readback END,
-          last_error = NULL, stop_reason = NULL
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId
-          AND id = :copyId AND state IN ('POSTED','RETRACTED') AND removal_asked_at IS NOT NULL
-        """, nativeQuery = true)
-    int oweRemoval(
-            @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("copyId") UUID copyId);
-
-    /** Whether an edit would change a comment that the developer asked to remove. */
-    @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM feedback_copy c JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
-          JOIN feedback edit ON edit.id=:feedbackId AND edit.workspace_id=:workspaceId
-          WHERE c.workspace_id=:workspaceId AND c.external_ref=:externalRef AND c.removal_asked_at IS NOT NULL
-            AND f.item_id=edit.item_id AND f.person_account_id=edit.person_account_id)
-        """, nativeQuery = true)
-    boolean removalAskedOfComment(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("externalRef") String externalRef);
-
-    List<FeedbackCopy> findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(long workspaceId, UUID feedbackId);
-
-    List<FeedbackCopy> findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc(
-            long workspaceId, Collection<UUID> feedbackIds);
-
-    List<FeedbackCopy> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
-
-    Optional<FeedbackCopy> findByIdAndWorkspaceId(UUID id, long workspaceId);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM FeedbackCopy c WHERE c.feedbackId = :feedbackId AND c.workspaceId ="
-            + " :workspaceId ORDER BY c.id")
-    List<FeedbackCopy> lockByFeedbackId(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
-
-    @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM feedback_copy WHERE workspace_id = :workspaceId
-         AND feedback_id = :feedbackId AND (write_started_at IS NOT NULL OR posted_at IS NOT NULL
-           OR external_ref IS NOT NULL OR state IN ('WRITE_STARTED','POSTED','RETRACTED')))
-        """, nativeQuery = true)
-    boolean hasWriteFence(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
-
-    /**
-     * The stored write markers of other feedback's copies on these items. Only a restore check reads them: a marker
-     * with one of their keys on the work is another feedback's copy, never this feedback's lost post.
-     */
-    @Query(value = """
-        SELECT c.write_marker FROM feedback_copy c
-          JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-         WHERE c.workspace_id = :workspaceId AND f.item_id IN (:itemIds) AND c.feedback_id <> :feedbackId
-           AND c.write_marker IS NOT NULL
-        """, nativeQuery = true)
-    List<String> otherWriteMarkers(
-            @Param("workspaceId") long workspaceId,
-            @Param("itemIds") Collection<Long> itemIds,
-            @Param("feedbackId") UUID feedbackId);
-
-    /** The pieces among {@code feedbackIds} with a write fence: {@link #hasWriteFence} for many. */
-    @Query(value = """
-        SELECT DISTINCT feedback_id FROM feedback_copy WHERE workspace_id = :workspaceId
-         AND feedback_id = ANY(CAST(:feedbackIds AS uuid[])) AND (write_started_at IS NOT NULL OR posted_at IS NOT NULL
-           OR external_ref IS NOT NULL OR state IN ('WRITE_STARTED','POSTED','RETRACTED'))
-        """, nativeQuery = true)
-    List<UUID> writeFencedFeedbackIds(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
-
-    /**
-     * The set clause that takes the write fence off a copy. Only a proof that the provider never took its write does
-     * this, and only a copy without a fence is written ({@link #beginWrite}). A read that did not find a copy keeps
-     * the fence: the copy can have been there, and a person can have removed it. The copy still names the comment that
-     * it edits, because a removal of that comment finds every copy of it ({@link #copyIdsAbout}).
-     */
-    String WITHOUT_FENCE = " write_started_at=NULL,write_sent_at=NULL,readback='ABSENT' ";
-
-    /**
-     * Starts the write of a planned copy that has no write fence. An edit names the comment that it changes; a new
-     * comment has no place until its receipt.
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state = 'WRITE_STARTED', write_started_at = :startedAt, stop_reason='DELIVERY_UNCONFIRMED',last_error=NULL,readback='UNKNOWN',
-               edited_ref = CAST(:editedRef AS text), edited_url = CAST(:editedUrl AS text)
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
-           AND state = 'PLANNED' AND write_started_at IS NULL
-           AND external_ref IS NULL AND posted_at IS NULL AND write_key IS NOT NULL AND removal_asked_at IS NULL
-        """, nativeQuery = true)
-    int beginWrite(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("startedAt") Instant startedAt,
-            @Param("editedRef") @Nullable String editedRef,
-            @Param("editedUrl") @Nullable String editedUrl);
-
-    /** Names the comment of a started edit that has no place yet, as {@link #beginWrite} does from the start. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET edited_ref = :editedRef, edited_url = CAST(:editedUrl AS text)
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
-           AND state = 'WRITE_STARTED' AND edited_ref IS NULL AND posted_at IS NULL
-        """, nativeQuery = true)
-    int nameEditedComment(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("editedRef") String editedRef,
-            @Param("editedUrl") @Nullable String editedUrl);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state = 'POSTED', posted_at = :postedAt,
-            external_ref = :externalRef, external_url = :externalUrl, kind = :kind, thread_ref = :threadRef,
-            stop_reason = NULL, last_error = NULL, readback=NULL
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
-           AND state = 'WRITE_STARTED' AND write_started_at IS NOT NULL
-           AND external_ref IS NULL AND posted_at IS NULL
-        """, nativeQuery = true)
-    int confirmPosted(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("postedAt") Instant postedAt,
-            @Param("externalRef") @Nullable String externalRef,
-            @Param("externalUrl") @Nullable String externalUrl,
-            @Param("kind") String kind,
-            @Param("threadRef") @Nullable String threadRef);
-
-    /** Plans a copy that a mark holds back, because a restore check found its post. A mark that stands does not matter. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state='PLANNED',stop_reason=NULL,last_error=NULL
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
-          AND state='WITHHELD' AND stop_reason='RESULT_MARKED_INCORRECT' AND write_started_at IS NULL
-          AND external_ref IS NULL AND posted_at IS NULL
-        """, nativeQuery = true)
-    int planFound(long workspaceId, UUID feedbackId, UUID copyId);
-
-    /** Stores the marker of the found post. The database takes a new marker only while the copy stays planned. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET write_marker=:marker
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
-          AND state='PLANNED' AND write_started_at IS NULL
-        """, nativeQuery = true)
-    int storeFoundMarker(long workspaceId, UUID feedbackId, UUID copyId, String marker);
-
-    /** Records a published on-work part that a restore check proved by its marker. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state='POSTED',posted_at=:observedAt,external_ref=:#{#marker.nativeRef()},
-          thread_ref=COALESCE(thread_ref,:#{#marker.threadRef()}),
-          kind=CASE WHEN kind='LINE_NOTE' AND :#{#marker.noteForm()?.name() == 'FILE'} THEN 'FILE_NOTE' ELSE kind END,
-          stop_reason=NULL,last_error=NULL,readback=NULL
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
-          AND kind IN ('SUMMARY','LINE_NOTE','FILE_NOTE')
-          AND state IN ('PLANNED','WRITE_STARTED')
-          AND external_ref IS NULL AND posted_at IS NULL
-        """, nativeQuery = true)
-    int recoverPosted(
-            long workspaceId, UUID feedbackId, UUID copyId, DeliveryMarkers.Marker marker, Instant observedAt);
-
-    /** Ends a started copy that a complete read did not find. It keeps its fence, so nothing writes it again. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state = 'FAILED', stop_reason = NULL, last_error = :error, readback='ABSENT'
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
-           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
-        """, nativeQuery = true)
-    int recordAbsent(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("error") String error);
-
-    /** Ends a started copy that the provider never took, so a retry can write it. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(
-            value = "UPDATE feedback_copy SET state='FAILED',stop_reason=NULL,last_error=:error," + WITHOUT_FENCE + """
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
-           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
-        """,
-            nativeQuery = true)
-    int recordNotWritten(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("error") String error);
-
-    /**
-     * Records a send time for started copies that have none: an earlier release sent their writes without recording
-     * one. Readback then waits a full settle time from now before it proves them absent.
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET write_sent_at = :at
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND state = 'WRITE_STARTED'
-           AND write_sent_at IS NULL AND external_ref IS NULL AND posted_at IS NULL
-        """, nativeQuery = true)
-    int recordUnrecordedWriteSent(
-            @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("at") Instant at);
-
-    /** Records that a provider write of a feedback's started copies is being sent now. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET write_sent_at = :at
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId
-           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
-        """, nativeQuery = true)
-    int recordWriteSent(
-            @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("at") Instant at);
-
-    /**
-     * Plans a started copy again after the provider refused its write, so the next attempt writes it. A copy that the
-     * developer asked to remove is not written again.
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state = CASE WHEN removal_asked_at IS NULL THEN 'PLANNED' ELSE 'WITHHELD' END,
-            stop_reason = CASE WHEN removal_asked_at IS NULL THEN NULL ELSE 'REACTED_DISAGREE' END,
-            last_error = NULL,\
-        """ + WITHOUT_FENCE + """
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
-           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
-        """, nativeQuery = true)
-    int planRefused(
-            @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("copyId") UUID copyId);
-
-    /** Withholds a started copy that the provider never took. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(
-            value = "UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason,last_error=NULL," + WITHOUT_FENCE
-                    + """
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
-           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
-        """,
-            nativeQuery = true)
-    int withholdNotWritten(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("reason") String reason);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason,last_error=NULL
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
-        """, nativeQuery = true)
-    int withholdPlanned(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("reason") @Nullable String reason);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-          UPDATE feedback_copy c SET state='WITHHELD',stop_reason='RESULT_MARKED_INCORRECT',last_error=NULL
-          WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='PLANNED'
-            AND (c.write_started_at IS NULL OR c.readback='ABSENT') AND\
-          """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
-    int withholdIncorrect(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
-
-    /** Restores the unsent copies that a mark withheld. A copy that still rests on another mark stays withheld. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-          UPDATE feedback_copy c SET state='PLANNED',stop_reason=NULL,last_error=NULL
-          WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='WITHHELD'
-            AND c.stop_reason='RESULT_MARKED_INCORRECT' AND c.write_started_at IS NULL
-            AND c.posted_at IS NULL AND c.external_ref IS NULL AND c.conversation_turn_id IS NULL
-            AND c.removal_asked_at IS NULL AND NOT\
-          """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
-    int restoreUnsent(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
-
-    /** Plans the failed copies again that the provider never took. A copy that keeps its write fence stays failed. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state='PLANNED',last_error=NULL WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
-          AND state='FAILED' AND external_ref IS NULL AND posted_at IS NULL AND removal_asked_at IS NULL
-          AND write_started_at IS NULL
-        """, nativeQuery = true)
-    int retryNotWritten(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
-
-    /**
-     * Forgets why the last correction of these copies ended, so that a send that runs now gives them another try when it
-     * ends. The readback stays: the comment is where it was.
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET last_error=NULL,stop_reason=NULL
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id IN (:copyIds)
-          AND state IN ('POSTED','RETRACTED') AND kind <> 'CHAT_TURN'
-        """, nativeQuery = true)
-    void askCorrectionAgain(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyIds") Collection<UUID> copyIds);
-
-    /** A refusal says nothing about a previous provider write. Preserve its error and readback. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET stop_reason=:reason
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId AND state='RETRACTED'
-          AND kind <> 'CHAT_TURN'
-        """, nativeQuery = true)
-    void refuseRestore(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("reason") String reason);
-
-    /** Another account's copy keeps its error only until the next request, which can find the earlier account back. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET stop_reason=NULL,
-          last_error=CASE WHEN stop_reason='WRITTEN_BY_ANOTHER_ACCOUNT' THEN NULL ELSE last_error END
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state IN ('POSTED','RETRACTED')
-          AND kind <> 'CHAT_TURN' AND stop_reason IS NOT NULL
-        """, nativeQuery = true)
-    void requestRestore(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
-
-    /**
-     * Records a provider send's error on a copy. A conversation copy gets {@code last_error} only from its receipt: a
-     * person's erasure reads it as the mark that a receipt settled the claim (#5440).
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET last_error=:error,stop_reason=:reason,readback=:readback
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId AND kind <> 'CHAT_TURN'
-        """, nativeQuery = true)
-    int recordError(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("reason") @Nullable String reason,
-            @Param("readback") @Nullable String readback,
-            @Param("error") @Nullable String error);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state=:state,last_error=NULL,stop_reason=NULL,readback=NULL
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
-          AND state IN ('POSTED','RETRACTED') AND posted_at IS NOT NULL
-        """, nativeQuery = true)
-    int confirmCorrection(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("state") String state);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason,last_error=NULL
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
-          AND id=:copyId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
-        """, nativeQuery = true)
-    int withholdCopy(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("reason") String reason);
-
-    /** Withholds a copy that no provider holds: never written, or proven absent, also once it failed. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
-          AND id=:copyId AND state IN ('PLANNED','FAILED') AND external_ref IS NULL AND posted_at IS NULL
-          AND (write_started_at IS NULL OR readback = 'ABSENT')
-        """, nativeQuery = true)
-    int withholdUnwritten(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("reason") String reason);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET last_error=:detail
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id IN (:copyIds) AND state='PLANNED'
-        """, nativeQuery = true)
-    int recordPlannedError(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyIds") Collection<UUID> copyIds,
-            @Param("detail") @Nullable String detail);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state='FAILED',readback='ABSENT',
-            last_error=COALESCE(last_error,'No provider request was admitted.')
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
-        """, nativeQuery = true)
-    int failUnstarted(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
-
-    /**
-     * When the running attempt of a Hephaestus turn of {@code developerId} started, or empty when the turn is not running
-     * with that attempt. Shares the turn row, so a claim waits for an end that holds it and then sees the turn ended:
-     * an ended attempt claims nothing.
-     */
-    @Query(value = """
-        SELECT t.started_at FROM conversation_turn t
-        JOIN conversation mc ON mc.id=t.conversation_id AND mc.workspace_id=t.workspace_id
-        WHERE t.id=:turnId AND t.workspace_id=:workspaceId AND mc.account_id=:developerId
-          AND t.status='RUNNING' AND t.attempt=:attempt AND t.started_at IS NOT NULL
-        FOR SHARE OF t
-        """, nativeQuery = true)
-    Optional<Instant> runningAttemptStartedAt(
-            @Param("workspaceId") long workspaceId,
-            @Param("developerId") long developerId,
-            @Param("turnId") UUID turnId,
-            @Param("attempt") int attempt);
-
-    /**
-     * Claims the conversation copy for a Hephaestus turn. The database clock stamps the claim, as it stamps the start of the
-     * turn's attempt, so a claim compares with the attempt that made it.
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state='WRITE_STARTED',write_started_at=now(),conversation_turn_id=:turnId,
-          stop_reason='DELIVERY_UNCONFIRMED',last_error=NULL,readback='UNKNOWN'
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId AND kind='CHAT_TURN'
-          AND state='PLANNED' AND write_started_at IS NULL AND posted_at IS NULL AND external_ref IS NULL
-          AND conversation_turn_id IS NULL AND conversation_entry_id IS NULL AND body IS NULL AND write_key IS NOT NULL
-        """, nativeQuery = true)
-    int claimConversation(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("turnId") UUID turnId);
-
-    /**
-     * The words a completed Hephaestus answer shows for one piece of feedback, by the database function
-     * {@code conversation_receipt_words}: the one rule that the receipt guard on this table applies too. The answer is
-     * the one home of these words; a receipt keeps none.
-     */
-    @Query(
-            value = "SELECT conversation_receipt_words(:workspaceId, :feedbackId, :entryId, :turnId)",
-            nativeQuery = true)
-    Optional<String> completedConversationText(
-            @Param("workspaceId") long workspaceId,
-            @Param("turnId") UUID turnId,
-            @Param("entryId") UUID entryId,
-            @Param("feedbackId") UUID feedbackId);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state='POSTED',posted_at=:at,conversation_entry_id=:entryId,
-          stop_reason=NULL,last_error=NULL,readback=NULL
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId AND kind='CHAT_TURN'
-          AND conversation_turn_id=:turnId AND write_started_at IS NOT NULL AND posted_at IS NULL
-          AND state IN ('WRITE_STARTED','FAILED') AND body IS NULL
-        """, nativeQuery = true)
-    int recordConversationDelivered(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("turnId") UUID turnId,
-            @Param("entryId") UUID entryId,
-            @Param("at") Instant at);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET state=:state,stop_reason=:reason,last_error=:detail,readback=:readback
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId AND kind='CHAT_TURN'
-          AND conversation_turn_id=:turnId AND write_started_at IS NOT NULL AND posted_at IS NULL
-          AND state IN ('WRITE_STARTED','FAILED')
-        """, nativeQuery = true)
-    int recordConversationOutcome(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("turnId") UUID turnId,
-            @Param("state") String state,
-            @Param("reason") @Nullable String reason,
-            @Param("readback") String readback,
-            @Param("detail") @Nullable String detail);
-
-    /**
-     * The conversation copies a Hephaestus turn claimed from {@code since} to {@code until} that have no receipt yet,
-     * each with the person its feedback is for. A receipt sets {@code posted_at}, the state FAILED, or for an
-     * unconfirmed write its reason in {@code last_error}.
-     */
-    @Query(value = """
-        SELECT c.feedback_id AS feedbackId, c.id AS copyId, c.write_started_at AS writeStartedAt,
-          f.person_account_id AS personAccountId
-        FROM feedback_copy c JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
-        WHERE c.workspace_id=:workspaceId AND c.conversation_turn_id=:turnId AND c.kind='CHAT_TURN'
-          AND c.posted_at IS NULL AND c.state='WRITE_STARTED' AND c.last_error IS NULL
-          AND c.write_started_at>=:since AND c.write_started_at<=:until
-        ORDER BY c.write_started_at, c.id
-        """, nativeQuery = true)
-    List<UnsettledClaim> findUnsettledConversationClaims(
-            @Param("workspaceId") long workspaceId,
-            @Param("turnId") UUID turnId,
-            @Param("since") Instant since,
-            @Param("until") Instant until);
-
-    /** One row of {@link #findUnsettledConversationClaims}. */
-    interface UnsettledClaim {
+    public interface UnsettledClaim {
         UUID getFeedbackId();
 
         UUID getCopyId();
@@ -757,49 +68,447 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         long getPersonAccountId();
     }
 
-    @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM feedback_copy newer JOIN feedback latest ON latest.id=newer.feedback_id AND latest.workspace_id=newer.workspace_id
-          JOIN feedback original ON original.id=:feedbackId AND original.workspace_id=:workspaceId
-          WHERE newer.workspace_id=:workspaceId AND newer.feedback_id<>original.id
-            AND newer.external_ref=:externalRef AND newer.posted_at IS NOT NULL AND latest.item_id=original.item_id
-            AND (latest.created_at>original.created_at OR (latest.created_at=original.created_at AND latest.id::text>original.id::text)))
-        """, nativeQuery = true)
-    boolean hasNewerSummaryReceipt(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("externalRef") String externalRef);
+    public List<CopyCount> copyCounts(
+            long workspaceId, Collection<UUID> feedbackIds, Set<FeedbackStopReason> privateReasons) {
+        return rows
+                .counts(
+                        workspaceId,
+                        feedbackIds,
+                        privateReasons.stream().map(Enum::name).collect(Collectors.toSet()))
+                .stream()
+                .map(r -> new CopyCount(
+                        r.getFeedbackId(), FeedbackCopyState.valueOf(r.getState()), r.getTotal(), r.getBodies()))
+                .toList();
+    }
 
-    /**
-     * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved, while people have not taken
-     * it over. A reopen that waits leaves that resolve in effect until the reopen is confirmed.
-     */
-    @Query(value = """
-        SELECT c.id FROM feedback_copy c
-        JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-        JOIN feedback_thread_resolution t ON t.workspace_id = c.workspace_id AND t.item_id = f.item_id
-          AND t.thread_ref = c.thread_ref
-        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND t.resolve_written
-          AND t.stop_reason IS DISTINCT FROM 'HUMAN_CONTROLLED'
-        """, nativeQuery = true)
-    List<UUID> findResolvedByHephaestus(
-            @Param("workspaceId") long workspaceId, @Param("copyIds") Collection<UUID> copyIds);
+    /** The caller holds the texts. A person erasure takes the selected copies before it takes the whole text. */
+    public int erase(long workspaceId, Collection<UUID> selected, boolean copiesOnly) {
+        if (selected.isEmpty()) return 0;
+        UUID[] ids = selected.toArray(UUID[]::new);
+        var comments = rows.commentsToDelete(workspaceId, ids, copiesOnly);
+        placements.erase(workspaceId, comments.toArray(UUID[]::new));
+        return copiesOnly ? rows.eraseCopies(workspaceId, ids) : rows.eraseTexts(workspaceId, ids);
+    }
 
-    /**
-     * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved where it never reopens: a
-     * provider that cannot tell its own reopen from a person's. Any resolve that began counts, also one that was
-     * withdrawn or whose confirmation failed, so a problem that came back is raised again rather than held back behind
-     * a resolved thread. A thread that a person changed is theirs: its note counts as said, even after a stop.
-     */
-    @Query(value = """
-        SELECT c.id FROM feedback_copy c
-        JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-        JOIN feedback_thread_resolution t ON t.workspace_id = c.workspace_id AND t.item_id = f.item_id
-          AND t.thread_ref = c.thread_ref
-        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND t.resolve_written AND t.reopens = false
-          AND NOT EXISTS (SELECT 1 FROM feedback_copy h JOIN feedback hf ON hf.id = h.feedback_id
-              AND hf.workspace_id = h.workspace_id
-            WHERE h.workspace_id = t.workspace_id AND h.thread_ref = t.thread_ref AND hf.item_id = t.item_id
-              AND hf.composition->>'humanControlled' = 'true')
-        """, nativeQuery = true)
-    List<UUID> findClosedAsFixed(@Param("workspaceId") long workspaceId, @Param("copyIds") Collection<UUID> copyIds);
+    public void saveAll(List<FeedbackCopy> copies) {
+        var saved = rows.saveAllAndFlush(copies);
+        for (int i = 0; i < copies.size(); i++) {
+            var receipt = copies.get(i).getPlacement();
+            if (receipt != null) {
+                placements.create(receipt);
+                saved.get(i).setPlacement(receipt);
+            }
+        }
+    }
+
+    public FeedbackCopy saveAndFlush(FeedbackCopy copy) {
+        saveAll(List.of(copy));
+        return copy;
+    }
+
+    public void flush() {
+        rows.flush();
+    }
+
+    private List<FeedbackCopy> withReceipts(long workspaceId, List<FeedbackCopy> copies, boolean lock) {
+        UUID[] ids = copies.stream()
+                .filter(c -> c.getKind() != FeedbackCopyKind.CHAT_TURN)
+                .map(FeedbackCopy::getId)
+                .toArray(UUID[]::new);
+        var receipts = placements.read(workspaceId, ids, lock);
+        for (var copy : copies) {
+            if (copy.getKind() == FeedbackCopyKind.CHAT_TURN) continue;
+            var receipt = receipts.get(copy.getId());
+            if (receipt == null || !receipt.ownerId().equals(copy.getFeedbackId()))
+                throw new IllegalStateException("A comment has no matching placement.");
+            copy.setPlacement(receipt);
+        }
+        return copies;
+    }
+
+    public Optional<FeedbackCopy> findById(UUID id) {
+        return rows.findById(id)
+                .map(c -> withReceipts(c.getWorkspaceId(), List.of(c), false).getFirst());
+    }
+
+    public Optional<FeedbackCopy> findByIdAndWorkspaceId(UUID id, long workspaceId) {
+        return rows.findByIdAndWorkspaceId(id, workspaceId)
+                .map(c -> withReceipts(workspaceId, List.of(c), false).getFirst());
+    }
+
+    public void mark(FeedbackCopy copy, String marker) {
+        placements.mark(copy.getWorkspaceId(), copy.getId(), marker);
+        var r = Objects.requireNonNull(copy.getPlacement());
+        copy.setPlacement(new CommentPlacements.Receipt(
+                r.workspaceId(),
+                r.copyId(),
+                r.ownerId(),
+                r.wanted(),
+                r.seen(),
+                r.state(),
+                r.readback(),
+                r.lastError(),
+                r.stopReason(),
+                r.writeStartedAt(),
+                r.writeSentAt(),
+                r.writeKey(),
+                marker,
+                r.externalRef(),
+                r.externalUrl(),
+                r.threadRef(),
+                r.editedRef(),
+                r.editedUrl(),
+                r.observedKey(),
+                r.observedMarker(),
+                r.postedAt()));
+    }
+
+    public void locate(
+            FeedbackCopy copy, String ref, @Nullable String url, @Nullable String thread, String marker, String key) {
+        placements.locate(
+                copy.getWorkspaceId(), copy.getId(), new CommentPlacements.Location(ref, url, thread), marker, key);
+    }
+
+    public int withholdIncorrect(long workspaceId, UUID feedbackId) {
+        var ids = incorrectCopyIds(workspaceId, feedbackId);
+        int changed = 0;
+        for (var copy : lockByFeedbackId(workspaceId, feedbackId))
+            if (ids.contains(copy.getId()))
+                changed += withholdCopy(workspaceId, feedbackId, copy.getId(), "RESULT_MARKED_INCORRECT");
+        return changed;
+    }
+
+    public int restoreUnsent(long workspaceId, UUID feedbackId) {
+        var held = lockByFeedbackId(workspaceId, feedbackId);
+        var marked = incorrectCopyIds(workspaceId, feedbackId);
+        if (held.stream().anyMatch(c -> c.getKind() == FeedbackCopyKind.CHAT_TURN))
+            return marked.isEmpty() ? rows.restoreChat(workspaceId, feedbackId) : 0;
+        var ids = held.stream()
+                .filter(c -> c.getState() == FeedbackCopyState.WITHHELD
+                        && c.getStopReason() == FeedbackStopReason.RESULT_MARKED_INCORRECT
+                        && c.getRemovalAskedAt() == null
+                        && c.getWriteStartedAt() == null
+                        && c.getPostedAt() == null
+                        && c.getExternalRef() == null
+                        && !marked.contains(c.getId()))
+                .map(FeedbackCopy::getId)
+                .toList();
+        if (ids.isEmpty()) return 0;
+        int count = plans.restoreUnsent(workspaceId, feedbackId, ids);
+        rows.reason(workspaceId, ids, null);
+        return count;
+    }
+
+    public int withholdPlanned(long workspaceId, UUID feedbackId, @Nullable String reason) {
+        var held = lockByFeedbackId(workspaceId, feedbackId);
+        if (held.stream().anyMatch(c -> c.getKind() == FeedbackCopyKind.CHAT_TURN))
+            return rows.withholdChat(workspaceId, feedbackId, reason);
+        var ids = held.stream()
+                .filter(c -> c.getState() == FeedbackCopyState.PLANNED
+                        && (c.getWriteStartedAt() == null || c.getReadback() == FeedbackCopyReadback.ABSENT))
+                .map(FeedbackCopy::getId)
+                .toList();
+        if (ids.isEmpty()) return 0;
+        rows.reason(workspaceId, ids, reason);
+        return plans.withholdPlanned(workspaceId, feedbackId);
+    }
+
+    public List<FeedbackCopy> findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(long workspaceId, UUID feedbackId) {
+        return withReceipts(
+                workspaceId, rows.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId), false);
+    }
+
+    public List<FeedbackCopy> findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc(
+            long workspaceId, Collection<UUID> feedbackIds) {
+        return withReceipts(
+                workspaceId, rows.findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc(workspaceId, feedbackIds), false);
+    }
+
+    public List<FeedbackCopy> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids) {
+        return withReceipts(workspaceId, rows.findByWorkspaceIdAndIdIn(workspaceId, ids), false);
+    }
+
+    public List<FeedbackCopy> lockByFeedbackId(long workspaceId, UUID feedbackId) {
+        return withReceipts(workspaceId, rows.lockByFeedbackId(workspaceId, feedbackId), true);
+    }
+
+    public List<ChatCopy> chatCopiesOf(long workspaceId, UUID[] feedbackIds) {
+        return rows.chatCopiesOf(workspaceId, feedbackIds);
+    }
+
+    public List<UUID> lockCopiesAndFindHeld(long workspaceId, UUID[] feedbackIds) {
+        return rows.lockCopiesAndFindHeld(workspaceId, feedbackIds);
+    }
+
+    public List<UUID> lockThreadsAndFindHeld(long workspaceId, UUID[] feedbackIds) {
+        return rows.lockThreadsAndFindHeld(workspaceId, feedbackIds);
+    }
+
+    public Set<UUID> incorrectCopyIdsOf(long workspaceId, Collection<UUID> feedbackIds) {
+        return rows.incorrectCopyIdsOf(workspaceId, feedbackIds);
+    }
+
+    public Set<UUID> removalAskedCopyIds(long workspaceId, UUID feedbackId) {
+        return rows.removalAskedCopyIds(workspaceId, feedbackId);
+    }
+
+    public boolean existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(UUID id, long workspaceId) {
+        return rows.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(id, workspaceId);
+    }
+
+    public Set<UUID> copyIdsAbout(
+            long workspaceId, long developerId, Collection<UUID> feedbackIds, Collection<Long> itemIds) {
+        return rows.copyIdsAbout(workspaceId, developerId, feedbackIds, itemIds);
+    }
+
+    public List<RemovableCopy> withRemovableCopy(
+            long workspaceId, long developerId, Collection<UUID> feedbackIds, Collection<Long> itemIds) {
+        return rows.withRemovableCopy(workspaceId, developerId, feedbackIds, itemIds);
+    }
+
+    public boolean removalAskedOfComment(long workspaceId, UUID feedbackId, String externalRef) {
+        return rows.removalAskedOfComment(workspaceId, feedbackId, externalRef);
+    }
+
+    public boolean hasWriteFence(long workspaceId, UUID feedbackId) {
+        return rows.hasWriteFence(workspaceId, feedbackId);
+    }
+
+    public List<String> otherWriteMarkers(long workspaceId, Collection<Long> itemIds, UUID feedbackId) {
+        return rows.otherWriteMarkers(workspaceId, itemIds, feedbackId);
+    }
+
+    public List<UUID> writeFencedFeedbackIds(long workspaceId, UUID[] feedbackIds) {
+        return rows.writeFencedFeedbackIds(workspaceId, feedbackIds);
+    }
+
+    public Optional<Instant> runningAttemptStartedAt(long workspaceId, long developerId, UUID turnId, int attempt) {
+        return rows.runningAttemptStartedAt(workspaceId, developerId, turnId, attempt);
+    }
+
+    public int claimConversation(long workspaceId, UUID feedbackId, UUID copyId, UUID turnId) {
+        return rows.claimConversation(workspaceId, feedbackId, copyId, turnId);
+    }
+
+    public Optional<String> completedConversationText(long workspaceId, UUID turnId, UUID entryId, UUID feedbackId) {
+        return rows.completedConversationText(workspaceId, turnId, entryId, feedbackId);
+    }
+
+    public int recordConversationDelivered(
+            long workspaceId, UUID feedbackId, UUID copyId, UUID turnId, UUID entryId, Instant at) {
+        return rows.recordConversationDelivered(workspaceId, feedbackId, copyId, turnId, entryId, at);
+    }
+
+    public int recordConversationOutcome(
+            long workspaceId,
+            UUID feedbackId,
+            UUID copyId,
+            UUID turnId,
+            String state,
+            @Nullable String reason,
+            String readback,
+            @Nullable String detail) {
+        return rows.recordConversationOutcome(workspaceId, feedbackId, copyId, turnId, state, reason, readback, detail);
+    }
+
+    public List<UnsettledClaim> findUnsettledConversationClaims(
+            long workspaceId, UUID turnId, Instant since, Instant until) {
+        return rows.findUnsettledConversationClaims(workspaceId, turnId, since, until);
+    }
+
+    public boolean hasNewerSummaryReceipt(long workspaceId, UUID feedbackId, String externalRef) {
+        return rows.hasNewerSummaryReceipt(workspaceId, feedbackId, externalRef);
+    }
+
+    public List<UUID> findResolvedByHephaestus(long workspaceId, Collection<UUID> copyIds) {
+        return rows.findResolvedByHephaestus(workspaceId, copyIds);
+    }
+
+    public List<UUID> findClosedAsFixed(long workspaceId, Collection<UUID> copyIds) {
+        return rows.findClosedAsFixed(workspaceId, copyIds);
+    }
+
+    public Set<UUID> incorrectCopyIds(long workspaceId, UUID feedbackId) {
+        return incorrectCopyIdsOf(workspaceId, List.of(feedbackId));
+    }
+    /** The copies of this feedback that may not stand on the work: on a result marked incorrect, or asked to be removed. */
+    public Set<UUID> copyIdsToRemove(long workspaceId, UUID feedbackId) {
+        var ids = new HashSet<>(incorrectCopyIds(workspaceId, feedbackId));
+        ids.addAll(removalAskedCopyIds(workspaceId, feedbackId));
+        return ids;
+    }
+
+    public int oweRemoval(long workspaceId, UUID feedbackId, UUID copyId) {
+        if (!rows.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(copyId, workspaceId)) return 0;
+        clearCorrectionReasons(workspaceId, feedbackId, List.of(copyId));
+        return corrections.oweRemoval(workspaceId, feedbackId, copyId);
+    }
+
+    public int beginWrite(
+            long workspaceId,
+            UUID feedbackId,
+            UUID copyId,
+            Instant startedAt,
+            @Nullable String editedRef,
+            @Nullable String editedUrl) {
+        lockByFeedbackId(workspaceId, feedbackId);
+        if (rows.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(copyId, workspaceId)) return 0;
+        return writes.beginWrite(workspaceId, feedbackId, copyId, startedAt, editedRef, editedUrl);
+    }
+
+    public int nameEditedComment(
+            long workspaceId, UUID feedbackId, UUID copyId, String editedRef, @Nullable String editedUrl) {
+        return writes.nameEditedComment(workspaceId, feedbackId, copyId, editedRef, editedUrl);
+    }
+
+    public int confirmPosted(
+            long workspaceId,
+            UUID feedbackId,
+            UUID copyId,
+            Instant postedAt,
+            @Nullable String externalRef,
+            @Nullable String externalUrl,
+            String kind,
+            @Nullable String threadRef) {
+        lockByFeedbackId(workspaceId, feedbackId);
+        int changed = writes.confirmPosted(
+                workspaceId,
+                feedbackId,
+                copyId,
+                postedAt,
+                new CommentPlacements.Location(externalRef, externalUrl, threadRef));
+        if (changed > 0 && kind.equals("FILE_NOTE")) rows.fileNote(workspaceId, copyId);
+        return changed;
+    }
+
+    /** A restore can find a post that a mark or a removal request has since held back. */
+    public void planFound(FeedbackCopy copy, String marker) {
+        long workspaceId = copy.getWorkspaceId();
+        var ids = List.of(copy.getId());
+        if (plans.restoreUnsent(workspaceId, copy.getFeedbackId(), ids) == 1) {
+            rows.reason(workspaceId, ids, null);
+            placements.mark(workspaceId, copy.getId(), marker);
+        }
+    }
+
+    public int recoverPosted(
+            long workspaceId, UUID feedbackId, UUID copyId, DeliveryMarkers.Marker marker, Instant observedAt) {
+        lockByFeedbackId(workspaceId, feedbackId);
+        int changed = placements.recoverPosted(workspaceId, feedbackId, copyId, marker, observedAt);
+        if (changed > 0 && marker.noteForm() == DeliveryMarkers.NoteForm.FILE) rows.fileNote(workspaceId, copyId);
+        return changed;
+    }
+
+    public int recordAbsent(long workspaceId, UUID feedbackId, UUID copyId, String error) {
+        return writes.recordAbsent(workspaceId, feedbackId, copyId, error);
+    }
+
+    public int recordNotWritten(long workspaceId, UUID feedbackId, UUID copyId, String error) {
+        return writes.recordNotWritten(workspaceId, feedbackId, copyId, error);
+    }
+
+    public int recordUnrecordedWriteSent(long workspaceId, UUID feedbackId, Instant at) {
+        return writes.recordUnrecordedWriteSent(workspaceId, feedbackId, at);
+    }
+
+    public int recordWriteSent(long workspaceId, UUID feedbackId, Instant at) {
+        return writes.recordWriteSent(workspaceId, feedbackId, at);
+    }
+
+    public int planRefused(long workspaceId, UUID feedbackId, UUID copyId) {
+        lockByFeedbackId(workspaceId, feedbackId);
+        boolean removed = rows.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(copyId, workspaceId);
+        int changed = writes.planRefused(workspaceId, feedbackId, copyId, removed);
+        if (changed > 0) rows.reason(workspaceId, List.of(copyId), removed ? "REACTED_DISAGREE" : null);
+        return changed;
+    }
+
+    public int withholdNotWritten(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
+        lockByFeedbackId(workspaceId, feedbackId);
+        int changed = plans.withholdNotWritten(workspaceId, feedbackId, copyId);
+        if (changed > 0) rows.reason(workspaceId, List.of(copyId), reason);
+        return changed;
+    }
+
+    public int retryNotWritten(long workspaceId, UUID feedbackId) {
+        lockByFeedbackId(workspaceId, feedbackId);
+        return plans.retryNotWritten(
+                workspaceId,
+                feedbackId,
+                removalAskedCopyIds(workspaceId, feedbackId).toArray(UUID[]::new));
+    }
+
+    public void askCorrectionAgain(long workspaceId, UUID feedbackId, Collection<UUID> copyIds) {
+        clearCorrectionReasons(workspaceId, feedbackId, copyIds);
+        corrections.askCorrectionAgain(workspaceId, feedbackId, copyIds);
+    }
+
+    private List<FeedbackCopy> clearCorrectionReasons(
+            long workspaceId, UUID feedbackId, @Nullable Collection<UUID> selected) {
+        var held = lockByFeedbackId(workspaceId, feedbackId);
+        var ids = held.stream()
+                .filter(c -> selected == null || selected.contains(c.getId()))
+                .filter(c -> c.getState() == FeedbackCopyState.POSTED || c.getState() == FeedbackCopyState.RETRACTED)
+                .filter(c -> c.getStopReason() != null)
+                .map(FeedbackCopy::getId)
+                .toList();
+        if (!ids.isEmpty()) rows.reason(workspaceId, ids, null);
+        return held;
+    }
+
+    public void refuseRestore(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
+        if (lockByFeedbackId(workspaceId, feedbackId).stream()
+                .anyMatch(copy -> copy.getId().equals(copyId) && copy.getState() == FeedbackCopyState.RETRACTED))
+            rows.reason(workspaceId, List.of(copyId), reason);
+    }
+
+    public void requestRestore(long workspaceId, UUID feedbackId) {
+        clearCorrectionReasons(workspaceId, feedbackId, null);
+        corrections.requestRestore(workspaceId, feedbackId);
+    }
+
+    public int recordError(
+            long workspaceId,
+            UUID feedbackId,
+            UUID copyId,
+            @Nullable String reason,
+            @Nullable String readback,
+            @Nullable String error) {
+        return corrections.recordError(workspaceId, feedbackId, copyId, reason, readback, error);
+    }
+
+    public int confirmCorrection(long workspaceId, UUID feedbackId, UUID copyId, String state) {
+        var held = clearCorrectionReasons(workspaceId, feedbackId, List.of(copyId));
+        int changed = corrections.confirmCorrection(workspaceId, feedbackId, copyId, state);
+        if (changed == 1
+                && state.equals("RETRACTED")
+                && held.stream()
+                        .anyMatch(copy -> copy.getId().equals(copyId)
+                                && copy.getState() == FeedbackCopyState.POSTED
+                                && copy.getPostedAt() != null)) rows.expireExport(workspaceId, feedbackId, copyId);
+        return changed;
+    }
+
+    public int withholdCopy(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
+        lockByFeedbackId(workspaceId, feedbackId);
+        int changed = plans.withholdCopy(workspaceId, feedbackId, copyId);
+        if (changed > 0) rows.reason(workspaceId, List.of(copyId), reason);
+        return changed;
+    }
+
+    public int withholdUnwritten(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
+        lockByFeedbackId(workspaceId, feedbackId);
+        int changed = plans.withholdUnwritten(workspaceId, feedbackId, copyId);
+        if (changed > 0) rows.reason(workspaceId, List.of(copyId), reason);
+        return changed;
+    }
+
+    public int recordPlannedError(
+            long workspaceId, UUID feedbackId, Collection<UUID> copyIds, @Nullable String detail) {
+        return plans.recordPlannedError(workspaceId, feedbackId, copyIds, detail);
+    }
+
+    public int failUnstarted(long workspaceId, UUID feedbackId, boolean keepDeleted) {
+        return plans.failUnstarted(workspaceId, feedbackId, keepDeleted);
+    }
 }

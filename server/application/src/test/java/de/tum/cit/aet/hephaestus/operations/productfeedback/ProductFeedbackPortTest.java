@@ -7,7 +7,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackNotificationQuery;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
@@ -16,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class ProductFeedbackPortTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-01-12T10:00:00Z");
@@ -66,17 +70,32 @@ class ProductFeedbackPortTest extends BaseUnitTest {
     @Test
     void shouldRecheckErasureAndManualCleanupWhenAnEmailIsRetried() {
         var id = UUID.randomUUID();
-        var cleanup = new ProductFeedbackCleanup("example/repo", 1L, 2L, UUID.randomUUID(), 3L, false, NOW, NOW);
-        var ids = List.of(cleanup.getId());
-        var cleanups = mock(ProductFeedbackCleanupRepository.class);
+        var actions = new InMemoryIssueActions();
+        var issues = new ReportIssues(
+                actions, actions, destinations, JsonMapper.builder().build());
+        var marker = UUID.randomUUID();
+        var place = new IssuePlace("example/repo", 1L, "R_1", 2L, null, null, false, NOW);
+        var numbered = actions.add(
+                marker,
+                ReportIssues.key(marker),
+                Wanted.GONE,
+                ActionState.DONE,
+                issues.stored(place.at(new ProductFeedbackIssues.Issue(3, "I_3", ""))),
+                NOW);
+        var unknown =
+                actions.add(id, ReportIssues.key(id), Wanted.GONE, ActionState.CANCELLED, issues.stored(place), NOW);
+        var ids = List.of(unknown.id(), numbered.id());
         when(reports.existsById(id)).thenReturn(true, false);
-        when(cleanups.findAllByIdInAndManualSinceNotNullOrderByRepositoryAscIssueNumberAsc(ids))
-                .thenReturn(List.of(cleanup))
-                .thenReturn(List.of());
-        ProductFeedbackNotificationQuery notifications = new ProductFeedbackNotificationQueryService(reports, cleanups);
+        ProductFeedbackNotificationQuery notifications =
+                new ProductFeedbackNotificationQueryService(reports, actions, issues);
 
         assertThat(notifications.exists(id)).isTrue();
-        assertThat(notifications.waitingCleanupIssues(ids)).containsExactly("https://github.com/example/repo/issues/3");
+        assertThat(notifications.waitingCleanupIssues(ids))
+                .containsExactly(
+                        "https://github.com/example/repo/issues/3",
+                        "example/repo: the issue whose body contains hephaestus-product-feedback:" + id);
+
+        ids.forEach(actions::finishStep);
         assertThat(notifications.exists(id)).isFalse();
         assertThat(notifications.waitingCleanupIssues(ids)).isEmpty();
     }

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PreparedReviewQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -115,10 +115,11 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot publish developer feedback.");
         var checks = (ObjectNode) review.getChecks().deepCopy();
+        var status = review.getStatus();
         var existingDigests = new ArrayList<String>();
         for (var draft : drafts) {
             var existing = feedback.findByIdAndWorkspaceId(draft.id(), workspaceId);
-            if (!repair && review.getStatus() != ReviewStatus.RUNNING && existing.isEmpty())
+            if (!repair && status != ReviewStatus.RUNNING && existing.isEmpty())
                 throw conflict("This review is no longer running.");
             appendComposition(checks, draft);
             if (existing.isPresent()) existingDigests.add(digests.current(workspaceId, draft.id()));
@@ -132,7 +133,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         String key = existingDigests.size() == drafts.size()
                 ? digests.orderedPackageDigest(existingDigests)
                 : CHECK_RECEIPT_KEY;
-        appendReceipt(checks, key, clock.instant(), repair ? Mode.REPAIR : Mode.RUNNING, review.getStatus());
+        appendReceipt(checks, key, clock.instant(), repair ? Mode.REPAIR : Mode.RUNNING, status);
     }
 
     private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
@@ -225,31 +226,28 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         var origin = ledger.originForPackage(workspaceId, itemId, drafts);
         // An eraser locks the review, then the results in id order, then their feedback. This composer meets it at the
         // review or at a result, before either side holds a feedback row that the other wants.
-        var held = preparation.hold(workspaceId, proposals);
+        var read = window == null ? null : window.sources();
+        var resultIds = new HashSet<UUID>();
+        if (read != null) {
+            resultIds.addAll(read.results());
+            // A cut support file can leave a cited result out of the read. Its job receipt still counts.
+            for (var draft : drafts) draft.basis().forEach(input -> resultIds.add(input.resultId()));
+            if (!read.feedback().isEmpty())
+                basis.findReadRows(workspaceId, read.feedback()).forEach(row -> resultIds.add(row.resultId()));
+        }
+        var held = preparation.hold(workspaceId, proposals, resultIds);
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        // Before any piece holds the recipient's identity: the receipt read waits for an erasure that owns the copies,
-        // and that erasure may wait for the identity. The proposal's basis is what its composition read. Support that a
-        // practice-page piece gains later in preparation was not read, and the review's own job receipt already names
-        // the people of the support that the composition read.
-        var copied = drafts.stream()
-                .map(draft -> ledger.copiedPeople(
-                        draft.workspaceId(),
-                        draft.reviewId(),
-                        draft.copiedPeople(),
-                        draft.basis().stream()
-                                .map(FeedbackBasisInput::resultId)
-                                .distinct()
-                                .toList()))
-                .toList();
+        var copied = ledger.copiedPeople(drafts, read, resultIds);
         var pieces = IntStream.range(0, drafts.size())
                 .mapToObj(index -> preparePiece(
                         review, origin, proposals.get(index), held, copied.get(index), acceptedAt, repair, window))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
-        var checks = (ObjectNode) review.getChecks().deepCopy();
+        var recorded = review.getChecks();
+        var checks = (ObjectNode) recorded.deepCopy();
         Instant preparedAt = appendReceipt(checks, packageDigest, acceptedAt, mode, review.getStatus());
-        if (!checks.equals(review.getChecks())) {
+        if (!checks.equals(recorded)) {
             review.setChecks(checks);
             reviews.saveAndFlush(review);
         }
@@ -281,6 +279,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                         && compositions.path(row.getId().toString()).isObject())
                 .findFirst()
                 .map(row -> new PreparedReviewOnWork(
+                        row.getId(),
                         row.getBody(),
                         copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, row.getId()).stream()
                                 .filter(copy -> copy.getKind() == FeedbackCopyKind.LINE_NOTE)
@@ -408,7 +407,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                                     .filter(problem -> problem.getResultId().equals(result.getId()))
                                     .isEmpty()) throw conflict("A cited problem does not belong to the result.");
                     if (input.ordinal() < 0) throw new IllegalArgumentException("Basis order must be nonnegative.");
-                    return FeedbackBasis.builder()
+                    return TextSource.builder()
                             .id(FeedbackIds.basis(draft.id(), input.resultId(), problemId))
                             .workspaceId(draft.workspaceId())
                             .feedbackId(draft.id())
@@ -422,7 +421,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         var planned =
                 draft.copies().stream().map(input -> planned(draft, input)).toList();
         if (planned.stream().map(FeedbackCopy::getPosition).distinct().count() != planned.size()
-                || edges.stream().map(FeedbackBasis::getId).distinct().count() != edges.size())
+                || edges.stream().map(TextSource::getId).distinct().count() != edges.size())
             throw new IllegalArgumentException("Feedback references must be distinct.");
         if (draft.destination() == FeedbackDestination.PRACTICE_PAGE && !planned.isEmpty())
             throw new IllegalArgumentException("Practice-page feedback has no physical copy.");
@@ -477,6 +476,15 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             return preparedReceipt(existing.get(), preparedAt);
         }
         ledger.record(row, edges, planned, draft.model(), copied, preparedAt);
+        var read = window == null ? null : window.sources();
+        if (read != null && row.getState() != FeedbackState.WITHHELD)
+            basis.bindComposition(
+                    row.getWorkspaceId(),
+                    row.getId(),
+                    review.getItemId(),
+                    review.getItemVersion(),
+                    read.results().toArray(UUID[]::new),
+                    read.feedback().toArray(UUID[]::new));
         // The repair service binds the original copies before the policy queues its one edit.
         if (!repair)
             policy.prepared(
@@ -575,9 +583,9 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             @Nullable CitationSide side,
             @Nullable String writeKey) {}
 
-    private static List<BasisContent> basisContent(List<FeedbackBasis> edges) {
+    private static List<BasisContent> basisContent(List<TextSource> edges) {
         return edges.stream()
-                .sorted(Comparator.comparingInt(FeedbackBasis::getOrdinal)
+                .sorted(Comparator.comparingInt(TextSource::getOrdinal)
                         .thenComparing(edge -> edge.getId().toString()))
                 .map(edge -> new BasisContent(edge.getResultId(), edge.getProblemId(), edge.getOrdinal()))
                 .toList();
@@ -601,9 +609,9 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private static boolean sameContent(
             Feedback stored,
             Feedback incoming,
-            List<FeedbackBasis> incomingBasis,
+            List<TextSource> incomingBasis,
             List<FeedbackCopy> incomingCopies,
-            List<FeedbackBasis> storedBasis,
+            List<TextSource> storedBasis,
             List<FeedbackCopy> storedCopies) {
         return stored.getWorkspaceId() == incoming.getWorkspaceId()
                 && stored.getReviewId().equals(incoming.getReviewId())

@@ -70,15 +70,15 @@ import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -127,16 +127,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -174,7 +172,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Verifies orphan recovery, retry fencing, and claim eligibility against PostgreSQL. */
 @DisplayName("Orphan recovery over PostgreSQL Integration")
@@ -340,9 +337,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         workspace = TestEntities.activeWorkspace("orphan-recovery-ws");
         workspace.getFeatures().setPracticesEnabled(true);
-        workspace = workspaceRepository.save(workspace);
-        PracticeSettingsFixtures.row(jdbc, workspace.getId());
-        FeedbackSettingsFixtures.row(jdbc, workspace.getId());
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
 
         LlmConnection connection = connectionRepository.save(LlmCatalogTestFixtures.connection("orphan-recovery"));
         instanceModel =
@@ -366,8 +361,14 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 "orphan-recovery-practice",
                 new ItemKind("scm.pull_request"),
-                DefinitionTestFixtures.definition(
-                        new ItemKind("scm.pull_request"), "Orphan recovery practice", "The first definition", null),
+                // About no role, so that an assignment of it can also name nobody.
+                DefinitionTestFixtures.withAbout(
+                        DefinitionTestFixtures.definition(
+                                new ItemKind("scm.pull_request"),
+                                "Orphan recovery practice",
+                                "The first definition",
+                                null),
+                        null),
                 null,
                 0,
                 null));
@@ -882,6 +883,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldEndAPrivateReviewWhenTheMemberWhoAskedLeftAndCameBackButNotWhenAColleagueLeaves() {
         UUID jobId = runningJobOwnedBy("private-review", Instant.now(), 0);
         long requester = member();
+        // A private review runs only on a model that its requester chose.
+        jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", requester);
         long colleague = member();
         privateReview(jobId, requester);
         AgentRunFence fence =
@@ -1136,7 +1139,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             var receipt = privateComposition.prepare(
                     owned,
                     new FeedbackPackage(
-                            Arrays.stream(admitted).map(Result::getId).toList(), List.of(piece), false, null),
+                            Arrays.stream(admitted).map(Result::getId).toList(),
+                            List.of(piece),
+                            false,
+                            null,
+                            null,
+                            null),
                     new AdmittedResultProjectionService.Admitted(rows, Set.of(), Map.of()),
                     new FeedbackCompositionService.Read(
                             new FeedbackCompositionContext(null, null),
@@ -1265,19 +1273,25 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
             long itemId = job.getInput().itemId();
             jdbc.update(
-                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)"
-                            + " VALUES (?,?,?,?,'READY','ITEM')",
+                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
+                            + " SELECT review_id,workspace_id,?,?,status,level,method FROM review_practice"
+                            + " WHERE review_id=? AND workspace_id=? AND practice_id=?",
+                    sibling.getId(),
+                    sibling.getCurrentVersion().getId(),
                     job.getReviewId(),
                     workspace.getId(),
-                    sibling.getId(),
-                    sibling.getCurrentVersion().getId());
+                    practice.getId());
             jdbc.update(
-                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)"
-                            + " SELECT ?,?,?,?,item_version FROM review WHERE workspace_id=? AND id=?",
+                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)"
+                            + " SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version FROM review WHERE workspace_id=? AND id=?",
                     job.getReviewId(),
                     workspace.getId(),
                     sibling.getId(),
                     itemId,
+                    itemId,
+                    workspace.getId(),
+                    itemId,
+                    workspace.getId(),
                     workspace.getId(),
                     job.getReviewId());
             job.setInput(new ReviewJobInput(
@@ -1299,6 +1313,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     String.class,
                     workspace.getId(),
                     job.getReviewId()));
+            var workItem = privateItems
+                    .findByIdAndWorkspaceId(job.getInput().itemId(), job.getWorkspaceId())
+                    .orElseThrow();
             var row = practiceResultRepository.saveAndFlush(Result.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(job.getWorkspaceId())
@@ -1306,6 +1323,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .practiceId(about.getId())
                     .practiceVersionId(about.getCurrentVersion().getId())
                     .itemId(job.getInput().itemId())
+                    .itemKind(workItem.getKind().value())
+                    .itemPath(workItem.getPath())
                     .itemVersion(version)
                     .developerId(accountId)
                     .outcome(ResultOutcome.NOT_MET)
@@ -1590,7 +1609,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
      */
     private ReviewJobClaimService reviewClaims() {
         var policy = mock(ReviewMemberAiPolicy.class);
-        when(policy.permitsReview(any(), any())).thenReturn(true);
+        SandboxReviewClaims.answering(policy, true);
         when(policy.route(any(), any()))
                 .thenReturn(Optional.of(new ModelRoute(
                         requireNonNull(workspace.getId()),
@@ -1606,9 +1625,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         return new ReviewJobClaimService(
                 jobRepository,
                 policy,
+                SandboxReviewClaims.permission(context, policy, assignments),
                 mock(ReviewMethodVerifier.class),
                 assignments,
-                context.getBean(JsonMapper.class),
                 context.getBean(ReviewStart.class),
                 budgets,
                 RunModelPortFixtures.keepingFrozenModels(context.getBean(RunModelAdmission.class)),
@@ -2087,6 +2106,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
             UUID id = UUID.randomUUID();
+            var workItem = privateItems
+                    .findByIdAndWorkspaceId(job.getInput().itemId(), job.getWorkspaceId())
+                    .orElseThrow();
             var row = Result.builder()
                     .id(id)
                     .workspaceId(job.getWorkspaceId())
@@ -2094,6 +2116,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .practiceId(practice.getId())
                     .practiceVersionId(practice.getCurrentVersion().getId())
                     .itemId(job.getInput().itemId())
+                    .itemKind(workItem.getKind().value())
+                    .itemPath(workItem.getPath())
                     .itemVersion("fixture:one")
                     .developerId(null)
                     .outcome(ResultOutcome.MET)
@@ -2248,29 +2272,43 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             itemVersion = privateItemSource.pin(preparedWork, null).version().value();
         }
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
-                        + " (?,?,?,?,?,?,now(),'ITEM_REVISION',?)",
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
+                        + " (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,?,now(),'ITEM_REVISION',?)",
                 job.getReviewId(),
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 origin == ReviewOrigin.TRIAL ? "TRIAL" : "ITEM",
                 itemVersion,
                 origin.name(),
                 origin == ReviewOrigin.TRIAL ? "OPERATIONAL" : "PERSONAL");
+        var slots = List.of(new BoundModelSlot(
+                "review",
+                ModelKind.CHAT,
+                new de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel(
+                        "instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of())));
+        String digest = requireNonNull(jdbc.queryForObject(
+                "SELECT review_model_digest(CAST(? AS jsonb))", String.class, objectMapper.writeValueAsString(slots)));
         jdbc.update(
-                "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level) VALUES"
-                        + " (?,?,?,?,'READY','ITEM')",
+                "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
+                        + " VALUES (?,?,?,?,'READY','ITEM',CAST(? AS jsonb))",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),
-                practice.getCurrentVersion().getId());
+                practice.getCurrentVersion().getId(),
+                objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
         jdbc.update(
-                "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version) VALUES"
-                        + " (?,?,?,?,?)",
+                "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail) VALUES"
+                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'{\"developerId\":null}')",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
+                itemId,
+                workspace.getId(),
                 itemVersion);
         job.setInput(new ReviewJobInput(
                 itemId, List.of(new ReviewAssignmentId(job.getReviewId(), practice.getId(), itemId))));

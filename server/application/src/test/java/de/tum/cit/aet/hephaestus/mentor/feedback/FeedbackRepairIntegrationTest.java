@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -49,13 +50,14 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -85,6 +87,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     CommentRemoval removal;
+
+    @Autowired
+    FeedbackCardService cards;
 
     @Autowired
     OnWorkFeedback onWork;
@@ -568,14 +573,16 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         UUID copyId = children().getFirst().getId();
-        jdbc.update(
-                "UPDATE feedback_copy SET thread_ref='owned-thread' WHERE workspace_id=? AND id=?",
-                workspace.getId(),
-                copyId);
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE feedback_copy SET thread_ref='another-thread' WHERE workspace_id=? AND id=?",
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET thread_ref='owned-thread' WHERE workspace_id=? AND copy_id=?",
                         workspace.getId(),
-                        copyId))
+                        copyId);
+        assertThatThrownBy(() -> PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE comment_placement SET thread_ref='another-thread' WHERE workspace_id=? AND copy_id=?",
+                                workspace.getId(),
+                                copyId))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("thread binding is immutable");
         assertThat(copies.findById(copyId).orElseThrow().getThreadRef()).isEqualTo("owned-thread");
@@ -725,10 +732,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         provider.updateFailure = Failure.BEFORE_CREATE;
         transport.sender().send(workspace.getId(), revision);
         provider.updateFailure = Failure.NONE;
-        jdbc.update(
-                "UPDATE feedback_copy SET edited_ref = NULL, edited_url = NULL WHERE workspace_id = ? AND feedback_id = ?",
-                workspace.getId(),
-                revision);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET edited_ref = NULL, edited_url = NULL WHERE workspace_id = ? AND owner_id = ?",
+                        workspace.getId(),
+                        revision);
         assertThatThrownBy(() -> custody.requireAcknowledged(workspace.getId(), List.of(revision)))
                 .isInstanceOf(PersonDataCopyUnresolved.class);
 
@@ -757,7 +765,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         inTransaction(() -> {
             custody.release(workspace.getId(), List.of(revision));
-            feedback.deleteByWorkspaceIdAndIds(workspace.getId(), new UUID[] {revision});
+            copies.erase(workspace.getId(), List.of(revision), false);
         });
         assertThat(resolutionOfTheNewestSend(revision))
                 .as("the action still runs, so it has no uncertain write yet")
@@ -782,7 +790,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         var deletion = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, () -> {
             if (releasesFirst) custody.release(workspace.getId(), List.of(ids));
-            feedback.deleteByWorkspaceIdAndIds(workspace.getId(), ids);
+            copies.erase(workspace.getId(), List.of(ids), false);
             if (!releasesFirst) ErasedFeedbackWrites.release(actions, workspace.getId(), List.of(ids));
         });
         var end = CompletableFuture.runAsync(() -> endUncertain(owner));
@@ -1264,6 +1272,46 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .as("the edit that waited")
                 .extracting(FeedbackCopy::getState)
                 .containsOnly(FeedbackCopyState.WITHHELD);
+    }
+
+    @Test
+    void shouldOfferRemovalAgainOnTheNewResultWhenTheEditWaitedAndTheDeleteWasNotConfirmed() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID prior = feedbackId;
+        createReviewOn(itemId);
+        supportingResult = negativeResult();
+        UUID edit = submitCorrection(prior, supportingResult);
+        var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, Instant.now());
+        bind(card, supportingResult);
+
+        askToRemove(card.getId());
+        transport.sender().send(workspace.getId(), edit);
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND kind = 'RETRACT_FEEDBACK' AND state = 'ADMITTED'",
+                workspace.getId());
+        provider.deletion = CopyUpdateKind.TRANSIENT;
+        transport.sender().send(workspace.getId(), prior);
+
+        assertThat(sends.findById(prior).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior))
+                .extracting(FeedbackCopy::getReadback)
+                .contains(FeedbackCopyReadback.TRANSIENT);
+        assertThat(removable(card.getId())).isTrue();
+
+        provider.deletion = CopyUpdateKind.GONE;
+        askToRemove(card.getId());
+        transport.sender().send(workspace.getId(), prior);
+        assertThat(provider.physical).isEmpty();
+        assertThat(removable(card.getId())).isFalse();
+    }
+
+    private boolean removable(UUID card) {
+        return Objects.requireNonNull(cards.copies(workspace.getId(), developerId, List.of(card), false)
+                        .summaries()
+                        .get(card))
+                .removable();
     }
 
     @Test

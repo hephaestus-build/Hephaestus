@@ -4,8 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -32,7 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class SlackPersonalContextService {
-    private final ConnectionQueries connections;
+    private final MessageTeams teams;
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry providers;
     private final SlackPersonalContextGrantRepository grants;
@@ -87,13 +86,9 @@ public class SlackPersonalContextService {
             long connectionId, long providerId, String teamId, String slackUserId, List<String> connectedUsers) {}
 
     private OwnBinding ownBinding(long workspaceId, long accountId) {
-        var connection = connections
-                .findActive(workspaceId, IntegrationKind.SLACK)
-                .orElseThrow(() -> notFound("Slack is not connected for this workspace."));
-        String teamId = connection.providerAccountId();
-        if (teamId == null) {
-            throw notFound("Slack is not connected for this workspace.");
-        }
+        var team =
+                teams.findActive(workspaceId).orElseThrow(() -> notFound("Slack is not connected for this workspace."));
+        String teamId = team.teamId();
         long providerId = providers.resolveProviderId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL);
         var users = identities.activeLinksForAccount(accountId).stream()
                 .filter(found -> Objects.equals(found.providerId(), providerId))
@@ -104,7 +99,7 @@ public class SlackPersonalContextService {
                 .toList();
         if (users.isEmpty()) throw notFound("Slack account is not linked for this workspace.");
         return new OwnBinding(
-                connection.id(),
+                team.connection().connectionId(),
                 providerId,
                 teamId,
                 users.getFirst(),

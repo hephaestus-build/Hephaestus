@@ -419,7 +419,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSettleTheRequestOnTheFirstClaimWhenTheBudgetRefusesTheCall() {
         // Below the call's bound of 2,048 output tokens at 8 USD per million, so its hold does not fit.
-        owner.update("UPDATE workspace SET monthly_byo_llm_budget_usd = 0.01 WHERE id = ?", seeds.workspace());
+        owner.update(
+                "UPDATE llm_budget SET monthly_usd = 0.01, origin = NULL WHERE workspace_id = ? AND purse = 'WORKSPACE'",
+                seeds.workspace());
 
         assertThat(runner.run(seeds.account())).isOne();
 
@@ -445,7 +447,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"0.04", "0.05"})
     void shouldCallAgainOnTheNextClaimWhenOnlyOpenCallsHoldTheBudget(String openBound) {
         // The call's bound of about 0.016 USD fits under the cap, but not beside the open call's bound.
-        owner.update("UPDATE workspace SET monthly_byo_llm_budget_usd = 0.05 WHERE id = ?", seeds.workspace());
+        owner.update(
+                "UPDATE llm_budget SET monthly_usd = 0.05, origin = NULL WHERE workspace_id = ? AND purse = 'WORKSPACE'",
+                seeds.workspace());
         UUID open = UUID.randomUUID();
         owner.update(
                 "INSERT INTO llm_usage_event (id, workspace_id, job_type, source_type, source_id, source_attempt,"

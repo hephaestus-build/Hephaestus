@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCal
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding.Reported;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -96,7 +95,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("\"2026-11-01T00:00:00Z\"");
 
         verify(binding).reportSuspension(5001L, true);
-        verify(binding, never()).report(any(), any());
+        verify(binding, never()).reportListed(any(), any());
         verifyNoInteractions(accountWorkspaces);
     }
 
@@ -121,7 +120,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheNextInstallationWhenOneFails() {
-        when(binding.report(any(), any()))
+        when(binding.reportListed(any(), any()))
                 .thenThrow(new IllegalStateException("fixture"))
                 .thenReturn(new Reported(false, 12L));
 
@@ -132,7 +131,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheInstallationsOfEveryPage() {
-        when(binding.report(any(), any())).thenReturn(new Reported(false, 11L));
+        when(binding.reportListed(any(), any())).thenReturn(new Reported(false, 11L));
 
         start(github(installations(101), null));
 
@@ -150,14 +149,14 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     private List<Long> boundInstallations() {
         var bound = ArgumentCaptor.forClass(InstallationData.class);
-        verify(binding, atLeastOnce()).report(bound.capture(), any());
+        verify(binding, atLeastOnce()).reportListed(bound.capture(), any());
         return bound.getAllValues().stream()
                 .map(InstallationData::installationId)
                 .toList();
     }
 
     private void reported(Reported reported) {
-        when(binding.report(INSTALLATION, RepositorySelection.SELECTED)).thenReturn(reported);
+        when(binding.reportListed(INSTALLATION, "selected")).thenReturn(reported);
     }
 
     /** The server start. GitHub lists one installation for each value of {@code suspended_at}. */

@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.action.ToolActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.RequestAnswerText;
 import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
@@ -40,12 +42,13 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
+class ReviewCommandReplyAdapter implements ReviewCommandReplies, ToolActionAdapter {
     private static final Duration SHORTEST_WAIT = Duration.ofSeconds(1);
 
     private final AgentActions actions;
     private final List<ScmCommentReplySink> sinks;
-    private final ConnectionQueries.Activity connections;
+    private final ActiveConnections connections;
+    private final ConnectionLocks locks;
     private final WorkDeliveryTarget targets;
     private final RequestAnswerText answerText;
     private final ObjectMapper mapper;
@@ -106,7 +109,7 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
                 ? answer.connectionId()
                 : connections.findActiveId(workspace, answer.provider()).orElse(null);
         return connection != null
-                && connections.holdForActivity(workspace, connection)
+                && locks.shareActive(workspace, connection)
                 && targets.isReachable(workspace, answer.itemId());
     }
 
@@ -115,8 +118,16 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
     public void holdOwner(ActionRef action) {}
 
     @Override
+    public void ended(ActionEnded ended) {}
+
+    @Override
     public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
         return InactiveWorkspace.WITHHELD;
+    }
+
+    @Override
+    public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
+        return connections.providerSuspended(Objects.requireNonNull(workspaceId));
     }
 
     @Override

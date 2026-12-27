@@ -49,7 +49,9 @@ public class PostedCopyCorrector {
         UUID feedbackId = feedback.getId();
         boolean onlyMarked = MarkRemovalScope.onlyMarked(owner);
         for (var copy : attempt.copies()) {
-            if (copy.getState() != FeedbackCopyState.POSTED && copy.getState() != FeedbackCopyState.RETRACTED) continue;
+            if (copy.getState() != FeedbackCopyState.POSTED
+                    && copy.getState() != FeedbackCopyState.RETRACTED
+                    && !copy.needsRemoval()) continue;
             // Read for each copy: a mark or a removal can change while this send writes the copies before it.
             boolean delete = copies.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(copy.getId(), workspaceId);
             boolean marked = copies.incorrectCopyIds(workspaceId, feedbackId).contains(copy.getId());
@@ -70,7 +72,9 @@ public class PostedCopyCorrector {
                 return;
             }
             // The place is asked for at each write: the writes before it took calls to the provider.
-            if (delete && copy.getExternalRef() != null && delete(copy, targets.current(target), owner)) continue;
+            if ((delete || copy.needsRemoval())
+                    && reference(copy) != null
+                    && delete(copy, targets.current(target), owner)) continue;
             if (copy.getExternalRef() == null
                     || (copy.getKind() == FeedbackCopyKind.SUMMARY && copy.getWriteKey() == null)) {
                 transactions.correctionError(
@@ -105,9 +109,18 @@ public class PostedCopyCorrector {
         return true;
     }
 
+    private static @Nullable String reference(FeedbackCopy copy) {
+        return copy.located() ? copy.getEditedRef() : copy.getExternalRef();
+    }
+
     private static CopyReceipt receipt(FeedbackCopy copy) {
         return new CopyReceipt(
-                copy.getId(), CopyDisposition.POSTED, copy.getExternalRef(), copy.getExternalUrl(), true, null);
+                copy.getId(),
+                CopyDisposition.POSTED,
+                reference(copy),
+                copy.located() ? copy.getEditedUrl() : copy.getExternalUrl(),
+                true,
+                null);
     }
 
     private void correctSummary(
@@ -196,7 +209,7 @@ public class PostedCopyCorrector {
 
     private void apply(FeedbackCopy copy, CopyUpdateReceipt receipt, boolean remove, ActionAttempt owner) {
         if (!copy.getId().equals(receipt.copyId())
-                || (receipt.externalRef() != null && !Objects.equals(copy.getExternalRef(), receipt.externalRef())))
+                || (receipt.externalRef() != null && !Objects.equals(reference(copy), receipt.externalRef())))
             throw new IllegalArgumentException("Correction must address the original copy.");
         switch (receipt.kind()) {
             case EDITED, GONE -> {

@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -56,7 +57,7 @@ public class SlackDataSyncScheduler {
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackChannelMetadataRefresher metadataRefresher;
     private final SlackChannelHistorySyncService historySyncService;
-    private final ConnectionQueries connections;
+    private final MessageTeams connections;
     private final SyncJobService syncJobService;
     private final SlackSyncProperties properties;
     private final Executor activationSyncs;
@@ -70,7 +71,7 @@ public class SlackDataSyncScheduler {
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelMetadataRefresher metadataRefresher,
             SlackChannelHistorySyncService historySyncService,
-            ConnectionQueries connections,
+            MessageTeams connections,
             SyncJobService syncJobService,
             SlackSyncProperties properties) {
         this(
@@ -90,7 +91,7 @@ public class SlackDataSyncScheduler {
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelMetadataRefresher metadataRefresher,
             SlackChannelHistorySyncService historySyncService,
-            ConnectionQueries connections,
+            MessageTeams connections,
             SyncJobService syncJobService,
             SlackSyncProperties properties,
             Executor activationSyncs) {
@@ -252,12 +253,11 @@ public class SlackDataSyncScheduler {
     }
 
     private Optional<WorkspaceConnectionRef> activeBinding(long workspaceId) {
-        var refs = connections.findActiveRefs(workspaceId, IntegrationKind.SLACK);
-        if (refs.size() != 1) return Optional.empty();
-        var ref = refs.getFirst();
-        return ref.providerAccountId() != null && !ref.providerAccountId().isBlank()
-                ? Optional.of(ref)
-                : Optional.empty();
+        return connections
+                .findUse(workspaceId)
+                .allowed()
+                .filter(team -> !team.teamId().isBlank())
+                .map(MessageTeam::ref);
     }
 
     /** The job belongs to the admitted team and connection, even if a replacement is now active. */

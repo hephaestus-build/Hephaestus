@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice.settings;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;

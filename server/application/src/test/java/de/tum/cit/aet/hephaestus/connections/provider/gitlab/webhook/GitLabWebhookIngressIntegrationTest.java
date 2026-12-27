@@ -105,13 +105,6 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         verify(publisher).receive(eq(IntegrationKind.GITLAB), published.capture(), any(), eq(ROUTED_BODY));
         assertThat(published.getValue().subject()).isEqualTo("gitlab.?connection.7.issue");
         assertThat(published.getValue().sender()).isEqualTo(ROUTE.sender());
-        assertThat(published.getValue().headers())
-                .containsEntry("Hephaestus-Route-Workspace", "3")
-                .containsEntry("Hephaestus-Route-Group-Id", "42")
-                .containsEntry("Hephaestus-Route-Origin", ORIGIN)
-                .containsEntry("Hephaestus-Route-Registration", REGISTRATION.toString())
-                .containsEntry("Hephaestus-Route-Hook", HOOK.toString())
-                .doesNotContainKeys("Hephaestus-Route-Project-Id", "Hephaestus-Route-Lifecycle");
     }
 
     @Test

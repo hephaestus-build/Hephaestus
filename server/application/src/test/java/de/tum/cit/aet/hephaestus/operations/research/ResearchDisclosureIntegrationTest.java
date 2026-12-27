@@ -18,7 +18,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -111,7 +112,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     List<ResearchDatasetSource> sources;
 
     @Autowired
-    ResearchPractices practices;
+    Practices practices;
 
     @Autowired
     WorkItems workItems;
@@ -209,7 +210,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 read.cutoff(),
                 read.question(),
                 read.grants(),
-                read.rows().withBundled(Map.of()));
+                read.rows()
+                        .withBundle(new BundleMatch(
+                                read.rows().bundle().practices(),
+                                read.rows().bundle().versions(),
+                                Map.of())));
         UUID id = UUID.randomUUID();
         var assembled = ResearchDatasetAssembler.assemble(
                 snapshot,
@@ -278,7 +283,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 body,
                 Timestamp.from(at));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES (?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),
@@ -700,12 +705,16 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         copyPracticeAssignment(own, prior.getPracticeId(), Objects.requireNonNull(prior.getPracticeVersionId()));
         jdbc.update(
                 "INSERT INTO"
-                        + " review_item(workspace_id,review_id,practice_id,item_id,item_version,state,result_id,detail)"
-                        + " VALUES (?,?,?,?,?,'REUSED',?,jsonb_build_object('developerId',CAST(? AS bigint)))",
+                        + " review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,result_id,detail)"
+                        + " VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'REUSED',?,jsonb_build_object('developerId',CAST(? AS bigint)))",
                 own.getWorkspaceId(),
                 own.getReviewId(),
                 prior.getPracticeId(),
                 prior.getItemId(),
+                prior.getItemId(),
+                own.getWorkspaceId(),
+                prior.getItemId(),
+                own.getWorkspaceId(),
                 prior.getItemVersion(),
                 prior.getId(),
                 prior.getDeveloperId());

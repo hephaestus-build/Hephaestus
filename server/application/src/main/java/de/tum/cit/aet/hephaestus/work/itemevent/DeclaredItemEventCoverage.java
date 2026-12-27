@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.itemevent;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
@@ -15,9 +15,9 @@ import org.springframework.stereotype.Component;
 public class DeclaredItemEventCoverage implements ItemEventCoverage {
 
     private final IntegrationManifestRegistry manifests;
-    private final ConnectionQueries connections;
+    private final ActiveConnections connections;
 
-    public DeclaredItemEventCoverage(IntegrationManifestRegistry manifests, ConnectionQueries connections) {
+    public DeclaredItemEventCoverage(IntegrationManifestRegistry manifests, ActiveConnections connections) {
         this.manifests = manifests;
         this.connections = connections;
     }
@@ -35,7 +35,7 @@ public class DeclaredItemEventCoverage implements ItemEventCoverage {
     public Set<ItemEventName> connectedCoverage(long workspaceId) {
         Set<ItemEventName> covered = new HashSet<>();
         for (IntegrationKind kind : manifests.registeredKinds()) {
-            if (connections.findActive(workspaceId, kind).isPresent()) {
+            if (connections.findActiveId(workspaceId, kind).isPresent()) {
                 covered.addAll(contributionOf(kind).allRaisedEvents());
             }
         }

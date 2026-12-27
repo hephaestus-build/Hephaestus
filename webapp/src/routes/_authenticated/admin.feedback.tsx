@@ -318,8 +318,9 @@ function AdminProductFeedbackPage() {
 
 				<AdminProductFeedbackMoveReports
 					count={destinationsQuery.data?.reportsToMove ?? 0}
+					reportIds={destinationsQuery.data?.reportIdsToMove ?? []}
 					moving={fileAll.isPending}
-					onMove={() => fileAll.mutate({})}
+					onMove={(reportIds) => fileAll.mutate({ body: { reportIds } })}
 				/>
 
 				<AdminFeedbackList

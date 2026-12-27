@@ -8,7 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -35,7 +35,7 @@ class GitLabUserServiceTest extends BaseUnitTest {
         var service = new GitLabUserService(
                 mock(UserRepository.class),
                 erased,
-                mock(GitLabInstance.class),
+                mock(GitLabCalls.class),
                 mock(GitLabSyncProperties.class),
                 mock(ObjectProvider.class),
                 mock(ObjectProvider.class));
@@ -60,7 +60,7 @@ class GitLabUserServiceTest extends BaseUnitTest {
         var service = new GitLabUserService(
                 users,
                 erased,
-                mock(GitLabInstance.class),
+                mock(GitLabCalls.class),
                 mock(GitLabSyncProperties.class),
                 mock(ObjectProvider.class),
                 mock(ObjectProvider.class));

@@ -43,6 +43,32 @@ erDiagram
         VARCHAR(16) wanted "NOT NULL"
         VARCHAR(16) seen "NOT NULL"
         INTEGER wanted_revision "NOT NULL"
+        TIMESTAMPTZ announced_at
+        VARCHAR(16) slack_retry_block
+    }
+
+    CommentPlacement {
+        UUID copy_id PK
+        BIGINT workspace_id PK,FK
+        UUID owner_id UK "NOT NULL"
+        VARCHAR(16) wanted "NOT NULL"
+        VARCHAR(16) seen "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(16) readback
+        VARCHAR(512) last_error
+        VARCHAR(48) stop_reason
+        TIMESTAMPTZ write_started_at
+        TIMESTAMPTZ write_sent_at
+        TEXT write_key
+        TEXT write_marker
+        TEXT external_ref UK
+        TEXT external_url
+        TEXT thread_ref
+        TEXT edited_ref
+        TEXT edited_url
+        TEXT observed_key
+        TEXT observed_marker
+        TIMESTAMPTZ posted_at
     }
 
     NotificationSubscription {
@@ -62,6 +88,15 @@ erDiagram
         TIMESTAMPTZ read_at "NOT NULL"
     }
 
+    SilentMode {
+        BIGINT id PK
+        BOOLEAN engaged "NOT NULL"
+        VARCHAR(500) reason
+        TIMESTAMPTZ changed_at
+        BIGINT changed_by_account_id FK
+        UUID revision "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 
@@ -69,7 +104,9 @@ erDiagram
     %% One-to-Many relationships
     Account ||--o{ AgentAction : has
     Workspace ||--o{ AgentAction : has
+    Workspace ||--o{ CommentPlacement : commented_on
     Account ||--o{ NotificationSubscription : has
+    Account ||--o{ SilentMode : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

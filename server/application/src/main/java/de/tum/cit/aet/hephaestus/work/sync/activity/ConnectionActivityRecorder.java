@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.work.sync.activity;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
 import java.time.Clock;
@@ -29,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Two in-memory caches keep the hot path cheap:
  * <ul>
- *   <li>{@code (workspaceId, kind) -> connectionId} — resolved once via {@link ConnectionQueries.Activity},
+ *   <li>{@code (workspaceId, kind) -> connectionId} — resolved once via {@link ActiveConnections#findActiveId},
  *       re-resolved only after {@link #invalidate(long, IntegrationKind)} is called (e.g. on
  *       reconnect) or on first use.</li>
  *   <li>{@code connectionId -> lastWriteAt} — throttles the DB write itself to at most once per
@@ -47,7 +49,8 @@ public class ConnectionActivityRecorder implements ProcessedEventListener {
     /** At most one DB write per connection per this window, regardless of message volume. */
     static final Duration WRITE_THROTTLE = Duration.ofSeconds(15);
 
-    private final ConnectionQueries.Activity connections;
+    private final ActiveConnections connections;
+    private final ConnectionLocks locks;
     private final ConnectionActivityRepository activityRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
@@ -57,12 +60,14 @@ public class ConnectionActivityRecorder implements ProcessedEventListener {
     private final ConcurrentHashMap<Long, Instant> lastWriteAtByConnection = new ConcurrentHashMap<>();
 
     public ConnectionActivityRecorder(
-            ConnectionQueries.Activity connections,
+            ActiveConnections connections,
+            ConnectionLocks locks,
             ConnectionActivityRepository activityRepository,
             ApplicationEventPublisher eventPublisher,
             Clock clock,
             TransactionTemplate transactionTemplate) {
         this.connections = connections;
+        this.locks = locks;
         this.activityRepository = activityRepository;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
@@ -90,7 +95,7 @@ public class ConnectionActivityRecorder implements ProcessedEventListener {
 
     /**
      * Evicts the {@code (workspaceId, kind) -> connectionId} cache entry, forcing the next {@link
-     * #recordEventProcessed} call to re-resolve via {@link ConnectionQueries.Activity}. Callers should
+     * #recordEventProcessed} call to re-resolve via {@link ActiveConnections#findActiveId}. Callers should
      * invoke this whenever a workspace's connection of this kind changes (reconnect, deactivation).
      */
     public void invalidate(long workspaceId, IntegrationKind kind) {
@@ -99,7 +104,7 @@ public class ConnectionActivityRecorder implements ProcessedEventListener {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onActivated(ConnectionLifecycleEvent.Activated event) {
+    public void onActivated(ConnectionAccessRestoredEvent event) {
         invalidate(event.workspaceId(), event.kind());
     }
 
@@ -120,7 +125,7 @@ public class ConnectionActivityRecorder implements ProcessedEventListener {
         }
         try {
             // The cache can outlive a disconnect. A purge waits for this write or prevents it.
-            if (!connections.holdForActivity(workspaceId, connectionId)) {
+            if (!locks.shareActive(workspaceId, connectionId)) {
                 connectionIdCache.remove(new ScopeKindKey(workspaceId, kind), connectionId);
                 releaseWriteSlot(connectionId, now);
                 return;

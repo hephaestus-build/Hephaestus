@@ -31,7 +31,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 
 @Service
 @ConditionalOnServerRole
@@ -57,8 +56,7 @@ public class FeedbackOwnCopyEditor {
         var row = attempt.feedback();
         long workspace = row.getWorkspaceId();
         UUID feedbackId = row.getId();
-        var provisional = row.getComposition().path("restoreProvisional");
-        boolean adopted = provisional.isObject();
+        boolean adopted = row.getComposition().path("adopted").asBoolean(false);
         // An adopted copy edits the lost post of its own feedback. It has no predecessor whose lineage can close.
         UUID previous = adopted
                 ? null
@@ -86,7 +84,7 @@ public class FeedbackOwnCopyEditor {
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.PLANNED && copy.getState() != FeedbackCopyState.WRITE_STARTED)
                 continue;
-            var prior = adopted ? provisional(copy, provisional) : previous(copy, owned);
+            var prior = adopted ? provisional(copy) : previous(copy, owned);
             if (prior == null) continue;
             boolean started = copy.getState() == FeedbackCopyState.WRITE_STARTED;
             if (!started && closedToEdits(workspace, previous)) {
@@ -311,21 +309,14 @@ public class FeedbackOwnCopyEditor {
                 anchor(old));
     }
 
-    private static @Nullable Prior provisional(FeedbackCopy copy, JsonNode refs) {
-        var ref = refs.path(copy.getId().toString());
-        if (!ref.isObject()) return null;
-        String nativeRef = ref.path("nativeRef").asString("");
-        String marker = ref.path("marker").asString("");
-        String key = ref.path("key").asString("");
-        if (nativeRef.isBlank() || marker.isBlank() || key.isBlank()) return null;
-        var thread = ref.path("threadRef");
-        var url = ref.path("url");
+    private static @Nullable Prior provisional(FeedbackCopy copy) {
+        if (!copy.located()) return null;
         return new Prior(
-                nativeRef,
-                thread.isString() ? thread.asString() : null,
-                url.isString() ? url.asString() : null,
-                marker,
-                key,
+                Objects.requireNonNull(copy.getEditedRef()),
+                copy.getThreadRef(),
+                copy.getEditedUrl(),
+                Objects.requireNonNull(copy.getObservedMarker()),
+                Objects.requireNonNull(copy.getObservedKey()),
                 anchor(copy));
     }
 

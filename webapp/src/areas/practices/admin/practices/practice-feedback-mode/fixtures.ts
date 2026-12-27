@@ -93,6 +93,7 @@ function practiceOf(spec: PracticeSpec, slug: string, groupSlug: string | null, 
 	};
 	return {
 		id: String(position + 1),
+		etag: `"${slug}"`,
 		slug,
 		kind: spec.kind ?? "scm.pull_request",
 		state: "ACTIVE" as const,
@@ -144,6 +145,7 @@ export function buildFeedbackModeFixture({
 		const groupCopyInEffect = workCopy && (group.override ? (group.workCopy ?? true) : true);
 		if (group.slug !== null) {
 			practiceGroups.push({
+				etag: `"${group.slug}"`,
 				id: `group-${practiceGroups.length + 1}`,
 				slug: group.slug,
 				name: group.name ?? group.slug,

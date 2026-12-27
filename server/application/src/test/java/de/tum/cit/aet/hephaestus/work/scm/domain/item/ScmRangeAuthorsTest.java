@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ToolAddressRules;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmContributorQueryRepository.AddressLink;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmContributorQueryRepository.AddressOwner;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRangeAuthors.People;
@@ -78,7 +79,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
                 queries,
                 resolver,
                 providers,
-                List.of(new GitHubCommitAddressRules(), new GitLabCommitAddressRules()));
+                List.of(new GitHubCommitAddressRules(), new GitLabCommitAddressRules(), new ToolAddressRules()));
     }
 
     @Test

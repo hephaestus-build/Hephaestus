@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.St
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -143,7 +143,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 .when(recorder)
                 .observeCredential(anyLong(), any(), any(), anyBoolean());
         var askedAt = Instant.parse("2026-12-22T12:00:00Z");
-        var grant = new Grant(
+        var grant = new DocumentGrant(
                 WORKSPACE_ID,
                 "team-1",
                 SERVER_URL,
@@ -200,8 +200,8 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Test
     void shouldRefuseTheGrantOfAKeyThatWasReplaced() {
         connected(SERVER_URL);
-        Grant current = resolver().findActive(WORKSPACE_ID).orElseThrow();
-        Grant earlier = new Grant(
+        DocumentGrant current = resolver().findActive(WORKSPACE_ID).orElseThrow();
+        DocumentGrant earlier = new DocumentGrant(
                 WORKSPACE_ID,
                 "team-1",
                 SERVER_URL,
@@ -221,6 +221,8 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         connected(SERVER_URL);
         var resolver = resolver();
         var admitted = resolver.require(WORKSPACE_ID);
+        assertThat(admitted.toString()).doesNotContain("ol_key");
+        assertThat(credentials.tokenReads()).isZero();
         assertThat(resolver.keyOf(admitted)).contains(new BearerToken("ol_key", null));
         assertThat(resolver.isUsable(admitted)).isTrue();
 

@@ -2,8 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import java.util.Collection;
@@ -27,7 +28,11 @@ public class ConversationContextChanges {
     private final ApplicationEventPublisher events;
     private final ConversationRepository conversations;
 
-    public ConversationContextChanges(ApplicationEventPublisher events, ConversationRepository conversations) {
+    private final EndedConnections endedConnections;
+
+    public ConversationContextChanges(
+            ApplicationEventPublisher events, ConversationRepository conversations, EndedConnections endedConnections) {
+        this.endedConnections = endedConnections;
         this.events = events;
         this.conversations = conversations;
     }
@@ -51,7 +56,7 @@ public class ConversationContextChanges {
     /** GitHub, GitLab, Slack or Outline: a running turn may hold what the connection made readable. */
     @EventListener
     public void connectionDeactivated(ConnectionLifecycleEvent.Deactivated change) {
-        changed(change.workspaceId());
+        if (endedConnections.find(change).isPresent()) changed(change.workspaceId());
     }
 
     @EventListener

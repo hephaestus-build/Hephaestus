@@ -186,7 +186,7 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
                         if (!text(issue.path("user"), "login").equals(creator)) continue;
                         Issue match = restIssue(issue);
                         if (found != null && !found.nodeId().equals(match.nodeId())) {
-                            throw new Unknown("More than one GitHub issue has the reconciliation marker.", null);
+                            throw new Ambiguous("More than one GitHub issue has the reconciliation marker.");
                         }
                         found = match;
                     }

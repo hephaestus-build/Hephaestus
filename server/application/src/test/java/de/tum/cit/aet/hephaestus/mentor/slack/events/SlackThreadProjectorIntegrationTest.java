@@ -15,13 +15,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -109,10 +108,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyRecorder personCopies;
 
     @Autowired
-    private SlackConnections slackConnections;
-
-    @Autowired
-    private ConnectionQueries activeConnections;
+    private MessageTeams slackConnections;
 
     @Autowired
     private AccountIdentityQuery accountIdentities;
@@ -599,7 +595,6 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 objectMapper,
                 personCopies,
                 slackConnections,
-                activeConnections,
                 accountIdentities,
                 accounts,
                 providers,

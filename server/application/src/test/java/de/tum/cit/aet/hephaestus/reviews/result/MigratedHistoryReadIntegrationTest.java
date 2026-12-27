@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -250,7 +250,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 scenario.account().getId());
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal) VALUES (?,?,?,?,?,0)",
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal) VALUES (?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 scenario.workspace().getId(),
                 feedbackId,
@@ -858,7 +858,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 result.getDeveloperId());
         jdbc.update("""
-            INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
             VALUES(?,?,?,?,?,0)
             """, UUID.randomUUID(), scenario.workspace().getId(), id, result.getId(), result.getDeveloperId());
     }
@@ -888,7 +888,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 destination.name(),
                 body);
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal) VALUES (?,?,?,?,?,0)",
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal) VALUES (?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 scenario.workspace().getId(),
                 feedbackId,
@@ -910,17 +910,29 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                     scenario.account().getId(),
                     body);
         }
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,state,posted_at,conversation_entry_id) VALUES (?,?,?,?,0,?,?,'POSTED',now(),?)",
-                UUID.randomUUID(),
-                scenario.workspace().getId(),
-                feedbackId,
-                destination == FeedbackDestination.CONVERSATION
-                        ? "CHAT_TURN"
-                        : destination == FeedbackDestination.ON_WORK ? "FILE_NOTE" : "SUMMARY",
-                destination == FeedbackDestination.ON_WORK ? body : null,
-                destination == FeedbackDestination.ON_WORK ? "src/Main.java" : null,
-                destination == FeedbackDestination.CONVERSATION ? message : null);
+        if (destination == FeedbackDestination.CONVERSATION) {
+            jdbc.update(
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_posted_at,conversation_entry_id) VALUES (gen_random_uuid(),?,?,'CHAT_TURN',0,'POSTED',now(),?)",
+                    scenario.workspace().getId(),
+                    feedbackId,
+                    message);
+        } else {
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            """
+              WITH stored AS (
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path)
+                VALUES (gen_random_uuid(),?,?,?,0,?,?) RETURNING id,workspace_id,feedback_id
+              )
+              INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,posted_at)
+              SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT','POSTED',now() FROM stored
+              """,
+                            scenario.workspace().getId(),
+                            feedbackId,
+                            destination == FeedbackDestination.ON_WORK ? "FILE_NOTE" : "SUMMARY",
+                            destination == FeedbackDestination.ON_WORK ? body : null,
+                            destination == FeedbackDestination.ON_WORK ? "src/Main.java" : null);
+        }
         var other = data.member(scenario.workspace().getId());
         jdbc.update(
                 "UPDATE membership SET role='ADMIN' WHERE workspace_id=? AND account_id=?",

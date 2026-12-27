@@ -148,10 +148,8 @@ The review's sandbox stays for both runs and goes when the review has no queued 
 
 ## Select a review
 
-[ADR 0062](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0062-the-item-is-the-review-scope.md) decides a quiet window and supersede for item reviews.
-[ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) decides readiness per practice, freshness by source fingerprints, and a composer agent that sees its earlier feedback.
-The quiet window, readiness per practice, and source fingerprints are shipped.
-The composer correction loop is not shipped yet.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) covers the quiet window and readiness for each practice (decisions 4 and 5).
+[ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) defines freshness by source fingerprints (decision 11).
 
 An item event joins its item's quiet window, unless its item kind marks it as immediate.
 These events are immediate: merged, closed, a submitted pull request review, a closed or deleted issue, and an archived document.
@@ -190,7 +188,7 @@ A running review, a person's requested review, and a newer event at the same ver
 
 The unmeasured practices of a replaced review get a withheld membership with the reason `REPLACED`.
 
-At claim, before the retry, budget, model and pool checks, `ReviewStartService.endBeforeStart` ends a queued event review that is provably obsolete:
+At claim, before the retry, budget, model and pool checks, `ReviewStart.endIfUnwanted` makes both checks. It ends a replaced review as above, and a queued event review that is provably obsolete:
 
 - **Out of scope.** The review scope no longer covers the work, or the person of each listed practice. Each practice gets `OUTSIDE_REVIEW_SCOPE`.
 - **Superseded.** A newer review of the item measured each listed practice or can still measure it. Each practice gets `REPLACED`.
@@ -201,8 +199,21 @@ An out-of-scope review and its job end with `STALE_ROLLOUT_REVISION`.
 Moved sources alone end nothing: the run captures the sources again.
 A started review, a person's requested review, a trial, a scheduled or backfill review, and a review in an inactive workspace are never ended here.
 
+An admin can hide each person whose work a queued review would read.
+If neither check ended the review, the claim then ends it (`ReviewStart.endForHiddenPeople`), and no attempt starts.
+Each practice gets `ROLE_UNAVAILABLE`, and the review ends `PARTIAL` with `READINESS_REFUSED`, as after a run.
+If the review was already cancelled, or its cancellation was requested, it keeps that stop, and only its job ends.
+A review with one other person, or with an assignment that names nobody, runs.
+
+`ReviewPermission` is the one rule that says whether a review may start and go on. The claim, each recheck at a boundary and each model call ask it.
+The claim first acts on an AI choice or a team AI rule that refuses the review.
+Otherwise, while the workspace is paused or closing, the claim puts the review back and spends no retry. A review that already runs ends.
+
+A composition that is claimed only to withhold calls no model. An AI choice or the team AI rule does not end its steps, so each open destination gets its recorded reason. Every other refusal ends it.
+
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
+While the provider suspends the tool (`ItemToolPause`), the hold is `SOURCE_PAUSED` instead.
 The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
 
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
@@ -303,7 +314,7 @@ Measured practices do not change the reason.
 
 A person's request selects every practice, with no such removal.
 At capture, each ready practice can keep its result instead of running.
-It keeps a result that a scan could also reuse (`ReuseCandidateQuery`), under [ADR 0069's freshness and capture comparison](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#freshness-by-source-fingerprints).
+It keeps a result that a scan could also reuse (`ReuseCandidateQuery`) if the inputs match ([ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decisions 11 and 14).
 A scan also requires the same frozen work version.
 
 The membership becomes `REUSED`. If no practice is left, the review ends with no sandbox and no model call. Feedback composition covers only what the review measured, so a reused result sends nothing new.
@@ -378,7 +389,9 @@ A scheduled review batch or a backfill saves its target list before it offers wo
 Each offer checks the current review scope and practices.
 If the request skips a target, the batch adds one to the total and one to its [skip reason](./practice-review-glossary#review-batch-skip-reasons).
 The counts and the cursor change in the same row update.
+
 A pause or a deferral leaves the cursor at the last target that the batch processed.
+If the provider suspended the connection that a target needs, the batch defers the target and offers it again later.
 The batch starts from that cursor after a restart.
 
 A person's AI choice is private, so it skips no target.
@@ -433,7 +446,7 @@ When a newer version of the work replaces the occasion, the comparison reads the
 When the occasion's record expires, the comparison cannot read it, and the result is unverifiable.
 `ItemSource.recordFingerprints` is the one read for these comparisons.
 
-Git source fingerprints follow [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#freshness-by-source-fingerprints).
+Git source fingerprints follow [ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 11.
 
 A freshness read never fetches from a provider: an SCM record source reads the synced mirror as it is.
 Commits are content-addressed, so the answer is exact when the mirror has the reviewed commits.
@@ -449,6 +462,7 @@ A missing capture record makes the result unverifiable with `RECORD_MISSING` ([C
 Neither reason establishes a change to the work.
 For changed sources, the practice-start gateway records `REPLACED` when a newer review measured the practice or can still measure it.
 It records `SOURCES_MOVED` when none does, and `READINESS_REFUSED` for sources it cannot verify.
+While the provider suspends the tool, the gateway ends no practice for unverified sources. The review waits with the hold `SOURCE_PAUSED`.
 
 A start that cannot verify its sources always names why, on its `Practice start` log line as `unreadReason` and in the withheld membership's message.
 The reason is the capture code of the read that failed, such as `OCCASION_EVIDENCE_UNAVAILABLE`.
@@ -871,6 +885,7 @@ For GitHub and GitLab reviews, a Git transport failure records `UNAVAILABLE` wit
 A fetch whose provider sends nothing for 60 seconds is such a failure.
 So is a capture that waits 5 minutes for another fetch of the same mirror.
 Either way the fetch releases the mirror, and the next capture of the repository fetches again.
+If the provider suspends the access when the fetch fails, the capture stops with `SOURCE_NOT_READY` instead, and the review waits.
 An unreadable pinned base or head records `REVIEW_VERSION_UNAVAILABLE`.
 
 The pinned diff, file citations and commit records currently require the same Git objects.
@@ -967,7 +982,7 @@ Before it records the decision, `ReviewJobOutput` checks that the job, attempt, 
 
 Of the review settings, admission asks only the review scope. It withholds a practice with `OUTSIDE_REVIEW_SCOPE` when the scope no longer covers the work or its person.
 
-[ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0063-each-practice-is-staged-when-it-ends.md) owns per-practice staging and one seal. Each completed practice is verified and retained privately. A retry measures only open practices, then seals the retained set once. [ADR 0064](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0064-one-evidence-contract-for-every-producer.md) owns the evidence contract.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) owns per-practice staging and one seal. Each completed practice is verified and retained privately. A retry measures only open practices, then seals the retained set once. [ADR 0064](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0064-one-evidence-contract-for-every-producer.md) owns the evidence contract.
 
 ### Submitted versions that end
 
@@ -1031,7 +1046,7 @@ OpenAI Responses uses explicit cache boundaries at the system prompt and the end
 The provider's implicit session cache keeps its own slot.
 OpenAI keeps its provider-default retention.
 The API does not accept a five-minute TTL.
-Anthropic's native Messages layout uses five minutes in L5 of [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#update--2026-10-28).
+The native Anthropic Messages layout sets a five-minute lifetime for explicit cache entries (`pi-assessment-cache.ts`).
 Completions protocols receive no explicit cache markers.
 
 Live cache gain remains unverified until staging measurement after L3 merges.
@@ -1289,18 +1304,22 @@ Staging admits it, or withholds it with its first refusal.
 
 Only a review gets the correction. A conversation answer does not use the check.
 
-The server grants one correction for each practice in an attempt.
-The passes over a team's work share it.
-It records the correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
-A check of the same result again gets the same answer, so an answer that a timeout lost does not cost the correction.
-A later pass over a team's work that submits exactly that result thus gets the correction too.
-The runner also records the codes in `runner-debug.json`, under `corrections`.
+In an attempt, the server grants a practice at most one correction for each [pass](#passes-over-a-teams-work) that the runner can make over it.
+So a practice of a team's work gets at most three, and every other practice gets one.
+In each pass, the runner gives the session at most one. The server counts the grants and does not know the pass.
+If the answer to a check is lost, the runner can check another result in the same pass.
+On a team's work, that check can use another grant, and a later pass can then find none left.
+
+It records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
+A check of a result that has a correction gets the same answer and uses no other one.
+So an answer that a timeout lost does not cost the correction.
+The runner also records the codes of each correction in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
 Every session reads the change and the checkout through Git.
 Otherwise admission withholds the result as `undeclared_source_cited`.
 The runner refuses such a result first and gives the session a repair turn, so this reason guards against a runner defect.
-[ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) decides it.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decision 8, states the admission rule.
 
 The same sources decide later whether a page or a delivery may show the result's text.
 These are the sources that the result cites and the sources that it names as consulted.
@@ -1358,7 +1377,7 @@ On a team's work, the `ctx.review` of a practice's program runs two passes, one 
 On every other kind of work, it runs one review.
 A program that decides without `ctx.review` runs no pass.
 
-A **pass** is one complete review of the practice, with new sessions, its own budget and its own count of refusals.
+A **pass** is one complete review of the practice, with new sessions, its own budget, its own count of refusals and at most one correction.
 The runner gives no pass the text or the result of an earlier one.
 
 A later pass has a shell in the same workspace.
@@ -1484,7 +1503,7 @@ The identity of a scan problem can also be a digest over the exact quote, and la
 
 ## Compose feedback
 
-[ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0061-review-seals-then-feedback-composes.md) records why composition follows the seal, and its update of 2026-11-10 records where it runs.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) explains why composition follows the seal.
 
 The review run measures and admits, and never composes.
 A review that admitted results then hands on to a `review_compose` run in the same review sandbox.
@@ -2142,13 +2161,13 @@ For `OBSERVATIONS` with a team audience, the pinning seal ends the team's [feedb
 A seal of an ended version writes no such row.
 
 After it writes the results, the seal of a team review links them to the team.
-It links a result in one statement.
-The result has no person, and it comes from the team's review of a submitted version.
-Another result stays unlinked.
+It selects only results that have no person and come from the team's review of a submitted version.
 The seal links nothing when the work now belongs to another team or to none.
-The rule of the table `team_result` then checks the item and its version, so a refusal there is a bug that fails the seal.
 
-The review's audience names the team, and the seal fails if it holds another team.
+The writer asks Work which item of the team each version belongs to.
+If a version is missing or belongs to a different item, the seal fails before it links any result.
+The writer inserts the links in one statement.
+The database checks the team against the review's audience.
 The link is immutable, goes with its result, and a repeated seal adds none.
 The call takes no lock that can wait: the seal already holds the team, the version and the review.
 
@@ -2242,7 +2261,7 @@ The note keeps its posted anchor for a quiet edit or withdrawal.
 If the range no longer matches, the edit stops.
 Hephaestus does not post another note.
 
-[ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) owns the correction budgets, immutable revisions and human-thread-state rules.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decisions 12 and 13, covers the edit limits and the check for threads that a person resolved.
 [Data retention](/admin/data-retention) owns the capsule and tool trace's expiry.
 
 The readback of the review on the work also lists its repeats, by the check's rule above.
@@ -2682,7 +2701,8 @@ If GitLab confirms that an open merge request has no source branch, delivery rec
 A work-state refusal does not erase the result.
 Practice-page and conversation feedback retain their own visibility checks.
 
-The feedback record and each copy can store a specific reason for a change.
+When a version check stops delivery, the check combines the changes across the supporting results.
+The feedback record and its withheld copies show the reason.
 `WORK_CHANGED` identifies a change to the work.
 `PRACTICE_CHANGED` identifies a change to the question that the practice asks.
 `WORK_AND_PRACTICE_CHANGED` identifies both changes.
@@ -2695,7 +2715,7 @@ An example is a push event that waits in the inbox, or one that a restart lost.
 Thus, before a send writes a package on a pull or merge request, it reads the head from GitHub or GitLab.
 GitLab refreshes a merge request's head after a push, so the send also reads the source branch, in the fork for a fork.
 
-If the head moved past the reviewed version, the piece is withheld as `REVIEWED_VERSION_CHANGED` and nothing is written.
+If the head moved past the reviewed version, the piece is withheld as `WORK_CHANGED` and nothing is written.
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
 A rate limit before the first write of new feedback spends no attempt.
 The copy deadline still ends the wait of a send that a review's seal made on its own.
@@ -2982,6 +3002,7 @@ Its stop reason is that of a person's cancellation.
 
 Each tick reads the identities of the active scans once, and nothing else about them.
 The driver then loads each scan separately under its review lock.
+A tick advances at most 20 scans. A scan whose tool the provider paused does not count, so it takes no turn from another scan.
 A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_load_failed`, and does not stop the other scans.
 A scan that fails later in the tick does not stop the other scans either.
 
@@ -2995,7 +3016,7 @@ The reviews module compares these keys and does not read `practice_version`.
 Reuse requires the same composed file version, which includes the assigned blob and declared context inventory.
 Complete read coverage does not establish a complete dependency set.
 The host does not record dependency receipts for script listings, searches or tree citations.
-[ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0056-one-practice-model-for-items-and-scans.md#dependency-based-scan-reuse) owns the prerequisite for reuse across different context inventories.
+[ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 14, requires the same item version for scan reuse.
 
 The SCM adapter shares a pinned tree index across file versions and context grants.
 After the listing completes, reuse makes one pass with durable progress for each pair.

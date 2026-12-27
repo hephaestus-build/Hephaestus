@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect.ReconnectSource;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.StoredToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -14,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
@@ -27,6 +30,11 @@ import org.springframework.test.util.ReflectionTestUtils;
  * before every event that a test sends.
  */
 public final class ConnectionFixtures {
+    /** No team is connected, or the workspace is not active. */
+    public static final MessageUse NO_MESSAGE_USE = new MessageUse(null, false);
+
+    public static final MessageUse TOKEN_REFUSED = new MessageUse(null, true);
+
     private ConnectionFixtures() {}
 
     /**
@@ -56,6 +64,23 @@ public final class ConnectionFixtures {
 
     public static void deleteUnreadable(JdbcTemplate jdbc, long workspaceId) {
         jdbc.update("DELETE FROM connection WHERE workspace_id = ? AND kind = 'FIGMA'", workspaceId);
+    }
+
+    /** The active team as a caller outside Connections reads it, for a test that needs no stored connection. */
+    public static MessageTeam messageTeam(String teamId, @Nullable String botUserId) {
+        return new MessageTeam(
+                1L, teamId, botUserId, new ConnectionFencingToken(1L, IntegrationKind.SLACK, 0L, 0L), null);
+    }
+
+    /** The team of this connection, whose stored messages may be used. */
+    public static MessageUse messageUse(WorkspaceConnectionRef ref) {
+        var team = new MessageTeam(
+                ref.workspaceId(),
+                Objects.requireNonNull(ref.providerAccountId()),
+                null,
+                new ConnectionFencingToken(ref.connectionId(), ref.kind(), 0L, 0L),
+                null);
+        return new MessageUse(team, false);
     }
 
     /** A connection that its provider removed and whose data stays until {@code eraseAfter}. */

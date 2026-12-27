@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDel
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import java.time.Clock;
 import java.util.ArrayList;

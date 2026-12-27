@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -44,12 +46,14 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -58,7 +62,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -83,6 +86,9 @@ import org.springframework.web.server.ResponseStatusException;
 class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     /** The work that {@link #workEvidence} names for this test's item. */
     private static final String TARGET = "github:123#31";
+
+    @Autowired
+    private ConnectionProblemRecorder connectionProblems;
 
     @Autowired
     private ConversationContextLocks contextLocks;
@@ -133,15 +139,20 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         if (releasedMarker) {
             // A copy from before delivery keys carries no key, so every started copy of the feedback is the write's.
             // The marker guard lets no update write that form, so the fixture writes the row again as that release did.
-            String prepared = Objects.requireNonNull(jdbc.queryForObject(
-                    "SELECT to_jsonb(c)::text FROM feedback_copy c WHERE id = ? AND workspace_id = ?",
-                    String.class,
-                    copyId,
-                    workspaceId));
-            jdbc.update("DELETE FROM feedback_copy WHERE id = ? AND workspace_id = ?", copyId, workspaceId);
-            jdbc.update("""
-                    INSERT INTO feedback_copy
-                    SELECT (jsonb_populate_record(NULL::feedback_copy, ?::jsonb || jsonb_build_object(
+            String prepared = Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                    .queryForObject(
+                            "SELECT to_jsonb(c)::text FROM comment_placement c WHERE copy_id = ? AND workspace_id = ?",
+                            String.class,
+                            copyId,
+                            workspaceId));
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "DELETE FROM comment_placement WHERE copy_id = ? AND workspace_id = ?",
+                            copyId,
+                            workspaceId);
+            PostgreSQLTestContainer.ownerJdbc().update("""
+                    INSERT INTO comment_placement
+                    SELECT (jsonb_populate_record(NULL::comment_placement, ?::jsonb || jsonb_build_object(
                         'write_marker', '<!-- released-feedback-marker -->'))).*
                     """, prepared);
         }
@@ -205,10 +216,11 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         long workspaceId = workspace.getId();
         var uncertain = leaveRestoredNoteUncertain(kind);
         // The restored note never reached the provider, and its write was sent before the settle window.
-        jdbc.update(
-                "UPDATE feedback_copy SET write_sent_at = now() - interval '2 hours' WHERE workspace_id = ? AND id = ?",
-                workspaceId,
-                restoredNote());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET write_sent_at = now() - interval '2 hours' WHERE workspace_id = ? AND copy_id = ?",
+                        workspaceId,
+                        restoredNote());
 
         store.recheck(workspaceId, feedbackId, developerId);
         var reconciling = reconcilingOf(uncertain);
@@ -230,10 +242,11 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         long workspaceId = workspace.getId();
         var uncertain = leaveRestoredNoteUncertain(IntegrationKind.GITHUB);
         // The restored note is not on the provider yet, but its write was sent just now and may still land.
-        jdbc.update(
-                "UPDATE feedback_copy SET write_sent_at = now() WHERE workspace_id = ? AND id = ?",
-                workspaceId,
-                restoredNote());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET write_sent_at = now() WHERE workspace_id = ? AND copy_id = ?",
+                        workspaceId,
+                        restoredNote());
 
         store.recheck(workspaceId, feedbackId, developerId);
         sender.send(workspaceId, feedbackId);
@@ -256,22 +269,29 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var first = children().get(1).getId();
         var second = restoredNote();
         jdbc.update(
-                "UPDATE feedback_copy SET state = 'WITHHELD', stop_reason = 'ITEM_NOT_VISIBLE'"
-                        + " WHERE workspace_id = ? AND id IN (?, ?)",
+                "UPDATE feedback_copy SET stop_reason='ITEM_NOT_VISIBLE' WHERE workspace_id=? AND id IN (?,?)",
                 workspaceId,
                 first,
                 second);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state = 'WITHHELD'"
+                                + " WHERE workspace_id = ? AND copy_id IN (?, ?)",
+                        workspaceId,
+                        first,
+                        second);
         sender.send(workspaceId, feedbackId);
-        String plan =
-                "UPDATE feedback_copy SET state = 'PLANNED', stop_reason = NULL WHERE workspace_id = ? AND id = ?";
-        jdbc.update(plan, workspaceId, first);
+        String plan = "UPDATE comment_placement SET state = 'PLANNED' WHERE workspace_id = ? AND copy_id = ?";
+        jdbc.update("UPDATE feedback_copy SET stop_reason=NULL WHERE workspace_id=? AND id=?", workspaceId, first);
+        PostgreSQLTestContainer.ownerJdbc().update(plan, workspaceId, first);
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> sendQueue.queueForMarkRestoration(
                         feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow(),
                         FeedbackSendAction.POST,
                         TARGET,
                         null));
-        jdbc.update(plan, workspaceId, second);
+        jdbc.update("UPDATE feedback_copy SET stop_reason=NULL WHERE workspace_id=? AND id=?", workspaceId, second);
+        PostgreSQLTestContainer.ownerJdbc().update(plan, workspaceId, second);
         var owner = claimSend(feedbackId);
         assertThat(owner.fence()
                         .beginWrite(() ->
@@ -916,11 +936,12 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 "feedback:" + feedbackId + ":");
         jdbc.update(
                 "DELETE FROM work_copy_generation WHERE workspace_id = ? AND account_id = ?", workspaceId, developerId);
-        jdbc.update(
-                "UPDATE feedback_copy SET state = 'FAILED', readback = 'ABSENT' WHERE workspace_id = ? AND feedback_id"
-                        + " = ?",
-                workspaceId,
-                feedbackId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state = 'FAILED', readback = 'ABSENT' WHERE workspace_id = ? AND owner_id"
+                                + " = ?",
+                        workspaceId,
+                        feedbackId);
         jdbc.update("UPDATE feedback SET state = 'FAILED' WHERE workspace_id = ? AND id = ?", workspaceId, feedbackId);
         retainFailedSend(workspaceId, oldKey, "v0:" + oldKey);
 
@@ -1012,6 +1033,140 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         workspaceStatus("ACTIVE");
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).as("a resume does not send it").isZero();
+    }
+
+    @Test
+    void shouldKeepTheFeedbackWhileGitHubSuspendsTheAppAndWriteItOnceAfterwards() {
+        prepare(true);
+        long github = suspendedByGitHub();
+
+        sender.send(workspace.getId(), feedbackId);
+
+        verify(gate, never()).syncSources(anyLong(), any());
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+        assertThat(current().getStopReason()).isNull();
+
+        connectionProblems.report(github, workspace.getId(), ConnectionProblemType.PROVIDER_SUSPENDED, true);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    @Test
+    void shouldWithholdTheFeedbackWhenAnAdminSuspendsTheWorkspaceDuringTheSuspensionByGitHub() {
+        prepare(true);
+        suspendedByGitHub();
+        sender.send(workspace.getId(), feedbackId);
+        workspaceStatus("SUSPENDED");
+        due();
+
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+    }
+
+    /** Only the head of a lane is claimed, so the send behind it does not learn of the suspension itself. */
+    @Test
+    void shouldPostEachSendOfALaneOnceAfterASuspensionThatOutlastsTheirDeadlines() {
+        prepare(false);
+        UUID first = feedbackId;
+        UUID second = prepareForAnotherAuthor();
+        assertThat(executionLane(second)).isEqualTo(executionLane(first)).isEqualTo(workLane());
+        expiresIn(first, Duration.ofMinutes(8));
+        expiresIn(second, Duration.ofMinutes(8));
+        long github = suspendedByGitHub();
+
+        for (int round = 0; round < 10; round++) {
+            sender.send(workspace.getId(), first);
+            // The next claim comes a minute after the wait of five minutes.
+            pass(Duration.ofMinutes(6));
+            ActionTestSupport.endStale(context, sendOf(first));
+            ActionTestSupport.endStale(context, sendOf(second));
+        }
+
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(sends.findById(first).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+        assertThat(sends.findById(second).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+
+        connectionProblems.report(github, workspace.getId(), ConnectionProblemType.PROVIDER_SUSPENDED, true);
+        newSender().send(workspace.getId(), first);
+        assertThat(stateOf(first)).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(stateOf(second)).isEqualTo(FeedbackState.READY);
+        newSender().send(workspace.getId(), second);
+        assertThat(stateOf(second)).isEqualTo(FeedbackState.DELIVERED);
+        newSender().send(workspace.getId(), second);
+        assertThat(provider.summaryCreates).isEqualTo(2);
+    }
+
+    @Test
+    void shouldNotReviveASendOfTheLaneThatExpiredBeforeTheSuspension() {
+        prepare(false);
+        UUID first = feedbackId;
+        UUID second = prepareForAnotherAuthor();
+        expiresIn(second, Duration.ofSeconds(-1));
+        suspendedByGitHub();
+
+        sender.send(workspace.getId(), first);
+        ActionTestSupport.endStale(context, sendOf(second));
+
+        assertThat(sends.findById(first).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+        assertThat(stateOf(second)).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);
+    }
+
+    /** Prepares the feedback of another review of the same work for another author, and makes it the current one. */
+    private UUID prepareForAnotherAuthor() {
+        createReviewOn(itemId);
+        developerId = anotherMember("Another author");
+        supportingResult = negativeResult();
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        prepare(false);
+        return feedbackId;
+    }
+
+    private FeedbackState stateOf(UUID id) {
+        return feedback.findById(id).orElseThrow().getState();
+    }
+
+    private UUID sendOf(UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)",
+                UUID.class,
+                workspace.getId(),
+                "feedback:" + id + ":"));
+    }
+
+    private void expiresIn(UUID id, Duration remaining) {
+        jdbc.update(
+                "UPDATE agent_action SET expires_at = clock_timestamp() + make_interval(secs => ?) WHERE id = ?",
+                remaining.toSeconds(),
+                sendOf(id));
+    }
+
+    /** Lets this time pass for the sends that wait in the lane of the work. */
+    private void pass(Duration time) {
+        jdbc.update(
+                "UPDATE agent_action SET next_attempt_at = next_attempt_at - make_interval(secs => ?),"
+                        + " expires_at = expires_at - make_interval(secs => ?)"
+                        + " WHERE lane_key = ? AND state = 'ADMITTED'",
+                time.toSeconds(),
+                time.toSeconds(),
+                workLane());
+    }
+
+    private long suspendedByGitHub() {
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(workspace.getId(), null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        connectionProblems.report(id, workspace.getId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
+        return id;
     }
 
     @Test
@@ -1193,25 +1348,31 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var copy = children().getFirst();
         // A copy from before the upgrade got its marker when it was inserted. The fence guard never lets an update
         // change a marker after a write starts, so the fixture writes the row again as the earlier release wrote it.
-        String prepared = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT to_jsonb(c)::text FROM feedback_copy c WHERE id = ? AND workspace_id = ?",
-                String.class,
-                copy.getId(),
-                workspace.getId()));
-        jdbc.update("DELETE FROM feedback_copy WHERE id = ? AND workspace_id = ?", copy.getId(), workspace.getId());
-        jdbc.update(
-                """
-                INSERT INTO feedback_copy
-                SELECT (jsonb_populate_record(NULL::feedback_copy, ?::jsonb || jsonb_build_object(
+        String prepared = Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT to_jsonb(c)::text FROM comment_placement c WHERE copy_id = ? AND workspace_id = ?",
+                        String.class,
+                        copy.getId(),
+                        workspace.getId()));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "DELETE FROM comment_placement WHERE copy_id = ? AND workspace_id = ?",
+                        copy.getId(),
+                        workspace.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                INSERT INTO comment_placement
+                SELECT (jsonb_populate_record(NULL::comment_placement, ?::jsonb || jsonb_build_object(
                     'write_key', 'released-write-key', 'write_marker', '<!-- released-feedback-marker -->',
                     'write_started_at', ?::timestamptz, 'state', ?::text, 'external_ref', ?::text,
                     'posted_at', ?::timestamptz))).*
                 """,
-                prepared,
-                Timestamp.from(AT),
-                confirmed ? "POSTED" : "WRITE_STARTED",
-                confirmed ? copy.getId().toString() : null,
-                confirmed ? Timestamp.from(AT) : null);
+                        prepared,
+                        Timestamp.from(AT),
+                        confirmed ? "POSTED" : "WRITE_STARTED",
+                        confirmed ? copy.getId().toString() : null,
+                        confirmed ? Timestamp.from(AT) : null);
         jdbc.update(
                 "UPDATE feedback SET state=?,stop_reason=?,delivered_at=? WHERE id=? AND" + " workspace_id=?",
                 confirmed ? "DELIVERED" : "UNCONFIRMED",
@@ -1319,10 +1480,11 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         prepare(false);
         leaveSummaryThatNoReadFound();
 
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE feedback_copy SET " + change + " WHERE workspace_id = ? AND feedback_id = ?",
-                        workspace.getId(),
-                        feedbackId))
+        assertThatThrownBy(() -> PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE comment_placement SET " + change + " WHERE workspace_id = ? AND owner_id = ?",
+                                workspace.getId(),
+                                feedbackId))
                 .hasMessageContaining("physical write fence is immutable");
     }
 
@@ -1332,11 +1494,12 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         prepare(false);
         startSummary();
 
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE feedback_copy SET write_started_at = NULL, state = 'FAILED'"
-                                + " WHERE workspace_id = ? AND feedback_id = ?",
-                        workspace.getId(),
-                        feedbackId))
+        assertThatThrownBy(() -> PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE comment_placement SET write_started_at = NULL, state = 'FAILED'"
+                                        + " WHERE workspace_id = ? AND owner_id = ?",
+                                workspace.getId(),
+                                feedbackId))
                 .hasMessageContaining("physical write fence is immutable");
     }
 
@@ -1686,7 +1849,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     /** Each end of a send holds its feedback before its action, and a purge deletes actions last. */
-    @ParameterizedTest(name = "{0}, purge first: {1}")
+    @ParameterizedTest(name = "{displayName} [{index}] {0}, purge first: {1}")
     @CsvSource({
         "RESULT,true",
         "RESULT,false",
@@ -1738,6 +1901,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         } finally {
             jdbc.update("DELETE FROM restore_barrier WHERE held_since = ?", Timestamp.from(heldSince));
         }
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM comment_placement WHERE workspace_id = ?", Long.class, workspace.getId()))
+                .isZero();
 
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE workspace_id = ?", Long.class, workspace.getId()))

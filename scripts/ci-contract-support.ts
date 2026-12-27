@@ -18,7 +18,7 @@ import {
 } from "yaml";
 import { isSet } from "./lib/env.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
-import { committedShards } from "./lib/integration-durations.ts";
+import { committedShards, databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 import { exitStatus, CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { commandsOf } from "./lib/task-graph.ts";
@@ -656,23 +656,6 @@ export const UNCANCELLED_PULL_REQUEST_RUNS: Record<string, string> = {
 		"A person starts each run, and a run spends model calls on a shared endpoint, so a later run waits for it instead of discarding what it spent.",
 };
 
-/**
- * Whether `Build / Database migrations` runs one of its two sets of checks for `inputs`: the job must run, and
- * its own selector must be true. The job runs for either set, so its condition alone does not tell which.
- */
-export function databaseChecksRun(
-	build: Document,
-	selector: "RUN_DATABASE_TESTS" | "RUN_DRILLS",
-	event: string,
-	inputs: Record<string, unknown>,
-): boolean {
-	return (
-		jobRuns(build, "server-database", event, {}, false, inputs) &&
-		expandExpressions(build.getIn(["jobs", "server-database", "env", selector]), { inputs }) ===
-			"true"
-	);
-}
-
 /** A workflow value as the runner expands it: each `${{ }}` evaluated against `context`. */
 export function expandExpressions(value: unknown, context: Record<string, unknown>): string {
 	const dictionary: unknown = JSON.parse(JSON.stringify(context), data.reviver);
@@ -694,6 +677,9 @@ export const numberedIntegrationJobs = Array.from(
 	{ length: shardCount },
 	(_, index) => `Server tests / Integration (${index + 1} of ${shardCount})`,
 );
+
+/** The keys of the database test jobs in ci-build.yml. */
+export const databaseWorkers = databaseJobs().map((_, index) => `server-database-${index + 1}`);
 
 /** `review`, then the numbered shards that the committed integration test durations define. */
 export function integrationShards(): string[] {

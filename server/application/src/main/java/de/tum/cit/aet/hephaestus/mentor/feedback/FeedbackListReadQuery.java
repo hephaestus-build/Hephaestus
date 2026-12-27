@@ -5,13 +5,13 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +42,7 @@ public class FeedbackListReadQuery {
     private final ProductReferenceQuery references;
     private final FeedbackCopyRepository copies;
     private final FeedbackVisibilityService visibility;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final ObjectMapper mapper;
 
     public long count(long workspaceId, FeedbackQueryFilter filter, TeamContent content) {
@@ -70,7 +70,7 @@ public class FeedbackListReadQuery {
         if (filter.practiceSlug() != null || filter.groupSlug() != null) {
             var ids = parameter.putArray("practiceIds");
             practices
-                    .matching(workspaceId, filter.practiceSlug(), filter.groupSlug())
+                    .bySlug(workspaceId, filter.practiceSlug(), filter.groupSlug())
                     .forEach(ids::add);
         }
         return mapper.writeValueAsString(parameter);

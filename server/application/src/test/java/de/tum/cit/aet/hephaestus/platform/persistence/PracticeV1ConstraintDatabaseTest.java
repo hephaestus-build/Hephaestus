@@ -20,14 +20,14 @@ class PracticeV1ConstraintDatabaseTest {
         var database = NativePracticeFixture.resultParentAfterUpgrade(context);
         PracticeMigrationFixture.execute(database, NativePracticeFixture.insertResult("MET", "'{}'"));
         PracticeMigrationFixture.execute(database, """
-            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience)
-            SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,'ITEM','native-v2',origin,status,now(),
+            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,version_kind,audience)
+            SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,item_kind,'ITEM','native-v2',origin,status,now(),
               version_kind,audience
             FROM review WHERE id='00000000-0000-0000-0000-000000978011';
             INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
             VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY','ITEM');
-            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,state,result_id)
-            VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'native-v2','REUSED',
+            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,state,result_id)
+            VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'scm.pull_request',NULL,'native-v2','REUSED',
               '00000000-0000-0000-0000-000000978021');
             """);
         assertThat(PracticeMigrationFixture.column(database, """
@@ -131,14 +131,14 @@ class PracticeV1ConstraintDatabaseTest {
                 database,
                 NativePracticeFixture.insertResult("MET", "'{}'").replace("item_version,978003", "item_version,NULL"));
         PracticeMigrationFixture.execute(database, """
-            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience)
-            SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,kind,item_version,origin,status,ordered_at,
+            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,version_kind,audience)
+            SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,
               version_kind,audience
             FROM review WHERE id='00000000-0000-0000-0000-000000978011';
             INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
             VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY','ITEM');
-            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
-            SELECT id,workspace_id,978004,item_id,item_version FROM review
+            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)
+            SELECT id,workspace_id,978004,item_id,item_kind,NULL,item_version FROM review
             WHERE id='00000000-0000-0000-0000-000000978012';
             """);
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(

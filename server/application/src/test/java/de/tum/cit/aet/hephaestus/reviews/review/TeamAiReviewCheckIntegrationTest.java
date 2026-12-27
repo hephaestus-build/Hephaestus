@@ -115,7 +115,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The database confines each assignment of a scan to an item of the kind that its practice declares. A scan whose
+     * The scan writer checks each file against the kind that the pinned practice declares. A scan whose
      * practice lists team items is therefore team work, read from the practice without the assignments. No practice
      * lists team items yet, and a practice version never changes, so the fixture writes the declared kind, and the kind of
      * the file that matches it, past the triggers in its own transaction. An item review of the same practice stays
@@ -248,12 +248,14 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     private UUID review(long item, String kind, String versionKind, String audience, @Nullable UUID team) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                         + " audience, audience_team_id, budget_usd)"
-                        + " VALUES (?, ?, ?, ?, 'v1', 'REQUEST', now(), ?, ?, ?, ?)",
+                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?, ?, ?)",
                 id,
                 workspace,
                 item,
+                item,
+                workspace,
                 kind,
                 versionKind,
                 audience,

@@ -70,8 +70,9 @@ public class TeamWorkRetentionController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The change would end submitted work earlier than planned and was sent without confirm"
-                    + " (problem type retention-shortens), or another change got in the way (concurrent-modification)",
+            description = "The change would end submitted work earlier than planned, and confirm is absent or differs"
+                    + " from the current values, which the answer carries (problem type retention-shortens), or another"
+                    + " change got in the way (concurrent-modification)",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
@@ -80,7 +81,7 @@ public class TeamWorkRetentionController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_WORK_RETENTION")
     public TeamWorkRetentionDTO set(
             WorkspaceContext workspace, @Valid @RequestBody SetTeamWorkRetentionRequestDTO request) {
-        return retention.set(workspace.id(), request.defaultProjectEndsOn(), Boolean.TRUE.equals(request.confirm()));
+        return retention.set(workspace.id(), request.defaultProjectEndsOn(), request.confirm());
     }
 
     @DeleteMapping

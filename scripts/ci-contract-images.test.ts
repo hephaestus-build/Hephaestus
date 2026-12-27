@@ -848,11 +848,11 @@ await test(
 				/needs\.detect-changes\.outputs\.merge-group-base \|\| github\.sha/u,
 			);
 		}
-		// The job that runs the drills is the one that runs the build when the action changes.
+		// The other database jobs pull, so only this one runs the build when the action changes.
 		const drills = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
 		assert.match(
 			String(
-				step(drills, ["jobs", "server-database"], "./.github/actions/postgres-image").get(
+				step(drills, ["jobs", "postgres-drill"], "./.github/actions/postgres-image").get(
 					"image-changed",
 				),
 			),
@@ -1064,7 +1064,7 @@ await test("The integration and database jobs start no Ryuk", async () => {
 	assert.equal(run.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
 	assert.equal(tests.getIn(["jobs", "server-integration", "runs-on"]), "ubuntu-latest");
 	const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
-	const database = namedStep(build, ["jobs", "server-database"], "Run database contract tests");
+	const database = namedStep(build, ["jobs", "server-database-1"], "Run database contract tests");
 	assert.equal(database.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
-	assert.equal(build.getIn(["jobs", "server-database", "runs-on"]), "ubuntu-latest");
+	assert.equal(build.getIn(["jobs", "server-database-1", "runs-on"]), "ubuntu-latest");
 });

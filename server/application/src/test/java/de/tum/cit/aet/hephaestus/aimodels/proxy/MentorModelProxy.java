@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -77,6 +78,7 @@ public final class MentorModelProxy {
      */
     public static RunModelRouteReader.Routed model(
             ApplicationContext context, JdbcTemplate owner, long workspace, String baseUrl) {
+        WorkspaceTestFixtures.chooseTestBudgets(owner, workspace);
         var connection = new WorkspaceLlmConnection();
         connection.setWorkspaceId(workspace);
         connection.setSlug("mentor-" + UUID.randomUUID());

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -220,7 +221,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 .param("developer", developer)
                 .param("at", Timestamp.from(at))
                 .update();
-        jdbc.sql("INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
                 .param("id", FeedbackIds.basis(id, bound.getId(), null))
                 .param("ws", ws)
@@ -234,11 +235,18 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
     private UUID copy(Scenario owner, UUID feedback, FeedbackCopyKind kind, int position, String name) {
         var id = FeedbackIds.copy(feedback, kind, position);
         boolean note = kind == FeedbackCopyKind.LINE_NOTE;
-        jdbc.sql("INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,"
-                        + "state,write_key,write_marker,write_started_at,external_ref,external_url,posted_at,"
-                        + "created_at)"
-                        + " VALUES(:id,:ws,:feedback,:kind,:position,:body,:path,:line,:line,'POSTED',:key,:marker,:at,"
-                        + ":ref,:url,:at,:at)")
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,state,write_key,write_marker,write_started_at,external_ref,external_url,posted_at,created_at) AS (
+                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),:kind,CAST(:position AS integer),:body,:path,CAST(:line AS integer),CAST(:line AS integer),'POSTED',:key,:marker,CAST(:at AS timestamptz),:ref,:url,CAST(:at AS timestamptz),CAST(:at AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_marker,write_started_at,external_ref,external_url,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_key,write_marker,write_started_at,external_ref,external_url,posted_at FROM sample JOIN stored USING(id)
+                """)
                 .param("id", id)
                 .param("ws", owner.workspace().getId())
                 .param("feedback", feedback)
@@ -257,7 +265,8 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
     }
 
     private void state(Scenario owner, UUID copy, String state) {
-        jdbc.sql("UPDATE feedback_copy SET state=:state WHERE workspace_id=:ws AND id=:id")
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("UPDATE comment_placement SET state=:state WHERE workspace_id=:ws AND copy_id=:id")
                 .param("state", state)
                 .param("ws", owner.workspace().getId())
                 .param("id", copy)

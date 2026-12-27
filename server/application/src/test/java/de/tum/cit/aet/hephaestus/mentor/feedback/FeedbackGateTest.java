@@ -9,8 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
@@ -18,10 +19,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import java.time.Clock;
@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -41,6 +42,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 class FeedbackGateTest {
     private static final long WORKSPACE = 1;
     private static final long DEVELOPER = 7;
+    private static final long ITEM = 9;
 
     /** The feedback here has no evidence, so feedback that no choice stops is stopped for that. */
     @ParameterizedTest
@@ -66,8 +68,34 @@ class FeedbackGateTest {
         assertThat(reasonFor(admitted, destination, Set.of(DEVELOPER))).isEqualTo(FeedbackStopReason.PERSON_SUPPRESSED);
     }
 
+    /** No source reads the work here, so work that is still there stops as not visible. */
+    @Test
+    void shouldStopFeedbackOnWorkThatIsRemovedOrUnknownInTheWorkspace() {
+        assertThat(reasonOnWork(new WorkItems.Stored(ITEM, "scm.pull_request", 3L, null, null, null)))
+                .isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
+        assertThat(reasonOnWork(new WorkItems.Stored(ITEM, "scm.pull_request", 3L, null, null, Instant.EPOCH)))
+                .isEqualTo(FeedbackStopReason.ITEM_GONE);
+        assertThat(reasonOnWork()).isEqualTo(FeedbackStopReason.ITEM_GONE);
+    }
+
+    private static @Nullable FeedbackStopReason reasonOnWork(WorkItems.Stored... rows) {
+        var work = mock(WorkItems.class);
+        when(work.items(WORKSPACE, Set.of(ITEM))).thenReturn(List.of(rows));
+        var admitted = new ServingAnswer.Go(Set.of(DataHandlingTier.values()));
+        return reasonFor(admitted, FeedbackDestination.ON_WORK, Set.of(), ITEM, work);
+    }
+
     private static @Nullable FeedbackStopReason reasonFor(
             ServingAnswer answer, FeedbackDestination destination, Set<Long> removed) {
+        return reasonFor(answer, destination, removed, null, mock(WorkItems.class));
+    }
+
+    private static @Nullable FeedbackStopReason reasonFor(
+            ServingAnswer answer,
+            FeedbackDestination destination,
+            Set<Long> removed,
+            @Nullable Long itemId,
+            WorkItems work) {
         var review = new FeedbackReviews.SendFacts(
                 UUID.randomUUID(), ReviewStatus.RUNNING, ReviewOrigin.REQUEST, 0, Instant.EPOCH);
         var reviews = mock(FeedbackReviews.class);
@@ -87,10 +115,10 @@ class FeedbackGateTest {
         when(removals.removedAccounts(Set.of(DEVELOPER))).thenReturn(removed);
         var gate = new FeedbackGate(
                 basis,
+                work,
                 mock(FeedbackCopyRepository.class),
                 mock(ResultRepository.class),
-                mock(PracticeRepository.class),
-                mock(PracticeVersionRepository.class),
+                mock(Practices.class),
                 mock(ResultFreshness.class),
                 reviews,
                 mock(StoppedPractices.class),
@@ -107,6 +135,7 @@ class FeedbackGateTest {
                 .reviewId(review.reviewId())
                 .developerId(DEVELOPER)
                 .destination(destination)
+                .itemId(itemId)
                 .build();
 
         return gate.evaluate(feedback, FeedbackCheckStage.EGRESS).reason();

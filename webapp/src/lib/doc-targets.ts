@@ -21,6 +21,7 @@ export interface DocTarget {
 export const DOC_TARGETS = {
 	// The public pages of the site.
 	contributorGuide: { path: "contributor/overview" },
+	conversationExamples: { path: "user/ask-hephaestus", anchor: "try-something-out" },
 	firstSteps: { path: "admin/first-steps" },
 	privacy: { path: "user/privacy" },
 	teamRequirements: { path: "admin/overview", anchor: "what-you-need" },

@@ -3,8 +3,8 @@
 **Status:** Accepted
 **Date:** 2026-06-09
 **Authors:** Felix T.J. Dietrich
-**Supersedes (partition sub-decision only):** [ADR 0017](0017-replace-keycloak-with-spring-native-auth.md)
-**Amended by:** [ADR 0038](0038-postgresql-18-release-baseline.md)
+**Supersedes (partition sub-decision only):** [ADR 0017](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0017-replace-keycloak-with-spring-native-auth.md)
+**Amended by:** [ADR 0038](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0038-postgresql-18-release-baseline.md)
 
 ## Context
 
@@ -69,7 +69,7 @@ server role, and `docker/postgres/Dockerfile` sets no `shared_preload_libraries`
 
 - The image is `ghcr.io/hephaestus-build/postgres`, built from `postgres:18-bookworm` with
   `postgresql-18-partman` (`docker/postgres/Dockerfile`;
-  [ADR 0038](0038-postgresql-18-release-baseline.md)).
+  [ADR 0038](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0038-postgresql-18-release-baseline.md)).
 - The [v0.95.0 source](https://github.com/hephaestus-build/Hephaestus/tree/v0.95.0/docs/db/archive/v0.77.4/changelog) retains changeset `1780825201546-18-auth-event-partman` (`1780825201546_changelog.xml`); a fresh
   database registers `auth_event` with `partman.create_parent` (monthly, `p_premake := 2`,
   retention 12 months) in

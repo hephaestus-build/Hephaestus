@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ResearchPractice;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ResearchVersion;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchVersion;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -83,7 +83,7 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
     private ResearchDatasetRepository datasetRows;
 
     @Autowired
-    private ResearchPractices practices;
+    private Practices practices;
 
     @Autowired
     private WorkItems workItems;
@@ -265,13 +265,19 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
         long foreign = Objects.requireNonNull(other.practice().getId());
         long foreignVersion = version(other.practice());
 
-        assertThat(practices.practices(workspace, Set.of(own, foreign)))
+        assertThat(practices
+                        .bundleMatches(workspace, Set.of(own, foreign), Set.of())
+                        .practices())
                 .containsExactly(new ResearchPractice(own, null));
-        assertThat(practices.versions(workspace, Set.of(ownVersion, foreignVersion)))
+        assertThat(practices
+                        .bundleMatches(workspace, Set.of(), Set.of(ownVersion, foreignVersion))
+                        .versions())
                 .extracting(ResearchVersion::id, ResearchVersion::practiceId)
                 .containsExactly(tuple(ownVersion, own));
-        assertThat(practices.practices(workspace, Set.of())).isEmpty();
-        assertThat(practices.versions(workspace, Set.of())).isEmpty();
+        assertThat(practices.bundleMatches(workspace, Set.of(), Set.of()).practices())
+                .isEmpty();
+        assertThat(practices.bundleMatches(workspace, Set.of(), Set.of()).versions())
+                .isEmpty();
     }
 
     @Test

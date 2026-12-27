@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -51,20 +50,17 @@ public class ThreadCaptureSource {
     private final ObjectMapper mapper;
     private final SlackThreadProjector projection;
     private final SlackThreadRepository threads;
-    private final SlackConnections connections;
-    private final ConnectionQueries activeConnections;
+    private final MessageTeams connections;
 
     public ThreadCaptureSource(
             ObjectMapper mapper,
             SlackThreadProjector projection,
             SlackThreadRepository threads,
-            SlackConnections connections,
-            ConnectionQueries activeConnections) {
+            MessageTeams connections) {
         this.mapper = mapper;
         this.projection = projection;
         this.threads = threads;
         this.connections = connections;
-        this.activeConnections = activeConnections;
     }
 
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
@@ -79,7 +75,7 @@ public class ThreadCaptureSource {
                 || integration.workspaceId() != pinned.item().workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread source does not match the pinned item");
-        if (!connected(integration)) return unconnected(integration);
+        if (!connected(integration)) return noProvider();
         Long sourceId = pinned.item().sourceId();
         if (sourceId == null) throw new IllegalArgumentException("Thread source id is required");
         var thread = threads.findByWorkspaceIdAndId(pinned.item().workspaceId(), sourceId);
@@ -161,7 +157,7 @@ public class ThreadCaptureSource {
                                 case CONSENT_NOT_ACTIVE, READABLE ->
                                     new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE);
                             }));
-        if (!connected(integration)) return unconnected(integration);
+        if (!connected(integration)) return noProvider();
         Instant effectiveAt = projection.sourceEffectiveAt(lastTs);
         var files = new LinkedHashMap<String, byte[]>();
         var texts = new ArrayList<CitableText>();
@@ -190,20 +186,14 @@ public class ThreadCaptureSource {
                 texts);
     }
 
-    private boolean connected(WorkspaceConnectionRef pinned) {
-        String team = pinned.providerAccountId();
-        if (team == null || team.isBlank()) return false;
-        var matches = activeConnections.findActiveRefs(pinned.workspaceId(), IntegrationKind.SLACK).stream()
-                .filter(ref -> team.equals(ref.providerAccountId()))
-                .toList();
-        return matches.size() == 1 && pinned.equals(matches.getFirst());
-    }
-
     /** A refused token can be accepted again, so the capture fails as a wait. Any other end leaves no provider. */
-    private CaptureContribution unconnected(WorkspaceConnectionRef pinned) {
-        if (connections.refusesToken(pinned.workspaceId()))
+    private boolean connected(WorkspaceConnectionRef pinned) {
+        var use = connections.findUse(pinned.workspaceId());
+        if (use.tokenRefused())
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Slack refuses the token");
-        return noProvider();
+        return use.allowed()
+                .filter(team -> !team.teamId().isBlank() && team.ref().equals(pinned))
+                .isPresent();
     }
 
     private static CaptureContribution noProvider() {

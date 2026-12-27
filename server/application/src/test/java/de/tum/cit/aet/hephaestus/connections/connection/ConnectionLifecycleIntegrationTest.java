@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect.ReconnectSource;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -20,8 +21,8 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
@@ -71,7 +72,10 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private ConnectionProvisioning connect;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private ActiveConnections activeConnections;
+
+    @Autowired
+    private EndedConnections endedConnections;
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
@@ -379,23 +383,53 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(replaceToken(original, "replaced", current(original).fencingToken()))
                 .isPresent();
         ConnectionFixtures.connect(connectionLifecycle, current(original));
-        assertThat(connectionQueries.activeSince(workspaceId, IntegrationKind.GITHUB))
+        assertThat(activeConnections.findActive(workspaceId).map(ActiveConnection::since))
                 .as("a new token and a connect of an active connection leave it")
                 .contains(Instant.EPOCH);
 
         ConnectionFixtures.end(connectionLifecycle, current(original));
-        assertThat(connectionQueries.activeSince(workspaceId, IntegrationKind.GITHUB))
+        assertThat(activeConnections.findActive(workspaceId))
                 .as("a removed connection")
                 .isEmpty();
 
         ConnectionFixtures.connect(connectionLifecycle, current(original));
-        assertThat(connectionQueries
-                        .activeSince(workspaceId, IntegrationKind.GITHUB)
+        assertThat(activeConnections
+                        .findActive(workspaceId)
+                        .map(ActiveConnection::since)
                         .orElseThrow())
                 .isAfter(before);
-        assertThat(connectionQueries.activeSince(connection().getWorkspaceId(), IntegrationKind.GITHUB))
+        assertThat(activeConnections.findActive(connection().getWorkspaceId()).map(ActiveConnection::since))
                 .as("another workspace")
                 .contains(Instant.EPOCH);
+    }
+
+    /** The erasure asks with the event of an end, and the event can arrive late. */
+    @Test
+    void shouldFindTheEndOfALifeOnlyUntilTheConnectionComesBack() {
+        var original = connection();
+        long workspaceId = original.getWorkspaceId();
+        assertThat(endedConnections.find(workspaceId, original.getId()))
+                .as("still active")
+                .isEmpty();
+
+        ConnectionFixtures.end(connectionLifecycle, current(original));
+        var end = new ConnectionLifecycleEvent.Deactivated(
+                original.getId(),
+                workspaceId,
+                IntegrationKind.GITHUB,
+                current(original).getLifecycleGeneration(),
+                true);
+        assertThat(endedConnections.find(end)).isPresent();
+        assertThat(endedConnections.find(connection().getWorkspaceId(), original.getId()))
+                .as("another workspace")
+                .isEmpty();
+
+        ConnectionFixtures.connect(connectionLifecycle, current(original));
+        assertThat(endedConnections.find(end)).as("active again").isEmpty();
+
+        ConnectionFixtures.end(connectionLifecycle, current(original));
+        assertThat(endedConnections.find(workspaceId, original.getId())).isPresent();
+        assertThat(endedConnections.find(end)).as("a later life ended").isEmpty();
     }
 
     private Connection connection() {

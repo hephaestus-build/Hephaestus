@@ -59,8 +59,8 @@ it("keeps instance settings changes when the next page fails, and asks for that 
 	const user = userEvent.setup();
 	let accessReads = 0;
 	server.use(
-		http.get("*/admin/settings", () =>
-			HttpResponse.json({ silentModeEngaged: false, etag: '"0"' }),
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ engaged: false, etag: '"0"' }),
 		),
 		http.get("*/admin/workspaces", () => HttpResponse.json([])),
 		http.get("*/admin/audit", () => {

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.CannotAcquireLockException;
@@ -96,8 +97,8 @@ public class TurnRunsAdapter implements TurnRuns {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void cancel(long workspaceId, UUID runId) {
-        runs.cancel(new AgentRunRef(runId, workspaceId));
+    public void cancel(long workspaceId, List<UUID> runIds) {
+        runs.cancel(workspaceId, runIds);
     }
 
     /**

@@ -7,21 +7,26 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackContext;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -30,10 +35,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -62,10 +63,10 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 public class FeedbackGate {
     private final FeedbackBasisRepository basis;
+    private final WorkItems work;
     private final FeedbackCopyRepository copies;
     private final ResultRepository results;
-    private final PracticeRepository practices;
-    private final PracticeVersionRepository versions;
+    private final Practices practices;
     private final ResultFreshness freshness;
     private final FeedbackReviews reviews;
     private final StoppedPractices stoppedPractices;
@@ -86,7 +87,7 @@ public class FeedbackGate {
         var support = results.findByWorkspaceIdAndIdIn(
                 workspaceId,
                 basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, feedbackId).stream()
-                        .map(FeedbackBasis::getResultId)
+                        .map(TextSource::getResultId)
                         .distinct()
                         .toList());
         freshness.sync(workspaceId, support);
@@ -150,15 +151,15 @@ public class FeedbackGate {
         var edges = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, feedbackId);
         var support = results.findByWorkspaceIdAndIdIn(
                 workspaceId,
-                edges.stream().map(FeedbackBasis::getResultId).distinct().toList());
+                edges.stream().map(TextSource::getResultId).distinct().toList());
         return evaluate(
                 feedback,
                 stage,
                 support,
-                edges.stream().map(FeedbackBasis::getResultId).distinct().count(),
+                edges.stream().map(TextSource::getResultId).distinct().count(),
                 basis.isIncorrect(workspaceId, feedbackId),
                 copies.hasWriteFence(workspaceId, feedbackId),
-                freshness.states(workspaceId, support),
+                freshness.sourceValidity(workspaceId, support),
                 new GateReads(workspaceId));
     }
 
@@ -193,7 +194,7 @@ public class FeedbackGate {
         var fenced = Set.copyOf(copies.writeFencedFeedbackIds(workspaceId, ids.toArray(UUID[]::new)));
         var reads = new GateReads(workspaceId);
         reads.prefetch(owned, rowById.values());
-        var sourceStates = freshness.states(workspaceId, rowById.values());
+        var sourceStates = freshness.sourceValidity(workspaceId, rowById.values());
         Map<UUID, FeedbackCheck> checks = new LinkedHashMap<>();
         for (var piece : owned) {
             var distinct = resultIds.getOrDefault(piece.getId(), List.of()).stream()
@@ -238,7 +239,7 @@ public class FeedbackGate {
                 ids.size(),
                 !ids.isEmpty() && basis.hasIncorrectResults(review.workspaceId(), ids),
                 false,
-                freshness.states(review.workspaceId(), support),
+                freshness.sourceValidity(review.workspaceId(), support),
                 new GateReads(review.workspaceId()));
     }
 
@@ -249,7 +250,7 @@ public class FeedbackGate {
             long expectedResults,
             boolean incorrect,
             boolean hasWriteFence,
-            Map<UUID, Currentness> sourceStates,
+            Map<UUID, ResultValidity> sourceStates,
             GateReads reads) {
         var review = reads.review(feedback.getReviewId());
         var policy = reads.policy(feedback.getDeveloperId());
@@ -269,11 +270,8 @@ public class FeedbackGate {
                         .allMatch(result -> Objects.equals(result.getDeveloperId(), feedback.getDeveloperId()))
                 && support.stream().map(Result::getId).distinct().count() == expectedResults
                 && reads.deliverable(support);
-        // A changed practice makes a result as stale as a changed source.
-        var states = support.stream()
-                .map(result -> reads.current(result) ? sourceStates.get(result.getId()) : Currentness.STALE)
-                .toList();
-        boolean current = states.stream().allMatch(state -> state == Currentness.CURRENT);
+        var versionRefusal = reads.versionRefusal(support, sourceStates);
+        boolean current = versionRefusal == null;
         boolean modelAllowed = policy.isPresent() && !policy.get().getRefusesAi() && stop != FeedbackStopReason.NO_AI;
         // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
         // developer alone, so they arrive whatever the toggle says.
@@ -312,7 +310,8 @@ public class FeedbackGate {
         else if (!deliveryEnabled) refusal = FeedbackStopReason.DELIVERY_OFF;
         // Before the mode, which a stopped practice keeps: its resume opens the same places again.
         else if (reads.stopped(feedback, reads.practiceIds(support))) refusal = FeedbackStopReason.PRACTICE_STOPPED;
-        else if (reads.modes(support).contains(FeedbackMode.OFF)) refusal = FeedbackStopReason.FEEDBACK_OFF;
+        else if (reads.places(support).stream().anyMatch(place -> place.mode() == FeedbackMode.OFF))
+            refusal = FeedbackStopReason.FEEDBACK_OFF;
         // Every supporting practice must allow the destination, also after Request review (ADR 0137 decision 9).
         else if (!reads.places(support).stream()
                 .allMatch(places -> FeedbackPlaces.of(places.mode()).allowsUnasked(feedback.getDestination())))
@@ -323,12 +322,11 @@ public class FeedbackGate {
         else if (incorrect) refusal = FeedbackStopReason.RESULT_MARKED_INCORRECT;
         // Work that cannot be read cannot prove its sources either: say why, never that it changed or lacks evidence.
         else if (unreadableWork != null) refusal = unreadableWork;
-        else if (!current)
-            refusal = states.contains(Currentness.STALE)
-                    ? FeedbackStopReason.REVIEWED_VERSION_CHANGED
-                    : support.stream().anyMatch(result -> reads.refusedForNow(result.getItemId()))
-                            ? FeedbackStopReason.ITEM_NOT_VISIBLE
-                            : FeedbackStopReason.UNCORROBORATED;
+        else if (versionRefusal != null)
+            refusal = versionRefusal == FeedbackStopReason.UNCORROBORATED
+                            && support.stream().anyMatch(result -> reads.refusedForNow(result.getItemId()))
+                    ? FeedbackStopReason.ITEM_NOT_VISIBLE
+                    : versionRefusal;
         else if (workState != null) refusal = workState;
         else if (!authorized) refusal = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
         else if (policy.get().getDeliveryStatus() == PracticeDeliveryStatus.PAUSED)
@@ -360,7 +358,7 @@ public class FeedbackGate {
                         .findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(
                                 feedback.getWorkspaceId(), feedback.getId())
                         .stream()
-                        .map(FeedbackBasis::getResultId)
+                        .map(TextSource::getResultId)
                         .distinct()
                         .toList());
         return support.stream().map(Result::getPracticeId).toList();
@@ -379,8 +377,8 @@ public class FeedbackGate {
 
     /** The work as it is now, or why it cannot be read: removed, no longer visible, or without consent. */
     private CurrentWork currentWork(long workspaceId, long itemId) {
-        var rows = basis.findItems(workspaceId, List.of(itemId));
-        if (rows.size() != 1 || rows.getFirst().getRemovedAt() != null)
+        var rows = work.items(workspaceId, Set.of(itemId));
+        if (rows.size() != 1 || rows.getFirst().removedAt() != null)
             return new CurrentWork.Unavailable(FeedbackStopReason.ITEM_GONE);
         var ref = ref(workspaceId, rows.getFirst());
         var matching = sources.stream().filter(source -> source.supports(ref)).toList();
@@ -402,20 +400,14 @@ public class FeedbackGate {
 
     /** Whether the tool refuses this server's access to the work for now. That is no missing evidence. */
     private boolean refusedForNow(long workspaceId, long itemId) {
-        return basis.findItems(workspaceId, List.of(itemId)).stream()
+        return work.items(workspaceId, Set.of(itemId)).stream()
                 .map(row -> ref(workspaceId, row))
                 .anyMatch(
                         ref -> sources.stream().anyMatch(source -> source.supports(ref) && source.refusedForNow(ref)));
     }
 
-    private static ItemRef ref(long workspaceId, FeedbackBasisRepository.ItemRow row) {
-        return new ItemRef(
-                workspaceId,
-                row.getId(),
-                new ItemKind(row.getKind()),
-                row.getSourceId(),
-                row.getParentId(),
-                row.getPath());
+    private static ItemRef ref(long workspaceId, WorkItems.Stored row) {
+        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.sourceId(), row.parentId(), row.path());
     }
 
     private sealed interface CurrentWork {
@@ -461,16 +453,11 @@ public class FeedbackGate {
             if (result.getPracticeVersionId() == null) return false;
             var version = reads.version(result.getPracticeVersionId());
             if (version.isEmpty()) return false;
-            var required = version.get().getDefinition().path("reviewOn").path("state");
-            if (!required.isObject()) return false;
-            for (String key : required.propertyNames()) {
-                var allowed = required.path(key);
-                String value = snapshot.state().get(key);
-                if (value == null || !allowed.isArray()) return false;
-                boolean matches = false;
-                for (var candidate : allowed)
-                    if (candidate.isString() && value.equals(candidate.asString())) matches = true;
-                if (!matches) return false;
+            var required = version.get().requiredState();
+            if (required == null) return false;
+            for (var condition : required.entrySet()) {
+                String value = snapshot.state().get(condition.getKey());
+                if (value == null || !condition.getValue().contains(value)) return false;
             }
         }
         return true;
@@ -488,8 +475,8 @@ public class FeedbackGate {
         private final Map<Members.Work, ServingAnswer> answers = new HashMap<>();
         private final Instant now = clock.instant();
         private final Map<Long, Boolean> suppressed = new HashMap<>();
-        private final Map<Long, Optional<PracticeVersion>> versionsById = new HashMap<>();
-        private final Map<Long, Optional<Practice>> practicesById = new HashMap<>();
+        private final Map<Long, Optional<FeedbackContext>> versionsById = new HashMap<>();
+        private final Map<Long, Optional<PresentPractice>> practicesById = new HashMap<>();
         private final Map<Long, CurrentWork> works = new HashMap<>();
         private final Map<Long, Boolean> refusals = new HashMap<>();
         private final Map<UUID, Set<Long>> stoppedByReview = new HashMap<>();
@@ -519,6 +506,15 @@ public class FeedbackGate {
             deliverable = support.isEmpty()
                     ? Set.of()
                     : evidence.permitsForNewDelivery(workspaceId, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+            var ids = Set.copyOf(practiceIds(support));
+            var pins = support.stream()
+                    .map(Result::getPracticeVersionId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            var present = practices.facts(workspaceId, ids);
+            var checked = practices.feedbackContext(workspaceId, pins);
+            ids.forEach(id -> practicesById.put(id, Optional.ofNullable(present.get(id))));
+            pins.forEach(id -> versionsById.put(id, Optional.ofNullable(checked.get(id))));
             places(List.copyOf(support));
         }
 
@@ -556,8 +552,11 @@ public class FeedbackGate {
             return support.stream().allMatch(result -> known.contains(result.getId()));
         }
 
-        Optional<PracticeVersion> version(long id) {
-            return versionsById.computeIfAbsent(id, key -> versions.findByIdAndWorkspaceId(key, workspaceId));
+        Optional<FeedbackContext> version(long id) {
+            return versionsById.computeIfAbsent(
+                    id,
+                    key -> Optional.ofNullable(
+                            practices.feedbackContext(workspaceId, Set.of(key)).get(key)));
         }
 
         CurrentWork work(long itemId) {
@@ -572,17 +571,43 @@ public class FeedbackGate {
             return scoped.computeIfAbsent(reviewId, key -> reviews.admitsWork(workspaceId, key));
         }
 
-        boolean current(Result result) {
-            Long versionId = result.getPracticeVersionId();
-            if (result.getEndedAt() != null || versionId == null || result.isMigratedHistory()) return false;
-            var version = version(versionId);
-            var practice = practicesById.computeIfAbsent(
-                    result.getPracticeId(), key -> practices.findByIdAndWorkspaceId(key, workspaceId));
-            return version.isPresent()
-                    && practice.isPresent()
-                    && version.get()
-                            .getReviewDigest()
-                            .equals(practice.get().getCurrentVersion().getReviewDigest());
+        private @Nullable FeedbackStopReason versionRefusal(List<Result> support, Map<UUID, ResultValidity> sources) {
+            boolean stale = false;
+            boolean unverifiable = false;
+            boolean workChanged = false;
+            boolean practiceChanged = false;
+            for (var result : support) {
+                Long pin = result.getPracticeVersionId();
+                // Historical or unpinned results cannot support delivery, even if the source is readable.
+                if (pin == null || result.isMigratedHistory()) {
+                    stale = true;
+                    continue;
+                }
+                var version = version(pin);
+                var practice = practicesById.computeIfAbsent(
+                        result.getPracticeId(),
+                        key -> Optional.ofNullable(
+                                practices.facts(workspaceId, Set.of(key)).get(key)));
+                if (version.isEmpty() || practice.isEmpty() || !practice.get().inUse()) {
+                    stale = true;
+                    continue;
+                }
+                var validity = ResultValidity.decide(
+                        Objects.requireNonNull(sources.get(result.getId())),
+                        version.get().reviewDigest(),
+                        practice.get().current().reviewDigest());
+                switch (validity) {
+                    case ResultValidity.Current _ -> {}
+                    case ResultValidity.Unverifiable _ -> unverifiable = true;
+                    case ResultValidity.Old old -> {
+                        stale = true;
+                        workChanged |= old.reason() == ResultEndReason.WORK_CHANGED;
+                        practiceChanged |= old.practiceChanged();
+                    }
+                }
+            }
+            if (stale) return FeedbackStopReason.versionChange(workChanged, practiceChanged);
+            return unverifiable ? FeedbackStopReason.UNCORROBORATED : null;
         }
 
         /**
@@ -597,12 +622,8 @@ public class FeedbackGate {
             return !stopped.isEmpty() && practiceIds.stream().anyMatch(stopped::contains);
         }
 
-        List<Long> practiceIds(List<Result> support) {
+        List<Long> practiceIds(Collection<Result> support) {
             return support.stream().map(Result::getPracticeId).toList();
-        }
-
-        List<FeedbackMode> modes(List<Result> support) {
-            return places(support).stream().map(FeedbackPlaces::mode).toList();
         }
 
         List<FeedbackPlaces> places(List<Result> support) {

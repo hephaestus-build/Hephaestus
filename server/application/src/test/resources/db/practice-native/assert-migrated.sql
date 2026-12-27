@@ -15,13 +15,13 @@ BEGIN
  IF EXISTS (SELECT FROM result r WHERE (r.outcome='NOT_MET') <> EXISTS(SELECT FROM problem p WHERE (p.result_id,p.workspace_id)=(r.id,r.workspace_id))) THEN
   RAISE EXCEPTION 'Result outcome disagrees with problem presence';
  END IF;
- IF EXISTS (SELECT FROM feedback_basis b JOIN result r ON (r.id,r.workspace_id)=(b.result_id,b.workspace_id)
+ IF EXISTS (SELECT FROM text_source b JOIN result r ON (r.id,r.workspace_id)=(b.result_id,b.workspace_id)
   JOIN feedback f ON (f.id,f.workspace_id)=(b.feedback_id,b.workspace_id)
   WHERE b.person_account_id IS DISTINCT FROM r.person_account_id OR b.person_account_id IS DISTINCT FROM f.person_account_id) THEN
   RAISE EXCEPTION 'Feedback basis changes the developer';
  END IF;
  IF EXISTS (SELECT FROM feedback WHERE id='00000000-0000-0000-0000-000000992161')
- AND NOT EXISTS (SELECT FROM feedback_copy WHERE id='00000000-0000-0000-0000-000000992171'
+ AND NOT EXISTS (SELECT FROM comment_placement WHERE copy_id='00000000-0000-0000-0000-000000992171'
   AND state='POSTED' AND external_ref='provider:123') THEN
   RAISE EXCEPTION 'Delivered source receipt was not preserved';
  END IF;

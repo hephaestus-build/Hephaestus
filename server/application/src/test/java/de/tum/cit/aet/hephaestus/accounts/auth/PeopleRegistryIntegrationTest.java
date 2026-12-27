@@ -15,17 +15,18 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import java.time.Duration;
 import java.time.Instant;
@@ -278,11 +279,18 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                 fixtures.feedback(newer, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Confirmed copy words");
         UUID copyId = FeedbackIds.copy(feedback.getId(), FeedbackCopyKind.SUMMARY, 0);
         String marker = FeedbackTestMarkers.copyMarker(copyId);
-        jdbc.update("""
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,
-                write_key,write_marker,external_ref,created_at,posted_at)
-            VALUES (?,?,?,'SUMMARY',0,'POSTED',CURRENT_TIMESTAMP,?,?,'retained-copy',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
-            """, copyId, workspace.getId(), feedback.getId(), copyId.toString(), marker);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,write_key,write_marker,external_ref,created_at,posted_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',CURRENT_TIMESTAMP,?,?,'retained-copy',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,write_key,write_marker,external_ref,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_started_at,write_key,write_marker,external_ref,posted_at FROM sample JOIN stored USING(id)
+                """, copyId, workspace.getId(), feedback.getId(), copyId.toString(), marker);
         jdbc.update("""
             INSERT INTO work_copy_generation(workspace_id, account_id, copy_lane, last_generation)
             VALUES (?, ?, 'source-lane', 12), (?, ?, 'target-lane', 4)
@@ -310,15 +318,18 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback.getId()))
                 .isEqualTo("DELIVERED");
         assertThat(jdbc.queryForObject(
-                        "SELECT person_account_id FROM feedback_basis WHERE feedback_id=?",
-                        Long.class,
-                        feedback.getId()))
+                        "SELECT person_account_id FROM text_source WHERE feedback_id=?", Long.class, feedback.getId()))
                 .isEqualTo(targetId);
-        assertThat(jdbc.queryForObject("SELECT external_ref FROM feedback_copy WHERE id=?", String.class, copyId))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT external_ref FROM comment_placement WHERE copy_id=?", String.class, copyId))
                 .isEqualTo("retained-copy");
-        assertThat(jdbc.queryForObject("SELECT write_marker FROM feedback_copy WHERE id=?", String.class, copyId))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT write_marker FROM comment_placement WHERE copy_id=?", String.class, copyId))
                 .isEqualTo(marker);
-        assertThat(jdbc.queryForObject("SELECT state FROM feedback_copy WHERE id=?", String.class, copyId))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject("SELECT state FROM comment_placement WHERE copy_id=?", String.class, copyId))
                 .isEqualTo("POSTED");
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM feedback_copy WHERE feedback_id=?", Long.class, feedback.getId()))

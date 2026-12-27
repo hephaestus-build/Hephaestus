@@ -96,12 +96,13 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
 
-        assertThat(policy.suppressedAssignment(job, assigned)).isNull();
+        assertThat(policy.suppressedAssignment(job.getWorkspaceId(), job.getReviewId(), assigned))
+                .isNull();
         when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
-        assertThat(policy.suppressedAssignment(job, assigned))
+        assertThat(policy.suppressedAssignment(job.getWorkspaceId(), job.getReviewId(), assigned))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
         when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
-        assertThat(policy.suppressedAssignment(job, assigned))
+        assertThat(policy.suppressedAssignment(job.getWorkspaceId(), job.getReviewId(), assigned))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN);
         assertThat(policy.permitsReview(job, assigned)).isFalse();
     }
@@ -130,9 +131,11 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
 
-        assertThat(policy.suppressedAssignment(job, List.of(unattributed, restricted)))
+        assertThat(policy.suppressedAssignment(
+                        job.getWorkspaceId(), job.getReviewId(), List.of(unattributed, restricted)))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
-        assertThat(policy.suppressedAssignment(job, List.of(restricted, unattributed)))
+        assertThat(policy.suppressedAssignment(
+                        job.getWorkspaceId(), job.getReviewId(), List.of(restricted, unattributed)))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
     }
 
@@ -187,8 +190,6 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
 
         assertThat(policy.isJobSuppressed(job)).isTrue();
         assertThat(policy.permitsReview(job)).isFalse();
-        assertThat(policy.allows(RuntimeJobTestData.call(job), ModelTarget.NONE))
-                .isFalse();
         // Erasure can remove the job's review before the job itself, and then its assignments cannot be read.
         verifyNoInteractions(assignments);
     }
@@ -282,7 +283,6 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         var assignments = mock(ReviewJobAssignments.class);
         var job = RuntimeReviewTestData.job();
         var assigned = List.of(RuntimeReviewTestData.assignment(null, null));
-        when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
         when(routing.allowsInReview(1L, null, model)).thenReturn(true);
         when(preferences.forDeveloper(REQUESTER)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
         var policy = privateReview(routing, preferences, mock(Removals.class), assignments, true);
@@ -290,16 +290,14 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         assertThat(policy.route(job, assigned))
                 .as("no model serves the requester")
                 .isEmpty();
-        assertThat(policy.allows(RuntimeJobTestData.call(job), model)).isFalse();
+        assertThat(policy.modelsOfRequester(1L, job.getReviewId())).containsExactly(DataHandlingTier.IN_HOUSE);
 
         when(routing.route(1L, RunModelUse.PRACTICE_REVIEW, REQUESTER)).thenReturn(Optional.of(route));
-        when(routing.allows(1L, REQUESTER, model)).thenReturn(true);
         assertThat(policy.route(job, assigned)).contains(route);
-        assertThat(policy.allows(RuntimeJobTestData.call(job), model)).isTrue();
 
         when(preferences.forDeveloper(REQUESTER)).thenReturn(new MemberAiPreferences.Decision(AiChoice.NO_AI));
         assertThat(policy.route(job, assigned)).as("No AI stops the review").isEmpty();
-        assertThat(policy.allows(RuntimeJobTestData.call(job), model)).isFalse();
+        assertThat(policy.permitsAi(1L, job.getReviewId(), assigned)).isFalse();
     }
 
     @Test
@@ -317,14 +315,15 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(RunModelRoutes.class), preferences, removals, mock(ReviewJobAssignments.class), false);
 
         assertThat(member.permitsReview(job, assigned)).isTrue();
-        assertThat(member.requesterLeft(job)).isFalse();
+        assertThat(member.requesterLeft(job.getWorkspaceId(), job.getReviewId()))
+                .isFalse();
         assertThat(left.permitsReview(job, assigned)).isFalse();
-        assertThat(left.requesterLeft(job)).isTrue();
+        assertThat(left.requesterLeft(job.getWorkspaceId(), job.getReviewId())).isTrue();
 
         // Lenient, because the policy also asks about the developers of the work, and this work has none.
         lenient().when(removals.removedAccounts(Set.of(REQUESTER))).thenReturn(Set.of(REQUESTER));
         assertThat(member.permitsReview(job, assigned)).isFalse();
-        assertThat(member.suppressedAssignment(job, assigned))
+        assertThat(member.suppressedAssignment(job.getWorkspaceId(), job.getReviewId(), assigned))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
     }
 

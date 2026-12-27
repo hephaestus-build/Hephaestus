@@ -12,11 +12,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.Check;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +88,7 @@ class WorkPlaceDrafts {
         if (drafts.size() != 1) throw new AdmissionConflictException();
         var proposal = drafts.getFirst();
         var correction = new FeedbackPackage(
-                request.basisResultIds(), request.composition(), true, request.publicationContext(), target);
+                request.basisResultIds(), request.composition(), true, request.publicationContext(), target, null);
         String draftId = correction.draftId(proposal.reviewId());
         var draft = proposal.withEdit(new FeedbackDraft.Edit(target, draftId));
         try {

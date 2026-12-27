@@ -7,11 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettings;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import java.sql.Connection;
@@ -46,9 +44,6 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountRepository accountRepository;
-
-    @Autowired
-    private InstanceSettingsService instanceSettingsService;
 
     @Autowired
     private DataSource dataSource;
@@ -329,13 +324,6 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setSilentMode(boolean engaged) {
-        InstanceSettings current = instanceSettingsService.get();
-        if (current.isSilentModeEngaged() != engaged) {
-            instanceSettingsService.updateSilentMode(
-                    engaged,
-                    engaged ? "notification test" : null,
-                    null,
-                    EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
-        }
+        SilentModeRows.set(jdbc, engaged);
     }
 }

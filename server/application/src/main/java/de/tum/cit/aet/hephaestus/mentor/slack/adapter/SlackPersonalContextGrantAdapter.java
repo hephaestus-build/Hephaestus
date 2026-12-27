@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
@@ -35,6 +36,7 @@ class SlackPersonalContextGrantAdapter implements PersonalContextGrants {
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry providers;
     private final Clock clock;
+    private final EndedConnections endedConnections;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -58,8 +60,14 @@ class SlackPersonalContextGrantAdapter implements PersonalContextGrants {
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
-    public void onRemoval(ConnectionLifecycleEvent.Removed event) {
-        if (event.kind() == IntegrationKind.SLACK) grants.deleteByWorkspaceId(event.workspaceId());
+    public void onRemoval(ConnectionLifecycleEvent.Deactivated event) {
+        if (event.kind() == IntegrationKind.SLACK
+                && endedConnections
+                        .find(event)
+                        .filter(ended -> ended.eraseAfter() != null)
+                        .isPresent()) {
+            grants.deleteByWorkspaceId(event.workspaceId());
+        }
     }
 
     @EventListener

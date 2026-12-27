@@ -1,31 +1,31 @@
 package de.tum.cit.aet.hephaestus.work.submission;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkShorteningDTO;
 import java.io.Serial;
-import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
 
-/** A team work end that ends submitted work earlier than planned, sent without confirmation. Nothing changed. */
+/** A team work end that ends work earlier than planned, sent without the current values. Nothing changed. */
 class TeamWorkRetentionShortensException extends ErrorResponseException {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    TeamWorkRetentionShortensException(long versionsShortened, long versionsEndedNow, Instant keepUntil) {
-        super(HttpStatus.CONFLICT, problem(versionsShortened, versionsEndedNow, keepUntil), null);
+    TeamWorkRetentionShortensException(TeamWorkShorteningDTO shortening) {
+        super(HttpStatus.CONFLICT, problem(shortening), null);
     }
 
-    private static ProblemDetail problem(long versionsShortened, long versionsEndedNow, Instant keepUntil) {
+    private static ProblemDetail problem(TeamWorkShorteningDTO shortening) {
         var problem = ProblemType.RETENTION_SHORTENS.problem(
                 HttpStatus.CONFLICT,
                 "Work would end earlier",
-                "This end ends " + versionsShortened + " submitted versions earlier than planned, "
-                        + versionsEndedNow + " of them at once. This cannot be undone. Send it again with confirm to"
-                        + " apply it.");
-        problem.setProperty("versionsShortened", versionsShortened);
-        problem.setProperty("versionsEndedNow", versionsEndedNow);
-        problem.setProperty("keepUntil", keepUntil);
+                "This end ends " + shortening.versionsShortened() + " submitted versions earlier than planned, "
+                        + shortening.versionsEndedNow() + " of them at once. This cannot be undone. To apply it, send"
+                        + " it again with these values in confirm.");
+        problem.setProperty("versionsShortened", shortening.versionsShortened());
+        problem.setProperty("versionsEndedNow", shortening.versionsEndedNow());
+        problem.setProperty("keepUntil", shortening.keepUntil());
         return problem;
     }
 }

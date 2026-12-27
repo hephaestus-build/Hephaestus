@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException.Reason;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
@@ -537,7 +536,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     }
 
     private void requireSendable(String resolvedUrl, String path) {
-        OutlineAccess.Grant.checkAttempt();
+        OutlineKeys.Attempt.checkAttempt();
         limits.check(resolvedUrl, path);
     }
 
@@ -563,13 +562,13 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         Instant askedAt = Instant.now();
         try {
             T answer = call.get();
-            OutlineAccess.Grant.observeKey(askedAt, false);
+            OutlineKeys.Attempt.observeKey(askedAt, false);
             return answer;
         } catch (WebClientResponseException.TooManyRequests e) {
             throw limits.refused(resolvedUrl, path, e);
         } catch (WebClientResponseException e) {
             int status = e.getStatusCode().value();
-            if (refusesKey(e)) OutlineAccess.Grant.observeKey(askedAt, true);
+            if (refusesKey(e)) OutlineKeys.Attempt.observeKey(askedAt, true);
             log.atDebug()
                     .addKeyValue("event.name", "integration.request.failed")
                     .addKeyValue("integration.kind", "OUTLINE")

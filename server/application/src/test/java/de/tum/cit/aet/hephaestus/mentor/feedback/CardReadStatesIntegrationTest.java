@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.CopyEditState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -227,7 +227,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED, null);
         var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WRITE_STARTED);
-        jdbc.update("UPDATE feedback_copy SET readback='UNKNOWN' WHERE id=?", summary.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET readback='UNKNOWN' WHERE copy_id=?", summary.getId());
 
         var card = read(page);
 
@@ -237,7 +238,10 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(AT);
 
         // A complete read did not find the comment, so there is nothing left to check.
-        jdbc.update("UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE id=?", summary.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='FAILED',readback='ABSENT' WHERE copy_id=?",
+                        summary.getId());
         var notFound = read(page);
         assertThat(notFound.path("copyState").asString()).isEqualTo("READBACK_FAILED");
         assertThat(notFound.path("checkable").asBoolean()).isFalse();
@@ -271,7 +275,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var asked = read(page);
         assertThat(asked.path("copyState").asString()).isEqualTo("REMOVAL_ASKED");
 
-        jdbc.update("UPDATE feedback_copy SET state='RETRACTED' WHERE id=?", summary.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET state='RETRACTED' WHERE copy_id=?", summary.getId());
         var removed = read(page);
         assertThat(removed.path("copyState").asString()).isEqualTo("REMOVED");
     }
@@ -803,8 +808,11 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     /** Marks a copy as planned by the send of {@code generation} in the test's copy lane, before it writes. */
     private void generation(FeedbackCopy copy, int generation) {
-        jdbc.update(
-                "UPDATE feedback_copy SET write_marker=? WHERE id=?", marker(copy.getId(), generation), copy.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET write_marker=? WHERE copy_id=?",
+                        marker(copy.getId(), generation),
+                        copy.getId());
     }
 
     /**
@@ -827,12 +835,14 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 workspace.getId());
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
                         + "version_kind,audience,audience_team_id)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'SUBMITTED_VERSION','TEAM',?)",
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'SUBMITTED_VERSION','TEAM',?)",
                 id,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT),
                 team);
@@ -968,11 +978,13 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 id,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT));
         return id;

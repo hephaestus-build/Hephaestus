@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.Collection;
 import java.util.Map;
@@ -75,8 +76,7 @@ public class ConversationTurnContextStore {
 
     /** Binds a loaded source at its revision in the load's last handoff ({@link ConversationBasis#bindLoad}). */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void bindLoad(
-            long workspaceId, UUID turnId, BasisSourceEdge.SourceKind kind, long sourceId, String revision) {
+    public void bindLoad(long workspaceId, UUID turnId, SourceKind kind, long sourceId, String revision) {
         basis.bindLoad(workspaceId, turnId, kind, sourceId, revision);
     }
 }

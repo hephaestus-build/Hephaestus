@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -11,11 +11,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class WorkspaceActorSelector {
 
-    private final WorkspaceSourceConnection sourceConnection;
+    private final ConnectedProvider provider;
     private final GitProviderRegistry providers;
 
-    public WorkspaceActorSelector(WorkspaceSourceConnection sourceConnection, GitProviderRegistry providers) {
-        this.sourceConnection = sourceConnection;
+    public WorkspaceActorSelector(ConnectedProvider provider, GitProviderRegistry providers) {
+        this.provider = provider;
         this.providers = providers;
     }
 
@@ -27,12 +27,11 @@ public class WorkspaceActorSelector {
         if (memberIdsInLinkOrder.size() <= 1) {
             return memberIdsInLinkOrder.stream().findFirst();
         }
-        Set<Long> onConnectedInstance = sourceConnection
-                .activeInstance(workspaceId)
-                .map(instance -> providers.actors(memberIdsInLinkOrder).values().stream()
+        Set<Long> onConnectedInstance = provider.find(workspaceId)
+                .map(connected -> providers.actors(memberIdsInLinkOrder).values().stream()
                         .filter(actor ->
-                                actor.providerType().equals(instance.kind().name())
-                                        && actor.serverUrl().equals(instance.serverUrl()))
+                                actor.providerType().equals(connected.kind().name())
+                                        && actor.serverUrl().equals(connected.serverUrl()))
                         .map(GitProviderRegistry.ActorProfile::actorId)
                         .collect(Collectors.toSet()))
                 .orElseGet(Set::of);
@@ -47,6 +46,6 @@ public class WorkspaceActorSelector {
      * without a connection or before anything from that instance was recorded.
      */
     public Optional<Long> connectedProviderId(long workspaceId) {
-        return sourceConnection.activeIdentityProviderId(workspaceId);
+        return provider.findIdentityProviderId(workspaceId);
     }
 }

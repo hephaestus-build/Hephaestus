@@ -47,8 +47,9 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
         UNION ALL
         SELECT f.review_id, f.destination <> 'ON_WORK', NULL, NULL, f.state, f.stop_reason,
                f.delivered_at IS NOT NULL OR EXISTS (
-                   SELECT FROM feedback_copy c WHERE c.workspace_id = f.workspace_id
-                     AND c.feedback_id = f.id AND c.posted_at IS NOT NULL)
+                   SELECT FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
+                   WHERE c.workspace_id = f.workspace_id
+                     AND c.feedback_id = f.id AND COALESCE(cp.posted_at,c.chat_posted_at) IS NOT NULL)
         FROM feedback f
         WHERE f.workspace_id = :workspaceId AND f.review_id IN (:reviews)
           AND (f.destination = 'ON_WORK' OR f.person_account_id = :accountId)

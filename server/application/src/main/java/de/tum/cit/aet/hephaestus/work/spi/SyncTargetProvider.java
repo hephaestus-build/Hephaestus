@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventResources;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -24,10 +24,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,10 +59,12 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
      */
     private static final Duration LOCK_WAIT = Duration.ofMillis(100);
 
+    private static final Pattern ANSWER_KEY = Pattern.compile("slack:v1:[0-9a-f]{40}");
+
     private static final Answer AS_IT_CAME = new Answer.Later(null);
 
-    private final SlackConnections slack;
-    private final ConnectionQueries connections;
+    private final SlackAnswerDeletions deletions;
+    private final MessageTeams slack;
     private final SlackConversationIdentityResolver identities;
     private final MentorIngress mentor;
     private final SlackMonitoredChannelRepository channels;
@@ -70,15 +72,15 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     private final boolean conversationIngestEnabled;
 
     SlackMentorHandoff(
-            SlackConnections slack,
-            ConnectionQueries connections,
+            SlackAnswerDeletions deletions,
+            MessageTeams slack,
             SlackConversationIdentityResolver identities,
             MentorIngress mentor,
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentGate consent,
             @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
+        this.deletions = deletions;
         this.slack = slack;
-        this.connections = connections;
         this.identities = identities;
         this.mentor = mentor;
         this.channels = channels;
@@ -105,23 +107,43 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     @Transactional(propagation = Propagation.MANDATORY)
     public Answer receive(JsonNode envelope, EventArrival arrival) {
         long workspaceId = arrival.workspaceId();
-        String team = slack.findActiveTeamId(workspaceId).orElse(null);
-        if (needsConsent(envelope.path("event"))) {
+        var connected = slack.findActive(workspaceId).orElse(null);
+        String team = connected == null ? null : connected.teamId();
+        var body = envelope.path("event");
+        boolean channel = needsConsent(body);
+        boolean deleted = "message_deleted".equals(body.path("subtype").asString(""));
+        String bot = connected == null || (channel && !deleted) ? null : connected.botUserId();
+        var event = team == null || (channel && !deleted)
+                ? null
+                : SlackMentorEvent.from(envelope, team, bot).orElse(null);
+        // A deletion can arrive while a history read is running. Record it before the inbox acknowledges Slack.
+        if (event != null && event.kind() == IngressKind.MESSAGE_DELETED && bot != null && bot.equals(event.author()))
+            removedAnswer(workspaceId, event, body.path("previous_message").path("metadata"));
+        if (channel) {
             return team == null || !conversationIngestEnabled
                     ? withoutConsent(workspaceId)
                     : channelMessage(workspaceId, team, envelope.path("event"));
         }
-        var event = team == null
-                ? null
-                : SlackMentorEvent.from(
-                                envelope, team, slack.findBotUserId(workspaceId).orElse(null))
-                        .orElse(null);
-        if (event == null) return AS_IT_CAME;
+        if (connected == null || event == null) return AS_IT_CAME;
         var binding = new Binding(workspaceId, arrival.connectionId(), event.teamId());
         var audience = new Audience(Transport.SLACK, arrival.connectionId(), event.channelId(), event.threadRoot());
         return event.kind() == IngressKind.MESSAGE
-                ? message(binding, audience, event, arrival)
+                ? message(binding, audience, event, arrival, connected.since())
                 : change(binding, audience, event, arrival);
+    }
+
+    private void removedAnswer(long workspace, SlackMentorEvent event, JsonNode metadata) {
+        var payload = metadata.path("event_payload");
+        String key = payload.path("key").asString("");
+        // Slack does not guarantee metadata on previous_message. Only a known key narrows the deletion.
+        boolean identified =
+                DeliveryKeys.SLACK_EVENT_TYPE.equals(metadata.path("event_type").asString(""))
+                        && DeliveryKeys.SlackKind.ANSWER
+                                .value()
+                                .equals(payload.path("kind").asString(""))
+                        && payload.path("v").asInt(0) == 1
+                        && ANSWER_KEY.matcher(key).matches();
+        deletions.removed(workspace, event.teamId(), event.channelId(), identified ? key : null);
     }
 
     /** Every message that Slack does not mark as one in a DM with the app. */
@@ -168,30 +190,31 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
         return kept;
     }
 
-    private Answer message(Binding binding, Audience audience, SlackMentorEvent event, EventArrival arrival) {
+    /** @param connectedSince when the connection last became active; null when no record names the time */
+    private Answer message(
+            Binding binding,
+            Audience audience,
+            SlackMentorEvent event,
+            EventArrival arrival,
+            @Nullable Instant connectedSince) {
         if (mentor.route(binding, audience) != Producer.MENTOR) return AS_IT_CAME;
         // Hephaestus and other apps post in the DM too, and none of them asks the mentor.
         if (event.fromApp()) return new Answer.StoreNothing();
         // A message from before the latest activation belongs to an earlier installation, whatever delivers it now.
         var actor = linkedActor(event, event.author())
-                .filter(ignored -> !isForEarlierConnection(binding.workspaceId(), event));
+                .filter(ignored -> !isForEarlierConnection(binding.workspaceId(), event, connectedSince));
         // A disconnect erases the mentor's rows by the producer, and a person's erasure by the author. Only a captured
         // question keeps its message.
-        var headers = new LinkedHashMap<String, String>();
-        headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
-        if (actor.isEmpty()) return new Answer.Handled(headers, false);
-        headers.put(SlackEventHeaders.SOURCE, source(event));
-        headers.put(SlackEventHeaders.SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
+        if (actor.isEmpty()) return new Answer.Handled(Producer.MENTOR.name(), null, null, false);
         boolean captured = admit(binding, audience, event, actor.get(), arrival) instanceof Admission.Admitted admitted
                 && admitted.request() != null;
-        return new Answer.Handled(headers, captured);
+        return new Answer.Handled(
+                Producer.MENTOR.name(), source(event), Objects.requireNonNull(event.author()), captured);
     }
 
-    private boolean isForEarlierConnection(long workspaceId, SlackMentorEvent event) {
-        boolean earlier = connections
-                .activeSince(workspaceId, IntegrationKind.SLACK)
-                .filter(activated -> EarlierConnection.owns(event.sourceTs(), activated))
-                .isPresent();
+    private static boolean isForEarlierConnection(
+            long workspaceId, SlackMentorEvent event, @Nullable Instant connectedSince) {
+        boolean earlier = connectedSince != null && EarlierConnection.owns(event.sourceTs(), connectedSince);
         if (earlier) EarlierConnection.logNotAnswered(workspaceId);
         return earlier;
     }
@@ -210,10 +233,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
      */
     private static @Nullable String author(SlackMentorEvent event, EventArrival arrival) {
         if (event.author() != null) return event.author();
-        return arrival.earlierHeader(
-                        Map.of(ProviderEvent.PRODUCER, Producer.MENTOR.name(), SlackEventHeaders.SOURCE, source(event)),
-                        SlackEventHeaders.SOURCE_AUTHOR)
-                .orElse(null);
+        return arrival.earlierAuthor(Producer.MENTOR.name(), source(event)).orElse(null);
     }
 
     private Optional<VerifiedActor> linkedActor(SlackMentorEvent event, @Nullable String author) {
@@ -238,6 +258,6 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     }
 
     private static String source(SlackMentorEvent event) {
-        return SlackEventHeaders.source(event.channelId(), event.sourceTs());
+        return SlackEventResources.source(event.channelId(), event.sourceTs());
     }
 }

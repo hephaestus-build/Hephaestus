@@ -39,8 +39,7 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
     private final IdentityProviderLookup providers;
     private final WorkspaceNamespaceErasure workspaces;
     private final RecordedConnections sources;
-    private final ConnectionQueries connections;
-    private final ConnectionRepository settings;
+    private final ConnectionRepository connections;
     private final ErasedNamespaces namespaces;
 
     @Override
@@ -77,9 +76,9 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
         String kind = provider.type().name();
         String accountId = Long.toString(account.nativeId());
         Set<Long> own = new TreeSet<>(workspaces.findPersonal(account.login()));
-        own.removeAll(settings.findWorkspaceIdsOfAnotherAccount(
+        own.removeAll(connections.findWorkspaceIdsOfAnotherAccount(
                 own.toArray(Long[]::new), kind, provider.serverUrl(), accountId));
-        own.addAll(settings.findWorkspaceIdsByStoredAccount(kind, provider.serverUrl(), accountId));
+        own.addAll(connections.findWorkspaceIdsByStoredAccount(kind, provider.serverUrl(), accountId));
         return own.stream()
                 .flatMap(workspaceId -> sources.findAll(workspaceId).stream()
                         .filter(connection -> connection.kind() == IntegrationKind.of(provider.type())
@@ -94,9 +93,9 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
         byWorkspace(selection).forEach((workspaceId, connectionIds) -> {
             // Without the settings themselves, so a connection of another tool that this version cannot read stops no
             // export.
-            Map<Long, String> accounts = settings.findStoredAccounts(workspaceId).stream()
+            Map<Long, String> accounts = connections.findStoredAccounts(workspaceId).stream()
                     .collect(Collectors.toMap(StoredAccount::getConnectionId, StoredAccount::getAccountId));
-            connections.findByWorkspaceId(workspaceId).stream()
+            connections.findViewsByWorkspaceId(workspaceId).stream()
                     .filter(connection -> connectionIds.contains(connection.id()))
                     .forEach(connection -> rows.add(mapper.createObjectNode()
                             .put("id", connection.id())

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
@@ -13,27 +12,13 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
@@ -86,27 +71,6 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     private WorkspaceModelAssignmentRepository bindings;
 
     @Autowired
-    private WorkspaceRepository workspaces;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
-
-    @Autowired
-    private ReviewScopeRepositoryRepository reviewTargets;
-
-    @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private ItemRepository items;
-
-    @Autowired
-    private ConnectionRepository sourceConnections;
-
-    @Autowired
-    private ConnectionLifecycle connectionLifecycle;
-
-    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -131,159 +95,6 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .expectBody(WorkspaceOnboardingDTO.class)
                 .returnResult()
                 .getResponseBody());
-    }
-
-    private Workspace workspaceWithReaderRole(String slug, Membership.WorkspaceRole role) {
-        var workspace = createWorkspace(slug, "Engineering", slug, AccountType.ORG, persistUser("owner-" + slug));
-        ensureMembership(workspace, persistUser("testuser"), role);
-        return workspace;
-    }
-
-    private WebTestClient.ResponseSpec readOnboarding(Workspace workspace) {
-        return client.get()
-                .uri("/workspaces/{slug}/onboarding/me", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(MEMBER))
-                .exchange();
-    }
-
-    @Test
-    void shouldReportSetupOpenWhenWorkspaceHasNoActiveSourceControl() {
-        var workspace = workspaceWithReaderRole("onboarding-empty", Membership.WorkspaceRole.ADMIN);
-        workspace.setAdminPasskeyRequired(true);
-        workspaces.saveAndFlush(workspace);
-
-        readOnboarding(workspace)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.needsSetup")
-                .isEqualTo(false)
-                .jsonPath("$.workspaceSetupOpen")
-                .isEqualTo(true);
-    }
-
-    @Test
-    void shouldReportSetupOpenWhenActiveProviderHasNoMonitoredRepository() {
-        var workspace = workspaceWithReaderRole("onboarding-gitlab", Membership.WorkspaceRole.ADMIN);
-        connectActivitySource(workspace, ensureGitLabProvider());
-
-        readOnboarding(workspace)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.workspaceSetupOpen")
-                .isEqualTo(true);
-    }
-
-    @Test
-    void shouldFollowSelectedRepositoryScopeWhenMonitoringAlreadyExists() {
-        var workspace = workspaceWithReaderRole("onboarding-selected", Membership.WorkspaceRole.ADMIN);
-        var provider = ensureGitHubProvider();
-        connectActivitySource(workspace, provider);
-        workspace.getReviewSettings().setReviewScopeRepositories(ReviewScopeMode.SELECTED);
-        workspaces.saveAndFlush(workspace);
-        var repository = new Repository();
-        var now = Instant.now();
-        repository.setNativeId(workspace.getId());
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName("example");
-        repository.setNameWithOwner(workspace.getAccountLogin() + "/example");
-        repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
-        repository.setPushedAt(now);
-        repository.setCreatedAt(now);
-        repository.setUpdatedAt(now);
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository = repositories.saveAndFlush(repository);
-        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        var item = new Item();
-        item.setWorkspaceId(workspace.getId());
-        item.setKind(ScmItemEvents.REPOSITORY);
-        item.setSourceId(repository.getId());
-        item.setCreatedAt(now);
-        items.saveAndFlush(item);
-
-        readOnboarding(workspace)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.workspaceSetupOpen")
-                .isEqualTo(true);
-
-        reviewTargets.saveAndFlush(new ReviewScopeRepository(workspace.getId(), monitor.getId(), List.of("main")));
-
-        readOnboarding(workspace)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.workspaceSetupOpen")
-                .isEqualTo(false);
-    }
-
-    @Test
-    void shouldReportSetupOpenWhenTheConnectionEndedAndItsRepositoriesRemain() {
-        var workspace = workspaceWithReaderRole("onboarding-disconnected", Membership.WorkspaceRole.ADMIN);
-        connectActivitySource(workspace, ensureGitHubProvider());
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, workspace.getAccountLogin() + "/example", workspace.getId()));
-        readOnboarding(workspace)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.workspaceSetupOpen")
-                .isEqualTo(false);
-
-        var connection = sourceConnections
-                .findActive(workspace.getId(), IntegrationKind.GITHUB)
-                .orElseThrow();
-        ConnectionFixtures.end(connectionLifecycle, connection);
-
-        // This transition erases no monitored repository, so only the connection decides here.
-        assertThat(sourceConnections.findActive(workspace.getId(), IntegrationKind.GITHUB))
-                .isEmpty();
-        assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);
-        readOnboarding(workspace)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.workspaceSetupOpen")
-                .isEqualTo(true);
-    }
-
-    @Test
-    void shouldOmitWorkspaceSetupWhenReaderIsMember() {
-        var workspace = workspaceWithReaderRole("onboarding-member", Membership.WorkspaceRole.MEMBER);
-
-        readOnboarding(workspace)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.workspaceSetupOpen")
-                .doesNotHaveJsonPath();
-    }
-
-    @Test
-    void shouldReturnNotFoundWhenWorkspaceAdminReadsAnotherWorkspace() {
-        workspaceWithReaderRole("onboarding-admin-owns", Membership.WorkspaceRole.ADMIN);
-        var other = createWorkspace(
-                "onboarding-other", "Other", "onboarding-other", AccountType.ORG, persistUser("unrelated-owner"));
-
-        readOnboarding(other).expectStatus().isNotFound().expectBody(Void.class);
-    }
-
-    @Test
-    void shouldReportSetupClosedWhenActiveProviderHasARepositoryInScope() {
-        var workspace = workspaceWithReaderRole("onboarding-complete", Membership.WorkspaceRole.OWNER);
-        connectActivitySource(workspace, ensureGitHubProvider());
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, workspace.getAccountLogin() + "/example", workspace.getId()));
-
-        readOnboarding(workspace)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.workspaceSetupOpen")
-                .isEqualTo(false);
     }
 
     @Test

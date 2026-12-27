@@ -4,7 +4,7 @@
 **Date:** 2026-11-13
 **Authors:** Hephaestus maintainers
 
-**Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md) (installed clients), [ADR 0070](0070-1-0-is-a-cutover-release.md) and [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) (breaks end at 1.0, and ADR 0096 lists them)
+**Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md) (installed clients), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md) and [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) (breaks end at 1.0, and ADR 0096 lists them)
 
 ## Context
 

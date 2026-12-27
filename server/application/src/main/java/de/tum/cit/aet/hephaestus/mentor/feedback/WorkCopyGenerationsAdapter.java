@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -18,7 +18,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @Service
@@ -31,7 +30,6 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
     private final Evidence evidence;
     private final FeedbackSendQueue sends;
     private final WorkCopyGenerationRepository generations;
-    private final ObjectMapper mapper;
 
     @Override
     @Transactional
@@ -78,7 +76,6 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
         var planned = copies.lockByFeedbackId(workspaceId, feedbackId).stream()
                 .filter(copy -> copy.getState() == FeedbackCopyState.PLANNED)
                 .collect(Collectors.toMap(WorkCopyDelivery::part, Function.identity()));
-        var provisional = mapper.createObjectNode();
         if (found.isEmpty()) throw new IllegalArgumentException("A found copy has no native parts.");
         var parts = new HashSet<String>();
         var nativeRefs = new HashSet<String>();
@@ -102,18 +99,13 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
             if (copy == null) throw new IllegalArgumentException("A found part does not identify one planned copy.");
             if (copy.getPath() != null && thread == null)
                 throw new IllegalArgumentException("The found anchored note has no thread reference.");
-            var locator = provisional.putObject(copy.getId().toString());
-            locator.put("nativeRef", part.nativeRef());
-            locator.put("marker", marker);
-            locator.put("key", part.deliveryKey() + ":" + part.part());
-            if (thread != null) locator.put("threadRef", thread);
-            if (url != null) locator.put("url", url);
+            copies.locate(copy, part.nativeRef(), url, thread, marker, part.deliveryKey() + ":" + part.part());
         }
         floor(workspaceId, accountId, copyLane, observedMax);
         if (!actions.replaceUnstartedCopy(workspaceId, actionId))
             throw new IllegalStateException("The locked action could not be replaced.");
         var composition = (ObjectNode) row.getComposition().deepCopy();
-        composition.set("restoreProvisional", provisional);
+        composition.put("adopted", true);
         row.setComposition(composition);
         sends.follow(row, FeedbackSendAction.EDIT);
         return Adoption.REPLACED;

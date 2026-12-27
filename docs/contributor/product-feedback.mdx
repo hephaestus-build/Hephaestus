@@ -11,7 +11,7 @@ Without a destination, it retains the report for instance admins, and sends the 
 The constraint is that each reporter’s effort ends at **Send**.
 Code must decide what can become public before GitHub receives it.
 The model supplies structured data but has no tools and no authority to publish.
-[ADR 0073](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0073-product-feedback-is-worked-on-in-github.md) records the decision and rejected alternatives.
+[ADR 0097](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0097-product-feedback-becomes-a-github-issue-and-only-the-reporters-tick-and-a-code-gate-make-it-public.md) records the decision and rejected alternatives.
 
 ## Modules and runtime roles
 
@@ -159,7 +159,7 @@ stateDiagram-v2
 ```
 
 The diagram shows the main moves. The table in `FilingLifecycle` holds all of them.
-Erasure is not a state: it deletes the row from any state, and a cleanup record continues the work.
+Erasure is not a state: it deletes the row from any state, and the removals of its issues continue the work.
 Withdrawal and promotion are moves of a filed issue, so the state stays `FILED` and the route changes.
 
 `FilingLifecycleTest` checks every pair of a state and an event against a second, hand-written table.
@@ -359,10 +359,10 @@ It never overrides consent, security, the risk latch, or abuse.
 It creates a public issue with its own durable attempt marker. The filing takes the public issue at once.
 Then the command comments the public link on the private issue and closes it.
 If GitHub refuses the comment or the close, the report stays published, and `product_feedback_promotions_total{outcome="follow_up_refused"}` counts it.
-**Make private** before that comment depends on the write mark of the command:
 
-- Without a mark, the command ends. The earlier private issue then stays open without a comment.
-- With a mark, **Make private** is refused until the command ends.
+If the reporter selects **Make private** before that comment, the choice of the reporter comes first.
+The command ends, and its action gets the move as its new wish ([Issues of a report](./outbox.mdx#issues-of-a-report)).
+The earlier private issue then stays open without a comment. Erasure reaches it through its own action.
 
 If GitHub refuses the create, the command ends after one attempt, and a later `/publish` can ask again.
 It adds no private backlink to the public issue.
@@ -374,30 +374,31 @@ Public comments from another actor, state changes, and duplicate closure can pro
 Private comments do not. Duplicate closure moves follow-up to the original issue.
 
 **Pause** keeps new and unfiled reports saved for instance admins and holds publication commands until resume.
-A command whose report is already public still finishes, so that **Make private** can follow.
-It leaves follow-up, withdrawal, and erasure cleanup active.
+A command whose report is already public still finishes.
+It leaves follow-up, **Make private**, withdrawal, and erasure cleanup active.
 An in-flight write finishes or reconciles under the normal rules.
 
 Erasure integrates with `PersonDataCatalog`, `AccountErasureContributor`, and `WorkspacePurgeContributor`.
-Before source rows are deleted, the same transaction copies the reconciliation envelope to `product_feedback_cleanup`.
-It retains the repository name, marker, payload hash, deadline, known issue number, and required actions, without report text or account identity.
-It also retains the repository and installation IDs when erasure knows them.
-A record that names only the repository gets its IDs when its scrub resolves the name ([Product-feedback restore checks](./outbox.mdx#product-feedback-restore-checks)).
+Before source rows are deleted, the same transaction turns the outbox action of each issue into its removal.
+The removal has no report text and no account identity.
+It keeps the report's ID, the marker, the repository, the issue number and node ID, and the time from which a search reads.
+[Removal of the issues of a report](./outbox.mdx#removal-of-the-issues-of-a-report) has the rules.
 External cleanup runs asynchronously after reconciliation.
 
 It cancels held reports, moves public issues to private, replaces issue text, and closes private issues.
 Issue deletion and revision removal require maintainer action.
 After 30 days, incomplete cleanup becomes **Needs action**, with an admin email if email delivery is set up.
-Its locator stays until the steps finish or an admin confirms manual completion.
+The removal stays until an admin confirms manual completion.
 
-The filing keeps only the private issue of the last publication.
-Before the scrub of that issue writes, it finds the private issues of the earlier publications by the markers in their bodies.
-It starts from the report's marker and derives the marker of each next issue from the issue before it.
-Then it keeps one record for each issue, in one transaction.
+A report that was published more than once has more than one private issue, and each has its own action.
+For a report from before 1.0, the actions name only its last private issue and its last public issue.
+So a removal also searches for the first issue, by the report's marker.
+Each private issue that it finds gives the marker of the publication that started there, and the next search reads for that one.
 
-If a complete read finds no issue for a marker, the search ends and a maintainer gets a step with that marker.
-No read can then find the issues after it, because each marker derives from the issue before.
-The search reads only the repository of the last private issue.
+If a complete read finds no first issue, the search becomes a manual step with the report's marker.
+If it finds no later issue, the search ends without a manual step.
+In both cases, the promotion markers do not lead to the issues after the missing one, because each derives from the issue before.
+The search for the marker that publications from before 1.0 shared can still find one of them.
 
 ## Routing evaluation
 

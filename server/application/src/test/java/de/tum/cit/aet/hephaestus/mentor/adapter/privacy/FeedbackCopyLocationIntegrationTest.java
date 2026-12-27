@@ -131,6 +131,11 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         retention.purgeWorkspace(ws, cutoff());
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM comment_placement WHERE workspace_id=?",
+                        Long.class,
+                        result.getWorkspaceId()))
+                .isZero();
         assertThat(Objects.requireNonNull(feedbackOfResults
                                 .afterReviews(ws, List.of(review), false)
                                 .get(review))
@@ -151,19 +156,34 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldKeepTheCommentThatAnEditNamesUnlessTheEditIsProvedAbsent(boolean absent) {
         UUID feedback = deliveredLongAgo(QUOTED);
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,readback,"
-                        + "edited_ref,edited_url) VALUES(?,?,?,'SUMMARY',0,'FAILED',?,?,'note_11',?)",
-                UUID.randomUUID(),
-                result.getWorkspaceId(),
-                feedback,
-                Timestamp.from(cutoff().minus(Duration.ofDays(1))),
-                absent ? "ABSENT" : null,
-                COMMENT);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,readback,edited_ref,edited_url) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'FAILED',CAST(? AS timestamptz),?,'note_11',?)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,readback,edited_ref,edited_url)
+                SELECT id,workspace_id,feedback_id,'PRESENT','NOTHING',
+                       state,write_started_at,readback,edited_ref,edited_url FROM sample JOIN stored USING(id)
+                """,
+                        UUID.randomUUID(),
+                        result.getWorkspaceId(),
+                        feedback,
+                        Timestamp.from(cutoff().minus(Duration.ofDays(1))),
+                        absent ? "ABSENT" : null,
+                        COMMENT);
 
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM comment_placement WHERE workspace_id=?",
+                        Long.class,
+                        result.getWorkspaceId()))
+                .isZero();
         assertThat(places()).isEqualTo(absent ? 0 : 2);
     }
 
@@ -209,6 +229,11 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         erase(quoted(QUOTED));
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM comment_placement WHERE workspace_id=?",
+                        Long.class,
+                        result.getWorkspaceId()))
+                .isZero();
         assertThat(listed(quoted(QUOTED))).isEmpty();
         assertThat(listed(developer())).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
         assertThat(listed(quoted(STRANGER)))
@@ -227,6 +252,11 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         erase(quoted(QUOTED));
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM comment_placement WHERE workspace_id=?",
+                        Long.class,
+                        result.getWorkspaceId()))
+                .isZero();
         assertThat(listed(quoted(QUOTED))).isEmpty();
         assertThat(listed(developer()))
                 .extracting(ExternalDelivery::locator)
@@ -334,7 +364,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         UUID feedback = deliveredLongAgo(QUOTED);
         commented(feedback, COMMENT);
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),
@@ -346,6 +376,11 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 lineages.eraseBasedOn(result.getWorkspaceId(), List.of(result.getId()), ResultErasureCause.WITHDRAWAL));
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM comment_placement WHERE workspace_id=?",
+                        Long.class,
+                        result.getWorkspaceId()))
+                .isZero();
         assertThat(listed(developer())).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
         assertThat(listed(quoted(QUOTED))).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
     }
@@ -531,26 +566,38 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private void commented(UUID feedback, String url) {
         UUID copy = UUID.randomUUID();
         var posted = Timestamp.from(cutoff().minus(Duration.ofDays(1)));
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at,"
-                        + "external_url) VALUES(?,?,?,'SUMMARY',0,'POSTED',?,?,?)",
-                copy,
-                result.getWorkspaceId(),
-                feedback,
-                posted,
-                posted,
-                url);
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at,external_url) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',CAST(? AS timestamptz),CAST(? AS timestamptz),?)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,posted_at,external_url)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_started_at,posted_at,external_url FROM sample JOIN stored USING(id)
+                """, copy, result.getWorkspaceId(), feedback, posted, posted, url);
     }
 
     private UUID writeStarted(UUID feedback) {
         UUID copy = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at)"
-                        + " VALUES(?,?,?,'SUMMARY',0,'WRITE_STARTED',?)",
-                copy,
-                result.getWorkspaceId(),
-                feedback,
-                Timestamp.from(cutoff().minus(Duration.ofDays(1))));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'WRITE_STARTED',CAST(? AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','UNKNOWN',
+                       state,write_started_at FROM sample JOIN stored USING(id)
+                """,
+                        copy,
+                        result.getWorkspaceId(),
+                        feedback,
+                        Timestamp.from(cutoff().minus(Duration.ofDays(1))));
         return copy;
     }
 

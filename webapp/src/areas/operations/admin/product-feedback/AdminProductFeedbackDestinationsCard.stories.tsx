@@ -17,6 +17,7 @@ const configured = {
 	privateCheck: "INSTALLED",
 	draftsToday: 12,
 	reportsToMove: 0,
+	reportIdsToMove: [],
 	needsAction: 0,
 	lastFiledAt: minutesBefore(25),
 	oldestWaitingSince: minutesBefore(3),
@@ -31,6 +32,7 @@ const unset = {
 	privateCheck: "UNSET",
 	draftsToday: 0,
 	reportsToMove: 0,
+	reportIdsToMove: [],
 	needsAction: 0,
 } satisfies ProductFeedbackDestinations;
 

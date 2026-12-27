@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -57,8 +57,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private static final String WORKSPACE = "https://hephaestus.example/w/owned";
     private static final Instant NOW = Instant.parse("2026-09-13T12:00:00Z");
     private final ConnectionProblemQuery problems = mock(ConnectionProblemQuery.class);
-    private final ConnectionQueries connections = mock(ConnectionQueries.class);
-    private final ConnectionQueries.Removed removed = mock(ConnectionQueries.Removed.class);
+    private final EndedConnections endedConnections = mock(EndedConnections.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final AccountContactQuery contacts = mock(AccountContactQuery.class);
     private final NotificationSubscriptionService subscriptions = mock(NotificationSubscriptionService.class);
@@ -67,8 +66,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private final EmailUnsubscribeLinks links = mock(EmailUnsubscribeLinks.class);
     private final WorkspaceAlertEmailListener listener = new WorkspaceAlertEmailListener(
             problems,
-            connections,
-            removed,
+            endedConnections,
             memberships,
             contacts,
             subscriptions,
@@ -159,7 +157,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @CsvSource({
         "GITHUB,CREDENTIAL_REFUSED,false,/admin/integrations/scm,GitHub no longer accepts the connection to Owned",
         "GITHUB,CREDENTIAL_REFUSED,true,/admin/integrations/scm,Alert closed: GitHub no longer accepts the connection to Owned",
-        "GITHUB,PROVIDER_SUSPENDED,false,/admin/settings,The Hephaestus app for Owned is suspended in GitHub",
+        "GITHUB,PROVIDER_SUSPENDED,false,/admin/integrations/scm,The Hephaestus app for Owned is suspended in GitHub",
         "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
         "GITHUB,PROVIDER_REFUSED,false,/admin/integrations/scm,GitHub refuses the Hephaestus app for Owned",
         "GITHUB,PROVIDER_REFUSED,true,/admin/integrations/scm,Alert closed: GitHub refuses the Hephaestus app for Owned",
@@ -201,6 +199,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "GITHUB,CREDENTIAL_REFUSED,Nothing syncs from GitHub while it refuses the token. Replace the token.",
+        "GITHUB,PROVIDER_SUSPENDED,'Until the suspension ends, Hephaestus syncs nothing from GitHub and posts no feedback there. The rest of the workspace keeps working. Unsuspend the app in GitHub. A sync then starts by itself.'",
         "GITHUB,PROVIDER_REFUSED,'In GitHub, check that the organization or account allows the app and the IP address of the Hephaestus server. If it allows both, the server log helps to find the reason. Ask the operator of your Hephaestus instance to fix it.'",
         "GITLAB,CREDENTIAL_EXPIRING,Hephaestus has no new token for GitLab. Replace the token.",
         "GITLAB,CREDENTIAL_SHARED,'Another workspace uses the same GitLab token, so Hephaestus does not renew it. Create a separate one for this workspace in GitLab. Replace the token.'",
@@ -217,9 +216,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @NullSource
     @ValueSource(strings = {"PT0S", "PT-1M"})
     void shouldPromiseNoDateAndNoRecoveryOnceTheSlackDataNoLongerWaits(@Nullable Duration untilErasure) {
-        slackConnection(ConnectionState.DISCONNECTED);
-        when(removed.findErasureDate(7L, 3L))
-                .thenReturn(Optional.ofNullable(untilErasure).map(NOW::plus));
+        slackEnded(untilErasure == null ? null : NOW.plus(untilErasure));
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false)
                         .text())
@@ -239,8 +236,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     @Test
     void shouldSayWhichSlackDataWaitsForItsErasure() {
-        slackConnection(ConnectionState.DISCONNECTED);
-        when(removed.findErasureDate(7L, 3L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
+        slackEnded(NOW.plusSeconds(1));
 
         EmailMessage message = alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false);
 
@@ -253,8 +249,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldSayWhenSlackChannelsNeedToBeAddedAndActivatedAgain(boolean recovered) {
-        slackConnection(recovered ? ConnectionState.ACTIVE : ConnectionState.DISCONNECTED);
-        when(removed.findErasureDate(7L, 3L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
+        if (!recovered) slackEnded(NOW.plusSeconds(1));
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, recovered)
                         .text())
@@ -264,7 +259,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     @Test
     void shouldNotSayThatDataWasErasedBeforeTheSlackConnectionEnds() {
-        slackConnection(ConnectionState.ACTIVE);
+        when(endedConnections.find(7L, 3L)).thenReturn(Optional.empty());
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false)
                         .text())
@@ -283,10 +278,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
                 .doesNotContain("connect it again");
     }
 
-    private void slackConnection(ConnectionState state) {
-        when(connections.findByWorkspaceId(7L))
-                .thenReturn(
-                        List.of(new ConnectionQueries.ConnectionView(3L, IntegrationKind.SLACK, state, "T1", "Acme")));
+    private void slackEnded(@Nullable Instant eraseAfter) {
+        when(endedConnections.find(7L, 3L)).thenReturn(Optional.of(new EndedConnection(2L, eraseAfter)));
     }
 
     private EmailMessage alert(IntegrationKind kind, ConnectionProblemType problem, boolean recovered) {

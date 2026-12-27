@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PreparedReviewQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -83,7 +83,9 @@ public class FeedbackCompositionService {
                 .toList();
         long workspaceId = job.getWorkspaceId();
         var reviewId = job.getReviewId();
-        var prepared = feedback.prepareAll(workspaceId, reviewId, drafts, context.pageAnswerWindow());
+        var read = request.sources();
+        var window = read == null ? context.pageAnswerWindow() : new PageAnswerWindow(read.results(), read);
+        var prepared = feedback.prepareAll(workspaceId, reviewId, drafts, window);
         if (request.publicComposition()
                 && publicAlreadyAccepted
                 && !prepared.packageDigest().equals(records.publicDigest(workspaceId, job.getId())))

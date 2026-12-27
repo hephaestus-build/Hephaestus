@@ -26,7 +26,7 @@ public enum ActionState implements Lifecycle<ActionState> {
 
     private static final Map<ActionState, Set<ActionState>> LEGAL = Map.of(
             // A restore check ends an action that has not started: DONE when its effect exists, UNCERTAIN when no
-            // provider can prove it. The trigger allows these only for the restore barrier.
+            // provider can prove it. Withdrawing a reserved Slack repeat also leaves the first post uncertain.
             ADMITTED, Set.of(EXECUTING, CANCELLED, DONE, UNCERTAIN),
             // EXECUTING -> EXECUTING is a reclaim after the lease expired; it takes a new epoch.
             EXECUTING, Set.of(ADMITTED, EXECUTING, DONE, UNCERTAIN, FAILED, CANCELLED),

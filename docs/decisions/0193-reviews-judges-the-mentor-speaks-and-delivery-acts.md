@@ -5,12 +5,12 @@
 **Authors:** Hephaestus maintainers
 **Accepted by:** a coordinator decision of 2026-12-20.
 
-**Builds on:** [ADR 0188](0188-twelve-verticals-as-closed-modules-one-integration-framework.md) (the Mentor owns feedback), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (the delivery key)
+**Builds on:** [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) (the Mentor owns feedback), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (the delivery key)
 
 ## Context
 
 The Mentor and Delivery share the lifecycle of a copy on the work. `FeedbackCopy` of the Mentor stores the state of the effect: its state, readback, last error, write key and provider references. Delivery stores the meaning of feedback: `delivery.scm.feedback`, `delivery.review` and the contracts `WorkCopyGenerations`, `ThreadResolutionWriter` and `WorkFeedbackThreadChangedEvent`.
-In the module map of [ADR 0188](0188-twelve-verticals-as-closed-modules-one-integration-framework.md), Delivery is below the Mentor.
+In the module map of [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md), Delivery is below the Mentor.
 
 ## Decision drivers
 
@@ -31,10 +31,10 @@ One rule divides the path from a result to a copy on the work:
 3. Delivery acts. It owns a neutral placement record for each copy. The record holds what Delivery placed where, and for which owner key. It also holds the state, receipt, readback, drift, retries and provider identity of the posted copy. The generation of each placement lane (`work_copy_generation`) moves to Delivery.
 
 The decision to withhold a copy and its reason stay with the Mentor. The states and stop reasons of the effect go to Delivery.
-The change decides whether the placement record extends `agent_action`, which already holds the delivery key and the readback.
+Delivery stores each placement in `comment_placement` because one leased send can write several comments and each receipt must outlive the lease.
 
 Delivery names no feedback concept. A receipt goes up through a contract that Delivery owns and the Mentor implements.
-The copy of the Mentor refers to its placement by the delivery key of [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
+The copy of the Mentor and its placement share the copy ID and workspace. The write keeps the delivery key of [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
 The columns of the effect move from `feedback_copy` to the placement record of Delivery in one migration.
 This change needs published interfaces and that migration. It needs no move window.
 

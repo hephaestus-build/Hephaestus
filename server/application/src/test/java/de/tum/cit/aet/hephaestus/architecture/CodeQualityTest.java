@@ -58,7 +58,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             9,
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
-            "de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope",
+            "de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope",
             31);
 
     // Exact counts with the default methods, for published interfaces that are wide only because of them.
@@ -87,7 +87,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // backfill
                     "GitHubPullRequestSyncService", // Coordinates review, review comment, and project item sub-sync
                     // services
-                    "WorkspaceProvisioningService", // Orchestrates provisioning across GitHub and GitLab providers
                     // A full provider-lifecycle orchestrator with broad ConnectionService usage —
                     // splitting it further scatters related logic without reducing coupling.
                     "WorkspaceRepositoryMonitorService",
@@ -130,6 +129,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // The one store of the outbox: every claim, lease, write fence and settlement of an agent_action
                     // goes through it.
                     "ActionStore",
+                    // A placement has one writer. The copy repository pairs its reads and writes with the stored text.
+                    "StoredCommentPlacements",
+                    "FeedbackCopyRepository",
                     // The one lease model of agent work: every transition a caller makes on agent_run goes through it
                     // (docs/contributor/agent-runs.mdx). Only the reaper writes runs on its own, for expired leases and
                     // overdue runs.
@@ -176,7 +178,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "TeamAdviceSourceRepository.insertSource",
                     // Native INSERT ... ON CONFLICT DO NOTHING of the sources of one file; each column is a distinct
                     // @Param.
-                    "BasisSourceEdgeRepository.bindDocument",
+                    "AnswerSourceRepository.bindDocument",
                     "AgentActionRepository.insertAdmitted",
                     "AgentActionRepository.insertExecuting",
                     "ActivityEventRepository.insertIfAbsent",
@@ -203,6 +205,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "FeedbackCopyRepository.confirmPosted",
                     "FeedbackCopyRepository.recordConversationDelivered",
                     "FeedbackCopyRepository.recordConversationOutcome",
+                    "FeedbackCopyRows.recordConversationOutcome",
                     "FeedbackRepository.recordFirstRead",
                     "ItemEventRepository.insertIfAbsent",
                     // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.
@@ -465,7 +468,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // depends on this purger; resolve the erasure coordinator after initialization.
                     "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
                     // no provider call occurs when its proxy gateway is absent.
-                    "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
+                    "ProviderMembershipService", // Sync callers exist on every role; PeopleRegistryService is
+                    // server-only.
                     "MembershipDecisions", // Reads exist on every role; the recent sign-in check is server-only.
                     "RequestRoutes", // Servlet filters are built before the handler mapping.
                     "ProviderSyncLocks", // A provider sync's callers exist on every role; PeopleRegistryService is
@@ -477,6 +481,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "EvidenceCaptures", // Exists on every server, but only the agent runtime, which has AgentSandboxes,
                     // starts a capture.
                     "PracticeService", // Only deletion needs PracticeDeletion, which exists on the server role.
+                    "PracticeDeletionTags", // Only draft tags need PracticeTrials, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
@@ -492,14 +497,11 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without
                     // it the erasure freezes no reply, and the administrator resolves the replies.
                     "SlackReplyDeletionPersonDataStore", // The same optional Slack port, read when a preview freezes.
-                    "SlackConsentAdapter", // Settles consent on the server even when the Slack client is disabled.
-                    "SlackNoticeAdapter", // Account-link blocks exist only while the Slack integration is enabled.
+                    "SlackMessageContent", // Slack and account-link blocks are optional on the server.
                     "MentorSlackEffectAdapter", // Slack transport and links are optional. A build without the
                     // runtime proof must leave these actions for a replica that can settle them.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
-                    "SlackPostAdapter", // Breaks the executor -> its adapters -> this adapter -> projector ->
-                    // executor cycle; the projector exists only with Slack (@ConditionalOnProperty)
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
                     "GitHubDataSyncTrigger", // Lazy-loads GitHubDataSyncService + SyncTargetProvider to break
                     // the same circular reference WorkspaceProvisioningAdapter

@@ -17,9 +17,10 @@ import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResponseRo
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewRow;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ResearchPractice;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ResearchVersion;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ShippedDefinition;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchVersion;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
@@ -341,12 +342,14 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                 new ReviewPracticeRow(mixedReview, 11L, 31L, "WITHHELD", "ROLE_UNAVAILABLE"),
                                 new ReviewPracticeRow(legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT")))
                         .withItems(List.of(new ItemRow(21L, "scm.pull_request"), new ItemRow(22L, "scm.pull_request")))
-                        .withPractices(List.of(
-                                new ResearchPractice(11L, "small-pull-requests"),
-                                new ResearchPractice(12L, "private-custom")))
-                        .withPracticeVersions(List.of(
-                                new ResearchVersion(31L, 11L, BUNDLED_DIGEST),
-                                new ResearchVersion(32L, 12L, CUSTOM_DIGEST)))
+                        .withBundle(new BundleMatch(
+                                List.of(
+                                        new ResearchPractice(11L, "small-pull-requests"),
+                                        new ResearchPractice(12L, "private-custom")),
+                                List.of(
+                                        new ResearchVersion(31L, 11L, BUNDLED_DIGEST),
+                                        new ResearchVersion(32L, 12L, CUSTOM_DIGEST)),
+                                Map.of("small-pull-requests", new ShippedDefinition(BUNDLED_DIGEST, PUBLIC_CRITERIA))))
                         .withFeedback(List.of(
                                 new FeedbackRow(
                                         complete, review, 21L, PARTICIPANT, "ON_WORK", "DELIVERED", null, AT, AT, null),
@@ -391,9 +394,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                 new BasisRow(partial, outsideWindow, null, 1)))
                         .withDecisions(List.of(
                                 new DecisionRow(complete, "WITHDRAW", AT), new DecisionRow(complete, "RESTORE", AT)))
-                        .withResponses(responses)
-                        .withBundled(
-                                Map.of("small-pull-requests", new ShippedDefinition(BUNDLED_DIGEST, PUBLIC_CRITERIA))));
+                        .withResponses(responses));
     }
 
     private static ResearchDatasetAssembler.Assembled assemble(ResearchPseudonyms keys, ResearchSnapshot snapshot) {
@@ -600,9 +601,12 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 current.question(),
                 current.grants(),
                 current.rows()
-                        .withBundled(Map.of(
-                                "small-pull-requests",
-                                new ShippedDefinition("v6:" + "d".repeat(64), PUBLIC_CRITERIA))));
+                        .withBundle(new BundleMatch(
+                                current.rows().bundle().practices(),
+                                current.rows().bundle().versions(),
+                                Map.of(
+                                        "small-pull-requests",
+                                        new ShippedDefinition("v6:" + "d".repeat(64), PUBLIC_CRITERIA)))));
         var drifted = ResearchDatasetAssembler.assemble(
                 olderBundle,
                 UUID.randomUUID(),

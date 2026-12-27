@@ -1,15 +1,24 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.AccountWorkspace;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,74 +29,93 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Transactional(readOnly = true)
-class SlackConnectionResolver implements SlackStoredConnections {
+class SlackConnectionResolver implements MessageTeams, MessageHistory {
 
     private final StoredConnectionQuery stored;
+    private final StoredCredentials credentials;
 
     @Override
-    public boolean refusesToken(long workspaceId) {
-        return stored.findCredentialRefusedSince(workspaceId, IntegrationKind.SLACK)
-                .isPresent();
+    public MessageUse findUse(long workspaceId) {
+        if (refusedSince(workspaceId).isPresent()) return new MessageUse(null, true);
+        return new MessageUse(
+                stored.findActive(workspaceId, IntegrationKind.SLACK)
+                        .filter(connection -> credentials.admits(connection, ConnectionPurpose.WORK))
+                        .flatMap(SlackConnectionResolver::teamOf)
+                        .orElse(null),
+                false);
     }
 
-    @Override
-    public Optional<String> findActiveTeamId(long workspaceId) {
-        return activeConfig(workspaceId).map(SlackConfig::teamId);
-    }
-
-    @Override
-    public Optional<String> findStoredTeamId(long workspaceId) {
-        return storedConfig(workspaceId).map(SlackConfig::teamId);
-    }
-
-    @Override
-    public int retentionDays(long workspaceId) {
-        return storedConfig(workspaceId)
-                .map(SlackConfig::retentionDaysOrDefault)
-                .orElse(SlackConfig.DEFAULT_RETENTION_DAYS);
+    private Optional<Instant> refusedSince(long workspaceId) {
+        return stored.findCredentialRefusedSince(workspaceId, IntegrationKind.SLACK);
     }
 
     @Override
-    public Optional<String> findBotUserId(long workspaceId) {
-        return activeConfig(workspaceId).map(SlackConfig::botUserId);
+    public Optional<MessageTeam> findActive(long workspaceId) {
+        return stored.findActive(workspaceId, IntegrationKind.SLACK).flatMap(SlackConnectionResolver::teamOf);
     }
 
-    private Optional<SlackConfig> activeConfig(long workspaceId) {
-        return stored.findActive(workspaceId, IntegrationKind.SLACK).flatMap(SlackConnectionResolver::settings);
-    }
-
-    private Optional<SlackConfig> storedConfig(long workspaceId) {
-        return stored.findStored(workspaceId, IntegrationKind.SLACK).flatMap(SlackConnectionResolver::settings);
-    }
-
-    private static Optional<SlackConfig> settings(StoredConnection connection) {
-        return connection.config() instanceof SlackConfig config ? Optional.of(config) : Optional.empty();
+    private static Optional<MessageTeam> teamOf(StoredConnection connection) {
+        return settings(connection)
+                .flatMap(config -> Optional.ofNullable(config.teamId())
+                        .map(teamId -> new MessageTeam(
+                                connection.workspaceId(),
+                                teamId,
+                                config.botUserId(),
+                                connection.fencingToken(),
+                                connection.activatedAt())));
     }
 
     @Override
-    public Optional<Long> resolveWorkspaceId(String teamId) {
+    public Optional<Long> findWorkspaceId(String teamId) {
         if (teamId.isBlank()) return Optional.empty();
         return stored.findActiveWorkspaceId(IntegrationKind.SLACK, teamId);
     }
 
     @Override
-    public Optional<Long> resolveRemovedWorkspaceId(String teamId) {
-        if (teamId.isBlank()) return Optional.empty();
-        return stored.findWorkspaceIdAwaitingErasure(IntegrationKind.SLACK, teamId);
-    }
-
-    @Override
-    public List<TeamWorkspace> findWorkspacesOfTeams(Collection<String> teamIds) {
-        if (teamIds.isEmpty()) return List.of();
-        return stored.findWorkspacesOfAccounts(IntegrationKind.SLACK, teamIds).stream()
-                .map(row -> new TeamWorkspace(row.workspaceId(), row.providerAccountId()))
+    public List<StoredTeam> findStored(long workspaceId) {
+        return stored.findWithData(workspaceId, IntegrationKind.SLACK).stream()
+                .flatMap(connection -> Optional.ofNullable(connection.providerAccountId())
+                        .filter(teamId -> !teamId.isBlank())
+                        .map(teamId -> new StoredTeam(
+                                workspaceId, connection.id(), teamId, connection.displayName(), !connection.active()))
+                        .stream())
                 .toList();
     }
 
     @Override
-    public Optional<ConnectionFencingToken> findGrant(long workspaceId, String teamId) {
-        return stored.findActive(workspaceId, IntegrationKind.SLACK)
-                .filter(connection -> teamId.equals(connection.config().providerAccountId()))
-                .map(StoredConnection::fencingToken);
+    public Optional<Long> findStoredWorkspaceId(String teamId) {
+        if (teamId.isBlank()) return Optional.empty();
+        return stored.findWorkspaceIdWithData(IntegrationKind.SLACK, teamId);
+    }
+
+    @Override
+    public List<Long> findStoredWorkspaceIds() {
+        return stored.findWorkspaceIdsWithData(IntegrationKind.SLACK);
+    }
+
+    @Override
+    public Optional<Instant> removedAt(long workspaceId) {
+        return refusedSince(workspaceId).or(() -> stored.findRemovedAt(workspaceId, IntegrationKind.SLACK));
+    }
+
+    @Override
+    public Map<String, List<Long>> findWorkspaceIdsByTeam(Collection<String> teamIds) {
+        if (teamIds.isEmpty()) return Map.of();
+        return stored.findWorkspacesOfAccounts(IntegrationKind.SLACK, teamIds).stream()
+                .collect(Collectors.groupingBy(
+                        AccountWorkspace::providerAccountId,
+                        Collectors.mapping(AccountWorkspace::workspaceId, Collectors.toList())));
+    }
+
+    @Override
+    public int retentionDays(long workspaceId) {
+        return stored.findStored(workspaceId, IntegrationKind.SLACK)
+                .flatMap(SlackConnectionResolver::settings)
+                .map(SlackConfig::retentionDaysOrDefault)
+                .orElse(SlackConfig.DEFAULT_RETENTION_DAYS);
+    }
+
+    private static Optional<SlackConfig> settings(StoredConnection connection) {
+        return connection.config() instanceof SlackConfig config ? Optional.of(config) : Optional.empty();
     }
 }

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -12,10 +11,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AiModelScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.io.Serial;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -29,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 
 /**
  * No account whose work enters an invocation may be erased or have chosen No AI, and the frozen route must be one that
@@ -103,7 +106,8 @@ public class ReviewMemberAiPolicy {
         return !permitsTeamWork(workspaceId, reviewId);
     }
 
-    private boolean permitsTeamWork(long workspaceId, UUID reviewId) {
+    /** As {@link #refusesTeamWork}, the other way round and in the caller's transaction. */
+    public boolean permitsTeamWork(long workspaceId, UUID reviewId) {
         try {
             return teamAi.permits(workspaceId, reviewId);
         } catch (RuntimeException failure) {
@@ -143,8 +147,17 @@ public class ReviewMemberAiPolicy {
 
     public boolean isJobSuppressed(ReviewJob job) {
         // A job under erasure is suppressed before its assignments are read: erasure can remove its review first.
-        return job.inputsErased()
-                || removals.held(Removals.Held.REVIEW_JOB, Set.of(job.getId())).contains(job.getId());
+        return job.inputsErased() || isJobHeld(job.getId());
+    }
+
+    /** Whether a removal holds the job now. It reads on a connection of its own. */
+    public boolean isJobHeld(UUID jobId) {
+        return removals.held(Removals.Held.REVIEW_JOB, Set.of(jobId)).contains(jobId);
+    }
+
+    /** As {@link #isJobHeld}, in the caller's transaction, which holds the copy fence. */
+    public boolean isJobHeldInSnapshot(UUID jobId) {
+        return removals.heldInSnapshot(Removals.Held.REVIEW_JOB, Set.of(jobId)).contains(jobId);
     }
 
     /**
@@ -152,21 +165,20 @@ public class ReviewMemberAiPolicy {
      * person, or no owner attributes a source's kind, so nobody can prove that it names none. Null while neither holds.
      */
     public @Nullable ReviewJobCancellationReason suppressedAssignment(
-            ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        var requester =
-                requesters.requesterOf(job.getWorkspaceId(), job.getReviewId()).orElse(null);
+            long workspaceId, UUID reviewId, List<ReviewAssignmentSnapshot> assigned) {
+        var requester = requesters.requesterOf(workspaceId, reviewId).orElse(null);
         // The account goes from the review when the person's data is removed.
         if (requester != null && erased(requester)) return ReviewJobCancellationReason.PERSON_DATA_ERASED;
-        return suppressionCause(job.getWorkspaceId(), assigned);
+        return suppressionCause(workspaceId, assigned);
     }
 
     /**
      * Whether the member who asked for the job's private review is a current member no more. Nobody can read the review
      * then, so it reads no work. False for every review that is not private.
      */
-    public boolean requesterLeft(ReviewJob job) {
+    public boolean requesterLeft(long workspaceId, UUID reviewId) {
         return requesters
-                .requesterOf(job.getWorkspaceId(), job.getReviewId())
+                .requesterOf(workspaceId, reviewId)
                 .filter(requester -> !requester.current())
                 .isPresent();
     }
@@ -186,8 +198,36 @@ public class ReviewMemberAiPolicy {
 
     private boolean permitsPeopleAndSources(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
         return !suppressed(job.getWorkspaceId(), assigned)
-                && permitsAi(people(assigned))
-                && permitsRequester(requesters.requesterOf(job.getWorkspaceId(), job.getReviewId()));
+                && permitsAi(job.getWorkspaceId(), job.getReviewId(), assigned);
+    }
+
+    /** Whether no person whose work the review reads, and not the member who asked for a private review, chose No AI. */
+    public boolean permitsAi(long workspaceId, UUID reviewId, List<ReviewAssignmentSnapshot> assigned) {
+        return permitsAi(people(assigned)) && permitsRequester(requesters.requesterOf(workspaceId, reviewId));
+    }
+
+    /**
+     * The kinds of model that the member who asked for a private review allows for work of their own. Every kind for any
+     * other review.
+     */
+    public Set<DataHandlingTier> modelsOfRequester(long workspaceId, UUID reviewId) {
+        var requester = requesters.requesterOf(workspaceId, reviewId);
+        if (requester.isEmpty()) return EnumSet.allOf(DataHandlingTier.class);
+        Long account = accountOf(requester);
+        return account == null
+                ? Set.of()
+                : AiModelScope.PERSON.models(preferences.forDeveloper(account).choice());
+    }
+
+    /**
+     * The kinds of model that may stand in the place of the model that the job froze. The place for undeclared models
+     * accepts every kind.
+     */
+    public Set<DataHandlingTier> modelsOfPlace(JsonNode configSnapshot) {
+        var place = models.read(configSnapshot).tier();
+        var kinds = EnumSet.allOf(DataHandlingTier.class);
+        if (place != null && place != DataHandlingTier.UNDECLARED) kinds.removeIf(kind -> !kind.isWithin(place));
+        return kinds;
     }
 
     /** No AI, an erasure and a membership that ended each stop a private review; any other review has no requester. */
@@ -197,18 +237,6 @@ public class ReviewMemberAiPolicy {
                                 && !erased(requester)
                                 && permitsAi(Collections.singletonList(requester.accountId())))
                         .isPresent();
-    }
-
-    /** Whether a model call of the job may use {@code model}; it reads the job's call fields, never its capture. */
-    public boolean allows(ReviewJobRepository.ReviewJobCall job, ModelTarget model) {
-        if (removals.held(Removals.Held.REVIEW_JOB, Set.of(job.id())).contains(job.id())) return false;
-        var loaded = assignments.load(job.workspaceId(), job.reviewId(), job.input());
-        var people = people(loaded);
-        var requester = requesters.requesterOf(job.workspaceId(), job.reviewId());
-        return !suppressed(job.workspaceId(), loaded)
-                && permitsAi(people)
-                && permitsRequester(requester)
-                && ReviewModelScope.of(accountOf(requester), people).allows(routing, job.workspaceId(), model);
     }
 
     private boolean suppressed(long workspaceId, List<ReviewAssignmentSnapshot> loaded) {
@@ -227,11 +255,13 @@ public class ReviewMemberAiPolicy {
                 .collect(Collectors.toSet());
         if (!removals.removedAccounts(developers).isEmpty()) return ReviewJobCancellationReason.PERSON_DATA_ERASED;
         ReviewJobCancellationReason cause = null;
-        for (var assignment : loaded) {
-            var source = assignment.item().sourceId();
+        // The practices of one job share their work, so each source is asked once.
+        var items =
+                loaded.stream().map(ReviewAssignmentSnapshot::item).distinct().toList();
+        for (var item : items) {
+            var source = item.sourceId();
             if (source == null) continue;
-            switch (sourceSuppressions.cause(
-                    workspaceId, assignment.item().kind().value(), source)) {
+            switch (sourceSuppressions.cause(workspaceId, item.kind().value(), source)) {
                 case NONE -> {}
                 case PERSON_RESTRICTED -> {
                     return ReviewJobCancellationReason.PERSON_DATA_ERASED;

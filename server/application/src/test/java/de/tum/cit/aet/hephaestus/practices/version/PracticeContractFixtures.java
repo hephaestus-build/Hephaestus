@@ -36,6 +36,7 @@ public final class PracticeContractFixtures {
                 inUse,
                 inUse ? "ACTIVE" : "DRAFT",
                 feedbackMode,
+                null,
                 current);
     }
 }

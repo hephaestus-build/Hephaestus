@@ -327,6 +327,8 @@ The four floors share a 5 % budget.
 A floor finds only a large regression. The [release eval](#release-feedback-eval) remains the quality bar.
 
 Each case is one `CompositionEvalLiveTest` invocation, with 16,384 output tokens and medium reasoning effort.
+The report names the requested model and each model that answered: [The served model](#the-served-model).
+
 The composer loop sends at most 12 model calls for each case, and G7 keeps the panel's cases within 240 calls.
 The run also counts the HTTP requests that each case recorded. The eval transport sends one request for each model call and never probes a second path. It stops before a case that could pass 240 calls, and after a case that passed its bound of 12.
 Such a run ends as "ceiling reached", not as a pass.
@@ -402,6 +404,24 @@ The decision runs only with the [CI model connection](./ci-cd.mdx#ci-model-conne
 - Each arm reads `gate.json` from its own commit. It composes with those settings and records them in its configuration. A commit without `gate.json` stops the job before the first model call.
 - A case whose request fails at the endpoint (`PROVIDER`, `CAPACITY`), or that writes no result, runs again, and every attempt is kept. Such a case is missing, not failed, when it fails every attempt. A case that the composer got wrong never runs again. An arm that composes none of its trials fails its replicate.
 
+### The served model
+
+`HEPHAESTUS_LIVE_LLM_MODEL` can be an alias, and the endpoint can change the model that an alias serves.
+CI sets it from `CI_LLM_MODEL`. The name stays a setting, and a run never replaces it.
+Each result records `servedModels`, the model names in the endpoint's answers. The list is empty when an answer named no model.
+
+Before it compares the arms, the decision reads the served model of each result.
+It compares them only if one known model answered both arms.
+A different, mixed or missing served model makes the run INVALID, and the reason names the cause.
+Such a run has compositions, but no decision record.
+
+A case that failed at the endpoint is not a result, so this check ignores it.
+Each result also records `answers`, the number of answered requests. A case with 0 answers has no served model to miss, and it stays in the comparison.
+If an arm has no answered result, because every case was refused or failed at the endpoint, the run is INVALID.
+
+A base commit whose live test records no `servedModels` cannot be compared.
+The check cannot find a model that changed behind the same served name.
+
 ### Measures
 
 Each measure is a pass or a fail for one case and one trial.
@@ -425,7 +445,8 @@ The live test records a refused draft as the model sent it. A refused draft that
 - **REGRESSION**: a measure is not non-inferior, and its drop is beyond run-to-run noise. The test is adjusted with Holm across the four measures. It does not depend on the margin floor. The job fails, and the check fails.
 - **INCONCLUSIVE**: a measure cannot be shown non-inferior and has not regressed. This is not a pass. The job reports and passes. Until the margin floor is set, a candidate whose measures did not regress gets this result, which is expected. The check and the job summary say so.
 - **INVALID**: the run cannot be decided. The job fails. Causes include:
-  - The arms ran different models or endpoints.
+  - The arms asked for different models or endpoints.
+  - The [served model](#the-served-model) is different, mixed or missing.
   - A difference between the arms that the changed paths do not declare. A prompt path declares that prompt, and `gate.json` declares the two composer settings. Any other path declares only the code.
   - Fewer than 90 % of a measure's planned trials have a value.
   - The run passed its budget.
@@ -452,7 +473,7 @@ Thus the decision is **not ready** until a new noise plan runs on the current mo
 - The noise plan, its runs with their seeds and results, and its deviations.
 - The scope of ready: trial design, base model, endpoint, concurrency, measure digests and arm order.
 - When the record goes stale. A new noise plan restores ready. After a change to the measures only, a replay with equal values also restores it.
-- The card lines on every job summary. They say what ready rules out, and what P4 can detect.
+- The card lines on each job summary that holds Ichnaea's report. They say what ready rules out, and what P4 can detect.
 
 A test fails when the suite's trial design or a measure digest no longer matches the record.
 
@@ -473,7 +494,9 @@ The [release feedback eval](#release-feedback-eval) labels the wording, and rema
 
 ### Records
 
-The job summary shows Ichnaea's report: each measure's rates, difference, bound and margin, the flips, the power statement and the limitations.
+When the arms were compared, the job summary shows Ichnaea's report.
+It gives each measure's rates, difference, bound and margin, the flips, the power statement and the limitations.
+
 The workflow keeps the compositions, the records and the report as artifacts. They hold the reviews and the model name, never the endpoint or the key.
 `scripts/feedback-eval/ichnaea/` holds the cases as Ichnaea records and the suite. `scripts/feedback-eval/ichnaea-*.ts` hold the measures, the importer, the configuration and the compose script.
 After a change to `compositions.json`, regenerate the records:
@@ -602,7 +625,7 @@ The release script writes `execution.json` after every case.
 It records the commit, requested model settings, endpoint digest and each test's exit status.
 A scoring pass requires this record and checks it against the composition and occasion files.
 Use a new output directory when the commit, model or endpoint changes.
-Composition outputs record the model identities returned by the endpoint. Occasion rows record the model identity in the runner usage report.
+Composition outputs record the model identities returned by the endpoint. Occasion rows record the model identity in the runner usage report, and in `servedModels` the names in the endpoint's answers.
 
 Run labels name an independent labeller in `labeller.model` and bind `labeller.rubricSha256` to the current composition label rubric.
 The release script refuses labels from the composing model and labels from another rubric revision.

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.calibration.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -68,13 +69,16 @@ class TryPracticeToolTest {
 
     @Test
     void shouldStartTheTrialOnTheSubmittedVersionThatTheClientNames() {
+        UUID key = UUID.randomUUID();
         UUID submitted = UUID.randomUUID();
         var request = ArgumentCaptor.forClass(StartTrialRequestDTO.class);
         // The test reads only what the tool asks the service for, so the service stops there.
-        when(trials.start(anyLong(), request.capture(), anyLong())).thenThrow(new IllegalStateException("started"));
+        when(trials.start(anyLong(), request.capture(), anyLong(), eq(key)))
+                .thenThrow(new IllegalStateException("started"));
 
         assertThatThrownBy(() -> tool.call(Map.of(
                         "practiceSlug", "name-trade-offs",
+                        "requestKey", key.toString(),
                         "practiceVersionId", "2641",
                         "itemId", "646639",
                         "submittedVersionId", submitted.toString())))
@@ -87,11 +91,31 @@ class TryPracticeToolTest {
     @Test
     void shouldNameTheSubmittedVersionWhenItRefusesAMalformedOne() {
         assertThatThrownBy(() -> tool.call(Map.of(
-                        "practiceSlug", "name-trade-offs", "itemId", "646639", "submittedVersionId", "1-1-1-1-1")))
+                        "practiceSlug",
+                        "name-trade-offs",
+                        "itemId",
+                        "646639",
+                        "requestKey",
+                        UUID.randomUUID().toString(),
+                        "submittedVersionId",
+                        "1-1-1-1-1")))
                 .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
                     assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(refused.getReason()).contains("argument submittedVersionId ");
                 });
+        verifyNoInteractions(trials);
+    }
+
+    @Test
+    void shouldNameAMissingOrMalformedRequestKey() {
+        var input = Map.<String, Object>of("practiceSlug", "name-trade-offs", "itemId", "7");
+        assertThatThrownBy(() -> tool.call(input))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("requestKey");
+        assertThatThrownBy(() ->
+                        tool.call(Map.of("practiceSlug", "name-trade-offs", "itemId", "7", "requestKey", "1-1-1-1-1")))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("requestKey");
         verifyNoInteractions(trials);
     }
 
@@ -101,7 +125,7 @@ class TryPracticeToolTest {
 
         assertThat(properties)
                 .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
-                .containsKey("submittedVersionId")
+                .containsKeys("submittedVersionId", "requestKey")
                 .doesNotContainKey("versionId");
     }
 }

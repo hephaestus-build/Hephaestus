@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.util.Objects;
@@ -147,9 +148,8 @@ public final class TeamReviewRows {
 
     /** A basis across the boundary is written with the triggers off for its own statement only, as in audience(). */
     private void basis(UUID feedback, Result basis, int ordinal, boolean acrossTheBoundary) {
-        String insert =
-                "INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
-                        + " VALUES (:id, :ws, :feedback, :result, :developer, :ordinal)";
+        String insert = "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                + " VALUES (:id, :ws, :feedback, :result, :developer, :ordinal)";
         jdbc.sql(
                         acrossTheBoundary
                                 ? "SET LOCAL session_replication_role = replica; " + insert
@@ -168,9 +168,18 @@ public final class TeamReviewRows {
     public void postedCopy(Result basis, UUID feedback) {
         UUID id = UUID.randomUUID();
         var at = Timestamp.from(basis.getRecordedAt());
-        jdbc.sql("INSERT INTO feedback_copy(id, workspace_id, feedback_id, kind, position, state, write_started_at,"
-                        + " write_key, write_marker, external_ref, external_url, created_at, posted_at) VALUES (:id, :ws,"
-                        + " :feedback, 'SUMMARY', 0, 'POSTED', :at, :key, :marker, :ref, :url, :at, :at)")
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,write_key,write_marker,external_ref,external_url,created_at,posted_at) AS (
+                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),'SUMMARY',0,'POSTED',CAST(:at AS timestamptz),:key,:marker,:ref,:url,CAST(:at AS timestamptz),CAST(:at AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,write_key,write_marker,external_ref,external_url,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_started_at,write_key,write_marker,external_ref,external_url,posted_at FROM sample JOIN stored USING(id)
+                """)
                 .param("id", id)
                 .param("ws", basis.getWorkspaceId())
                 .param("feedback", feedback)

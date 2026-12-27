@@ -16,8 +16,10 @@ public enum ActionKind {
     EMAIL(true, true, RestoreTreatment.SUPPRESS, RestoreScopeRule.NOT_NEEDED),
 
     /**
-     * One product-feedback issue on GitHub, for the instance. GitHub can list the app's issues by their marker, so an
-     * attempt whose write may have started reads back before it writes again.
+     * One GitHub issue of a product-feedback report, for the instance, from its first write to its removal: file it,
+     * publish it as a new public issue, move it to the private repository, or scrub it ({@link Wanted#GONE}). Its marker
+     * or its number finds it, so an attempt whose write may have started looks before it writes. {@link IssueActions}
+     * reads and removes these actions.
      */
     FILE_ISSUE(false, true, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
 
@@ -46,13 +48,13 @@ public enum ActionKind {
     RESOLVE_FEEDBACK_THREAD(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
 
     /**
-     * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its entry in its metadata, so an
+     * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its key in its metadata, so an
      * attempt whose post may have reached Slack reads the history first. The same action takes the reply back when the
      * author of the question deletes it, or when a person's erasure does ({@link Wanted#GONE}).
      */
     SLACK_POST(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
 
-    /** A durable Slack DM notice, identified in Slack metadata and retried only after proven absence. */
+    /** A durable Slack DM notice. An empty history cannot authorize another post after an unknown write. */
     SLACK_NOTICE(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
 
     /** One immutable, authorized Mentor effect on Slack. A possible write is reconciled in its original location. */
@@ -62,25 +64,7 @@ public enum ActionKind {
     SLACK_JOIN(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
 
     /** The consent announcement of one Slack channel setup, confirmed before ingestion starts. */
-    SLACK_CONSENT(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
-
-    /**
-     * Publishes a private product-feedback issue as a new public one, for the instance, on a maintainer's
-     * {@code /publish}. The new issue carries a marker, so an attempt whose write may have started looks for it first.
-     */
-    PUBLISH_REPORT(false, true, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
-
-    /**
-     * Scrubs the GitHub issue of an erased product-feedback report, for the instance: moves a public one to the private
-     * repository, then replaces its text and closes it. Each step can be read back or repeated safely.
-     */
-    CLEANUP_ISSUE(false, true, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
-
-    /**
-     * Moves a reporter's public product-feedback issue to the private repository, for the instance. The moved issue
-     * keeps its marker, so an attempt whose write may have started looks for it there first.
-     */
-    TRANSFER_ISSUE(false, true, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED);
+    SLACK_CONSENT(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME);
 
     private static final List<String> NAMES =
             Arrays.stream(values()).map(ActionKind::name).toList();
@@ -120,11 +104,11 @@ public enum ActionKind {
     }
 
     /**
-     * Whether a complete read proves that an earlier write did not arrive: of a Slack history, or of a channel
-     * membership. People can delete a comment, an issue or an answer to a command, so not finding one proves nothing.
+     * Whether the rule treats a complete read with no match as proof of absence. A Slack answer has a separate
+     * rule because a person can delete the first post.
      */
     boolean absenceProvable() {
-        return this == SLACK_POST || this == MENTOR_EFFECT || this == SLACK_JOIN;
+        return this == MENTOR_EFFECT || this == SLACK_JOIN;
     }
 
     /**
@@ -132,12 +116,7 @@ public enum ActionKind {
      * earlier write first ({@link ActionAttempt#lookFirst()}), so a second revision of it could write twice.
      */
     boolean canBeWantedAgain() {
-        return this == SLACK_POST || this == SLACK_NOTICE || this == MENTOR_EFFECT;
-    }
-
-    /** What an action of this kind wants, unless its request says otherwise ({@link ActionRequest#removing()}). */
-    Wanted wanted() {
-        return this == CLEANUP_ISSUE ? Wanted.GONE : Wanted.PRESENT;
+        return this == SLACK_POST || this == SLACK_NOTICE || this == MENTOR_EFFECT || this == FILE_ISSUE;
     }
 
     /** What the restore barrier does with a live action of this kind ({@link RestoreTreatment}). */
@@ -152,10 +131,14 @@ public enum ActionKind {
 
     /**
      * The restore scope of an action that wants this. The removal of a Slack reply repeats after a restore without a
-     * check ({@link RestoreBarrierRepository#mark}): Slack answers a second delete that the reply is not there.
+     * check ({@link RestoreBarrierRepository#mark}): Slack answers a second delete that the reply is not there. The
+     * removal of a report's issue has no report left to take the time from, and each of its steps can repeat. Its restore
+     * check still looks whether the marker is there.
      */
     RestoreScopeRule restoreScopeRule(Wanted wanted) {
-        return this == SLACK_POST && wanted == Wanted.GONE ? RestoreScopeRule.NOT_NEEDED : restoreScopeRule;
+        return (this == SLACK_POST || this == FILE_ISSUE) && wanted == Wanted.GONE
+                ? RestoreScopeRule.NOT_NEEDED
+                : restoreScopeRule;
     }
 
     /** Whether an action of this kind may belong to no workspace, such as an email to an account. */

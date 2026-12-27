@@ -188,16 +188,18 @@ function CleanupRow({
 		task = (
 			<>
 				The app removed the text of {issue ?? cleanup.repository} and closed it, but its edit
-				history still shows the erased text. Delete the issue, or delete each earlier revision of
-				it.
+				history still shows the erased text, and its timeline the earlier title. Delete the issue.
+				If you only delete its earlier revisions, the title stays in the timeline.
 			</>
 		);
 	} else if (issue === undefined) {
 		task = (
 			<>
-				The app could not tell whether an issue exists in {cleanup.repository}. Look for an issue
-				whose body contains <code className="break-all">{cleanup.marker}</code> and remove it if it
-				exists.
+				An issue in {cleanup.repository} may still show the erased text, but the app could not find
+				it. Look for an issue whose body contains{" "}
+				<code className="break-all">{cleanup.marker}</code>, or that has the same title as the
+				report’s other issues. Steps with the same erasure date can link to them, and the timeline
+				of an erased issue shows its earlier title. Remove the issue if it exists.
 			</>
 		);
 	} else {

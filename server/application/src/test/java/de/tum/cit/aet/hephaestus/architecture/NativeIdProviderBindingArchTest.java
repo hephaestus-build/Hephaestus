@@ -12,7 +12,7 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
-import de.tum.cit.aet.hephaestus.workspaces.resource.MonitoredRepositoryScope;
+import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

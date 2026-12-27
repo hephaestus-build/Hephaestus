@@ -13,11 +13,12 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
-import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -243,7 +243,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     }
 
     private void edge(Feedback parent, UUID result, @Nullable UUID problem, int ordinal) {
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(parent.getId(), result, problem))
                 .workspaceId(workspace.getId())
                 .feedbackId(parent.getId())
@@ -367,9 +367,14 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                     mapper.writeValueAsString(Map.of(FeedbackCheckStage.AUTOMATIC, refusal(reason))),
                     sent.getId());
             jdbc.update(
-                    "UPDATE feedback_copy SET stop_reason = ?, last_error = ? WHERE id = ?",
+                    "UPDATE feedback_copy SET stop_reason = ? WHERE workspace_id = ? AND id = ?",
                     reason.name(),
+                    sent.getWorkspaceId(),
+                    copy.getId());
+            jdbc.update(
+                    "UPDATE comment_placement SET last_error = ? WHERE workspace_id = ? AND copy_id = ?",
                     reason.name(),
+                    sent.getWorkspaceId(),
                     copy.getId());
 
             assertThat(staffAnswers(held, sent)).as(reason.name()).isEqualTo(expected);
@@ -457,12 +462,14 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     private void askedToRemove(Feedback sent, FeedbackCopy copy, FeedbackCopyState state) {
         // A removal records how it went only on a copy that reached the work.
-        jdbc.update(
-                state == FeedbackCopyState.WRITE_STARTED
-                        ? "UPDATE feedback_copy SET removal_asked_at = clock_timestamp() WHERE id = ?"
-                        : "UPDATE feedback_copy SET removal_asked_at = clock_timestamp(), last_error = 'refused',"
-                                + " stop_reason = 'WRITTEN_BY_ANOTHER_ACCOUNT', readback = 'TRANSIENT' WHERE id = ?",
-                copy.getId());
+        jdbc.update("UPDATE feedback_copy SET removal_asked_at=clock_timestamp() WHERE id=?", copy.getId());
+        if (state != FeedbackCopyState.WRITE_STARTED) {
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE comment_placement SET wanted='GONE',last_error='refused',"
+                                    + "stop_reason='WRITTEN_BY_ANOTHER_ACCOUNT',readback='TRANSIENT' WHERE copy_id=?",
+                            copy.getId());
+        }
         sendQueue.queue(
                 sent,
                 state == FeedbackCopyState.WRITE_STARTED ? FeedbackSendAction.POST : FeedbackSendAction.RETRACT,
@@ -948,17 +955,15 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 Timestamp.from(AT));
         UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.CHAT_TURN, 0);
         jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_marker,"
-                        + "write_started_at,posted_at,external_ref,conversation_entry_id,created_at)"
-                        + " VALUES (?,?,?,'CHAT_TURN',0,'POSTED',?,?,?,?,?,?,?)",
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,"
+                        + "chat_write_started_at,chat_posted_at,conversation_entry_id,created_at)"
+                        + " VALUES (?,?,?,'CHAT_TURN',0,'POSTED',?,?,?,?,?)",
                 id,
                 workspace.getId(),
                 parent.getId(),
                 id.toString(),
-                FeedbackTestMarkers.copyMarker(id),
                 Timestamp.from(AT),
                 Timestamp.from(AT),
-                entry.toString(),
                 entry,
                 Timestamp.from(AT));
     }

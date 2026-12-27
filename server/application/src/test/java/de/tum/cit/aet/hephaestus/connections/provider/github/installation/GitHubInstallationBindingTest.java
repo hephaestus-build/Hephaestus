@@ -48,6 +48,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -221,6 +222,19 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         verifyBound(order.verify(provisioning));
         order.verify(repositories).follow(eq(INSTALLATION), any(), eq(WORKSPACE), eq(true), eq(List.of(repository)));
         order.verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, accountType, WORKSPACE);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "none",
+            value = {"all, ALL", "Selected, SELECTED", "unknown, none", "none, none"})
+    void shouldTakeOverOnlyASelectionThatItKnowsFromTheListOfGitHub(
+            @Nullable String listed, @Nullable RepositorySelection stored) {
+        binding.reportListed(installation(GitHubAccountType.ORGANIZATION), listed);
+
+        if (stored == null) verify(workspaceRoots, never()).selectRepositories(anyLong(), any());
+        else verify(workspaceRoots).selectRepositories(WORKSPACE, stored);
+        verifyBound(verify(provisioning));
     }
 
     @Test

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
@@ -24,8 +25,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
@@ -238,7 +239,8 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
         assertThat(onWork(read(Set.of(result), result)).copies())
                 .containsExactly(new Copy(Kind.FILE_NOTE, CopyState.POSTED, AT, URL));
 
-        jdbc.sql("UPDATE feedback_copy SET state='RETRACTED' WHERE feedback_id=:id")
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("UPDATE comment_placement SET state='RETRACTED' WHERE owner_id=:id")
                 .param("id", id)
                 .update();
 
@@ -298,7 +300,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
 
     private void basis(UUID feedbackId, Result result, int ordinal) {
         jdbc.sql("""
-            INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
             VALUES(:id,:ws,:feedback,:result,:developer,:ordinal)
             """)
                 .param("id", UUID.randomUUID())
@@ -319,12 +321,18 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
             @Nullable FeedbackCopyReadback readback) {
         boolean posted = state == FeedbackCopyState.POSTED || state == FeedbackCopyState.RETRACTED;
         boolean started = posted || state == FeedbackCopyState.WRITE_STARTED || readback != null;
-        jdbc.sql("""
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,stop_reason,readback,
-                external_ref,external_url,created_at,write_started_at,posted_at)
-            VALUES(:id,:ws,:feedback,'FILE_NOTE',:position,'src/Example.java','Copy text',:state,:reason,:readback,
-                :ref,:url,:at,:started,:posted)
-            """)
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,stop_reason,readback,external_ref,external_url,created_at,write_started_at,posted_at) AS (
+                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),'FILE_NOTE',CAST(:position AS integer),'src/Example.java','Copy text',:state,:reason,:readback,:ref,:url,CAST(:at AS timestamptz),CAST(:started AS timestamptz),CAST(:posted AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at,stop_reason)
+                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at,CASE WHEN state='WITHHELD' OR stop_reason NOT IN ('DELIVERY_UNCONFIRMED','WRITTEN_BY_ANOTHER_ACCOUNT') THEN stop_reason END FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,stop_reason,readback,external_ref,external_url,write_started_at,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT',CASE state WHEN 'POSTED' THEN 'PRESENT' WHEN 'RETRACTED' THEN 'GONE' WHEN 'WRITE_STARTED' THEN 'UNKNOWN' ELSE 'NOTHING' END,
+                       state,CASE WHEN state<>'WITHHELD' AND stop_reason IN ('DELIVERY_UNCONFIRMED','WRITTEN_BY_ANOTHER_ACCOUNT') THEN stop_reason END,readback,external_ref,external_url,write_started_at,posted_at FROM sample JOIN stored USING(id)
+                """)
                 .param("id", UUID.randomUUID())
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", feedbackId)

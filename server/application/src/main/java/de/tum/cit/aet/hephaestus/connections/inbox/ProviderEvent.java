@@ -1,48 +1,87 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
-/**
- * One provider delivery as the receiver verified and stored it: the subject it routes on, the headers the receiver
- * wrote, the payload bytes the provider signed, and when Hephaestus received it.
- */
-@SuppressWarnings(
-        "ArrayRecordComponent") // The payload is read once, by the handler that parses it; no caller compares events.
+/** A stored delivery. A replay keeps the original time of receipt and the sender that the receiver verified. */
+@SuppressWarnings("ArrayRecordComponent") // The handler reads the payload once. No caller compares events.
 @NamedInterface(name = "inbox", propagate = false)
-public record ProviderEvent(String subject, Map<String, String> headers, byte[] payload, Instant receivedAt) {
-
-    /** Exact source namespace from the verified connection, retained after that connection is removed. */
-    public static final String SOURCE_SERVER_URL = "Hephaestus-Source-Server-Url";
-
-    /** The key and route IDs of the address that verified an Outline delivery, never its secret. */
-    public static final String ROUTE = "Hephaestus-Route";
-
-    /** Claims of the verified route of one connection. Only connection-scoped subjects carry these headers. */
-    public static final String ROUTE_WORKSPACE = "Hephaestus-Route-Workspace";
-
-    public static final String ROUTE_ORIGIN = "Hephaestus-Route-Origin";
-    public static final String ROUTE_GROUP_ID = "Hephaestus-Route-Group-Id";
-    public static final String ROUTE_REGISTRATION = "Hephaestus-Route-Registration";
-    public static final String ROUTE_HOOK = "Hephaestus-Route-Hook";
-
-    /** The project of a project webhook. A group webhook has none. */
-    public static final String ROUTE_PROJECT_ID = "Hephaestus-Route-Project-Id";
-
-    /** The connection's lifecycle generation when the receiver admitted the delivery, read under its lifecycle lock. */
-    public static final String ROUTE_LIFECYCLE = "Hephaestus-Route-Lifecycle";
-
-    /** The producer recorded by the receiver. Existing queued rows are legacy. */
-    public static final String PRODUCER = "Hephaestus-Producer";
-
-    public ProviderEvent {
-        headers = Map.copyOf(headers);
+public record ProviderEvent(String subject, Details details, byte[] payload, Instant receivedAt) {
+    /**
+     * The provider and event of a subject, for logs: {@code github.acme.private-repo.push} becomes {@code github.push}.
+     * The middle tokens name an owner, repository, team or channel, so they stay out of collected logs.
+     */
+    static String routeLabel(@Nullable String fullSubject) {
+        String kind = toolOf(fullSubject).map(IntegrationKind::path).orElse("unknown");
+        String event = fullSubject == null ? "" : fullSubject.substring(fullSubject.lastIndexOf('.') + 1);
+        return event.matches("[A-Za-z0-9_~-]{1,64}") ? kind + "." + event : kind;
     }
 
-    /** A header the receiver wrote, or {@code null}. */
-    public @Nullable String header(String name) {
-        return headers.get(name);
+    /**
+     * The {@link IntegrationKind} that the first token names, ignoring case. Returns {@link Optional#empty()} for null,
+     * blank, dot-less, or unknown prefixes.
+     */
+    public static Optional<IntegrationKind> toolOf(@Nullable String fullSubject) {
+        if (fullSubject == null || fullSubject.isBlank()) {
+            return Optional.empty();
+        }
+        int firstDot = fullSubject.indexOf('.');
+        if (firstDot <= 0) {
+            return Optional.empty();
+        }
+        String prefix = fullSubject.substring(0, firstDot);
+        return Arrays.stream(IntegrationKind.values())
+                .filter(kind -> kind.name().equalsIgnoreCase(prefix))
+                .findFirst();
     }
+
+    /** The source server stays on the event after the connection is gone. Older deliveries can lack it. */
+    @NamedInterface(name = "inbox", propagate = false)
+    public record Details(
+            @Nullable String sourceServerUrl,
+            @Nullable Sender sender,
+            List<String> about,
+            @Nullable String author,
+            @Nullable String producer,
+            Map<String, String> traceContext) {
+        public Details {
+            about = List.copyOf(about);
+            traceContext = Map.copyOf(traceContext);
+        }
+    }
+
+    /** The proof that a handler must check again against the current connection. */
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+    @JsonSubTypes({
+        @JsonSubTypes.Type(value = Webhook.class, name = "WEBHOOK"),
+        @JsonSubTypes.Type(value = Subscription.class, name = "SUBSCRIPTION")
+    })
+    @NamedInterface(name = "inbox", propagate = false)
+    public sealed interface Sender permits Webhook, Subscription {}
+
+    /** Only a group webhook has no project. The lifecycle comes from the locked connection at receipt. */
+    @NamedInterface(name = "inbox", propagate = false)
+    public record Webhook(
+            String serverUrl,
+            long workspaceId,
+            long connectionId,
+            long groupId,
+            UUID registration,
+            UUID hook,
+            @Nullable Long projectId,
+            long lifecycle)
+            implements Sender {}
+
+    /** The address of the subscription, without its secret. */
+    @NamedInterface(name = "inbox", propagate = false)
+    public record Subscription(String route) implements Sender {}
 }

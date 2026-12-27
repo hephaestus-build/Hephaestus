@@ -9,9 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.SlackThreadsCaptureSource;
@@ -59,7 +60,8 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withPropertyValues(
                         "hephaestus.runtime.server.enabled=true", "hephaestus.integration.outline.enabled=false")
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
-                .withBean(OutlineSources.class, () -> mock(OutlineSources.class))
+                .withBean(DocumentServers.class, () -> mock(DocumentServers.class))
+                .withBean(DocumentHistory.class, () -> mock(DocumentHistory.class))
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
                 .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
@@ -94,15 +96,16 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                         "hephaestus.runtime.server.enabled=true",
                         "hephaestus.integration.slack.enabled=true",
                         "hephaestus.integration.outline.enabled=true")
-                .withBean(ConnectionQueries.class, () -> mock(ConnectionQueries.class))
-                .withBean(SlackStoredConnections.class, () -> mock(SlackStoredConnections.class))
+                .withBean(MessageTeams.class, () -> mock(MessageTeams.class))
+                .withBean(MessageHistory.class, () -> mock(MessageHistory.class))
                 .withBean(SlackThreadRepository.class, () -> mock(SlackThreadRepository.class))
                 .withBean(SlackMessageRepository.class, () -> mock(SlackMessageRepository.class))
                 .withBean(SlackThreadProjector.class, () -> mock(SlackThreadProjector.class))
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
                 .withBean(OutlineDocumentProjector.class, () -> mock(OutlineDocumentProjector.class))
                 .withBean(AgentActions.class, () -> mock(AgentActions.class))
-                .withBean(OutlineSources.class, () -> mock(OutlineSources.class))
+                .withBean(DocumentServers.class, () -> mock(DocumentServers.class))
+                .withBean(DocumentHistory.class, () -> mock(DocumentHistory.class))
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
                 .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))

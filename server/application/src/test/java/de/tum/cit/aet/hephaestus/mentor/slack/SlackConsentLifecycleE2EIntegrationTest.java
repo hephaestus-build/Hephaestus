@@ -20,13 +20,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -243,10 +245,13 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, u2MemberId, Membership.WorkspaceRole.MEMBER);
         practice = savePractice(workspace);
 
-        SlackStoredConnections slackStoredConnections = mock(SlackStoredConnections.class);
-        when(slackStoredConnections.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        MessageTeams teams = mock(MessageTeams.class);
+        MessageHistory history = mock(MessageHistory.class);
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var grant = new ConnectionFencingToken(1L, IntegrationKind.SLACK, 0L, 0L);
-        when(slackStoredConnections.findGrant(workspaceId, TEAM)).thenReturn(Optional.of(grant));
+        when(teams.findActive(workspaceId))
+                .thenReturn(Optional.of(new MessageTeam(workspaceId, TEAM, null, grant, null)));
         ConnectionLocks locks = mock(ConnectionLocks.class);
         when(locks.holdActive(workspaceId, IntegrationKind.SLACK))
                 .thenReturn(Optional.of(new LockedConnection(grant, 1L)));
@@ -271,13 +276,12 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(admittedPost(inv -> new SlackMessageService.Posted(
                         inv.getArgument(1, SlackMessageService.Outgoing.class).channelId(),
                         Instant.now().getEpochSecond() + ".123456")));
-        when(slackStoredConnections.findActiveTeamId(workspaceId)).thenReturn(Optional.of(TEAM));
 
         ingestService = new SlackIngestService(
-                slackStoredConnections,
+                history,
                 workspaceLocks,
                 monitoredChannelRepository,
-                new SlackChannelConsentGate(monitoredChannelRepository),
+                new SlackChannelConsentGate(teams, monitoredChannelRepository),
                 consentGate(),
                 messageRepository,
                 threadRepository,
@@ -302,7 +306,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 consentEventRepository,
                 ingestService,
                 slackMessageService,
-                slackStoredConnections,
+                teams,
                 locks,
                 new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                 new TransactionTemplate(transactionManager),
@@ -334,7 +338,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                                 threadRepository,
                                 conversationFeedbackErasure,
                                 mock(AgentActions.class),
-                                slackStoredConnections,
+                                history,
                                 mock(GitProviderRegistry.class),
                                 contextFence,
                                 event -> {},

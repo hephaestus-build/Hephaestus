@@ -37,11 +37,13 @@ public final class ConversationFeedbackRows {
                 workspaceId));
         UUID review = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
-                        + "audience) VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
+                        + "audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
                 review,
                 workspaceId,
-                item);
+                item,
+                item,
+                workspaceId);
         return claim(jdbc, workspaceId, developerAccountId, turnId, body, feedback, review, item);
     }
 
@@ -58,7 +60,7 @@ public final class ConversationFeedbackRows {
                 result.getReviewId(),
                 result.getItemId());
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES (?,?,?,?,?,0)",
                 FeedbackIds.basis(feedback, result.getId(), null),
                 result.getWorkspaceId(),
@@ -90,8 +92,8 @@ public final class ConversationFeedbackRows {
                 body);
         UUID copy = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_started_at,"
-                        + "conversation_turn_id,stop_reason,readback,created_at) VALUES (?,?,?,'CHAT_TURN',0,'WRITE_STARTED',?,"
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,chat_write_started_at,"
+                        + "conversation_turn_id,stop_reason,chat_readback,created_at) VALUES (?,?,?,'CHAT_TURN',0,'WRITE_STARTED',?,"
                         + "now(),?,'DELIVERY_UNCONFIRMED','UNKNOWN',now())",
                 copy,
                 workspaceId,
@@ -104,7 +106,7 @@ public final class ConversationFeedbackRows {
     /** The feedback's state, and its conversation copy's state and the Hephaestus answer the copy names. */
     public static String settled(JdbcTemplate jdbc, UUID feedbackId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT f.state||'/'||c.state||'/'||COALESCE(CAST(c.conversation_entry_id AS text),'-') FROM feedback f"
+                "SELECT f.state||'/'||c.chat_state||'/'||COALESCE(CAST(c.conversation_entry_id AS text),'-') FROM feedback f"
                         + " JOIN feedback_copy c ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id WHERE f.id=?",
                 String.class,
                 feedbackId));

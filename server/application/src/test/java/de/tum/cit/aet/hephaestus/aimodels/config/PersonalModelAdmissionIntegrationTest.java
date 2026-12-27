@@ -147,9 +147,12 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         cloud = model(LlmDataOperator.PROVIDER);
         assignments.save(new PersonalModelAssignment(DataHandlingTier.CLOUD, cloud, Instant.now()));
         // The test cleanup deletes the seeded singleton, so the test writes the whole row.
-        jdbc.update("INSERT INTO instance_llm_settings (id, allow_workspace_connections, personal_monthly_budget_usd,"
-                + " personal_account_monthly_budget_usd) VALUES (1, true, 100, 5) ON CONFLICT (id) DO UPDATE SET"
-                + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 5");
+        jdbc.update(
+                "INSERT INTO instance_llm_settings (id, allow_workspace_connections) VALUES (1,true) ON CONFLICT (id) DO NOTHING");
+        jdbc.update("""
+                INSERT INTO llm_budget(id,purse,monthly_usd,account_limit_usd,version) VALUES (gen_random_uuid(),'PERSONAL',100,5,0)
+                ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE SET monthly_usd = 100, account_limit_usd = 5
+                """);
         account = activeAccount();
     }
 
@@ -364,9 +367,9 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
                         "UPDATE llm_connection SET enabled = false WHERE id = ?",
                         cloud.getConnection().getId());
             case "shared cap cleared" ->
-                jdbc.update("UPDATE instance_llm_settings SET personal_monthly_budget_usd = NULL");
+                jdbc.update("UPDATE llm_budget SET monthly_usd = NULL WHERE purse = 'PERSONAL'");
             case "account share paused" ->
-                jdbc.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = 0");
+                jdbc.update("UPDATE llm_budget SET account_limit_usd = 0 WHERE purse = 'PERSONAL'");
             // A new current price without the cache write rate; the frozen price keeps every rate.
             case "rate lost" -> {
                 Instant repriced = Instant.now();
@@ -655,7 +658,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         try (var settingsHeld = hold(() -> jdbc.queryForList("SELECT id FROM instance_llm_settings FOR UPDATE"))) {
             // The grant holds the account row once it waits for the settings row, so the withdrawal waits for it.
             pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
-            awaitWaiting("personal_monthly_budget_usd");
+            awaitWaiting("instance_llm_settings");
             withdrawal = CompletableFuture.supplyAsync(
                     () -> jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account), threads);
             awaitWaiting("UPDATE account SET ai_personal_scope_at");
@@ -680,7 +683,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
             jdbc.update("UPDATE personal_model_assignment SET llm_model_id = ? WHERE tier = 'CLOUD'", next.getId());
         })) {
             var pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
-            awaitWaiting("personal_monthly_budget_usd");
+            awaitWaiting("instance_llm_settings");
             edit.commit();
 
             assertThat(pending.get(30, TimeUnit.SECONDS)).isEqualTo(refused(PersonalGrant.Reason.OPERATOR_STOPPED));
@@ -702,7 +705,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         CompletableFuture<PersonalGrant> pending;
         try (var settingsHeld = hold(() -> jdbc.queryForList("SELECT id FROM instance_llm_settings FOR UPDATE"))) {
             pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
-            awaitWaiting("personal_monthly_budget_usd");
+            awaitWaiting("instance_llm_settings");
             released = Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                     .toInstant();
             settingsHeld.commit();
@@ -763,7 +766,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         try (var settingsHeld = hold(() -> jdbc.queryForList("SELECT id FROM instance_llm_settings FOR UPDATE"))) {
             one = CompletableFuture.supplyAsync(() -> grant(first, ONE, null), threads);
             two = CompletableFuture.supplyAsync(() -> grant(second, ONE, null), threads);
-            awaitWaiting("personal_monthly_budget_usd", 2);
+            awaitWaiting("instance_llm_settings", 2);
             settingsHeld.commit();
         }
         return List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
@@ -835,8 +838,8 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
 
     private void caps(String shared, String share) {
         jdbc.update(
-                "UPDATE instance_llm_settings SET personal_monthly_budget_usd = CAST(? AS numeric),"
-                        + " personal_account_monthly_budget_usd = CAST(? AS numeric)",
+                "UPDATE llm_budget SET monthly_usd = CAST(? AS numeric),"
+                        + " account_limit_usd = CAST(? AS numeric) WHERE purse = 'PERSONAL'",
                 shared,
                 share);
     }

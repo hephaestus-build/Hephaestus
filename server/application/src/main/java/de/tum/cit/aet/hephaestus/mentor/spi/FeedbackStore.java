@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import java.time.Instant;
@@ -20,7 +21,12 @@ public interface FeedbackStore {
     }
 
     /** The practice-page occurrences that a composition could use: the ones that its person had not answered. */
-    record PageAnswerWindow(Set<UUID> occurrenceIds) {
+    record PageAnswerWindow(
+            Set<UUID> occurrenceIds, @Nullable PrivateSources sources) {
+        public PageAnswerWindow(Set<UUID> occurrenceIds) {
+            this(occurrenceIds, null);
+        }
+
         public PageAnswerWindow {
             occurrenceIds = Set.copyOf(occurrenceIds);
         }

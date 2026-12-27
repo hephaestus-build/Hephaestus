@@ -110,9 +110,6 @@ export const ActionKindSchema = {
 		"MENTOR_EFFECT",
 		"SLACK_JOIN",
 		"SLACK_CONSENT",
-		"PUBLISH_REPORT",
-		"CLEANUP_ISSUE",
-		"TRANSFER_ISSUE",
 	],
 } as const;
 
@@ -4071,7 +4068,7 @@ export const CreateWorkspaceRequestSchema = {
 		accessToken: {
 			type: "string",
 			description:
-				"A GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
+				"An access token for this account. The server encrypts the token before it stores it.",
 			example: "glpat-...",
 			maxLength: 512,
 			minLength: 0,
@@ -4080,12 +4077,12 @@ export const CreateWorkspaceRequestSchema = {
 			type: "integer",
 			format: "int64",
 			description:
-				"GitLab only. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
+				"For a tool that supports group IDs. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
 			exclusiveMinimum: 0,
 		},
 		accountLogin: {
 			type: "string",
-			description: "Git provider account login (GitHub org/user or GitLab group path)",
+			description: "Organization or user login, or full group path",
 			example: "my-org",
 			maxLength: 255,
 			minLength: 0,
@@ -4105,12 +4102,12 @@ export const CreateWorkspaceRequestSchema = {
 		repositorySelection: {
 			$ref: "#/components/schemas/RepositorySelection",
 			description:
-				"GitLab only. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.",
+				"For tools that allow a choice of projects. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.",
 		},
 		selectedProjectIds: {
 			type: "array",
 			description:
-				"GitLab project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.",
+				"Project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.",
 			items: {
 				type: "integer",
 				format: "int64",
@@ -4120,8 +4117,8 @@ export const CreateWorkspaceRequestSchema = {
 		serverUrl: {
 			type: "string",
 			description:
-				"The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.",
-			example: "https://gitlab.example.com",
+				"The configured server for this tool. Omit this field to use that server. Hephaestus refuses any other server.",
+			example: "https://git.example.com",
 		},
 		workspaceSlug: {
 			type: "string",
@@ -6083,6 +6080,23 @@ export const FileNoteSchema = {
 	required: ["body", "kind", "path"],
 } as const;
 
+export const FileSavedProductFeedbackSchema = {
+	type: "object",
+	properties: {
+		reportIds: {
+			type: "array",
+			description: "saved reports to file on GitHub",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+			maxItems: 500,
+			minItems: 1,
+		},
+	},
+	required: ["reportIds"],
+} as const;
+
 export const FilingReportRouteSchema = {
 	type: "string",
 	enum: ["PUBLIC", "PRIVATE", "ADMINS"],
@@ -7857,30 +7871,6 @@ export const InstanceLlmSettingsSchema = {
 		},
 	},
 	required: ["allowWorkspaceConnections"],
-} as const;
-
-export const InstanceSettingsSchema = {
-	type: "object",
-	properties: {
-		etag: {
-			type: "string",
-		},
-		silentModeChangedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		silentModeChangedByAccountId: {
-			type: "integer",
-			format: "int64",
-		},
-		silentModeEngaged: {
-			type: "boolean",
-		},
-		silentModeReason: {
-			type: "string",
-		},
-	},
-	required: ["etag", "silentModeEngaged"],
 } as const;
 
 export const IntegrationCatalogEntrySchema = {
@@ -11613,6 +11603,10 @@ export const PracticeSchema = {
 		currentVersion: {
 			$ref: "#/components/schemas/PracticeVersion",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -11666,6 +11660,7 @@ export const PracticeSchema = {
 		"catalogOrigin",
 		"createdAt",
 		"currentVersion",
+		"etag",
 		"feedbackMode",
 		"groupSlug",
 		"id",
@@ -11890,6 +11885,10 @@ export const PracticeDraftSchema = {
 			description:
 				"whether the version is the practice's current one. A version proposed for a practice in use is not",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		groupSlug: {
 			type: "string",
 		},
@@ -11920,7 +11919,17 @@ export const PracticeDraftSchema = {
 			},
 		},
 	},
-	required: ["current", "kind", "name", "slug", "state", "versionId", "versionNumber", "warnings"],
+	required: [
+		"current",
+		"etag",
+		"kind",
+		"name",
+		"slug",
+		"state",
+		"versionId",
+		"versionNumber",
+		"warnings",
+	],
 } as const;
 
 export const PracticeFileCheckSchema = {
@@ -12036,6 +12045,10 @@ export const PracticeGroupSchema = {
 		description: {
 			type: ["string", "null"],
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -12069,6 +12082,7 @@ export const PracticeGroupSchema = {
 		"color",
 		"createdAt",
 		"description",
+		"etag",
 		"feedbackMode",
 		"icon",
 		"id",
@@ -12695,6 +12709,10 @@ export const PracticeProposalSchema = {
 		definition: {
 			$ref: "#/components/schemas/PracticeDefinition",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		expectedVersionId: {
 			type: "string",
 		},
@@ -12731,6 +12749,7 @@ export const PracticeProposalSchema = {
 	},
 	required: [
 		"definition",
+		"etag",
 		"expectedVersionId",
 		"kind",
 		"slug",
@@ -12874,11 +12893,6 @@ export const PracticeReleaseProposalSchema = {
 	],
 } as const;
 
-export const PracticeReviewFieldSchema = {
-	type: "string",
-	enum: ["COOLDOWN_MINUTES", "REVIEW_SCOPE"],
-} as const;
-
 export const PracticeReviewScopePreviewSchema = {
 	type: "object",
 	properties: {
@@ -12939,54 +12953,6 @@ export const PracticeReviewScopeSummarySchema = {
 		"recentReviewVolume",
 		"selectedPeople",
 		"selectedRepositories",
-	],
-} as const;
-
-export const PracticeReviewSettingsSchema = {
-	type: "object",
-	description: "A workspace's practice-review policy: effective values plus raw overrides",
-	properties: {
-		cooldownMinutes: {
-			type: "integer",
-			format: "int32",
-			description: "Effective: minimum minutes between reviews for the same PR",
-		},
-		cooldownMinutesOverride: {
-			type: ["null", "integer"],
-			format: "int32",
-			description: "Raw override; null = inheriting the fleet default",
-		},
-		etag: {
-			type: "string",
-			description: "Strong entity tag to send in If-Match when updating this rollout",
-		},
-		generatedPaths: {
-			type: "object",
-			additionalProperties: {
-				type: "array",
-				items: {
-					type: "string",
-				},
-			},
-			description:
-				"Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID",
-		},
-		reviewScope: {
-			$ref: "#/components/schemas/WorkspaceReviewScope",
-			description:
-				"Explicit all-or-selected repository and person coverage. Selected-empty means nobody.",
-		},
-		scopeSummary: {
-			$ref: "#/components/schemas/PracticeReviewScopeSummary",
-		},
-	},
-	required: [
-		"cooldownMinutes",
-		"cooldownMinutesOverride",
-		"etag",
-		"generatedPaths",
-		"reviewScope",
-		"scopeSummary",
 	],
 } as const;
 
@@ -13999,6 +13965,14 @@ export const ProductFeedbackDestinationsSchema = {
 		publicRepository: {
 			type: "string",
 		},
+		reportIdsToMove: {
+			type: "array",
+			description: "the next batch of saved reports to file on GitHub, oldest first",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
 		reportsToMove: {
 			type: "integer",
 			format: "int64",
@@ -14018,6 +13992,7 @@ export const ProductFeedbackDestinationsSchema = {
 		"paused",
 		"privateCheck",
 		"publicCheck",
+		"reportIdsToMove",
 		"reportsToMove",
 	],
 } as const;
@@ -19528,6 +19503,37 @@ export const ReviewScopeRepositorySchema = {
 	required: ["baseBranches", "repositoryItemId"],
 } as const;
 
+export const ReviewSettingsSchema = {
+	type: "object",
+	description: "Who and what Hephaestus reviews in this workspace",
+	properties: {
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match when updating this rollout",
+		},
+		generatedPaths: {
+			type: "object",
+			additionalProperties: {
+				type: "array",
+				items: {
+					type: "string",
+				},
+			},
+			description:
+				"Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID",
+		},
+		reviewScope: {
+			$ref: "#/components/schemas/WorkspaceReviewScope",
+			description:
+				"Explicit all-or-selected repository and person coverage. Selected-empty means nobody.",
+		},
+		scopeSummary: {
+			$ref: "#/components/schemas/PracticeReviewScopeSummary",
+		},
+	},
+	required: ["etag", "generatedPaths", "reviewScope", "scopeSummary"],
+} as const;
+
 export const ReviewSetupRefSchema = {
 	type: "object",
 	description:
@@ -21401,9 +21407,9 @@ export const SetTeamProjectWorkEndRequestSchema = {
 	type: "object",
 	properties: {
 		confirm: {
-			type: "boolean",
+			$ref: "#/components/schemas/TeamWorkShortening",
 			description:
-				"Set to true to apply a change that ends the project's submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
+				"Confirms a change that ends the project's submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.",
 		},
 		endsOn: {
 			type: "string",
@@ -21418,9 +21424,9 @@ export const SetTeamWorkRetentionRequestSchema = {
 	type: "object",
 	properties: {
 		confirm: {
-			type: "boolean",
+			$ref: "#/components/schemas/TeamWorkShortening",
 			description:
-				"Set to true to apply a change that ends submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
+				"Confirms a change that ends submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.",
 		},
 		defaultProjectEndsOn: {
 			type: "string",
@@ -21434,6 +21440,32 @@ export const SetTeamWorkRetentionRequestSchema = {
 export const SeveritySchema = {
 	type: "string",
 	enum: ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"],
+} as const;
+
+export const SilentModeSchema = {
+	type: "object",
+	description:
+		"Silent mode with the tag that a request to turn it off must name in <code>If-Match</code>.",
+	properties: {
+		changedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		changedByAccountId: {
+			type: "integer",
+			format: "int64",
+		},
+		engaged: {
+			type: "boolean",
+		},
+		etag: {
+			type: "string",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["engaged", "etag"],
 } as const;
 
 export const SlackChannelCandidateSchema = {
@@ -23038,6 +23070,30 @@ export const TeamWorkRetentionSchema = {
 	required: ["keepAfterProjectEnd"],
 } as const;
 
+export const TeamWorkShorteningSchema = {
+	type: "object",
+	description:
+		"The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.",
+	properties: {
+		keepUntil: {
+			type: "string",
+			format: "date-time",
+			description: "The new end of these versions.",
+		},
+		versionsEndedNow: {
+			type: "integer",
+			format: "int64",
+			description: "How many of them end at once.",
+		},
+		versionsShortened: {
+			type: "integer",
+			format: "int64",
+			description: "How many submitted versions end earlier than planned.",
+		},
+	},
+	required: ["keepUntil", "versionsEndedNow", "versionsShortened"],
+} as const;
+
 export const TimeBucketSizeSchema = {
 	type: "string",
 	enum: ["DAY", "WEEK", "MONTH"],
@@ -23837,44 +23893,6 @@ export const UpdatePracticeRequestSchema = {
 	required: ["definition", "expectedVersionId"],
 } as const;
 
-export const UpdatePracticeReviewSettingsRequestSchema = {
-	type: "object",
-	description:
-		"Update per-workspace practice-review policy. Null fields unchanged; 'reset' clears to inherit.",
-	properties: {
-		cooldownMinutes: {
-			type: "integer",
-			format: "int32",
-			description: "Minimum minutes between reviews for the same PR; 0 disables the cooldown",
-			maximum: 1440,
-			minimum: 0,
-		},
-		generatedPaths: {
-			type: "object",
-			additionalProperties: {
-				type: "array",
-				items: {
-					type: "string",
-				},
-			},
-			description:
-				"Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.",
-		},
-		reset: {
-			type: "array",
-			description: "Fields to reset back to inherit",
-			items: {
-				$ref: "#/components/schemas/PracticeReviewField",
-			},
-			uniqueItems: true,
-		},
-		reviewScope: {
-			$ref: "#/components/schemas/WorkspaceReviewScope",
-			description: "Replaces repository and person coverage wholesale. Null leaves it unchanged.",
-		},
-	},
-} as const;
-
 export const UpdatePracticeSettingsRequestSchema = {
 	type: "object",
 	description:
@@ -23982,6 +24000,27 @@ export const UpdateReviewBatchStatusRequestSchema = {
 		},
 	},
 	required: ["status"],
+} as const;
+
+export const UpdateReviewSettingsRequestSchema = {
+	type: "object",
+	properties: {
+		generatedPaths: {
+			type: "object",
+			additionalProperties: {
+				type: "array",
+				items: {
+					type: "string",
+				},
+			},
+			description:
+				"Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.",
+		},
+		reviewScope: {
+			$ref: "#/components/schemas/WorkspaceReviewScope",
+			description: "Replaces repository and person coverage wholesale. Null leaves it unchanged.",
+		},
+	},
 } as const;
 
 export const UpdateSilentModeRequestSchema = {
@@ -25718,11 +25757,6 @@ export const WorkspaceOnboardingSchema = {
 		workspaceName: {
 			type: "string",
 		},
-		workspaceSetupOpen: {
-			type: "boolean",
-			description:
-				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
-		},
 	},
 	required: ["aiOptions", "enabled", "getStartedHidden", "links", "needsSetup", "workspaceName"],
 } as const;
@@ -25928,6 +25962,17 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
+} as const;
+
+export const WorkspaceSetupSchema = {
+	type: "object",
+	properties: {
+		open: {
+			type: "boolean",
+			description:
+				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
+		},
+	},
 } as const;
 
 export const WorkspaceSlackPreferencesSchema = {

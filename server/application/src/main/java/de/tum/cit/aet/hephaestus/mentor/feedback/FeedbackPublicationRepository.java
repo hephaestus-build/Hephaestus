@@ -24,26 +24,26 @@ interface FeedbackPublicationRepository extends Repository<Feedback, UUID> {
             COALESCE((SELECT d.action = 'WITHDRAW' FROM feedback_decision d
                WHERE d.workspace_id = :workspaceId AND d.feedback_id = s.id AND d.action IN ('WITHDRAW','RESTORE')
                ORDER BY d.decided_at DESC, d.id::text DESC LIMIT 1), false) AS withdrawn,
-            EXISTS(SELECT 1 FROM feedback_basis b JOIN result_mark m
+            EXISTS(SELECT 1 FROM text_source b JOIN result_mark m
                ON m.result_id = b.result_id AND m.workspace_id = b.workspace_id
                WHERE b.workspace_id = :workspaceId AND b.feedback_id = s.id
                  AND m.kind = 'INCORRECT' AND m.removed_at IS NULL) AS incorrect
           FROM sibling s
-          WHERE EXISTS(SELECT 1 FROM feedback_copy c
-             WHERE c.workspace_id = :workspaceId AND c.feedback_id = s.id AND c.posted_at IS NOT NULL)
+          WHERE EXISTS(SELECT 1 FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
+             WHERE c.workspace_id = :workspaceId AND c.feedback_id = s.id AND cp.posted_at IS NOT NULL)
         ), entry AS (
           SELECT 'F|' || said.id::text || '|' || said.withdrawn::text || '|' || said.incorrect::text AS line FROM said
           UNION ALL
-          SELECT 'C|' || c.feedback_id::text || '|' || c.id::text || '|' || c.state AS line
-            FROM feedback_copy c JOIN said ON said.id = c.feedback_id
-           WHERE c.workspace_id = :workspaceId AND c.posted_at IS NOT NULL
+          SELECT 'C|' || c.feedback_id::text || '|' || c.id::text || '|' || cp.state AS line
+            FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN said ON said.id = c.feedback_id
+           WHERE c.workspace_id = :workspaceId AND cp.posted_at IS NOT NULL
         )
         SELECT encode(sha256(convert_to(:binding || COALESCE(
                  (SELECT string_agg(line, chr(10) ORDER BY line) FROM entry), ''), 'UTF8')), 'hex') AS "context",
                encode(sha256(convert_to(:binding, 'UTF8')), 'hex') AS "emptyContext",
-               EXISTS(SELECT 1 FROM feedback_copy c JOIN sibling s ON s.id = c.feedback_id
-                 WHERE c.workspace_id = :workspaceId AND c.write_started_at IS NOT NULL AND c.posted_at IS NULL
-                   AND c.external_ref IS NULL AND c.readback IS DISTINCT FROM 'ABSENT') AS "unresolved"
+               EXISTS(SELECT 1 FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN sibling s ON s.id = c.feedback_id
+                 WHERE c.workspace_id = :workspaceId AND cp.write_started_at IS NOT NULL AND cp.posted_at IS NULL
+                   AND cp.external_ref IS NULL AND cp.readback IS DISTINCT FROM 'ABSENT') AS "unresolved"
         """, nativeQuery = true)
     PublicationFacts facts(
             @Param("workspaceId") long workspaceId,

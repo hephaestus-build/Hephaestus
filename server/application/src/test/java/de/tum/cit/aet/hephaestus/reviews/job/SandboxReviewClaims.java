@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,12 +14,16 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.EnumSet;
 import org.springframework.context.ApplicationContext;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The claim and the terminal writes of a sandbox's review run, as the worker role builds them, from a test context in
@@ -30,15 +35,20 @@ public final class SandboxReviewClaims {
 
     /** @param policy whether the developer allows AI reviews, and the route that the claim checks the model against */
     public static ReviewJobClaimService claimService(ApplicationContext context, ReviewMemberAiPolicy policy) {
+        return claimService(context, policy, permission(context, policy, context.getBean(ReviewJobAssignments.class)));
+    }
+
+    static ReviewJobClaimService claimService(
+            ApplicationContext context, ReviewMemberAiPolicy policy, ReviewPermission permission) {
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var calls = LlmCallPermitsTestFixtures.idle();
         return new ReviewJobClaimService(
                 context.getBean(ReviewJobRepository.class),
                 policy,
+                permission,
                 mock(ReviewMethodVerifier.class),
                 context.getBean(ReviewJobAssignments.class),
-                context.getBean(JsonMapper.class),
                 context.getBean(ReviewStart.class),
                 budgets,
                 RunModelPortFixtures.keepingFrozenModels(context.getBean(RunModelAdmission.class)),
@@ -46,6 +56,42 @@ public final class SandboxReviewClaims {
                 poolAdmission(context, calls),
                 context.getBean(AgentRuns.class),
                 context.getBean(ReviewRunKind.class));
+    }
+
+    /**
+     * The real rule over {@code policy}, in a workspace that is open and whose people are all members.
+     *
+     * @param assignments what the rule loads for the job
+     */
+    public static ReviewPermission permission(
+            ApplicationContext context, ReviewMemberAiPolicy policy, ReviewJobAssignments assignments) {
+        var go = new ServingAnswer.Go(EnumSet.allOf(DataHandlingTier.class));
+        var members = mock(Members.class);
+        lenient().when(members.mayServe(any())).thenReturn(go);
+        lenient().when(members.mayServeHeld(any())).thenReturn(go);
+        return new ReviewPermission(
+                context.getBean(ReviewJobRepository.class),
+                assignments,
+                policy,
+                members,
+                context.getBean(AttemptCopyReceipts.class),
+                new SimpleMeterRegistry());
+    }
+
+    /**
+     * Lets a mocked policy answer as for people who allow AI, or who chose No AI, on every kind of model. The team AI
+     * rule permits the work until the caller stubs {@code refusesTeamWork}.
+     */
+    public static void answering(ReviewMemberAiPolicy policy, boolean permitsAi) {
+        var every = EnumSet.allOf(DataHandlingTier.class);
+        lenient().doReturn(permitsAi).when(policy).permitsReview(any(), any());
+        lenient().doReturn(permitsAi).when(policy).permitsAi(anyLong(), any(), any());
+        lenient().doReturn(every).when(policy).modelsOfRequester(anyLong(), any());
+        lenient().doReturn(every).when(policy).modelsOfPlace(any());
+        lenient()
+                .doAnswer(call -> !policy.refusesTeamWork(call.getArgument(0), call.getArgument(1)))
+                .when(policy)
+                .permitsTeamWork(anyLong(), any());
     }
 
     static ReviewPoolAdmission poolAdmission(ApplicationContext context, RunModelPools calls) {

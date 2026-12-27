@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -62,6 +63,13 @@ public class ResultFreshness implements FreshnessRead {
             if (open == null) ACTIVE_READ.remove();
             else ACTIVE_READ.set(open);
         }
+    }
+
+    /** The delivery check needs the cause of an old result, including when its item is gone. */
+    public Map<UUID, ResultValidity> sourceValidity(long workspaceId, Collection<Result> rows) {
+        return freshnessFor(workspaceId, claims(rows)).entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        Map.Entry::getKey, entry -> entry.getValue().validity()));
     }
 
     public Map<UUID, Currentness> states(long workspaceId, Collection<Result> rows) {

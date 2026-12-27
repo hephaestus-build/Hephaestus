@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
@@ -36,7 +37,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -192,7 +192,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
                     .thenReturn(new FeedbackRepairStatus(FEEDBACK, state, 0, copies));
             sessions = new CompositionSessions(
                     compositionAdmissions,
-                    new PracticeReviewProperties(15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10)),
+                    new PracticeReviewProperties(5, null, 12, 16000, 342_000, Duration.ofMinutes(10)),
                     JSON,
                     repairs,
                     trace,
@@ -225,7 +225,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
                             null,
                             null),
                     null);
-            var proposal = new FeedbackPackage(List.of(RESULT), List.of(composition), true, HISTORY, editOf);
+            var proposal = new FeedbackPackage(List.of(RESULT), List.of(composition), true, HISTORY, editOf, null);
             trace.record(
                     identity,
                     "check-" + proposal.draftId(job.getReviewId()),

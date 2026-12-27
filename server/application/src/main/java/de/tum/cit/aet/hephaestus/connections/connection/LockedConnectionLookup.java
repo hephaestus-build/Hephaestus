@@ -44,7 +44,6 @@ class LockedConnectionLookup implements ConnectionLookup {
 
     private final WorkspaceEventScope workspaces;
     private final ConnectedRepositories repositories;
-    private final ConnectionQueries queries;
     private final ConnectionRepository connections;
     private final ConnectionWebhooks webhooks;
     private final List<ConnectableTool> tools;
@@ -131,7 +130,7 @@ class LockedConnectionLookup implements ConnectionLookup {
         var named = work.repository() == null ? ofAccount(work.owner(), whilePaused) : following(work);
         return named.stream()
                 .distinct()
-                .flatMap(workspaceId -> queries.findByWorkspaceId(workspaceId).stream()
+                .flatMap(workspaceId -> connections.findViewsByWorkspaceId(workspaceId).stream()
                         .filter(connection -> connection.kind() == kind)
                         .map(connection -> new Candidate(workspaceId, connection.id())))
                 .toList();

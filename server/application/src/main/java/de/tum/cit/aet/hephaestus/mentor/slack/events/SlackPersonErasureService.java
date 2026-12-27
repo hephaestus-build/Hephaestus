@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -33,7 +34,7 @@ public class SlackPersonErasureService {
     private final SlackThreadRepository threadRepository;
     private final ConversationFeedbackErasure conversationFeedbackErasure;
     private final AgentActions actions;
-    private final SlackStoredConnections connections;
+    private final MessageHistory history;
     private final GitProviderRegistry providers;
     private final ConversationContextFence contextFence;
     private final ApplicationEventPublisher events;
@@ -44,7 +45,7 @@ public class SlackPersonErasureService {
             SlackThreadRepository threadRepository,
             ConversationFeedbackErasure conversationFeedbackErasure,
             AgentActions actions,
-            SlackStoredConnections connections,
+            MessageHistory history,
             GitProviderRegistry providers,
             ConversationContextFence contextFence,
             ApplicationEventPublisher events,
@@ -53,7 +54,7 @@ public class SlackPersonErasureService {
         this.threadRepository = threadRepository;
         this.conversationFeedbackErasure = conversationFeedbackErasure;
         this.actions = actions;
-        this.connections = connections;
+        this.history = history;
         this.providers = providers;
         this.contextFence = contextFence;
         this.events = events;
@@ -87,9 +88,9 @@ public class SlackPersonErasureService {
     /** The Slack user in the workspace's exact Slack team. */
     private Optional<PersonIdentity> slackIdentity(long workspaceId, @Nullable String slackUserId) {
         if (slackUserId == null || slackUserId.isBlank()) return Optional.empty();
-        return connections
-                .findStoredTeamId(workspaceId)
-                .filter(team -> !team.isBlank())
+        return history.findStored(workspaceId).stream()
+                .findFirst()
+                .map(StoredTeam::teamId)
                 .flatMap(team -> providers
                         .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
                         .map(provider -> new PersonIdentity(provider, slackUserId, team)));

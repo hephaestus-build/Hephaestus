@@ -97,6 +97,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"research_disclosure",
 		"research_disclosure_subject",
 		"result_mark",
+		"silent_mode",
 		"support_share",
 		"team_join_block",
 		"workspace_onboarding_settings",
@@ -111,9 +112,6 @@ export const WITHOUT_A_ROW: Reasons = {
 	],
 	"A removal deletes replies in Slack: UnconfirmedConversationCopyErasureIntegrationTest.": [
 		"person_data_reply_deletion",
-	],
-	"A report was filed in GitHub: ProductFeedbackCleanupIntegrationTest.": [
-		"product_feedback_cleanup",
 	],
 	"A removal at a provider is not settled: ProviderResourceOperationDeletionIntegrationTest.": [
 		"provider_resource_operation",

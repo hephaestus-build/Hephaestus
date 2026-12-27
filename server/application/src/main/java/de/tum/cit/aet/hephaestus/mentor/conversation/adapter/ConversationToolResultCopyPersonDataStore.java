@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationRedactio
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge.SourceKind;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -68,10 +68,8 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
 
     private static final String PERSON_WORKSPACES = """
             SELECT workspace_id FROM slack_thread WHERE id = ANY(:conversations)
-            UNION SELECT workspace_id FROM item
-                WHERE kind IN ('scm.issue', 'scm.pull_request') AND source_id = ANY(:items)
             UNION SELECT workspace_id FROM review_job WHERE id = ANY(:derivedJobs)
-            UNION SELECT workspace_id FROM basis_source_edge WHERE source_kind = 'PERSON' AND source_id = ANY(:users)
+            UNION SELECT workspace_id FROM text_source WHERE source_kind = 'PERSON' AND source_id = ANY(CAST(:users AS varchar[]))
             """;
 
     /** Every entry, or only those in the owner's conversations: a walk from an entry stays in its conversation tree. */
@@ -167,6 +165,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 SELECT person.workspace_id FROM (%s) person
                 WHERE person.workspace_id IS NOT NULL
                 """.formatted(PERSON_WORKSPACES), parameters(person, mapper), (rs, row) -> rs.getLong(1)));
+        if (!onlyOutline) broad.addAll(work.workspacesOf(person));
         broad.addAll(channelWorkspaces.find(person));
         List<OutlinePersonCopyScope.Source> identities = identitySources(person);
         Set<Long> legacy = legacySources(identities).keySet();
@@ -331,8 +330,8 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         if (person.outlineDocumentIds().isEmpty()) return found;
         found.addAll(jdbc.query(
                 """
-                SELECT DISTINCT workspace_id FROM basis_source_edge
-                WHERE source_kind = 'OUTLINE_DOCUMENT' AND source_id = ANY(:documents)
+                SELECT DISTINCT workspace_id FROM text_source
+                WHERE source_kind = 'OUTLINE_DOCUMENT' AND source_id = ANY(CAST(:documents AS varchar[]))
                 """,
                 Map.of(
                         "documents",
@@ -408,14 +407,14 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         if (hasChannels) threads.addAll(incompleteThreads(workspaceId));
         redactReadersOf(workspaceId, SourceKind.CHAT_THREAD, threads);
 
-        var read = new HashMap<>(basis.namedSources(workspaceId, SourceKind.RESULT));
-        read.keySet().removeAll(results.keepingWords(workspaceId, Set.copyOf(read.keySet())));
-        redactReadersOf(workspaceId, SourceKind.RESULT, read.values());
+        var read = new HashSet<>(basis.readResults(workspaceId));
+        read.removeAll(results.keepingWords(workspaceId, Set.copyOf(read)));
+        redactReadersOf(workspaceId, SourceKind.RESULT, read);
 
         // Feedback that an answer showed has the words of that answer. So an answer that this step redacts can take the
         // attempts that read its feedback, until no more follow.
-        Set<Long> gone = Set.of();
-        for (Set<Long> found = feedbackWithoutWords(workspaceId);
+        Set<UUID> gone = Set.of();
+        for (Set<UUID> found = feedbackWithoutWords(workspaceId);
                 !gone.containsAll(found);
                 found = feedbackWithoutWords(workspaceId)) {
             redactReadersOf(workspaceId, SourceKind.FEEDBACK, found);
@@ -423,17 +422,17 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         }
     }
 
-    private void redactReadersOf(long workspaceId, SourceKind kind, Collection<Long> sourceIds) {
+    private void redactReadersOf(long workspaceId, SourceKind kind, Collection<?> sourceIds) {
         redaction.redactWithReaders(basis.entriesThatReadSources(workspaceId, kind, sourceIds));
     }
 
     /** The recorded threads that are gone or hold fewer messages than were ever stored in them. */
     private Set<Long> incompleteThreads(long workspaceId) {
         return new HashSet<>(jdbc.query("""
-                SELECT DISTINCT b.source_id FROM basis_source_edge b
+                SELECT DISTINCT b.source_id FROM text_source b
                 WHERE b.workspace_id = :workspaceId AND b.source_kind = 'CHAT_THREAD' AND NOT EXISTS (
                     SELECT 1 FROM slack_thread t
-                    WHERE t.id = b.source_id AND t.workspace_id = b.workspace_id AND t.message_count <= (
+                    WHERE CAST(t.id AS varchar) = b.source_id AND t.workspace_id = b.workspace_id AND t.message_count <= (
                         SELECT count(*) FROM slack_message m
                         WHERE m.workspace_id = t.workspace_id AND m.slack_channel_id = t.slack_channel_id
                           AND COALESCE(m.slack_thread_ts, m.slack_ts) = t.slack_thread_ts AND m.deleted_at IS NULL))
@@ -441,18 +440,19 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     }
 
     /** The recorded feedback that is gone, or whose words were in an answer that is redacted now. */
-    private Set<Long> feedbackWithoutWords(long workspaceId) {
-        return new HashSet<>(jdbc.query("""
-                SELECT DISTINCT b.source_id FROM basis_source_edge b
-                WHERE b.workspace_id = :workspaceId AND b.source_kind = 'FEEDBACK' AND (NOT EXISTS (
+    private Set<UUID> feedbackWithoutWords(long workspaceId) {
+        return new HashSet<>(
+                jdbc.query("""
+                SELECT DISTINCT b.source_id FROM text_source b
+                WHERE b.workspace_id = :workspaceId AND b.turn_id IS NOT NULL AND b.source_kind = 'FEEDBACK' AND (NOT EXISTS (
                     SELECT 1 FROM feedback f
-                    WHERE f.workspace_id = b.workspace_id AND f.id = CAST(b.source_revision AS uuid))
+                    WHERE f.workspace_id = b.workspace_id AND f.id = CAST(b.source_id AS uuid))
                   OR EXISTS (
                     SELECT 1 FROM feedback_copy c
                     JOIN conversation_entry e ON e.id = c.conversation_entry_id AND e.workspace_id = c.workspace_id
-                    WHERE c.workspace_id = b.workspace_id AND c.feedback_id = CAST(b.source_revision AS uuid)
+                    WHERE c.workspace_id = b.workspace_id AND c.feedback_id = CAST(b.source_id AS uuid)
                       AND e.redacted_at IS NOT NULL))
-                """, Map.of("workspaceId", workspaceId), (rs, row) -> rs.getLong(1)));
+                """, Map.of("workspaceId", workspaceId), (rs, row) -> UUID.fromString(rs.getString(1))));
     }
 
     /**

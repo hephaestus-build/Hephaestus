@@ -24,12 +24,16 @@ class AttemptCallOwnersTest {
     @Test
     void shouldFindTheOwnerOfEachSource() {
         var turn = owner(AttemptCallFence.class, CallSource.TURN);
-        var owners = withFences(List.of(turn, owner(AttemptCallFence.class, CallSource.MENTOR)));
+        var owners = withFences(List.of(
+                turn,
+                owner(AttemptCallFence.class, CallSource.MENTOR),
+                owner(AttemptCallFence.class, CallSource.REVIEW)));
 
         assertThat(owners.fence(CallSource.TURN)).isSameAs(turn);
-        assertThat(owners.fence(CallSource.REVIEW))
-                .as("a review's send needs no fence")
-                .isNull();
+        assertThat(owners.decidesAtSend(CallSource.REVIEW))
+                .as("a review's fence asks every rule itself")
+                .isTrue();
+        assertThat(owners.decidesAtSend(CallSource.TURN)).isFalse();
         assertThat(owners.limits(CallSource.TURN))
                 .as("its turn's ceiling bounds a turn's calls")
                 .isNull();
@@ -37,7 +41,7 @@ class AttemptCallOwnersTest {
 
     @Test
     void shouldRefuseASourceWithoutAnOwner() {
-        var fences = List.of(owner(AttemptCallFence.class, CallSource.TURN));
+        var fences = each(AttemptCallFence.class, CallSource.TURN, CallSource.REVIEW);
 
         assertThatThrownBy(() -> withFences(fences))
                 .isInstanceOf(IllegalStateException.class)
@@ -49,7 +53,7 @@ class AttemptCallOwnersTest {
     void shouldRefuseASourceWhoseWorkNothingLimits() {
         var limits = each(AttemptCallLimits.class, CallSource.REVIEW);
 
-        assertThatThrownBy(() -> with(each(AttemptCallFence.class, CallSource.TURN, CallSource.MENTOR), limits))
+        assertThatThrownBy(() -> with(each(AttemptCallFence.class, CallSource.values()), limits))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("AttemptCallLimits")
                 .hasMessageContaining("MENTOR");

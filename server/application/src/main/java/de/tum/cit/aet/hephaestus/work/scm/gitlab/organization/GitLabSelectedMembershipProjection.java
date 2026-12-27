@@ -15,8 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabC
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService.ProjectMembers;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -39,8 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Sets the members of a workspace that follows only the GitLab projects it selected. A person is a member while a
  * selected project grants them access itself ({@link #PROJECT_GRANT_RELATIONS}), or while a group strictly between
  * the connected group and a selected project does ({@link GitLabGroupMemberResponse#TEAM_RELATIONS}). A grant of the
- * connected group or of one of its ancestors alone selects no project. A member is ADMIN only while the connected
- * group's roster holds them as ADMIN, and OWNER stays through {@link MembershipService#syncWorkspaceMembers}.
+ * connected group or of one of its ancestors alone selects no project. Only the connected group can report an administrator.
  *
  * <p>The workspace, its connection and its monitors are read first. GitLab is then asked with the workspace's own
  * credential, outside a transaction. Members change only after every listing is complete, in one short transaction
@@ -74,7 +72,7 @@ public class GitLabSelectedMembershipProjection {
     private final GitLabCollaboratorSyncService collaboratorSync;
     private final GitLabTeamSyncService teamSync;
     private final GitLabUserService userService;
-    private final MembershipService membershipService;
+    private final ProviderMembers providerMembers;
     private final ProviderSyncLocks syncLocks;
     private final TransactionTemplate transactionTemplate;
     private final GitLabSelectionSnapshots snapshots;
@@ -84,7 +82,7 @@ public class GitLabSelectedMembershipProjection {
             GitLabCollaboratorSyncService collaboratorSync,
             GitLabTeamSyncService teamSync,
             GitLabUserService userService,
-            MembershipService membershipService,
+            ProviderMembers providerMembers,
             ProviderSyncLocks syncLocks,
             TransactionTemplate transactionTemplate,
             GitLabSelectionSnapshots snapshots) {
@@ -92,7 +90,7 @@ public class GitLabSelectedMembershipProjection {
         this.collaboratorSync = collaboratorSync;
         this.teamSync = teamSync;
         this.userService = userService;
-        this.membershipService = membershipService;
+        this.providerMembers = providerMembers;
         this.syncLocks = syncLocks;
         this.transactionTemplate = transactionTemplate;
         this.snapshots = snapshots;
@@ -198,10 +196,9 @@ public class GitLabSelectedMembershipProjection {
                 rosterRoles.put(membership.getUserId(), membership.getRole());
             }
         }
-        Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
+        Map<Long, ProviderMembers.Role> desired = new HashMap<>();
         for (GitLabUserLookup person : granted) {
-            // An erased person is left out before anyone is granted: everyone else still applies, and a grant the
-            // person still holds departs (#6185).
+            // Omit erased people from the listing (#6185).
             if (userService.isErased(person, snapshot.providerId())) continue;
             User user = userService.findOrCreateUser(person, snapshot.providerId());
             // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
@@ -215,10 +212,10 @@ public class GitLabSelectedMembershipProjection {
             desired.put(
                     user.getId(),
                     rosterRoles.get(user.getId()) == OrganizationMemberRole.ADMIN
-                            ? Membership.WorkspaceRole.ADMIN
-                            : Membership.WorkspaceRole.MEMBER);
+                            ? ProviderMembers.Role.ADMIN
+                            : ProviderMembers.Role.MEMBER);
         }
-        membershipService.syncWorkspaceMembers(sync, desired);
+        providerMembers.apply(sync, new ProviderMembers.Complete(desired));
         log.info("Synced selected workspace members: workspaceId={}, memberCount={}", workspaceId, desired.size());
         return Outcome.APPLIED;
     }

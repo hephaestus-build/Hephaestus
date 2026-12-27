@@ -258,11 +258,12 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                 some.practice());
         UUID restriction = restrict(linkSlackSubmitter());
 
-        assertThat(policy.suppressedAssignment(job, List.of(assignment)))
+        assertThat(policy.suppressedAssignment(job.getWorkspaceId(), job.getReviewId(), List.of(assignment)))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
         lift(restriction);
 
-        assertThat(policy.suppressedAssignment(job, List.of(assignment))).isNull();
+        assertThat(policy.suppressedAssignment(job.getWorkspaceId(), job.getReviewId(), List.of(assignment)))
+                .isNull();
     }
 
     /** T1: the restricted person submitted the board's only version. */
@@ -602,7 +603,8 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         job.setReviewId(proof.review());
         var input = new ReviewJobInput(
                 proof.item(), List.of(new ReviewAssignmentId(proof.review(), practice, proof.item())));
-        return policy.suppressedAssignment(job, jobAssignments.load(id(course), proof.review(), input));
+        return policy.suppressedAssignment(
+                job.getWorkspaceId(), job.getReviewId(), jobAssignments.load(id(course), proof.review(), input));
     }
 
     /** A GitHub identity link of the account, disabled or not; returns its native key. */

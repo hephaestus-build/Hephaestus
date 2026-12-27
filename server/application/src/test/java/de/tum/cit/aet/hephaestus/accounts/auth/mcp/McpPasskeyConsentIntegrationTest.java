@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -104,8 +104,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         workspace.setAccountType(AccountType.ORG);
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace.setAdminPasskeyRequired(true);
-        workspace = workspaceRepository.save(workspace);
-        FeedbackSettingsFixtures.row(jdbc, workspace.getId());
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));
@@ -502,7 +501,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         // The same account's browser reaches the endpoint, so the refusal below is about the token.
         webTestClient
                 .get()
-                .uri("/admin/settings")
+                .uri("/admin/settings/silent-mode")
                 .header(HttpHeaders.COOKIE, cookieName + "=" + passkeyCookie(Instant.now()))
                 .exchange()
                 .expectStatus()
@@ -510,7 +509,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(Void.class);
         webTestClient
                 .get()
-                .uri("/admin/settings")
+                .uri("/admin/settings/silent-mode")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken())
                 .exchange()
                 .expectStatus()
@@ -518,7 +517,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(Void.class);
         webTestClient
                 .get()
-                .uri("/admin/settings")
+                .uri("/admin/settings/silent-mode")
                 .header(HttpHeaders.COOKIE, cookieName + "=" + tokens.accessToken())
                 .exchange()
                 .expectStatus()

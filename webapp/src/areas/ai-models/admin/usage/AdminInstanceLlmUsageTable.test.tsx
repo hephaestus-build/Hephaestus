@@ -368,7 +368,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 			expect(screen.queryByText(/reference rate published on/u)).toBeNull();
 		});
 
-		it("keeps the expanded breakdown's total on the server's own figure, in USD", () => {
+		it("keeps the expanded breakdown's total in USD", () => {
 			renderTable([workspace], {
 				fx: eur,
 				expandedWorkspaceSlug: workspace.workspaceSlug,
@@ -395,8 +395,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 			const footer = within(byDay).getByRole("row", { name: /^Total/u });
 			expect(footer.textContent).not.toContain("€");
 			expect(footer.textContent).not.toContain("£");
-			expect(footer.textContent).toContain("$4.25");
-			expect(footer.textContent).not.toContain("$8.50");
+			expect(footer.textContent).toContain("$8.50");
 		});
 	});
 

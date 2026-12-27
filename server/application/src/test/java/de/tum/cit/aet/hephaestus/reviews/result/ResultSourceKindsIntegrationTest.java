@@ -72,6 +72,9 @@ class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
                                 Instant.now(),
                                 CapturedTextProbe.NONE)
                         .getId()));
+        var recorded = queries.findById(id).orElseThrow();
+        assertThat(recorded.getItemKind()).isEqualTo(scenario.item().getKind().value());
+        assertThat(recorded.getItemPath()).isNull();
         assertThat(kinds(id)).containsExactly(KIND);
         var read = statements.measure(() -> history(workspaceId, pending.developerId()));
         // The light row says what the full record says.

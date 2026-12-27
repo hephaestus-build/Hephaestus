@@ -19,7 +19,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Entity;
 import java.util.HashSet;
@@ -100,6 +100,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ConnectionAudit", // direct workspace_id scalar, equal to its connection's by foreign key
             // Product feedback and copies each carry the tenant independently.
             "Feedback", // direct workspace_id scalar
+            "CommentPlacement",
             "FeedbackCopy", // direct workspace_id scalar
             "FeedbackCopyLocation", // direct workspace_id scalar
             // Slack integration — every table carries a direct workspace_id scalar and is therefore
@@ -135,7 +136,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "IssueType", // GitHub issue types are workspace-scoped through issue
             "IdentityProvider", // Global provider instances (e.g., github.com, gitlab.com)
             "LlmConnection", // Instance-owned provider connection; global, not tenant-scoped
-            "LlmBudget", // The instance owns the budget for calls without a workspace.
             "LlmModel", // Instance-curated model behind a connection; global
             "LlmModelPrice", // Instance model price history; global pricing authority
             "LlmCallPool", // Provider capacity shared by the workspaces whose models are in it
@@ -143,7 +143,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ProductFeedbackDestination", // Instance product feedback destination singleton
             "ProductFeedbackFiling", // A report's way to GitHub; owned by its product_feedback row, not a workspace
             "ProductFeedbackConsent", // A person's public-issue choices; account-owned, erased with the account
-            "ProductFeedbackCleanup", // GitHub locators left after erasure; no person data
             "InstanceLlmSettings", // Instance LLM settings singleton (egress allowlist + BYO enable + default policy);
             // global
             "PersonalModelAssignment", // The instance model for personal conversations, one per tier; global
@@ -191,7 +190,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Fleet-wide public keys that verify attempt tokens; a token's workspace is a signed claim
             "AttemptPublicKey",
             "PublicAddress", // One origin and hold for all connections of this instance
-            "InstanceSettings", // Singleton instance-wide operator settings (silent-mode brake)
+            "InstanceSettings", // Singleton instance-wide operator settings
+            "SilentMode", // One state for all sends of this instance
             "PublicActivityChoice", // Whether workspaces of this instance may publish their activity page
             "ReleaseStart", // The releases this instance started, before its rollouts were recorded
             "ReleaseActivation", // Each rollout of this instance's server, by its Deployment revision

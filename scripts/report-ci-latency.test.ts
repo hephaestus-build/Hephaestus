@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { numberedIntegrationJobs } from "./ci-contract-support.ts";
+import { databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import {
 	cancellationBudget,
@@ -110,7 +111,7 @@ void test("a stacked layer's server run is not in the fast-tier cohort", () => {
 });
 
 void test("PR latency includes the shards and database checks while browser runs stay excluded", () => {
-	const database = [{ name: "Build / Database migrations" }];
+	const database = [...databaseJobs(), "Build / PostgreSQL drills"].map((name) => ({ name }));
 	const review = { name: "Server tests / Integration (review)" };
 	const unit = { name: "Server tests / Unit" };
 	assert.equal(isFastTier([review, ...database]), true, "migration-only PRs have no Unit job");
@@ -126,11 +127,7 @@ void test("PR latency includes the shards and database checks while browser runs
 		false,
 		"a run with the numbered shards ran the merge group's server suites",
 	);
-	for (const name of [
-		"Browser tests / Webapp",
-		"Browser tests / Extension",
-		"Browser tests / Restarts",
-	]) {
+	for (const name of ["Browser tests / Webapp", "Browser tests / Extension"]) {
 		assert.equal(isFastTier([review, ...database, { name }]), false, name);
 	}
 	assert.equal(
@@ -218,7 +215,7 @@ void test("the revert criterion counts groups a queue-tier job failed, apart fro
 			conclusion: "failure",
 			failedJobs: ["Browser tests / Extension", "CI Status Gate"],
 		},
-		{ conclusion: "failure", failedJobs: ["Build / Database migrations"] },
+		{ conclusion: "failure", failedJobs: ["Build / PostgreSQL drills"] },
 		// A fast-tier failure, and a hung prerequisite, are not the queue tier's catch.
 		{ conclusion: "failure", failedJobs: ["Security / Dependencies, secrets and policy"] },
 		{ conclusion: "failure", failedJobs: ["Detect changes", "CI Status Gate"] },
@@ -242,7 +239,7 @@ void test("the revert criterion counts groups a queue-tier job failed, apart fro
 	for (const [name, queue] of [
 		["Server tests / Integration (review)", 0],
 		[`Server tests / Integration (3 of ${numberedIntegrationJobs.length})`, 1],
-		["Build / Database migrations", 1],
+		...databaseJobs().map((job) => [job, 1] as const),
 	] as const) {
 		assert.deepEqual(
 			queueTierFailures([{ conclusion: "failure", failedJobs: [name] }]),
@@ -282,7 +279,7 @@ const verificationJobs = [
 	"Quality / Webapp stories (2 of 2)",
 	"Quality / Webapp Storybook build",
 	"Browser tests / Webapp",
-	"Build / Database migrations",
+	...databaseJobs(),
 	"Build / Generated API",
 ].map((name) => ({ name }));
 

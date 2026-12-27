@@ -71,7 +71,7 @@ public class AdmittedResultProjectionService {
                 .map(row -> {
                     var candidate = row.candidate();
                     var assignment = Objects.requireNonNull(pinned.get(candidate.practiceId()));
-                    boolean summaryOnly = !assignment.practice().definition().lineNotes();
+                    boolean summaryOnly = !assignment.practice().lineNotes();
                     boolean publicEligible = eligible.contains(row.id());
                     var problems = row.problems().stream()
                             .map(problem -> {

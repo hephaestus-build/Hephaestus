@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
+import de.tum.cit.aet.hephaestus.connections.connection.BootstrapPeople;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -29,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Provider
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineChanges;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -47,12 +50,11 @@ import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamStandingItems;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
-import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudgets;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisionReferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSyncStart;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.List;
@@ -111,10 +113,12 @@ class ConnectionsStartsAloneIntegrationTest {
     private static final Set<String> MODULES = withItsDeclaredModules("connections");
 
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
+            BootstrapPeople.class,
             ConnectedRepositories.class,
             ConversationContextLocks.class,
             GitHubGraphQlModel.class,
             GitLabGraphQlModel.class,
+            OutlineChanges.class,
             ProcessedEventListener.class,
             RestoreBarrierHistory.class,
             SilentModeQuery.class);
@@ -124,15 +128,14 @@ class ConnectionsStartsAloneIntegrationTest {
             ContentAudienceGuard.class,
             MemberAiReadiness.class,
             MembershipSearch.class,
-            NewWorkspaceBudgets.class,
             OperatorStatementQuery.class,
-            RepositoryReadersProvider.Observations.class,
-            ReviewRepositoryScope.class,
+            ReviewScopeModes.class,
             TeamDecisionReferences.class,
             TeamReviewSetupPractices.class,
             TeamStandingItems.class,
             TeamWorkReads.class,
-            WorkspaceAiAvailability.class);
+            WorkspaceAiAvailability.class,
+            WorkspaceSyncStart.class);
 
     private static final List<Class<?>> ASKED_BY_ACCOUNTS =
             List.of(ErasureReplyRemovals.class, ScmIdentityLookup.class);
@@ -400,8 +403,9 @@ class ConnectionsStartsAloneIntegrationTest {
         }
 
         @Override
-        public void erase(WorkspaceConnectionRef connection) {
+        public ErasureProgress erase(WorkspaceConnectionRef connection) {
             erasures.calls().add(new Erasure(rows, connection));
+            return ErasureProgress.DONE;
         }
     }
 }

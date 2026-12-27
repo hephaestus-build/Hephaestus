@@ -657,8 +657,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         choose(member, AiChoice.IN_HOUSE_ONLY);
         var read = read(member, ask(member, evidence()));
         assertThat(jdbc.update("""
-                UPDATE basis_source_edge SET source_revision = ?
-                WHERE workspace_id = ? AND basis_id = ? AND source_kind = 'TEAM_EVIDENCE' AND source_id = ?
+                UPDATE text_source SET source_revision = ?
+                WHERE workspace_id = ? AND basis_id = ? AND source_kind = 'TEAM_EVIDENCE' AND source_id = CAST(? AS varchar)
                 """, revision, id(course), read.running().getBasisId(), teamItem))
                 .isOne();
 

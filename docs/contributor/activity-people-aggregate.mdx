@@ -15,8 +15,10 @@ The server does not rank or page them.
 The server records an event of these kinds only.
 An earlier release also recorded other kinds, such as commits and labels, and those rows stay in `activity_event`.
 The shared filter selects the ten kinds that Activity shows.
-`findPublicContributor` keeps its own list of six kinds. It excludes comments on issues and code, and closes of issues and pull requests.
 Thus, a stored event of another kind gives no count, no date, no repository filter and no access to a page.
+The public queries read the six kinds in `PublicActivityPersonDetailDTO.SUPPORTED_KINDS`.
+This list excludes comments on issues and code, and closes of issues and pull requests.
+A kind that you add there changes who has a public page, and also the public counts and dates.
 The export and the erasure of a person read every kind.
 
 ## Scope and access
@@ -115,10 +117,14 @@ It includes actor, event type, target type, target identifier and repository ide
 The workspace-and-actor index serves first-contribution reads.
 The workspace-and-target index serves ledger repair.
 The global actor and target indexes serve other ledger operations.
-Only the baseline index with the same workspace-and-time keys is redundant.
+`idx_activity_event_repository_first` has the keys `(repository_id, workspace_id, event_type, occurred_at)`.
+It serves the search for the first date of each repository and kind.
+The earliest of these dates starts all time. For the coverage, only the complete repositories count.
+Two baseline indexes are redundant and dropped.
+The covering index has the keys of the workspace-and-time index, and `idx_activity_event_repository_first` starts with the column of `idx_activity_event_repository_id`.
 Liquibase's Hibernate comparison does not retain `INCLUDE` columns.
 The covering index is excluded from that comparison by its exact name.
-The production schema contract verifies its keys, included columns and removal of the baseline index.
+The production schema contract verifies its keys, included columns and removal of the workspace-and-time index.
 
 ## Sources
 

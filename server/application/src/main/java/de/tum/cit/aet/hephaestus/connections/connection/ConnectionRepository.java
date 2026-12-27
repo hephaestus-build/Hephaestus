@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
@@ -205,7 +207,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.SyncConnections$Source(
-                c.workspaceId, c.id, c.kind, c.state, c.providerAccountId)
+                c.workspaceId, c.id, c.kind, c.state, c.providerAccountId, c.lifecycleGeneration)
             FROM Connection c WHERE c.workspaceId = :workspaceId AND c.id = :connectionId
             """)
     Optional<SyncConnections.Source> findSyncSource(long workspaceId, long connectionId);
@@ -352,8 +354,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
              WHERE workspace_id = :workspaceId AND id = :connectionId AND state = 'ACTIVE'
              FOR SHARE
             """)
-    Optional<Long> holdActiveForActivity(
-            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+    Optional<Long> shareActive(long workspaceId, long connectionId);
 
     /** The account of a connection at its provider, and its authorization generation. */
     interface AuthorizationRow {
@@ -463,29 +464,52 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<SettingsRow> findSettingsRows(long workspaceId, Collection<IntegrationKind> kinds);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery$ConnectionView(
                 c.id, c.kind, c.state, c.providerAccountId, c.displayName)
             FROM Connection c WHERE c.workspaceId = :workspaceId
             """)
-    List<ConnectionQueries.ConnectionView> findViewsByWorkspaceId(@Param("workspaceId") long workspaceId);
+    List<ConnectionView> findViewsByWorkspaceId(@Param("workspaceId") long workspaceId);
 
+    /** The active connection, or an ended one whose data waits for its erasure. */
+    String HOLDS_DATA = """
+            (c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
+              OR (c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
+                AND c.eraseAfter IS NOT NULL))
+            """;
+
+    /** The active connection first, then the ended ones, the latest erasure date first. */
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery$ConnectionView(
                 c.id, c.kind, c.state, c.providerAccountId, c.displayName)
             FROM Connection c
-            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.state = :state
+            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND
+            """ + HOLDS_DATA + """
+            ORDER BY
+                CASE WHEN c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
+                     THEN 0 ELSE 1 END,
+                c.eraseAfter DESC,
+                c.id DESC
+            """)
+    List<ConnectionView> findViewsWithData(long workspaceId, IntegrationKind kind);
+
+    /** The active connection of the kind, without its settings. */
+    @Query("""
+            SELECT c.id FROM Connection c
+            WHERE c.workspaceId = :workspaceId AND c.kind = :kind
+              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
             ORDER BY c.createdAt DESC
+            LIMIT 1
             """)
-    List<ConnectionQueries.ConnectionView> findViewsInState(
-            long workspaceId, IntegrationKind kind, ConnectionState state, Limit limit);
+    Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
-                c.id, c.kind, c.state, c.providerAccountId, c.displayName)
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections$EndedConnection(
+                c.lifecycleGeneration, c.eraseAfter)
             FROM Connection c
-            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.id = :connectionId
+            WHERE c.workspaceId = :workspaceId AND c.id = :connectionId
+              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
             """)
-    Optional<ConnectionQueries.ConnectionView> findView(long workspaceId, IntegrationKind kind, long connectionId);
+    Optional<EndedConnection> findEnded(long workspaceId, long connectionId);
 
     /**
      * Loads the settings of every connection, so one that this server cannot read fails the call. A rule that needs one
@@ -545,21 +569,21 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<StoredConnectionQuery.AccountWorkspace> findWorkspacesOfAccounts(
             IntegrationKind kind, Collection<String> providerAccountIds);
 
-    @Query("""
-            SELECT DISTINCT c.workspaceId FROM Connection c
-            WHERE c.kind = :kind AND c.eraseAfter IS NOT NULL
-              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
-            """)
-    List<Long> findWorkspaceIdsAwaitingErasure(@Param("kind") IntegrationKind kind);
+    /** The workspaces that store data of a connection of this kind. */
+    @Query("SELECT DISTINCT c.workspaceId FROM Connection c WHERE c.kind = :kind AND " + HOLDS_DATA)
+    List<Long> findWorkspaceIdsWithData(IntegrationKind kind);
 
-    /** The workspaces that still store the data of a removed connection to this provider instance. */
+    /** A connection whose data is stored, and whether it is active. */
+    record DataHolder(long workspaceId, ConnectionState state) {}
+
+    /** The connections to this account at the provider whose data is stored, in every workspace. */
     @Query("""
-            SELECT DISTINCT c.workspaceId FROM Connection c
-            WHERE c.kind = :kind AND c.providerAccountId = :providerAccountId AND c.eraseAfter IS NOT NULL
-              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
-            """)
-    List<Long> findWorkspaceIdsAwaitingErasure(
-            @Param("kind") IntegrationKind kind, @Param("providerAccountId") String providerAccountId);
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$DataHolder(
+                c.workspaceId, c.state)
+            FROM Connection c
+            WHERE c.kind = :kind AND c.providerAccountId = :providerAccountId AND
+            """ + HOLDS_DATA)
+    List<DataHolder> findDataHolders(IntegrationKind kind, String providerAccountId);
 
     /** When the workspace's latest connection whose data is still stored was removed; null without one. */
     @Query("""
@@ -569,17 +593,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             """)
     @Nullable
     Instant findRemovedAt(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
-
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
-                c.id, c.kind, c.state, c.providerAccountId, c.displayName)
-            FROM Connection c
-            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.eraseAfter IS NOT NULL
-              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
-            ORDER BY c.eraseAfter DESC, c.id DESC
-            """)
-    List<ConnectionQueries.ConnectionView> findViewsAwaitingErasure(
-            @Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
     /**
      * Ids of the workspaces holding a {@code kind} connection in {@code state} for one provider instance — how a

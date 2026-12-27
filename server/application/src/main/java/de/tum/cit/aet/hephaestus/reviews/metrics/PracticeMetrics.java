@@ -6,6 +6,12 @@ import org.jspecify.annotations.Nullable;
 
 public final class PracticeMetrics {
 
+    /**
+     * How long a review waited for the answer whether it may go on, by {@code form} ({@code plain}, or {@code held} for
+     * a send or a start) and {@code answer} ({@code go}, {@code busy}, {@code wait}, {@code end}, {@code failed}).
+     */
+    public static final String REVIEW_PERMISSION = "agent.review.permission";
+
     public static final String REVIEW_ENDED = "practice.review.ended";
     public static final String REVIEW_ITEMS_ENDED = "practice.review.items.ended";
     public static final String RESULT_SOURCE_GAPS = "practice.result.source.gaps";

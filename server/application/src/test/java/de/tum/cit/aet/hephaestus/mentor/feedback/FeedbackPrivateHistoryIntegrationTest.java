@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts.CopyUnavailableException;
@@ -69,7 +70,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -920,7 +920,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
         var workspaceId = shown.getWorkspaceId();
         var basis = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                "INSERT INTO text_source (basis_id, entry_id, source_kind, source_revision, workspace_id)"
                         + " VALUES (?, ?, 'ENTRY', 0, ?)",
                 basis,
                 answerOf(source.feedback()),

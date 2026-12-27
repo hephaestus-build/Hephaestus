@@ -138,6 +138,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         message(conversation, third, "USER", "Thanks.");
         message(conversation, third, "ANSWER", "You are welcome.");
 
+        assertThat(texts(teammate)).contains(DERIVED, "Do the same as for the release images.", "You are welcome.");
         failed(admit(erased));
 
         assertThat(texts(teammate))
@@ -513,7 +514,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
     private void readBy(UUID reader, UUID source) {
         UUID basis = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                "INSERT INTO text_source (basis_id, entry_id, source_kind, source_revision, workspace_id)"
                         + " VALUES (?, ?, 'ENTRY', 0, ?)",
                 basis,
                 source,
@@ -523,8 +524,8 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
 
     private void postedReceipt(UUID feedback, UUID turn, UUID answer) {
         jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,"
-                        + "conversation_entry_id,created_at,posted_at) VALUES (?,?,?,'CHAT_TURN',?,NULL,'POSTED',?,?,?,?)",
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,conversation_turn_id,"
+                        + "conversation_entry_id,created_at,chat_posted_at) VALUES (?,?,?,'CHAT_TURN',?,NULL,'POSTED',?,?,?,?)",
                 UUID.randomUUID(),
                 workspace.getId(),
                 feedback,
@@ -540,8 +541,8 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         UUID copy = UUID.randomUUID();
         if (settledUnconfirmed)
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_started_at,"
-                            + "conversation_turn_id,stop_reason,readback,last_error,created_at) VALUES (?,?,?,'CHAT_TURN',?,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,chat_write_started_at,"
+                            + "conversation_turn_id,stop_reason,chat_readback,chat_last_error,created_at) VALUES (?,?,?,'CHAT_TURN',?,"
                             + "'WRITE_STARTED',?,?,?,'DELIVERY_UNCONFIRMED','UNKNOWN','The turn stopped.',?)",
                     copy,
                     workspace.getId(),
@@ -553,7 +554,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
                     Timestamp.from(AT));
         else
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,conversation_turn_id,"
                             + "created_at) VALUES (?,?,?,'CHAT_TURN',?,NULL,'PLANNED',?,?)",
                     copy,
                     workspace.getId(),
@@ -579,7 +580,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
                 Timestamp.from(AT),
                 Timestamp.from(AT));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),

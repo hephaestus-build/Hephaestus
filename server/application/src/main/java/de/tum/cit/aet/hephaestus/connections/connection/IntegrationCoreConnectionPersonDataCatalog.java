@@ -25,15 +25,14 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
     private final IdentityProviderLookup providers;
     private final WorkspaceNamespaceErasure workspaces;
     private final RecordedConnections sources;
-    private final ConnectionQueries connections;
-    private final ConnectionRepository settings;
+    private final ConnectionRepository connections;
     private final ErasedNamespaces namespaces;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
                 new InstallationAccountPersonDataStore(
-                        mapper, people, providers, workspaces, sources, connections, settings, namespaces),
+                        mapper, people, providers, workspaces, sources, connections, namespaces),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,

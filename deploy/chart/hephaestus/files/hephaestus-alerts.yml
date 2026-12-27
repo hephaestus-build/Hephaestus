@@ -778,6 +778,17 @@ groups:
         annotations:
           summary: The server answered a review's results with its own error, so the review ended without them
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A busy answer now and then is normal. The floor of 20 answers keeps one busy call of a quiet server out.
+      - alert: HephaestusReviewAnswersBusy
+        expr: >-
+          sum(increase(agent_review_permission_seconds_count{job="hephaestus",form="held",answer="busy"}[15m]))
+          > 0.5 * sum(increase(agent_review_permission_seconds_count{job="hephaestus",form="held"}[15m]))
+          and sum(increase(agent_review_permission_seconds_count{job="hephaestus",form="held"}[15m])) >= 20
+        labels:
+          severity: warning
+        annotations:
+          summary: More than half of the answers to whether a review may start or go on were busy for 15 minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonErasureInterrupted
         expr: sum(increase(person_data_erasure_failures_total{job="hephaestus"}[1h])) > 0
         labels:
@@ -1579,7 +1590,7 @@ groups:
           summary: More than 30 % of the reviews of the last six hours posted their first feedback later than 30 minutes after their occasion
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A copy that a review's seal sends on its own is withheld two hours after the seal, so the oldest wait ends
-      # there: this rule fires at one hour, while the copy can still post.
+      # there: this rule fires at one hour, while the copy can still post. Only a suspension by the provider makes it longer.
       - alert: HephaestusFeedbackDeliveryStalled
         expr: max(practice_feedback_oldest_waiting_seconds{job="hephaestus"}) > 3600
         for: 10m

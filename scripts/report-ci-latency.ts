@@ -1,6 +1,6 @@
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 
-import { committedShards } from "./lib/integration-durations.ts";
+import { committedShards, databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { output } from "./lib/process.ts";
 import { median, percentile } from "./lib/statistics.ts";
@@ -58,7 +58,7 @@ const FULL_VERIFICATION_JOBS = [
 	"Quality / Webapp stories (2 of 2)",
 	"Quality / Webapp Storybook build",
 	"Browser tests / Webapp",
-	"Build / Database migrations",
+	...databaseJobs(),
 	"Build / Generated API",
 ];
 
@@ -77,14 +77,17 @@ export function isLatencySample(jobs: readonly { name: string }[]) {
 const QUEUE_ONLY_JOBS = [
 	/^Browser tests \/ Webapp$/u,
 	/^Browser tests \/ Extension$/u,
-	/^Browser tests \/ Restarts$/u,
 	/^Server tests \/ Integration \(\d+ of \d+\)$/u,
 ];
 
 // The jobs that a same-repository pull request outside the light tier can skip while its merge group runs
-// them: the browser suites, the numbered shards, and the job of the database tests and the drills unless it
-// changes a migration. ci-contract-merge-queue.test.ts ties this list to the tier guards.
-export const QUEUE_TIER_JOBS = [...QUEUE_ONLY_JOBS, /^Build \/ Database migrations$/u];
+// them: the browser suites, the numbered shards, and the database tests and the drills unless it changes
+// a migration. ci-contract-merge-queue.test.ts ties this list to the tier guards.
+export const QUEUE_TIER_JOBS = [
+	...QUEUE_ONLY_JOBS,
+	/^Build \/ Database migrations \(\d+ of \d+\)$/u,
+	/^Build \/ PostgreSQL drill/u,
+];
 
 /**
  * A PR that ran `review` without browser suites or numbered integration shards. Every fast-tier run with

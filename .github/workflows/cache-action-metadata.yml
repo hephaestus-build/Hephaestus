@@ -1,0 +1,58 @@
+name: Cache / Action metadata
+
+# The only writer of the action files that Workflow lint restores. docs/contributor/ci-cd.mdx § Workflow validation.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/**
+      - .github/actions/**
+  workflow_dispatch:
+
+permissions: {}
+
+# Cache warming is independent of release validation; on a cold cache Workflow lint downloads the files.
+concurrency:
+  group: cache-action-metadata-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  metadata:
+    name: Pinned action metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-ci-tool
+        with:
+          tool: shellcheck
+      # An older entry holds every pin that did not change since, so only a new pin is downloaded.
+      - name: Restore the pinned action metadata
+        id: restore
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/action-metadata
+          key: action-metadata-v1-${{ hashFiles('.github/workflows/**', '.github/actions/**') }}
+          restore-keys: action-metadata-v1-
+      - name: Read the metadata of every pinned action
+        env:
+          ACTION_METADATA_DIRECTORY: ${{ runner.temp }}/action-metadata
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/check-workflows.ts
+      - name: Save the pinned action metadata
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/action-metadata
+          key: action-metadata-v1-${{ hashFiles('.github/workflows/**', '.github/actions/**') }}

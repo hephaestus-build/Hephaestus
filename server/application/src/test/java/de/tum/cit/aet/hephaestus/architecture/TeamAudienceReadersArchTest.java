@@ -88,7 +88,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
             "ProblemLineage",
             "ReviewItem",
             "Feedback",
-            "FeedbackBasis",
+            "TextSource",
             "FeedbackCopy",
             "TeamResult");
     private static final Set<String> TABLES = Set.of(
@@ -97,7 +97,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
             "problem_lineage",
             "review_item",
             "feedback",
-            "feedback_basis",
+            "text_source",
             "feedback_copy",
             "team_result");
     private static final Pattern FROM = Pattern.compile("(?i)\\bfrom\\b");

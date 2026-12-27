@@ -48,8 +48,9 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
         SELECT r.id,r.origin,r.created_at AS createdAt,r.completed_at AS completedAt,
                r.status,
                r.item_id AS itemId, r.event_id AS eventId,
-               (SELECT MIN(c.posted_at) FROM feedback f JOIN feedback_copy c
+               (SELECT MIN(cp.posted_at) FROM feedback f JOIN feedback_copy c
                   ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id
+                  JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
                 WHERE f.workspace_id=r.workspace_id AND f.review_id=r.id AND f.destination='ON_WORK'
                   AND f.checks->'APPROVED' IS NULL AND\s""" + TeamAudience.FEEDBACK_READABLE + """
                 ) AS firstPostedAt,

@@ -29,7 +29,13 @@ final class PersonErasureAllStoresFixture {
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private static final Set<String> OWNER_READ = Set.of(
-            "account_export", "reply_coverage", "card_command", "resource_reader", "captured_work", "captured_version");
+            "comment_placement",
+            "account_export",
+            "reply_coverage",
+            "card_command",
+            "resource_reader",
+            "captured_work",
+            "captured_version");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -145,11 +151,8 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "new_value",
                 CANARY);
-        singletonAttribution("instance_settings", "silent_mode_changed_by_account_id", account);
-        jdbc.update(
-                "UPDATE instance_settings SET silent_mode_changed_by_account_id=?,silent_mode_reason=? WHERE id=1",
-                account,
-                CANARY);
+        singletonAttribution("silent_mode", "changed_by_account_id", account);
+        jdbc.update("UPDATE silent_mode SET reason=? WHERE id=1", CANARY);
         row(
                 "event_publication",
                 "event_type",
@@ -549,7 +552,7 @@ final class PersonErasureAllStoresFixture {
                 "recorded_at",
                 Timestamp.from(Instant.now()));
         row(
-                "feedback_basis",
+                "text_source",
                 "workspace_id",
                 workspace,
                 "feedback_id",
@@ -601,10 +604,22 @@ final class PersonErasureAllStoresFixture {
                     "SUMMARY",
                     "position",
                     0,
-                    "state",
-                    "PLANNED",
                     "created_at",
                     Timestamp.from(Instant.now()));
+            row(
+                    "comment_placement",
+                    "workspace_id",
+                    workspace,
+                    "copy_id",
+                    copyId,
+                    "owner_id",
+                    person.feedback(),
+                    "wanted",
+                    "PRESENT",
+                    "seen",
+                    "NOTHING",
+                    "state",
+                    "PLANNED");
         }
         row(
                 "feedback_thread_resolution",
@@ -1714,8 +1729,8 @@ final class PersonErasureAllStoresFixture {
                 "github",
                 "subject",
                 "github.acme.app.issues",
-                "headers",
-                "{\"Hephaestus-Source-Server-Url\":\"https://github.com\"}",
+                "source_server_url",
+                "https://github.com",
                 "scope_key",
                 workspace + ":github.acme.app-" + githubUserId,
                 "payload",
@@ -1909,6 +1924,8 @@ final class PersonErasureAllStoresFixture {
     void assertNoPersonalContentOrReferences(Subject person, ObjectMapper mapper) {
         for (var row : seeded) {
             var remaining = read(row);
+            if (row.table().equals("comment_placement"))
+                assertThat(remaining).as("erased comment").isEmpty();
             if (row.table().equals("agent_run")) assertThat(remaining).isEmpty();
             if (row.table().equals("llm_usage_event")) assertThat(remaining).hasSize(1);
             // A copied identity holds only a provider identity, so no canary or reference finds a kept one.

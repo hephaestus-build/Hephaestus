@@ -28,10 +28,8 @@ import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
-@NamedInterface(name = "version", propagate = false)
 @Entity
 @Immutable
 @Table(

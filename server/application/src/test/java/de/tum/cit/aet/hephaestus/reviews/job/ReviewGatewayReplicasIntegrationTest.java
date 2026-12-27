@@ -46,6 +46,8 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
@@ -73,6 +75,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -166,6 +169,9 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -189,13 +195,19 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void leaseTheReview() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("gateway-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.chooseTestBudgets(jdbc, workspace.getId());
+        var kind = new ItemKind("scm.pull_request");
+        var definition = DefinitionTestFixtures.withAbout(
+                DefinitionTestFixtures.definition(kind, "Practice", "Check.", null), null);
+        var practice = versions.create(
+                new PracticeVersionService.NewPractice(workspace.getId(), "practice", kind, definition, null, 0, null));
         job = Objects.requireNonNull(transactions.execute(status -> {
             var created = new ReviewJob();
             RuntimeJobTestData.initialize(created, workspace.getId());
             ReviewJobFixtures.withStatus(created, ReviewJobStatus.QUEUED);
             created.setConfigSnapshot(configuration());
             created.prePersist();
-            var saved = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, created));
+            var saved = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, created, List.of(practice)));
             jdbc.update(
                     "UPDATE agent_run SET concurrency_key=? WHERE id=?",
                     ReviewRunKind.subject(saved.getReviewId()),
@@ -449,6 +461,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 beans.getBean(NamedParameterJdbcTemplate.class),
                 mapper,
+                beans.getBean(RecordedScmWork.class),
                 beans.getBeanProvider(ReviewAttemptCustody.class),
                 beans.getBeanProvider(AgentSandboxes.class),
                 beans.getBeanProvider(SandboxGatewaySessions.class),

@@ -196,8 +196,30 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldEraseTheResultsOfARemovedThreadOnlyInItsOwnWorkspace() {
+        long source = aSource();
+        var removed = data.onOtherWork(scenario, THREAD, source);
+        var ended = derive(removed);
+        var elsewhere = derive(data.onOtherWork(data.scenario(), THREAD, source));
+        long ws = scenario.workspace().getId();
+        assertThat(jdbc.sql("UPDATE item SET removed_at=now() WHERE workspace_id=:ws AND id=:id")
+                        .param("ws", ws)
+                        .param("id", removed.item().getId())
+                        .update())
+                .isOne();
+
+        eraseThreads(ws, List.of(source), ItemErasure.Reason.REMOVED_HERE);
+
+        assertThat(exists("result", ended.result())).isFalse();
+        assertThat(exists("feedback", ended.feedback())).isFalse();
+        assertThat(exists("result", elsewhere.result())).isTrue();
+        assertThat(exists("feedback", elsewhere.feedback())).isTrue();
+    }
+
+    @Test
     void shouldKeepEveryThreadWhenTheSelectionIsEmpty() {
         eraseThreads(scenario.workspace().getId(), List.of(), ItemErasure.Reason.REMOVED_HERE);
+        eraseThreads(scenario.workspace().getId(), List.of(), ItemErasure.Reason.TOO_OLD);
 
         var thread = Objects.requireNonNull(derived.get(THREAD));
         assertThat(exists("result", thread.result())).isTrue();
@@ -269,7 +291,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                 .param("developer", on.account().getId())
                 .param("at", Timestamp.from(Instant.now()))
                 .update();
-        jdbc.sql("INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
                 .param("id", FeedbackIds.basis(feedback, result.getId(), null))
                 .param("ws", ws)

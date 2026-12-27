@@ -5,11 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -157,7 +157,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                 .createdAt(first.getRecordedAt())
                 .build());
         for (int i = 0; i < bound.size(); i++)
-            basis.saveAndFlush(FeedbackBasis.builder()
+            basis.saveAndFlush(TextSource.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(first.getWorkspaceId())
                     .feedbackId(piece.getId())
@@ -226,7 +226,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                 .stopReason(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED)
                 .createdAt(result.getRecordedAt())
                 .build());
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(result.getWorkspaceId())
                 .feedbackId(piece.getId())

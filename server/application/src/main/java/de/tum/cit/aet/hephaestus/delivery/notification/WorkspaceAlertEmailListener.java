@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -34,8 +35,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     static final Duration EXPIRES_AFTER = Duration.ofHours(24);
 
     private final ConnectionProblemQuery problems;
-    private final ConnectionQueries connections;
-    private final ConnectionQueries.Removed removed;
+    private final EndedConnections endedConnections;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
     private final NotificationSubscriptionService subscriptions;
@@ -98,18 +98,18 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             return Prepared.withhold(Outcome.EXPIRED);
         }
         var tool = Tool.of(change.kind());
-        boolean ended = hasEnded(change, tool);
+        var ended = findEnd(change, tool);
         var rendered = renderer.render(
                 EmailKind.WORKSPACE_ALERT,
                 Map.of(
                         "alert",
-                        subject(change, tool, ended) + (change.recovered() ? ".RECOVERED" : ""),
+                        subject(change, tool, ended.isPresent()) + (change.recovered() ? ".RECOVERED" : ""),
                         "integration",
                         tool.name(),
                         "description",
                         description(change, action, tool, ended),
                         "path",
-                        path(change, action, tool),
+                        path(tool),
                         "providerUrl",
                         providerUrl(change, action),
                         "workspaceSlug",
@@ -138,11 +138,14 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     }
 
     private String description(
-            ConnectionProblemChangedEvent change, ConnectionProblemAction action, Tool tool, boolean ended) {
+            ConnectionProblemChangedEvent change,
+            ConnectionProblemAction action,
+            Tool tool,
+            Optional<EndedConnection> ended) {
         String text;
         if (change.recovered()) text = closed(change.problem(), tool);
-        else if (!ended) text = problem(change.problem(), tool) + " " + repair(action, tool);
-        else text = keepsData(change) ? tool.ended() + tool.afterReconnect() : tool.erased();
+        else if (ended.isEmpty()) text = problem(change.problem(), tool) + " " + repair(action, tool);
+        else text = keepsData(ended.get()) ? tool.ended() + tool.afterReconnect() : tool.erased();
         return text.formatted(tool.name());
     }
 
@@ -150,19 +153,15 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
      * A tool that can end the connection itself has words for it. That end also starts the erasure of its data. Until
      * then, a refused token starts no erasure.
      */
-    private boolean hasEnded(ConnectionProblemChangedEvent change, Tool tool) {
-        return !tool.ended().isEmpty()
-                && change.problem() == ConnectionProblemType.CREDENTIAL_REFUSED
-                && connections.findByWorkspaceId(change.workspaceId()).stream()
-                        .anyMatch(connection -> connection.id() == change.connectionId()
-                                && connection.state() == ConnectionState.DISCONNECTED);
+    private Optional<EndedConnection> findEnd(ConnectionProblemChangedEvent change, Tool tool) {
+        return tool.ended().isEmpty() || change.problem() != ConnectionProblemType.CREDENTIAL_REFUSED
+                ? Optional.empty()
+                : endedConnections.find(change.workspaceId(), change.connectionId());
     }
 
     /** Asked at the moment of sending: an admin can erase the data before its date, and then nothing brings it back. */
-    private boolean keepsData(ConnectionProblemChangedEvent change) {
-        return removed.findErasureDate(change.workspaceId(), change.connectionId())
-                .filter(date -> date.isAfter(clock.instant()))
-                .isPresent();
+    private boolean keepsData(EndedConnection ended) {
+        return ended.eraseAfter() != null && ended.eraseAfter().isAfter(clock.instant());
     }
 
     private static String problem(ConnectionProblemType problem, Tool tool) {
@@ -172,7 +171,8 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 "Another workspace uses the same %1$s " + tool.credential()
                         + ", so Hephaestus does not renew it. Create a separate one for this workspace in %1$s.";
             case CREDENTIAL_REFUSED -> tool.refused();
-            case PROVIDER_SUSPENDED -> "The workspace is suspended too, so nothing syncs and members cannot open it.";
+            case PROVIDER_SUSPENDED ->
+                "Until the suspension ends, Hephaestus syncs nothing from %1$s and posts no feedback there. The rest of the workspace keeps working.";
             case PROVIDER_REFUSED ->
                 "%1$s refuses the Hephaestus app, so nothing new syncs. In %1$s, check that the organization or account allows the app and the IP address of the Hephaestus server. If it allows both, the server log helps to find the reason.";
             case WEBHOOK_UNAVAILABLE ->
@@ -187,7 +187,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             case REPLACE_TOKEN -> "Replace the " + tool.credential() + ".";
             case RECONNECT -> "To replace the " + tool.credential() + ", connect %1$s again.";
             case RESTORE_AT_PROVIDER ->
-                "First unsuspend the app in %1$s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
+                "Unsuspend the app in %1$s. A sync then starts by itself. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
             case GRANT_WEBHOOK_ACCESS -> tool.webhookAccess();
             case ASK_OPERATOR -> "Ask the operator of your Hephaestus instance to fix it.";
         };
@@ -230,12 +230,11 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     }
 
     /** The page with the control that fixes the problem, below the workspace address. */
-    private static String path(ConnectionProblemChangedEvent change, ConnectionProblemAction action, Tool tool) {
-        // A suspended app suspends the workspace, and a suspended workspace opens only its settings.
-        return restoresAtProvider(change, action) ? "/admin/settings" : "/admin/integrations" + tool.page();
+    private static String path(Tool tool) {
+        return "/admin/integrations" + tool.page();
     }
 
-    /** Where someone unsuspends the app. Until then, Hephaestus refuses to resume the workspace. */
+    /** Where someone unsuspends the app. */
     private static String providerUrl(ConnectionProblemChangedEvent change, ConnectionProblemAction action) {
         return restoresAtProvider(change, action) ? "https://github.com/settings/installations" : "";
     }

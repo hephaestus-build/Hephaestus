@@ -200,12 +200,14 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         var trialOnly = data.scenario();
         UUID trial = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,"
-                        + "created_at,version_kind,audience) VALUES (?,?,?,'TRIAL','v1','TRIAL',?,'RUNNING',?,?,'ITEM_REVISION',"
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,ordered_at,"
+                        + "created_at,version_kind,audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'TRIAL','v1','TRIAL',?,'RUNNING',?,?,'ITEM_REVISION',"
                         + "'OPERATIONAL')",
                 trial,
                 trialOnly.workspace().getId(),
                 trialOnly.item().getId(),
+                trialOnly.item().getId(),
+                trialOnly.workspace().getId(),
                 trialOnly.account().getId(),
                 Timestamp.from(DURING),
                 Timestamp.from(DURING));
@@ -263,8 +265,8 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
     }
 
     private void turnOn() {
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version, public_usage_allowed)"
-                + " VALUES (1, true, 0, true) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = true");
+        jdbc.update("INSERT INTO instance_settings (id, public_usage_allowed)"
+                + " VALUES (1, true) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = true");
     }
 
     /**
@@ -429,10 +431,11 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
                 var released = run.submit(() -> service.releaseDue(later.releaseAt()));
                 awaitLockWait("INSERT INTO usage_release");
 
-                // While the run waits on its insert, the brake's row and the switch take writes at once: the run holds
+                // While the run waits on its insert, the operator statement and the switch take writes at once: the run
+                // holds
                 // no lock on the settings row before its final check.
                 var writes = run.submit(() -> {
-                    jdbc.update("UPDATE instance_settings SET silent_mode_reason = silent_mode_reason,"
+                    jdbc.update("UPDATE instance_settings SET operator_name = operator_name,"
                             + " version = version + 1 WHERE id = 1");
                     switchPublicUsage(false);
                     return null;
@@ -505,12 +508,14 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         var trialOnly = data.scenario();
         UUID trial = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,"
-                        + "created_at,version_kind,audience) VALUES (?,?,?,'TRIAL','v1','TRIAL',?,'RUNNING',?,?,'ITEM_REVISION',"
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,ordered_at,"
+                        + "created_at,version_kind,audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'TRIAL','v1','TRIAL',?,'RUNNING',?,?,'ITEM_REVISION',"
                         + "'OPERATIONAL')",
                 trial,
                 trialOnly.workspace().getId(),
                 trialOnly.item().getId(),
+                trialOnly.item().getId(),
+                trialOnly.workspace().getId(),
                 trialOnly.account().getId(),
                 Timestamp.from(DURING),
                 Timestamp.from(DURING));

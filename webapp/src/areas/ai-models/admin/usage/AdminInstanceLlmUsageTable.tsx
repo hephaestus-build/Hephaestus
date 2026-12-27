@@ -47,6 +47,7 @@ import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
 import { BudgetPaceAlert } from "./BudgetPaceAlert";
 import { CapIsNotMonthScoped } from "./CapIsNotMonthScoped";
 import { CapMeter, capState } from "./CapMeter";
+import { ExpiredDetailsNote } from "./ExpiredDetailsNote";
 import { type Fx, FxDisclosure, FxSpendLine, spendConversion } from "./fx";
 import { LlmUsageByDayTable, LlmUsageByJobTypeTable } from "./LlmUsageBreakdownTables";
 import { MoneyCell } from "./MoneyCell";
@@ -62,6 +63,8 @@ import {
 import {
 	budgetUsedPercent,
 	FIRST_COLUMN,
+	hasBreakdown,
+	hasExpiredDetails,
 	projectBudget,
 	purseCap,
 	unchosenState,
@@ -488,6 +491,8 @@ function WorkspaceUsageDetails({
 	const report = detail.status === "ready" ? detail.report : undefined;
 	const purses = pursesOf(workspace);
 	const alerts = report == null ? [] : usageAlerts(report, isCurrentMonth);
+	const detailsExpired = report != null && hasExpiredDetails(report, purses, isCurrentMonth);
+	const hasTables = report == null || hasBreakdown(report) || !detailsExpired;
 	return (
 		<Section
 			id={detailPanelId(workspace.workspaceSlug)}
@@ -543,12 +548,17 @@ function WorkspaceUsageDetails({
 							})}
 						</div>
 					)}
-					<Section level={3} title="By use">
-						<LlmUsageByJobTypeTable report={report} purses={purses} />
-					</Section>
-					<Section level={3} title="By day">
-						<LlmUsageByDayTable report={report} purses={purses} />
-					</Section>
+					{detailsExpired && <ExpiredDetailsNote hasTables={hasTables} />}
+					{hasTables && (
+						<>
+							<Section level={3} title="By use">
+								<LlmUsageByJobTypeTable report={report} purses={purses} />
+							</Section>
+							<Section level={3} title="By day">
+								<LlmUsageByDayTable report={report} purses={purses} />
+							</Section>
+						</>
+					)}
 				</div>
 			)}
 		</Section>

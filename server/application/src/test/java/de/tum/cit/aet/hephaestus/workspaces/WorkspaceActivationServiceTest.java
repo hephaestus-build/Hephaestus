@@ -1,26 +1,21 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
+import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSyncStart;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,31 +32,36 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
-    private WorkspaceScopeFilter workspaceScopeFilter;
+    private OrganizationFilter organizations;
 
-    @Mock
-    private WorkspaceSourceConnection sourceConnection;
-
-    @Mock
-    private WorkspaceDataSyncTrigger gitHubTrigger;
-
-    @Mock
-    private WorkspaceDataSyncTrigger gitLabTrigger;
+    private final RecordedStarts sync = new RecordedStarts();
 
     private WorkspaceActivationService service;
 
-    @BeforeEach
-    void setUp() {
-        when(gitHubTrigger.kind()).thenReturn(IntegrationKind.GITHUB);
-        when(gitLabTrigger.kind()).thenReturn(IntegrationKind.GITLAB);
-        lenient()
-                .when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class)))
-                .thenReturn(true);
-        // Runs each activation on the calling thread, so the assertions see its effects.
-        service = activationService(true, new TaskExecutorAdapter(Runnable::run));
+    /** Records whether each started workspace got the full sync. The workspaces 9 and 12 have a source. */
+    private static class RecordedStarts implements WorkspaceSyncStart {
+        final Map<Long, Boolean> started = new ConcurrentHashMap<>();
+
+        @Override
+        public boolean hasSource(long workspaceId) {
+            return workspaceId == 9 || workspaceId == 12;
+        }
+
+        @Override
+        public void start(WorkspaceContext workspace, boolean fullSync) {
+            started.put(workspace.id(), fullSync);
+        }
     }
 
-    private WorkspaceActivationService activationService(boolean fullStartupSync, AsyncTaskExecutor executor) {
+    @BeforeEach
+    void setUp() {
+        lenient().when(organizations.allows(any())).thenReturn(true);
+        // Runs each activation on the calling thread, so the assertions see its effects.
+        service = activationService(true, new TaskExecutorAdapter(Runnable::run), sync);
+    }
+
+    private WorkspaceActivationService activationService(
+            boolean fullStartupSync, AsyncTaskExecutor executor, WorkspaceSyncStart start) {
         SyncSchedulerProperties syncProps = new SyncSchedulerProperties(
                 fullStartupSync,
                 7,
@@ -69,13 +69,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
                 15,
                 new SyncSchedulerProperties.BackfillProperties(false, 50, 100, 60),
                 new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
-        return new WorkspaceActivationService(
-                syncProps,
-                workspaceRepository,
-                workspaceScopeFilter,
-                sourceConnection,
-                List.of(gitHubTrigger, gitLabTrigger),
-                executor);
+        return new WorkspaceActivationService(syncProps, workspaceRepository, organizations, start, executor);
     }
 
     private static Workspace workspace(long id) {
@@ -85,66 +79,34 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
         return workspace;
     }
 
-    private void gitLab(long workspaceId) {
-        when(sourceConnection.syncCredential(workspaceId)).thenReturn(new SyncCredential.Present());
-        when(sourceConnection.activeKind(workspaceId)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-    }
-
-    /** A GitHub App connection has no stored token to read. */
-    private void gitHubApp(long workspaceId) {
-        when(sourceConnection.syncCredential(workspaceId)).thenReturn(new SyncCredential.NotNeeded());
-        when(sourceConnection.activeKind(workspaceId)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-    }
-
-    @Test
-    void shouldActivateHealthyWorkspacesWhenAnotherWorkspaceCredentialIsUnreadable() {
-        when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM))
-                .thenReturn(List.of(workspace(5), workspace(9), workspace(12)));
-        when(sourceConnection.syncCredential(5)).thenReturn(new SyncCredential.Unreadable(50, IntegrationKind.GITLAB));
-        gitLab(9);
-        gitHubApp(12);
-
-        service.activateWorkspaces(Set.of(5L, 9L, 12L));
-
-        verify(gitLabTrigger).syncOnStartup(9, true);
-        verify(gitHubTrigger).syncOnStartup(12, true);
-        verify(gitLabTrigger, never()).syncOnStartup(eq(5L), anyBoolean());
-    }
-
-    @Test
-    void shouldSkipPatWorkspaceWithoutTokenWhenGitHubAppWorkspaceActivates() {
-        when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(7), workspace(12)));
-        when(sourceConnection.syncCredential(7)).thenReturn(new SyncCredential.Missing(IntegrationKind.GITHUB));
-        gitHubApp(12);
-
-        service.activateWorkspaces(Set.of(7L, 12L));
-
-        verify(gitHubTrigger).syncOnStartup(12, true);
-        verify(gitHubTrigger, never()).syncOnStartup(eq(7L), anyBoolean());
-    }
-
     /** A connection that the server start makes begins its own first sync. */
     @Test
     void shouldNotStartAWorkspaceThatWasNotConnectedBeforeTheProvisioning() {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(9), workspace(12)));
-        gitHubApp(12);
 
         service.activateWorkspaces(Set.of(12L));
 
-        verify(gitHubTrigger).syncOnStartup(12, true);
-        verify(gitLabTrigger, never()).syncOnStartup(anyLong(), anyBoolean());
-        verify(sourceConnection, never()).syncCredential(9);
+        assertThat(sync.started).isEqualTo(Map.of(12L, true));
+    }
+
+    @Test
+    void shouldNotStartAWorkspaceWhoseOrganizationIsFilteredOut() {
+        when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(9), workspace(12)));
+        when(organizations.allows("org-9")).thenReturn(false);
+
+        service.activateWorkspaces(Set.of(9L, 12L));
+
+        assertThat(sync.started).isEqualTo(Map.of(12L, true));
     }
 
     @Test
     void shouldStartAResumedWorkspaceWithTheFullSyncWhenAServerStartRunsNone() {
-        service = activationService(false, new TaskExecutorAdapter(Runnable::run));
+        service = activationService(false, new TaskExecutorAdapter(Runnable::run), sync);
         when(workspaceRepository.findById(12L)).thenReturn(Optional.of(workspace(12)));
-        gitHubApp(12);
 
         service.onResumed(new WorkspaceResumedEvent(12));
 
-        verify(gitHubTrigger).syncOnStartup(12, true);
+        assertThat(sync.started).isEqualTo(Map.of(12L, true));
     }
 
     @Test
@@ -155,36 +117,12 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
 
         service.onResumed(new WorkspaceResumedEvent(12));
 
-        verify(gitHubTrigger, never()).syncOnStartup(anyLong(), anyBoolean());
+        assertThat(sync.started).isEmpty();
     }
 
     @Test
-    void shouldNotStartAResumedWorkspaceWithoutItsToken() {
-        when(workspaceRepository.findById(7L)).thenReturn(Optional.of(workspace(7)));
-        when(sourceConnection.syncCredential(7)).thenReturn(new SyncCredential.Missing(IntegrationKind.GITLAB));
-        lenient().when(sourceConnection.activeKind(7)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-
-        service.onResumed(new WorkspaceResumedEvent(7));
-
-        verify(gitLabTrigger, never()).syncOnStartup(anyLong(), anyBoolean());
-    }
-
-    /** An administrator can disconnect the source after the start found the workspace connected. */
-    @Test
-    void shouldStartNoSyncOfAnyToolForAWorkspaceWithoutASource() {
-        when(sourceConnection.activeKind(9)).thenReturn(Optional.empty());
-
-        service.activateWorkspace(workspace(9));
-
-        verify(gitHubTrigger, never()).syncOnStartup(anyLong(), anyBoolean());
-        verify(gitLabTrigger, never()).syncOnStartup(anyLong(), anyBoolean());
-    }
-
-    @Test
-    void shouldFindOnlyTheWorkspacesWithAnActiveSourceConnection() {
-        when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(9), workspace(12)));
-        when(sourceConnection.activeKind(9)).thenReturn(Optional.empty());
-        when(sourceConnection.activeKind(12)).thenReturn(Optional.of(IntegrationKind.GITHUB));
+    void shouldFindOnlyTheWorkspacesWithASource() {
+        when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(7), workspace(12)));
 
         assertThat(service.connectedWorkspaces()).containsExactly(12L);
     }
@@ -193,52 +131,53 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
     @Test
     void shouldLeaveOutAWorkspaceThatIsPausedBeforeTheProvisioning() {
         var paused = workspace(9);
-        paused.suspendByProvider();
+        paused.suspend();
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(paused, workspace(12)));
-        when(sourceConnection.activeKind(12)).thenReturn(Optional.of(IntegrationKind.GITHUB));
 
         assertThat(service.connectedWorkspaces()).containsExactly(12L);
-        verify(sourceConnection, never()).activeKind(9);
     }
 
     @Test
     void shouldRunStartupSyncWithoutFullSyncWhenFullStartupSyncIsDisabled() {
-        service = activationService(false, new TaskExecutorAdapter(Runnable::run));
+        service = activationService(false, new TaskExecutorAdapter(Runnable::run), sync);
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(12)));
-        gitHubApp(12);
 
         service.activateWorkspaces(Set.of(12L));
 
-        verify(gitHubTrigger).syncOnStartup(12, false);
-        verify(gitHubTrigger, never()).syncAllRepositories(anyLong());
+        assertThat(sync.started).isEqualTo(Map.of(12L, false));
     }
 
     @Test
-    void shouldStartGitLabWorkspaceWhenGitHubStartupSyncIsStillRunning() throws InterruptedException {
+    void shouldStartAWorkspaceWhileTheStartupSyncOfAnotherOneIsStillRunning() throws InterruptedException {
         ExecutorService pool = Executors.newFixedThreadPool(2);
-        CountDownLatch gitHubStarted = new CountDownLatch(1);
-        CountDownLatch releaseGitHub = new CountDownLatch(1);
+        CountDownLatch firstRuns = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        var blocking = new RecordedStarts() {
+            @Override
+            public void start(WorkspaceContext workspace, boolean fullSync) {
+                if (workspace.id() == 12) {
+                    firstRuns.countDown();
+                    try {
+                        assertThat(releaseFirst.await(10, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+                super.start(workspace, fullSync);
+            }
+        };
         try {
-            service = activationService(true, new TaskExecutorAdapter(pool));
+            service = activationService(true, new TaskExecutorAdapter(pool), blocking);
             when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM))
                     .thenReturn(List.of(workspace(12), workspace(9)));
-            gitHubApp(12);
-            gitLab(9);
-            doAnswer(inv -> {
-                        gitHubStarted.countDown();
-                        assertThat(releaseGitHub.await(10, TimeUnit.SECONDS)).isTrue();
-                        return null;
-                    })
-                    .when(gitHubTrigger)
-                    .syncOnStartup(12, true);
 
             service.activateWorkspaces(Set.of(9L, 12L));
 
-            assertThat(gitHubStarted.await(5, TimeUnit.SECONDS)).isTrue();
-            verify(gitLabTrigger, timeout(5_000)).syncOnStartup(9, true);
-            assertThat(releaseGitHub.getCount()).isOne();
+            assertThat(firstRuns.await(5, TimeUnit.SECONDS)).isTrue();
+            await().atMost(5, TimeUnit.SECONDS)
+                    .untilAsserted(() -> assertThat(blocking.started).isEqualTo(Map.of(9L, true)));
         } finally {
-            releaseGitHub.countDown();
+            releaseFirst.countDown();
             pool.shutdown();
             assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }

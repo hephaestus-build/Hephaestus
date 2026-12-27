@@ -5,9 +5,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +33,8 @@ public final class FeedbackPackageFixtures {
                         .map(result -> quiet(destination, result).composition().getFirst())
                         .toList(),
                 false,
+                null,
+                null,
                 null);
     }
 
@@ -153,6 +155,8 @@ public final class FeedbackPackageFixtures {
                         authored.composition().getFirst(),
                         quiet(destination, result).composition().getFirst()),
                 false,
+                null,
+                null,
                 null);
     }
 

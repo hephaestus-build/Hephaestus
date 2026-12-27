@@ -9,7 +9,7 @@
             "accounts::auth-ratelimit",
             "accounts::auth-spi",
             "accounts::auth-types",
-            "accounts::config-audit-spi",
+            "accounts::auditlog",
             "accounts::person-data",
             "agentruns",
             "agentruns::catalog",
@@ -35,6 +35,7 @@
             "workspaces::authority",
             "workspaces::authorization",
             "workspaces::context",
+            "workspaces::events",
             "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked

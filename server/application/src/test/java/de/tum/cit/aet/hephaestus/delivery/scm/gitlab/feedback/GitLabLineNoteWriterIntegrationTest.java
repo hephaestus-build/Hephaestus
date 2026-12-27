@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
@@ -96,7 +97,10 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 IntegrationKind.GITLAB.name(), "https://gitlab.example.test", "group/project!42", 42L, base, head);
         doReturn(Optional.of(place)).when(workEvidence).place(workspace.getId(), itemId, reviewed.value(), base);
         var resolution = new FeedbackTargetResolver(
-                basis, context.getBean(FeedbackReviews.class), new ItemSourceRegistry(List.of(source)), workEvidence);
+                context.getBean(WorkItems.class),
+                context.getBean(FeedbackReviews.class),
+                new ItemSourceRegistry(List.of(source)),
+                workEvidence);
         assertThat(context.getBean(ReviewSnapshotQuery.class).requestedByComment(workspace.getId(), reviewId, itemId))
                 .isEqualTo(command);
         prepare(true);

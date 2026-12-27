@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubProviderAvailability;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,7 +40,7 @@ class GitHubPropertiesEnvBindingTest {
 
         assertThat(properties.app().id()).isEqualTo(123456);
         assertThat(properties.app().installationUrl()).isNull();
-        assertThat(new GitHubProviderAvailability(properties).hintUrl()).isEmpty();
+        assertThat(properties.app().offeredInstallationUrl()).isEmpty();
     }
 
     @Test
@@ -49,7 +48,7 @@ class GitHubPropertiesEnvBindingTest {
         var properties = bindWith(Map.of("GITHUB_APP_ID", "123456"));
 
         assertThat(properties.app().installationUrl()).isNull();
-        assertThat(new GitHubProviderAvailability(properties).hintUrl()).isEmpty();
+        assertThat(properties.app().offeredInstallationUrl()).isEmpty();
     }
 
     @Test
@@ -58,7 +57,7 @@ class GitHubPropertiesEnvBindingTest {
 
         assertThat(properties.app().id()).isZero();
         assertThat(properties.app().installationUrl()).isNull();
-        assertThat(new GitHubProviderAvailability(properties).hintUrl()).isEmpty();
+        assertThat(properties.app().offeredInstallationUrl()).isEmpty();
     }
 
     @Test
@@ -67,14 +66,14 @@ class GitHubPropertiesEnvBindingTest {
 
         assertThat(properties.app().id()).isZero();
         assertThat(properties.app().installationUrl()).isEqualTo(INSTALLATION_URL);
-        assertThat(new GitHubProviderAvailability(properties).hintUrl()).isEmpty();
+        assertThat(properties.app().offeredInstallationUrl()).isEmpty();
     }
 
     @Test
     void shouldHideGitHubAppWhenAppIdIsDisabled() throws IOException {
         var properties = bindWith(Map.of("GITHUB_APP_ID", "0", "GITHUB_APP_INSTALLATION_URL", INSTALLATION_URL));
 
-        assertThat(new GitHubProviderAvailability(properties).hintUrl()).isEmpty();
+        assertThat(properties.app().offeredInstallationUrl()).isEmpty();
     }
 
     @ParameterizedTest
@@ -90,7 +89,7 @@ class GitHubPropertiesEnvBindingTest {
                 configured,
                 "configured"));
 
-        assertThat(new GitHubProviderAvailability(properties).hintUrl()).isEmpty();
+        assertThat(properties.app().offeredInstallationUrl()).isEmpty();
     }
 
     /** Without its key the App cannot mint an installation token, so the new connection could never sync. */
@@ -111,7 +110,7 @@ class GitHubPropertiesEnvBindingTest {
                 "GITHUB_APP_PRIVATE_KEY_LOCATION",
                 key.trim()));
 
-        assertThat(new GitHubProviderAvailability(properties).hintUrl()).isEmpty();
+        assertThat(properties.app().offeredInstallationUrl()).isEmpty();
     }
 
     @Test
@@ -124,7 +123,7 @@ class GitHubPropertiesEnvBindingTest {
                 "GITHUB_APP_CLIENT_SECRET", "secret",
                 "GITHUB_APP_PRIVATE_KEY_LOCATION", key.toUri().toString()));
 
-        assertThat(new GitHubProviderAvailability(properties).hintUrl()).contains(INSTALLATION_URL);
+        assertThat(properties.app().offeredInstallationUrl()).contains(INSTALLATION_URL);
     }
 
     @ParameterizedTest
@@ -137,10 +136,9 @@ class GitHubPropertiesEnvBindingTest {
                 "GITHUB_APP_CLIENT_ID", "Iv1.client",
                 "GITHUB_APP_CLIENT_SECRET", "secret",
                 "GITHUB_APP_PRIVATE_KEY", "configured"));
-        var availability = new GitHubProviderAvailability(properties);
 
         assertThat(properties.app().installationUrl()).isEqualTo(url);
-        assertThat(availability.hintUrl()).contains(url);
+        assertThat(properties.app().offeredInstallationUrl()).contains(url);
     }
 
     @Test

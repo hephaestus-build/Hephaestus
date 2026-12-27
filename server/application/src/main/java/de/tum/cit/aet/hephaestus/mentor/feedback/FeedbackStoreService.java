@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -59,6 +59,7 @@ public class FeedbackStoreService implements FeedbackStore {
     private final FeedbackDeliveryPolicy policy;
     private final FeedbackPreparationStore prepared;
     private final AuditLog audit;
+    private final FoundCopies found;
 
     @Override
     @Transactional(readOnly = true)
@@ -219,6 +220,11 @@ public class FeedbackStoreService implements FeedbackStore {
 
     public void replaceUnsent(Feedback row) {
         policy.replaceUnsent(row);
+    }
+
+    /** {@link FoundCopies#recordAdopted}. */
+    public boolean recordAdopted(Feedback row) {
+        return found.recordAdopted(row);
     }
 
     private static ResponseStatusException conflict(String detail) {

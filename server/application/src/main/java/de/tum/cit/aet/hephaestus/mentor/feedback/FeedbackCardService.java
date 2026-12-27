@@ -10,12 +10,12 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -136,22 +136,20 @@ public class FeedbackCardService {
         var cards = new HashMap<UUID, CardCopy>();
         var statuses = new HashMap<UUID, FeedbackCardFacts.Status>();
         carded.cards().forEach((id, card) -> statuses.put(id, status(card, developerId, facts)));
-        var candidates = statuses.entrySet().stream()
-                .filter(entry -> REMOVABLE.contains(entry.getValue().state()))
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        entry -> Objects.requireNonNull(carded.cards().get(entry.getKey()))
-                                .itemId(),
-                        (first, _) -> first,
-                        HashMap::new));
-        // A card without words answers the feedback on the work. Only one that its copy keeps on the page can need it.
+        var candidates = new HashMap<UUID, Long>();
         statuses.forEach((id, status) -> {
             var card = Objects.requireNonNull(carded.cards().get(id));
             var row = card.row();
-            if (candidates.containsKey(id)
-                    && row != null
-                    && facts.live(status.state(), row)
-                    && facts.answerable(status.state(), row)) candidates.put(row.getId(), card.itemId());
+            // The request can withhold an edit before its first write. The original comment can still need removal.
+            boolean retryRemoval = row != null
+                    && facts.editedById().getOrDefault(row.getId(), List.of()).stream()
+                            .anyMatch(copy -> copy.getRemovalAskedAt() != null && copy.removalRetryable());
+            if (!REMOVABLE.contains(status.state()) && !retryRemoval) return;
+            candidates.put(id, card.itemId());
+            // A card without words answers the feedback on the work. Only one that its copy keeps on the page can need
+            // it.
+            if (row != null && facts.live(status.state(), row) && facts.answerable(status.state(), row))
+                candidates.put(row.getId(), card.itemId());
         });
         var removable = candidates.isEmpty()
                 ? Set.<UUID>of()

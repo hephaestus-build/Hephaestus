@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -69,6 +70,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     /** The facts that the erasure keeps on a migrated result. */
     private static final String FACTS =
             "SELECT jsonb_build_object('practice',practice_id,'version',practice_version_id,"
+                    + "'itemKind',item_kind,'itemPath',item_path,"
                     + "'item',item_id,'itemVersion',item_version,'developer',person_account_id,'outcome',outcome,"
                     + "'severity',severity,'recordedAt',recorded_at,'endedAt',ended_at,'endReason',end_reason,"
                     + "'evidenceVersion',evidence_version,'review',review_id)::text FROM result WHERE id=?";
@@ -133,6 +135,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldClearTheTextOfMigratedResultsInTheWorkspacesOfTheErasedPerson() {
         var migrated = migrated(otherDeveloper);
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE result SET item_kind='scm.file',item_path='docs/guide.md' WHERE id=?", migrated.getId()));
         UUID mark = data.mark(migrated, ResultMarkKind.INCORRECT, developerId()).getId();
         jdbc.update(
                 "UPDATE result_mark SET removed_at=created_at+interval '1 minute',"
@@ -143,7 +147,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         List<@Nullable String> citationKinds = citationKinds(migrated);
         assertThat(citationKinds).isNotEmpty();
 
-        erase(person());
+        erase(new PersonScope(scenario.account().getId(), List.of(), List.of(), List.of("guide")));
 
         assertThat(facts(migrated)).as("the migrated result keeps its facts").isEqualTo(facts);
         assertThat(jdbc.queryForMap(
@@ -381,7 +385,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
 
         // The delivery check proved the copy absent.
-        jdbc.update("UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE id=?", copy);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET state='FAILED',readback='ABSENT' WHERE copy_id=?", copy);
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
 
@@ -620,7 +625,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     private UUID feedbackOnMigratedResult(Result result) {
         UUID id = feedback(result);
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),
@@ -651,12 +656,25 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     /** The feedback's summary comment, posted on the work. */
     private UUID startedCopy(UUID feedback, long workspaceId) {
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.LINE_NOTE, 0);
-        jdbc.update("""
-                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,
-                    state,write_key,write_marker,write_started_at,created_at)
-                VALUES (?,?,?,'LINE_NOTE',0,?,'src/retry.ts',1,1,'NEW','WRITE_STARTED',?,?,CURRENT_TIMESTAMP,
-                    CURRENT_TIMESTAMP)
-                """, copy, workspaceId, feedback, COPY_BODY, copy.toString(), FeedbackTestMarkers.copyMarker(copy));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,state,write_key,write_marker,write_started_at,created_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'LINE_NOTE',0,?,'src/retry.ts',1,1,'NEW','WRITE_STARTED',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_marker,write_started_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','UNKNOWN',
+                       state,write_key,write_marker,write_started_at FROM sample JOIN stored USING(id)
+                """,
+                        copy,
+                        workspaceId,
+                        feedback,
+                        COPY_BODY,
+                        copy.toString(),
+                        FeedbackTestMarkers.copyMarker(copy));
         return copy;
     }
 
@@ -669,20 +687,26 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID postedCopy(UUID feedback, long workspaceId) {
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.LINE_NOTE, 0);
-        jdbc.update(
-                """
-                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,
-                    state,write_key,write_marker,write_started_at,external_url,created_at,posted_at)
-                VALUES (?,?,?,'LINE_NOTE',0,?,'src/retry.ts',1,1,'NEW','POSTED',?,?,CURRENT_TIMESTAMP,?,
-                    CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,state,write_key,write_marker,write_started_at,external_url,created_at,posted_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'LINE_NOTE',0,?,'src/retry.ts',1,1,'NEW','POSTED',?,?,CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_marker,write_started_at,external_url,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_key,write_marker,write_started_at,external_url,posted_at FROM sample JOIN stored USING(id)
                 """,
-                copy,
-                workspaceId,
-                feedback,
-                COPY_BODY,
-                copy.toString(),
-                FeedbackTestMarkers.copyMarker(copy),
-                POSTED_COMMENT);
+                        copy,
+                        workspaceId,
+                        feedback,
+                        COPY_BODY,
+                        copy.toString(),
+                        FeedbackTestMarkers.copyMarker(copy),
+                        POSTED_COMMENT);
         return copy;
     }
 

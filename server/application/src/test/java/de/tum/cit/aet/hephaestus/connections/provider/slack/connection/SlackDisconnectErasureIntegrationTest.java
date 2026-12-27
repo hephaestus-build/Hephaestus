@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
@@ -27,12 +29,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
@@ -74,7 +75,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -123,10 +123,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private SlackTokenAnswers tokenAnswers;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private MessageTeams teams;
 
     @Autowired
-    private ConnectionQueries.Removed removedConnections;
+    private MessageHistory history;
 
     @Autowired
     private ProviderEventReceiver receiver;
@@ -262,11 +262,11 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         long connectionId = Objects.requireNonNull(connection.getId());
         jdbcTemplate.update("""
                 INSERT INTO provider_event (
-                    workspace_id, provider, subject, scope_key, delivery_key, headers, payload,
+                    workspace_id, provider, subject, scope_key, delivery_key, producer, payload,
                     state, attempt, failures, lease_epoch, available_at, ended_at)
                 VALUES (?, 'slack', 'slack.TERASE.DERASE.message_im', 'mentor-fixture', 'mentor-receipt',
-                    jsonb_build_object(CAST(? AS text), 'MENTOR'), ''::bytea, 'DONE', 0, 0, 0, now(), now())
-                """, workspaceId, ProviderEvent.PRODUCER);
+                    'MENTOR', ''::bytea, 'DONE', 0, 0, 0, now(), now())
+                """, workspaceId);
 
         ConnectionFixtures.disconnect(
                 connectionLifecycle,
@@ -483,10 +483,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertKept(conversation);
         assertThat(stored().getEraseAfter()).isNull();
         assertThat(ConnectionFixtures.problemsOf(stored())).containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
-        assertThat(connectionQueries.findActiveRefs(workspaceId, IntegrationKind.SLACK))
-                .isEmpty();
-        assertThat(removedConnections.removedAt(workspaceId, IntegrationKind.SLACK))
-                .isPresent();
+        assertThat(teams.findUse(workspaceId)).isEqualTo(ConnectionFixtures.TOKEN_REFUSED);
+        assertThat(teams.findActive(workspaceId)).map(MessageTeam::teamId).contains(TEAM);
+        assertThat(history.removedAt(workspaceId)).isPresent();
 
         // Slack accepts the token again, for example because it now allows the address of the server.
         when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.ACCEPTED));
@@ -495,10 +494,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertKept(conversation);
         assertThat(ConnectionFixtures.problemsOf(stored())).isEmpty();
-        assertThat(connectionQueries.findActiveRefs(workspaceId, IntegrationKind.SLACK))
-                .hasSize(1);
-        assertThat(removedConnections.removedAt(workspaceId, IntegrationKind.SLACK))
-                .isEmpty();
+        assertThat(teams.findUse(workspaceId).allowed())
+                .map(MessageTeam::teamId)
+                .contains(TEAM);
+        assertThat(history.removedAt(workspaceId)).isEmpty();
     }
 
     @Test
@@ -716,7 +715,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private static VerifiedEvent fromSlack(String subject, boolean onlyRemoves) {
-        return new VerifiedEvent(subject, new Team("https://slack.com", TEAM), onlyRemoves, Map.of());
+        return new VerifiedEvent(subject, new Team("https://slack.com", TEAM), onlyRemoves, List.of());
     }
 
     /** @return how many events the receiver stored */

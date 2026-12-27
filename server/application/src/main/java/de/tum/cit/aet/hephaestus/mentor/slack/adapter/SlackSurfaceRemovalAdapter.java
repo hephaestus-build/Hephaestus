@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.SurfaceRemovals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -14,10 +13,10 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackSurfaceRemovalAdapter implements SurfaceRemovals {
-    private final ConnectionQueries.Removed connections;
+    private final MessageHistory history;
 
     @Override
     public Optional<Instant> removedAt(long workspaceId) {
-        return connections.removedAt(workspaceId, IntegrationKind.SLACK);
+        return history.removedAt(workspaceId);
     }
 }

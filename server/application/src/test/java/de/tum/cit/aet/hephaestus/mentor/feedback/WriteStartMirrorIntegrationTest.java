@@ -92,7 +92,7 @@ class WriteStartMirrorIntegrationTest extends AbstractFeedbackDeliveryIntegratio
         try (var connection = dataSource.getConnection();
                 var statement = connection.prepareStatement(
                         "SELECT (SELECT write_started_at IS NOT NULL FROM agent_action WHERE id = ?) AS action,"
-                                + " (SELECT write_started_at IS NOT NULL FROM feedback_copy WHERE id = ?) AS copy")) {
+                                + " (SELECT write_started_at IS NOT NULL FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) p ON p.owner_id=c.feedback_id WHERE c.id = ?) AS copy")) {
             statement.setObject(1, actionId);
             statement.setObject(2, copyId);
             try (var rows = statement.executeQuery()) {

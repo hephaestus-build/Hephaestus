@@ -13,7 +13,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -55,7 +56,8 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     private final AgentActions actions = mock(AgentActions.class);
     private final ScmCommentReplySink sink = mock(ScmCommentReplySink.class);
     private final ActionAttempt.Fence fence = mock(ActionAttempt.Fence.class);
-    private final ConnectionQueries.Activity connections = mock(ConnectionQueries.Activity.class);
+    private final ActiveConnections connections = mock(ActiveConnections.class);
+    private final ConnectionLocks locks = mock(ConnectionLocks.class);
     private final WorkDeliveryTarget targets = mock(WorkDeliveryTarget.class);
     private final ReviewCommandReplyAdapter adapter = adapter(List.of(sink), ScmFeedbackFixtures.formatter());
 
@@ -64,6 +66,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 actions,
                 sinks,
                 connections,
+                locks,
                 targets,
                 answerText,
                 JsonMapper.shared(),
@@ -276,9 +279,9 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 .thenReturn(Optional.of(8L))
                 .thenReturn(Optional.of(9L));
         var request = queue();
-        when(connections.holdForActivity(2L, 8L)).thenReturn(connected);
+        when(locks.shareActive(2L, 8L)).thenReturn(connected);
         // A new connection of the same kind does not stand in for the one that brought the command.
-        when(connections.holdForActivity(2L, 9L)).thenReturn(true);
+        when(locks.shareActive(2L, 9L)).thenReturn(true);
         when(targets.isReachable(2L, 3L)).thenReturn(monitored);
 
         assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isEqualTo(current);
@@ -295,7 +298,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isFalse();
 
         when(connections.findActiveId(2L, IntegrationKind.GITHUB)).thenReturn(Optional.of(9L));
-        when(connections.holdForActivity(2L, 9L)).thenReturn(true);
+        when(locks.shareActive(2L, 9L)).thenReturn(true);
         assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isTrue();
     }
 

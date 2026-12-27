@@ -19,6 +19,9 @@ public interface WorkspaceSummaryQuery {
     /** Hold the tenant root steady until the caller's transaction ends. */
     Optional<WorkspaceState> findStateForUpdate(long workspaceId);
 
+    /** Lock a team workspace by slug. The caller must check the status because the query also returns purged workspaces. */
+    Optional<WorkspaceState> findTeamStateForUpdate(String slug);
+
     record WorkspaceState(long id, String slug, String status, boolean active) {}
 
     /** Keyed by id; an unknown id is absent. */

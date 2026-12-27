@@ -175,12 +175,13 @@ A later result about the same work can also go when its review read the earlier 
 The other results about that developer stay.
 The feedback on a result that stays goes when the feedback's own record names the person without this mark.
 
-Erasing one person can still delete feedback of another developer that never used the person's words.
-This happens when the feedback has no complete record and its review read the person's words:
+Hephaestus records whose words it read when it writes private feedback.
+All cards from the same call share that record, even when they cover different practices.
+If the call read an earlier card, the new record includes the people from that card.
+An erasure can therefore remove several cards together.
 
-- private feedback that the mentor did not write
-- feedback composed from earlier feedback without a record
-- feedback from before this record existed
+If a read failed, was cut short or has no record, Hephaestus also uses the copy receipts of the review and the results.
+An erasure can then remove feedback that did not use the person's words.
 
 Feedback from before this record can also go when any of its copy receipts was gone at the upgrade.
 It then goes when an earlier result of the same workspace copied the erased person's words.
@@ -307,6 +308,10 @@ The provider then names no account for the email.
 
 For this case, an erasure keeps a keyed hash of each email that only this person had on their profile or beside a linked commit.
 It never keeps the email itself.
+
+The erasure also removes these emails from each stored commit of that provider that has no link beside the email.
+It removes the message and the file list of such a commit if the person wrote or co-wrote it.
+
 Hephaestus also keeps the hash when the provider names the erased person beside an email.
 When the provider later says that an email has no account, Hephaestus compares the email with these hashes.
 A match does not count while another person has the email on their profile or beside a linked commit.
@@ -316,33 +321,44 @@ It removes the email as that of the author, of the committer and of a contributo
 It also removes the message and the file list of each commit that the person wrote or co-wrote.
 A link beside the email that named someone else goes too.
 
+A commit stays as it is if the email is there beside the link of another person who has it on their stored profile.
+The email is then also theirs.
+If GitHub names the erased person as a co-author of that commit, the message and the file list still go.
+
 These limits apply:
 
-- Until the provider answers, the commit keeps the email, the message and the file list.
-  This also applies to a new commit that a local Git capture stores.
-  A GitHub noreply address that holds the account number of the person needs no answer.
+- The erasure can miss an email that it did not know as only this person's.
+  The commit then keeps that email until the provider answers.
+  The message and the file list stay too.
+- A new commit that a local Git capture stores after the erasure keeps the email until the provider answers.
+- The erasure keeps no hash of a GitHub noreply address that holds the account number of the person.
+  Hephaestus removes this address when it next asks for the authors of commits. It needs no answer.
 - The provider can never answer about an email. The email then stays.
 - The provider can name no account for an email that has no hash. The email then stays.
   An email has no hash if nothing linked it to the person, or if another person had it too.
-  An erasure by an earlier release kept no hash.
+  An erasure that an earlier release started kept no hash, or this release cannot tell whose hash it is.
   A restore loses each hash that Hephaestus kept after the backup.
   The repeated erasure then uses only the emails that the backup links to the person.
 - An address can get a new owner, or two people can use it.
   Hephaestus can then take commits of the other person for those of the erased person.
-  This happens only if the provider names no account, and no profile and no linked commit shows the other person.
+  The erasure does this only if no profile and no linked commit shows the other person. It does not ask the provider first.
+  After the erasure, a hash alone leads to this only if the provider also names no account.
 - GitLab answers only for the email of a commit's author.
-  An email that appears only as a committer or a co-author on GitLab stays.
+  The email of only a committer or a co-author on GitLab stays if the erasure did not know it.
 - One commit can hold the person more than once, for example as its author and as a co-author.
   If the erasure removes the author, it also removes a committer with the same email, and the other way round.
   This also applies when a later sync, push or capture brings that email.
   A committer or author who is linked to another person stays at first.
   Their link and that email go when the provider names the erased person beside the email.
-  An entry without a link to the person can stay if it is a co-author or has another email.
+  They stay if that other person has the email on their stored profile.
+  An entry without a link can stay if the erasure did not know its email.
 - The correction job asks once about each email that was stored when its queue was filled.
   For later commits, Hephaestus asks about an email only while an entry with it has no link.
   An email beside a link to someone else stays until the provider names the person beside it on some commit.
+  It stays after that too if that someone else has the email on their stored profile.
 - Hephaestus asks GitLab only once in each repository about an email for which GitLab names no account.
-  If GitLab said so before the erasure, the email can stay in that repository, also on later commits.
+  If GitLab said so before the erasure, the email can stay on later commits in that repository.
+  It can also stay on the earlier commits if the erasure did not know it.
 - The name or email of the person in the message of another person's commit stays.
   The exception is a person whom Hephaestus stored as a co-author.
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
@@ -715,7 +731,7 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
    SELECT c.workspace_id, c.feedback_id, c.id AS copy_id, c.conversation_turn_id, t.surface, t.status, t.finished_at
    FROM feedback_copy c
    LEFT JOIN conversation_turn t ON t.id = c.conversation_turn_id
-   WHERE c.kind = 'CHAT_TURN' AND c.state = 'WRITE_STARTED' AND c.posted_at IS NULL AND c.last_error IS NULL
+   WHERE c.kind = 'CHAT_TURN' AND c.chat_state = 'WRITE_STARTED' AND c.chat_posted_at IS NULL AND c.chat_last_error IS NULL
      AND (t.id IS NULL OR (t.status IN ('DONE', 'FAILED', 'STOPPED') AND t.finished_at < now() - interval '1 hour'));
    ```
 
@@ -784,16 +800,18 @@ Restore the app's access or resume the workspace, and then select **Check delive
 To find all such copies of migrated history before an erasure, run this read-only query:
 
 ```sql
-SELECT c.workspace_id, f.review_id, c.feedback_id, c.id AS copy_id, c.state, c.write_started_at
+SELECT c.workspace_id, f.review_id, c.feedback_id, c.id AS copy_id, coalesce(cp.state,c.chat_state) AS state,
+       coalesce(cp.write_started_at,c.chat_write_started_at) AS write_started_at, coalesce(cp.posted_at,c.chat_posted_at) AS posted_at
 FROM feedback_copy c
+LEFT JOIN comment_placement cp ON cp.workspace_id = c.workspace_id AND cp.copy_id = c.id
 JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
 JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
 WHERE jsonb_exists(v.checks, 'MIGRATION')
-  AND c.posted_at IS NULL
-  AND c.edited_ref IS NULL
-  AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
-  AND NOT (c.state IN ('FAILED', 'WITHHELD') AND c.readback IS NOT DISTINCT FROM 'ABSENT')
-  AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL)
+  AND coalesce(cp.posted_at,c.chat_posted_at) IS NULL
+  AND cp.edited_ref IS NULL
+  AND (coalesce(cp.write_started_at,c.chat_write_started_at) IS NOT NULL OR coalesce(cp.state,c.chat_state) = 'WRITE_STARTED')
+  AND NOT (coalesce(cp.state,c.chat_state) IN ('FAILED', 'WITHHELD') AND coalesce(cp.readback,c.chat_readback) IS NOT DISTINCT FROM 'ABSENT')
+  AND NOT (c.kind = 'CHAT_TURN' AND coalesce(cp.last_error,c.chat_last_error) IS NOT NULL)
 ORDER BY c.workspace_id, c.feedback_id;
 ```
 

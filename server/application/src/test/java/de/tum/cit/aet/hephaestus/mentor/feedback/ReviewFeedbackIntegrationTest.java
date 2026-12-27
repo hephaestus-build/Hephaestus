@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
@@ -39,7 +40,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -811,12 +811,14 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     private UUID anotherReview() {
         UUID review = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, status, ordered_at,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, status, ordered_at,"
                         + " version_kind, audience)"
-                        + " VALUES (?, ?, ?, 'ITEM', 'v2', 'REQUEST', 'RUNNING', now(), 'ITEM_REVISION', 'PERSONAL')",
+                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'v2', 'REQUEST', 'RUNNING', now(), 'ITEM_REVISION', 'PERSONAL')",
                 review,
                 workspace.getId(),
-                itemId);
+                itemId,
+                itemId,
+                workspace.getId());
         return review;
     }
 

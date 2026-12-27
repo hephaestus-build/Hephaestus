@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.delivery.action.IssueActions;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
@@ -50,13 +51,13 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorksp
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -187,6 +188,12 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private IssueActions actions;
+
+    @Autowired
+    private ReportIssues reportIssues;
 
     @Autowired
     private MeterRegistry meterRegistry;
@@ -667,12 +674,15 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         false)
                 .id();
         jdbc.update(
-                "UPDATE product_feedback_filing SET state = 'FILED', route = 'PRIVATE', issue_number = 91, issue_url = ?,"
-                        + " issue_node_id = 'I_91', repository = ?, repository_id = 1, repository_node_id = 'node',"
-                        + " issue_open = true, followed_at = NULL WHERE feedback_id = ?",
-                "https://github.com/" + PRIVATE + "/issues/91",
+                "UPDATE product_feedback_filing SET state = 'FILED', route = 'PRIVATE', repository = ?,"
+                        + " repository_id = 1, repository_node_id = 'node', issue_open = true, followed_at = NULL"
+                        + " WHERE feedback_id = ?",
                 PRIVATE,
                 report);
+        var place = IssuePlace.in(new ProductFeedbackIssues.Repository(1, "node", PRIVATE, 7, true), Instant.now());
+        var issue = new ProductFeedbackIssues.Issue(91, "I_91", "https://github.com/" + PRIVATE + "/issues/91");
+        new IssueRows(jdbc, actions, reportIssues, transactions)
+                .filed(report, ReportIssues.key(report), place.at(issue), reporter);
         heldIn(workspace, PRIVATE_ID, 91L);
         when(updates.states(any()))
                 .thenReturn(List.of(new ProductFeedbackIssues.IssueState("I_91", false, "completed", List.of(), null)));

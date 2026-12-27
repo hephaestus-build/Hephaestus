@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.practices.catalog.PracticeReleaseService;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.SetPracticeStateRequestDTO;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspac
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
@@ -109,8 +109,11 @@ public class PracticeCatalogController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     @Operation(operationId = "deletePractice")
     @ApiResponse(responseCode = "204", description = "Practice deleted")
-    public ResponseEntity<Void> delete(WorkspaceContext ctx, @PathVariable String practiceSlug) {
-        practices.deletePractice(ctx, practiceSlug);
+    public ResponseEntity<Void> delete(
+            WorkspaceContext ctx,
+            @PathVariable String practiceSlug,
+            @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch) {
+        practices.deletePractice(ctx, practiceSlug, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch));
         return ResponseEntity.noContent().build();
     }
 

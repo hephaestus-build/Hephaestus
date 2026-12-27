@@ -3,13 +3,15 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubClient;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -31,10 +33,17 @@ class GitHubFirstSourceRules implements FirstSourceRules {
 
     private final CurrentAccountUsers accounts;
     private final GitHubClient github;
+    private final GitHubProperties settings;
 
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITHUB;
+    }
+
+    /** A person starts with the App, so its installation page is the setup. */
+    @Override
+    public Optional<String> setupUrl() {
+        return settings.app().offeredInstallationUrl();
     }
 
     @Override
@@ -70,19 +79,19 @@ class GitHubFirstSourceRules implements FirstSourceRules {
 
     /** The account itself, as GitHub shows it to the token. */
     @Override
-    public FirstSource.Owner findOwner(String serverUrl, String token, String account) {
+    public BootstrapOwner findOwner(String serverUrl, String token, String account) {
         var user = github.ofToken(token)
                 .read(LONGEST_READ, Profile.class, "/users/{login}", account)
                 .getBody();
         if (user == null || user.id() == null) {
             throw new IllegalStateException("Failed to fetch GitHub user info for login '" + account + "'");
         }
-        return new FirstSource.Owner(user.id(), user.login(), user.name(), user.avatarUrl(), user.htmlUrl(), null);
+        return new BootstrapOwner(user.id(), user.login(), user.name(), user.avatarUrl(), user.htmlUrl(), null);
     }
 
     /** GitHub answers a former path with the repository that has moved, so the path of the answer counts. */
     @Override
-    public Optional<FirstSource.Repository> findRepository(String serverUrl, String token, String nameWithOwner) {
+    public Optional<SelectedRepository> findRepository(String serverUrl, String token, String nameWithOwner) {
         String[] path = nameWithOwner.split("/", -1);
         if (path.length != 2 || path[0].isBlank() || path[1].isBlank()) return Optional.empty();
         RepositoryIdentity repository;
@@ -97,7 +106,7 @@ class GitHubFirstSourceRules implements FirstSourceRules {
             };
         }
         if (repository == null || repository.id() == null || repository.fullName() == null) return Optional.empty();
-        return Optional.of(new FirstSource.Repository(repository.id(), repository.fullName()));
+        return Optional.of(new SelectedRepository(repository.id(), repository.fullName()));
     }
 
     private record RepositoryIdentity(

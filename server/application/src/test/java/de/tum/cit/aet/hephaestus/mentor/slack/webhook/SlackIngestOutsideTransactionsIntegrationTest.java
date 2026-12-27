@@ -11,10 +11,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -45,6 +47,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -155,13 +158,15 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
     /** The inbox handler over the real ingest, consent gates and identity resolver; only Slack itself is scripted. */
     private SlackChannelMessageHandler handler(SlackMessageService gateway) {
-        SlackStoredConnections workspaceResolver = mock(SlackStoredConnections.class);
-        when(workspaceResolver.resolveWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
+        MessageTeams teams = mock(MessageTeams.class);
+        MessageHistory history = mock(MessageHistory.class);
+        when(teams.findWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
+        when(history.findStoredWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
-                workspaceResolver,
+                history,
                 workspaceLocks,
                 channels,
-                new SlackChannelConsentGate(channels),
+                new SlackChannelConsentGate(teams, channels),
                 new SlackParticipantConsentGate(participantConsent, providers, removals),
                 messages,
                 threads,
@@ -308,7 +313,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 verified.subject(),
                 delivery,
                 verified.onlyRemoves(),
-                verified.headers(),
+                new ProviderEvent.Details(null, null, verified.about(), null, null, Map.of()),
                 payload)));
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery));

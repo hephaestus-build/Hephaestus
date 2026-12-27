@@ -41,6 +41,8 @@ import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewControllerAdvice;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
@@ -59,6 +61,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -129,6 +132,9 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
     private WorkspaceRepository workspaces;
 
     @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -152,13 +158,18 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
     @BeforeEach
     void leaseTheReview() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("gateway-" + UUID.randomUUID()));
+        var kind = new ItemKind("scm.pull_request");
+        var definition = DefinitionTestFixtures.withAbout(
+                DefinitionTestFixtures.definition(kind, "Practice", "Check.", null), null);
+        var practice = versions.create(
+                new PracticeVersionService.NewPractice(workspace.getId(), "practice", kind, definition, null, 0, null));
         job = Objects.requireNonNull(transactions.execute(status -> {
             var created = new ReviewJob();
             RuntimeJobTestData.initialize(created, workspace.getId());
             ReviewJobFixtures.withStatus(created, ReviewJobStatus.QUEUED);
             created.setConfigSnapshot(configuration());
             created.prePersist();
-            var saved = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, created));
+            var saved = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, created, List.of(practice)));
             jdbc.update(
                     "UPDATE agent_run SET concurrency_key=? WHERE id=?",
                     ReviewRunKind.subject(saved.getReviewId()),

@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettings;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository.PersonalCaps;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
@@ -21,9 +21,8 @@ class PersonalAiSettingsServiceTest extends BaseUnitTest {
     @Test
     void shouldRefuseAPersonalAiChangeThatItCannotAudit() {
         var settings = mock(InstanceLlmSettingsService.class);
-        var row = new InstanceLlmSettings();
-        when(settings.get()).thenReturn(row);
-        when(settings.lock()).thenReturn(row);
+        when(settings.personalCaps()).thenReturn(PersonalCaps.NONE);
+        when(settings.lockPersonalSettings()).thenReturn(PersonalCaps.NONE);
         var audit = mock(AuditLog.class);
         var service = new PersonalAiSettingsService(
                 settings,

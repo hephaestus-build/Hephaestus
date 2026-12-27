@@ -37,13 +37,13 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
     @Query(value = """
         SELECT c.feedback_id AS feedbackId, c.kind AS kind, c.path AS path, c.start_line AS startLine,
           c.end_line AS endLine,
-          CASE WHEN c.kind<>'CHAT_TURN' OR (c.conversation_entry_id IS NULL AND c.write_started_at IS NULL) THEN c.body
+          CASE WHEN c.kind<>'CHAT_TURN' OR (c.conversation_entry_id IS NULL AND coalesce(cp.write_started_at,c.chat_write_started_at) IS NULL) THEN c.body
             ELSE conversation_receipt_words(c.workspace_id,c.feedback_id,c.conversation_entry_id,c.conversation_turn_id)
             END AS body,
-          c.posted_at AS postedAt, c.conversation_entry_id AS entryId
-        FROM feedback_copy c JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
+          coalesce(cp.posted_at,c.chat_posted_at) AS postedAt, c.conversation_entry_id AS entryId
+        FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
         WHERE f.person_account_id=:accountId AND c.feedback_id IN (:feedbackIds)
-          AND c.state='POSTED' AND c.posted_at IS NOT NULL
+          AND coalesce(cp.state,c.chat_state)='POSTED' AND coalesce(cp.posted_at,c.chat_posted_at) IS NOT NULL
         ORDER BY c.feedback_id, c.position
         """, nativeQuery = true)
     List<Piece> findPostedPieces(

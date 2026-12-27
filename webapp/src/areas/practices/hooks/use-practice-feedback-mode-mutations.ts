@@ -3,9 +3,7 @@ import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 
 import {
-	getFeedbackModeRollupQueryKey,
 	listPracticeGroupsQueryKey,
-	listPracticesQueryKey,
 	setGroupFeedbackModeMutation,
 	setPracticeFeedbackModeMutation,
 } from "@/api/@tanstack/react-query.gen";
@@ -13,6 +11,8 @@ import type { PracticeGroup } from "@/api/types.gen";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 import { problemDetailOf } from "@/lib/problem-detail";
+
+import { refreshPracticeCatalog } from "./refresh-practice-catalog";
 
 export interface BulkProgress {
 	done: number;
@@ -28,15 +28,6 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 	const groupMutationKey = ["practice-feedback-mode", workspaceSlug, "groups"] as const;
 	const practiceMutationKey = ["practice-feedback-mode", workspaceSlug, "practices"] as const;
 
-	const invalidateResolved = () => {
-		void queryClient.invalidateQueries({
-			queryKey: getFeedbackModeRollupQueryKey({ path: { workspaceSlug } }),
-		});
-		void queryClient.invalidateQueries({
-			queryKey: listPracticesQueryKey({ path: { workspaceSlug } }),
-		});
-	};
-
 	const setGroupFeedbackMode = useMutation({
 		...filedUnder(groupMutationKey, setGroupFeedbackModeMutation()),
 		onSuccess: (updated) => {
@@ -47,12 +38,9 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 		},
 		onError: (error) =>
 			toast.error("We could not change the group", { description: problemDetailOf(error) }),
-		onSettled: () => {
+		onSettled: async () => {
 			if (queryClient.isMutating({ mutationKey: groupMutationKey }) === 1) {
-				void queryClient.invalidateQueries({
-					queryKey: listPracticeGroupsQueryKey({ path: { workspaceSlug } }),
-				});
-				invalidateResolved();
+				await refreshPracticeCatalog(queryClient, workspaceSlug);
 			}
 		},
 	});
@@ -67,9 +55,9 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 			}
 		},
 		// Bulk writes share one final refetch instead of refetching after each member write.
-		onSettled: (_data, _error, { path }) => {
+		onSettled: async (_data, _error, { path }) => {
 			if (!bulkPractices.current.has(path.practiceSlug)) {
-				invalidateResolved();
+				await refreshPracticeCatalog(queryClient, workspaceSlug);
 			}
 		},
 	});
@@ -100,8 +88,8 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 			bulkPractices.current.delete(practiceSlug);
 			setBulk({ done: index + 1, total: practiceSlugs.length });
 		}
+		await refreshPracticeCatalog(queryClient, workspaceSlug);
 		setBulk(null);
-		invalidateResolved();
 
 		const changed = practiceSlugs.length - failed;
 		if (failed === 0) {

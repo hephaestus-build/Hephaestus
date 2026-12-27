@@ -149,7 +149,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         long workspace = older.getWorkspaceId();
         double before = ended("cancelled", "replaced");
 
-        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, older.getId()));
+        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, older.getId()));
 
         assertThat(stopped).isEqualTo(ReviewStopReason.REPLACED);
         assertThat(jdbc.queryForObject(
@@ -174,10 +174,10 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         assertThat(recorded(older.getId()))
                 .as("the review took the person up, though every practice ended before the review did")
                 .containsExactly("PERSON SILENT NEWER_REVIEW", "WORK SILENT NEWER_REVIEW");
-        var again = transactions.execute(ignored -> starts.endBeforeStart(workspace, older.getId()));
+        var again = transactions.execute(ignored -> starts.endIfUnwanted(workspace, older.getId()));
         assertThat(again).as("an ended review is never ended twice").isNull();
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
-        var newest = transactions.execute(ignored -> starts.endBeforeStart(workspace, newer.getId()));
+        var newest = transactions.execute(ignored -> starts.endIfUnwanted(workspace, newer.getId()));
         assertThat(newest).as("the newest revision is never ended").isNull();
         assertThat(jdbc.queryForObject(
                         "SELECT status FROM review WHERE workspace_id=? AND id=?",
@@ -200,17 +200,24 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         long workspace = review.getWorkspaceId();
         inARepository(workspace, review.getItemId());
         FeedbackSettingsFixtures.pause(workspace);
-        var kept = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+        var kept = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
         assertThat(kept)
                 .as("a setting that is not about the review ends nothing")
                 .isNull();
 
         switch (left) {
             case "repository" ->
-                jdbc.update("UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?", workspace);
-            default -> jdbc.update("UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?", workspace);
+                PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE review_settings SET review_scope_repositories='SELECTED' WHERE workspace_id=?",
+                                workspace);
+            default ->
+                PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE review_settings SET review_scope_people='SELECTED' WHERE workspace_id=?",
+                                workspace);
         }
-        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
 
         assertThat(stopped).isEqualTo(ReviewStopReason.STALE_ROLLOUT_REVISION);
         assertThat(jdbc.queryForObject(
@@ -257,7 +264,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         long workspace = review.getWorkspaceId();
         fingerprinted(scenario, review, "b".repeat(64));
 
-        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
+        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
 
         assertThat(stopped).as("the run captures the moved sources again").isNull();
         assertThat(jdbc.queryForObject(
@@ -283,7 +290,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         data.activeReview(scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(60), null);
         long workspace = request.getWorkspaceId();
 
-        var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, request.getId()));
+        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, request.getId()));
 
         assertThat(stopped).isNull();
         assertThat(jdbc.queryForObject(

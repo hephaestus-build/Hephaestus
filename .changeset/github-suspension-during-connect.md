@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-If GitHub suspends or removes an installation of the GitHub App while someone connects it, the workspace now pauses or closes. Before, the workspace could stay active until the next server start.
+If GitHub suspends or removes an installation of the GitHub App while someone connects it, Hephaestus now records the suspension or closes the workspace at once. Before, it could miss that until the next server start.

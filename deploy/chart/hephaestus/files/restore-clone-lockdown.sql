@@ -1,18 +1,31 @@
 BEGIN;
 
-INSERT INTO instance_settings (id, silent_mode_engaged, version)
-VALUES (1, TRUE, 0)
-ON CONFLICT (id) DO NOTHING;
+-- Silent mode is a set of columns of instance_settings in a backup from before the table silent_mode.
+DO $$
+DECLARE
+    silent BOOLEAN;
+BEGIN
+    IF to_regclass('public.silent_mode') IS NOT NULL THEN
+        INSERT INTO silent_mode (id, engaged, reason, changed_at)
+        VALUES (1, TRUE, 'Restore clone: pre-boot safety lock', now())
+        ON CONFLICT (id) DO UPDATE SET engaged = TRUE, reason = EXCLUDED.reason, changed_at = EXCLUDED.changed_at,
+            changed_by_account_id = NULL, revision = gen_random_uuid()
+        RETURNING engaged INTO silent;
+    ELSE
+        INSERT INTO instance_settings (id, silent_mode_engaged, silent_mode_reason, silent_mode_changed_at)
+        VALUES (1, TRUE, 'Restore clone: pre-boot safety lock', now())
+        ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = TRUE, silent_mode_reason = EXCLUDED.silent_mode_reason,
+            silent_mode_changed_at = EXCLUDED.silent_mode_changed_at, silent_mode_changed_by_account_id = NULL,
+            version = instance_settings.version + 1
+        RETURNING silent_mode_engaged INTO silent;
+    END IF;
+    IF silent IS NOT TRUE THEN
+        RAISE EXCEPTION 'restore clone lockdown did not turn on silent mode';
+    END IF;
+END
+$$;
 
-UPDATE instance_settings
-SET silent_mode_engaged = TRUE,
-    silent_mode_reason = 'Restore clone: pre-boot safety lock',
-    silent_mode_changed_at = now(),
-    silent_mode_changed_by_account_id = NULL,
-    version = version + 1
-WHERE id = 1;
-
--- The same file runs before and after the migration. Lock the instance settings before the address.
+-- The same file runs before and after the migration. Lock silent mode before the address.
 DO $$
 DECLARE
     held BOOLEAN;
@@ -36,9 +49,18 @@ END
 $$;
 
 UPDATE workspace
-SET practice_config_version = practice_config_version + 1,
-    practice_review_event_enabled = FALSE,
+SET practice_review_event_enabled = FALSE,
     practice_review_request_enabled = FALSE;
+
+DO $$
+BEGIN
+    IF to_regclass('public.review_settings') IS NOT NULL THEN
+        UPDATE review_settings SET version = version + 1;
+    ELSE
+        EXECUTE 'UPDATE workspace SET practice_config_version = practice_config_version + 1';
+    END IF;
+END
+$$;
 
 -- The pause of sending is a column of workspace in a backup from before the table feedback_settings.
 DO $$
@@ -71,9 +93,7 @@ WHERE purpose = 'CONVERSATION';
 
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM instance_settings WHERE id = 1 AND NOT silent_mode_engaged)
-        OR EXISTS (SELECT 1 FROM workspace_model_assignment WHERE purpose = 'CONVERSATION' AND enabled)
-    THEN
+    IF EXISTS (SELECT 1 FROM workspace_model_assignment WHERE purpose = 'CONVERSATION' AND enabled) THEN
         RAISE EXCEPTION 'restore clone lockdown did not engage';
     END IF;
 END

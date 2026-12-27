@@ -7,8 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
@@ -66,11 +65,10 @@ interface EventIntakeContract {
     @Test
     default void shouldCoverOnlyDeclaredReviewEventsWhileConnected() {
         var manifest = manifest();
-        var connections = mock(ConnectionQueries.class);
+        var connections = mock(ActiveConnections.class);
         var coverage = new DeclaredItemEventCoverage(new IntegrationManifestRegistry(List.of(manifest)), connections);
-        when(connections.findActive(WORKSPACE, manifest.kind()))
-                .thenReturn(Optional.of(
-                        new ConnectionQueries.ConnectionView(1, manifest.kind(), ConnectionState.ACTIVE, null, null)))
+        when(connections.findActiveId(WORKSPACE, manifest.kind()))
+                .thenReturn(Optional.of(1L))
                 .thenReturn(Optional.empty());
 
         var event = webhook().reviewEvent();

@@ -3,10 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
@@ -34,7 +33,7 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
         String producerSubject = DERIVER.subjectFor(payload);
 
         assertThat(producerSubject).isEqualTo(expectedSubject);
-        assertThat(EventSubject.kindFromSubjectPrefix(producerSubject)).contains(IntegrationKind.SLACK);
+        assertThat(ProviderEvent.toolOf(producerSubject)).contains(IntegrationKind.SLACK);
         assertThat(PARSER.parse(producerSubject)).isEqualTo(expectedKey);
         assertThat(producerSubject.split("\\.", -1)).hasSize(4);
     }
@@ -89,7 +88,8 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
                 "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D9\",%s}}"
                         .formatted(fields)));
 
-        assertThat(event.headers().get(SlackEventHeaders.SOURCE)).isEqualTo(source);
+        if (source == null) assertThat(event.about()).isEmpty();
+        else assertThat(event.about()).containsExactly("message:" + source);
     }
 
     @Test

@@ -50,7 +50,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.delivery.spi.ConversationCopyWriteFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationControllerAdvice;
@@ -487,7 +487,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(servedSituation()).contains("Explain my reasons");
 
         assertThat(owner.queryForList(
-                        "SELECT source_revision FROM basis_source_edge WHERE turn_id = ? AND source_kind = 'GOAL'",
+                        "SELECT source_id FROM text_source WHERE turn_id = ? AND source_kind = 'GOAL'",
                         String.class,
                         turn.getId()))
                 .containsExactly(later.toString());
@@ -510,7 +510,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 .doesNotContain("Ask earlier", "Explain my reasons");
         assertThat(prepared.sources())
                 .extracting(ConversationBasis.Source::kind)
-                .doesNotContain(BasisSourceEdge.SourceKind.GOAL);
+                .doesNotContain(SourceKind.GOAL);
     }
 
     private void saveGoalFor(Workspace target, String words) {

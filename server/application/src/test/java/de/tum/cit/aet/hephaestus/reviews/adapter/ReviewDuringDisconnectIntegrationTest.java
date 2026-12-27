@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
@@ -49,7 +50,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /** A disconnect is never refused because a review runs, and the review stores no result after it. */
@@ -83,6 +86,12 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
 
     @Autowired
     private JdbcClient sql;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private ApplicationEventPublisher events;
 
     private Scenario base;
     private long workspace;
@@ -183,6 +192,31 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         assertThatThrownBy(() -> storeResult(late)).isInstanceOf(ResponseStatusException.class);
         assertThat(results(late)).isZero();
         assertGoesOn(other);
+    }
+
+    @Test
+    void shouldStopBeforeCommitAndLeaveTheNextReviewAloneAfterReconnect() {
+        connect(IntegrationKind.SLACK);
+        var review = running(workOf(IntegrationKind.SLACK));
+        var active = connection();
+        var ended = new ConnectionLifecycleEvent.Deactivated(
+                active.getId(), workspace, IntegrationKind.SLACK, active.getLifecycleGeneration() + 1, true);
+        transactions.executeWithoutResult(tx -> {
+            lifecycle.recordRefusedCredential(
+                    workspace,
+                    active.fencingToken(),
+                    new ProviderUninstalls.Report(
+                            "APP_UNINSTALLED", UUID.randomUUID().toString(), "Removed"),
+                    Instant.now().plus(Duration.ofDays(7)));
+            assertThat(state(review)).isEqualTo(tuple("RUNNING", true));
+            events.publishEvent(ended);
+            assertThat(state(review)).isEqualTo(tuple("RUNNING", true));
+        });
+
+        ConnectionFixtures.connect(lifecycle, connection());
+        var next = running(workOf(IntegrationKind.SLACK));
+        transactions.executeWithoutResult(tx -> events.publishEvent(ended));
+        assertGoesOn(next);
     }
 
     @Test

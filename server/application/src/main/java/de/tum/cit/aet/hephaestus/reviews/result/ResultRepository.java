@@ -52,7 +52,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     // Partly delivered feedback counts: the developer saw the copy that appeared, as their own pages show it.
     @Query(value = """
-        SELECT DISTINCT ON (b.result_id) b.result_id AS resultId,f.body FROM feedback_basis b JOIN feedback f
+        SELECT DISTINCT ON (b.result_id) b.result_id AS resultId,f.body FROM text_source b JOIN feedback f
           ON f.id=b.feedback_id AND f.workspace_id=b.workspace_id
         WHERE b.workspace_id=:workspaceId AND b.result_id IN (:ids)
           AND (f.state='DELIVERED' OR (f.state IN ('FAILED','UNCONFIRMED') AND f.delivered_at IS NOT NULL))
@@ -74,7 +74,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
      */
     @Query(value = """
         SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.recorded_at<=:cutoff
-        AND NOT EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
+        AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM review_item i JOIN review v ON v.id=i.review_id AND v.workspace_id=i.workspace_id WHERE i.workspace_id=r.workspace_id AND i.result_id=r.id AND v.completed_at IS NULL)
         AND NOT EXISTS(SELECT 1 FROM review_item member JOIN review scan ON scan.id=member.review_id AND scan.workspace_id=member.workspace_id CROSS JOIN LATERAL jsonb_array_elements(COALESCE(member.detail->'problemComparison','[]'::jsonb)) comparison JOIN problem prior ON (prior.id=(comparison->>'problemId')::uuid OR prior.id=(comparison->>'previousProblemId')::uuid) AND prior.workspace_id=member.workspace_id WHERE prior.result_id=r.id AND prior.workspace_id=r.workspace_id AND scan.kind='SCAN' AND scan.completed_at IS NULL)
         ORDER BY r.id::text LIMIT :limit
@@ -106,7 +106,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Modifying
     @Query(value = """
         DELETE FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND NOT EXISTS(
-        SELECT 1 FROM feedback_basis b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
+        SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
         """, nativeQuery = true)
     int deleteWithoutFeedbackBasis(long workspaceId, UUID[] ids);
 
@@ -193,7 +193,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     /** The results that a feedback rests on. */
     @Query(value = """
         SELECT r.* FROM result r WHERE r.workspace_id = :workspaceId AND r.id IN (
-          SELECT b.result_id FROM feedback_basis b WHERE b.workspace_id = :workspaceId AND b.feedback_id = :feedbackId)
+          SELECT b.result_id FROM text_source b WHERE b.workspace_id = :workspaceId AND b.feedback_id = :feedbackId)
         """, nativeQuery = true)
     List<Result> findBasisOfFeedback(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
@@ -411,7 +411,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     /** The results among {@code ids} that no feedback cites, read after the caller locked them. */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " AND NOT EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id=r.workspace_id"
+                    + " AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id"
                     + " AND b.result_id=r.id) ORDER BY r.id",
             nativeQuery = true)
     List<UUID> withoutFeedbackBasis(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);

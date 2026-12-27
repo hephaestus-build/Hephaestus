@@ -54,7 +54,7 @@ controller.
 ## Practice model boundaries
 
 A practice Problem is distinct from HTTP ProblemDetail.
-[ADR 0056 § Decision](../docs/decisions/0056-one-practice-model-for-items-and-scans.md#decision) owns the module boundaries, person model and erasure order.
+[Module borders](../docs/contributor/system-design.mdx) and the [personal data map](../docs/admin/dsms/personal-data-map.mdx) cover module ownership and erasure.
 
 ## Null-safety
 
@@ -200,7 +200,7 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 The verifier refuses each path that its provider does not use. It reads no database.
 
 The `Verified` result carries the delivery key and a `VerifiedEvent`.
-The event has the subject, the sender and the headers to store. It says whether it only removes.
+The event has the subject, the sender and the resources to store. It says whether it only removes.
 `ConnectionLookup` compares the sender with the connections.
 
 Each tool names its paths in its `ConnectableTool`. `SecurityConfig` opens those paths without a sign-in, and no other webhook path.

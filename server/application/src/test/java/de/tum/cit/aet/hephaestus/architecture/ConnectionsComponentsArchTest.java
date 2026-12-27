@@ -8,12 +8,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaConstructor;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.platform.logging.CredentialMaskingCustomizer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.constantpool.Utf8Entry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -21,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -79,6 +83,29 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
             Map.entry("provider", "no class: provider"));
 
     private static final List<Interface> INTERFACES = readInterfaces();
+
+    /** The constant pool also has names that javac joined, inlined or put in a native query annotation. */
+    @Test
+    void shouldKeepEventHeaderNamesInsideConnections() throws IOException {
+        var header = Pattern.compile(
+                "(?i)hephaestus-(?:route|source-server|producer|slack-|github-|outline-)"
+                        + "|x-(?:github-(?:event|delivery)|gitlab-(?:event|webhook|instance|token)|slack-(?:signature|request-timestamp))|outline-signature|x-hub-signature");
+        var found = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            if (ConnectionFoldersArchTest.inConnections(type)) continue;
+            try (var bytes = type.getSource().orElseThrow().getUri().toURL().openStream()) {
+                for (var entry : ClassFile.of().parse(bytes.readAllBytes()).constantPool()) {
+                    if (!(entry instanceof Utf8Entry text)) continue;
+                    String value = text.stringValue();
+                    // The log masker must know the name of the secret it masks.
+                    if (type.isEquivalentTo(CredentialMaskingCustomizer.class)
+                            && value.equalsIgnoreCase("X-Gitlab-Token")) continue;
+                    if (header.matcher(value).find()) found.add(type.getName());
+                }
+            }
+        }
+        assertThat(found).as("Use the sender and resources of ProviderEvent").isEmpty();
+    }
 
     @Test
     void shouldUseOnlyTheInterfacesOfThePicture() {
@@ -167,7 +194,7 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
                         StoredCredentials.class.getName(),
                         WebhookSignatureVerifier.class.getName());
         assertThat(foreignUses(PROVIDER, sample))
-                .containsExactlyInAnyOrder(ConnectionQueries.class.getName(), ConnectionRepository.class.getName());
+                .containsExactlyInAnyOrder(ConnectionLocks.class.getName(), ConnectionRepository.class.getName());
         assertThat(foreignUses(WORK, sample))
                 .containsExactlyInAnyOrder(
                         ConnectionRepository.class.getName(),
@@ -178,7 +205,7 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
 
     /** Never constructed. The rules read which types it uses. */
     private record Sample(
-            ConnectionQueries queries,
+            ConnectionLocks locks,
             ConnectionRepository repository,
             StoredCredentials credentials,
             WebhookSignatureVerifier verifier) {}

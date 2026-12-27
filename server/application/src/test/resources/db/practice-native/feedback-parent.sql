@@ -1,8 +1,8 @@
 BEGIN;
 INSERT INTO account(id,display_name,status) VALUES(978007,'Other developer','ACTIVE');
 INSERT INTO membership(workspace_id,account_id,role) VALUES(978001,978007,'MEMBER');
-INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,coverage,recorded_at)
-VALUES('00000000-0000-0000-0000-000000978021',978001,'00000000-0000-0000-0000-000000978011',978004,978005,978006,
+INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,person_account_id,outcome,summary,coverage,recorded_at)
+VALUES('00000000-0000-0000-0000-000000978021',978001,'00000000-0000-0000-0000-000000978011',978004,978005,978006,'scm.pull_request',
  'native-v1',978003,'MET','The change explains its purpose.',
  '{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}',now());
 INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
@@ -13,11 +13,6 @@ VALUES('00000000-0000-0000-0000-000000978041',978001,'00000000-0000-0000-0000-00
 INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
 VALUES('00000000-0000-0000-0000-000000978043',978001,'00000000-0000-0000-0000-000000978041','00000000-0000-0000-0000-000000978021',978003,0),
  ('00000000-0000-0000-0000-000000978046',978001,'00000000-0000-0000-0000-000000978044','00000000-0000-0000-0000-000000978021',978003,0);
-INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,external_ref,write_started_at,posted_at,write_key)
-VALUES('00000000-0000-0000-0000-000000978042',978001,'00000000-0000-0000-0000-000000978041','SUMMARY',0,
- 'POSTED','provider:native',now(),now(),'00000000-0000-0000-0000-000000978042'),
- ('00000000-0000-0000-0000-000000978045',978001,'00000000-0000-0000-0000-000000978044','CHAT_TURN',0,
- 'PLANNED',NULL,NULL,NULL,'00000000-0000-0000-0000-000000978045');
 INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at)
 VALUES('00000000-0000-0000-0000-000000978051',978001,978003,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
 INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,lease_epoch,leased_until,available_at,

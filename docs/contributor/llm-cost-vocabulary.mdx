@@ -31,7 +31,7 @@ Cost and spend are what you *were* charged.
 Never use one word for another number — in copy, in a field name, or in a test name. "Spend" is the word for the summed figure in user-facing copy. "cost" belongs to a single recorded item.
 
 Prices are frozen per event: the ledger (`llm_usage_event`) stores the rates that were applied, so a price change never rewrites history.
-See [ADR 0026 — one pricing authority](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md).
+See [ADR 0083 — one pricing authority](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md).
 
 ## Rule 2 — There are two caps, they are different people's money, and they are never summed
 
@@ -292,8 +292,22 @@ When a call opens, its row stores its **upper bound** in `cost_bound_usd`: the m
 
 A row adds its upper bound to every spend total while its call is open or the row has no price.
 Otherwise it adds its cost.
-`LlmUsageEventRepository.SPEND` owns this expression.
-The monthly caps, the scan budget, the scan call guard, the batch budget and the mean cost per review use it.
+`LlmUsageEventRepository.SPEND` applies this rule to individual calls.
+The function `llm_charge` applies it to the migration and to changes to `llm_usage_event`.
+The scan budget, the scan call guard, the batch budget and the mean cost per review still use individual calls.
+
+Each row of `llm_budget` holds the limit, the choice and the totals for one UTC month.
+A workspace has separate rows for shared models and its own provider.
+The installation and the shared budget for personal questions each have one row without a workspace.
+The personal row also holds the limit per account. The grant sums only that payer's calls for the account limit.
+
+The insert trigger adds the call. The update trigger subtracts the old charge and adds the new one.
+A repeated settlement with equal charges changes nothing.
+The month comes from `occurred_at`, even when the answer comes later.
+A balance from an earlier month reads as zero. The first call of the new month replaces the old totals.
+
+A deletion leaves the total in place. Thus, the total equals the sum of the calls only while all their rows remain.
+The breakdown tables and reports for earlier months include only retained calls.
 
 A call opens only while its bound fits under its purse's cap: the spend total plus the call's own bound must not pass the cap (`LlmBudgetService#hold`).
 The purse is the funding source of the row's price, not the purse of the route.
@@ -302,7 +316,7 @@ For example, a turn whose rates cannot be read opens an instance-funded row on a
 A refusal names that purse in its message and in the `cap` tag of `llm.budget.blocked`.
 
 The hold runs in the transaction that inserts the call's row, immediately before the insert.
-It takes a transaction-scoped advisory lock for each workspace, so the holds of one workspace run one at a time.
+It locks the row of the budget that pays for the call.
 It reads the spend in a new statement after the lock, under READ COMMITTED, so it sees the row of the previous hold.
 It refuses a transaction that declares another isolation, because a REPEATABLE READ snapshot is older than the lock.
 A capped purse refuses a call without a bound, and a purse whose month has a row of unknown cost.
@@ -341,10 +355,12 @@ Run the measurement from `server/` on the build host.
   -PtestJvmArgs=-Dheph.measure.spend=true --info --console=plain
 ```
 
-The test runs `ANALYZE` and locks the settings row before it measures the queries.
+The test runs `ANALYZE` and locks the budget rows before it measures the queries.
 It excludes the lock wait and the first 10 reads of each query.
 The next 100 reads give the median (p50) and the 95th percentile (p95).
 The `MEASURE` lines include the PostgreSQL version and each query plan with buffer counts.
+
+The previous implementation summed the calls on each hold. These are the measurements for that implementation.
 
 | Build host CPU and memory | PostgreSQL version |
 | --- | --- |
@@ -357,13 +373,13 @@ The `MEASURE` lines include the PostgreSQL version and each query plan with buff
 | Personal calls | 97 | 121 | Bitmap index scans |
 
 The large workspace has 200,000 instance-funded calls in the month.
-Its spend query takes about 110 to 120 ms on an idle connection, and the hold runs it under the workspace lock.
+The old spend query took about 110 to 120 ms on an idle connection under the workspace lock.
 The test times only this size, so it does not show how the time changes with fewer calls.
-A stored monthly total per budget would make this sum unnecessary ([#7180](https://github.com/hephaestus-build/Hephaestus/issues/7180)).
+The workspace hold now reads the stored balance under the budget lock.
 
 ## Rule 12 — The installation budget covers instance model tests and report drafts
 
-`LlmUsageEventRepository.installationSpend` counts instance-funded probes and product feedback drafts without a workspace.
+The installation budget counts instance-funded probes and product feedback drafts without a workspace.
 A personal call stays outside this budget even after erasure clears its payer.
 Never add the workspace totals to the installation total.
 
@@ -379,7 +395,7 @@ See [Installation budget](/admin/ai-providers#installation-budget) for the upgra
 
 Each of the two budgets is one of four states, which the reports give as `LlmBudgetChoice`:
 
-| State | Stored on `workspace` | Words |
+| State | Stored in `llm_budget` | Words |
 | --- | --- | --- |
 | `LIMIT` | An amount. Zero pauses paid calls | The amount |
 | `NO_LIMIT` | No amount, origin `ADMIN` | No limit |
@@ -392,17 +408,15 @@ Only the upgrade writes `UPGRADE`, for each budget that was empty before it. A p
 A new workspace copies the instance default into its shared-model budget: `LIMIT` for an amount, `NO_LIMIT` for no limit.
 Without a default, it starts with `NOT_CHOSEN`. Its provider cap always starts with `NOT_CHOSEN`.
 
-An amount wins over an origin.
-The previous release writes only the amount, so during an upgrade or after a rollback a row can hold both.
-If the previous release removes an amount in that time, the row holds neither, and it reads as `NOT_CHOSEN`.
-The database checks only the origin's values, not the pair.
+An amount wins over an origin. Earlier releases could store both.
+A missing row means `NOT_CHOSEN`.
 
 A `NOT_CHOSEN` budget refuses every call that it pays for, except a call of a `NO_CHARGE` model.
 An `UNPRICED` model's call is refused too, because nobody chose to pay for an unknown cost.
 Admission refuses with the verdict `NOT_CHOSEN` only for a known route, so a check without a model skips it.
 A repository review is refused before it starts, and an open one waits until its deadline.
 
-`LlmBudgetService#hold` refuses the same call before it opens its row, and before it takes the purse's lock.
+`LlmBudgetService#hold` refuses the same call before it opens a usage row.
 The proxy maps that hold to its `BUDGET` refusal.
 A capability probe is the one paid call that a `NOT_CHOSEN` budget lets open, so an admin can test a model first.
 
@@ -420,10 +434,10 @@ The new release enforces any budget that still has the state `NOT_CHOSEN`.
 | USD rendering (rules 1, 5) | `webapp/src/lib/money.ts` |
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
 | What a budget is (rule 13) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO`, `webapp/src/areas/ai-models/vocabulary/cap-state-defs.ts` |
-| The budget a new workspace starts with (rule 13) | `Workspace#create`, `NewWorkspaceBudgets` |
+| The budget a new workspace starts with (rule 13) | `WorkspaceBudgets#onWorkspaceCreated` |
 | Which calls wait for a choice (rule 13) | `LlmBudgetService#verdict`, `LlmBudgetService#hold`, `ModelCharges` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |
-| Installation budget for model tests and report drafts (rule 12) | `LlmBudgetService#fitsInstallation`, `LlmUsageEventRepository#installationSpend` |
-| The in-flight bound behind rule 7's "within a minute" | [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) |
+| Installation budget for model tests and report drafts (rule 12) | `LlmBudgetService#fitsInstallation`, `LlmBudgetRepository#installationBalance` |
+| The in-flight bound behind rule 7's "within a minute" | [ADR 0083](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) |

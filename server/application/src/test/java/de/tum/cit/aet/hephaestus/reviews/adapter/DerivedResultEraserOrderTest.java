@@ -17,7 +17,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -37,8 +40,9 @@ class DerivedResultEraserOrderTest {
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
     private final ReviewCopies copies = mock(ReviewCopies.class);
+    private final ItemIndexService items = mock(ItemIndexService.class);
     private final DerivedResultEraser eraser =
-            new DerivedResultEraser(rows, termination, copies, erasure, reports, results, context);
+            new DerivedResultEraser(rows, termination, copies, erasure, reports, results, context, items);
 
     @Test
     void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {
@@ -78,7 +82,24 @@ class DerivedResultEraserOrderTest {
         order.verify(termination).stopResumed(WORKSPACE, resumed.getId());
         order.verify(rows).resultIds(WORKSPACE, "docs.%", true, new Long[0], null);
         order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId(), resumed.getId()), "CANCELLED");
-        verifyNoMoreInteractions(termination);
+        verifyNoMoreInteractions(termination, items);
+    }
+
+    @Test
+    void shouldResolveSourcesOnceInsideTheFenceAndKeepThePersonForBothSelections() {
+        var work = ErasedWork.of(new ItemKind("chat.thread"), List.of(32L, 33L)).about(15L);
+        var indexed = new ItemIndexService.Source("chat.thread", 32L);
+        var sources = List.of(indexed, new ItemIndexService.Source("chat.thread", 33L));
+        when(items.idsOfSources(WORKSPACE, sources)).thenReturn(Map.of(indexed, 41L));
+
+        eraser.erase(WORKSPACE, work);
+
+        var order = inOrder(context, items, rows);
+        order.verify(context).requireExcluded(WORKSPACE);
+        order.verify(items).idsOfSources(WORKSPACE, sources);
+        order.verify(rows).lockReviews(WORKSPACE, "chat.thread", false, new Long[] {41L}, 15L);
+        order.verify(rows).resultIds(WORKSPACE, "chat.thread", false, new Long[] {41L}, 15L);
+        verifyNoMoreInteractions(items);
     }
 
     private static LockedReview review(String status) {

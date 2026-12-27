@@ -57,6 +57,12 @@ public class AccountPurger {
         purgeRows(accountId);
     }
 
+    /** Clears the audit rows that a request stored about an account after its erasure. */
+    @Transactional
+    public void anonymizeLateAuditRows() {
+        erasureRepository.findErasedAccountsInAuditRows().forEach(this::anonymizeAuditRows);
+    }
+
     private void purgeRows(Long accountId) {
         // Lock the account before its child rows, in the same order as token issuance and export generation.
         accountRepository.lockStatusForUpdate(accountId);
@@ -107,7 +113,8 @@ public class AccountPurger {
             log.info("auth.account: anonymized {} auth_event row(s) for erased accountId={}", redacted, accountId);
         }
 
-        int unlinked = erasureRepository.unlinkConfigAuditEvents(accountId);
+        int unlinked =
+                erasureRepository.unlinkConfigAuditEvents(accountId) + erasureRepository.eraseRoleSubject(accountId);
         if (unlinked > 0) {
             log.info(
                     "auth.account: unlinked {} config_audit_event row(s) for erased accountId={}", unlinked, accountId);

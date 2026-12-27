@@ -11,11 +11,7 @@ erDiagram
 
     InstanceSetting {
         BIGINT id PK
-        BOOLEAN silent_mode_engaged "NOT NULL"
-        VARCHAR(500) silent_mode_reason
-        TIMESTAMPTZ silent_mode_changed_at
         BIGINT version "NOT NULL"
-        BIGINT silent_mode_changed_by_account_id FK
         BOOLEAN public_usage_allowed
         JSONB public_usage_withdrawn "NOT NULL"
         VARCHAR(200) operator_name
@@ -38,22 +34,6 @@ erDiagram
         VARCHAR(64) app_version
         TIMESTAMPTZ resolved_at
         BIGINT resolved_by_account_id FK
-    }
-
-    ProductFeedbackCleanup {
-        UUID id PK
-        VARCHAR(200) repository "NOT NULL"
-        BIGINT repository_id
-        BIGINT installation_id
-        UUID marker "NOT NULL"
-        BIGINT issue_number
-        VARCHAR(100) issue_node_id
-        BOOLEAN public_issue "NOT NULL"
-        TIMESTAMPTZ since "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ manual_since
-        VARCHAR(16) manual_step
-        TIMESTAMPTZ notified_at
     }
 
     ProductFeedbackConsent {
@@ -96,10 +76,6 @@ erDiagram
         TEXT answer
         VARCHAR(39) publish_requested_by
         TIMESTAMPTZ publish_requested_at
-        VARCHAR(200) promotion_repository
-        BIGINT promotion_repository_id
-        BIGINT promotion_installation_id
-        VARCHAR(100) promotion_repository_node_id
         VARCHAR(500) page_route
         TEXT draft
         VARCHAR(200) removed
@@ -112,9 +88,6 @@ erDiagram
         BIGINT installation_id
         VARCHAR(64) payload_hash
         TIMESTAMPTZ first_attempt_at
-        BIGINT issue_number
-        VARCHAR(100) issue_node_id
-        VARCHAR(300) issue_url
         BOOLEAN issue_open
         VARCHAR(32) issue_state_reason
         BIGINT last_comment_id
@@ -122,11 +95,6 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at "NOT NULL"
         BOOLEAN file_disclosed "NOT NULL"
-        VARCHAR(200) predecessor_repository
-        BIGINT predecessor_repository_id
-        BIGINT predecessor_installation_id
-        BIGINT predecessor_issue_number
-        VARCHAR(100) predecessor_issue_node_id
         TIMESTAMPTZ draft_admitted_at
         TEXT issue_title
         TEXT issue_text
@@ -207,7 +175,6 @@ erDiagram
     ProductFeedback ||--|| ProductFeedbackFiling : has
 
     %% One-to-Many relationships
-    Account ||--o{ InstanceSetting : has
     Account ||--o{ ProductFeedback : account_id
     Account ||--o{ ProductFeedback : resolved_by_account_id
     Workspace ||--o{ ProductFeedback : has

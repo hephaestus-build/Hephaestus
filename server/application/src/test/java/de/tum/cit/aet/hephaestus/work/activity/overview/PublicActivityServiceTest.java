@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -58,11 +57,7 @@ class PublicActivityServiceTest extends BaseUnitTest {
                 .thenThrow(new IllegalStateException("Workspace has multiple active SCM providers."));
         when(policy.allowed()).thenReturn(true);
         service = new PublicActivityService(
-                new WorkspaceQueriesAdapter(
-                        repositories,
-                        mock(RepositoryToMonitorRepository.class),
-                        mock(ReviewScopeRepositoryRepository.class),
-                        metadata),
+                new WorkspaceQueriesAdapter(repositories, mock(ReviewScopeRepositoryRepository.class), metadata),
                 policy,
                 people);
     }

@@ -136,7 +136,7 @@ public class ResultVisibilityPolicy {
         var ended = result.endReason();
         if (pinned == null || !matches(result, pinned) || !result.carriesCapturedProof())
             return ended == null ? Freshness.recordMissing() : Freshness.ended(ended, source.capturedAt());
-        return source.checked(ended, !pinned.reviewDigest().equals(current.reviewDigest()));
+        return source.checked(ended, pinned.reviewDigest(), current.reviewDigest());
     }
 
     private static boolean matches(ResultFacts result, PracticeVersionFacts version) {

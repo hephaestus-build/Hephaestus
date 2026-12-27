@@ -212,6 +212,8 @@ The server log has one `integration.event.credential_wait` record for each such 
 When the provider accepts a credential again, Hephaestus handles the waiting events. You do not replay them.
 If the connection ends, they do not wait longer.
 
+If someone suspends the GitHub App, an event that needs GitHub waits in the same way until the suspension ends. `HephaestusConnectionCredentialRefused` does not fire for a suspension.
+
 Hephaestus only updates its stored data from an event that it handles more than 6 hours after its arrival.
 It starts no review from it, and it does not follow a `/hephaestus review` command.
 It neither answers nor stores a Slack direct message of that age.
@@ -287,7 +289,7 @@ PostgreSQL uses the space of an emptied payload again after a vacuum of the tabl
 
 One server deletes the ended events and the events that waited too long every hour.
 If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. The same is true for an issue, a comment or a repository in GitHub, and in a suspended workspace.
-The deletion of an Outline document or collection does the same to the waiting events that name it in their headers. Another deletion in Outline has no such header, and neither does an Outline event that arrived before the version with these headers.
+The deletion of an Outline document or collection does the same to the waiting events that list it as a resource. An Outline deletion lists no resources. Older Outline events can also have no resources.
 
 Deleting a workspace deletes its events.
 See the [personal-data map](./dsms/personal-data-map.mdx) for how person erasure applies to leased events.

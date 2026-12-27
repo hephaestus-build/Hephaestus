@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
@@ -74,7 +74,7 @@ public class SlackScopesController {
             description = "Slack did not say which scopes the token holds",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<SlackScopesDTO> getSlackScopes(WorkspaceContext workspace) {
-        Grant grant = grants.find(workspace.id()).orElseThrow(SlackScopesController::notConnected);
+        MessageGrant grant = grants.find(workspace.id()).orElseThrow(SlackScopesController::notConnected);
         String token = tokenOf(grant);
         Set<String> granted;
         try {
@@ -90,7 +90,7 @@ public class SlackScopesController {
                 .toList()));
     }
 
-    private String tokenOf(Grant grant) {
+    private String tokenOf(MessageGrant grant) {
         try {
             return grants.token(grant).token();
         } catch (ConnectionEndedException ended) {

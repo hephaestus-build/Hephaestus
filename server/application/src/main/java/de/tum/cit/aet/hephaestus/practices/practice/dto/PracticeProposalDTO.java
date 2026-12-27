@@ -16,6 +16,11 @@ import org.jspecify.annotations.Nullable;
  * @param ownTrialId the caller's newest trial in that state; absent when only other admins started one
  */
 public record PracticeProposalDTO(
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Strong entity tag to send in If-Match for deletion")
+        String etag,
+
         @NonNull String slug,
         @NonNull String kind,
         @Nullable String groupSlug,

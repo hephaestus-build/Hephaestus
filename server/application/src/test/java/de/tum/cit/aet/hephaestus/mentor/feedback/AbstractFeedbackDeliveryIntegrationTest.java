@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -64,13 +65,17 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -78,8 +83,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -118,6 +121,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @Autowired
     protected FeedbackVisibilityService visibility;
+
+    @Autowired
+    private ActiveConnections sourceConnections;
 
     @MockitoBean
     protected FeedbackGate gate;
@@ -190,6 +196,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         sender = newSender();
     }
 
+    protected final SimpleMeterRegistry readbackRegistry = new SimpleMeterRegistry();
+
     protected Sender newSender() {
         return newSender(provider);
     }
@@ -215,14 +223,14 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     /** A sender whose target resolver does not find the work any more. */
     protected Sender newSenderWithoutTarget() {
         var targets = new FeedbackTargetResolver(
-                mock(FeedbackBasisRepository.class),
+                mock(WorkItems.class),
                 mock(FeedbackReviews.class),
                 new ItemSourceRegistry(List.of()),
                 mock(Evidence.class));
         return newSender(provider, mock(SilentModeQuery.class), mock(FeedbackOwnCopyEditor.class), targets);
     }
 
-    private Sender newSender(
+    protected Sender newSender(
             LineNoteWriter notes,
             SilentModeQuery silentMode,
             FeedbackOwnCopyEditor editor,
@@ -234,7 +242,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 targets,
                 List.of(notes),
                 corrector,
-                new FeedbackReadbackMeters(new SimpleMeterRegistry()),
+                new FeedbackReadbackMeters(readbackRegistry),
                 mock(FeedbackProviderReadback.class),
                 editor,
                 gate,
@@ -259,7 +267,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         }
 
         FeedbackSendAdapter adapter() {
-            return new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions, feedback, null);
+            return new FeedbackSendAdapter(
+                    ActionKind.DELIVER_FEEDBACK, service, transactions, feedback, sourceConnections, null);
         }
     }
 
@@ -353,17 +362,25 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** The on-work feedback of another review of the same work and person, with a summary copy. */
     protected Feedback onAnotherReview(FeedbackState state, FeedbackCopyState copyState) {
+        var onWork = onAnotherReview(state);
+        summary(onWork, copyState);
+        return onWork;
+    }
+
+    protected Feedback onAnotherReview(FeedbackState state) {
         UUID review = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 review,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT));
-        var onWork = feedback.saveAndFlush(Feedback.builder()
+        return feedback.saveAndFlush(Feedback.builder()
                 .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(review)
@@ -376,8 +393,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 .createdAt(AT)
                 .deliveredAt(state == FeedbackState.DELIVERED ? AT : null)
                 .build());
-        summary(onWork, copyState);
-        return onWork;
     }
 
     protected UUID mark(UUID resultId) {
@@ -532,10 +547,11 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** The previous release planned a copy again also when no read had found it, and left its write fence. */
     protected void retryAsThePreviousReleaseDid() {
-        jdbc.update(
-                "UPDATE feedback_copy SET state = 'PLANNED' WHERE workspace_id = ? AND feedback_id = ? AND state = 'FAILED'",
-                workspace.getId(),
-                feedbackId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state = 'PLANNED' WHERE workspace_id = ? AND owner_id = ? AND state = 'FAILED'",
+                        workspace.getId(),
+                        feedbackId);
         jdbc.update(
                 "UPDATE feedback SET state = 'READY', stop_reason = NULL WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
@@ -547,10 +563,11 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
      * more, so readback may prove its copies absent.
      */
     protected void settledWrites() {
-        jdbc.update(
-                "UPDATE feedback_copy SET write_sent_at = write_sent_at - interval '2 hours'"
-                        + " WHERE feedback_id = ? AND write_sent_at IS NOT NULL",
-                feedbackId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET write_sent_at = write_sent_at - interval '2 hours'"
+                                + " WHERE owner_id = ? AND write_sent_at IS NOT NULL",
+                        feedbackId);
     }
 
     /** Ends the lease of the feedback's running send, as if its process stopped. */

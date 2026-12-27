@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
@@ -28,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -59,6 +60,9 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
     private static final int ROUNDS = 2;
     private static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
     private static final ItemKind THREAD = new ItemKind("chat.thread");
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -317,7 +321,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                 .param("developer", developer)
                 .param("at", Timestamp.from(Instant.now()))
                 .update();
-        sql.sql("INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+        sql.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
                 .param("id", FeedbackIds.basis(round.feedback(), result.getId(), null))
                 .param("ws", result.getWorkspaceId())
@@ -325,8 +329,15 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                 .param("result", result.getId())
                 .param("developer", developer)
                 .update();
-        sql.sql("INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at)"
-                        + " VALUES(:id,:ws,:feedback,'SUMMARY',0,'WRITE_STARTED',:at)")
+        owners.ofWorkspaceJob(result.getWorkspaceId());
+        sql.sql("""
+                WITH stored AS (
+                    INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                    VALUES (:id,:ws,:feedback,'SUMMARY',0) RETURNING id,workspace_id,feedback_id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','UNKNOWN','WRITE_STARTED',:at FROM stored
+                """)
                 .param("id", UUID.randomUUID())
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", round.feedback())
@@ -399,7 +410,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                 .param("developer", scenario.account().getId())
                 .param("at", Timestamp.from(Instant.now()))
                 .update();
-        sql.sql("INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+        sql.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
                 .param("id", FeedbackIds.basis(feedback, result.getId(), null))
                 .param("ws", result.getWorkspaceId())

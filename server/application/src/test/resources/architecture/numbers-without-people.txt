@@ -153,7 +153,6 @@ HostTeamItemDTO.newestSequence  # version number
 IdentityViewDTO.id  # identifier
 InstallationUsageDTO.confirmedCostUsd
 InstallationUsageDTO.monthlyBudgetUsd
-InstanceSettingsDTO.silentModeChangedByAccountId  # identifier
 IntegrationCatalogEntryDTO.connectionId  # identifier
 IntroducedBasis.head
 JudgedScanReportItemDTO.problemCount
@@ -256,8 +255,6 @@ PracticeReviewScopeSummaryDTO.estimateWindowDays
 PracticeReviewScopeSummaryDTO.monitoredRepositories
 PracticeReviewScopeSummaryDTO.recentReviewVolume
 PracticeReviewScopeSummaryDTO.selectedRepositories
-PracticeReviewSettingsDTO.cooldownMinutes
-PracticeReviewSettingsDTO.cooldownMinutesOverride
 PracticeScriptRunDTO.attempt
 PracticeScriptRunDTO.durationMs
 PracticeScriptRunDTO.reviewModelCalls
@@ -450,6 +447,7 @@ ScanPracticeReportDTO.number
 ScopeEvidenceDTO.selectedRepositories
 Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
+SilentModeDTO.changedByAccountId  # identifier
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
 StoppedPracticesEvidenceDTO.practicesStopped  # practices
 WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels

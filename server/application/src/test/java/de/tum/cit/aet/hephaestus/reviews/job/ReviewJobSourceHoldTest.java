@@ -23,9 +23,12 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,12 +36,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
-import tools.jackson.databind.json.JsonMapper;
 
 /** A review waits for a tool that refuses this server for now, before its claim starts or composes anything. */
 class ReviewJobSourceHoldTest extends BaseUnitTest {
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final ReviewMemberAiPolicy policy = mock(ReviewMemberAiPolicy.class);
+    private final ReviewPermission permission = mock(ReviewPermission.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final ReviewStart starts = mock(ReviewStart.class);
     private final RunModelBudgets budgets = mock(RunModelBudgets.class);
@@ -51,9 +54,9 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     private final ReviewJobClaimService claims = new ReviewJobClaimService(
             jobs,
             policy,
+            permission,
             mock(ReviewMethodVerifier.class),
             assignments,
-            new JsonMapper(),
             starts,
             budgets,
             models,
@@ -71,7 +74,9 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         when(jobs.lockParentForQueuedClaim(job.getRunId())).thenReturn(Optional.of(job.getReviewId()));
         when(jobs.lockQueuedByRun(fence)).thenReturn(Optional.of(job));
         when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        when(policy.permitsReview(eq(job), any())).thenReturn(true);
+        var may = new ReviewPermission.May(EnumSet.allOf(DataHandlingTier.class));
+        when(permission.askBeforeClaim(job.run())).thenReturn(may);
+        lenient().when(permission.askHeld(job.run())).thenReturn(may);
         lenient().when(policy.route(eq(job), any())).thenReturn(Optional.of(mock(ModelRoute.class)));
         lenient().when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var model = mock(FrozenRunModel.class);
@@ -89,8 +94,7 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldPutTheRunBackWithoutSpendingAnAttemptWhileTheToolRefusesTheWork(boolean composing) {
         if (composing) admittedByAnEarlierAttempt();
-        when(starts.waitsForSource(job.getWorkspaceId(), job.getInput().itemId()))
-                .thenReturn(true);
+        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.REFUSED);
 
         assertThat(claims.claimLeased(fence)).isEmpty();
 
@@ -115,10 +119,31 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     void shouldStopWaitingForTheToolAfterSevenDays() {
         job.setSubmittedAt(Instant.now().minus(Duration.ofDays(7)).minusSeconds(1));
         lenient()
-                .when(starts.waitsForSource(job.getWorkspaceId(), job.getInput().itemId()))
-                .thenReturn(true);
+                .when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId()))
+                .thenReturn(SourceWait.REFUSED);
 
         assertThat(claims.claimLeased(fence)).isPresent();
+    }
+
+    @Test
+    void shouldWaitForThePausedToolAtAnyAgeAndWithoutSpendingAnAttempt() {
+        job.setSubmittedAt(Instant.now().minus(Duration.ofDays(30)));
+        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.PAUSED);
+
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        verify(runs).requeue(fence, AgentRuns.Charge.FREE, Duration.ofHours(1), AgentRunHold.SOURCE_PAUSED);
+        verify(starts, never()).start(anyLong(), any());
+    }
+
+    @Test
+    void shouldComposeFromTheStoredResultsWhileTheToolIsPaused() {
+        admittedByAnEarlierAttempt();
+        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.PAUSED);
+
+        assertThat(claims.claimLeased(fence))
+                .hasValueSatisfying(claim -> assertThat(claim.withholdOnly()).isNull());
     }
 
     private void admittedByAnEarlierAttempt() {

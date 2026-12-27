@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,6 +37,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -43,8 +46,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -397,6 +402,44 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheFileIdentitySeparateFromTheWordsOfTheResult() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        named(result);
+        var other = anotherDevelopersResult();
+        named(other);
+        // Model the item columns of two file results in this fixture of stored history.
+        asOwnerOfHistory(() -> {
+            for (var row : List.of(result, other)) {
+                jdbc.update(
+                        "UPDATE result SET item_kind='scm.file', item_path='docs/guide.md' WHERE id=?", row.getId());
+                jdbc.update(
+                        "UPDATE review_item SET item_kind='scm.file', item_path='docs/guide.md' WHERE result_id=?",
+                        row.getId());
+            }
+            jdbc.update("UPDATE result SET summary='Read the guide before merging.' WHERE id=?", other.getId());
+        });
+        var own = export(account());
+        for (String store : List.of("result", "review_item")) {
+            assertThat(own.get(store))
+                    .filteredOn(row -> row.has("item_kind"))
+                    .singleElement()
+                    .satisfies(row -> {
+                        assertThat(row.path("item_kind").asString()).isEqualTo("scm.file");
+                        assertThat(row.path("item_path").asString()).isEqualTo("docs/guide.md");
+                    });
+        }
+        var person = mirrored("guide", "Erika Muster");
+        assertThat(export(person).get("result")).singleElement().satisfies(row -> {
+            assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id");
+            assertThat(row.path("id").asString()).isEqualTo(other.getId().toString());
+        });
+        erase(person);
+        assertThat(resultIsKept()).isTrue();
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
+                .isZero();
+    }
+
+    @Test
     void shouldDeleteAResultThatNamesThePersonAndAlsoCopiedTheirWords() {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         named(result);
@@ -497,14 +540,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                     result.getDeveloperId(),
                     turn);
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,conversation_entry_id,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_entry_id,"
                             + "created_at) VALUES(?,?,?,'CHAT_TURN',0,'FAILED',?,now())",
                     UUID.randomUUID(),
                     result.getWorkspaceId(),
                     card,
                     answer);
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,conversation_turn_id,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_turn_id,"
                             + "created_at) VALUES(?,?,?,'CHAT_TURN',0,'FAILED',?,now())",
                     UUID.randomUUID(),
                     result.getWorkspaceId(),
@@ -522,13 +565,17 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void fileNote(UUID feedback, String body) {
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,created_at)"
-                        + " VALUES(?,?,?,'FILE_NOTE',0,'src/Example.java',?,'FAILED',now())",
-                UUID.randomUUID(),
-                result.getWorkspaceId(),
-                feedback,
-                body);
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,created_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'FILE_NOTE',0,'src/Example.java',?,'FAILED',now())
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state)
+                SELECT id,workspace_id,feedback_id,'PRESENT','NOTHING',
+                       state FROM sample JOIN stored USING(id)
+                """, UUID.randomUUID(), result.getWorkspaceId(), feedback, body);
     }
 
     /** The restriction of the person can remove their profile while the request waits, and the request keeps the names. */
@@ -702,7 +749,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         receipt(laterJob, "COMPLETE", "another-person");
         UUID piece = feedback(later);
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,1)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),
@@ -806,6 +853,55 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
                 .isZero();
+    }
+
+    @Test
+    void shouldKeepThePeopleOfTheJobReceiptWhenAnEarlierTextHasAnIncompleteRecord() {
+        var earlier = feedback();
+        var later = data.result(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now());
+        var laterJob = data.job(later);
+        record(later, laterJob, "{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + laterJob + "\"]}");
+        receipt(laterJob, "COMPLETE", SUBJECT);
+        var read = new PrivateSources(Set.of(), Set.of(earlier), true);
+
+        // With no result reads, only the earlier text can make this call's record incomplete.
+        var copied = Objects.requireNonNull(transactions.execute(status -> copies.privateCall(
+                later.getWorkspaceId(),
+                later.getReviewId(),
+                Objects.requireNonNull(later.getDeveloperId()),
+                read,
+                Set.of())));
+
+        assertThat(copied.complete()).isFalse();
+        assertThat(copied.people()).containsExactly(identity());
+    }
+
+    @Test
+    void shouldRefuseAnEarlierTextOfAnotherDeveloperInTheSameWorkspace() {
+        var other = anotherDevelopersResult();
+        var read = new PrivateSources(Set.of(), Set.of(feedback(other)), true);
+        assertEarlierTextUnavailable(read, other.getId());
+    }
+
+    @Test
+    void shouldRefuseAnEarlierTextThatWasDeletedAfterTheRead() {
+        var earlier = feedback();
+        var read = new PrivateSources(Set.of(), Set.of(earlier), true);
+        assertThat(jdbc.update("DELETE FROM feedback WHERE workspace_id=? AND id=?", result.getWorkspaceId(), earlier))
+                .isOne();
+
+        assertEarlierTextUnavailable(read, result.getId());
+    }
+
+    private void assertEarlierTextUnavailable(PrivateSources read, UUID cited) {
+        long developer = Objects.requireNonNull(result.getDeveloperId());
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> copies.privateCall(
+                        result.getWorkspaceId(), result.getReviewId(), developer, read, Set.of(cited))))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refusal -> {
+                    assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(refusal.getReason()).isEqualTo("An earlier feedback text is no longer available.");
+                });
     }
 
     @Test
@@ -939,13 +1035,17 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var person = person();
         var frozen = select(person);
         UUID late = editOf(naming);
-        if (outside)
-            jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,"
-                            + "posted_at,external_ref) VALUES(?,?,?,'SUMMARY',0,'POSTED',now(),now(),'late-edit')",
-                    UUID.randomUUID(),
-                    result.getWorkspaceId(),
-                    late);
+        if (outside) PostgreSQLTestContainer.ownerJdbc().update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at,external_ref) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',now(),now(),'late-edit')
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,posted_at,external_ref)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_started_at,posted_at,external_ref FROM sample JOIN stored USING(id)
+                """, UUID.randomUUID(), result.getWorkspaceId(), late);
 
         if (outside) {
             assertThatThrownBy(() -> eraseInOrder(frozen, person)).isInstanceOf(PersonDataSelectionIncomplete.class);
@@ -1112,7 +1212,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 body,
                 Timestamp.from(Instant.now()));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 of.getWorkspaceId(),

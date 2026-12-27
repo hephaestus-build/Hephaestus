@@ -1,6 +1,6 @@
 # ui-sdk-write-code attribution
 
-This skill is adapted from `.agents/skills/ui-sdk-write-code/SKILL.md` in [UI SDK](https://github.com/vercel-labs/ui), at commit `7213cd402c7b42982bacd6d87ee654f97788a92f` (tag `@ui-sdk/core@0.1.0-beta.25`).
+This skill is adapted from `.agents/skills/ui-sdk-write-code/SKILL.md` in [UI SDK](https://github.com/vercel-labs/ui), at commit `c6507be6c850ecf69147101ec01d8b8aeff181c6` (tag `@ui-sdk/core@0.1.0-beta.26`).
 The `metadata` block in `SKILL.md` records the source path, tag and commit.
 
 Copyright 2026 Vercel, Inc.

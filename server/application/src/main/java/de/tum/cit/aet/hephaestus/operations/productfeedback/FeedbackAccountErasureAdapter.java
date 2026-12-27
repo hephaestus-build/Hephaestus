@@ -10,12 +10,12 @@ import org.springframework.transaction.annotation.Transactional;
 class FeedbackAccountErasureAdapter implements AccountErasureContributor {
     private final ProductFeedbackRepository feedback;
     private final ProductFeedbackConsentRepository consents;
-    private final CleanupRecords cleanups;
+    private final IssueErasure erasure;
 
     @Override
     @Transactional
     public void eraseAccount(long accountId) {
-        cleanups.keepForAccount(accountId);
+        erasure.ofAccount(accountId);
         feedback.deleteAllByAccountId(accountId);
         consents.deleteAllByAccountId(accountId);
     }

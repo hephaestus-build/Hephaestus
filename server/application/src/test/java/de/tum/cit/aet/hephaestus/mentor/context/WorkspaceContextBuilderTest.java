@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.PracticeCatalogContentSource;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.WorkspaceContentSource;
-import de.tum.cit.aet.hephaestus.practices.spi.ConversationPracticeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -73,7 +73,7 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         var contexts = builder(
                 unknown,
                 new WorkspaceContentSource(accounts, summaries, work, json),
-                new PracticeCatalogContentSource(mock(ConversationPracticeQuery.class), json),
+                new PracticeCatalogContentSource(mock(Practices.class), json),
                 source("inputs/context/new.json", new byte[0]));
 
         var built = contexts.build(new ConversationContextRequest(

@@ -5,12 +5,20 @@
 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
 VALUES (975001, 'review-job-outcome', 'Review job outcome', 'review-job-outcome', 'ORG', 'SUSPENDED');
 INSERT INTO item (id, workspace_id, kind, source_id) VALUES (975001, 975001, 'test.item', 975001);
-INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, status, stop_reason, ordered_at,
-                    completed_at, version_kind, audience)
-VALUES ('00000000-0000-4000-8000-000000975001', 975001, 975001, 'ITEM', 'test:1', 'REQUEST', 'FAILED',
-        'EXECUTION_FAILED', now(), now(), 'ITEM_REVISION', 'PERSONAL');
 DO $$
 BEGIN
+    IF EXISTS (SELECT FROM information_schema.columns
+               WHERE table_schema = 'public' AND table_name = 'review' AND column_name = 'item_kind') THEN
+        INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, status, stop_reason, ordered_at,
+                            completed_at, version_kind, audience, item_kind)
+        VALUES ('00000000-0000-4000-8000-000000975001', 975001, 975001, 'ITEM', 'test:1', 'REQUEST', 'FAILED',
+                'EXECUTION_FAILED', now(), now(), 'ITEM_REVISION', 'PERSONAL', 'test.item');
+    ELSE
+        INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, status, stop_reason, ordered_at,
+                            completed_at, version_kind, audience)
+        VALUES ('00000000-0000-4000-8000-000000975001', 975001, 975001, 'ITEM', 'test:1', 'REQUEST', 'FAILED',
+                'EXECUTION_FAILED', now(), now(), 'ITEM_REVISION', 'PERSONAL');
+    END IF;
     INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, lease_epoch, stop_reason, started_at,
                            ended_at)
     SELECT ('00000000-0000-4000-8000-0000009752' || lpad(n::text, 2, '0'))::uuid, 975001, 'REVIEW', 'BATCH',

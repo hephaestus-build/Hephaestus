@@ -3,9 +3,10 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -55,8 +56,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
     private final ThreadCaptureSource capture;
     private final GitProviderRegistry providers;
     private final ObjectMapper mapper;
-    private final SlackConnections connections;
-    private final ConnectionQueries activeConnections;
+    private final MessageTeams connections;
 
     public ThreadItemSource(
             SlackThreadRepository threads,
@@ -65,8 +65,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
             ThreadCaptureSource capture,
             GitProviderRegistry providers,
             ObjectMapper mapper,
-            SlackConnections connections,
-            ConnectionQueries activeConnections) {
+            MessageTeams connections) {
         this.threads = threads;
         this.messages = messages;
         this.projection = projection;
@@ -74,7 +73,6 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
         this.providers = providers;
         this.mapper = mapper;
         this.connections = connections;
-        this.activeConnections = activeConnections;
     }
 
     @Override
@@ -104,7 +102,8 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
         Long sourceId = item.sourceId();
         if (sourceId == null) return false;
         return threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
-                .filter(thread -> connectionFor(item.workspaceId(), thread).isPresent())
+                .filter(thread ->
+                        teamOf(thread, connections.findUse(item.workspaceId())).isPresent())
                 .filter(thread -> audience == SourceReadAudience.PROCESSING
                         ? projection.threadReadability(
                                         item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs())
@@ -225,8 +224,9 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
         var thread = threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.CONSENT_WITHHELD, "The channel's consent is not active"));
-        var active = connectionFor(item.workspaceId(), thread).orElseThrow(() -> unusable(item.workspaceId()));
-        return new Connected(thread, active);
+        var use = connections.findUse(item.workspaceId());
+        var team = teamOf(thread, use).orElseThrow(() -> unusable(use));
+        return new Connected(thread, team.ref());
     }
 
     /** A thread has no state of its own. One with no live message is removed, whatever its participants chose. */
@@ -274,14 +274,14 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
         Long sourceId = item.sourceId();
         return supports(item)
                 && sourceId != null
-                && connections.refusesToken(item.workspaceId())
+                && connections.findUse(item.workspaceId()).tokenRefused()
                 && threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
                         .isPresent();
     }
 
     /** A refused token can be accepted again, so the review waits. A connection that ended shows the thread no more. */
-    private ItemCaptureException unusable(long workspaceId) {
-        return connections.refusesToken(workspaceId)
+    private static ItemCaptureException unusable(MessageUse use) {
+        return use.tokenRefused()
                 ? new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Slack refuses the token")
                 : invisible();
     }
@@ -290,14 +290,10 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
         return new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread is not available");
     }
 
-    private Optional<WorkspaceConnectionRef> connectionFor(
-            long workspaceId, SlackThreadRepository.SettledCandidateRow thread) {
-        var teamId = thread.getSlackTeamId();
-        if (teamId.isBlank()) return Optional.empty();
-        var matches = activeConnections.findActiveRefs(workspaceId, IntegrationKind.SLACK).stream()
-                .filter(connection -> teamId.equals(connection.providerAccountId()))
-                .toList();
-        return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
+    /** The connected team, if the thread is of this team and its messages may be used now. */
+    private static Optional<MessageTeam> teamOf(SlackThreadRepository.SettledCandidateRow thread, MessageUse use) {
+        return use.allowed()
+                .filter(team -> !team.teamId().isBlank() && team.teamId().equals(thread.getSlackTeamId()));
     }
 
     @Override

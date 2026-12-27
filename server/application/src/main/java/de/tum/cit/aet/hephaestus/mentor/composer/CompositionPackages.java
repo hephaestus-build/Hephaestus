@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.CopySupport
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.QuietDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.Support;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -166,7 +166,12 @@ final class CompositionPackages {
         var basis = new LinkedHashSet<UUID>();
         composition.forEach(piece -> basis.addAll(piece.resultIds()));
         return new FeedbackPackage(
-                List.copyOf(basis), composition, publicComposition, publicComposition ? publicationContext : null);
+                List.copyOf(basis),
+                composition,
+                publicComposition,
+                publicComposition ? publicationContext : null,
+                null,
+                null);
     }
 
     static FeedbackPackage pieces(

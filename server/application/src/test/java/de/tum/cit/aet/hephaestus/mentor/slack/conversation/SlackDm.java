@@ -16,10 +16,11 @@ import com.slack.api.methods.response.conversations.ConversationsInfoResponse;
 import com.slack.api.model.Conversation;
 import com.slack.api.model.Message;
 import com.slack.api.model.ResponseMetadata;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -114,15 +115,14 @@ final class SlackDm {
     }
 
     SlackMessageService messages() {
-        SlackAccess access = mock();
-        when(access.findBot(eq(route.workspaceId()), eq(route.connectionId()), eq(route.teamId()), any()))
-                .thenAnswer(call -> Optional.of(new SlackCalls.Bot(
-                        new SlackCalls.Grant(
-                                route.workspaceId(),
-                                route.connectionId(),
-                                route.teamId(),
-                                1L,
-                                call.<ConnectionPurpose>getArgument(3)),
+        MessageRequests access = mock();
+        when(access.findWithBot(eq(route.workspaceId()), eq(route.connectionId()), eq(route.teamId()), any()))
+                .thenAnswer(call -> Optional.of(new MessageGrant(
+                        route.workspaceId(),
+                        route.connectionId(),
+                        route.teamId(),
+                        1L,
+                        call.<ConnectionPurpose>getArgument(3),
                         BOT)));
         return new SlackMessageService(
                 access, new Calls(), EgressGuards.open(), new SlackMetrics(new SimpleMeterRegistry()));
@@ -207,22 +207,22 @@ final class SlackDm {
                 mock(MethodsClient.class, call -> answer(call.getMethod().getName(), call.getArguments()));
 
         @Override
-        public boolean isUsable(Grant grant) {
+        public boolean isUsable(MessageGrant grant) {
             return true;
         }
 
         @Override
-        public <T> T read(Grant grant, Call<T> call) throws SlackApiException, IOException {
+        public <T> T read(MessageGrant grant, Call<T> call) throws SlackApiException, IOException {
             return call.on(slack);
         }
 
         @Override
-        public <T> T send(Grant grant, Call<T> call) {
+        public <T> T send(MessageGrant grant, Call<T> call) {
             throw new IllegalStateException("A mentor effect is written under its admission only");
         }
 
         @Override
-        public <T> T sendAdmitted(Grant grant, BooleanSupplier admit, Call<T> call)
+        public <T> T sendAdmitted(MessageGrant grant, BooleanSupplier admit, Call<T> call)
                 throws SlackApiException, IOException {
             if (!admit.getAsBoolean()) throw new NotAdmitted();
             return call.on(slack);

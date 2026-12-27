@@ -33,6 +33,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.IssueActions;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
@@ -46,6 +48,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +61,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -72,6 +76,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -97,6 +102,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @Autowired
     private RoutingService routing;
+
+    @Autowired
+    private WebTestClient webTestClient;
 
     @Autowired
     private FilingService filing;
@@ -141,7 +149,10 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private FollowService follow;
 
     @Autowired
-    private PublishReportAdapter publishAdapter;
+    private IssueActions actions;
+
+    @Autowired
+    private ReportIssues reportIssues;
 
     @Autowired
     private FileIssueAdapter fileAdapter;
@@ -151,9 +162,11 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private @Nullable String previousSnapshot;
     private boolean previousPaused;
     private Account admin;
+    private IssueRows rows;
 
     @BeforeEach
     void setUp() {
+        rows = new IssueRows(jdbc, actions, reportIssues, transactionTemplate);
         // Filing and follow-up scan the whole instance. These tests reuse the same issue IDs.
         jdbc.update("DELETE FROM product_feedback");
         ProductFeedbackDestination destination = destination();
@@ -488,7 +501,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT count(*) FROM agent_action WHERE lane_key=? AND kind='FILE_ISSUE'",
                 Long.class,
-                FileIssueAdapter.lane(id)));
+                ReportIssues.lane(id)));
     }
 
     private static void competingWriter(Runnable writer) throws Exception {
@@ -1057,7 +1070,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ActionTestSupport.due(jdbc, "file_issue:" + id);
         ActionTestSupport.drain(executor, jdbc);
 
-        assertThat(filings.findById(id).orElseThrow().getIssueNumber()).isEqualTo(92L);
+        assertThat(issueNumber(id)).isEqualTo(92L);
         verify(issues, times(1)).create(any(), anyString(), anyString(), any());
     }
 
@@ -1086,7 +1099,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         fileWhatIsDue(id);
         fileWhatIsDue(id);
 
-        assertThat(filings.findById(id).orElseThrow().getIssueNumber()).isEqualTo(92L);
+        assertThat(issueNumber(id)).isEqualTo(92L);
         verify(issues, times(1)).create(any(), anyString(), anyString(), any());
     }
 
@@ -1130,16 +1143,14 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .thenThrow(notWritten);
         publishCommented(id);
 
-        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
-                        .orElseThrow())
+        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, fileAdapter).orElseThrow())
                 .isInstanceOf(ActionResult.NotWritten.class);
 
         doReturn(new ProductFeedbackIssues.Issue(301, "I_301", "https://github.com/acme/feedback-public/issues/301"))
                 .when(issues)
                 .create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
         ActionTestSupport.due(jdbc, lane);
-        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
-                        .orElseThrow())
+        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, fileAdapter).orElseThrow())
                 .isInstanceOf(ActionResult.Done.class);
         assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
     }
@@ -1190,23 +1201,31 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, times(1)).create(any(), anyString(), anyString(), any());
         var filed = filings.findById(id).orElseThrow();
         assertThat(filed.getState()).isEqualTo(FilingState.FILED);
-        assertThat(filed.getIssueNumber()).isEqualTo(92L);
+        assertThat(issueNumber(id)).isEqualTo(92L);
         assertThat(filed.getIssueTitle()).isEqualTo(claimedTitle);
         assertThat(filed.getIssueText()).isEqualTo(claimedText);
     }
 
     @Test
-    void shouldAnswerAPublishOfAReportTheReporterKeptPrivateOnceAndForgetTheCommand() {
+    void shouldAnswerEachPublishOfAReportTheReporterKeptPrivateOnceAndForgetTheCommand() {
         UUID id = filedPrivately();
         publishCommented(id);
 
         ActionTestSupport.drain(executor, jdbc);
         ActionTestSupport.drain(executor, jdbc);
 
-        verify(updates, times(1))
+        var answer = ArgumentCaptor.forClass(String.class);
+        verify(updates, times(1)).comment(eq(PRIVATE_REPOSITORY), eq(92L), answer.capture());
+        assertThat(answer.getValue()).contains("The reporter did not allow public");
+        assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy()).isNull();
+
+        publishCommented(
+                id, 1_002L, new ProductFeedbackIssues.Comment(1_001L, "app", true, answer.getValue(), Instant.now()));
+        ActionTestSupport.drain(executor, jdbc);
+
+        verify(updates, times(2))
                 .comment(eq(PRIVATE_REPOSITORY), eq(92L), contains("The reporter did not allow public"));
         verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
-        assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy()).isNull();
     }
 
     @Test
@@ -1228,35 +1247,10 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
-    void shouldFinishAPublicationDuringPauseSoThatTheReporterCanMakeItPrivate() {
+    void shouldFinishAPublicationDuringPause() {
         UUID id = publishable();
-        String lane = "file_issue:" + id;
-        long reporter = reporterOf(id);
-        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
-                .thenReturn(PUBLISHED);
-        doThrow(new ProductFeedbackIssues.Unknown("comment timed out", null))
-                .when(updates)
-                .comment(any(), eq(92L), anyString());
-        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
-                .thenReturn(new ProductFeedbackIssues.Issue(
-                        88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
-        publishCommented(id);
-
-        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
-                        .orElseThrow())
-                .isInstanceOf(ActionResult.Reread.class);
-        var known = filings.findById(id).orElseThrow();
-        assertThat(known.getRoute()).as("known before the comment").isEqualTo(FilingRoute.PUBLIC);
-        assertThat(known.getIssueNumber()).isEqualTo(301L);
-        assertThat(known.getPublishRequestedBy()).isEqualTo("maintainer");
+        publishWithAnUnclearComment(id);
         destinationIs(true, true);
-
-        assertThatThrownBy(() -> reports.makePrivate(reporter, id))
-                .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
-                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(refused.getReason()).contains("on its way to GitHub");
-                });
-        verify(updates, never()).transfer(any(), any());
 
         // The comment did reach GitHub.
         var body = ArgumentCaptor.forClass(String.class);
@@ -1268,19 +1262,63 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                         null,
                         List.of(new ProductFeedbackIssues.Comment(1_001L, "app", true, body.getValue(), Instant.now())),
                         null)));
-        ActionTestSupport.due(jdbc, lane);
-        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
+        ActionTestSupport.due(jdbc, "file_issue:" + id);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id, fileAdapter)
                         .orElseThrow())
                 .isInstanceOf(ActionResult.Done.class);
-        reports.makePrivate(reporter, id);
 
-        // The later attempt names the repository by what the filing kept of it, without its node.
         verify(updates, times(1)).comment(any(), eq(92L), anyString());
         verify(updates, times(1)).close(any(), eq(92L), eq("completed"));
         verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+    }
+
+    /** The wish waits for the write that may still run, and Pause does not hold it. */
+    @Test
+    void shouldKeepTheReportersWishForAPrivateIssueWhileAPublicationMayStillWrite() {
+        UUID id = publishable();
+        long reporter = reporterOf(id);
+        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
+        publishWithAnUnclearComment(id);
+        destinationIs(true, true);
+
+        assertThatThrownBy(() -> reports.makePrivate(reporter, id))
+                .isInstanceOfSatisfying(ResponseStatusException.class, kept -> {
+                    assertThat(kept.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(kept.getReason()).contains("is not private yet");
+                });
+        assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy()).isNull();
+        verify(updates, never()).transfer(any(), any());
+
+        ActionTestSupport.drain(executor, jdbc);
+
         var moved = filings.findById(id).orElseThrow();
         assertThat(moved.getRoute()).isEqualTo(FilingRoute.PRIVATE);
-        assertThat(moved.getIssueNumber()).isEqualTo(88L);
+        assertThat(moved.isAllowPublic()).isFalse();
+        assertThat(issueNumber(id)).isEqualTo(88L);
+        verify(updates, times(1)).transfer(PUBLISHED, PRIVATE_REPOSITORY);
+        verify(updates, times(1)).comment(any(), eq(92L), anyString());
+        verify(updates, never()).close(any(), anyLong(), anyString());
+        verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+    }
+
+    /** The publication records its public issue, but not whether its comment reached GitHub. */
+    private void publishWithAnUnclearComment(UUID id) {
+        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                .thenReturn(PUBLISHED);
+        doThrow(new ProductFeedbackIssues.Unknown("comment timed out", null))
+                .when(updates)
+                .comment(any(), eq(92L), anyString());
+        publishCommented(id);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id, fileAdapter)
+                        .orElseThrow())
+                .isInstanceOf(ActionResult.Reread.class);
+        var known = filings.findById(id).orElseThrow();
+        assertThat(known.getRoute()).as("known before the comment").isEqualTo(FilingRoute.PUBLIC);
+        assertThat(issueNumber(id)).isEqualTo(301L);
+        assertThat(known.getPublishRequestedBy()).isEqualTo("maintainer");
     }
 
     @Test
@@ -1292,8 +1330,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         publishCommented(id);
         destinationIs(true, true);
 
-        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
-                        .orElseThrow())
+        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, fileAdapter).orElseThrow())
                 .isInstanceOf(ActionResult.Defer.class);
         verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
 
@@ -1302,6 +1339,40 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ActionTestSupport.drain(executor, jdbc);
 
         assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+    }
+
+    /** Each command has the action of the issue that it publishes, so a move cannot take the command that follows it. */
+    @Test
+    void shouldAnswerAPublishThatComesAfterAMoveWithItsOwnAction() {
+        UUID id = publishable();
+        long reporter = reporterOf(id);
+        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
+        publishWithAnUnclearComment(id);
+        assertThatThrownBy(() -> reports.makePrivate(reporter, id)).isInstanceOf(ResponseStatusException.class);
+
+        followComment(id, "I_301", 1_001L);
+        assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy())
+                .as("the issue is still public")
+                .isNull();
+        ActionTestSupport.drain(executor, jdbc);
+        assertThat(issueNumber(id)).isEqualTo(88L);
+
+        reports.allowPublic(reporter, id, true);
+        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        302, "I_302", "https://github.com/acme/feedback-public/issues/302"));
+        followComment(id, "I_88", 1_002L);
+        assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy()).isEqualTo("maintainer");
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertThat(issueNumber(id)).isEqualTo(302L);
+        assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+        verify(updates).comment(any(), eq(88L), contains("Published as acme/feedback-public#302"));
+        assertThat(rows.of(id))
+                .extracting(action -> rows.place(action).number())
+                .containsExactly(92L, 88L, 302L);
     }
 
     @Test
@@ -1320,7 +1391,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(updates, times(1)).close(PRIVATE_REPOSITORY, 92L, "completed");
         var published = filings.findById(id).orElseThrow();
         assertThat(published.getRoute()).isEqualTo(FilingRoute.PUBLIC);
-        assertThat(published.getIssueNumber()).isEqualTo(301L);
+        assertThat(issueNumber(id)).isEqualTo(301L);
         assertThat(published.getIssueTitle()).isEqualTo("The list jumps");
         assertThat(published.getIssueText()).contains("The list jumps when it loads", "The list stays in place");
         assertThat(published.getPublishRequestedBy()).isNull();
@@ -1342,8 +1413,10 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
         var published = filings.findById(id).orElseThrow();
         assertThat(published.getRoute()).isEqualTo(FilingRoute.PUBLIC);
-        assertThat(published.getIssueNumber()).isEqualTo(301L);
-        assertThat(published.getPredecessorIssueNumber()).isEqualTo(92L);
+        assertThat(issueNumber(id)).isEqualTo(301L);
+        assertThat(rows.of(id))
+                .extracting(action -> rows.place(action).number())
+                .containsExactly(92L, 301L);
         assertThat(published.getPublishRequestedBy()).isNull();
         verify(updates, times(1)).comment(any(), eq(92L), anyString());
         verify(updates, times(1)).close(any(), eq(92L), eq("completed"));
@@ -1360,7 +1433,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ActionTestSupport.drain(executor, jdbc);
 
         verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
-        assertThat(publishAction(id))
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, stop_reason, attempts FROM agent_action WHERE idempotency_key = ?",
+                        publication(id)))
                 .containsEntry("state", "FAILED")
                 .containsEntry("stop_reason", "REJECTED")
                 .containsEntry("attempts", 1);
@@ -1413,7 +1488,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
         verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
         var recovered = filings.findById(id).orElseThrow();
-        assertThat(recovered.getIssueNumber()).isEqualTo(301L);
+        assertThat(issueNumber(id)).isEqualTo(301L);
         assertThat(recovered.getIssueTitle()).isNull();
         assertThat(recovered.getIssueText()).isNull();
     }
@@ -1462,7 +1537,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                         88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
         publishCommented(id);
         // The attempt records the public issue that it finds and stops before the comment.
-        var stopped = changesBeforeItsWrite(publishAdapter, () -> {
+        var stopped = changesBeforeItsWrite(fileAdapter, () -> {
             throw new IllegalStateException("the database is away");
         });
         assertThat(ActionTestSupport.runLane(executor, jdbc, lane, stopped).orElseThrow())
@@ -1478,9 +1553,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(updates, never()).close(any(), anyLong(), anyString());
         var kept = filings.findById(id).orElseThrow();
         assertThat(kept.getRoute()).isEqualTo(FilingRoute.PRIVATE);
-        assertThat(kept.getIssueNumber()).isEqualTo(88L);
+        assertThat(issueNumber(id)).isEqualTo(88L);
         assertThat(kept.getPublishRequestedBy()).isNull();
-        assertThat(publishAction(id)).containsEntry("state", "CANCELLED").containsEntry("stop_reason", "WITHDRAWN");
+        assertThat(publishAction(id)).containsEntry("state", "DONE").containsEntry("stop_reason", "COMPLETED");
     }
 
     @Test
@@ -1501,7 +1576,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(publishAction(id)).containsEntry("state", "UNCERTAIN");
         var published = filings.findById(id).orElseThrow();
         assertThat(published.getRoute()).isEqualTo(FilingRoute.PUBLIC);
-        assertThat(published.getIssueNumber()).isEqualTo(301L);
+        assertThat(issueNumber(id)).isEqualTo(301L);
         assertThat(published.getPublishRequestedBy()).isNull();
     }
 
@@ -1528,21 +1603,19 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         }
         publishCommented(id);
 
-        assertThat(ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id, publishAdapter)
+        assertThat(ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id, fileAdapter)
                         .orElseThrow())
                 .isInstanceOf(ActionResult.Done.class);
 
         assertThat(filings.findById(id)).isEmpty();
-        assertThat(jdbc.queryForList(
-                        "SELECT issue_number FROM product_feedback_cleanup WHERE marker = ?", Long.class, id))
-                .containsExactly(92L);
+        var first = rows.get(id, rows.id(ReportIssues.key(id)));
+        assertThat(first.wanted()).isEqualTo(Wanted.GONE);
+        assertThat(rows.place(first).number()).isEqualTo(92L);
         // Erased before its number was recorded, the public issue is found by the marker of its publication.
-        assertThat(jdbc.queryForList(
-                        "SELECT issue_number FROM product_feedback_cleanup WHERE marker = ? AND repository_id = ?",
-                        Long.class,
-                        IssueRenderer.promotionMarker(id, "I_92"),
-                        PUBLIC_REPOSITORY.id()))
-                .containsExactly(recorded ? 301L : null);
+        var second = rows.get(id, rows.id(publication(id)));
+        assertThat(second.wanted()).isEqualTo(Wanted.GONE);
+        assertThat(rows.place(second).repositoryId()).isEqualTo(PUBLIC_REPOSITORY.id());
+        assertThat(rows.place(second).number()).isEqualTo(recorded ? 301L : null);
     }
 
     @Test
@@ -1562,11 +1635,10 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(publishAction(id)).as("the first command is the only one").containsEntry("state", "DONE");
     }
 
-    /** The report's only {@code /publish} action. */
+    /** The action of the publication of the private issue #92. */
     private Map<String, @Nullable Object> publishAction(UUID id) {
         return jdbc.queryForMap(
-                "SELECT state, stop_reason, attempts FROM agent_action WHERE lane_key = ? AND kind = 'PUBLISH_REPORT'",
-                "file_issue:" + id);
+                "SELECT state, stop_reason, attempts FROM agent_action WHERE idempotency_key = ?", publication(id));
     }
 
     private long reporterOf(UUID id) {
@@ -1671,10 +1743,23 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .orElseThrow();
         assertThat(exported.path("issue_title").asString()).isEqualTo(own.issueTitle());
         assertThat(exported.path("issue_text").asString()).isEqualTo(own.issueText());
+        assertThat(exported.path("issues"))
+                .singleElement()
+                .satisfies(issue -> assertThat(issue.path("url").asString()).isEqualTo(adminItem.issueUrl()));
         var other = new PersonScope(Objects.requireNonNull(newReporter().getId()), List.of(), List.of());
         assertThat(PersonDataBundles.records(store, store.select(other), other)).isEmpty();
-        store.erase(selected, scope);
+        transactionTemplate.executeWithoutResult(status -> store.erase(selected, scope));
         assertThat(filings.findById(id)).isEmpty();
+    }
+
+    /** The number of the issue that the report has now. */
+    private @Nullable Long issueNumber(UUID id) {
+        return reportIssues.current(id).map(IssuePlace::number).orElse(null);
+    }
+
+    /** The key of the publication of the private issue #92. */
+    private static String publication(UUID id) {
+        return ReportIssues.key(IssueRenderer.promotionMarker(id, "I_92"));
     }
 
     /** A private issue, filed for a report whose reporter kept it private. */
@@ -1692,21 +1777,25 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         publishCommented(id, 1_000L);
     }
 
-    /** A maintainer comments {@code /publish} on the private issue, and the follow-up reads it. */
-    private void publishCommented(UUID id, long commentId) {
-        followComment(id, "I_92", commentId);
+    /** A maintainer comments {@code /publish} on the private issue, which opens a request. */
+    private void publishCommented(UUID id, long commentId, ProductFeedbackIssues.Comment... earlier) {
+        followComment(id, "I_92", commentId, earlier);
         assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy()).isEqualTo("maintainer");
     }
 
-    private void followComment(UUID id, String issueNode, long commentId) {
+    /** A maintainer comments {@code /publish} on this issue, and the follow-up reads it. */
+    private void followComment(UUID id, String issueNode, long commentId, ProductFeedbackIssues.Comment... earlier) {
         jdbc.update("UPDATE product_feedback_filing SET followed_at = NULL WHERE feedback_id = ?", id);
         when(updates.states(anyList()))
                 .thenReturn(List.of(new ProductFeedbackIssues.IssueState(
                         issueNode,
                         true,
                         null,
-                        List.of(new ProductFeedbackIssues.Comment(
-                                commentId, "maintainer", false, "/publish", Instant.now())),
+                        Stream.concat(
+                                        Stream.of(earlier),
+                                        Stream.of(new ProductFeedbackIssues.Comment(
+                                                commentId, "maintainer", false, "/publish", Instant.now())))
+                                .toList(),
                         null)));
         ScheduledLocks.free(jdbc, FollowService.class, "followDue");
         follow.followDue();
@@ -1764,7 +1853,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
         var row = filings.findById(id).orElseThrow();
         assertThat(row.getState()).isEqualTo(FilingState.FILED);
-        assertThat(row.getIssueNumber()).isEqualTo(93);
+        assertThat(issueNumber(id)).isEqualTo(93L);
         assertThat(row.getRepository()).isEqualTo(moved.fullName());
         assertThat(row.getInstallationId()).isEqualTo(moved.installationId());
         filings.deleteById(id);
@@ -1791,7 +1880,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
         var row = filings.findById(id).orElseThrow();
         assertThat(row.getState()).isEqualTo(FilingState.FILED);
-        assertThat(row.getIssueNumber()).isEqualTo(94);
+        assertThat(issueNumber(id)).isEqualTo(94L);
         assertThat(row.recipient()).isEqualTo(PRIVATE_REPOSITORY);
         filings.deleteById(id);
     }
@@ -1812,19 +1901,14 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
         target.fileDue();
 
-        // The report's own store goes; its action stays, as a workspace purge leaves an instance action.
         feedbackErasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
-        assertThat(jdbc.queryForObject(
-                        "SELECT a.next_attempt_at > now() + interval '2 minutes' FROM agent_action a"
-                                + " JOIN product_feedback_cleanup c ON a.idempotency_key = 'cleanup:' || c.id"
-                                + " WHERE c.marker = ?",
-                        Boolean.class,
-                        id))
-                .as("cleanup reconciles only after the action's lease")
-                .isTrue();
         ActionTestSupport.drain(executor, jdbc);
 
         verify(issues, never()).create(any(), anyString(), anyString(), any());
+        assertThat(rows.of(id)).singleElement().satisfies(search -> {
+            assertThat(search.wanted()).isEqualTo(Wanted.GONE);
+            assertThat(search.reason()).as("nothing is left for an admin").isEqualTo(ActionStopReason.ABSENT);
+        });
     }
 
     /** A private report that filing takes next. */
@@ -1896,13 +1980,50 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
+    void shouldMoveTheListedReports() {
+        UUID listed = savedReport(false);
+        UUID resolved = savedReport(false);
+        jdbc.update("UPDATE product_feedback SET resolved_at = now() WHERE id = ?", resolved);
+        webTestClient
+                .get()
+                .uri("/admin/product-feedback/destinations")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin.getId()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reportsToMove")
+                .isEqualTo(1)
+                .jsonPath("$.reportIdsToMove")
+                .isEqualTo(List.of(listed.toString()));
+
+        UUID other = savedReport(false);
+        webTestClient
+                .post()
+                .uri("/admin/product-feedback/file-saved")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin.getId()))
+                .bodyValue(Map.of("reportIds", Collections.nCopies(500, listed)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.moved")
+                .isEqualTo(1);
+
+        assertThat(filings.findById(listed).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
+        assertThat(filings.findById(other).orElseThrow().getState()).isEqualTo(FilingState.SAVED);
+        assertThat(filedAudits(listed)).isEqualTo(1);
+    }
+
+    @Test
     void shouldMoveEverythingOnceWhenAMoveRunsTwice() {
         UUID first = olderReport();
         UUID second = savedReport(false);
         long admin = Objects.requireNonNull(this.admin.getId());
 
-        assertThat(filing.fileAllSaved(admin)).isGreaterThanOrEqualTo(2);
-        assertThat(filing.fileAllSaved(admin)).isZero();
+        List<UUID> ids = List.of(first, second, first, UUID.randomUUID());
+        assertThat(filing.fileAllSaved(ids, admin)).isEqualTo(2);
+        assertThat(filing.fileAllSaved(ids, admin)).isZero();
 
         assertThat(filings.findById(first).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
         assertThat(filings.findById(second).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
@@ -1916,7 +2037,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         long admin = Objects.requireNonNull(this.admin.getId());
         filing.fileSaved(done, admin);
 
-        filing.fileAllSaved(admin);
+        assertThat(filing.fileAllSaved(List.of(done, left), admin)).isOne();
 
         assertThat(filings.findById(left).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
         assertThat(filedAudits(done)).isEqualTo(1);
@@ -1924,12 +2045,26 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @Test
     void shouldMoveNothingWhilePaused() {
-        savedReport(false);
+        UUID id = savedReport(false);
         ProductFeedbackDestination destination = destination();
         destination.setPaused(true);
         destinationRows.save(destination);
 
-        assertThat(filing.fileAllSaved(Objects.requireNonNull(admin.getId()))).isZero();
+        webTestClient
+                .get()
+                .uri("/admin/product-feedback/destinations")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin.getId()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reportsToMove")
+                .isEqualTo(0)
+                .jsonPath("$.reportIdsToMove")
+                .isEqualTo(List.of());
+
+        assertThat(filing.fileAllSaved(List.of(id), Objects.requireNonNull(admin.getId())))
+                .isZero();
     }
 
     @Test
@@ -2081,10 +2216,13 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     private void filedPrivately(UUID id) {
-        jdbc.update(
-                "UPDATE product_feedback_filing SET state = 'FILED', route = 'PRIVATE', issue_number = 12,"
-                        + " issue_url = 'https://github.com/acme/feedback-private/issues/12' WHERE feedback_id = ?",
-                id);
+        jdbc.update("UPDATE product_feedback_filing SET state = 'FILED', route = 'PRIVATE' WHERE feedback_id = ?", id);
+        var issue = new ProductFeedbackIssues.Issue(12, "I_12", "https://github.com/acme/feedback-private/issues/12");
+        rows.filed(
+                id,
+                ReportIssues.key(id),
+                IssuePlace.in(PRIVATE_REPOSITORY, Instant.now()).at(issue),
+                null);
     }
 
     private void withNewNotice(Runnable body) {
@@ -2225,40 +2363,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         fileWhatIsDue(id);
 
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.SAVED);
-    }
-
-    @Test
-    void shouldKeepTheClosedPrivateIssueWithinReachOfErasureAfterAPromotion() {
-        Account reporter = newReporter();
-        UUID id = send(reporter, true, null);
-        filedPrivately(id);
-        jdbc.update(
-                "UPDATE product_feedback_filing SET repository = ?, repository_id = ?, installation_id = ?,"
-                        + " issue_node_id = 'I_12' WHERE feedback_id = ?",
-                PRIVATE_REPOSITORY.fullName(),
-                PRIVATE_REPOSITORY.id(),
-                PRIVATE_REPOSITORY.installationId(),
-                id);
-        ProductFeedbackFiling filing = filings.findById(id).orElseThrow();
-        filing.keepPredecessor();
-        filing.setRepository(PUBLIC_REPOSITORY.fullName());
-        filing.setRepositoryId(PUBLIC_REPOSITORY.id());
-        filing.setRoute(FilingRoute.PUBLIC);
-        filing.setIssueNumber(44L);
-        filing.setIssueNodeId("I_44");
-        filings.save(filing);
-
-        feedbackErasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
-
-        // The closed private issue keeps the report's marker; the public issue carries the marker of its publication.
-        assertThat(jdbc.queryForList(
-                        "SELECT issue_number FROM product_feedback_cleanup WHERE marker = ?", Long.class, id))
-                .containsExactly(12L);
-        assertThat(jdbc.queryForList(
-                        "SELECT issue_number FROM product_feedback_cleanup WHERE marker = ?",
-                        Long.class,
-                        IssueRenderer.promotionMarker(id, "I_12")))
-                .containsExactly(44L);
     }
 
     @Test
@@ -2409,7 +2513,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                             .as("No private report is public: %s", at)
                             .allMatch(ProductFeedbackIssues.Repository::isPrivate);
                 if (row.getState() == FilingState.FILED) {
-                    assertThat(row.getIssueNumber()).as(at).isNotNull();
+                    assertThat(issueNumber(id)).as(at).isNotNull();
                     assertThat(written).as(at).hasSize(1);
                 }
             }

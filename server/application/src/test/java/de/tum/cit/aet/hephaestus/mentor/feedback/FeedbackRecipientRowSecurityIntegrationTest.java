@@ -246,7 +246,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
         assertThat(receipt(ada)).isEqualTo("WRITE_STARTED -");
         assertThat(administrator()
                         .queryForObject(
-                                "SELECT f.state || ' ' || c.last_error FROM feedback_copy c"
+                                "SELECT f.state || ' ' || c.chat_last_error FROM feedback_copy c"
                                         + " JOIN feedback f ON f.id = c.feedback_id WHERE c.id = ?",
                                 String.class,
                                 ada.copy()))
@@ -282,7 +282,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
         assertThat(receipt(ada)).isEqualTo("WRITE_STARTED -");
         assertThat(administrator()
                         .queryForObject(
-                                "SELECT f.state || ' ' || c.last_error FROM feedback_copy c"
+                                "SELECT f.state || ' ' || c.chat_last_error FROM feedback_copy c"
                                         + " JOIN feedback f ON f.id = c.feedback_id WHERE c.id = ?",
                                 String.class,
                                 ada.copy()))
@@ -309,8 +309,8 @@ class FeedbackRecipientRowSecurityIntegrationTest {
                     RETURN NEW;
                 END
                 $$;
-                CREATE TRIGGER test_redact_in_receipt BEFORE UPDATE OF posted_at ON public.feedback_copy
-                    FOR EACH ROW WHEN (NEW.id = '%s' AND NEW.posted_at IS NOT NULL)
+                CREATE TRIGGER test_redact_in_receipt BEFORE UPDATE OF chat_posted_at ON public.feedback_copy
+                    FOR EACH ROW WHEN (NEW.id = '%s' AND NEW.chat_posted_at IS NOT NULL)
                     EXECUTE FUNCTION test_redact_in_receipt();
                 """.formatted(adas, ada.copy()));
         try {
@@ -323,7 +323,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
         assertThat(receipt(ada)).isEqualTo("WRITE_STARTED -");
         assertThat(administrator()
                         .queryForObject(
-                                "SELECT f.state || ' ' || c.last_error FROM feedback_copy c"
+                                "SELECT f.state || ' ' || c.chat_last_error FROM feedback_copy c"
                                         + " JOIN feedback f ON f.id = c.feedback_id WHERE c.id = ?",
                                 String.class,
                                 ada.copy()))
@@ -348,7 +348,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
 
         assertThat(administrator()
                         .queryForObject(
-                                "SELECT f.state || ' ' || c.last_error FROM feedback_copy c"
+                                "SELECT f.state || ' ' || c.chat_last_error FROM feedback_copy c"
                                         + " JOIN feedback f ON f.id = c.feedback_id WHERE c.id = ?",
                                 String.class,
                                 ada.copy()))
@@ -387,7 +387,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
     private static String receipt(Recipient recipient) {
         return Objects.requireNonNull(administrator()
                 .queryForObject(
-                        "SELECT state || ' ' || COALESCE(conversation_entry_id::text, '-') FROM feedback_copy WHERE id = ?",
+                        "SELECT chat_state || ' ' || COALESCE(conversation_entry_id::text, '-') FROM feedback_copy WHERE id = ?",
                         String.class,
                         recipient.copy()));
     }
@@ -488,12 +488,12 @@ class FeedbackRecipientRowSecurityIntegrationTest {
                 INSERT INTO conversation_turn (id, workspace_id, conversation_id, account_id, request_id, status, surface,
                     attempt, run_id, started_at, created_at)
                 VALUES ('%5$s', %1$d, '%4$s', %2$d, 'request-%5$s', 'RUNNING', 'APP', 1, '%9$s', now(), now());
-                INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, status, ordered_at, created_at,
+                INSERT INTO review (id, workspace_id, item_id,item_kind, kind, item_version, origin, status, ordered_at, created_at,
                     version_kind, audience)
-                VALUES ('%10$s', %1$d, %1$d, 'ITEM', 'v1', 'REQUEST', 'RUNNING', now(), now(), 'ITEM_REVISION', 'PERSONAL');
+                VALUES ('%10$s', %1$d, %1$d,(SELECT kind FROM item WHERE id=%1$d AND workspace_id=%1$d), 'ITEM', 'v1', 'REQUEST', 'RUNNING', now(), now(), 'ITEM_REVISION', 'PERSONAL');
                 INSERT INTO feedback (id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body)
                 VALUES ('%6$s', %1$d, '%10$s', %1$d,(SELECT kind FROM item WHERE id=%1$d AND workspace_id=%1$d), %2$d, 'CONVERSATION', 'READY', 'Discuss focused tests.');
-                INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, state, write_key)
+                INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, chat_state, chat_write_key)
                 VALUES ('%7$s', %1$d, '%6$s', 'CHAT_TURN', 0, 'PLANNED', '%7$s');
                 """.formatted(
                         WORKSPACE,
@@ -547,8 +547,8 @@ class FeedbackRecipientRowSecurityIntegrationTest {
                 VALUES ('%3$s', %1$d, '%4$s', %2$d, 1, 'ANSWER', 'SLACK', 'Try a focused test.', now());
                 UPDATE feedback SET state = 'DELIVERED', delivered_at = now() WHERE id = '%5$s';
                 DELETE FROM feedback_copy WHERE id = '%6$s';
-                INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, state, write_key,
-                    write_started_at, posted_at, conversation_entry_id)
+                INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, chat_state, chat_write_key,
+                    chat_write_started_at, chat_posted_at, conversation_entry_id)
                 VALUES ('%6$s', %1$d, '%5$s', 'CHAT_TURN', 0, 'POSTED', '%6$s', now(), now(), '%3$s');
                 """.formatted(
                         WORKSPACE,
@@ -566,7 +566,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
 
     private static String copyState(Recipient recipient) {
         return Objects.requireNonNull(administrator()
-                .queryForObject("SELECT state FROM feedback_copy WHERE id = ?", String.class, recipient.copy()));
+                .queryForObject("SELECT chat_state FROM feedback_copy WHERE id = ?", String.class, recipient.copy()));
     }
 
     /**

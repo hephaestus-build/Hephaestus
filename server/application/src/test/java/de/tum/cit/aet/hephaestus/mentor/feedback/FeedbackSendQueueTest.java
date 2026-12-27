@@ -31,6 +31,7 @@ class FeedbackSendQueueTest {
             new ObjectMapper(),
             mock(FeedbackRepository.class),
             mock(FeedbackCopyRepository.class),
+            mock(CommentWishes.class),
             mock(FeedbackVisibilityService.class),
             mock(Evidence.class),
             mock(FeedbackBasisRepository.class),

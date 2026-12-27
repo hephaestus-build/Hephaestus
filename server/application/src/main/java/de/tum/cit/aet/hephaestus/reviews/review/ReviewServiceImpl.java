@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -317,6 +318,12 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Instant> requestedAt(long workspaceId, UUID reviewId) {
+        return snapshots.requestedAt(workspaceId, reviewId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean requestedByComment(long workspaceId, UUID reviewId, long itemId) {
         return snapshots.requestedByComment(workspaceId, reviewId, itemId);
     }
@@ -368,7 +375,10 @@ public class ReviewServiceImpl implements ReviewService {
                         && r.requestedById() == null)
                 || (r.kind() == ReviewKind.TRIAL) != (r.origin() == ReviewOrigin.TRIAL)
                 || (r.kind() == ReviewKind.TRIAL
-                        && (r.practiceIds().size() != 1 || r.requestKey() != null || r.commentAnswer() != null))
+                        && (r.practiceIds().size() != 1
+                                || r.requestKey() == null
+                                || r.requestDigest() == null
+                                || r.commentAnswer() != null))
                 || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
                 || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL)
                         && r.batchId() == null))

@@ -12,8 +12,8 @@ import static com.slack.api.model.block.element.BlockElements.button;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.composition.ConfirmationDialogObject;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
@@ -49,7 +49,7 @@ public class SlackAppHomeService {
     public static final String ACTION_CHANNEL_MESSAGES_OPT_IN = "channel_messages_opt_in";
     public static final String ACTION_OPEN_HEPHAESTUS = "open_hephaestus_ui";
 
-    private final SlackConnections workspaceResolver;
+    private final MessageTeams teams;
     private final SlackConversationIdentityResolver identityResolver;
     private final SlackParticipantConsentRepository participantConsentRepository;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -61,7 +61,7 @@ public class SlackAppHomeService {
     private final WorkspaceSummaryQuery workspaces;
 
     public SlackAppHomeService(
-            SlackConnections workspaceResolver,
+            MessageTeams teams,
             SlackConversationIdentityResolver identityResolver,
             SlackParticipantConsentRepository participantConsentRepository,
             SlackMonitoredChannelRepository monitoredChannelRepository,
@@ -71,7 +71,7 @@ public class SlackAppHomeService {
             SlackOnboardingService onboardingService,
             SlackHephaestusUiLinks uiLinks,
             WorkspaceSummaryQuery workspaces) {
-        this.workspaceResolver = workspaceResolver;
+        this.teams = teams;
         this.identityResolver = identityResolver;
         this.participantConsentRepository = participantConsentRepository;
         this.monitoredChannelRepository = monitoredChannelRepository;
@@ -87,7 +87,7 @@ public class SlackAppHomeService {
         if (teamId == null || teamId.isBlank() || slackUserId == null || slackUserId.isBlank()) {
             return;
         }
-        Optional<Long> workspaceId = workspaceResolver.resolveWorkspaceId(teamId);
+        Optional<Long> workspaceId = teams.findWorkspaceId(teamId);
         if (workspaceId.isEmpty()) {
             log.debug("slack.apphome: app_home_opened for team={} with no active connection — skipping", teamId);
             return;
@@ -225,7 +225,7 @@ public class SlackAppHomeService {
         if (state.refusal().isPresent()) {
             return state.refusal().get().userMessage();
         }
-        return "*Get better at the work you already do.* Hephaestus is an AI mentor that helps you grow in the engineering practices your team values. In the Messages tab, ask about your team's practices and ways of working. Ask in the app about your own work and feedback.";
+        return "*Your personal AI mentor.* Hephaestus gets to know you and helps you grow. In the Messages tab, ask about your team's practices and ways of working. Ask in the app about your own work and feedback.";
     }
 
     private static String stateIcon(boolean ok) {

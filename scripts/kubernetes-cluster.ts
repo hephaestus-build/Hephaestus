@@ -90,6 +90,7 @@ import {
 	type ReceivedCall,
 	receivedCalls,
 	awaitSlackReply,
+	slackFailureEvidence,
 	slackSignature,
 	slackTs,
 	slackTurnState,
@@ -2382,6 +2383,17 @@ async function slackSnapshot(ts: string, signal: AbortSignal): Promise<SlackTurn
 	);
 }
 
+/** The outbox row of the reply to the message `ts`, as JSON, without its payload. */
+async function slackAction(ts: string, signal: AbortSignal): Promise<string> {
+	return psql(
+		`SELECT coalesce(json_agg(json_build_object('state', a.state, 'stop_reason', a.stop_reason, 'attempts', a.attempts, 'max_attempts', a.max_attempts, 'write_started_at', a.write_started_at, 'created_at', a.created_at, 'next_attempt_at', a.next_attempt_at, 'updated_at', a.updated_at, 'ended_at', a.ended_at)), '[]'::json) FROM conversation_entry q JOIN agent_action a ON a.workspace_id = q.workspace_id AND a.kind = 'SLACK_POST' AND a.idempotency_key = 'slack_reply:' || q.id WHERE q.workspace_id = ${ROLL_WORKSPACE_REF.id} AND q.kind = 'USER' AND q.surface = 'SLACK' AND q.request_id = '${slackRequestId(ts)}'`,
+		signal,
+	);
+}
+
+/** How long each read of the evidence may take after the Slack reply failed. */
+const SLACK_EVIDENCE_MS = 30_000;
+
 /** The checks on the Slack turn and on what the fake received for it. */
 export function slackTurnChecks(reply: ReceivedCall, turn: SlackTurnState | null): RollCheck[] {
 	return [
@@ -2446,6 +2458,14 @@ async function slackTurn(base: string, token: string, signingSecret: string): Pr
 		now: Date.now,
 		receive: slackReceived,
 		snapshot: async (signal) => slackSnapshot(ts, signal),
+	}).catch(async (error: unknown) => {
+		// Read here: the drill deletes the fake and its list when it ends.
+		const evidence = await slackFailureEvidence({
+			calls: async () => slackReceived(0, 0, AbortSignal.timeout(SLACK_EVIDENCE_MS)),
+			action: async () => slackAction(ts, AbortSignal.timeout(SLACK_EVIDENCE_MS)),
+		});
+		process.stderr.write(`${evidence.join("\n")}\n`);
+		throw error;
 	});
 	report(slackTurnChecks(reply, turn));
 }

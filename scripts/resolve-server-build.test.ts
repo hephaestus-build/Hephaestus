@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { isMap, isSeq, parseDocument } from "yaml";
 
 import { jobRuns, numberedIntegrationJobs } from "./ci-contract-support.ts";
+import { databaseJobs } from "./lib/integration-durations.ts";
 import {
 	imageAttestations,
 	imageManifestJob,
@@ -18,7 +19,8 @@ const requiredJobs = [
 	"Server package",
 	"Server test classes",
 	"Build / Generated API",
-	"Build / Database migrations",
+	...databaseJobs(),
+	"Build / PostgreSQL drills",
 	"Browser tests / Webapp",
 	"Images / linux/amd64",
 	"Images / linux/arm64",

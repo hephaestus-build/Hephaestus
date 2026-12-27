@@ -6,7 +6,7 @@ export function LandingFeedbackSection() {
 			aria-labelledby="landing-feedback-heading"
 			className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-14"
 		>
-			<h2 id="landing-feedback-heading" className="text-3xl font-bold tracking-tight sm:text-4xl">
+			<h2 id="landing-feedback-heading" className="type-display text-3xl sm:text-4xl">
 				How the feedback works
 			</h2>
 			<ul className="mt-4 max-w-3xl list-disc space-y-2 ps-5 text-muted-foreground">

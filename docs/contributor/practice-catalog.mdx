@@ -101,20 +101,28 @@ Reuse requires the same review digest and the frozen model-slot method. It does 
 
 ## Reading a practice from another module
 
-`PracticeVersions` in `practices.contract` gives practices to other modules as plain values.
-`versions` answers for the version that a result was checked with.
-`practices` answers for the practice as it is now, with its current version.
+The Mentor and the research export use `Practices` in `practices.contract`.
+Reviews still uses `PracticeVersions`.
+
+`versions` gives the version that the review used.
+`facts` gives the practice as it is now, with its current version.
 Choose the call by the text that the reader must show.
 The feedback on the practice page shows the present name and guidance.
 Whether a result is about the author of the work comes from the checked version.
 
-`practices` includes drafts. A reader that must not show a draft checks `inUse`.
+`facts` includes drafts. A reader that must not show a draft checks `inUse`.
 An ID that is unknown, or that belongs to another workspace, is missing from the answer.
 
 Both answers list the practices by slug, in the order of the database.
 A list that shows practices keeps this order and does not sort again.
-`matching` gives the IDs for a slug and a group. A list with such a filter compares only these IDs in its own query.
-Thus, no other module needs a join on the tables of Practices to filter or to sort.
+`bySlug` gives the IDs for a practice slug, a group slug or both. A list with such a filter compares only these IDs in its own query.
+
+`feedbackContext` gives the name, reason, example, limits and delivery conditions of the version that the review used.
+`list` gives the practices that a conversation can use, in catalog order.
+`bundleMatches` lets the research export compare each recorded version with the catalog that this release ships.
+
+The usage report counts reviewed work across workspaces in one query.
+It reads only `workspace_id`, `id` and `kind` from `practice`.
 
 `ReviewDigests` compares versions by their review digest.
 `withCurrentDigest` keeps the versions that have the review digest of the current version of their practice.
@@ -244,7 +252,6 @@ They include these checks:
 - A practice that people review is not captured, so it has no captured witness.
 
 A passing check does not prove a judgment.
-[ADR 0050](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0050-one-practice-standard-one-outcome.md) records that structural validation does not prove an assessment accurate.
 Judgment evidence is a set of held-out cases with references that a person adjudicated.
 Record it in the pull request, apart from the CI results.
 A maintainer accepts it before the change ships.
