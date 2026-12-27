@@ -503,6 +503,8 @@ function main(): void {
 			base: { type: "string", default: "origin/main" },
 			check: { type: "boolean" },
 			from: { type: "string" },
+			// With --from: that commit alone decides the order, not main.
+			alone: { type: "boolean" },
 		},
 	});
 	const { base } = values;
@@ -511,7 +513,7 @@ function main(): void {
 		if (values.check !== true) {
 			throw new Error("--from requires --check.");
 		}
-		const target = integrationTarget(undefined, cwd, true);
+		const target = values.alone === true ? values.from : integrationTarget(undefined, cwd, true);
 		console.log(comparedWith(target));
 		const problem = committedOrderProblem(values.from, cwd, { target });
 		if (problem !== undefined) {
