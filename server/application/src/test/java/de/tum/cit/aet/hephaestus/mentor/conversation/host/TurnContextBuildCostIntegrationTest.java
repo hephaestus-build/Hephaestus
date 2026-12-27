@@ -264,7 +264,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         repository.setPushedAt(now);
         repository = repositories.saveAndFlush(repository);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitors.saveAndFlush(monitor);

@@ -118,12 +118,9 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         var other = data.scenario().workspace().getId();
         assertThatThrownBy(() -> roots.renameAccount(own, "renamed-account"))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            roots.renameAccount(own, "renamed-account");
-            roots.selectRepositories(own, RepositorySelection.ALL);
-        });
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> roots.renameAccount(own, "renamed-account"));
         assertThat(column(own, "account_login")).isEqualTo("renamed-account");
-        assertThat(column(own, "repository_selection")).isEqualTo("ALL");
         assertThat(column(other, "account_login")).isNotEqualTo("renamed-account");
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             roots.renameAccount(own, "rolled-back");
@@ -139,7 +136,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         var monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner("acme/" + own.getId());
         monitor.setNativeId(own.getId() + 900_000L);
-        monitor.setWorkspace(own);
+        monitor.setWorkspaceId(own.getId());
         long monitorId = monitorRows.save(monitor).getId();
         var transaction = new TransactionTemplate(transactions);
 

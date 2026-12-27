@@ -120,7 +120,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private long scope(RepositoryToMonitor monitor) {
-        return Objects.requireNonNull(monitor.getWorkspace()).getId();
+        return monitor.getWorkspaceId();
     }
 
     /** A read of the monitored repository that begins now, as the GitHub sync begins one before it asks GitHub. */

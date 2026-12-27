@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection.Outcome;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -61,6 +61,7 @@ class GitLabSelectionSnapshots {
 
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceProviderAccounts providerAccounts;
+    private final WorkspaceSyncStates states;
     private final WorkspaceRepositoryMonitors monitors;
     private final ConnectionLocks locks;
     private final ActiveConnections sources;
@@ -72,12 +73,14 @@ class GitLabSelectionSnapshots {
     GitLabSelectionSnapshots(
             WorkspaceLookup workspaceLookup,
             WorkspaceProviderAccounts providerAccounts,
+            WorkspaceSyncStates states,
             WorkspaceRepositoryMonitors monitors,
             ConnectionLocks locks,
             ActiveConnections sources,
             WorkspaceActorSelector actorSelector) {
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
+        this.states = states;
         this.monitors = monitors;
         this.locks = locks;
         this.sources = sources;
@@ -94,10 +97,7 @@ class GitLabSelectionSnapshots {
         ActiveConnection source =
                 sources.findActive(workspaceId, IntegrationKind.GITLAB).orElse(null);
         Workspace workspace = workspaceLookup.find(workspaceId).orElse(null);
-        if (policy == null
-                || policy.repositorySelection() != RepositorySelection.SELECTED
-                || source == null
-                || workspace == null) {
+        if (policy == null || source == null || workspace == null || !states.followsSelectedOnly(workspaceId)) {
             return Capture.skip(Outcome.NOT_SELECTED);
         }
         EntityManager em = Objects.requireNonNull(entityManager);
@@ -155,10 +155,10 @@ class GitLabSelectionSnapshots {
         return sources.findActive(workspaceId, IntegrationKind.GITLAB)
                         .filter(source -> source.serverUrl().equals(snapshot.serverUrl()))
                         .isPresent()
+                && states.followsSelectedOnly(workspaceId)
                 && providerAccounts
                         .providerAccount(workspaceId)
-                        .filter(policy -> policy.repositorySelection() == RepositorySelection.SELECTED
-                                && policy.accountLogin().equals(snapshot.group()))
+                        .filter(policy -> policy.accountLogin().equals(snapshot.group()))
                         .isPresent()
                 && actorSelector
                         .connectedProviderId(workspaceId)

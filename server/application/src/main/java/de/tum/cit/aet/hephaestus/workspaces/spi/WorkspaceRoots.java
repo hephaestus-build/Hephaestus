@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 
 /**
@@ -16,8 +15,6 @@ public interface WorkspaceRoots {
      *     deleted
      */
     Workspace beginConnection(long workspaceId);
-
-    void selectRepositories(long workspaceId, RepositorySelection selection);
 
     void renameAccount(long workspaceId, String accountLogin);
 

@@ -4,12 +4,9 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,20 +14,20 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SyncedWorkspacesAdapter implements SyncedWorkspaces {
 
-    private static final Logger log = LoggerFactory.getLogger(SyncedWorkspacesAdapter.class);
-
     private final WorkspaceRepository workspaces;
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Workspace> find(long workspaceId) {
-        return workspaces.findById(workspaceId);
+    public Optional<SyncedWorkspace> find(long workspaceId) {
+        return workspaces.findById(workspaceId).map(SyncedWorkspacesAdapter::synced);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Workspace> teams() {
-        return workspaces.findAllByKind(WorkspaceKind.TEAM);
+    public List<SyncedWorkspace> teams() {
+        return workspaces.findAllByKind(WorkspaceKind.TEAM).stream()
+                .map(SyncedWorkspacesAdapter::synced)
+                .toList();
     }
 
     @Override
@@ -39,25 +36,13 @@ public class SyncedWorkspacesAdapter implements SyncedWorkspaces {
         return workspaces.findByAccountLoginIgnoreCase(accountLogin).map(Workspace::getId);
     }
 
-    @Override
-    @Transactional
-    public void recordSynced(long workspaceId, Part part, Instant syncedAt) {
-        var found = workspaces.findById(workspaceId);
-        if (found.isEmpty()) {
-            log.warn(
-                    "Failed to update workspace sync timestamp: reason=workspaceNotFound, workspaceId={}, part={}",
-                    workspaceId,
-                    part);
-            return;
-        }
-        var workspace = found.get();
-        switch (part) {
-            case USERS -> workspace.setUsersSyncedAt(syncedAt);
-            case TEAMS -> workspace.setTeamsSyncedAt(syncedAt);
-            case ISSUE_TYPES -> workspace.setIssueTypesSyncedAt(syncedAt);
-            case ISSUE_DEPENDENCIES -> workspace.setIssueDependenciesSyncedAt(syncedAt);
-            case SUB_ISSUES -> workspace.setSubIssuesSyncedAt(syncedAt);
-        }
-        workspaces.save(workspace);
+    private static SyncedWorkspace synced(Workspace workspace) {
+        return new SyncedWorkspace(
+                workspace.getId(),
+                workspace.getWorkspaceSlug(),
+                workspace.getDisplayName(),
+                workspace.getAccountLogin(),
+                workspace.getOrganizationId(),
+                workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
     }
 }

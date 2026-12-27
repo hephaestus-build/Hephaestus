@@ -243,6 +243,7 @@ public class ConversationTurnController {
             "call_limit",
             "upstream_stalled",
             "upstream_paused",
+            "capacity_lease_ended",
             "provider_unavailable",
             "model_error",
             "model_aborted",

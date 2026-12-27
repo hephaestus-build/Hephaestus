@@ -193,6 +193,7 @@ enum TableScope {
                         "workspace_model_assignment",
                         "workspace_namespace_erasure_connection",
                         "workspace_onboarding_settings",
+                        "workspace_sync_state",
                         "workspace_team_label_filter",
                         "workspace_team_repository_settings",
                         "workspace_team_settings");

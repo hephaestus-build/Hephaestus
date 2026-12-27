@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** The retention of evidence-copy receipts once their review job is deleted, on real PostgreSQL. */
@@ -43,6 +46,9 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private EvidenceReceipts custody;
@@ -63,13 +69,24 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
         UUID capturing = receipt(workspace, deleted, "CAPTURING", PEOPLE);
         UUID erased = receipt(workspace, deleted, "ERASED", "{}");
         UUID erasing = receipt(workspace, deleted, "ERASED", PEOPLE);
-        jdbc.update("DELETE FROM review_job WHERE id = ?", deleted);
+        CapturedCopies.storeFile(jdbc, workspace.getId(), live, liveReady);
+        CapturedCopies.storeFile(jdbc, workspace.getId(), deleted, ready);
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET processing_status='DONE',completed_at=now()-interval '2 days' WHERE id=?",
+                deleted);
+        transactions.executeWithoutResult(status -> assertThat(jobs.deleteUnreferencedTerminalRowsOlderThan(
+                        Instant.now().minus(Duration.ofDays(1)), 500))
+                .isNotEmpty());
+        assertThat(jobs.findById(deleted)).isEmpty();
+        assertThat(jobs.findById(live)).isPresent();
 
         // No server needs to confirm: each removes the folders of a job without its row in its next pass.
         receipts.retireReceiptsOfDeletedJobs(500);
 
         assertThat(states(liveReady, liveErased, ready, capturing, erased, erasing))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(liveReady, "READY:people", liveErased, "ERASED:cleared"));
+        assertThat(CapturedCopies.withFiles(jdbc, live, deleted)).containsExactly(liveReady);
     }
 
     @Test
@@ -133,7 +150,7 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(batch).containsOnlyKeys(all);
         all.forEach(job -> assertThat(batch.get(job))
                 .as("custody of job %s", job)
-                .isEqualTo(custody.custody(workspace.getId(), List.of(job))));
+                .isEqualTo(custody.custody(workspace.getId(), List.of(job), null)));
         assertThat(batch)
                 .hasEntrySatisfying(
                         complete, held -> assertThat(held.complete()).isTrue());

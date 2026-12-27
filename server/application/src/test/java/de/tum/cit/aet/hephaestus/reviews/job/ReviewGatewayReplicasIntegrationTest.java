@@ -455,7 +455,9 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(PersonDataCopyRecorder.class),
                 copyFence,
                 evidenceReceipts,
-                beans.getBeanProvider(AgentSandboxes.class));
+                beans.getBeanProvider(AgentSandboxes.class),
+                transactions,
+                runs);
         var catalog = new EvidenceFolderPersonDataCatalog(
                 layout,
                 jdbc,

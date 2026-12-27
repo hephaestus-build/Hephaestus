@@ -64,6 +64,11 @@ class DerivedResultEraser {
         clearCopies(ws, reviews);
     }
 
+    /** Deletes the work that open reviews of {@code work} recorded: a later attempt reads the source again. */
+    void forgetCapturedWork(long ws, ErasedWork work) {
+        rows.deleteCapturedWork(ws, itemIds(ws, work));
+    }
+
     /** A review can hold a staged copy before it stores its first result. */
     private int clearCopies(long ws, List<LockedReview> reviews) {
         return copies.clear(ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());

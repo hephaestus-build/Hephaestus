@@ -763,7 +763,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     private void monitor(Workspace target, Repository repository) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(target);
+        monitor.setWorkspaceId(target.getId());
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitorRepository.save(monitor);

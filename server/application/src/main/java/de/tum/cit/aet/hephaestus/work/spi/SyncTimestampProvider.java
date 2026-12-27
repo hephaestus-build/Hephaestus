@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * This interface handles scope-level sync timestamps, including:
  * <ul>
  *   <li>Issue types, issue dependencies, and sub-issues sync timestamps</li>
- *   <li>User and team sync timestamps</li>
+ *   <li>The team sync timestamp</li>
  * </ul>
  * <p>
  * Extracted from {@link SyncTargetProvider} to comply with the Interface Segregation Principle.
@@ -38,14 +38,6 @@ public interface SyncTimestampProvider {
      * @param syncedAt the timestamp of the sync
      */
     void updateScopeSyncTimestamp(Long scopeId, SyncType syncType, Instant syncedAt);
-
-    /**
-     * Updates the users sync timestamp for a scope.
-     *
-     * @param scopeId  the scope ID
-     * @param syncedAt the timestamp of the sync
-     */
-    void updateUsersSyncTimestamp(Long scopeId, Instant syncedAt);
 
     /**
      * Updates the teams sync timestamp for a scope.
