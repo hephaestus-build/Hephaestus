@@ -29,7 +29,7 @@ const badgeVariants = cva(
 			},
 			/** Lets a label whose words are the whole message take a second line instead of being cut. */
 			wrap: {
-				true: "h-auto min-h-5 min-w-0 shrink py-0.5 leading-4 wrap-anywhere whitespace-normal",
+				true: "h-auto min-h-5 min-w-0 shrink py-0.5 leading-4 wrap-break-word whitespace-normal",
 				false: "",
 			},
 		},
