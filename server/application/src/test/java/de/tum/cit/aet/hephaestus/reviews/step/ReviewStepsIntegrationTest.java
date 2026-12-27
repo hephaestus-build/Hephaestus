@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
@@ -57,7 +58,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     private static final String INSERT = "INSERT INTO review_step";
 
     /** The claim has no right to go on, by the run, the job or the rule. */
-    private static final String ENDED = "ATTEMPT_ENDED";
+    private static final String ENDED = ProxyAttempt.ATTEMPT_ENDED;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -150,14 +151,14 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(answer(() -> steps.succeed(lost, open.stepId(), json("1")))).isEqualTo(ENDED);
         assertThat(steps.begin(fence(), step("list")).output()).isEqualTo(json("[\"a\",\"b\"]"));
         assertThat(steps.begin(fence(), step("judge~1", "list")).output()).isEqualTo(json("\"yes\""));
+        assertThat(answer(() -> steps.succeed(fence(), open.stepId(), json("1"))))
+                .as("a try of the lost claim")
+                .isEqualTo("STEP_REFUSED");
         var again = steps.begin(fence(), step("judge~2", "list"));
         assertThat(again.output())
                 .as("the first vote does not count as the second")
                 .isNull();
         assertThat(again.tryNumber()).isEqualTo(2);
-        assertThat(answer(() -> steps.succeed(fence(), open.stepId(), json("1"))))
-                .as("a try of the lost claim")
-                .isEqualTo("STEP_REFUSED");
         assertThat(rows())
                 .containsExactly(
                         "judge~1/1/SUCCEEDED", "judge~2/1/INTERRUPTED", "judge~2/2/RUNNING", "list/1/SUCCEEDED");
@@ -311,7 +312,6 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     @ValueSource(strings = {"UNKNOWN", "ERASED"})
     void shouldClearTheContentsOfAnEndedJobWhosePeopleNoReceiptNames(String receipt) {
         done("read", "1");
-        complete(Instant.now());
         jdbc.update(
                 receipt.equals("ERASED")
                         ? "UPDATE person_evidence_copy SET state='ERASED' WHERE job_id=?"
@@ -319,7 +319,10 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 review.jobId());
 
         expire(Instant.now().minus(Duration.ofDays(14)));
+        assertThat(contents()).as("the job runs").isEqualTo(1);
 
+        complete(Instant.now());
+        expire(Instant.now().minus(Duration.ofDays(14)));
         assertThat(contents()).isZero();
     }
 
