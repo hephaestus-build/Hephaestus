@@ -1119,6 +1119,14 @@ Each server replica counts its own failed reads.
 
 `HephaestusWorkLookupFailing` reads this counter.
 
+## Sync jobs that wait
+
+`integration_sync_oldest_waiting_seconds` is a gauge. It shows for how long the oldest sync job that a server can take has waited. It is 0 if none waits.
+Each server measures it every minute, so read the maximum. Today it covers the Outline syncs.
+
+A sync of a paused workspace, or of a connection that its provider suspends, does not count.
+`HephaestusSyncWaiting` reads this gauge.
+
 ## Sync-status notifications
 
 `integration_sync_push_messages_total` counts `postgres_publish` and `postgres_receive` by `outcome` (`success` or `failure`).

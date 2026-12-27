@@ -91,6 +91,18 @@ export const ActiveJob = meta.story({
 	},
 });
 
+/** The server stopped during the sync, so nobody reads now. Another server continues the same job. */
+export const WaitingToContinue = meta.story({
+	args: { activeJob: { ...runningJob, status: "PENDING", startedAt: minutesBefore(5) } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /waiting to continue/iu })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		canvas.getByText("Reconciliation waiting to continue");
+	},
+});
+
 export const AnnouncedByHeader = meta.story({
 	args: { activeJob: runningJob, announce: false },
 	play: async ({ canvas }) => {

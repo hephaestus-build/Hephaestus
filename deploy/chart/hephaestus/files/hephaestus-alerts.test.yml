@@ -5783,6 +5783,24 @@ tests:
               summary: An outbox action has waited for more than 15 minutes since it became due
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a sync that no server takes fires
+    interval: 1m
+    input_series:
+      - series: 'integration_sync_oldest_waiting_seconds{job="hephaestus",instance="server-a:9090"}'
+        values: "1740+60x15"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusSyncWaiting
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: HephaestusSyncWaiting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A sync that a server can run has waited for more than 30 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: an outbox that drains does not fire
     interval: 1m
     input_series:

@@ -155,6 +155,14 @@ groups:
         annotations:
           summary: The name of the product feedback private repository leads to another repository; no private report is filed there unless an admin accepts it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusSyncWaiting
+        expr: max(integration_sync_oldest_waiting_seconds{job="hephaestus"}) > 1800
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: A sync that a server can run has waited for more than 30 minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A missing repository and a refused read are normal for some repositories, and a refused credential has
       # its own alert. The full sync runs at least once a day by default, so the rule asks for the others in two windows.
       # Each holds a daily run, and the six hours between them keep one bad run out of the second one.
