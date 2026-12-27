@@ -336,6 +336,43 @@ void test("a branch that main removed migrations under moves only its own", asyn
 	);
 });
 
+void test("the command moves a file after the integration branch that the pull request names, not after main", async (t) => {
+	const { cwd, git } = await fixture(true);
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	git("push", "--quiet", "origin", "stack-base:refs/heads/integration/one");
+	git("fetch", "--quiet", "origin");
+	const reorderInto = () =>
+		spawnSync(process.execPath, [script], {
+			cwd,
+			env: { ...env, PR_BASE_REF: "integration/one" },
+			encoding: "utf8",
+		});
+	const later = reorderInto();
+	assert.equal(later.status, 0, later.stderr);
+	assert.equal(git("diff", "--cached", "--name-only"), "", "a file after the branch's own stays");
+
+	git("mv", next("20261102000000-mine.xml"), next("20261101060000-mine.xml"));
+	git("commit", "--quiet", "--message", "too early");
+	const run = reorderInto();
+	assert.equal(run.status, 0, run.stderr);
+	assert.match(run.stdout, /20261101060000-mine\.xml -> \d{14}-mine\.xml/u);
+	assert.doesNotMatch(run.stdout, /parent/u);
+	git("commit", "--quiet", "--message", "renamed");
+
+	// Another clone merged a later migration into the integration branch, and this one did not fetch it.
+	git("checkout", "--quiet", "-b", "other", "origin/integration/one");
+	await writeFile(path.join(cwd, next("20991231000000-other.xml")), "<databaseChangeLog/>\n");
+	git("add", "--all");
+	git("commit", "--quiet", "--message", "other");
+	const known = git("rev-parse", "origin/integration/one");
+	git("push", "--quiet", "origin", "other:refs/heads/integration/one");
+	git("update-ref", "refs/remotes/origin/integration/one", known);
+	git("checkout", "--quiet", "feature");
+	assert.match(reorderInto().stdout, /-mine\.xml -> \d{14}-mine\.xml/u);
+});
+
 void test("a stacked branch leaves out what main and its base removed, but not what it changed", async (t) => {
 	const { cwd, git } = await fixture(true);
 	t.after(async () => {
