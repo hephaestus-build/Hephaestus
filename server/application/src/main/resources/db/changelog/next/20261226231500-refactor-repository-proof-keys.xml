@@ -185,6 +185,13 @@ $t$],
             [$t$    IF NOT FOUND OR monitor_native IS DISTINCT FROM p_native THEN RETURN false; END IF;
 $t$, $t$    IF NOT FOUND OR monitor_native IS DISTINCT FROM p_native THEN RETURN false; END IF;
     PERFORM public.settle_repository_proofs(p_workspace, p_monitor);
+$t$],
+            [$t$ ELSE p_outcome END
+    WHERE id = p_monitor AND workspace_id = p_workspace;
+$t$, $t$ ELSE p_outcome END
+    WHERE id = p_monitor AND workspace_id = p_workspace;
+    -- While a problem stops the sync, the problem stays the reason, also after a late answer.
+    PERFORM public.settle_repository_proofs(p_workspace, p_monitor);
 $t$]] END;
         FOR i IN 1 .. array_length(edits, 1) LOOP
             IF length(definition) - length(replace(definition, edits[i][1], '')) <> length(edits[i][1]) THEN
@@ -264,6 +271,9 @@ $t$, ''],
         ELSE ARRAY[
             ['p_readers bigint[], p_access_generation bigint)', 'p_readers bigint[])'],
             [$t$            AND c.repository_access_generation = p_access_generation
+$t$, ''],
+            [$t$    -- While a problem stops the sync, the problem stays the reason, also after a late answer.
+    PERFORM public.settle_repository_proofs(p_workspace, p_monitor);
 $t$, ''],
             [$t$    PERFORM public.settle_repository_proofs(p_workspace, p_monitor);
 $t$, '']] END;
