@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
@@ -46,6 +47,7 @@ public class GitLabNoteReconciliationService {
     private final GitLabOrganizationLinkService organizationLinks;
     private final GitLabProjectAdmission admission;
     private final DeletedItems deletedItems;
+    private final DeletedComments deletedComments;
     private final IssueRepository issues;
     private final IssueCommentRepository comments;
     private final PullRequestReviewCommentRepository diffComments;
@@ -67,7 +69,9 @@ public class GitLabNoteReconciliationService {
             ApplicationEventPublisher events,
             Clock clock,
             GitLabProjectAdmission admission,
-            DeletedItems deletedItems) {
+            DeletedItems deletedItems,
+            DeletedComments deletedComments) {
+        this.deletedComments = deletedComments;
         this.clock = clock;
         this.admission = admission;
         this.deletedItems = deletedItems;
@@ -219,6 +223,20 @@ public class GitLabNoteReconciliationService {
                     || !notes.confirmParent(read, parent, cancellation)) {
                 boolean unverified = admission.current(read) && !cancellation.stopsHere();
                 return new Outcome(0, admission.current(read), unverified ? 1 : 0);
+            }
+            if (!admission.current(read)) return new Outcome(0, false, 0);
+            if (cancellation.stopsHere()) return new Outcome(0, true, 0);
+            // The direct 404 holds even if the mirror write stops. Its admission binds only one workspace.
+            if (!missingNativeIds.isEmpty()) {
+                var refs = missingNativeIds.stream()
+                        .flatMap(id -> Stream.of(
+                                id.toString(),
+                                "gid://gitlab/Note/" + id,
+                                "gid://gitlab/DiffNote/" + id,
+                                "gid://gitlab/DiscussionNote/" + id))
+                        .toList();
+                transactions.executeWithoutResult(status -> deletedComments.mark(
+                        repository.getId(), IdentityProviderType.GITLAB, parent.getId(), false, refs));
             }
             Integer removed = transactions.execute(status -> {
                 if (cancellation.stopsHere()

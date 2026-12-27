@@ -1903,7 +1903,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldEraseTheReceiptOfADeletedComment(boolean eraseAccount) {
-        developerId = anotherMember("departing-author");
+        developerId = anotherMember("departing-author", "879" + workspace.getId());
         prepareDelivery();
         prepare(false);
         sender.send(workspace.getId(), feedbackId);

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
@@ -79,6 +80,11 @@ import reactor.core.publisher.Mono;
 class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private GitLabProjectAdmission projectAdmission;
+
+    @Autowired
+    private DeletedComments deletedComments;
+
+    private final GitLabOrganizationLinkService links = mock(GitLabOrganizationLinkService.class);
 
     @Autowired
     private ObjectProvider<WebClient.Builder> webClients;
@@ -165,6 +171,25 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         mr.setState(Issue.State.OPEN);
         mr.setRepository(repository);
         mr = pullRequests.save(mr);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"5001", "gid://gitlab/DiffNote/5001", "gid://gitlab/DiscussionNote/5001"})
+    void shouldKeepTheMarkWhenTheMirrorWriteIsRefused(String ref, @Autowired ApplicationContext context) {
+        var deleted = comment(issue, 5001);
+        var shared = ScmReviewFixtures.deliveredToBoth(context, workspaceId, issue, ensureGitLabProvider(), ref);
+        var service = service(request -> Mono.just(page("[]", 0, 1, "")));
+        when(links.mayWriteRepository(workspaceId, repository)).thenReturn(true, false, true);
+
+        assertThat(service.reconcileParent(workspaceId, repository, issue, null).removed())
+                .isZero();
+        assertThat(comments.findById(deleted.getId())).isPresent();
+        shared.assertSeen("GONE");
+
+        assertThat(service.reconcileParent(workspaceId, repository, issue, null).removed())
+                .isOne();
+        assertThat(comments.findById(deleted.getId())).isEmpty();
+        shared.assertSeen("GONE");
     }
 
     @Test
@@ -684,7 +709,6 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
     private GitLabNoteReconciliationService service(String serverUrl, GitLabWebClients clients) {
         var gitlab =
                 GitLabCallsFixture.over(GitLabCallsFixture.connected(workspaceId, serverUrl, "stored-token"), clients);
-        var links = mock(GitLabOrganizationLinkService.class);
         when(links.mayWriteRepository(workspaceId, repository)).thenReturn(true);
         var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
         return new GitLabNoteReconciliationService(
@@ -698,7 +722,8 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                 events,
                 Clock.systemUTC(),
                 projectAdmission,
-                deletedItems);
+                deletedItems,
+                deletedComments);
     }
 
     private static ClientResponse parent(String body) {

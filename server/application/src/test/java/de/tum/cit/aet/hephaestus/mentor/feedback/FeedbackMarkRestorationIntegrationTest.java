@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -1981,14 +1982,22 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         var note = children().getLast();
         String ref = github ? "PRRC_567" : "567";
         String overview = github ? "IC_568" : "568";
-        provider.references.put(note.getId(), github ? ref : "gid://gitlab/DiffNote/567");
-        provider.references.put(summary.getId(), github ? overview : "gid://gitlab/DiscussionNote/568");
+        String noteRef = github ? ref : "gid://gitlab/DiffNote/567";
+        String summaryRef = github ? overview : "gid://gitlab/DiscussionNote/568";
+        provider.references.put(note.getId(), noteRef);
+        provider.references.put(summary.getId(), summaryRef);
         sender.send(ws, feedbackId);
         UUID about = card(supportingResult);
         var tx = new TransactionTemplate(transactionManager);
         var event = EventContext.forSync(first, RepositoryRef.from(saved), type, AT);
         long parent = github ? 4123L : local;
+        var marks = context.getBean(DeletedComments.class);
         tx.executeWithoutResult(status -> {
+            if (!github) {
+                marks.mark(saved.getId(), type, parent + 1, false, List.of(noteRef));
+                marks.mark(saved.getId(), type, parent, false, List.of(noteRef + "0"));
+                return;
+            }
             context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, parent + 1, ref, event));
             context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, parent, ref + "0", event));
             context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, parent, null, event));
@@ -1996,7 +2005,10 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children()).extracting(FeedbackCopy::getSeen).containsOnly("PRESENT");
 
         var deleted = new ScmDomainEvent.ReviewCommentDeleted(23L, parent, ref, event);
-        tx.executeWithoutResult(status -> context.publishEvent(deleted));
+        tx.executeWithoutResult(status -> {
+            if (github) context.publishEvent(deleted);
+            else marks.mark(saved.getId(), type, parent, false, List.of(noteRef));
+        });
         assertThat(children()).extracting(FeedbackCopy::getSeen).containsExactly("PRESENT", "GONE");
         assertThat(children().getLast().getExternalUrl()).isNull();
         var detail = staff.detail(ws, feedbackId);
@@ -2008,6 +2020,10 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(copyOf(about).state()).isEqualTo(FeedbackCardCopyState.POSTED);
 
         tx.executeWithoutResult(status -> {
+            if (!github) {
+                marks.mark(saved.getId(), type, parent, false, List.of(summaryRef, noteRef));
+                return;
+            }
             context.publishEvent(new ScmDomainEvent.CommentDeleted(24L, local, overview, event));
             context.publishEvent(deleted);
         });
