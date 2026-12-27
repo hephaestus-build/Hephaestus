@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
@@ -121,6 +122,9 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     @Autowired
     private AttemptInputs inputs;
+
+    @Autowired
+    private ReviewCompositionContinuation continuation;
 
     @Autowired
     private AgentRuns agentRuns;
@@ -272,11 +276,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         var last = fence();
         switch (end) {
             case CANCELLED -> lifecycle.cancel(workspace, review.jobId());
-            case SEALED ->
-                jdbc.update(
-                        "UPDATE review_job SET admission_attempt=0,admission_digest=? WHERE id=?",
-                        "b".repeat(64),
-                        review.jobId());
+            case SEALED -> seal();
             case ERASED -> jdbc.update("UPDATE person_evidence_copy SET state='ERASED' WHERE job_id=?", review.jobId());
             case REFUSED ->
                 jdbc.update(
@@ -557,10 +557,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         review = running(data.onOtherWork(scenario));
         copy(review, "COMPLETE");
         done("read", "1");
-        jdbc.update(
-                "UPDATE review_job SET admission_attempt=0,admission_digest=? WHERE id=?",
-                "b".repeat(64),
-                review.jobId());
+        seal();
         assertThat(clearStepsWithoutResult()).isZero();
         assertThat(contents()).isEqualTo(1);
     }
@@ -586,6 +583,27 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(rows()).containsExactly("read/1/SUCCEEDED", "read/2/SUCCEEDED");
     }
 
+    /** The composition of a sealed review reads another copy, and its steps are still there for readers. */
+    @Test
+    void shouldKeepTheContentsWhenTheCompositionPublishesItsCopy() throws Exception {
+        UUID copy = CapturedCopies.publish(captures, inputs, job(), Map.of());
+        run();
+        done("read", "1");
+        seal();
+
+        continuation.stageWithoutInputs(job()).close();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT evidence_copy_id FROM review_job WHERE id=?", UUID.class, review.jobId()))
+                .isNotEqualTo(copy);
+        assertThat(contents()).isEqualTo(1);
+        expire(Instant.now().minus(Duration.ofDays(14)));
+        assertThat(contents()).as("before their time").isEqualTo(1);
+        complete(Instant.now());
+        expire(Instant.now().minus(Duration.ofDays(14)));
+        assertThat(contents()).as("the job ended").isEqualTo(1);
+    }
+
     /** The person chose no AI while the review waited for its next attempt. */
     @Test
     void shouldClearTheContentsWhenTheNextClaimCancelsTheReview() {
@@ -597,9 +615,11 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?",
                 scenario.account().getId());
         var claims = SandboxReviewClaims.claimService(context, policy);
+        String subject = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, last.runId()));
 
         var claimed = transactions.execute(status -> claims.claimLeased(agentRuns
-                .claimSubject(workspace, ReviewRunKind.subject(reviewId()), Set.of(AgentRunKind.REVIEW))
+                .claimSubject(workspace, subject, Set.of(AgentRunKind.REVIEW))
                 .orElseThrow()
                 .fence()));
         assertThat(claimed).isEmpty();
@@ -846,6 +866,14 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 JSON.writeValueAsString(List.of(invocation())),
                 of.review().getId());
         run();
+    }
+
+    /** The results of the review are final. */
+    private void seal() {
+        jdbc.update(
+                "UPDATE review_job SET admission_attempt=0,admission_digest=? WHERE id=?",
+                "b".repeat(64),
+                review.jobId());
     }
 
     private void complete(Instant at) {

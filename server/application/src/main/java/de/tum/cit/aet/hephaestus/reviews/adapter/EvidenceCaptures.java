@@ -287,7 +287,7 @@ public class EvidenceCaptures {
     /**
      * Locks the job and its run while the attempt still holds the lease, and makes {@code copyId} the job's current
      * copy, or requires that it is. The files of an earlier copy and the contents of its steps go: no attempt reads them
-     * again.
+     * again. A job with final results keeps its steps for readers: this copy is then the one of its composition.
      */
     private void holdJob(ReviewJob job, UUID copyId, boolean current) {
         var claim = new AgentRunFence(job.getRunId(), job.getWorkspaceId(), ReviewRunKind.epoch(job.getAttempt()));
@@ -313,11 +313,10 @@ public class EvidenceCaptures {
                 job.getWorkspaceId(),
                 copyId.toString());
         jdbc.queryForObject(
-                "SELECT public.clear_review_steps(?, CAST(? AS uuid[]), CAST(? AS uuid))",
-                Long.class,
-                job.getWorkspaceId(),
-                new SqlArrayValue("text", job.getId().toString()),
-                copyId.toString());
+                """
+                SELECT public.clear_review_steps(?, ARRAY(SELECT id FROM review_job
+                  WHERE id=? AND workspace_id=? AND admission_digest IS NULL), CAST(? AS uuid))
+                """, Long.class, job.getWorkspaceId(), job.getId(), job.getWorkspaceId(), copyId.toString());
     }
 
     /**

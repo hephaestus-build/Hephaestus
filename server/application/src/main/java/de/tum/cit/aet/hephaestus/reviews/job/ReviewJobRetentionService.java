@@ -116,7 +116,10 @@ public class ReviewJobRetentionService {
         }
     }
 
-    /** The contents of a step can quote the work, so they live as long as the payload, and in an open job no longer. */
+    /**
+     * The contents of a step can quote the work, so they live as long as the payload. In an open job they go when their
+     * step is that old and its copy of the work expired.
+     */
     private void expireSteps() {
         Instant cutoff = clock.instant().minus(retention.payloadRetention());
         BoundedBatchPass.Result result = pass.run(log, "review-steps", () -> {

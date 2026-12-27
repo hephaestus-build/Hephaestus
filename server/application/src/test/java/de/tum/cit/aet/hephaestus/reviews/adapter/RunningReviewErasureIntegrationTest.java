@@ -637,19 +637,26 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         var kept = running("docs.document");
         var deletedCopy = CapturedCopies.store(jdbc, workspace, deleted.jobId());
         var keptCopy = CapturedCopies.store(jdbc, workspace, kept.jobId());
+        var ended = running("docs.document");
         ReviewStepFixtures.store(workspace, deleted.jobId(), deletedCopy);
         ReviewStepFixtures.store(workspace, kept.jobId(), keptCopy);
+        ReviewStepFixtures.store(workspace, ended.jobId(), UUID.randomUUID());
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",
+                ended.jobId());
 
         transactions.executeWithoutResult(status -> modules.forEach(module -> module.erase(
                 workspace,
                 new ItemKind("docs.document"),
-                List.of(source(deleted)),
+                List.of(source(deleted), source(ended)),
                 ItemErasure.Reason.DELETED_AT_TOOL)));
 
         assertThat(CapturedCopies.withFiles(jdbc, deleted.jobId(), kept.jobId()))
                 .containsExactly(keptCopy);
-        assertThat(ReviewStepFixtures.withContents(deleted.jobId(), kept.jobId()))
-                .containsExactly(kept.jobId());
+        assertThat(ReviewStepFixtures.withContents(deleted.jobId(), kept.jobId(), ended.jobId()))
+                .as("an ended review keeps the contents of its steps for their time")
+                .containsExactlyInAnyOrder(kept.jobId(), ended.jobId());
     }
 
     private void settle() {
