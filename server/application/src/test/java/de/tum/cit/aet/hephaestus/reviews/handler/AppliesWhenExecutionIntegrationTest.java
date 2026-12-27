@@ -410,7 +410,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         admissions.assigned(pending, practiceRows.findById(remaining).orElseThrow());
         var sources = mock(ReviewJobAssignments.class);
         when(sources.startCurrentness(any(), any())).thenReturn(PracticeStartCheck.current());
-        var kept = new KeptCopies(receipts, inputs, sources, aiChoices, Clock.systemUTC());
+        var kept = new KeptCopies(
+                receipts, inputs, sources, aiChoices, RuntimeReviewTestData.models(600), Clock.systemUTC());
         var first = jobs.findById(pending.jobId()).orElseThrow();
         assertThat(assignments.load(first)).hasSize(2);
         assertThat(handler(first, true, Set.of("App.swift"))).isNotNull();

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -36,6 +39,7 @@ class KeptCopies {
     private final AttemptInputs inputs;
     private final ReviewJobAssignments assignments;
     private final PersonAiChoices choices;
+    private final RunModelAdmission models;
     private final Clock clock;
 
     record Kept(KeptCopy copy, CapturedInputs inputs) {}
@@ -50,7 +54,7 @@ class KeptCopies {
      */
     Optional<Kept> usable(ReviewJob job, List<ReviewAssignmentSnapshot> open) {
         var kept = receipts.currentCopy(job)
-                .filter(copy -> copy.contents().expiresAt().isAfter(clock.instant()))
+                .filter(copy -> copy.contents().expiresAt().isAfter(lastUse(job)))
                 .filter(copy -> open.stream()
                         .allMatch(assignment ->
                                 copy.practices().contains(assignment.practice().practiceId())))
@@ -74,6 +78,16 @@ class KeptCopies {
         if (choices.anyRefusesAi(kept.writers())) return Optional.empty();
         for (String practice : decided) if (!current(job, practice)) return Optional.empty();
         return Optional.of(new Kept(kept, captured));
+    }
+
+    /**
+     * When an attempt that starts its work now returns its result at the latest. The recorded files go when the copy
+     * expires, also while an attempt runs, and another server then cannot build the attempt's folder.
+     */
+    private Instant lastUse(ReviewJob job) {
+        return clock.instant()
+                .plusSeconds(models.read(job.getConfigSnapshot()).timeoutSeconds())
+                .plus(SandboxLayout.RESULT_UPLOAD_GRACE);
     }
 
     private boolean current(ReviewJob job, String practiceSlug) {

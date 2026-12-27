@@ -1230,6 +1230,16 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
             PersonDataCopyRecorder recorder,
             ReviewJob job,
             PersonCopyIdentity identity) {
+        return copy(store, evidence, recorder, job, identity, mock(AttemptInputs.class));
+    }
+
+    private PreparedJobInputs copy(
+            Path store,
+            Evidence evidence,
+            PersonDataCopyRecorder recorder,
+            ReviewJob job,
+            PersonCopyIdentity identity,
+            AttemptInputs recorded) {
         var files = new JobEvidenceFiles(
                 new FabricLayout(store.toString()),
                 jobs,
@@ -1237,7 +1247,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 evidence.catalog(),
                 evidence.receipts(),
                 evidence.captures(),
-                mock(AttemptInputs.class));
+                recorded);
         files.beginPersonCapture(job);
         recorder.recordIdentity(identity);
         return files.prepare(
@@ -1695,6 +1705,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycle;
 
+    @Autowired
+    private AttemptInputs attemptInputs;
+
     @Test
     void shouldEraseDeveloperlessFileProofThroughRetainedCustodyAfterTerminalJobExpiry() {
         var provider = providers.saveAndFlush(new IdentityProvider(
@@ -1799,10 +1812,10 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var owner = evidence(mounted, recorder);
         var erased = job("folder-workspace-purge");
         var other = job("folder-workspace-keep");
-        copy(mounted, owner, recorder, erased, identity).close();
-        copy(mounted, owner, recorder, other, identity).close();
-        for (var job : List.of(erased, other))
-            CapturedCopies.storeFile(jdbc, job.getWorkspaceId(), job.getId(), copyOf(job));
+        copy(mounted, owner, recorder, erased, identity, attemptInputs).close();
+        copy(mounted, owner, recorder, other, identity, attemptInputs).close();
+        assertThat(CapturedCopies.withFiles(jdbc, erased.getId(), other.getId()))
+                .containsExactlyInAnyOrder(copyOf(erased), copyOf(other));
         RuntimeJobTestData.updateJobs(
                 jdbc,
                 "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",

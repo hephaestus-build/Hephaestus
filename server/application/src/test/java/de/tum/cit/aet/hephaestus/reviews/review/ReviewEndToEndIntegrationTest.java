@@ -1664,6 +1664,13 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sandbox.prepare(() -> {});
         sandbox.crashAfterNextStage(runId -> {
             discussionReadWhole(work, false);
+            // As a server that died during a capture of this job leaves it.
+            jdbc.update("""
+                    INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
+                    SELECT gen_random_uuid(),workspace_id,id,'CAPTURING',jsonb_build_object('attempt',attempt,
+                        'identities','[]'::jsonb,'writers','[]'::jsonb,'repositories','[]'::jsonb)
+                    FROM review_job WHERE run_id=?::uuid
+                    """, runId);
             expireLease(runId);
         });
         int providerRequests = runtime.modelRequests();

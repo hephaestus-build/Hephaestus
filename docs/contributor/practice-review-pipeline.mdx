@@ -783,19 +783,27 @@ The receipt in `person_evidence_copy` names the copy.
 One transaction stores the files, the digest of their list and the job's current copy (`EvidenceCaptures.finishCapture`).
 That transaction needs the lease of the attempt, so an attempt that lost its lease publishes no copy.
 If one file is missing or changed, the copy does not count.
+A capture that fails names its attempt in `abortedAttempt`, unless an erasure ended the receipt first.
+Such a receipt still names the people, and it vouches for no attempt.
+If the server dies during a capture, the receipt stays `CAPTURING`.
+A receipt in this state does not count when the job has another one, because no result rests on it.
 
 A new attempt uses the current copy again only when each of these is true (`KeptCopies`):
 
-- The copy is complete, and it has not expired. No erasure took it.
+- The copy is complete, and no erasure took it.
+- The copy expires only after the attempt's work time and its last upload.
+  Until then, another server can need the files to build the attempt's folder.
 - Every open practice of the job is checked on this copy.
 - The review may still read the work, and no writer in the copy chose No AI for reviews.
 - The sources of every practice that the capture decided on are current. The check syncs them first.
   This includes a practice that already ended, because the copy holds its sources too.
+  A scan compares no source: it checks its item as the capture read it.
 
 If one is false, all open practices start again on a new copy.
 A practice that has its result, or that the capture proved not to apply, keeps its own copy.
 Thus, no practice is checked on two copies.
 `review_item.evidence_copy_id` and `result.evidence_copy_id` name the copy.
+They are null for a practice that was withheld before a check, and for work that was staged before the upgrade.
 
 The server builds the files that name the attempt or a pinned practice again, such as `task.json`.
 The other files stay as the capture read them.

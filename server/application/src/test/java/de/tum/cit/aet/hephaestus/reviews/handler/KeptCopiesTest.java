@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
@@ -45,6 +46,8 @@ import org.springframework.web.client.ResourceAccessException;
 /** When a new attempt goes on with the copy of an earlier one: each check alone sends it to a new capture. */
 class KeptCopiesTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
+    private static final int WORK_SECONDS = 600;
+    private static final Instant LAST_USE = NOW.plusSeconds(WORK_SECONDS).plus(SandboxLayout.RESULT_UPLOAD_GRACE);
     private static final PersonCopyIdentity WRITER =
             new PersonCopyIdentity("GITLAB", "https://gitlab.example", "42", null);
 
@@ -52,8 +55,13 @@ class KeptCopiesTest extends BaseUnitTest {
     private final AttemptInputs inputs = mock(AttemptInputs.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final PersonAiChoices choices = mock(PersonAiChoices.class);
-    private final KeptCopies kept =
-            new KeptCopies(receipts, inputs, assignments, choices, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final KeptCopies kept = new KeptCopies(
+            receipts,
+            inputs,
+            assignments,
+            choices,
+            RuntimeReviewTestData.models(WORK_SECONDS),
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final ReviewAssignmentSnapshot open = RuntimeReviewTestData.assignment(5L, null);
@@ -61,7 +69,7 @@ class KeptCopiesTest extends BaseUnitTest {
 
     @BeforeEach
     void aUsableCopy() {
-        copy(NOW.plusSeconds(1), Set.of(open.practice().practiceId()));
+        copy(LAST_USE.plusSeconds(1), Set.of(open.practice().practiceId()));
         when(inputs.captured(job)).thenReturn(Optional.of(captured));
         when(assignments.startCurrentness(any(), anyString())).thenReturn(PracticeStartCheck.current());
     }
@@ -72,16 +80,17 @@ class KeptCopiesTest extends BaseUnitTest {
                 .hasValueSatisfying(found -> assertThat(found.inputs()).isEqualTo(captured));
     }
 
+    /** The recorded files go at the expiry, and until its last upload the attempt can need them on another server. */
     @Test
-    void shouldCaptureAgainWhenTheCopyExpired() {
-        copy(NOW, Set.of(open.practice().practiceId()));
+    void shouldCaptureAgainWhenTheCopyExpiresBeforeTheAttemptMustHaveReturnedItsResult() {
+        copy(LAST_USE.minusSeconds(1), Set.of(open.practice().practiceId()));
 
         assertCapturedAgain();
     }
 
     @Test
     void shouldCaptureAgainWhenAnOpenPracticeWasNotCheckedOnTheCopy() {
-        copy(NOW.plusSeconds(1), Set.of());
+        copy(LAST_USE.plusSeconds(1), Set.of());
 
         assertCapturedAgain();
     }

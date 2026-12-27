@@ -83,6 +83,7 @@ import de.tum.cit.aet.hephaestus.work.spi.CapturedCheckouts;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.DataInputStream;
@@ -338,20 +339,51 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
+    /** The attempt lost its lease after it read the work, so only the publication can refuse it. */
     @ParameterizedTest
     @EnumSource(LostLease.class)
-    void shouldPublishNothingWhenTheAttemptLostItsLeaseDuringItsCapture(LostLease lost) {
+    void shouldPublishNothingWhenTheAttemptLostItsLeaseDuringItsCapture(LostLease lost) throws Exception {
         var job =
                 runningJob("lost-writer-" + lost.name().toLowerCase(Locale.ROOT).replace('_', '-'));
+        var earlier = runningJob(workspaces.findById(job.getWorkspaceId()).orElseThrow(), "copied-history");
         var a = new Server(temporary.resolve("a"), job);
+        a.captureKept(earlier, () -> a.recorder.recordWriter(person("quoted-in-history")))
+                .close();
 
-        assertThatThrownBy(() -> a.captureKept(job, () -> lose(lost, job.getId())))
+        assertThatThrownBy(() -> a.captureKept(job, () -> {
+                    a.recorder.recordWriter(person("writer"));
+                    a.recorder.recordCopiedJob(earlier.getId());
+                    lose(lost, job.getId());
+                }))
                 .hasRootCauseInstanceOf(StaleRunException.class);
 
         var after = jobs.findById(job.getId()).orElseThrow();
         assertThat(after.getEvidenceCopyId()).isNull();
         assertThat(a.evidenceReceipts.currentCopy(after)).isEmpty();
         assertThat(rows(job)).isZero();
+        assertThat(jdbc.queryForList("""
+                        SELECT concat_ws(' ', state, payload->>'abortedAttempt', payload->>'attempt', payload->>'copy',
+                            (SELECT string_agg(person->>'subject', ',' ORDER BY person->>'subject')
+                             FROM jsonb_array_elements(payload->'identities') person))
+                        FROM person_evidence_copy WHERE job_id=?
+                        """, String.class, job.getId()))
+                .as("the receipt has its end, vouches for no attempt, and names everybody whom the capture copied")
+                .containsExactly("READY 0 quoted-in-history,writer");
+
+        if (lost == LostLease.EXPIRED) RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        a.captureKept(next).close();
+        assertThat(a.evidenceReceipts.currentCopy(jobs.findById(job.getId()).orElseThrow()))
+                .isPresent();
+        assertThat(a.evidenceReceipts
+                        .custody(job.getWorkspaceId(), List.of(job.getId()))
+                        .complete())
+                .as("the results of the next attempt can be admitted")
+                .isTrue();
+    }
+
+    private static PersonCopyIdentity person(String subject) {
+        return new PersonCopyIdentity("GITLAB", "https://lost-writer.example", subject, null);
     }
 
     private enum LostLease {
@@ -1082,7 +1114,10 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewJob runningJob(String name) {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name));
+        return runningJob(workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name)), name);
+    }
+
+    private ReviewJob runningJob(Workspace workspace, String name) {
         var work = modelFixtures.work(workspace, name, "chat.thread", sourceIds.incrementAndGet());
         var job = work.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);

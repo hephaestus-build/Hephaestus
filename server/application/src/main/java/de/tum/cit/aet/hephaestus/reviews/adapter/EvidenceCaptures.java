@@ -160,7 +160,8 @@ public class EvidenceCaptures {
     /**
      * Publishes the copy: in one transaction its recorded files, its receipt with the digest of their list, and the
      * job's current copy. An attempt that no longer runs its job publishes nothing. Called only after the frozen folder
-     * exists; the returned lease belongs to PreparedJobInputs.
+     * exists; the returned lease belongs to PreparedJobInputs. A failed publication ends the receipt as
+     * {@link #abortCapture} does.
      *
      * @param record records the files of the copy with this id, and says what the copy holds
      */
@@ -171,33 +172,16 @@ public class EvidenceCaptures {
         try {
             try (admission;
                     provenance) {
-                recordCopies(capture);
-                if (receipts.isSuppressed(
-                        capture.provenance().identities(), capture.admission().jdbc())) {
-                    // This capture still owns the folder lease; no runtime has received these inputs.
+                try {
+                    publish(job, capture, record);
+                } catch (RuntimeException | Error exception) {
                     try {
-                        deleteFolder(capture.workspaceId(), capture.jobId());
-                    } catch (IOException exception) {
-                        throw new UncheckedIOException(exception);
+                        endUnpublished(capture);
+                    } catch (RuntimeException unwritten) {
+                        exception.addSuppressed(unwritten);
                     }
-                    int discarded = capture.admission()
-                            .jdbc()
-                            .update("""
-                                UPDATE person_evidence_copy SET state='ERASED',payload='{}'::jsonb
-                                WHERE id=? AND job_id=? AND workspace_id=? AND state='CAPTURING'
-                                """, capture.copyId(), capture.jobId(), capture.workspaceId());
-                    if (discarded != 1) throw new IllegalStateException("Evidence capture ownership changed");
-                    throw new IllegalStateException("Copied evidence contains an erased native identity");
+                    throw exception;
                 }
-                indexDependencies(capture);
-                transactions.executeWithoutResult(status -> {
-                    var contents = record.apply(capture.copyId());
-                    // After the files, which can take long: a cancel, a claim and the run's renewal wait for these
-                    // locks.
-                    holdJob(job, capture.copyId(), false);
-                    capture.receipt().set(EvidenceReceipts.COPY, mapper.valueToTree(contents));
-                    updateReceipt(capture, jdbc);
-                });
                 capture.lease().shareWithRemovals();
             }
             return capture.lease();
@@ -211,10 +195,35 @@ public class EvidenceCaptures {
         }
     }
 
-    /**
-     * Ends a capture that published no copy. Its receipt still names whom it copied, so an erasure finds it. It names no
-     * attempt that holds it, so it vouches for none: the attempt can capture again, and has one receipt then.
-     */
+    private void publish(ReviewJob job, ActiveCapture capture, Function<UUID, CopyContents> record) {
+        recordCopies(capture);
+        if (receipts.isSuppressed(
+                capture.provenance().identities(), capture.admission().jdbc())) {
+            // This capture still owns the folder lease; no runtime has received these inputs.
+            try {
+                deleteFolder(capture.workspaceId(), capture.jobId());
+            } catch (IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+            int discarded =
+                    capture.admission().jdbc().update("""
+                        UPDATE person_evidence_copy SET state='ERASED',payload='{}'::jsonb
+                        WHERE id=? AND job_id=? AND workspace_id=? AND state='CAPTURING'
+                        """, capture.copyId(), capture.jobId(), capture.workspaceId());
+            if (discarded != 1) throw new IllegalStateException("Evidence capture ownership changed");
+            throw new IllegalStateException("Copied evidence contains an erased native identity");
+        }
+        indexDependencies(capture);
+        transactions.executeWithoutResult(status -> {
+            var contents = record.apply(capture.copyId());
+            // After the files, which can take long: a cancel, a claim and the run's renewal wait for these locks.
+            holdJob(job, capture.copyId(), false);
+            capture.receipt().set(EvidenceReceipts.COPY, mapper.valueToTree(contents));
+            if (!endReceipt(capture, jdbc)) throw new IllegalStateException("Evidence capture ownership changed");
+        });
+    }
+
+    /** Ends a capture that published no copy, so the attempt can capture again and then has one receipt of its own. */
     public void abortCapture(ReviewJob job) {
         ActiveCapture capture = ACTIVE.get();
         if (capture == null) return;
@@ -225,14 +234,25 @@ public class EvidenceCaptures {
         try (admission;
                 lease;
                 provenance) {
-            recordCopies(capture);
-            indexDependencies(capture);
-            capture.receipt().remove("attempt");
-            capture.receipt().put(EvidenceReceipts.ABORTED_ATTEMPT, job.getAttempt());
-            updateReceipt(capture, admission.jdbc());
+            if (!endUnpublished(capture)) throw new IllegalStateException("Evidence capture ownership changed");
         } finally {
             ACTIVE.remove();
         }
+    }
+
+    /**
+     * Ends the receipt of a capture that published no copy. It still names whom the capture copied, so an erasure finds
+     * it. It names no attempt that holds it and no copy, so it vouches for none.
+     *
+     * @return false when the receipt has its end already, as after an erasure
+     */
+    private boolean endUnpublished(ActiveCapture capture) {
+        recordCopies(capture);
+        indexDependencies(capture);
+        var receipt = capture.receipt();
+        receipt.remove(EvidenceReceipts.COPY);
+        receipt.set(EvidenceReceipts.ABORTED_ATTEMPT, receipt.remove("attempt"));
+        return endReceipt(capture, capture.admission().jdbc());
     }
 
     /**
@@ -569,17 +589,18 @@ public class EvidenceCaptures {
         if (changed != 1) throw new IllegalStateException("Evidence capture ownership changed");
     }
 
-    private void updateReceipt(ActiveCapture capture, JdbcOperations controls) {
-        int changed = controls.update(
-                """
+    /** Whether this ended the receipt; false when it is no longer {@code CAPTURING}. */
+    private boolean endReceipt(ActiveCapture capture, JdbcOperations controls) {
+        return controls.update(
+                        """
                 UPDATE person_evidence_copy SET payload=CAST(? AS jsonb),state='READY'
                 WHERE job_id=? AND workspace_id=? AND id=CAST(? AS uuid) AND state='CAPTURING'
                 """,
-                mapper.writeValueAsString(capture.receipt()),
-                capture.jobId(),
-                capture.workspaceId(),
-                capture.copyId().toString());
-        if (changed != 1) throw new IllegalStateException("Evidence capture ownership changed");
+                        mapper.writeValueAsString(capture.receipt()),
+                        capture.jobId(),
+                        capture.workspaceId(),
+                        capture.copyId().toString())
+                == 1;
     }
 
     private void deleteFolder(long workspaceId, UUID jobId) throws IOException {

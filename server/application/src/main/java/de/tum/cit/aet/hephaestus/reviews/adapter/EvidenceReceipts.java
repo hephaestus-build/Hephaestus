@@ -109,7 +109,18 @@ public class EvidenceReceipts {
                 new SqlArrayValue("uuid", sources.toArray()));
     }
 
-    Dependencies dependencies(Collection<UUID> sources, List<SourceReceipt> receipts) {
+    /**
+     * A receipt that is still {@code CAPTURING} published no copy, so no result rests on it: its server died, or it
+     * captures now. It counts only for a job without another receipt, which stays incomplete.
+     */
+    Dependencies dependencies(Collection<UUID> sources, List<SourceReceipt> found) {
+        var ended = found.stream()
+                .filter(receipt -> !receipt.state().equals("CAPTURING"))
+                .map(SourceReceipt::jobId)
+                .collect(Collectors.toSet());
+        var receipts = found.stream()
+                .filter(receipt -> !receipt.state().equals("CAPTURING") || !ended.contains(receipt.jobId()))
+                .toList();
         var covered = receipts.stream().map(SourceReceipt::jobId).collect(Collectors.toSet());
         boolean complete = covered.containsAll(sources)
                 && receipts.stream()
