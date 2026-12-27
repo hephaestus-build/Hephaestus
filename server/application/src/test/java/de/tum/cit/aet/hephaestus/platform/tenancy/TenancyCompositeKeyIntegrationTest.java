@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import io.micrometer.core.instrument.Counter;
+import java.util.ArrayList;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,13 +51,15 @@ class TenancyCompositeKeyIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRequireTheWorkspaceForTheMembershipView() {
-        var reporter = mock(TenancyViolationReporter.class);
-        var inspector = new WorkspaceStatementInspector(scopedTables, reporter, mock(Counter.class));
+        var refused = new ArrayList<Set<String>>();
+        var inspector = new WorkspaceStatementInspector(
+                scopedTables, (sql, unguardedTables) -> refused.add(unguardedTables), mock(Counter.class));
+
         inspector.inspect("select account_id from member_view where workspace_id=?");
-        verifyNoInteractions(reporter);
-        String unscoped = "select account_id from member_view where account_id=?";
-        inspector.inspect(unscoped);
-        verify(reporter).report(unscoped, Set.of("member_view"));
+        assertThat(refused).isEmpty();
+
+        inspector.inspect("select account_id from member_view where account_id=?");
+        assertThat(refused).containsExactly(Set.of("member_view"));
     }
 
     @Test
