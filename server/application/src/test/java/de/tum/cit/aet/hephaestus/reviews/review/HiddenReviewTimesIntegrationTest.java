@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -194,6 +195,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         var got = call("get_review", Map.of("reviewId", ofTeam.getReviewId().toString()));
         assertThat(time(got, "createdAt")).isEqualTo(DAY);
         assertThat(time(got, "completedAt")).isEqualTo(DAY);
+        assertThat(got.path("practices")).isEmpty();
 
         joinTeam();
         assertThat(time(
@@ -202,6 +204,47 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                                 Map.of("reviewId", ofTeam.getReviewId().toString())),
                         "createdAt"))
                 .isEqualTo(HIDDEN_AT);
+    }
+
+    @Test
+    void shouldGiveTheToolOnlyThePracticeProgressThatThePageShows() {
+        joinTeam();
+        for (var result : List.of(ofTeam, later)) {
+            var id = result.getReviewId();
+            var page = body("/practices/reviews/" + id).path("live");
+            asTheAdministrator();
+            var answer = call("get_review", Map.of("reviewId", id.toString()));
+            assertThat(answer.propertyNames())
+                    .containsExactlyInAnyOrder(
+                            "id",
+                            "contentState",
+                            "kind",
+                            "origin",
+                            "status",
+                            "createdAt",
+                            "completedAt",
+                            "stopReason",
+                            "item",
+                            "practices",
+                            "jobCount",
+                            "activeJobCount");
+            assertThat(answer.path("status")).isEqualTo(page.path("status"));
+            assertThat(answer.path("practices")).hasSize(1);
+            var practice = answer.path("practices").path(0);
+            var shown = page.path("practices").path(0);
+            assertThat(practice.path("slug")).isEqualTo(shown.path("slug"));
+            assertThat(practice.path("status")).isEqualTo(shown.path("status"));
+            assertThat(practice.path("reasonCode").asString(null))
+                    .isEqualTo(shown.path("reason").asString(null));
+            if (id.equals(ofTeam.getReviewId())) {
+                assertThat(practice.propertyNames())
+                        .containsExactlyInAnyOrder("slug", "status", "reasonCode", "listed", "finished");
+                assertThat(practice.path("listed")).isEqualTo(shown.path("listed"));
+                assertThat(practice.path("finished")).isEqualTo(shown.path("finished"));
+            } else {
+                assertThat(practice.propertyNames()).containsExactlyInAnyOrder("slug", "status", "reasonCode");
+            }
+        }
     }
 
     /**
@@ -448,7 +491,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .call(arguments);
         assertThat(result.isError()).as("the tool's error").isNotEqualTo(true);
-        return json.valueToTree(result.structuredContent());
+        return McpTools.withNulls(json).valueToTree(result.structuredContent());
     }
 
     private static @Nullable Instant day(@Nullable Instant at) {
