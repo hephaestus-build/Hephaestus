@@ -414,6 +414,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
             assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
         });
+        verifyNoInteractions(keptCopies);
         verify(context, never()).prepare(any(), any());
         verify(files, never()).prepare(any(), any(), any(), any(), any());
     }
@@ -574,6 +575,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
             assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
         });
+        verifyNoInteractions(keptCopies);
         verify(files, never()).beginPersonCapture(job);
         verify(context, never()).prepare(any(), any());
     }
