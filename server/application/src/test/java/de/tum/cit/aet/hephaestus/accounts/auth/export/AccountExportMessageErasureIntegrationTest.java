@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
@@ -418,15 +419,25 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
                 Timestamp.from(AT),
                 Timestamp.from(AT));
         UUID piece = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,created_at,posted_at)"
-                        + " VALUES (?,?,?,'FILE_NOTE',0,'src/Example.java',?,'POSTED',?,?)",
-                piece,
-                result.getWorkspaceId(),
-                feedback,
-                "A note that quoted the erased person.",
-                Timestamp.from(AT),
-                Timestamp.from(AT));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,created_at,posted_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'FILE_NOTE',0,'src/Example.java',?,'POSTED',CAST(? AS timestamptz),CAST(? AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,posted_at FROM sample JOIN stored USING(id)
+                """,
+                        piece,
+                        result.getWorkspaceId(),
+                        feedback,
+                        "A note that quoted the erased person.",
+                        Timestamp.from(AT),
+                        Timestamp.from(AT));
         long exportId = readyExport(developer);
         assertThat(payload(exportId, developer)).contains("A note that quoted the erased person.");
 
@@ -510,16 +521,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
         long workspace = result.getWorkspaceId();
         UUID feedbackId = deliveredFeedback(result, developer, "DELIVERED", null, "Feedback with one posted finding.");
-        UUID piece = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,created_at,posted_at)"
-                        + " VALUES (?,?,?,'FILE_NOTE',0,'src/Example.java',?,'POSTED',?,?)",
-                piece,
-                workspace,
-                feedbackId,
-                "A finding that turned out to be wrong.",
-                Timestamp.from(AT),
-                Timestamp.from(AT));
+        UUID piece = postedFinding(workspace, feedbackId);
         long exportId = readyExport(developer);
         assertThat(payload(exportId, developer)).contains("A finding that turned out to be wrong.");
 
@@ -532,7 +534,71 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         AccountExport expired = read(exportId, developer);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
         assertThat(expired.getPayload()).isNull();
-        assertThat(payload(readyExport(developer), developer)).doesNotContain("A finding that turned out to be wrong.");
+        long next = readyExport(developer);
+        assertThat(payload(next, developer)).doesNotContain("A finding that turned out to be wrong.");
+        correct(workspace, feedbackId, piece, "RETRACTED");
+        assertThat(read(next, developer).getStatus()).isEqualTo(AccountExport.Status.READY);
+    }
+
+    @Test
+    void shouldKeepTheExportWhenOnlyTheRequestToRemoveACommentChanges() {
+        var scenario = data.scenario();
+        long developer = Objects.requireNonNull(scenario.account().getId());
+        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
+        long workspace = result.getWorkspaceId();
+        UUID feedbackId = deliveredFeedback(result, developer, "DELIVERED", null, "Feedback with one posted finding.");
+        UUID piece = postedFinding(workspace, feedbackId);
+        long exportId = readyExport(developer);
+        assertThat(payload(exportId, developer)).contains("A finding that turned out to be wrong.");
+
+        assertThat(jdbc.update(
+                        "UPDATE feedback_copy SET removal_asked_at=now() WHERE workspace_id=? AND id=?",
+                        workspace,
+                        piece))
+                .isOne();
+
+        assertThat(read(exportId, developer).getStatus()).isEqualTo(AccountExport.Status.READY);
+    }
+
+    @Test
+    void shouldKeepTheExportWhenTheFeedbackOfARetractedFindingWasNeverDelivered() {
+        var scenario = data.scenario();
+        long developer = Objects.requireNonNull(scenario.account().getId());
+        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
+        long workspace = result.getWorkspaceId();
+        UUID feedbackId = deliveredFeedback(result, developer, "READY", null, "Feedback that awaits delivery.");
+        jdbc.update("UPDATE feedback SET delivered_at=NULL WHERE workspace_id=? AND id=?", workspace, feedbackId);
+        UUID piece = postedFinding(workspace, feedbackId);
+        long exportId = readyExport(developer);
+        assertThat(payload(exportId, developer)).doesNotContain("A finding that turned out to be wrong.");
+
+        correct(workspace, feedbackId, piece, "RETRACTED");
+
+        assertThat(read(exportId, developer).getStatus()).isEqualTo(AccountExport.Status.READY);
+    }
+
+    private UUID postedFinding(long workspace, UUID feedbackId) {
+        UUID piece = UUID.randomUUID();
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,created_at,posted_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'FILE_NOTE',0,'src/Example.java',?,'POSTED',CAST(? AS timestamptz),CAST(? AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,posted_at FROM sample JOIN stored USING(id)
+                """,
+                        piece,
+                        workspace,
+                        feedbackId,
+                        "A finding that turned out to be wrong.",
+                        Timestamp.from(AT),
+                        Timestamp.from(AT));
+        return piece;
     }
 
     /** A quiet edit replaces the delivered original once the edit is posted, so its words leave the export. */

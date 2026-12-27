@@ -125,6 +125,7 @@ public class CopyCorrectionTransactions {
             var removed = copies.copyIdsToRemove(workspaceId, feedbackId);
             for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId))
                 if ((copy.getState() == FeedbackCopyState.POSTED && (withdrawn || removed.contains(copy.getId())))
+                        || copy.needsRemoval()
                         || copy.restoreUnconfirmed())
                     copies.recordError(
                             workspaceId,

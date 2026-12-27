@@ -46,7 +46,6 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
             Map.entry("AgentSandbox.state", "agent: sandbox claims write it directly"),
             Map.entry("CommitIdentityResolution.state", "integration: resolver writes it directly"),
             Map.entry("Feedback.state", "practices: feedback store writes it directly"),
-            Map.entry("FeedbackCopy.state", "practices: send service writes it directly"),
             Map.entry("GitHubInstallation.status", "integration: installation flow"),
             Map.entry("ItemEvent.state", "practices: item event decisions"),
             Map.entry("McpClientGrant.status", "core: MCP client grants"),

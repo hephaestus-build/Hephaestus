@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore;
@@ -59,6 +60,9 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
     private static final int ROUNDS = 2;
     private static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
     private static final ItemKind THREAD = new ItemKind("chat.thread");
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -325,8 +329,15 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                 .param("result", result.getId())
                 .param("developer", developer)
                 .update();
-        sql.sql("INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at)"
-                        + " VALUES(:id,:ws,:feedback,'SUMMARY',0,'WRITE_STARTED',:at)")
+        owners.ofWorkspaceJob(result.getWorkspaceId());
+        sql.sql("""
+                WITH stored AS (
+                    INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                    VALUES (:id,:ws,:feedback,'SUMMARY',0) RETURNING id,workspace_id,feedback_id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','UNKNOWN','WRITE_STARTED',:at FROM stored
+                """)
                 .param("id", UUID.randomUUID())
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", round.feedback())

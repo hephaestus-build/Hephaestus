@@ -68,8 +68,20 @@ Two permissive policies would let either condition grant access.
 
 An authorized job binds the workspace from its stored work with `OwnerScope.ofWorkspaceJob`.
 Use `ofTeamJob` or `ofWorkPlaceJob` for a narrower audience.
-Each transaction binds one owner. A transaction without a workspace cannot read rows that require one.
-The binding ends when the transaction commits or rolls back.
+Each transaction binds one owner. The binding ends when the transaction commits or rolls back.
+The workspace policy above denies access when the transaction has no workspace.
+
+Use `workspace_id = coalesce(public.current_owner_workspace(), workspace_id)` for both reads and writes
+only when all three conditions hold.
+
+- A transaction that belongs to another owner writes the row.
+- The row contains no words and names no person.
+- The strict policy would require a function for each access.
+
+A bound workspace still limits access to its own rows.
+Without a bound workspace, each statement must select the workspace explicitly.
+A missing binding under the strict policy can hide an existing comment and cause a second post.
+`SHARED_WORKSPACE_TABLES` in `PersonTableRlsCompletenessTest` lists the tables that use this form.
 
 `PersonTableRlsCompletenessTest` checks each owner policy against the migrated schema.
 The changelog check refuses additions to `legacy-owner-policies.txt`.

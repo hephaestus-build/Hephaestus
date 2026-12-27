@@ -40,20 +40,20 @@ class PracticeV1ConversationReceiptDatabaseTest {
         var database = prepared(context);
         reject(
                 database,
-                "UPDATE feedback_copy SET state='WRITE_STARTED',write_started_at='2026-02-01T00:00:00Z' WHERE id='"
+                "UPDATE feedback_copy SET chat_state='WRITE_STARTED',chat_write_started_at='2026-02-01T00:00:00Z' WHERE id='"
                         + COPY + "'",
                 "23514");
         reject(
                 database,
-                "UPDATE feedback_copy SET state='WRITE_STARTED',write_started_at='2026-02-01T00:00:00Z',"
+                "UPDATE feedback_copy SET chat_state='WRITE_STARTED',chat_write_started_at='2026-02-01T00:00:00Z',"
                         + "conversation_turn_id='" + FOREIGN_TURN + "' WHERE id='" + COPY + "'",
                 "23514");
-        claim(database);
+        claim(database, false);
         // Only a copy on the work can lose its fence: a conversation may have shown the words.
         reject(
                 database,
-                "UPDATE feedback_copy SET state='FAILED',readback='ABSENT',write_started_at=NULL WHERE id='" + COPY
-                        + "'",
+                "UPDATE feedback_copy SET chat_state='FAILED',chat_readback='ABSENT',chat_write_started_at=NULL WHERE id='"
+                        + COPY + "'",
                 "55000");
         // A post without words still needs the shape of a completed write: here no answer is bound.
         reject(database, receipt(), "55000");
@@ -95,12 +95,16 @@ class PracticeV1ConversationReceiptDatabaseTest {
         reject(database, receipt(), "23514");
         showText(database, "Actual shown words.");
         // A post time without the POSTED state is no receipt.
-        reject(database, "UPDATE feedback_copy SET posted_at='2026-02-01T00:01:00Z' WHERE id='" + COPY + "'", "55000");
+        reject(
+                database,
+                "UPDATE feedback_copy SET chat_posted_at='2026-02-01T00:01:00Z' WHERE id='" + COPY + "'",
+                "55000");
         rejectWords(database, receiptWithWords(SHOWN));
         rejectWords(database, receiptWithWords("'Different words.'"));
         reject(
                 database,
-                "UPDATE feedback_copy SET state='POSTED',posted_at='2026-01-01T00:01:00Z' WHERE id='" + COPY + "'",
+                "UPDATE feedback_copy SET chat_state='POSTED',chat_posted_at='2026-01-01T00:01:00Z' WHERE id='" + COPY
+                        + "'",
                 "55000");
         PracticeMigrationFixture.execute(
                 database, "UPDATE conversation_entry SET redacted_at='2026-02-01T00:00:30Z' WHERE id='" + ANSWER + "'");
@@ -108,13 +112,14 @@ class PracticeV1ConversationReceiptDatabaseTest {
         PracticeMigrationFixture.execute(
                 database, "UPDATE conversation_entry SET redacted_at=NULL WHERE id='" + ANSWER + "'");
         // A failed transport can later supply confirmation, without another claim or a new fence.
-        PracticeMigrationFixture.execute(database, "UPDATE feedback_copy SET state='FAILED' WHERE id='" + COPY + "'");
+        PracticeMigrationFixture.execute(
+                database, "UPDATE feedback_copy SET chat_state='FAILED' WHERE id='" + COPY + "'");
         PracticeMigrationFixture.execute(database, receipt());
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT state || '|' || (body IS NULL)::text || '|' || conversation_turn_id || '|' ||"
+                        "SELECT chat_state || '|' || (body IS NULL)::text || '|' || conversation_turn_id || '|' ||"
                                 + " conversation_entry_id || '|' ||"
-                                + " (write_started_at='2026-02-01T00:00:00Z'::timestamptz)::text || '|' ||"
+                                + " (chat_write_started_at='2026-02-01T00:00:00Z'::timestamptz)::text || '|' ||"
                                 + " conversation_receipt_words(workspace_id,feedback_id,conversation_entry_id,"
                                 + "conversation_turn_id) FROM feedback_copy WHERE id='" + COPY + "'"))
                 .as("the receipt keeps no words; its answer shows them")
@@ -126,14 +131,13 @@ class PracticeV1ConversationReceiptDatabaseTest {
         rejectWords(database, receiptWithWords(SHOWN));
         reject(
                 database,
-                "UPDATE feedback_copy SET write_started_at=write_started_at+interval '1 second'" + " WHERE id='" + COPY
-                        + "'",
+                "UPDATE feedback_copy SET chat_write_started_at=chat_write_started_at+interval '1 second'"
+                        + " WHERE id='" + COPY + "'",
                 "55000");
-        reject(database, "UPDATE feedback_copy SET write_key='another-key' WHERE id='" + COPY + "'", "55000");
-        reject(database, "UPDATE feedback_copy SET write_marker='another-marker' WHERE id='" + COPY + "'", "55000");
+        reject(database, "UPDATE feedback_copy SET chat_write_key='another-key' WHERE id='" + COPY + "'", "55000");
         reject(
                 database,
-                "UPDATE feedback_copy SET posted_at=posted_at+interval '1 second' WHERE id='" + COPY + "'",
+                "UPDATE feedback_copy SET chat_posted_at=chat_posted_at+interval '1 second' WHERE id='" + COPY + "'",
                 "55000");
         assertThat(PracticeMigrationFixture.column(
                         database,
@@ -146,19 +150,19 @@ class PracticeV1ConversationReceiptDatabaseTest {
     @ValueSource(strings = {"prod", "dev"})
     void shouldKeepReceiptCustodyWhenTheBoundAnswerAndTurnAreDeleted(String context) throws Exception {
         var database = prepared(context);
-        claim(database);
+        claim(database, false);
         answer(database);
         complete(database);
         PracticeMigrationFixture.execute(
                 database,
-                "UPDATE feedback_copy SET state='POSTED',posted_at='2026-02-01T00:01:00Z',conversation_entry_id='"
+                "UPDATE feedback_copy SET chat_state='POSTED',chat_posted_at='2026-02-01T00:01:00Z',conversation_entry_id='"
                         + ANSWER + "' WHERE id='" + COPY + "'");
         PracticeMigrationFixture.execute(database, "DELETE FROM conversation_entry WHERE id='" + ANSWER + "'");
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT (conversation_entry_id IS NULL)::text || '|' || conversation_turn_id || '|' || state || '|' ||"
+                        "SELECT (conversation_entry_id IS NULL)::text || '|' || conversation_turn_id || '|' || chat_state || '|' ||"
                                 + " (body IS NULL)::text || '|' ||"
-                                + " (write_started_at IS NOT NULL AND posted_at IS NOT NULL)::text"
+                                + " (chat_write_started_at IS NOT NULL AND chat_posted_at IS NOT NULL)::text"
                                 + " FROM feedback_copy WHERE id='" + COPY + "'"))
                 .containsExactly("true|" + TURN + "|POSTED|true|true");
         reject(
@@ -168,9 +172,9 @@ class PracticeV1ConversationReceiptDatabaseTest {
         PracticeMigrationFixture.execute(database, "DELETE FROM conversation_turn WHERE id='" + TURN + "'");
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT (conversation_entry_id IS NULL AND conversation_turn_id IS NULL)::text || '|' || state || '|' ||"
+                        "SELECT (conversation_entry_id IS NULL AND conversation_turn_id IS NULL)::text || '|' || chat_state || '|' ||"
                                 + " (body IS NULL)::text || '|' ||"
-                                + " (write_started_at IS NOT NULL AND posted_at IS NOT NULL)::text"
+                                + " (chat_write_started_at IS NOT NULL AND chat_posted_at IS NOT NULL)::text"
                                 + " FROM feedback_copy WHERE id='" + COPY + "'"))
                 .containsExactly("true|POSTED|true|true");
         reject(
@@ -183,7 +187,7 @@ class PracticeV1ConversationReceiptDatabaseTest {
                 "55000");
         reject(
                 database,
-                "UPDATE feedback_copy SET write_started_at=NULL,state='PLANNED' WHERE id='" + COPY + "'",
+                "UPDATE feedback_copy SET chat_write_started_at=NULL,chat_state='PLANNED' WHERE id='" + COPY + "'",
                 "55000");
     }
 
@@ -192,12 +196,12 @@ class PracticeV1ConversationReceiptDatabaseTest {
     @ValueSource(strings = {"prod", "dev"})
     void shouldKeepReceiptCustodyWhenTheOwnerFunctionPurgesTheWorkspace(String context) throws Exception {
         var database = prepared(context);
-        claim(database);
+        claim(database, false);
         answer(database);
         complete(database);
         PracticeMigrationFixture.execute(
                 database,
-                "UPDATE feedback_copy SET state='POSTED',posted_at='2026-02-01T00:01:00Z',conversation_entry_id='"
+                "UPDATE feedback_copy SET chat_state='POSTED',chat_posted_at='2026-02-01T00:01:00Z',conversation_entry_id='"
                         + ANSWER + "' WHERE id='" + COPY + "'");
 
         try (var connection =
@@ -213,7 +217,7 @@ class PracticeV1ConversationReceiptDatabaseTest {
 
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT (conversation_entry_id IS NULL AND conversation_turn_id IS NULL)::text || '|' || state || '|'"
+                        "SELECT (conversation_entry_id IS NULL AND conversation_turn_id IS NULL)::text || '|' || chat_state || '|'"
                                 + " || (body IS NULL)::text FROM feedback_copy WHERE id='" + COPY + "'"))
                 .containsExactly("true|POSTED|true");
         assertThat(PracticeMigrationFixture.column(
@@ -226,21 +230,23 @@ class PracticeV1ConversationReceiptDatabaseTest {
     @ValueSource(strings = {"prod", "dev"})
     void shouldRefuseWordsInAReceiptThatAServerWrites(String context) throws Exception {
         var database = prepared(context);
-        claim(database);
+        claim(database, false);
         answer(database);
         complete(database);
 
-        rejectWords(database, boundReceiptWithWords());
+        rejectWords(
+                database,
+                boundReceiptWithWords().replace("state=", "chat_state=").replace("posted_at=", "chat_posted_at="));
         for (String binding : new String[] {"now(),NULL", "NULL,'" + ANSWER + "'"}) {
             rejectWords(database, """
-                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,body,write_key,posted_at,
-                    write_started_at,conversation_entry_id)
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,body,chat_write_key,chat_posted_at,
+                    chat_write_started_at,conversation_entry_id)
                 VALUES(gen_random_uuid(),978001,'00000000-0000-0000-0000-000000998161','CHAT_TURN',1,'POSTED',
                     'Actual shown words.','second-chat-key',now(),%s)
                 """.formatted(binding));
         }
         // A receipt that the 1.0 upgrade brought from 0.x keeps its words, but a binding would give them a second home.
-        migratedReceipt(database);
+        migratedReceipt(database, false);
         rejectWords(
                 database,
                 "UPDATE feedback_copy SET conversation_entry_id='" + ANSWER + "' WHERE id='" + MIGRATED + "'");
@@ -264,12 +270,12 @@ class PracticeV1ConversationReceiptDatabaseTest {
             SELECT '00000000-0000-0000-0000-000000998161',workspace_id,review_id,item_id,person_account_id,
                 'CONVERSATION','READY','Prepared brief.' FROM feedback WHERE id='00000000-0000-0000-0000-000000978044';
             """);
-        seedConversation(owner);
-        claim(owner);
+        seedConversation(owner, true);
+        claim(owner, true);
         answer(owner);
         complete(owner);
         PracticeMigrationFixture.execute(owner, boundReceiptWithWords());
-        migratedReceipt(owner);
+        migratedReceipt(owner, true);
         // The server delivers the feedback in the transaction of its receipt. The last two receipts lost their answer,
         // and
         // hold only an answer.
@@ -341,11 +347,12 @@ class PracticeV1ConversationReceiptDatabaseTest {
     void shouldKeepOnWorkWordsAndAnchorsImmutableAfterTheFence(String context) throws Exception {
         var database = prepared(context);
         PracticeMigrationFixture.execute(database, """
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,state,write_key,write_marker)
-            VALUES('00000000-0000-0000-0000-000000998173',978001,'00000000-0000-0000-0000-000000978041',
-                'LINE_NOTE',1,'Explain the retry.','retry.ts',10,12,'NEW','PLANNED','fixed-note-key','fixed-note-marker');
-            UPDATE feedback_copy SET state='WRITE_STARTED',write_started_at='2026-02-01T00:00:00Z'
-            WHERE id='00000000-0000-0000-0000-000000998173';
+            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side)
+            VALUES('00000000-0000-0000-0000-000000998173',978001,'00000000-0000-0000-0000-000000978041','LINE_NOTE',1,'Explain the retry.','retry.ts',10,12,'NEW');
+            INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_marker)
+            VALUES('00000000-0000-0000-0000-000000998173',978001,'00000000-0000-0000-0000-000000978041','PRESENT','NOTHING','PLANNED','fixed-note-key','fixed-note-marker');
+            UPDATE comment_placement SET state='WRITE_STARTED',write_started_at='2026-02-01T00:00:00Z'
+            WHERE copy_id='00000000-0000-0000-0000-000000998173';
             """);
         for (String change : new String[] {
             "body='Other words.'",
@@ -358,14 +365,17 @@ class PracticeV1ConversationReceiptDatabaseTest {
         }) {
             reject(
                     database,
-                    "UPDATE feedback_copy SET " + change + " WHERE id='00000000-0000-0000-0000-000000998173'",
+                    (change.startsWith("write_")
+                                    ? "UPDATE comment_placement SET " + change + " WHERE copy_id="
+                                    : "UPDATE feedback_copy SET " + change + " WHERE id=")
+                            + "'00000000-0000-0000-0000-000000998173'",
                     "55000");
         }
         PracticeMigrationFixture.execute(
                 database,
-                "UPDATE feedback_copy SET kind='FILE_NOTE',"
-                        + "state='POSTED',posted_at='2026-02-01T00:01:00Z',external_ref='confirmed-note'"
-                        + " WHERE id='00000000-0000-0000-0000-000000998173'");
+                "UPDATE feedback_copy SET kind='FILE_NOTE' WHERE id='00000000-0000-0000-0000-000000998173';"
+                        + "UPDATE comment_placement SET state='POSTED',posted_at='2026-02-01T00:01:00Z',external_ref='confirmed-note'"
+                        + " WHERE copy_id='00000000-0000-0000-0000-000000998173'");
     }
 
     private static TestDatabase prepared(String context) throws Exception {
@@ -375,15 +385,15 @@ class PracticeV1ConversationReceiptDatabaseTest {
             SELECT '00000000-0000-0000-0000-000000998161',workspace_id,review_id,item_id,item_kind,person_account_id,
                 'CONVERSATION','READY','Prepared brief.' FROM feedback WHERE id='00000000-0000-0000-0000-000000978044';
             """);
-        seedConversation(database);
+        seedConversation(database, false);
         return database;
     }
 
-    private static void seedConversation(TestDatabase database) {
+    private static void seedConversation(TestDatabase database, boolean previous) {
         PracticeMigrationFixture.execute(database, """
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_marker)
+            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,%sstate,%swrite_key)
             VALUES('00000000-0000-0000-0000-000000998172',978001,'00000000-0000-0000-0000-000000998161',
-                'CHAT_TURN',0,'PLANNED','fixed-chat-key','fixed-chat-marker');
+                'CHAT_TURN',0,'PLANNED','fixed-chat-key');
             INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,payload,turn_id,created_at)
             VALUES('00000000-0000-0000-0000-000000998192',978001,'00000000-0000-0000-0000-000000978051',978003,2,'ANSWER','APP',
                 '',NULL,'00000000-0000-0000-0000-000000978053','2026-02-01T00:00:00Z');
@@ -402,24 +412,27 @@ class PracticeV1ConversationReceiptDatabaseTest {
             INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,turn_id,created_at)
             VALUES('00000000-0000-0000-0000-000000998194',978001,'00000000-0000-0000-0000-000000998193',978007,1,'ANSWER','APP',
                 'Another developer.','00000000-0000-0000-0000-000000998195','2026-02-01T00:00:00Z');
-            """);
+            """.formatted(previous ? "" : "chat_", previous ? "" : "chat_"));
     }
 
     /** A posted receipt as the 1.0 upgrade brought it from 0.x: words, but no write fence and no answer. */
-    private static void migratedReceipt(TestDatabase database) {
+    private static void migratedReceipt(TestDatabase database, boolean previous) {
         PracticeMigrationFixture.execute(
                 database,
-                "UPDATE feedback_copy SET state='POSTED',posted_at='2026-01-01T00:00:00Z',body='Words from 0.x.'"
-                        + " WHERE id='" + MIGRATED + "'");
+                ("UPDATE feedback_copy SET chat_state='POSTED',chat_posted_at='2026-01-01T00:00:00Z',body='Words from 0.x.'"
+                                + " WHERE id='" + MIGRATED + "'")
+                        .replace("chat_", previous ? "" : "chat_"));
     }
 
-    private static void claim(TestDatabase database) throws SQLException {
+    private static void claim(TestDatabase database, boolean previous) throws SQLException {
         PracticeMigrationFixture.execute(
                 database,
-                "UPDATE feedback_copy SET state='WRITE_STARTED',"
-                        + "write_started_at='2026-02-01T00:00:00Z',conversation_turn_id='" + TURN + "' WHERE id='"
-                        + COPY
-                        + "'");
+                ("UPDATE feedback_copy SET chat_state='WRITE_STARTED',"
+                                + "chat_write_started_at='2026-02-01T00:00:00Z',conversation_turn_id='" + TURN
+                                + "' WHERE id='"
+                                + COPY
+                                + "'")
+                        .replace("chat_", previous ? "" : "chat_"));
     }
 
     /**
@@ -463,12 +476,13 @@ class PracticeV1ConversationReceiptDatabaseTest {
     }
 
     private static String receipt() {
-        return "UPDATE feedback_copy SET state='POSTED',posted_at='2026-02-01T00:01:00Z' WHERE id='" + COPY + "'";
+        return "UPDATE feedback_copy SET chat_state='POSTED',chat_posted_at='2026-02-01T00:01:00Z' WHERE id='" + COPY
+                + "'";
     }
 
     private static String receiptWithWords(String body) {
-        return "UPDATE feedback_copy SET state='POSTED',posted_at='2026-02-01T00:01:00Z',body=" + body + " WHERE id='"
-                + COPY + "'";
+        return "UPDATE feedback_copy SET chat_state='POSTED',chat_posted_at='2026-02-01T00:01:00Z',body=" + body
+                + " WHERE id='" + COPY + "'";
     }
 
     /** The receipt as a server of an earlier release posts it: with its answer and the words that the answer shows. */

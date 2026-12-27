@@ -20,8 +20,9 @@ class PracticeV1FeedbackDigestDatabaseTest {
         PracticeMigrationFixture.execute(database, """
             UPDATE feedback SET composition='{"edits":3}',stop_reason='STEP_LIMIT'
             WHERE id='00000000-0000-0000-0000-000000978041';
-            UPDATE feedback_copy SET thread_ref='provider-thread',stop_reason='STEP_LIMIT'
-            WHERE id='00000000-0000-0000-0000-000000978042';
+            UPDATE feedback_copy SET stop_reason='STEP_LIMIT' WHERE id='00000000-0000-0000-0000-000000978042';
+            UPDATE comment_placement SET thread_ref='provider-thread'
+            WHERE copy_id='00000000-0000-0000-0000-000000978042';
             """);
         assertThat(PracticeMigrationFixture.column(
                         database, "SELECT composition->>'edits' FROM feedback WHERE id='" + WORK + "'"))
@@ -31,13 +32,13 @@ class PracticeV1FeedbackDigestDatabaseTest {
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("ck_feedback_composition");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, """
-            UPDATE feedback_copy SET thread_ref='other-thread'
-            WHERE id='00000000-0000-0000-0000-000000978042'
+            UPDATE comment_placement SET thread_ref='other-thread'
+            WHERE copy_id='00000000-0000-0000-0000-000000978042'
             """))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("thread binding is immutable");
         assertThat(PracticeMigrationFixture.column(database, """
-            SELECT thread_ref FROM feedback_copy WHERE id='00000000-0000-0000-0000-000000978042'
+            SELECT thread_ref FROM comment_placement WHERE copy_id='00000000-0000-0000-0000-000000978042'
             """)).containsExactly("provider-thread");
     }
 
@@ -46,23 +47,25 @@ class PracticeV1FeedbackDigestDatabaseTest {
     void shouldKeepApprovalThroughFallbackAndBindThePreparedWordsAndSide(String context) throws Exception {
         var database = NativePracticeFixture.feedbackParent(context);
         PracticeMigrationFixture.execute(database, """
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,state,write_key,write_marker)
-            VALUES('00000000-0000-0000-0000-000000997171',978001,'00000000-0000-0000-0000-000000978041',
-                'LINE_NOTE',1,'Explain the retry.','retry.ts',10,12,'OLD','PLANNED',
-                '00000000-0000-0000-0000-000000997171','<!-- hephaestus-feedback-copy:00000000-0000-0000-0000-000000997171 -->');
+            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side)
+            VALUES('00000000-0000-0000-0000-000000997171',978001,'00000000-0000-0000-0000-000000978041','LINE_NOTE',1,'Explain the retry.','retry.ts',10,12,'OLD');
+            INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_marker)
+            VALUES('00000000-0000-0000-0000-000000997171',978001,'00000000-0000-0000-0000-000000978041','PRESENT','NOTHING','PLANNED','00000000-0000-0000-0000-000000997171','<!-- hephaestus-feedback-copy:00000000-0000-0000-0000-000000997171 -->');
             """);
         var approved = PracticeMigrationFixture.column(database, "SELECT feedback_content_digest('" + WORK + "')");
         PracticeMigrationFixture.execute(database, """
-            UPDATE feedback_copy SET kind='FILE_NOTE',state='POSTED',write_started_at=now(),posted_at=now(),external_ref='provider:456'
-            WHERE id='00000000-0000-0000-0000-000000997171';
+            UPDATE feedback_copy SET kind='FILE_NOTE' WHERE id='00000000-0000-0000-0000-000000997171';
+            UPDATE comment_placement SET state='POSTED',write_started_at=now(),posted_at=now(),external_ref='provider:456'
+            WHERE copy_id='00000000-0000-0000-0000-000000997171';
             """);
         assertThat(PracticeMigrationFixture.column(database, "SELECT feedback_content_digest('" + WORK + "')"))
                 .isEqualTo(approved);
         // These changes occur before a fence; admitted receipt facts remain immutable.
         PracticeMigrationFixture.execute(database, """
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,state,write_key)
-            VALUES('00000000-0000-0000-0000-000000997172',978001,'00000000-0000-0000-0000-000000978041',
-                'LINE_NOTE',2,'Explain the delay.','retry.ts',20,22,'NEW','PLANNED','00000000-0000-0000-0000-000000997172');
+            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side)
+            VALUES('00000000-0000-0000-0000-000000997172',978001,'00000000-0000-0000-0000-000000978041','LINE_NOTE',2,'Explain the delay.','retry.ts',20,22,'NEW');
+            INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,write_key)
+            VALUES('00000000-0000-0000-0000-000000997172',978001,'00000000-0000-0000-0000-000000978041','PRESENT','NOTHING','PLANNED','00000000-0000-0000-0000-000000997172');
             """);
         var planned = PracticeMigrationFixture.column(database, "SELECT feedback_content_digest('" + WORK + "')");
         assertThat(planned).isNotEqualTo(approved);
@@ -83,7 +86,7 @@ class PracticeV1FeedbackDigestDatabaseTest {
         var database = NativePracticeFixture.feedbackParent(context);
         var prepared = PracticeMigrationFixture.column(database, "SELECT feedback_content_digest('" + CHAT + "')");
         PracticeMigrationFixture.execute(database, """
-            UPDATE feedback_copy SET state='WRITE_STARTED',write_started_at=now(),
+            UPDATE feedback_copy SET chat_state='WRITE_STARTED',chat_write_started_at=now(),
                 conversation_turn_id='00000000-0000-0000-0000-000000978053'
             WHERE id='00000000-0000-0000-0000-000000978045';
             UPDATE conversation_entry SET payload='{"type":"message","id":"native-answer","message":{"role":"assistant",
@@ -99,7 +102,7 @@ class PracticeV1FeedbackDigestDatabaseTest {
             UPDATE agent_run SET state='ENDED',leased_until=NULL,stop_reason='COMPLETED',ended_at=now()
             WHERE id='00000000-0000-0000-0000-000000978058';
             UPDATE conversation_turn SET status='DONE',finished_at=now() WHERE id='00000000-0000-0000-0000-000000978053';
-            UPDATE feedback_copy SET state='POSTED',posted_at=now(),
+            UPDATE feedback_copy SET chat_state='POSTED',chat_posted_at=now(),
                 conversation_entry_id='00000000-0000-0000-0000-000000978052'
             WHERE id='00000000-0000-0000-0000-000000978045';
             """);

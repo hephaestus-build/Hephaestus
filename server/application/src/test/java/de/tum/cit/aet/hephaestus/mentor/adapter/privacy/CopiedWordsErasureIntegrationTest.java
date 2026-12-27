@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -539,14 +540,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                     result.getDeveloperId(),
                     turn);
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,conversation_entry_id,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_entry_id,"
                             + "created_at) VALUES(?,?,?,'CHAT_TURN',0,'FAILED',?,now())",
                     UUID.randomUUID(),
                     result.getWorkspaceId(),
                     card,
                     answer);
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,conversation_turn_id,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_turn_id,"
                             + "created_at) VALUES(?,?,?,'CHAT_TURN',0,'FAILED',?,now())",
                     UUID.randomUUID(),
                     result.getWorkspaceId(),
@@ -564,13 +565,17 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void fileNote(UUID feedback, String body) {
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,created_at)"
-                        + " VALUES(?,?,?,'FILE_NOTE',0,'src/Example.java',?,'FAILED',now())",
-                UUID.randomUUID(),
-                result.getWorkspaceId(),
-                feedback,
-                body);
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,created_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'FILE_NOTE',0,'src/Example.java',?,'FAILED',now())
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state)
+                SELECT id,workspace_id,feedback_id,'PRESENT','NOTHING',
+                       state FROM sample JOIN stored USING(id)
+                """, UUID.randomUUID(), result.getWorkspaceId(), feedback, body);
     }
 
     /** The restriction of the person can remove their profile while the request waits, and the request keeps the names. */
@@ -1030,13 +1035,17 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var person = person();
         var frozen = select(person);
         UUID late = editOf(naming);
-        if (outside)
-            jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,"
-                            + "posted_at,external_ref) VALUES(?,?,?,'SUMMARY',0,'POSTED',now(),now(),'late-edit')",
-                    UUID.randomUUID(),
-                    result.getWorkspaceId(),
-                    late);
+        if (outside) PostgreSQLTestContainer.ownerJdbc().update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at,external_ref) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',now(),now(),'late-edit')
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,posted_at,external_ref)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_started_at,posted_at,external_ref FROM sample JOIN stored USING(id)
+                """, UUID.randomUUID(), result.getWorkspaceId(), late);
 
         if (outside) {
             assertThatThrownBy(() -> eraseInOrder(frozen, person)).isInstanceOf(PersonDataSelectionIncomplete.class);

@@ -103,6 +103,7 @@ enum TableScope {
                         "workspace_slug_reservation");
             case WORKSPACE ->
                 Set.of(
+                        "comment_placement",
                         "activity_automation",
                         "activity_event",
                         "card_command",

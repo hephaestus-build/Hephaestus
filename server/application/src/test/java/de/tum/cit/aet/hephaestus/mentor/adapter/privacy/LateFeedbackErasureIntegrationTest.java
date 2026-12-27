@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -74,6 +75,9 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(2L);
         assertThat(count("SELECT count(*) FROM result WHERE id=?", result)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", late)).isZero();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject("SELECT count(*) FROM comment_placement WHERE owner_id=?", Long.class, late))
+                .isZero();
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE feedback_id=?", late))
                 .isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE body=?", BODY))
@@ -110,8 +114,10 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         var frozen = preview();
         UUID late = feedback(result);
         UUID copy = copy(late, "WRITE_STARTED", Instant.now());
-        jdbc.update(
-                "UPDATE feedback_copy SET state='POSTED', external_ref='late-ref', posted_at=now() WHERE id=?", copy);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='POSTED', external_ref='late-ref', posted_at=now() WHERE copy_id=?",
+                        copy);
         assertThatThrownBy(() -> eraseInOrder(frozen)).isInstanceOf(IllegalStateException.class);
 
         var resumed = resume(frozen);
@@ -123,6 +129,9 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         eraseInOrder(resumed);
         assertThat(count("SELECT count(*) FROM result WHERE id=?", result)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", late)).isZero();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject("SELECT count(*) FROM comment_placement WHERE owner_id=?", Long.class, late))
+                .isZero();
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isZero();
     }
 
@@ -161,14 +170,24 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID copy(UUID feedback, String state, @Nullable Instant writeStartedAt) {
         UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at)"
-                        + " VALUES(?,?,?,'SUMMARY',0,?,?)",
-                id,
-                scenario.workspace().getId(),
-                feedback,
-                state,
-                writeStartedAt == null ? null : Timestamp.from(writeStartedAt));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,?,CAST(? AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT',CASE state WHEN 'POSTED' THEN 'PRESENT' WHEN 'RETRACTED' THEN 'GONE' WHEN 'WRITE_STARTED' THEN 'UNKNOWN' ELSE 'NOTHING' END,
+                       state,write_started_at FROM sample JOIN stored USING(id)
+                """,
+                        id,
+                        scenario.workspace().getId(),
+                        feedback,
+                        state,
+                        writeStartedAt == null ? null : Timestamp.from(writeStartedAt));
         return id;
     }
 

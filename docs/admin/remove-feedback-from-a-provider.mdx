@@ -70,11 +70,12 @@ It keeps none for the person whose data it erased.
 
    ```sql
    SELECT f.id, f.review_id, f.item_id, f.destination, f.state, f.replaces_id,
-          p.id AS copy_id, p.kind, p.state AS copy_state, p.write_started_at, p.write_marker,
-          p.external_ref, p.external_url, p.edited_ref, p.edited_url, p.conversation_entry_id, p.conversation_turn_id,
-          p.path, p.start_line, p.end_line, p.side, p.posted_at
+          p.id AS copy_id, p.kind, coalesce(cp.state,p.chat_state) AS copy_state, coalesce(cp.write_started_at,p.chat_write_started_at) AS write_started_at, cp.write_marker,
+          cp.external_ref, cp.external_url, cp.edited_ref, cp.edited_url, p.conversation_entry_id, p.conversation_turn_id,
+          p.path, p.start_line, p.end_line, p.side, coalesce(cp.posted_at,p.chat_posted_at) AS posted_at
    FROM feedback f
    LEFT JOIN feedback_copy p ON p.feedback_id = f.id AND p.workspace_id = f.workspace_id
+   LEFT JOIN comment_placement cp ON cp.copy_id = p.id AND cp.workspace_id = p.workspace_id
    WHERE f.workspace_id = :'workspace_id'::bigint
      AND f.id = :'feedback_id'::uuid;
    ```

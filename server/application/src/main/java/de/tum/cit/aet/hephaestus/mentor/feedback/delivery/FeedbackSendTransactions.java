@@ -120,7 +120,12 @@ public class FeedbackSendTransactions {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         if (row.isEmpty()) return null;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
-        return new Attempt(row.get(), FeedbackSendQueue.actionOf(owner.idempotencyKey()), children, owner.attempt());
+        var action = FeedbackSendQueue.actionOf(owner.idempotencyKey());
+        if (action == FeedbackSendAction.RETRACT && children.stream().anyMatch(FeedbackCopy::located)) {
+            sendQueue.selectCorrections(row.get());
+            children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        }
+        return new Attempt(row.get(), action, children, owner.attempt());
     }
 
     /**
@@ -169,7 +174,7 @@ public class FeedbackSendTransactions {
     public void nameEditedComment(
             long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, EditedComment comment) {
         store.lock(workspaceId, feedbackId);
-        if (!owns(owner)) return;
+        if (!actions.holds(owner)) return;
         copies.nameEditedComment(workspaceId, feedbackId, copyId, comment.externalRef(), comment.externalUrl());
     }
 
@@ -190,7 +195,7 @@ public class FeedbackSendTransactions {
         var row = store.lock(workspaceId, feedbackId);
         if (row.getDeveloperId() != recipient.get())
             throw new IllegalStateException("The feedback changed its developer.");
-        if (!owns(owner)) return false;
+        if (!actions.holds(owner)) return false;
         record(row, completed);
         if (!admitted) {
             store.withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
@@ -267,7 +272,7 @@ public class FeedbackSendTransactions {
     public void receipt(long workspaceId, UUID feedbackId, ActionAttempt owner, List<CopyReceipt> receipts) {
         feedback.lockCorrectionFamily(workspaceId, feedbackId);
         var row = store.lock(workspaceId, feedbackId);
-        if (owns(owner)) {
+        if (actions.holds(owner)) {
             record(row, receipts);
             if (evaluation != null) {
                 for (CopyReceipt receipt : receipts) {
@@ -349,7 +354,7 @@ public class FeedbackSendTransactions {
     public void withholdCopies(
             long workspaceId, UUID feedbackId, ActionAttempt owner, List<UUID> copyIds, FeedbackStopReason reason) {
         store.lock(workspaceId, feedbackId);
-        if (!owns(owner)) return;
+        if (!actions.holds(owner)) return;
         for (UUID copyId : copyIds) {
             copies.withholdCopy(workspaceId, feedbackId, copyId, reason.name());
             if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, reason));
@@ -361,7 +366,7 @@ public class FeedbackSendTransactions {
     public void recordHeadCheck(
             long workspaceId, UUID feedbackId, ActionAttempt owner, List<UUID> copyIds, LiveHead head) {
         store.lock(workspaceId, feedbackId);
-        if (!owns(owner)) return;
+        if (!actions.holds(owner)) return;
         String detail = switch (head) {
             case RATE_LIMITED -> "The provider’s rate limit blocked the head check.";
             case READ_FAILED -> "Hephaestus could not check the head of the pull or merge request.";
@@ -374,7 +379,7 @@ public class FeedbackSendTransactions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void editLimited(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
         store.lock(workspaceId, feedbackId);
-        if (owns(owner)) copies.planRefused(workspaceId, feedbackId, copyId);
+        if (actions.holds(owner)) copies.planRefused(workspaceId, feedbackId, copyId);
     }
 
     /**
@@ -386,7 +391,7 @@ public class FeedbackSendTransactions {
     public void withholdEdit(
             long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, @Nullable FeedbackStopReason reason) {
         var row = store.lock(workspaceId, feedbackId);
-        if (!owns(owner)) return;
+        if (!actions.holds(owner)) return;
         var refusal = reason == null ? store.check(row).reason() : reason;
         var named = refusal == null ? FeedbackStopReason.DELIVERY_UNCONFIRMED : refusal;
         copies.withholdNotWritten(workspaceId, feedbackId, copyId, named.name());
@@ -400,7 +405,7 @@ public class FeedbackSendTransactions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void unconfirmed(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, String error) {
         store.lock(workspaceId, feedbackId);
-        if (!owns(owner)) return;
+        if (!actions.holds(owner)) return;
         copies.recordError(
                 workspaceId,
                 feedbackId,
@@ -434,7 +439,7 @@ public class FeedbackSendTransactions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordUnrecordedWrites(long workspaceId, UUID feedbackId, ActionAttempt owner) {
         store.lock(workspaceId, feedbackId);
-        if (owns(owner)) copies.recordUnrecordedWriteSent(workspaceId, feedbackId, clock.instant());
+        if (actions.holds(owner)) copies.recordUnrecordedWriteSent(workspaceId, feedbackId, clock.instant());
     }
 
     /**
@@ -446,7 +451,7 @@ public class FeedbackSendTransactions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean absent(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, Instant readAt) {
         store.lock(workspaceId, feedbackId);
-        if (!owns(owner)) return true;
+        if (!actions.holds(owner)) return true;
         var copy = copies.findByIdAndWorkspaceId(copyId, workspaceId)
                 .filter(c -> c.getFeedbackId().equals(feedbackId))
                 .orElseThrow();
@@ -498,9 +503,10 @@ public class FeedbackSendTransactions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public ActionResult finish(long workspaceId, UUID feedbackId, ActionAttempt owner) {
         var row = store.lock(workspaceId, feedbackId);
-        if (!owns(owner)) return new ActionResult.Abandoned();
+        if (!actions.holds(owner)) return new ActionResult.Abandoned();
         if (sendQueue.overtaken(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
-        boolean retract = FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT;
+        var action = FeedbackSendQueue.actionOf(owner.idempotencyKey());
+        boolean retract = action == FeedbackSendAction.RETRACT;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         var untouched = MarkRemovalScope.untouched(owner, row, children, copies);
         boolean unresolved = children.stream()
@@ -513,13 +519,23 @@ public class FeedbackSendTransactions {
         var reconciled = owner.payload().path("reconciles");
         if (!unresolved && reconciled.isString())
             unresolved = !PriorWrites.resolve(actions, workspaceId, UUID.fromString(reconciled.asString()), children);
-        project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
+        project(
+                row,
+                children,
+                unresolved,
+                !owner.payload().hasNonNull("reconciles"),
+                action == FeedbackSendAction.EDIT || retract);
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean superseded(long workspaceId, ActionAttempt owner) {
         return sendQueue.overtaken(workspaceId, owner);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdCopies(long workspaceId, UUID feedbackId) {
+        copies.lockByFeedbackId(workspaceId, feedbackId);
     }
 
     /**
@@ -552,14 +568,15 @@ public class FeedbackSendTransactions {
         if (store.recordAdopted(row.get())) row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         if (reason == ActionStopReason.SUPERSEDED) {
-            if (row.get().getState() == FeedbackState.READY || row.get().getDeliveredAt() != null) {
-                store.replaceUnsent(row.get());
-                // A correction of the posted copies waited for this send.
-                if (asksForCorrection(row.get(), copies.lockByFeedbackId(workspaceId, feedbackId)))
-                    sendQueue.follow(row.get(), FeedbackSendAction.RETRACT);
-            } else {
-                marks.restoreUnmarked(workspaceId, feedbackId);
-            }
+            // A failed or unconfirmed edit can leave a replacement post waiting in the same lane.
+            boolean replace = row.get().getState() == FeedbackState.READY
+                    || row.get().getDeliveredAt() != null
+                    || children.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED);
+            if (replace) store.replaceUnsent(row.get());
+            // A removal can have withheld the last planned copy while this send waited.
+            if (asksForCorrection(row.get(), replace ? copies.lockByFeedbackId(workspaceId, feedbackId) : children))
+                sendQueue.follow(row.get(), FeedbackSendAction.RETRACT);
+            else if (!replace) marks.restoreUnmarked(workspaceId, feedbackId);
             return;
         }
         if (reason == ActionStopReason.WORKSPACE_INACTIVE
@@ -582,7 +599,7 @@ public class FeedbackSendTransactions {
             return;
         }
         boolean unresolved = children.stream().anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED);
-        if (state != ActionState.DONE) project(row.get(), children, unresolved, true);
+        if (state != ActionState.DONE) project(row.get(), children, unresolved, true, false);
         if (unresolved) return;
         var settled = copies.lockByFeedbackId(workspaceId, feedbackId);
         if (asksForCorrection(row.get(), settled)) {
@@ -599,12 +616,15 @@ public class FeedbackSendTransactions {
                             .isEmpty()
                     && copies.lockByFeedbackId(workspaceId, feedbackId).stream()
                             .anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED)
-                    && !visibility.withdrawn(workspaceId, feedbackId))
-                sendQueue.follow(row.get(), FeedbackSendAction.POST);
+                    && !visibility.withdrawn(workspaceId, feedbackId)) {
+                if (!sendQueue.follow(row.get(), FeedbackSendAction.POST))
+                    store.withhold(row.get(), FeedbackStopReason.ITEM_NOT_VISIBLE);
+            }
         }
     }
 
-    private void project(Feedback row, List<FeedbackCopy> children, boolean unresolved, boolean failPlanned) {
+    private void project(
+            Feedback row, List<FeedbackCopy> children, boolean unresolved, boolean failPlanned, boolean keepDeleted) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
         boolean withheld = false;
@@ -626,11 +646,11 @@ public class FeedbackSendTransactions {
             }
             withheld = !unwritten.isEmpty();
         }
-        // A finished recheck can hand planned copies to a later send. Other sends settle the copies they owned.
+        // An edit or correction leaves deleted comments for a later post. A recheck leaves all planned copies.
         boolean failed = failPlanned
                 && !unresolved
                 && !visibility.withdrawn(workspaceId, feedbackId)
-                && copies.failUnstarted(workspaceId, feedbackId) > 0;
+                && copies.failUnstarted(workspaceId, feedbackId, keepDeleted) > 0;
         var projection = FeedbackSendStateMachine.project(
                 row, failed || withheld ? copies.lockByFeedbackId(workspaceId, feedbackId) : children);
         outcomes.update(row, projection.state(), projection.stopReason(), projection.deliveredAt());
@@ -646,9 +666,10 @@ public class FeedbackSendTransactions {
         var removed = copies.copyIdsToRemove(workspaceId, row.getId());
         boolean remove = children.stream()
                 .anyMatch(c -> c.getLastError() == null
-                        && (c.getState() == FeedbackCopyState.POSTED
-                                ? withdrawn || removed.contains(c.getId())
-                                : c.getRemovalAskedAt() != null && c.restoreUnconfirmed()));
+                        && (c.needsRemoval()
+                                || (c.getState() == FeedbackCopyState.POSTED
+                                        ? withdrawn || removed.contains(c.getId())
+                                        : c.getRemovalAskedAt() != null && c.restoreUnconfirmed())));
         if (remove) return true;
         return !withdrawn
                 && children.stream()
@@ -662,8 +683,9 @@ public class FeedbackSendTransactions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void error(long workspaceId, UUID feedbackId, ActionAttempt owner) {
         var row = store.lock(workspaceId, feedbackId);
-        if (!owns(owner)) return;
-        if (FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT) {
+        if (!actions.holds(owner)) return;
+        var action = FeedbackSendQueue.actionOf(owner.idempotencyKey());
+        if (action == FeedbackSendAction.RETRACT) {
             boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
             var removed = copies.copyIdsToRemove(workspaceId, feedbackId);
             var children = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId);
@@ -681,7 +703,9 @@ public class FeedbackSendTransactions {
                 if (copy.getState() == FeedbackCopyState.RETRACTED
                         && copy.getRemovalAskedAt() != null
                         && !copy.restoreUnconfirmed()) continue;
-                if (copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED)
+                if (copy.needsRemoval()
+                        || copy.getState() == FeedbackCopyState.POSTED
+                        || copy.getState() == FeedbackCopyState.RETRACTED)
                     copies.recordError(
                             workspaceId,
                             feedbackId,
@@ -692,7 +716,8 @@ public class FeedbackSendTransactions {
             }
             return;
         }
-        if (!owner.payload().hasNonNull("reconciles")) copies.failUnstarted(workspaceId, feedbackId);
+        if (!owner.payload().hasNonNull("reconciles"))
+            copies.failUnstarted(workspaceId, feedbackId, action == FeedbackSendAction.EDIT);
         for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId))
             if (copy.getState() == FeedbackCopyState.WRITE_STARTED)
                 copies.recordError(
@@ -704,13 +729,9 @@ public class FeedbackSendTransactions {
                         "Provider call did not produce a confirmed receipt.");
     }
 
-    private boolean owns(ActionAttempt owner) {
-        return actions.holds(owner);
-    }
-
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void refuseTarget(long workspaceId, UUID feedbackId, ActionAttempt owner, FeedbackStopReason reason) {
         var row = store.lock(workspaceId, feedbackId);
-        if (owns(owner) && !owner.payload().hasNonNull("reconciles")) store.withhold(row, reason);
+        if (actions.holds(owner) && !owner.payload().hasNonNull("reconciles")) store.withhold(row, reason);
     }
 }

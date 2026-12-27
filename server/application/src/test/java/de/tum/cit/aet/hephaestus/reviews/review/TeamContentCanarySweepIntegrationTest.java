@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -1707,15 +1708,17 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         long workspace = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT workspace_id FROM feedback WHERE id = ?", Long.class, feedback));
         UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback_copy(id, workspace_id, feedback_id, kind, position, state, external_ref,"
-                        + " write_started_at, posted_at, write_key)"
-                        + " VALUES (?, ?, ?, 'SUMMARY', 0, 'POSTED', ?, now(), now(), ?)",
-                id,
-                workspace,
-                feedback,
-                "canary:" + id,
-                id.toString());
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,external_ref,write_started_at,posted_at,write_key) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',?,now(),now(),?)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,external_ref,write_started_at,posted_at,write_key)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,external_ref,write_started_at,posted_at,write_key FROM sample JOIN stored USING(id)
+                """, id, workspace, feedback, "canary:" + id, id.toString());
     }
 
     /** An update that the table's guard trigger refuses: written as a fixture, with the triggers off for it alone. */

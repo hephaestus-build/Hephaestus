@@ -38,7 +38,7 @@ class PracticeHistoryDatabaseTest {
         assertThat(column(database, """
             SELECT right(feedback_id::text,6) || '|' || kind || '|' || state || '|' ||
                 coalesce(external_ref,'none') || '|' || (posted_at IS NOT NULL)
-            FROM feedback_copy WHERE feedback_id IN('00000000-0000-0000-0000-000000992317',
+            FROM feedback_copy c JOIN comment_placement p ON p.copy_id=c.id WHERE feedback_id IN('00000000-0000-0000-0000-000000992317',
                 '00000000-0000-0000-0000-000000992318') ORDER BY feedback_id,position
             """))
                 .containsExactly(
@@ -116,11 +116,11 @@ class PracticeHistoryDatabaseTest {
         // A send that released projection retired keeps its approved text and posted reference. The approval is
         // deleted.
         assertThat(column(database, """
-            SELECT f.state || '|' || f.body || '|' || c.state || '|' || (c.body IS NULL) || '|' || c.external_ref
+            SELECT f.state || '|' || f.body || '|' || p.state || '|' || (c.body IS NULL) || '|' || p.external_ref
                 || '|' || coalesce(s.state,'no send') || '|' || (h.facts->'dispatch'->>'payloadCleared')
                 || '|' || (h.facts->>'approvalDigest' = repeat('f', 64))
                 || '|' || (SELECT count(*) FROM feedback_decision d WHERE d.feedback_id=f.id AND d.action='APPROVE')
-            FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.kind='SUMMARY'
+            FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.kind='SUMMARY' JOIN comment_placement p ON p.copy_id=c.id
             LEFT JOIN agent_action s ON s.lane_key='feedback:' || f.id JOIN review r ON r.id=f.review_id
             CROSS JOIN LATERAL (SELECT r.checks->'MIGRATION'->'feedback'->(f.id::text)->'MIGRATION' AS facts) h
             WHERE f.id='00000000-0000-0000-0000-000000992319'
@@ -128,8 +128,8 @@ class PracticeHistoryDatabaseTest {
                 .containsExactly("DELIVERED|Explain this change.|POSTED|true|provider:retired|no send|true|true|0");
         // Two comments at one anchor keep their own ids and references; each receipt joins its comment by reference.
         assertThat(column(database, """
-            SELECT right(c.id::text, 6) || '|' || c.kind || '|' || c.external_ref || '|' || c.write_key || '|' || c.state
-            FROM feedback_copy c WHERE c.feedback_id='00000000-0000-0000-0000-000000992320' ORDER BY c.position
+            SELECT right(c.id::text, 6) || '|' || c.kind || '|' || p.external_ref || '|' || p.write_key || '|' || p.state
+            FROM feedback_copy c JOIN comment_placement p ON p.copy_id=c.id WHERE c.feedback_id='00000000-0000-0000-0000-000000992320' ORDER BY c.position
             """))
                 .containsExactly(
                         "992340|FILE_NOTE|provider:file-a|approved:00000000-0000-0000-0000-000000992320:0|POSTED",
@@ -139,7 +139,7 @@ class PracticeHistoryDatabaseTest {
             """)).containsExactly("Check the timeout.", "Check the retry limit.");
         // Two accepted notes on the same lines but opposite sides stay two copies.
         assertThat(column(database, """
-            SELECT c.side || '|' || c.body || '|' || c.state FROM feedback_copy c JOIN feedback f ON f.id=c.feedback_id
+            SELECT c.side || '|' || c.body || '|' || p.state FROM feedback_copy c JOIN comment_placement p ON p.copy_id=c.id JOIN feedback f ON f.id=c.feedback_id
             WHERE f.review_id='00000000-0000-0000-0000-000000992621' AND c.kind='LINE_NOTE' ORDER BY c.position
             """))
                 .containsExactly("OLD|Explain the removed line.|WITHHELD", "NEW|Explain the added line.|WITHHELD");
@@ -312,7 +312,9 @@ class PracticeHistoryDatabaseTest {
                         database,
                         "SELECT id::text FROM feedback_copy WHERE feedback_id='00000000-0000-0000-0000-000000992316'"))
                 .isEmpty();
-        assertThat(column(database, "SELECT state FROM feedback_copy WHERE id='00000000-0000-0000-0000-000000992332'"))
+        assertThat(column(
+                        database,
+                        "SELECT state FROM comment_placement WHERE copy_id='00000000-0000-0000-0000-000000992332'"))
                 .containsExactly("WRITE_STARTED");
     }
 
@@ -353,16 +355,16 @@ class PracticeHistoryDatabaseTest {
         var database = migratedDatabase(context);
         assertThatThrownBy(() -> execute(
                         database,
-                        "UPDATE feedback_copy SET readback='NOT_A_READBACK' WHERE"
-                                + " id='00000000-0000-0000-0000-000000992171'"))
+                        "UPDATE comment_placement SET readback='NOT_A_READBACK' WHERE"
+                                + " copy_id='00000000-0000-0000-0000-000000992171'"))
                 .rootCause()
                 .isInstanceOfSatisfying(
                         SQLException.class,
                         error -> assertThat(error.getSQLState()).isEqualTo("23514"));
         assertThat(column(
                         database,
-                        "SELECT state || '|' || external_ref FROM feedback_copy WHERE"
-                                + " id='00000000-0000-0000-0000-000000992171'"))
+                        "SELECT state || '|' || external_ref FROM comment_placement WHERE"
+                                + " copy_id='00000000-0000-0000-0000-000000992171'"))
                 .containsExactly("POSTED|provider:123");
     }
 

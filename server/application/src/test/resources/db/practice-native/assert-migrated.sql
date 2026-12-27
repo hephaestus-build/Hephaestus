@@ -21,7 +21,7 @@ BEGIN
   RAISE EXCEPTION 'Feedback basis changes the developer';
  END IF;
  IF EXISTS (SELECT FROM feedback WHERE id='00000000-0000-0000-0000-000000992161')
- AND NOT EXISTS (SELECT FROM feedback_copy WHERE id='00000000-0000-0000-0000-000000992171'
+ AND NOT EXISTS (SELECT FROM comment_placement WHERE copy_id='00000000-0000-0000-0000-000000992171'
   AND state='POSTED' AND external_ref='provider:123') THEN
   RAISE EXCEPTION 'Delivered source receipt was not preserved';
  END IF;
