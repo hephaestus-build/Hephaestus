@@ -1,4 +1,4 @@
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
@@ -172,5 +172,31 @@ export const Reflow = meta.story({
 			work.getByRole("link", { name: /^#21\b/u }),
 			work.getByRole("link", { name: /^#22\b/u }),
 		]);
+	},
+});
+
+/** A window that becomes narrow after the line has opened, as a turned phone does: it stays at its newest work. */
+export const NarrowedAfterOpening = meta.story({
+	args: Reflow.input.args,
+	decorators: [
+		(Story) => (
+			<div className="w-[72rem]">
+				<Story />
+			</div>
+		),
+	],
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ canvas }) => {
+		const scroller = canvas.getByRole("list", { name: "Where it happened" }).parentElement;
+		const frame = scroller?.parentElement;
+		if (!scroller || !frame) {
+			throw new Error("Expected the timeline's box and its frame.");
+		}
+		await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+		frame.style.width = "18rem";
+		await waitFor(() => expect(scroller.scrollLeft).toBeGreaterThan(0));
+		await expect(scroller.scrollLeft + scroller.clientWidth).toBeGreaterThanOrEqual(
+			scroller.scrollWidth - 1,
+		);
 	},
 });
