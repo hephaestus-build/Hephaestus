@@ -75,8 +75,7 @@ class FeedbackDeliveryFreshness {
                     e.getClass().getName());
         }
         try {
-            sendAttempts.set(actions.maxLiveAttempts(
-                    EnumSet.of(ActionKind.DELIVER_FEEDBACK, ActionKind.EDIT_FEEDBACK, ActionKind.RETRACT_FEEDBACK)));
+            sendAttempts.set(actions.maxLiveAttempts(EnumSet.of(ActionKind.WORK_COMMENT)));
         } catch (RuntimeException e) {
             sendAttempts.set(null);
             log.warn(

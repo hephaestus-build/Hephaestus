@@ -1,7 +1,7 @@
 import { useSearch } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { parseDetailStack, stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
@@ -40,7 +40,7 @@ import { PracticeGroupDetailDrawer } from "./PracticeGroupDetailDrawer";
  */
 const meta = preview.meta({
 	component: PracticeGroupDetailDrawer,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	tags: ["autodocs"],
 	args: {

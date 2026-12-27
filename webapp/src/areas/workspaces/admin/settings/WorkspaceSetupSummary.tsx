@@ -119,9 +119,7 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 						{row.title}
 					</InlineLink>
 				</ItemTitle>
-				<ItemDescription id={summaryId} className="line-clamp-none">
-					{row.summary}
-				</ItemDescription>
+				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
 				{row.id === "firstReview" && row.status === "to-do" && (
 					<RecentWorkNote workspaceSlug={workspaceSlug} />
 				)}
@@ -136,7 +134,7 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 /** The one next step before the first review, and what it does and does not do. */
 function RecentWorkNote({ workspaceSlug }: { workspaceSlug: string }) {
 	return (
-		<ItemDescription className="line-clamp-none">
+		<ItemDescription>
 			<InlineLink
 				render={
 					<Link

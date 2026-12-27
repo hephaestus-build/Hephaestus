@@ -6,16 +6,13 @@ import {
 import { prettyJson } from "@/areas/operations/admin/audit/pretty-json";
 import { refLabel, workspaceLabel } from "@/areas/operations/admin/audit/ref-label";
 import { formatTimestamp } from "@/areas/operations/admin/audit/time-format";
-import { DetailRow } from "@/components/common/DetailRow";
 import { Badge } from "@/components/ui/badge";
-import {
-	CodeBlock,
-	CodeBlockActions,
-	CodeBlockContent,
-	CodeBlockCopyButton,
-} from "@/components/ui/code-block";
+import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/code-block";
+import { CopyButton } from "@/components/ui/copy-button";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import {
 	Sheet,
+	SheetBody,
 	SheetContent,
 	SheetDescription,
 	SheetHeader,
@@ -47,87 +44,88 @@ export function AdminAuditEventDetailSheet({
 
 	return (
 		<Sheet open={open} onOpenChange={onOpenChange}>
-			<SheetContent
-				side="right"
-				initialFocus="content"
-				className="w-full overflow-y-auto sm:max-w-lg"
-			>
+			<SheetContent side="right" initialFocus="content" className="max-w-lg">
 				<SheetHeader>
 					<SheetTitle>{event ? eventLabel(event.eventType) : "Audit event"}</SheetTitle>
 					<SheetDescription>
 						{event ? `Event #${event.id} · ${event.eventType}` : ""}
 					</SheetDescription>
 				</SheetHeader>
-
-				{event && (
-					<dl className="divide-y px-4 pb-4">
-						<DetailRow label="Time">
-							{ts ? (
-								<>
-									<span>{ts.local}</span>
-									<span className="ml-2 text-xs text-muted-foreground">({ts.isoUtc})</span>
-								</>
-							) : (
-								"—"
+				<SheetBody aria-label="Event details">
+					{event && (
+						<DescriptionList>
+							<DescriptionListRow label="Time">
+								{ts ? (
+									<>
+										<span>{ts.local}</span>
+										<span className="ml-2 text-xs text-muted-foreground">({ts.isoUtc})</span>
+									</>
+								) : (
+									"—"
+								)}
+							</DescriptionListRow>
+							<DescriptionListRow label="Result">
+								<Badge variant={event.result === "FAILURE" ? "destructive" : "outline"}>
+									{resultLabel(event.result)}
+								</Badge>
+							</DescriptionListRow>
+							{hasText(event.failureReason) && (
+								<DescriptionListRow label="Failure reason">
+									<span className="text-destructive">{event.failureReason}</span>
+								</DescriptionListRow>
 							)}
-						</DetailRow>
-						<DetailRow label="Result">
-							<Badge variant={event.result === "FAILURE" ? "destructive" : "outline"}>
-								{resultLabel(event.result)}
-							</Badge>
-						</DetailRow>
-						{hasText(event.failureReason) && (
-							<DetailRow label="Failure reason">
-								<span className="text-destructive">{event.failureReason}</span>
-							</DetailRow>
-						)}
-						<DetailRow label="Account">
-							{hasText(account) ? (
-								<span>
-									{account}
-									{hasText(event.account?.email) && account !== event.account.email && (
-										<span className="ml-1 text-xs text-muted-foreground">
-											{event.account.email}
-										</span>
-									)}
-								</span>
-							) : (
-								"—"
+							<DescriptionListRow label="Account">
+								{hasText(account) ? (
+									<span>
+										{account}
+										{hasText(event.account?.email) && account !== event.account.email && (
+											<span className="ml-1 text-xs text-muted-foreground">
+												{event.account.email}
+											</span>
+										)}
+									</span>
+								) : (
+									"—"
+								)}
+							</DescriptionListRow>
+							{event.elevatedViaInstanceAdmin && (
+								<DescriptionListRow label="Access">
+									<ElevationBadge elevated />
+									<span className="ml-2 text-xs text-muted-foreground">
+										{ELEVATION_DESCRIPTION}
+									</span>
+								</DescriptionListRow>
 							)}
-						</DetailRow>
-						{event.elevatedViaInstanceAdmin && (
-							<DetailRow label="Access">
-								<ElevationBadge elevated />
-								<span className="ml-2 text-xs text-muted-foreground">{ELEVATION_DESCRIPTION}</span>
-							</DetailRow>
-						)}
-						<DetailRow label="Acting account">{actor ?? "—"}</DetailRow>
-						{event.viewedAccountId != null && (
-							<DetailRow label="Viewed account">#{event.viewedAccountId}</DetailRow>
-						)}
-						<DetailRow label="Workspace">
-							{event.workspaceId == null ? "—" : workspaceLabel(event.workspaceId, workspaceName)}
-						</DetailRow>
-						<DetailRow label="IP address">
-							<span className="font-mono text-xs">{event.ipAddress ?? "—"}</span>
-						</DetailRow>
-						<DetailRow label="User agent">
-							<span className="text-xs">{event.userAgent ?? "—"}</span>
-						</DetailRow>
-						<DetailRow label="Raw data">
-							{hasText(pretty) ? (
-								<CodeBlock size="sm">
-									<CodeBlockActions>
-										<CodeBlockCopyButton value={pretty} aria-label="Copy raw data" />
-									</CodeBlockActions>
-									<CodeBlockContent className="max-h-48">{pretty}</CodeBlockContent>
-								</CodeBlock>
-							) : (
-								"—"
+							<DescriptionListRow label="Acting account">{actor ?? "—"}</DescriptionListRow>
+							{event.viewedAccountId != null && (
+								<DescriptionListRow label="Viewed account">
+									#{event.viewedAccountId}
+								</DescriptionListRow>
 							)}
-						</DetailRow>
-					</dl>
-				)}
+							<DescriptionListRow label="Workspace">
+								{event.workspaceId == null ? "—" : workspaceLabel(event.workspaceId, workspaceName)}
+							</DescriptionListRow>
+							<DescriptionListRow label="IP address">
+								<span className="font-mono text-xs">{event.ipAddress ?? "—"}</span>
+							</DescriptionListRow>
+							<DescriptionListRow label="User agent">
+								<span className="text-xs">{event.userAgent ?? "—"}</span>
+							</DescriptionListRow>
+							<DescriptionListRow label="Raw data">
+								{hasText(pretty) ? (
+									<CodeBlock size="sm">
+										<CodeBlockActions>
+											<CopyButton value={pretty} aria-label="Copy raw data" />
+										</CodeBlockActions>
+										<CodeBlockContent className="max-h-48">{pretty}</CodeBlockContent>
+									</CodeBlock>
+								) : (
+									"—"
+								)}
+							</DescriptionListRow>
+						</DescriptionList>
+					)}
+				</SheetBody>
 			</SheetContent>
 		</Sheet>
 	);

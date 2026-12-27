@@ -9,11 +9,11 @@ import {
 	CodeBlock,
 	CodeBlockActions,
 	CodeBlockContent,
-	CodeBlockCopyButton,
 	CodeBlockFooter,
 	CodeBlockHeader,
 	CodeBlockTitle,
 } from "@/components/ui/code-block";
+import { CopyButton } from "@/components/ui/copy-button";
 import { hasText } from "@/lib/text";
 
 import { type EvidenceLocation, evidenceLineRangeLabel, splitPath } from "./evidence";
@@ -67,7 +67,7 @@ export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 				)}
 				{copyText !== undefined && (
 					<CodeBlockActions>
-						<CodeBlockCopyButton
+						<CopyButton
 							value={copyText}
 							aria-label={locatedByLine ? `Copy passage from ${fileName}` : "Copy passage"}
 						/>
@@ -79,7 +79,7 @@ export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 					<CodeBlockHeader>
 						<CodeBlockTitle>Before</CodeBlockTitle>
 						<CodeBlockActions>
-							<CodeBlockCopyButton
+							<CopyButton
 								value={change.before}
 								aria-label={
 									locatedByLine ? `Copy before passage from ${fileName}` : "Copy before passage"
@@ -98,7 +98,7 @@ export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 					<CodeBlockHeader>
 						<CodeBlockTitle>After</CodeBlockTitle>
 						<CodeBlockActions>
-							<CodeBlockCopyButton
+							<CopyButton
 								value={change.after}
 								aria-label={
 									locatedByLine ? `Copy after passage from ${fileName}` : "Copy after passage"

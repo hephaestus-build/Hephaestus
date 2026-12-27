@@ -13,6 +13,7 @@ import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
 	Empty,
 	EmptyDescription,
@@ -31,6 +32,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import {
+	requireSelection,
 	Select,
 	SelectContent,
 	SelectItem,
@@ -269,7 +271,12 @@ function ScheduleRow({
 	].join(" ");
 
 	return (
-		<Item variant="outline" className="flex-wrap">
+		<Collapsible
+			open={editing}
+			onOpenChange={setEditing}
+			disabled={pending}
+			render={<Item variant="outline" className="flex-wrap" />}
+		>
 			<ItemContent>
 				<ItemTitle>
 					{kind}
@@ -277,16 +284,12 @@ function ScheduleRow({
 						<StatusBadge def={REVIEW_BATCH_STATUS_DEFS.BUDGET_EXHAUSTED} />
 					) : null}
 				</ItemTitle>
-				<ItemDescription className="line-clamp-none">{description}</ItemDescription>
+				<ItemDescription>{description}</ItemDescription>
 				{recentBatch && recentBatch.skippedCount > 0 && (
-					<ItemDescription className="line-clamp-none">
-						{reviewBatchSkipSummary(recentBatch)}
-					</ItemDescription>
+					<ItemDescription>{reviewBatchSkipSummary(recentBatch)}</ItemDescription>
 				)}
 				{recentBatch?.status === "BUDGET_EXHAUSTED" ? (
-					<ItemDescription className="line-clamp-none">
-						{REVIEW_BATCH_STATUS_DEFS.BUDGET_EXHAUSTED.description}
-					</ItemDescription>
+					<ItemDescription>{REVIEW_BATCH_STATUS_DEFS.BUDGET_EXHAUSTED.description}</ItemDescription>
 				) : null}
 			</ItemContent>
 			<ItemActions className="flex-wrap">
@@ -304,15 +307,9 @@ function ScheduleRow({
 					{schedule.enabled ? "Pause" : "Resume"}{" "}
 					<span className="sr-only">checking {kindNoun}</span>
 				</Button>
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={pending}
-					aria-expanded={editing}
-					onClick={() => setEditing((open) => !open)}
-				>
+				<CollapsibleTrigger render={<Button variant="outline" size="sm" disabled={pending} />}>
 					Edit <span className="sr-only">the recurring check on {kindNoun}</span>
-				</Button>
+				</CollapsibleTrigger>
 				<Button variant="ghost" size="sm" disabled={pending} onClick={() => setDeleting(schedule)}>
 					Delete <span className="sr-only">the recurring check on {kindNoun}</span>
 				</Button>
@@ -330,23 +327,21 @@ function ScheduleRow({
 				onConfirm={onDelete}
 				onClose={() => setDeleting(null)}
 			/>
-			{editing ? (
-				<div className="w-full border-t pt-4">
-					<ScheduleForm
-						key={schedule.version}
-						kinds={[{ value: schedule.itemKind, label: kind }]}
-						initial={schedule}
-						pending={pending}
-						disabled={false}
-						onSubmit={(input) => {
-							onReplace(schedule, input);
-							setEditing(false);
-						}}
-						onCancel={() => setEditing(false)}
-					/>
-				</div>
-			) : null}
-		</Item>
+			<CollapsibleContent className="w-full border-t pt-4">
+				<ScheduleForm
+					key={schedule.version}
+					kinds={[{ value: schedule.itemKind, label: kind }]}
+					initial={schedule}
+					pending={pending}
+					disabled={false}
+					onSubmit={(input) => {
+						onReplace(schedule, input);
+						setEditing(false);
+					}}
+					onCancel={() => setEditing(false)}
+				/>
+			</CollapsibleContent>
+		</Collapsible>
 	);
 }
 
@@ -411,7 +406,7 @@ function ScheduleForm({
 							<FieldLabel id={`${id}-kind-label`}>Kind of work</FieldLabel>
 							<FieldDescription>One schedule per kind.</FieldDescription>
 						</FieldContent>
-						<Select items={kinds} value={itemKind} onValueChange={setItemKind}>
+						<Select items={kinds} value={itemKind} onValueChange={requireSelection(setItemKind)}>
 							<SelectTrigger id={`${id}-kind`} className="w-full @md/field-group:w-56">
 								<SelectValue />
 							</SelectTrigger>
@@ -431,7 +426,7 @@ function ScheduleForm({
 						<FieldLabel id={`${id}-cadence-label`}>How often</FieldLabel>
 						<FieldDescription>Runs on its own. There is nothing to start by hand.</FieldDescription>
 					</FieldContent>
-					<Select items={CADENCES} value={cadence} onValueChange={changeCadence}>
+					<Select items={CADENCES} value={cadence} onValueChange={requireSelection(changeCadence)}>
 						<SelectTrigger id={`${id}-cadence`} className="w-full @md/field-group:w-56">
 							<SelectValue />
 						</SelectTrigger>
@@ -475,7 +470,11 @@ function ScheduleForm({
 								already reviewed is never paid for twice.
 							</FieldDescription>
 						</FieldContent>
-						<Select items={windowItems} value={lookbackDays} onValueChange={setLookbackDays}>
+						<Select
+							items={windowItems}
+							value={lookbackDays}
+							onValueChange={requireSelection(setLookbackDays)}
+						>
 							<SelectTrigger id={`${id}-window`} className="w-full @md/field-group:w-56">
 								<SelectValue />
 							</SelectTrigger>

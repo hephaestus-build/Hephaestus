@@ -1,7 +1,10 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { CodeEditorError, CodeEditorSkeleton } from "./CodeEditorStates";
+import { contrastRatio } from "@/stories/contrast";
+import { themeColor } from "@/stories/theme-color";
+
+import { CodeEditorError, CodeEditorFrame, CodeEditorSkeleton } from "./CodeEditorStates";
 
 /**
  * The states the code editor shows while it is not ready.
@@ -13,16 +16,23 @@ const meta = preview.meta({
 	args: { error: new Error("Failed to fetch dynamically imported module"), reset: fn() },
 	decorators: [
 		(Story) => (
-			<div className="h-[400px] w-[640px] max-w-full overflow-hidden rounded-md border">
+			<CodeEditorFrame className="h-[400px] w-[640px] max-w-full">
 				<Story />
-			</div>
+			</CodeEditorFrame>
 		),
 	],
 });
 
 /** The editor could not load. The script stays in the form; the alert names the way back, and Retry tries once more. */
 export const LoadError = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ args, canvas, canvasElement, userEvent }) => {
+		const edge = canvasElement.querySelector("[data-slot=code-editor]");
+		if (edge === null) {
+			throw new Error("The editor has no frame.");
+		}
+		await expect(
+			contrastRatio(getComputedStyle(edge).borderTopColor, themeColor(edge, "background")),
+		).toBeGreaterThanOrEqual(3);
 		await expect(canvas.getByRole("alert")).toHaveTextContent("The editor could not load");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.reset).toHaveBeenCalledOnce();

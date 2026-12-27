@@ -11,9 +11,9 @@ import {
 	EmptyTitle,
 } from "@/components/ui/empty";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
 	Sheet,
+	SheetBody,
 	SheetContent,
 	SheetDescription,
 	SheetHeader,
@@ -50,7 +50,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 
 	return (
 		<Sheet open={open} onOpenChange={onOpenChange}>
-			<SheetContent className="w-full sm:max-w-md">
+			<SheetContent className="max-w-md">
 				<SheetHeader>
 					<SheetTitle>Consent history</SheetTitle>
 					<SheetDescription>
@@ -58,7 +58,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 					</SheetDescription>
 				</SheetHeader>
 
-				<ScrollArea className="min-h-0 flex-1 px-4 pb-4">
+				<SheetBody aria-label="Consent changes">
 					{loading && (
 						<div className="space-y-3">
 							<Skeleton className="h-12 w-full" />
@@ -98,7 +98,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 							))}
 						</ItemGroup>
 					)}
-				</ScrollArea>
+				</SheetBody>
 			</SheetContent>
 		</Sheet>
 	);

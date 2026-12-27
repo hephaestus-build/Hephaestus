@@ -346,10 +346,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
+                INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key, state,
                   stop_reason, subject_account_id, attempts, max_attempts, write_started_at, next_attempt_at, ended_at,
                   created_at, updated_at, wanted, seen)
-                VALUES (?, ?, 'DELIVER_FEEDBACK', 'work-target:' || ? || ':gitlab:1#1', 'feedback:' || ? || ':1:POST',
+                VALUES (?, ?, 'WORK_COMMENT', 'POST', 'work-target:' || ? || ':gitlab:1#1', 'feedback:' || ? || ':1:POST',
                   'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', ?, 8, 8, now(), now(), now(), now(), now(), 'PRESENT', 'UNKNOWN')
                 """,
                 id,

@@ -8,7 +8,7 @@ import { INLINE_LINK_CLASS, OutboundMark } from "@/components/common/outbound-li
 import { ModeToggle } from "@/components/layout/ModeToggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -57,10 +57,10 @@ export interface HeaderProps {
 
 /**
  * The place of a header button that loads after the page, such as Ask Hephaestus: kept while it
- * loads, so the controls beside it do not move when it arrives.
+ * loads, so the controls beside it do not move when it arrives. It takes its size from the button.
  */
 export function HeaderButtonSlot() {
-	return <span aria-hidden className="size-8 shrink-0" />;
+	return <span aria-hidden className={cn(buttonVariants({ size: "icon" }), "invisible")} />;
 }
 
 export default function Header({

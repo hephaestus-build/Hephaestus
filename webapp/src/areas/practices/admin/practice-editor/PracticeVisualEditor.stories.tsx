@@ -1,5 +1,7 @@
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
+import { chooseFile } from "@/stories/file-picker";
+import { deferred, nextFrame } from "@/test/async";
 
 import { bundledGuidance, unthemedVisual } from "@/stories/practice-guidance-story-mock-data";
 import { Stateful } from "@/stories/stateful";
@@ -74,9 +76,9 @@ export const WithVisualOnADarkPage = meta.story({
 });
 
 export const UploadAnSvg = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvasElement, canvas }) => {
 		const file = new File([unthemedVisual.svg], "before-after.svg", { type: "image/svg+xml" });
-		await userEvent.upload(canvas.getByLabelText("SVG file for the visual"), file);
+		chooseFile(canvasElement, file);
 
 		await waitFor(async () => {
 			await expect(canvas.getByRole("textbox", { name: "SVG markup" })).toHaveValue(
@@ -89,11 +91,9 @@ export const UploadAnSvg = meta.story({
 });
 
 export const UploadSomethingElse = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvasElement, canvas }) => {
 		const file = new File(["not a picture"], "photo.png", { type: "image/png" });
-		await userEvent.upload(canvas.getByLabelText("SVG file for the visual"), file, {
-			applyAccept: false,
-		});
+		chooseFile(canvasElement, file);
 
 		await expect(
 			await canvas.findByText("“photo.png” is not an SVG file. Choose an SVG file."),
@@ -126,5 +126,22 @@ export const MissingDescription = meta.story({
 		const description = canvas.getByRole("textbox", { name: "Description *" });
 		await expect(description).toHaveAttribute("aria-invalid", "true");
 		await expect(description).toHaveAccessibleDescription(/Describe what the visual shows\./u);
+	},
+});
+
+/** Typing while a file is still being read keeps the author's more recent markup. */
+export const EditDuringUpload = meta.story({
+	play: async ({ canvasElement, canvas }) => {
+		const result = deferred<string>();
+		const file = new File(["old"], "old.svg", { type: "image/svg+xml" });
+		const read = fn(async () => result.promise);
+		file.text = read;
+		chooseFile(canvasElement, file);
+		await waitFor(async () => expect(read).toHaveBeenCalledOnce());
+		const markup = canvas.getByRole("textbox", { name: "SVG markup" });
+		await userEvent.type(markup, "<svg/>");
+		result.resolve(unthemedVisual.svg);
+		await nextFrame();
+		await expect(markup).toHaveValue("<svg/>");
 	},
 });

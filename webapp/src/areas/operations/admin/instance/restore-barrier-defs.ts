@@ -9,7 +9,8 @@ import {
 	ShieldQuestionIcon,
 } from "lucide-react";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { RestoreSend } from "@/api/types.gen";
+import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 
 /** What the check after a restore found for one held send. */
 export const RESTORE_OUTCOME_DEFS = {
@@ -67,14 +68,12 @@ export const RESTORE_OUTCOME_DEFS = {
 	},
 } satisfies StatusDefs<string>;
 
-/** What a held send would do, in the words of the person who reads the list. */
+/** What a held send would do, in the words of the person who reads the list. Read it with `restoreSendLabel`. */
 export const RESTORE_SEND_KIND_LABELS = {
 	EMAIL: "Email",
 	FILE_ISSUE: "Product feedback issue",
-	DELIVER_FEEDBACK: "Feedback on the work",
+	WORK_COMMENT: "Feedback on the work",
 	REVIEW_COMMAND_REPLY: "Answer to a review command",
-	EDIT_FEEDBACK: "Feedback correction",
-	RETRACT_FEEDBACK: "Feedback removed or put back",
 	RESOLVE_FEEDBACK_THREAD: "Feedback thread resolved or reopened",
 	SLACK_POST: "Slack reply, or its removal",
 	SLACK_NOTICE: "Slack direct message",
@@ -82,3 +81,19 @@ export const RESTORE_SEND_KIND_LABELS = {
 	SLACK_JOIN: "Slack channel join",
 	SLACK_CONSENT: "Slack channel announcement",
 } satisfies Record<string, string>;
+
+/** What a held send would do with a comment on the work. */
+export const RESTORE_WORK_COMMENT_LABELS = {
+	POST: "Feedback on the work",
+	READBACK: "Feedback on the work",
+	EDIT: "Feedback correction",
+	RETRACT: "Feedback removed or put back",
+} satisfies Record<string, string>;
+
+/** The label of a held send. A comment on the work with an operation that this build does not know keeps its kind. */
+export function restoreSendLabel({ kind, operation }: Pick<RestoreSend, "kind" | "operation">) {
+	const kindLabel = definitionFor(RESTORE_SEND_KIND_LABELS, kind, "Other send");
+	return operation === undefined
+		? kindLabel
+		: definitionFor(RESTORE_WORK_COMMENT_LABELS, operation, kindLabel);
+}

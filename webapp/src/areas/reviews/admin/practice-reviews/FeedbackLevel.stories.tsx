@@ -1,5 +1,5 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { FeedbackBasis, ReviewFeedbackDetail } from "@/api/types.gen";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
@@ -59,7 +59,7 @@ const UNKNOWN_ON_WORK_NOW =
 const meta = preview.meta({
 	component: FeedbackLevel,
 	loaders: [feedbackMarkdownLoader],
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	// A workspace page lists the hosts that model-written links may reach; here, the fixtures' hosts.
 	decorators: [
 		withPageBehind,

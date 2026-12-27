@@ -62,7 +62,7 @@ export function ActivityDetailDrawer({
 		target.kind === "person"
 			? nameOf(target.login)
 			: ACTIVITY_CATEGORY_DEFS[target.category].label(providerType);
-	const pathAt = levelPathAt(stack, { pageLabel, labelOf, onClose });
+	const pathAt = levelPathAt(stack, { pageLabel, labelOf });
 
 	return (
 		<DetailDrawerStack stack={stack} onClose={onClose} removedFocusId={removedFocusId}>
@@ -74,7 +74,7 @@ export function ActivityDetailDrawer({
 						return (
 							<ActivityCategoryLevel
 								nested={level.nested}
-								path={pathAt(level.depth)}
+								path={pathAt(level)}
 								category={target.category}
 								description={
 									person === undefined
@@ -93,7 +93,7 @@ export function ActivityDetailDrawer({
 						return (
 							<PersonActivityLevel
 								nested={level.nested}
-								path={pathAt(level.depth)}
+								path={pathAt(level)}
 								login={target.login}
 								user={owner.user}
 								absent={owner.absent}

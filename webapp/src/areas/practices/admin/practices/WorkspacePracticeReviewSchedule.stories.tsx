@@ -114,6 +114,20 @@ export const Running = meta.story({
 	},
 });
 
+/** While a change saves, no action of the row starts another one. */
+export const SavingAChange = meta.story({
+	args: { schedules: [schedule()], pending: true },
+	play: async ({ canvas }) => {
+		for (const name of [
+			"Pause checking pull or merge requests",
+			"Edit the recurring check on pull or merge requests",
+			"Delete the recurring check on pull or merge requests",
+		]) {
+			await expect(canvas.getByRole("button", { name })).toBeDisabled();
+		}
+	},
+});
+
 /** Deleting cannot be undone, so it asks first and names the check. */
 export const DeleteAsksFirst = meta.story({
 	args: { schedules: [schedule()] },
@@ -180,6 +194,23 @@ export const PausedBeforeItEverRan = meta.story({
 				"Every day, covering the last 2 days. Paused, so nothing is being checked. It has not tried a scheduled check yet.",
 			),
 		).toBeVisible();
+	},
+});
+
+/** Cancel restores the trigger and discards edits before the next visit. */
+export const CancelEdit = meta.story({
+	args: { schedules: [schedule({ enabled: false })] },
+	play: async ({ canvas, userEvent, args }) => {
+		const edit = canvas.getByRole("button", { name: /^Edit the recurring check/u });
+		await userEvent.click(edit);
+		await expect(edit).toHaveAttribute("aria-expanded", "true");
+		await userEvent.click(canvas.getByRole("switch", { name: "Keep checking" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+		await expect(edit).toHaveFocus();
+		await expect(edit).toHaveAttribute("aria-expanded", "false");
+		await expect(args.onReplace).not.toHaveBeenCalled();
+		await userEvent.keyboard("{Enter}");
+		await expect(canvas.getByRole("switch", { name: "Keep checking" })).not.toBeChecked();
 	},
 });
 

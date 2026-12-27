@@ -1,6 +1,6 @@
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 
@@ -8,7 +8,7 @@ import { DeleteWorkspaceAlertDialog } from "./DeleteWorkspaceAlertDialog";
 
 const meta = preview.meta({
 	component: DeleteWorkspaceAlertDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		open: true,

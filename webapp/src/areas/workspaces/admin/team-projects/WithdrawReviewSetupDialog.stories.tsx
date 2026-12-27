@@ -1,11 +1,12 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { OFFERED } from "./fixtures";
 import { WithdrawReviewSetupDialog } from "./WithdrawReviewSetupDialog";
 
 const meta = preview.meta({
 	component: WithdrawReviewSetupDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: { team: OFFERED, onConfirm: fn(), onClose: fn() },
 });

@@ -1,7 +1,6 @@
 import type { ReactElement } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import { cn } from "cn";
 import type { OwnFeedbackRef } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -42,9 +41,6 @@ export interface ObservationFeedbackProps {
  */
 const LINK_AT_REST = "text-highlight underline";
 
-/** The feedback card's edge, so the feedback an observation gave reads as the card it became. */
-const FEEDBACK_BOX = "rounded-xl border bg-background p-3 shadow-sm";
-
 /**
  * The delivered feedback an observation gave, one box each: where it went (on the work, on the
  * practice page, in the conversation with Hephaestus), when it was delivered, and the way to read it there.
@@ -64,7 +60,7 @@ export function ObservationFeedback({ feedback: given, links }: ObservationFeedb
 				<li
 					key={piece.id}
 					data-observation-feedback=""
-					className={cn("flex min-w-0 flex-col gap-2", FEEDBACK_BOX)}
+					className="flex min-w-0 flex-col gap-2 rounded-xl border bg-background p-3"
 				>
 					<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
 						{/* Numbered as an open observation numbers its problems; the list counts them already. */}

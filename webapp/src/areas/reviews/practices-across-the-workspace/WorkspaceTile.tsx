@@ -129,7 +129,7 @@ export function WorkspaceTileSkeleton() {
 				}
 				// The value's line with what it counts beside it, at the loaded line's height.
 				value={
-					<span className="flex h-6.5 items-center gap-1.5">
+					<span className="flex h-7 items-center gap-1.5">
 						<Skeleton className="h-6 w-8" />
 						<Skeleton className="mt-1 h-3.5 w-28" />
 					</span>

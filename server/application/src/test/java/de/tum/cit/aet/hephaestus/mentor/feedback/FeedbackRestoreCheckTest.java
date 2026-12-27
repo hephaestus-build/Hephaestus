@@ -45,7 +45,7 @@ class FeedbackRestoreCheckTest {
     private final ActionCheck action = new ActionCheck(
             UUID.randomUUID(),
             WS,
-            ActionKind.DELIVER_FEEDBACK,
+            ActionKind.WORK_COMMENT,
             "feedback:" + feedbackId + ":1:POST",
             KEY,
             JsonNodeFactory.instance.objectNode(),
@@ -104,7 +104,7 @@ class FeedbackRestoreCheckTest {
         var reconciling = new ActionCheck(
                 action.id(),
                 WS,
-                ActionKind.DELIVER_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 action.idempotencyKey(),
                 KEY,
                 JsonNodeFactory.instance

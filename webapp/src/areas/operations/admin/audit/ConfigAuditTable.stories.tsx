@@ -159,6 +159,8 @@ export const RowDetail = meta.story({
 		detail.getByText("10");
 
 		await userEvent.tab();
+		await expect(detail.getByRole("region", { name: "Change details" })).toHaveFocus();
+		await userEvent.tab();
 		const snapshots = detail.getByRole("button", { name: "Show raw snapshots" });
 		await expect(snapshots).toHaveFocus();
 		await userEvent.keyboard("{Enter}");

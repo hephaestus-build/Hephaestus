@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -12,6 +12,7 @@ const offered = { ...current, criteria: "New catalog criteria", lineNotes: false
 
 const meta = preview.meta({
 	component: WorkspaceResetToCatalogDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: {
 		open: true,

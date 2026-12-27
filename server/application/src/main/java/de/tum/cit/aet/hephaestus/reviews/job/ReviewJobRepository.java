@@ -571,11 +571,15 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             """, nativeQuery = true)
     Optional<UUID> lockParentByReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /** The parent of a run's job, locked before the job, as every writer of the review and its job takes them. */
+    /**
+     * The parent of a run's job, locked before the job, as every writer of the review and its job takes them. A new row
+     * below the review does not wait for it: the row of a model call comes after the lock of its run, which the caller
+     * takes later. The writers of results, feedback and jobs lock the review too, so they still wait.
+     */
     @WorkspaceAgnostic("Run-based lock; the run carries its workspace")
     @Query(value = """
             SELECT r.id FROM review r JOIN review_job j ON j.review_id=r.id AND j.workspace_id=r.workspace_id
-            WHERE j.run_id=:runId AND j.workspace_id=:workspaceId FOR UPDATE OF r
+            WHERE j.run_id=:runId AND j.workspace_id=:workspaceId FOR NO KEY UPDATE OF r
             """, nativeQuery = true)
     Optional<UUID> lockParentByRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
@@ -596,11 +600,11 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             """, nativeQuery = true)
     Optional<UUID> shareByRunOrSkip(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
-    /** The parent of a job, locked before the job, as every writer of the review and its job takes them. */
+    /** As {@link #lockParentByRun}, for the job. */
     @WorkspaceAgnostic("ID-based lock; the caller holds the job's run")
     @Query(value = """
             SELECT r.id FROM review r JOIN review_job j ON j.review_id=r.id AND j.workspace_id=r.workspace_id
-            WHERE j.id=:jobId FOR UPDATE OF r
+            WHERE j.id=:jobId FOR NO KEY UPDATE OF r
             """, nativeQuery = true)
     Optional<UUID> lockParentOfJob(@Param("jobId") UUID jobId);
 

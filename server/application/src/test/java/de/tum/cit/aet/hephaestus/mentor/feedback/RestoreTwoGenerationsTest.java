@@ -65,7 +65,7 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         assertThat(action(id)).containsEntry("state", "CANCELLED").containsEntry("restore_outcome", "LOCATED");
         assertThat(jdbc.queryForList(
                         "SELECT idempotency_key FROM agent_action WHERE workspace_id=? AND lane_key=? AND"
-                                + " kind='EDIT_FEEDBACK'",
+                                + " operation='EDIT'",
                         String.class,
                         workspace.getId(),
                         FeedbackSendQueue.lane(feedbackId)))
@@ -93,7 +93,7 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
 
         assertThat(action(id)).containsEntry("state", started ? "EXECUTING" : "CANCELLED");
         assertThat(jdbc.queryForList(
-                        "SELECT id FROM agent_action WHERE workspace_id=? AND lane_key=? AND" + " kind='EDIT_FEEDBACK'",
+                        "SELECT id FROM agent_action WHERE workspace_id=? AND lane_key=? AND" + " operation='EDIT'",
                         UUID.class,
                         workspace.getId(),
                         FeedbackSendQueue.lane(feedbackId)))
