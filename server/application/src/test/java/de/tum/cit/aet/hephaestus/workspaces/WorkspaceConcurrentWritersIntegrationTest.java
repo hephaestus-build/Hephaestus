@@ -741,7 +741,6 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 .isPresent();
     }
 
-    /** A preview of the person's account and its erasure, admitted by {@code administratorId}. */
     @Test
     void shouldHoldTheStoredWorkspaceWhenAProviderSyncReadItBeforeAnotherTransactionChangedIt() {
         MemberFixture fixture = memberFixture();
@@ -765,6 +764,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         });
     }
 
+    /** A preview of the person's account and its erasure, admitted by {@code administratorId}. */
     private UUID admittedErasure(long administratorId, long accountId) {
         UUID request = Objects.requireNonNull(personData
                 .preview(administratorId, accountId, List.of())
