@@ -2273,6 +2273,17 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
+    void shouldKeepTheSelectedReceiptWhenTheQuestionIsNoLongerStored() {
+        var receipt = new ExternalDelivery(
+                workspace.getId(),
+                SlackReplyDeletion.locator(
+                        "T1", "D9", "200.1", UUID.randomUUID().toString()));
+
+        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(null, List.of(receipt)))
+                .containsExactly(receipt);
+    }
+
+    @Test
     void shouldListTheReceiptAndTheDmWhenSlackConfirmsTheNextPost() {
         var asked = reserveSecondPost();
         posts();
@@ -2301,7 +2312,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .containsExactlyInAnyOrder(
                         new ExternalDelivery(workspace.getId(), locator(asked, ts)),
                         new ExternalDelivery(
-                                workspace.getId(), "slack:T1/D9?after=" + asked.question().getSlackTs() + "&answers=1"));
+                                workspace.getId(),
+                                "slack:T1/D9?after=" + asked.question().getSlackTs() + "&answers=1"));
     }
 
     @Test

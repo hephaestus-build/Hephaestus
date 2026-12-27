@@ -1382,26 +1382,32 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     @Test
     void shouldSelectTheDmOnResumeAfterTheOutboxDeletesTheNamedMessage() {
-        Asked asked = answered(main, CHANNEL);
-        action(asked, developer, Duration.ZERO, "PRESENT", "REPEATED");
+        long mate = teammate("D0OTHER");
+        Asked asked = deliveredTo(conversations.findOrCreateMain(workspace.getId(), mate), "D0OTHER", developer);
+        String line = "slack:" + TEAM + "/D0OTHER?after=" + asked.slackTs() + "&answers=1";
+        action(asked, mate, Duration.ZERO, "PRESENT", "REPEATED");
         endPost(asked, "DONE", "COMPLETED");
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, true);
         personData.run(request);
         answerDeletes(request);
-        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
+        assertThat(deleted).containsExactly(postedReply("D0OTHER", asked));
 
-        // A stopped request from an earlier release froze only the receipt.
-        dropFromSelection(request, SlackReplyDeletion.STORE, "locator", unconfirmedAnswers(asked, 1));
+        // An earlier release froze only the receipt. The teammate's conversation is outside this account's selection.
+        dropFromSelection(request, SlackReplyDeletion.STORE, "locator", line);
         jdbc.update(
-                "UPDATE person_data_request SET state='FAILED',failure_code='SELECTION_INCOMPLETE',"
-                        + "listed_copies_json='[]' WHERE id=?",
+                "UPDATE person_data_request SET state='FAILED',failure_code='SELECTION_INCOMPLETE' WHERE id=?",
                 request);
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getSelectedAgainAt()).isNotNull();
+        assertThat(stopped.request().getListedCopiesJson()).isNull();
+        assertThat(stopped.copies()).extracting(ListedCopy::locator).doesNotContain(line);
+
         assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, true))
                 .isInstanceOf(ExternalCopiesFoundOnResume.class)
-                .hasMessageContaining(unconfirmedAnswers(asked, 1));
+                .hasMessageContaining(line);
         assertThat(personData.get(request).copies())
-                .contains(new ListedCopy(workspace.getId(), unconfirmedAnswers(asked, 1), CopyHandler.ADMINISTRATOR));
+                .contains(new ListedCopy(workspace.getId(), line, CopyHandler.ADMINISTRATOR));
 
         personData.requestErasure(request, administrator, false, true);
         finishErasure(request);
@@ -1418,7 +1424,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 postKey(asked));
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
-                .containsExactly(new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
     }
 
     @Test
@@ -1428,7 +1435,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         endPost(asked, "DONE", "COMPLETED");
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
-                .containsExactly(new ListedCopy(workspace.getId(), unconfirmedAnswers(asked, 1), CopyHandler.ADMINISTRATOR));
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), unconfirmedAnswers(asked, 1), CopyHandler.ADMINISTRATOR));
     }
 
     /** #5842: Slack refuses to delete an answer, so the erasure lists it until the administrator resolves it. */

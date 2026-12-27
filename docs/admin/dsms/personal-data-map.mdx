@@ -802,9 +802,10 @@ it showed. From the admission on, Hephaestus sends no new answer to the person. 
 way, for at most 24 hours after Hephaestus queued it. An answer that Slack confirms after the preview joins the frozen
 replies at this step.
 
-Slack may hold an answer without having confirmed it. The store freezes one line for each DM with such answers:
-`slack:<team>/<channel>?after=<ts>&answers=<count>`. It is the administrator's, because it names no message. An answer
-that Slack refused is not counted.
+Slack may hold a post that it did not confirm.
+If Hephaestus sent the answer again, the earlier post may remain after Hephaestus deletes the confirmed post.
+The store freezes one line for each DM with such answers, including a teammate's DM if the answer showed the person's feedback.
+The administrator checks `slack:<team>/<channel>?after=<ts>&answers=<count>` because it names no individual message.
 
 A comment on GitHub or GitLab can be uncertain, because its write got no answer. An erasure that meets one stops and
 queues a readback, also in a suspended workspace. If the readback gets no answer, the erasure lists the copy with its
