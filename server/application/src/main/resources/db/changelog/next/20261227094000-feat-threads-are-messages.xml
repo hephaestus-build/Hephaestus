@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1798354800000-1" author="hephaestus">
+    <changeSet id="1798370668060-1" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
             <columnExists tableName="feedback_thread_resolution" columnName="generation"/>
             <columnExists tableName="agent_action" columnName="operation"/>
@@ -90,7 +90,6 @@ CREATE VIEW public.thread_actor_receipt WITH (security_invoker=true) AS
    (SELECT t.item_id FROM public.feedback_thread_resolution t WHERE t.workspace_id=m.workspace_id AND t.id=m.id) AS item_id,
    (SELECT t.thread_ref FROM public.feedback_thread_resolution t WHERE t.workspace_id=m.workspace_id AND t.id=m.id) AS thread_ref
  FROM public.thread_message m;
-GRANT SELECT, UPDATE(actor) ON public.thread_actor_receipt TO hephaestus_app;
 
 CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
 BEGIN
