@@ -175,7 +175,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(reads.afterAGap(workspaceId)).isNotEmpty();
         });
         reads.afterAGap(workspaceId).forEach(reads::start);
-        assertThat(syncs()).as("it reads what the refused events said").containsExactly("RECONCILIATION SYSTEM");
+        assertThat(syncs()).as("it reads what the refused events said").containsExactly("RECONCILIATION LIFECYCLE");
         assertThat(ConnectionFixtures.problemsOf(current())).isEmpty();
         assertThat(held().registration()).isNotEqualTo(migrated.registration());
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {

@@ -315,7 +315,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_llm_model.operated_by",
             "Who operates the model: the own organisation or the provider",
             "workspace.public_activity_contributors_without_account",
-            "Whether the public activity page names contributors without an account: a workspace setting");
+            "Whether the public activity page names contributors without an account: a workspace setting",
+            "sync_job.held_by",
+            "The random value of the claim of the server that runs the job");
 
     @Test
     void everyTableIsEitherMappedOrDeclaredFreeOfPersonalData() throws IOException {
