@@ -50,7 +50,8 @@ record ReviewStepPath(
         return first < 0 ? value : value.substring(0, first);
     }
 
-    String name() {
+    /** The last fixed word. Public, because the insert of a step calls it in an expression, which finds no other method. */
+    public String name() {
         return names.getLast();
     }
 
