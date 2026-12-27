@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -121,13 +122,25 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         """, nativeQuery = true)
     List<DueEvent> claimDue(Instant now, Instant expired, Instant retired, boolean enabled, int batch, int skipped);
 
-    @WorkspaceAgnostic(
-            "The owner function returns the keys of missed publications. Recovery locks the item in its workspace.")
+    @WorkspaceAgnostic("The owner function answers for event keys that Work named. It returns no fact of the work.")
     @Query(value = """
-        SELECT event_id AS id,workspace_id AS "workspaceId",item_id AS "itemId"
-        FROM public.missing_review_occasions(:before,:retainedAfter,:batch,:skipped)
+        SELECT event_id AS id,pinned,pending FROM public.recorded_review_occasions(CAST(:ids AS uuid[]))
         """, nativeQuery = true)
-    List<DueEvent> missing(Instant before, Instant retainedAfter, int batch, int skipped);
+    List<Stored> stored(UUID[] ids);
+
+    interface Stored {
+        UUID getId();
+
+        boolean getPinned();
+
+        boolean getPending();
+    }
+
+    @Query(value = """
+        SELECT DISTINCT item_id FROM review_occasion
+        WHERE workspace_id=:workspaceId AND item_id=ANY(CAST(:itemIds AS bigint[])) AND state='STARTED'
+        """, nativeQuery = true)
+    Set<Long> startedItems(long workspaceId, Long[] itemIds);
 
     interface DueEvent {
         UUID getId();

@@ -145,7 +145,8 @@
 			"calls": [
 				"attributedEvents(accountId: long, actorIds: Long[]): List<WorkEvents.Attribution>",
 				"events(workspaceId: long, ids: List<UUID>): List<WorkEvents.Recorded>",
-				"history(workspaceId: long, itemId: long, page: int, size: int): WorkEvents.History"
+				"history(workspaceId: long, itemId: long, page: int, size: int): WorkEvents.History",
+				"page(occurredAt: Instant, id: UUID, recordedBy: Instant, size: int): List<WorkEvents.Key>"
 			]
 		},
 		{
@@ -478,6 +479,18 @@
 			"module": "Work",
 			"value": "WorkEvents.History",
 			"parts": ["events: List<WorkEvents.Recorded>", "total: long"]
+		},
+		{
+			"module": "Work",
+			"value": "WorkEvents.Key",
+			"parts": [
+				"id: UUID",
+				"workspaceId: long",
+				"itemId: long",
+				"occurredAt: Instant",
+				"pinned: boolean",
+				"stopped: boolean"
+			]
 		},
 		{
 			"module": "Work",

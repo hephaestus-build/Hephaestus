@@ -3,18 +3,35 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.List;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("database")
 class ReviewOccasionMigrationTest {
     private static final String CHANGELOG = "-feat-review-start-requests.xml";
+    /** Each value of a decision, with the facts of its event that it repeats. */
+    private static final String DECISION =
+            "id,workspace_id,item_id,name,item_version,occurred_at,state,reason,decided_at,retry_at,last_attempted_at";
+
+    /** PostgreSQL adds casts to a stored expression when it reads it again from a dump. */
+    private static final String EVENT_TABLE = """
+            SELECT column_name || '|' || data_type || '|' || is_nullable || '|' || coalesce(column_default,'')
+              FROM information_schema.columns WHERE table_name='item_event'
+            UNION ALL SELECT conname || '|' || regexp_replace(pg_get_constraintdef(oid),'::character varying|::text|[][()]','','g')
+              FROM pg_constraint WHERE conrelid='item_event'::regclass AND contype<>'n'
+            UNION ALL SELECT regexp_replace(indexdef,'::character varying|::text|[][()]','','g')
+              FROM pg_indexes WHERE tablename='item_event'
+            """;
+
     private static final String WAITING = "id='00000000-0000-0000-0000-000000992184'";
 
     @Test
@@ -28,17 +45,18 @@ class ReviewOccasionMigrationTest {
                         DatabaseFactory.getInstance()
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
             PracticeMigrationFixture.execute(database, """
-                INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,pending_fence,state,decided_at,retry_at)
-                VALUES ('00000000-0000-0000-0000-000000999984',992101,4,'scm.pull_request.edited',now(),'SYNC','fence','RECORDED',now(),now())
+                INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,pending_fence,state,reason,decided_at,retry_at)
+                VALUES ('00000000-0000-0000-0000-000000999984',992101,4,'scm.pull_request.edited',now(),'SYNC','fence','RECORDED',NULL,now(),now()),
+                       ('00000000-0000-0000-0000-000000999985',992101,4,'scm.pull_request.edited',now(),'SYNC','later','WAITING','MODEL_UNAVAILABLE',now(),now()+interval '1 hour')
                 """);
+            PracticeMigrationFixture.execute(
+                    database, "CREATE TABLE before_upgrade AS SELECT " + DECISION + " FROM item_event");
+            var eventTable = PracticeMigrationFixture.column(database, EVENT_TABLE);
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
             assertThat(PracticeMigrationFixture.column(database, "SELECT DISTINCT state FROM review_occasion"))
                     .containsExactlyInAnyOrder("RECORDED", "WAITING", "STARTED", "WITHHELD", "EXPIRED");
-            assertThat(PracticeMigrationFixture.column(database, """
-                SELECT count(*)::text FROM item_event e LEFT JOIN review_occasion q ON q.event_id=e.id
-                WHERE ROW(e.workspace_id,e.item_id,e.name,e.item_version,e.occurred_at,e.state,e.reason,e.decided_at,e.retry_at,e.last_attempted_at)
-                    IS DISTINCT FROM ROW(q.workspace_id,q.item_id,q.name,q.item_version,q.occurred_at,q.state,q.reason,q.decided_at,q.retry_at,q.last_attempted_at)
-                """)).containsExactly("0");
+            assertThat(differences(database, "before_upgrade", "review_occasion"))
+                    .isEmpty();
             PracticeMigrationFixture.execute(
                     database,
                     "UPDATE item_event SET stop_reason='VERSION_MOVED',pin_due_at=NULL WHERE pending_fence='fence'");
@@ -58,19 +76,6 @@ class ReviewOccasionMigrationTest {
                             + WAITING);
             assertThat(PracticeMigrationFixture.column(database, "SELECT reason FROM review_occasion WHERE " + WAITING))
                     .containsExactly("QUIET_WINDOW");
-            assertThat(
-                            PracticeMigrationFixture.column(
-                                    database,
-                                    "DELETE FROM review_occasion WHERE id='00000000-0000-0000-0000-000000992187' RETURNING state"))
-                    .hasSize(1);
-            assertThat(PracticeMigrationFixture.column(database, """
-                SELECT event_id::text FROM missing_review_occasions(now()+interval '2 minutes','2026-02-01',100,0)
-                """)).isEmpty();
-            PracticeMigrationFixture.execute(database, """
-                INSERT INTO review_occasion(id,workspace_id,item_id,event_id,name,item_version,occurred_at,state,reason,decided_at)
-                SELECT id,workspace_id,item_id,id,name,item_version,occurred_at,state,reason,decided_at FROM item_event
-                WHERE id='00000000-0000-0000-0000-000000992187'
-                """);
             // Standalone history databases do not use the chart's default table grants.
             PracticeMigrationFixture.execute(database, "GRANT SELECT, UPDATE ON review_occasion TO hephaestus_app");
             try (var reader =
@@ -97,15 +102,26 @@ class ReviewOccasionMigrationTest {
                                 error -> assertThat(error.getSQLState()).isEqualTo("42501"));
                 reader.rollback();
             }
+            PracticeMigrationFixture.execute(
+                    database, "CREATE TABLE before_rollback AS SELECT " + DECISION + " FROM review_occasion");
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
-            assertThat(PracticeMigrationFixture.column(database, "SELECT reason FROM item_event WHERE " + WAITING))
-                    .containsExactly("QUIET_WINDOW");
+            assertThat(differences(database, "before_rollback", "item_event")).isEmpty();
+            assertThat(PracticeMigrationFixture.column(database, EVENT_TABLE))
+                    .containsExactlyInAnyOrderElementsOf(eventTable);
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
-            assertThat(PracticeMigrationFixture.column(
-                            database,
-                            "SELECT reason FROM review_occasion WHERE retry_at='2026-01-02T00:31:00Z' AND " + WAITING))
-                    .containsExactly("QUIET_WINDOW");
+            assertThat(differences(database, "before_rollback", "review_occasion"))
+                    .isEmpty();
         }
+    }
+
+    /** The decisions that only one of the two tables holds. */
+    private static List<@Nullable String> differences(TestDatabase database, String expected, String actual) {
+        String one = "SELECT " + DECISION + " FROM " + expected;
+        String other = "SELECT " + DECISION + " FROM " + actual;
+        return PracticeMigrationFixture.column(
+                database,
+                "SELECT d::text FROM ((" + one + " EXCEPT " + other + ") UNION ALL (" + other + " EXCEPT " + one
+                        + ")) d");
     }
 
     @Test

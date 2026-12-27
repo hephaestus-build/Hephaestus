@@ -22,8 +22,7 @@ ALTER TABLE public.item_event
     ADD CONSTRAINT ck_item_event_stop CHECK (stop_reason IN
         ('REMOVED','DUPLICATE_VERSION','VERSION_MOVED','NO_RECORD','ARRIVED_LATE','TIME_UNKNOWN')),
     ADD CONSTRAINT ck_item_event_pin CHECK (pin_due_at IS NULL OR
-        (item_version IS NULL AND pending_fence IS NOT NULL AND stop_reason IS NULL)),
-    ALTER COLUMN decided_at DROP NOT NULL;
+        (item_version IS NULL AND pending_fence IS NOT NULL AND stop_reason IS NULL));
 CREATE INDEX idx_item_event_pin ON public.item_event(pin_due_at,id) WHERE pin_due_at IS NOT NULL;
 CREATE INDEX idx_item_event_age ON public.item_event(occurred_at,id);
 CREATE OR REPLACE FUNCTION public.guard_item_event_facts() RETURNS trigger
@@ -109,6 +108,11 @@ BEGIN
     END IF;
 END $$;
 
+-- Reviews owns the decision now. The checks of these columns go with them.
+DROP INDEX public.idx_item_event_queue;
+ALTER TABLE public.item_event DROP COLUMN state, DROP COLUMN reason, DROP COLUMN decided_at,
+    DROP COLUMN last_attempted_at, DROP COLUMN retry_at;
+
 -- The release before checked the results of a decided event inside its publication. The new listener stores no wake for
 -- a decided event, so an unfinished publication becomes the wake here.
 WITH unfinished AS MATERIALIZED (
@@ -122,15 +126,6 @@ UPDATE public.review_occasion q SET wake_id=gen_random_uuid(), wake_at=CURRENT_T
 WHERE q.state IN ('STARTED','WITHHELD','EXPIRED') AND q.name LIKE 'scm.%'
   AND q.id IN (SELECT event_id FROM unfinished);
 
--- A sync may read the commits of old work only when an event of that work started a review here.
-CREATE FUNCTION public.event_started_review(ws bigint, work_id bigint, event_key uuid)
-RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    SELECT EXISTS (SELECT FROM public.review_occasion q WHERE q.workspace_id=ws AND q.item_id=work_id
-        AND q.id=event_key AND q.state='STARTED')
-$$;
-REVOKE EXECUTE ON FUNCTION public.event_started_review(bigint,bigint,uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.event_started_review(bigint,bigint,uuid) TO hephaestus_app;
-
 -- Ending a review in an account erasure must leave its account owner in place.
 CREATE FUNCTION public.settled_review_occasions(ws bigint, work_id bigint, event_keys uuid[])
 RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -140,20 +135,15 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.settled_review_occasions(bigint,bigint,uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.settled_review_occasions(bigint,bigint,uuid[]) TO hephaestus_app;
 
--- This is the one place where Reviews compares its occasions with item_event.
--- Only the keys cross the owner boundary. Work reads the facts under the item lock.
-CREATE FUNCTION public.missing_review_occasions(before_time timestamptz, retained_after timestamptz, max_rows integer, skip_rows integer)
-RETURNS TABLE(workspace_id bigint,item_id bigint,event_id uuid)
+-- Work names its events page by page across workspaces, and Reviews says which of them have an occasion.
+CREATE FUNCTION public.recorded_review_occasions(event_keys uuid[])
+RETURNS TABLE(event_id uuid,pinned boolean,pending boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    SELECT e.workspace_id,e.item_id,e.id FROM public.item_event e
-    WHERE e.occurred_at > retained_after AND e.recorded_at <= before_time AND NOT EXISTS (
-        SELECT FROM public.review_occasion q WHERE q.workspace_id=e.workspace_id AND q.id=e.id
-        AND (e.item_version IS NULL OR q.item_version IS NOT NULL OR q.state NOT IN ('RECORDED','WAITING'))
-        AND (e.stop_reason IS NULL OR q.state NOT IN ('RECORDED','WAITING')))
-    ORDER BY e.recorded_at,e.id LIMIT max_rows OFFSET skip_rows
+    SELECT q.id,q.item_version IS NOT NULL,q.state IN ('RECORDED','WAITING') FROM public.review_occasion q
+    WHERE q.id=ANY(event_keys) AND q.event_id IS NOT NULL
 $$;
-REVOKE EXECUTE ON FUNCTION public.missing_review_occasions(timestamptz,timestamptz,integer,integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.missing_review_occasions(timestamptz,timestamptz,integer,integer) TO hephaestus_app;
+REVOKE EXECUTE ON FUNCTION public.recorded_review_occasions(uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.recorded_review_occasions(uuid[]) TO hephaestus_app;
 
 -- Only the keys of missed wakes leave the owner scope. The worker binds the workspace again.
 CREATE FUNCTION public.due_review_wakes(due timestamptz, max_rows integer)
@@ -201,12 +191,16 @@ GRANT EXECUTE ON FUNCTION public.unfinished_review_occasions(bigint[],interval,b
 CREATE FUNCTION public.due_review_occasions(due timestamptz, expired timestamptz, retired timestamptz, enabled boolean, max_rows integer, skip_rows integer)
 RETURNS TABLE(workspace_id bigint,item_id bigint,event_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    SELECT q.workspace_id,q.item_id,q.id FROM public.review_occasion q
-    WHERE (q.state IN ('RECORDED','WAITING') AND (q.occurred_at <= expired OR
-              (enabled AND q.item_version IS NOT NULL AND q.wake_id IS NULL AND (q.retry_at IS NULL OR q.retry_at <= due))))
-       OR (q.state IN ('STARTED','WITHHELD','EXPIRED') AND q.decided_at < retired AND q.wake_id IS NULL
-           AND NOT EXISTS (SELECT FROM public.review r WHERE r.workspace_id=q.workspace_id AND r.event_id=q.id))
-    ORDER BY q.retry_at NULLS FIRST,q.id LIMIT max_rows OFFSET skip_rows
+    -- Two branches, so that each one reads its own partial index. Old decisions wait until no pending one is due.
+    SELECT k.workspace_id,k.item_id,k.id FROM (
+        SELECT q.workspace_id,q.item_id,q.id,q.retry_at,false AS decided FROM public.review_occasion q
+        WHERE q.state IN ('RECORDED','WAITING') AND (q.occurred_at <= expired OR
+            (enabled AND q.item_version IS NOT NULL AND q.wake_id IS NULL AND (q.retry_at IS NULL OR q.retry_at <= due)))
+        UNION ALL
+        SELECT q.workspace_id,q.item_id,q.id,q.retry_at,true FROM public.review_occasion q
+        WHERE q.state IN ('STARTED','WITHHELD','EXPIRED') AND q.decided_at < retired AND q.wake_id IS NULL
+            AND NOT EXISTS (SELECT FROM public.review r WHERE r.workspace_id=q.workspace_id AND r.event_id=q.id)) k
+    ORDER BY k.decided,k.retry_at NULLS FIRST,k.id LIMIT max_rows OFFSET skip_rows
 $$;
 REVOKE EXECUTE ON FUNCTION public.due_review_occasions(timestamptz,timestamptz,timestamptz,boolean,integer,integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.due_review_occasions(timestamptz,timestamptz,timestamptz,boolean,integer,integer) TO hephaestus_app;
@@ -221,6 +215,9 @@ BEGIN
         RAISE EXCEPTION 'Finish the pending review requests before rollback, or restore the backup';
     END IF;
 END $$;
+ALTER TABLE public.item_event
+    ADD COLUMN state varchar(16) NOT NULL DEFAULT 'RECORDED', ADD COLUMN reason varchar(48),
+    ADD COLUMN decided_at timestamptz, ADD COLUMN last_attempted_at timestamptz, ADD COLUMN retry_at timestamptz;
 UPDATE public.item_event e SET state=q.state,reason=q.reason,decided_at=q.decided_at,
        last_attempted_at=q.last_attempted_at,retry_at=coalesce(e.pin_due_at,q.retry_at)
 FROM public.review_occasion q WHERE q.workspace_id=e.workspace_id AND q.id=e.id;
@@ -239,12 +236,24 @@ ALTER TABLE public.item_event
     DROP CONSTRAINT ck_item_event_version_or_fence,
     ADD CONSTRAINT ck_item_event_version_or_fence CHECK (item_version IS NOT NULL OR pending_fence IS NOT NULL
         OR (state='WITHHELD' AND reason IS NOT DISTINCT FROM 'OCCASION_EVIDENCE_UNAVAILABLE')),
+    ADD CONSTRAINT ck_item_event_state CHECK (state IN ('RECORDED','WAITING','STARTED','WITHHELD','EXPIRED')),
+    ADD CONSTRAINT ck_item_event_reason CHECK (reason IS NULL OR reason IN (
+        'GATE_WITHHELD', 'COOLDOWN_ACTIVE', 'REQUEST_COOLDOWN_ACTIVE', 'REQUESTER_QUOTA_EXHAUSTED',
+        'CONCURRENT_DUPLICATE', 'COALESCED', 'OUT_OF_REVIEW_SCOPE', 'BOT_AUTHOR',
+        'BOT_REVIEWER', 'STALE_ROLLOUT_REVISION', 'WORKSPACE_INACTIVE', 'PRACTICES_DISABLED',
+        'NO_ACTIVE_PRACTICE', 'REVIEW_MODEL_UNBOUND', 'MEMBER_AI_DECLINED', 'PERSON_DATA_ERASED',
+        'FEEDBACK_MODE_OFF', 'SUBJECT_UNLINKED', 'MERGE_ACTOR_UNAVAILABLE', 'MODEL_UNAVAILABLE',
+        'BUDGET_EXHAUSTED', 'ITEM_NOT_VISIBLE', 'VERSION_SUPERSEDED', 'PENDING_DEADLINE_EXCEEDED',
+        'ITEM_GONE', 'LEGACY_REVIEW_UNBOUND', 'OCCASION_EVIDENCE_UNAVAILABLE', 'EVIDENCE_TOO_LARGE',
+        'CONSENT_WITHHELD', 'COMMIT_AUTHOR_UNKNOWN', 'COMMITS_UNREADABLE', 'QUIET_WINDOW',
+        'REVIEW_IN_PROGRESS', 'ALREADY_CURRENT'
+    )),
     ALTER COLUMN decided_at SET NOT NULL,
     DROP COLUMN recorded_at, DROP COLUMN pin_due_at, DROP COLUMN stop_reason;
 DROP INDEX public.idx_item_event_age;
+CREATE INDEX idx_item_event_queue ON public.item_event(state,retry_at,id) WHERE state IN ('RECORDED','WAITING');
 DROP FUNCTION public.settled_review_occasions(bigint,bigint,uuid[]);
-DROP FUNCTION public.event_started_review(bigint,bigint,uuid);
-DROP FUNCTION public.missing_review_occasions(timestamptz,timestamptz,integer,integer);
+DROP FUNCTION public.recorded_review_occasions(uuid[]);
 DROP FUNCTION public.oldest_review_wake();
 DROP FUNCTION public.unfinished_review_occasions(bigint[],interval,boolean);
 DROP FUNCTION public.due_review_occasions(timestamptz,timestamptz,timestamptz,boolean,integer,integer);

@@ -113,6 +113,42 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
         """, nativeQuery = true)
     List<AttributionRow> attributedKeys(long accountId, Long[] actorIds);
 
+    interface KeyRow {
+        UUID getId();
+
+        long getWorkspaceId();
+
+        long getItemId();
+
+        Instant getOccurredAt();
+
+        boolean getPinned();
+
+        boolean getStopped();
+    }
+
+    @WorkspaceAgnostic("The recovery of missed publications reads only keys. Each event is handled in its workspace.")
+    @Query(value = """
+        SELECT id,workspace_id AS "workspaceId",item_id AS "itemId",occurred_at AS "occurredAt",
+               item_version IS NOT NULL AS pinned,stop_reason IS NOT NULL AS stopped
+          FROM item_event WHERE (occurred_at,id)>(:occurredAt,:id) AND recorded_at<=:recordedBy
+          ORDER BY occurred_at,id LIMIT :size
+        """, nativeQuery = true)
+    List<KeyRow> keyPage(Instant occurredAt, UUID id, Instant recordedBy, int size);
+
+    @Override
+    default List<Key> page(Instant occurredAt, UUID id, Instant recordedBy, int size) {
+        return keyPage(occurredAt, id, recordedBy, size).stream()
+                .map(row -> new Key(
+                        row.getId(),
+                        row.getWorkspaceId(),
+                        row.getItemId(),
+                        row.getOccurredAt(),
+                        row.getPinned(),
+                        row.getStopped()))
+                .toList();
+    }
+
     String RECORDED = "SELECT id,item_id AS itemId,name,item_version AS itemVersion,occurred_at AS occurredAt,"
             + "found_by AS foundBy,pin_due_at AS pinDueAt,name='scm.pull_request.merged' AS merge FROM item_event WHERE workspace_id=:workspaceId";
 

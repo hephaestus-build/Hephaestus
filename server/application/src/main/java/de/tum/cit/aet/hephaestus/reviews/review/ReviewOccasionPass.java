@@ -2,27 +2,26 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
-import java.util.function.Consumer;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /** Runs inside the completion job's lock. Each item has its own transaction and owner. */
-@Slf4j
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -34,39 +33,61 @@ public class ReviewOccasionPass {
     private final Clock clock;
     private final ReviewStarts reviewStarts;
     private final ReviewWakes wakes;
-    private final ReviewRequestTransactions transactions;
+    private final ReviewOccasionAttempts attempts;
     private final ItemIndexService items;
     private final ReviewOccasions occasions;
     private final ItemEventReviewListener listener;
-    private final MeterRegistry meters;
+    private final WorkEvents work;
     // Success removes a key from the queue. Skip only failed rows, then wrap after the last page.
     private volatile int dueOffset;
-    private volatile int recoveryOffset;
+    private volatile Instant nextRetirement = Instant.MIN;
     private volatile Instant nextRecovery = Instant.MIN;
+    /** Where the recovery goes on, when a pass had no time for the last page. */
+    private volatile @Nullable Seen recovered;
+
+    private record Seen(Instant occurredAt, UUID id) {}
 
     public void tick() {
         Instant now = clock.instant();
         boolean enabled = reviewStarts.enabled();
         long stop = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-        wakes.sample(enabled);
         int limit = properties.sweepBatchSize();
-        run(now, enabled, limit, stop);
+        boolean retire = !now.isBefore(nextRetirement);
+        if (run(now, enabled, retire, limit, stop) && retire) nextRetirement = now.plusSeconds(900);
         wakes.retry(now, limit);
-        if (!now.isBefore(nextRecovery) && System.nanoTime() - stop < 0) {
-            nextRecovery = now.plusSeconds(900);
-            recover(now, limit, stop);
+        if (!now.isBefore(nextRecovery)) recover(now, limit, stop);
+    }
+
+    /** Offers each event whose publication, or the publication of its version or its stop, never arrived. */
+    void recover(Instant now, int limit, long stop) {
+        var from = recovered == null ? new Seen(now.minus(properties.historyFor()), new UUID(0, 0)) : recovered;
+        while (true) {
+            var page = work.page(from.occurredAt(), from.id(), now.minusSeconds(60), limit);
+            var stored = repository.stored(page.stream().map(WorkEvents.Key::id).toArray(UUID[]::new)).stream()
+                    .collect(Collectors.toMap(ReviewOccasionRepository.Stored::getId, Function.identity()));
+            for (var key : page) {
+                if (System.nanoTime() - stop >= 0) {
+                    recovered = from;
+                    return;
+                }
+                if (missed(key, stored.get(key.id())))
+                    attempts.run(
+                            key.workspaceId(),
+                            key.id(),
+                            () -> listener.recover(new ItemEventRecorded(key.workspaceId(), key.id(), key.itemId())));
+                from = new Seen(key.occurredAt(), key.id());
+            }
+            if (page.size() < limit) {
+                recovered = null;
+                nextRecovery = now.plusSeconds(900);
+                return;
+            }
         }
     }
 
-    void recover(Instant now, int limit, long stop) {
-        var missed =
-                repository.missing(now.minusSeconds(60), now.minus(properties.historyFor()), limit, recoveryOffset);
-        recoveryOffset = visit(
-                missed,
-                limit,
-                recoveryOffset,
-                stop,
-                key -> listener.recover(new ItemEventRecorded(key.getWorkspaceId(), key.getId(), key.getItemId())));
+    private static boolean missed(WorkEvents.Key event, ReviewOccasionRepository.@Nullable Stored occasion) {
+        if (occasion == null) return true;
+        return occasion.getPending() && (event.stopped() || (event.pinned() && !occasion.getPinned()));
     }
 
     public void advance(Instant instant) {
@@ -75,39 +96,33 @@ public class ReviewOccasionPass {
         run(
                 instant,
                 enabled,
+                true,
                 Integer.MAX_VALUE,
                 System.nanoTime() + Duration.ofSeconds(30).toNanos());
         wakes.retry(instant, Integer.MAX_VALUE);
     }
 
-    void run(Instant now, boolean enabled, int limit, long stop) {
+    /**
+     * @param retire also removes old decisions. The query reads each one that a review still names, so {@link #tick}
+     *     asks for them less often.
+     * @return whether the pass came to the end of the queue
+     */
+    boolean run(Instant now, boolean enabled, boolean retire, int limit, long stop) {
         var expired = now.minus(properties.pendingLapseAfter());
         var retired = now.minus(properties.historyFor());
-        var due = repository.claimDue(now, expired, retired, enabled, limit, dueOffset);
-        dueOffset = visit(due, limit, dueOffset, stop, key -> process(key, now, expired, retired, enabled));
-    }
-
-    private int visit(
-            List<ReviewOccasionRepository.DueEvent> keys,
-            int limit,
-            int skipped,
-            long stop,
-            Consumer<ReviewOccasionRepository.DueEvent> operation) {
-        for (var key : keys) {
-            if (System.nanoTime() - stop >= 0) return skipped;
-            try {
-                transactions.run(() -> operation.accept(key));
-            } catch (RuntimeException failure) {
-                skipped++;
-                meters.counter(PracticeMetrics.REVIEW_OCCASION_FAILURES).increment();
-                log.warn(
-                        "Could not check a review occasion, workspaceId={}, eventId={}, failure={}",
-                        key.getWorkspaceId(),
-                        key.getId(),
-                        failure.getClass().getSimpleName());
+        var due = repository.claimDue(now, expired, retire ? retired : Instant.EPOCH, enabled, limit, dueOffset);
+        int skipped = dueOffset;
+        for (var key : due) {
+            if (System.nanoTime() - stop >= 0) {
+                dueOffset = skipped;
+                return false;
             }
+            if (!attempts.run(key.getWorkspaceId(), key.getId(), () -> process(key, now, expired, retired, enabled)))
+                skipped++;
         }
-        return keys.size() < limit ? 0 : skipped;
+        boolean ended = due.size() < limit;
+        dueOffset = ended ? 0 : skipped;
+        return ended;
     }
 
     private void process(

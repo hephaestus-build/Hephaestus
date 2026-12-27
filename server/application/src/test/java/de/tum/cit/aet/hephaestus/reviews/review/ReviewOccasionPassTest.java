@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -64,11 +65,11 @@ class ReviewOccasionPassTest {
                 clock,
                 new ReviewStarts(true),
                 mock(ReviewWakes.class),
-                transactions,
+                new ReviewOccasionAttempts(transactions, new SimpleMeterRegistry()),
                 items,
                 occasions,
                 listener,
-                new SimpleMeterRegistry());
+                mock(WorkEvents.class));
         Instant now = clock.instant().plus(Duration.ofHours(2));
         var first = event();
         var second = event();
@@ -128,11 +129,11 @@ class ReviewOccasionPassTest {
                 new ControlledClock(now),
                 new ReviewStarts(true),
                 mock(ReviewWakes.class),
-                transactions,
+                new ReviewOccasionAttempts(transactions, meters),
                 items,
                 occasions,
                 listener,
-                meters);
+                mock(WorkEvents.class));
         var broken = List.of(event(), event(), event(), event());
         for (var key : broken) when(occasions.lockDue(1L, 2L, key.getId())).thenThrow(new IllegalStateException());
         var expired = event();
@@ -151,8 +152,8 @@ class ReviewOccasionPassTest {
         when(occasions.lockDue(1L, 2L, ready.getId())).thenReturn(Optional.of(first));
         when(occasions.lockDue(1L, 2L, expired.getId())).thenReturn(Optional.of(last));
         long stop = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-        pass.run(now, true, 3, stop);
-        pass.run(now, true, 3, stop);
+        pass.run(now, true, true, 3, stop);
+        pass.run(now, true, true, 3, stop);
         verify(listener).offer(new ItemEventRecorded(1L, ready.getId(), 2L));
         verify(repository).decide(eq(1L), eq(expired.getId()), any());
         assertThat(meters.get(PracticeMetrics.REVIEW_OCCASION_FAILURES)

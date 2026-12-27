@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 public final class PracticeMetrics {
 
     public static final String REVIEW_OCCASION_FAILURES = "practice.review.occasion.failures";
-    public static final String REVIEW_WAKE_AGE = "practice.review.wake.age";
+    public static final String REVIEW_WAKE_AGE = "practice.review.wake.age_seconds";
     /**
      * How long a review waited for the answer whether it may go on, by {@code form} ({@code plain}, or {@code held} for
      * a send or a start) and {@code answer} ({@code go}, {@code busy}, {@code wait}, {@code end}, {@code failed}).

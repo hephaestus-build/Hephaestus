@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /** The event owns the version and evidence. An observation without an event only checks current results. */
@@ -66,6 +67,7 @@ public class ReviewOccasion {
     @Column(name = "wake_attempted_at")
     private @Nullable Instant wakeAttemptedAt;
 
+    @ColumnDefault("false")
     @Column(name = "source_unavailable", nullable = false)
     private boolean sourceUnavailable;
 }

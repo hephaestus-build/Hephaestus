@@ -163,16 +163,10 @@ class PracticeHistoryDatabaseTest {
                                 + " WHERE e.id='00000000-0000-0000-0000-000000992181'"))
                 .containsExactly("scm.pull_request_review.submitted|992104|true");
         assertThat(column(database, """
-            SELECT count(*)::text FROM item_event e LEFT JOIN review_occasion q
-              ON q.workspace_id=e.workspace_id AND q.item_id=e.item_id AND q.event_id=e.id
-            WHERE ROW(e.state,e.reason,e.decided_at,e.last_attempted_at,e.retry_at)
-                IS DISTINCT FROM ROW(q.state,q.reason,q.decided_at,q.last_attempted_at,q.retry_at)
-            """)).containsExactly("0");
-        assertThat(column(database, """
-            SELECT e.state || '|' || (e.retry_at <= now()) || '|' || e.item_version || '|'
-                || (e.last_attempted_at = '2026-01-02T00:01:00Z'::timestamptz) || '|'
+            SELECT q.state || '|' || (q.retry_at <= now()) || '|' || e.item_version || '|'
+                || (q.last_attempted_at = '2026-01-02T00:01:00Z'::timestamptz) || '|'
                 || (e.item_id = i.id) || '|' || e.actor_user_id
-            FROM item_event e JOIN item i ON i.workspace_id=e.workspace_id
+            FROM item_event e JOIN review_occasion q ON q.id=e.id JOIN item i ON i.workspace_id=e.workspace_id
                 AND i.kind='scm.pull_request' AND i.source_id=992109
             WHERE e.id='00000000-0000-0000-0000-000000992184'
             """)).containsExactly("WAITING|true|pending-head|true|true|992103");
@@ -180,12 +174,13 @@ class PracticeHistoryDatabaseTest {
             SELECT e.id || '|' || e.name || '|' || e.item_version || '|' || i.kind || '|' || i.source_id || '|'
                 || (e.occurred_at = CASE WHEN e.found_by='WEBHOOK' THEN '2025-12-30T00:00:00Z'
                                          ELSE '2025-12-31T00:00:00Z' END::timestamptz) || '|'
-                || e.found_by || '|' || e.state || '|' || e.reason || '|'
-                || (e.decided_at = '2025-12-30T00:00:05Z'::timestamptz) || '|'
-                || (e.decided_at > '2025-12-31T00:00:05Z'::timestamptz) || '|'
-                || coalesce((e.last_attempted_at = '2025-12-30T00:00:04Z'::timestamptz)::text, 'none') || '|'
-                || (e.retry_at IS NULL) || '|' || (e.actor_user_id IS NULL) || '|' || (e.requested_by_id IS NULL)
-            FROM item_event e JOIN item i ON i.id=e.item_id AND i.workspace_id=e.workspace_id
+                || e.found_by || '|' || q.state || '|' || q.reason || '|'
+                || (q.decided_at = '2025-12-30T00:00:05Z'::timestamptz) || '|'
+                || (q.decided_at > '2025-12-31T00:00:05Z'::timestamptz) || '|'
+                || coalesce((q.last_attempted_at = '2025-12-30T00:00:04Z'::timestamptz)::text, 'none') || '|'
+                || (q.retry_at IS NULL) || '|' || (e.actor_user_id IS NULL) || '|' || (e.requested_by_id IS NULL)
+            FROM item_event e JOIN review_occasion q ON q.id=e.id
+                JOIN item i ON i.id=e.item_id AND i.workspace_id=e.workspace_id
             WHERE e.id IN ('00000000-0000-0000-0000-000000992185','00000000-0000-0000-0000-000000992186')
             ORDER BY e.id
             """))
@@ -200,7 +195,7 @@ class PracticeHistoryDatabaseTest {
         assertThat(column(database, """
             SELECT (SELECT count(*) FROM review
                      WHERE event_id IN ('00000000-0000-0000-0000-000000992185','00000000-0000-0000-0000-000000992186'))
-                || '|' || (SELECT count(*) FROM item_event
+                || '|' || (SELECT count(*) FROM review_occasion
                      WHERE id IN ('00000000-0000-0000-0000-000000992185','00000000-0000-0000-0000-000000992186')
                        AND state IN ('RECORDED','WAITING') AND (retry_at IS NULL OR retry_at <= now()))
             """)).containsExactly("0|0");
@@ -214,9 +209,10 @@ class PracticeHistoryDatabaseTest {
                 .containsExactly(
                         "scm.issue|true|scm.repository|992108", "scm.pull_request|false|scm.repository|992108");
         assertThat(column(database, """
-            SELECT e.id || '|' || e.name || '|' || e.item_version || '|' || i.kind || '|' || e.state || '|' || e.reason
-                || '|' || (e.decided_at = e.occurred_at + interval '5 seconds') || '|' || (e.retry_at IS NULL)
-            FROM item_event e JOIN item i ON i.id=e.item_id AND i.workspace_id=e.workspace_id
+            SELECT e.id || '|' || e.name || '|' || e.item_version || '|' || i.kind || '|' || q.state || '|' || q.reason
+                || '|' || (q.decided_at = e.occurred_at + interval '5 seconds') || '|' || (q.retry_at IS NULL)
+            FROM item_event e JOIN review_occasion q ON q.id=e.id
+                JOIN item i ON i.id=e.item_id AND i.workspace_id=e.workspace_id
             WHERE e.id IN ('00000000-0000-0000-0000-000000992187','00000000-0000-0000-0000-000000992188')
             ORDER BY e.id
             """))

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
@@ -166,6 +167,7 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == byte[].class) return new byte[0];
         if (type == JsonNode.class) return JsonNodeFactory.instance.objectNode();
         if (type == ItemKind.class) return new ItemKind("source.kind");
+        if (type == ItemEventName.class) return new ItemEventName("source.kind.changed");
         // A `TYPE(x) = :type` parameter needs a mapped class, so the placeholder is the declared bound.
         if (type == Class.class)
             return Objects.requireNonNull(declared.getGeneric(0).resolve(), declared::toString);

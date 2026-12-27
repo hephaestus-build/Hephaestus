@@ -4316,6 +4316,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         reaper.run(
                 clock.instant(),
                 false,
+                false,
                 ledger.sweepBatchSize(),
                 System.nanoTime() + Duration.ofSeconds(30).toNanos());
 
@@ -5173,6 +5174,48 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(settled.getItemVersion()).isNull();
         assertThat(itemReviews(prepared)).isEmpty();
         assertThat(incompletePublications(pending)).isEmpty();
+    }
+
+    @Test
+    void shouldDecideAnEventAtItsNextCheckWhenTheAgentWasOffAtItsArrival(@Autowired ReviewStarts starts) {
+        when(starts.enabled()).thenReturn(false);
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        publish(prepared);
+        var recorded = event(prepared);
+        assertThat(recorded.getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(recorded.getReason()).isNull();
+        assertThat(itemReviews(prepared)).isEmpty();
+
+        when(starts.enabled()).thenReturn(true);
+        reaper.advance(clock.instant().plus(ledger.pendingRetryAfter()));
+
+        assertThat(event(prepared).getState()).isEqualTo(ItemEventState.STARTED);
+        assertThat(itemReviews(prepared)).extracting(Review::getEventId).containsExactly(recorded.getId());
+    }
+
+    @Test
+    void shouldGiveAPendingOccasionTheVersionThatWorkStoredWhenItsPublicationIsLost() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        var item = prepared.item();
+        var event = UUID.randomUUID();
+        var now = clock.instant();
+        var recorded = Timestamp.from(now.minusSeconds(61));
+        jdbc.update(
+                """
+                INSERT INTO item_event(id,workspace_id,item_id,name,pending_fence,pin_due_at,occurred_at,found_by,recorded_at)
+                VALUES(?,?,?,?,'pending',?,?,'WEBHOOK',?)
+                """, event, item.workspaceId(), item.itemId(), prepared.name().value(), recorded, recorded, recorded);
+        OccasionHistory.decide(event, "RECORDED", null, now.plusSeconds(60));
+        String version = prepared.version().value();
+        jdbc.update("UPDATE item_event SET item_version=?,pin_due_at=NULL WHERE id=?", version, event);
+
+        reaper.recover(
+                now,
+                ledger.sweepBatchSize(),
+                System.nanoTime() + Duration.ofSeconds(30).toNanos());
+
+        assertThat(decisions.find(item.workspaceId(), event).orElseThrow().itemVersion())
+                .isEqualTo(version);
     }
 
     @Test
@@ -7649,6 +7692,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         reaper.run(
                 clock.instant(),
                 true,
+                false,
                 ledger.sweepBatchSize(),
                 System.nanoTime() + Duration.ofSeconds(30).toNanos());
     }

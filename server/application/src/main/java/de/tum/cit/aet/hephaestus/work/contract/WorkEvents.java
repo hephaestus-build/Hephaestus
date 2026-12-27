@@ -24,6 +24,15 @@ public interface WorkEvents {
             @Nullable Instant pinDueAt,
             boolean merge) {}
 
+    /**
+     * One page of the events of all workspaces that Work recorded by {@code recordedBy}, in the order of their time and
+     * ID, after the event with this time and ID.
+     */
+    List<Key> page(Instant occurredAt, UUID id, Instant recordedBy, int size);
+
+    /** @param stopped whether no version can follow, so that no review can start */
+    record Key(UUID id, long workspaceId, long itemId, Instant occurredAt, boolean pinned, boolean stopped) {}
+
     /** Event keys for a person's export. A requester sees the state, an actor also sees the decision. */
     List<Attribution> attributedEvents(long accountId, Long[] actorIds);
 

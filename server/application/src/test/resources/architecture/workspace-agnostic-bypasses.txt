@@ -404,7 +404,7 @@ de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository.due(java.time.
 de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository.claimDue(java.time.Instant, java.time.Instant, java.time.Instant, boolean, int, int)
 de.tum.cit.aet.hephaestus.work.itemevent.ItemEventMaintenance.sweep()
 de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.deleteUnreferenced(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository.missing(java.time.Instant, java.time.Instant, int, int)
+de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository.stored([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.requestPins(java.time.Instant, java.time.Instant, java.time.Instant, int)
 de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.forgetExpiredEvidence(java.time.Instant, int)
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceCleanupJob.cleanupExpired()
@@ -783,3 +783,4 @@ de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityChoiceRepository
 de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingService
 de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository
 de.tum.cit.aet.hephaestus.work.item.WorkItemReads.attributedKeys(long, [Ljava.lang.Long;)
+de.tum.cit.aet.hephaestus.work.item.WorkItemReads.keyPage(java.time.Instant, java.util.UUID, java.time.Instant, int)

@@ -210,29 +210,43 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     List<Integer> findNumbersWithUnknownCounts(@Param("repositoryId") long repositoryId, Limit limit);
 
     /**
-     * Live pull requests of a repository whose commit list was not read for their present head and target, in random
-     * order: a run can stop before the last one. Only those that changed since {@code changedSince}, or for which an
-     * event started a review in this workspace: the others stay out, because each list brings the names and addresses of
-     * more people. One with more commits than GitHub lists waits for another head or target. One whose list came
-     * incomplete for another reason is named again.
+     * SQL for the live pull requests of a repository whose commit list was not read for their present head and target.
+     * One with more commits than GitHub lists waits for another head or target. One whose list came incomplete for
+     * another reason is named again.
      */
-    @Query(value = """
-        SELECT i.number FROM issue i
+    String UNREAD_COMMITS = """
+        FROM issue i LEFT JOIN item work
+            ON work.workspace_id = :workspaceId AND work.kind = 'scm.pull_request' AND work.source_id = i.id
         WHERE i.repository_id = :repositoryId AND i.issue_type = 'PULL_REQUEST' AND i.deleted_at IS NULL
           AND i.head_ref_oid IS NOT NULL
           AND i.commits_read_head IS DISTINCT FROM i.head_ref_oid
           AND i.commits_unlisted_head IS DISTINCT FROM i.head_ref_oid
-          AND (i.updated_at >= :changedSince OR EXISTS (
-              SELECT 1 FROM item work
-              JOIN item_event event ON event.workspace_id = work.workspace_id AND event.item_id = work.id
-              WHERE work.workspace_id = :workspaceId AND work.kind = 'scm.pull_request' AND work.source_id = i.id
-                AND public.event_started_review(:workspaceId,work.id,event.id)))
-        ORDER BY random()
-        """, nativeQuery = true)
-    List<Integer> findNumbersWithUnreadCommits(
+        """;
+
+    /** The items of the pull requests with {@link #UNREAD_COMMITS} that did not change since {@code changedSince}. */
+    @Query(
+            value = "SELECT work.id " + UNREAD_COMMITS
+                    + " AND (i.updated_at >= :changedSince) IS NOT TRUE AND work.id IS NOT NULL",
+            nativeQuery = true)
+    List<Long> findUnchangedItemsWithUnreadCommits(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
             @Param("changedSince") Instant changedSince);
+
+    /**
+     * The numbers of the pull requests with {@link #UNREAD_COMMITS} that changed since {@code changedSince} or are one
+     * of these items, in random order: a run can stop before the last one.
+     */
+    @Query(
+            value =
+                    "SELECT i.number " + UNREAD_COMMITS
+                            + " AND (i.updated_at >= :changedSince OR work.id = ANY(CAST(:itemIds AS bigint[]))) ORDER BY random()",
+            nativeQuery = true)
+    List<Integer> findNumbersWithUnreadCommits(
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryId") long repositoryId,
+            @Param("changedSince") Instant changedSince,
+            @Param("itemIds") Long[] itemIds);
 
     /** SQL for {@link #upsertCore}: the write carries every count of the diff. */
     String EVERY_COUNT = "(CAST(:commits AS integer) IS NOT NULL AND CAST(:additions AS integer) IS NOT NULL"

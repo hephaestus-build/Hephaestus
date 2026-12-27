@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import io.micrometer.core.instrument.Gauge;
-import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Duration;
@@ -36,25 +36,23 @@ public class ReviewWakes {
     private final ReviewRequestTransactions transactions;
     private final ApplicationEventPublisher publisher;
     private final Clock clock;
-
-    private final MeterRegistry meters;
-
-    private volatile double oldestSeconds = Double.NaN;
+    private final StoredGauges gauges;
+    private final ReviewStarts starts;
 
     @PostConstruct
     void register() {
-        Gauge.builder(PracticeMetrics.REVIEW_WAKE_AGE, this, wakes -> wakes.oldestSeconds)
-                .description("Age of the oldest review wake that no worker has finished")
-                .baseUnit("seconds")
-                .register(meters);
+        gauges.read(PracticeMetrics.REVIEW_WAKE_AGE, this::oldestSeconds)
+                .gauge(
+                        PracticeMetrics.REVIEW_WAKE_AGE,
+                        "Seconds that the oldest unfinished request or overdue check has waited, or zero",
+                        Tags.empty(),
+                        Long::doubleValue);
     }
 
-    void sample(boolean enabled) {
-        if (!enabled) {
-            oldestSeconds = 0;
-            return;
-        }
-        oldestSeconds = occasions
+    /** With the agent off no pass offers a check, so nothing is late. */
+    private long oldestSeconds() {
+        if (!starts.enabled()) return 0L;
+        return occasions
                 .oldestWake()
                 .map(at -> Math.max(0L, Duration.between(at, clock.instant()).toSeconds()))
                 .orElse(0L);
@@ -98,6 +96,9 @@ public class ReviewWakes {
             });
             log.atWarn()
                     .addKeyValue("event.name", "practice_review.occasion_offer_failed")
+                    .addKeyValue("workspace.id", workspace)
+                    .addKeyValue("item.id", wake.itemId())
+                    .addKeyValue("item.event.id", event)
                     .addKeyValue("error.type", failure.getClass().getName())
                     .log("The review occasion will be tried again");
         }
