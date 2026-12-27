@@ -7,9 +7,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -29,7 +30,7 @@ public class ReadyPracticeInputs {
     /**
      * Adds the catalog, the inputs and the runs of the {@code ready} practices to {@code staged}.
      *
-     * @param record the item's record, read only when a practice runs
+     * @param item the item's record; null only when no practice runs
      */
     void stage(
             Map<String, byte[]> staged,
@@ -37,15 +38,12 @@ public class ReadyPracticeInputs {
             ReviewSnapshot review,
             List<ReviewAssignmentSnapshot> ready,
             Map<ReviewAssignmentId, List<String>> grantedContext,
-            Supplier<JsonNode> record,
+            @Nullable JsonNode item,
             Instant startedAt) {
         catalog.inject(staged, ready, grantedContext);
-        if (!ready.isEmpty()) {
-            var item = record.get();
-            for (var assignment : ready) {
-                staged.putAll(inputs.stage(review, assignment, item, startedAt));
-            }
-            workflows.stage(staged, jobId, review, ready);
-        }
+        for (var assignment : ready)
+            staged.putAll(inputs.stage(
+                    review, assignment, Objects.requireNonNull(item, "A practice runs without its item"), startedAt));
+        if (!ready.isEmpty()) workflows.stage(staged, jobId, review, ready);
     }
 }

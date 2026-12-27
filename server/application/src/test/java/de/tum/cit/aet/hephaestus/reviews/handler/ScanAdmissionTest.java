@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -158,7 +160,7 @@ class ScanAdmissionTest extends BaseUnitTest {
     void setup() {
         job.setRunId(LEASE);
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
-        when(captures.finishCapture(job)).thenReturn(() -> {});
+        when(captures.finishCapture(eq(job), any())).thenReturn(() -> {});
         var assigned = assignment();
         when(assignments.admissible(job)).thenReturn(List.of(assigned));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assigned));

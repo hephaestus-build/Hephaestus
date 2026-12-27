@@ -126,6 +126,7 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -269,6 +270,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         scenarioAccountId = Objects.requireNonNull(scenario.account().getId());
         when(custody.find(anyLong(), anyList()))
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
+        when(custody.findDuringCapture(anyLong(), any(), any()))
+                .thenAnswer(call ->
+                        new HistoryCustody(false, true, List.of(), List.of(), List.of(call.<UUID>getArgument(1))));
     }
 
     void running(ReviewAdmissionData.Pending p, int attempt) {
@@ -1131,6 +1135,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         id.reviewId(),
                         pending.jobId(),
                         1,
+                        null,
                         List.of(new ReviewCaptureDecision(
                                 id.practiceId(),
                                 ReviewPracticeStatus.FAILED,
@@ -1541,6 +1546,83 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         verifyNoMoreInteractions(reader);
     }
 
+    /**
+     * The evidence moved on while the reviewed version stayed: the finished practice keeps the copy it was checked on,
+     * and the one that starts again names the new copy.
+     */
+    @Test
+    void shouldNameTheCopyThatEachResultWasCheckedOnWhenOneReviewUsedTwo() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        long workspaceId = scenario.workspace().getId();
+        var remaining = practices
+                .findById(practiceVersions
+                        .create(new PracticeVersionService.NewPractice(
+                                workspaceId,
+                                "remaining-" + UUID.randomUUID().toString().substring(0, 8),
+                                scenario.item().getKind(),
+                                DefinitionTestFixtures.definition(),
+                                null,
+                                0,
+                                scenarioAccountId))
+                        .getId())
+                .orElseThrow();
+        admissions.assigned(pending, remaining);
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        running(pending, 0);
+        capturedOn(pending, 0, first, scenario.practice().getId(), remaining.getId());
+        running(pending, 1);
+        capturedOn(pending, 1, second, remaining.getId());
+
+        var finished = admissions.candidate(pending, ResultOutcome.MET);
+        store.admit(
+                workspaceId,
+                pending.review().getId(),
+                pending.jobId(),
+                1,
+                List.of(
+                        finished,
+                        new ResultCandidate(
+                                remaining.getId(),
+                                Objects.requireNonNull(
+                                        remaining.getCurrentVersion().getId()),
+                                finished.itemId(),
+                                finished.itemVersion(),
+                                finished.developerId(),
+                                finished.outcome(),
+                                finished.summary(),
+                                finished.explanation(),
+                                finished.evidence(),
+                                finished.example(),
+                                finished.coverage(),
+                                finished.problems())));
+
+        assertThat(jdbcTemplate
+                        .queryForList(
+                                "SELECT practice_id, evidence_copy_id FROM result WHERE workspace_id=? AND review_id=?",
+                                workspaceId,
+                                pending.review().getId())
+                        .stream()
+                        .collect(Collectors.toMap(row -> row.get("practice_id"), row -> row.get("evidence_copy_id"))))
+                .isEqualTo(Map.of(scenario.practice().getId(), first, remaining.getId(), second));
+    }
+
+    private void capturedOn(ReviewAdmissionData.Pending pending, int attempt, UUID copy, Long... practiceIds) {
+        assignments.capture(
+                pending.review().getWorkspaceId(),
+                pending.review().getId(),
+                pending.jobId(),
+                attempt,
+                copy,
+                Stream.of(practiceIds)
+                        .map(practice -> new ReviewCaptureDecision(
+                                practice,
+                                ReviewPracticeStatus.READY,
+                                null,
+                                JsonNodeFactory.instance.objectNode().put("status", "READY")))
+                        .toList());
+    }
+
     private ReviewItem capturedMember(List<PersonCopyIdentity> copies) {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         running(pending, 1);
@@ -1553,6 +1635,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 pending.review().getId(),
                 pending.jobId(),
                 1,
+                null,
                 List.of(new ReviewCaptureDecision(
                         scenario.practice().getId(),
                         ReviewPracticeStatus.READY,
@@ -1578,6 +1661,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 pending.review().getId(),
                 pending.jobId(),
                 1,
+                null,
                 List.of(new ReviewCaptureDecision(
                         scenario.practice().getId(),
                         ReviewPracticeStatus.FAILED,

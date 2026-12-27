@@ -206,6 +206,7 @@ public class ResultAdmissionService {
         }
         if (open.ended()) {
             staging.sealEnded(identity, owned, digest, open.team());
+            jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
             logWithheld(owned);
             return new Sealed(owned, false);
         }
@@ -267,6 +268,8 @@ public class ResultAdmissionService {
         owned.setAdmissionDigest(digest);
         owned.setAdmissionAttempt(identity.attempt());
         staging.finishSeal(identity, owned, digest, staged, open.team());
+        // The results are final, and what composition reads is stored above, in this transaction.
+        jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
         logWithheld(owned);
         return new Sealed(owned, tookStaged);
     }

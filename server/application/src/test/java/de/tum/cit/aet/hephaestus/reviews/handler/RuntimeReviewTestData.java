@@ -1,5 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -95,6 +102,24 @@ public final class RuntimeReviewTestData {
     public static ReviewSnapshot review(ReviewKind kind, ReviewAssignmentSnapshot assignment) {
         return new ReviewSnapshot(
                 REVIEW, 1, ITEM, kind, assignment.version(), ReviewOrigin.REQUEST, 1, List.of(assignment.practice()));
+    }
+
+    /** AI Models' answer for a run whose attempts may work for {@code timeoutSeconds}. */
+    static RunModelAdmission models(int timeoutSeconds) {
+        var models = mock(RunModelAdmission.class);
+        when(models.read(any()))
+                .thenReturn(new FrozenRunModel(
+                        new JsonMapper().createObjectNode(),
+                        ModelTarget.NONE,
+                        null,
+                        "openai-completions",
+                        "model",
+                        null,
+                        null,
+                        null,
+                        false,
+                        timeoutSeconds));
+        return models;
     }
 
     /** A job that its first attempt took. */

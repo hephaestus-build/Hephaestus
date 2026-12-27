@@ -221,6 +221,7 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
                 pending.review().getId(),
                 pending.jobId(),
                 0,
+                null,
                 List.of(new ReviewCaptureDecision(
                         scenario.practice().getId(), ReviewPracticeStatus.READY, null, facts)));
     }

@@ -118,10 +118,18 @@ public class ReviewAssignmentStoreService
     @Override
     @Transactional
     public Set<Long> capture(
-            long workspaceId, UUID reviewId, UUID jobId, int attempt, List<ReviewCaptureDecision> decisions) {
+            long workspaceId,
+            UUID reviewId,
+            UUID jobId,
+            int attempt,
+            @Nullable UUID copyId,
+            List<ReviewCaptureDecision> decisions) {
         var reused = new HashSet<Long>();
         var review = fence.lock(workspaceId, reviewId, jobId, attempt);
-        var copied = custody.find(workspaceId, List.of(jobId));
+        // The copy is not published yet, and no later step writes the custody of a practice that is withheld here.
+        var copied = copyId == null
+                ? custody.find(workspaceId, List.of(jobId))
+                : custody.findDuringCapture(workspaceId, jobId, copyId);
         var assignments = practices.lockAssignments(workspaceId, reviewId).stream()
                 .collect(Collectors.toMap(p -> p.getPracticeId(), p -> p));
         if (decisions.stream().map(ReviewCaptureDecision::practiceId).distinct().count() != decisions.size())
@@ -169,7 +177,7 @@ public class ReviewAssignmentStoreService
                     locked.reuse(reusable.orElseThrow().result().getId());
                     assignment.finish();
                     reused.add(decision.practiceId());
-                }
+                } else if (!refused) locked.setEvidenceCopyId(copyId);
                 locked.setDetail(detail);
                 if (refused) {
                     locked.withhold(Objects.requireNonNull(decision.reason()));

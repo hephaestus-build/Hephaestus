@@ -161,8 +161,8 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     String MONITORED_DISCUSSION = """
         i.deletedAt IS NULL AND EXISTS (
             SELECT 1 FROM Repository r, RepositoryToMonitor m
-            WHERE r.id = i.repository.id AND m.workspace.id = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspace.id, m.nativeId, r.nativeId, r.providerId) = true
+            WHERE r.id = i.repository.id AND m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
+                AND monitor_covers_repository(m.workspaceId, m.nativeId, r.nativeId, r.providerId) = true
         )
         """;
 
@@ -220,8 +220,8 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             AND i.deletedAt IS NULL AND i.commentsCount IS NULL
             AND EXISTS (
                 SELECT 1 FROM RepositoryToMonitor m
-                WHERE m.workspace.id = :workspaceId AND m.nameWithOwner = i.repository.nameWithOwner
-                    AND monitor_covers_repository(m.workspace.id, m.nativeId,
+                WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = i.repository.nameWithOwner
+                    AND monitor_covers_repository(m.workspaceId, m.nativeId,
                         i.repository.nativeId, i.repository.providerId) = true
             )
         """)

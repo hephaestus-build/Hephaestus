@@ -248,6 +248,25 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldRefuseInTheDatabaseToDeleteAPackageThatAPracticeVersionNames() {
+        long workspace = workspace("delete");
+        long used = packages.save(workspace, "hand-off", files("Read once."), null);
+        long unused = packages.save(workspace, "hand-off", files("Read twice."), null);
+        named(practice(workspace, "names-issue"), used, "names-issue");
+
+        assertThatThrownBy(() -> delete(workspace, used)).hasStackTraceContaining("sfk_practice_version_workflow");
+        assertThat(delete(workspace, unused)).isOne();
+        assertThat(versionsOf(workspace)).containsExactly(1);
+    }
+
+    private int delete(long workspace, long workflow) {
+        return bound(
+                workspace,
+                () -> jdbc.update(
+                        "DELETE FROM workflow_version WHERE id = ? AND workspace_id = ?", workflow, workspace));
+    }
+
+    @Test
     void shouldPurgeThePackagesOfOneWorkspaceUnderTheBindingOfAPerson() {
         long gone = workspace("gone");
         long kept = workspace("kept");

@@ -364,7 +364,9 @@ public class ReviewAttemptPreparation {
         String inputsDigest = ProvenanceDigest.inputsDigestHex(inputFiles, inputPaths, inputDirectories, jobId);
         JsonNode capture = capture(snapshotMetadata(inputFiles, inputPaths), inputs.automatedReviewReadinessReport());
         var stamp = capture instanceof ObjectNode object ? object : objectMapper.createObjectNode();
-        int baseline = admission.endedPractices(owned(jobId, fence));
+        ReviewJob current = owned(jobId, fence);
+        keepAbsent(stamp, current.getCapture());
+        int baseline = admission.endedPractices(current);
         stamp.put("attempt", attempt);
         stamp.put("runId", fence.runId().toString());
         stamp.put("endedBefore", baseline);
@@ -395,6 +397,25 @@ public class ReviewAttemptPreparation {
                 throw new ResultAdmissionService.StaleAttemptException();
         });
         log.debug("Provenance digests: jobId={}, prompt={}, inputs={}", jobId, program.promptDigest(), inputsDigest);
+    }
+
+    /**
+     * A practice that did not apply is not captured again by a later attempt. Its decision moves to the attempt's own
+     * record, where the seal and {@link ReviewJobAssignments#open} read it.
+     */
+    private static void keepAbsent(ObjectNode stamp, @Nullable JsonNode earlier) {
+        if (earlier == null) return;
+        var absent = earlier.path("readiness").path("applicability").properties().stream()
+                .filter(check -> check.getValue().path("absent").asBoolean(false))
+                .toList();
+        if (absent.isEmpty()) return;
+        if (!stamp.path("readiness").isObject()) {
+            stamp.set("readiness", earlier.path("readiness").deepCopy());
+            return;
+        }
+        var applicability = stamp.withObject("readiness").withObject("applicability");
+        for (var check : absent)
+            if (!applicability.has(check.getKey())) applicability.set(check.getKey(), check.getValue());
     }
 
     private static Map<String, byte[]> snapshotMetadata(Map<String, byte[]> scaffolding, Map<String, Path> paths) {

@@ -416,7 +416,7 @@ The turn row keeps the cause, so the cause stays after the server stops:
 | Column of `conversation_turn` | Holds |
 |---|---|
 | `failure_cause` | The reason of the log line |
-| `failed_call` | The kind of the last failed model call of the attempt. From the provider: an exception class, `upstream_status`, `upstream_stalled`, `upstream_paused` or a stream outcome such as `upstream_idle`. From the proxy: a refusal such as `refused_budget`, or `gateway_error`. |
+| `failed_call` | The kind of the last failed model call of the attempt. From the provider: an exception class, `upstream_status`, `upstream_stalled`, `upstream_paused` or a stream outcome such as `upstream_idle`. From the proxy: a refusal such as `refused_budget`, `capacity_lease_ended` or `gateway_error`. `capacity_lease_ended` means that the server stopped the call, because the call lost its place in the [model call pool](./ai-providers). The provider is not the cause. |
 | `failed_call_status` | The HTTP status that the provider or the proxy sent for that call, if one was sent |
 
 The model calls of an attempt are rows of `llm_usage_event`: `source_type` is `CONVERSATION_TURN`, `source_id` is the turn and `source_attempt` is the attempt.

@@ -30,6 +30,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates.Part;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -61,6 +63,9 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import reactor.core.publisher.Mono;
 
 class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private WorkspaceSyncStates syncStates;
+
     @Autowired
     private IdentityProviderLookup providerLookup;
 
@@ -436,11 +441,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     private void resetTimestamp() {
-        transactions.executeWithoutResult(status -> {
-            var stored = workspaces.findById(workspace.getId()).orElseThrow();
-            stored.setIssueDependenciesSyncedAt(Instant.EPOCH);
-            workspaces.save(stored);
-        });
+        syncStates.recordSynced(workspace.getId(), Part.ISSUE_DEPENDENCIES, Instant.EPOCH);
     }
 
     private GitHubIssueDependencySyncService service(Map<String, String> pages) {

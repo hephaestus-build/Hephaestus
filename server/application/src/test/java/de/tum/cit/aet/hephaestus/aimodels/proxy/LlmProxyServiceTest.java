@@ -157,6 +157,9 @@ class LlmProxyServiceTest extends BaseUnitTest {
     /** The ledger row of the call under test. */
     private static final UUID CALL = UUID.fromString("0f6b9e3a-6c2d-4f43-9b7d-2f5d1a4c8e01");
 
+    private static final ModelCallFailure LEASE_ENDED =
+            new ModelCallFailure(ModelCallFailure.CAPACITY_LEASE_ENDED, null);
+
     @Mock
     private ProxyRoutingService routingService;
 
@@ -1738,7 +1741,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
             Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit, response);
 
             assertThat(answer.status()).isEqualTo(200);
-            assertThat(answer.body()).doesNotContain("[DONE]").contains("upstream_paused");
+            assertThat(answer.body()).doesNotContain("[DONE]").contains("capacity_lease_ended");
+            verify(callLedger).complete(any(), eq(CALL), any(), eq(LEASE_ENDED));
             await().atMost(Duration.ofSeconds(2))
                     .untilAsserted(() -> verify(permit).close());
         }
@@ -1759,8 +1763,27 @@ class LlmProxyServiceTest extends BaseUnitTest {
             Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
 
             assertThat(answer.status()).isEqualTo(503);
-            assertThat(answer.body()).contains("upstream_paused");
+            assertThat(answer.body()).contains("capacity_lease_ended");
             verify(permit).close();
+        }
+
+        /** The answer has no code of ours, so the client may ask again. The row names our lease, not the provider. */
+        @Test
+        void shouldRecordTheEndOfOurLeaseWhenItEndsBeforeTheProvidersHead() throws Exception {
+            LlmCallPermits.Permit permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.delay(Duration.ofMillis(200)).then());
+            upstream.enqueue(new MockResponse.Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "text/event-stream")
+                    .headersDelay(5, TimeUnit.SECONDS)
+                    .body("data: [DONE]\n\n")
+                    .build());
+
+            Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
+
+            assertThat(answer.status()).isEqualTo(502);
+            assertThat(answer.body()).isEqualTo("The model capacity lease ended.");
+            verify(callLedger).complete(any(), eq(CALL), any(), eq(LEASE_ENDED));
         }
 
         @Test
@@ -1778,9 +1801,9 @@ class LlmProxyServiceTest extends BaseUnitTest {
             Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
 
             assertThat(answer.status()).isEqualTo(503);
-            assertThat(answer.body()).contains("upstream_paused");
+            assertThat(answer.body()).contains("capacity_lease_ended");
             assertThat(upstream.getRequestCount()).isZero();
-            verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
+            verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), eq(LEASE_ENDED));
         }
 
         @Test
@@ -2021,6 +2044,38 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             .asString())
                     .isEqualTo("upstream_paused");
             assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger).recordPaused(any(), eq("catalog-model"), isNull());
+            verify(callLedger, never()).open(any(), any(), any(), any());
+        }
+
+        /** The provider refused the first try as busy, and the breaker opened before the second. */
+        @Test
+        void shouldEndTheOpenRowWithThePauseWhenTheBreakerOpensBeforeALaterTry() throws Exception {
+            ProxyRouting routing = streamingRouting();
+            LlmCallPermits.Permit permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.never());
+            when(streamingPermits.learning().throttled(eq(permit), anyInt(), any(), anyBoolean()))
+                    .thenAnswer(_ -> {
+                        for (int failure = 0; failure < 3; failure++)
+                            Objects.requireNonNull(
+                                            streamingHealth.acquire(routing.connectionScope(), routing.connectionId()))
+                                    .failed(new IllegalStateException("upstream stalled"));
+                        return Duration.ofMillis(1);
+                    });
+            upstream.enqueue(refused(429, "{\"error\":{\"message\":\"busy\"}}"));
+
+            Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
+
+            assertThat(answer.status()).isEqualTo(503);
+            assertThat(answer.body()).contains("upstream_paused");
+            assertThat(upstream.getRequestCount()).isOne();
+            verify(callLedger)
+                    .complete(
+                            any(),
+                            eq(CALL),
+                            eq(LlmUsageRecorder.CallUsage.NONE),
+                            eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_PAUSED, null)));
+            verify(callLedger, never()).recordPaused(any(), any(), any());
         }
 
         @Test

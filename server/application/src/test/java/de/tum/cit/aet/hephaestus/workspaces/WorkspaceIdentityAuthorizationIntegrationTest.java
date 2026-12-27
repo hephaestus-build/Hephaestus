@@ -325,7 +325,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         repository.setDefaultBranch("main");
         repository = repositories.save(repository);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitor = monitoredRepositories.save(monitor);

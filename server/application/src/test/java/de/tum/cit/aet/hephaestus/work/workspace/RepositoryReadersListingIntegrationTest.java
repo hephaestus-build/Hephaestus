@@ -151,8 +151,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private static long scope(RepositoryToMonitor monitor) {
-        return Objects.requireNonNull(
-                Objects.requireNonNull(monitor.getWorkspace()).getId());
+        return monitor.getWorkspaceId();
     }
 
     /** A read begun now with the workspace's credential, as the GitHub sync begins one before it lists the readers. */
@@ -1000,7 +999,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long connection = Objects.requireNonNull(read(higher).credential()).connectionId();
         long lowerNative = repositoryNativeId - 1;
         var lower = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                Objects.requireNonNull(higher.getWorkspace()), "course/" + lowerNative, lowerNative));
+                workspaces.findById(higher.getWorkspaceId()).orElseThrow(), "course/" + lowerNative, lowerNative));
         assertThat(lower.getId()).isGreaterThan(higher.getId());
         long reader = readerNativeId();
         listed(higher, reader);
@@ -1054,7 +1053,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long connection = Objects.requireNonNull(read(higher).credential()).connectionId();
         long lowerNative = repositoryNativeId - 1;
         var lower = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                Objects.requireNonNull(higher.getWorkspace()), "course/" + lowerNative, lowerNative));
+                workspaces.findById(higher.getWorkspaceId()).orElseThrow(), "course/" + lowerNative, lowerNative));
         assertThat(lower.getId()).isGreaterThan(higher.getId());
         for (var monitor : List.of(higher, lower)) {
             provider.recordRepositoryLoss(read(monitor));
@@ -1173,7 +1172,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long workspace = scope(higher);
         long lowerNative = repositoryNativeId - 1;
         var lower = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                Objects.requireNonNull(higher.getWorkspace()), "course/" + lowerNative, lowerNative));
+                workspaces.findById(higher.getWorkspaceId()).orElseThrow(), "course/" + lowerNative, lowerNative));
         assertThat(lower.getId()).isGreaterThan(higher.getId());
         var other = monitor("generated-path-other");
         var paths = Map.of(
@@ -1230,7 +1229,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var existing = monitor("insert-during-revocation");
         long workspace = scope(existing);
         var added = WorkspaceTestFixtures.repositoryMonitor(
-                Objects.requireNonNull(existing.getWorkspace()), "course/new", repositoryNativeId + 1);
+                workspaces.findById(existing.getWorkspaceId()).orElseThrow(), "course/new", repositoryNativeId + 1);
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
         var revocation = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {

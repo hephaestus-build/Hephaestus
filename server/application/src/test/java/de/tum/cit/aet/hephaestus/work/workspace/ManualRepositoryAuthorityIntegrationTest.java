@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -50,7 +51,6 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorSe
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -177,7 +177,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 catchThrowable(() -> monitorService.addRepositoryToMonitor(refused.getWorkspaceSlug(), path));
 
         assertNothingLent(refusal, refused, authorized, shared, issue, pull);
-        assertThat(workspaces.findById(refused.getId()).orElseThrow().getRepositorySelection())
+        assertThat(WorkspaceTestFixtures.selectionOf(refused.getId()))
                 .as("a refused Add keeps the workspace following every project of its group")
                 .isEqualTo(RepositorySelection.ALL);
     }
@@ -193,7 +193,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         PullRequest pull = pullRequest(shared);
         // A holds the repository on its own authority: the monitor and the event every admitted Add publishes.
         RepositoryToMonitor held = new RepositoryToMonitor();
-        held.setWorkspace(authorized);
+        held.setWorkspaceId(authorized.getId());
         held.setNameWithOwner(path);
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
@@ -223,7 +223,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         issue(shared);
         pullRequest(shared);
         RepositoryToMonitor held = new RepositoryToMonitor();
-        held.setWorkspace(holder);
+        held.setWorkspaceId(holder.getId());
         held.setNameWithOwner(path);
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
@@ -487,8 +487,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     private Workspace gitLabWorkspace(String slug, User owner, IdentityProvider source) {
         Workspace workspace = createWorkspace(slug, slug, "shared-org", AccountType.ORG, owner);
-        workspace.setRepositorySelection(RepositorySelection.ALL);
-        workspace = workspaces.saveAndFlush(workspace);
+        WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL);
         Connection unsaved = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(source.getServerUrl(), 42L, null));
         unsaved.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);

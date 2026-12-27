@@ -26,7 +26,12 @@ public class HistoryCustodyQueryAdapter implements HistoryCustodyQuery {
 
     @Override
     public HistoryCustody find(long workspaceId, List<UUID> producingJobIds) {
-        return copies.custody(workspaceId, producingJobIds);
+        return copies.custody(workspaceId, producingJobIds, null);
+    }
+
+    @Override
+    public HistoryCustody findDuringCapture(long workspaceId, UUID jobId, UUID copyId) {
+        return copies.custody(workspaceId, List.of(jobId), copyId);
     }
 
     @Override

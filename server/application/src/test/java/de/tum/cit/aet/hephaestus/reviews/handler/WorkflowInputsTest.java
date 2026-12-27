@@ -138,7 +138,7 @@ class WorkflowInputsTest extends BaseUnitTest {
                         review(STORED),
                         List.of(assignment(3)),
                         Map.of(),
-                        mapper::createObjectNode,
+                        mapper.createObjectNode(),
                         Instant.EPOCH);
         assertThat(staged)
                 .containsKeys(

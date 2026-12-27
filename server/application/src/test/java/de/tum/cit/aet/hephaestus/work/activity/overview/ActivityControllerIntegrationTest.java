@@ -548,7 +548,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     "private-observer", "Private observer", "observer-group", AccountType.ORG, persistUser("observer"));
             connectActivitySource(observer, provider);
             var observerMonitor = new RepositoryToMonitor();
-            observerMonitor.setWorkspace(observer);
+            observerMonitor.setWorkspaceId(observer.getId());
             observerMonitor.setNameWithOwner(monitored.getNameWithOwner());
             observerMonitor.setNativeId(monitored.getNativeId());
             long monitorId =
@@ -593,7 +593,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Workspace b = createWorkspace("gitlab-b", "GitLab B", "gitlab-b", AccountType.ORG, persistUser("owner-b"));
             connectActivitySource(b, source);
             var otherMonitor = new RepositoryToMonitor();
-            otherMonitor.setWorkspace(b);
+            otherMonitor.setWorkspaceId(b.getId());
             otherMonitor.setNameWithOwner(monitored.getNameWithOwner());
             otherMonitor.setNativeId(monitored.getNativeId());
             long otherId =
@@ -787,7 +787,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var other =
                     createWorkspace("other-public", "Other", "other-org", AccountType.ORG, persistUser("other-owner"));
             var sharedMonitor = new RepositoryToMonitor();
-            sharedMonitor.setWorkspace(other);
+            sharedMonitor.setWorkspaceId(other.getId());
             sharedMonitor.setNameWithOwner(monitored.getNameWithOwner());
             sharedMonitor.setNativeId(monitored.getNativeId());
             sharedMonitor = repositoryToMonitorRepository.save(sharedMonitor);
@@ -1586,7 +1586,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             unmonitored.setPrivate(false);
             repositoryRepository.save(unmonitored);
             var monitor = new RepositoryToMonitor();
-            monitor.setWorkspace(workspace);
+            monitor.setWorkspaceId(workspace.getId());
             monitor.setNativeId(unmonitored.getNativeId());
             monitor.setNameWithOwner(unmonitored.getNameWithOwner());
             repositoryToMonitorRepository.save(monitor);
@@ -1815,7 +1815,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9303L, null)));
             ConnectionFixtures.connect(connectionLifecycle, connection);
             var sharedMonitor = new RepositoryToMonitor();
-            sharedMonitor.setWorkspace(workspace);
+            sharedMonitor.setWorkspaceId(workspace.getId());
             sharedMonitor.setNameWithOwner(monitored.getNameWithOwner());
             sharedMonitor.setNativeId(monitored.getNativeId());
             repositoryToMonitorRepository.save(sharedMonitor);
@@ -4386,7 +4386,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             repositoryRepository.save(onGitLab);
             RepositoryToMonitor notSynced = new RepositoryToMonitor();
             notSynced.setNativeId(987654321L);
-            notSynced.setWorkspace(workspace);
+            notSynced.setWorkspaceId(workspace.getId());
             notSynced.setNameWithOwner("activity-org/not-synced");
             repositoryToMonitorRepository.save(notSynced);
 
@@ -5286,7 +5286,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         if (monitor) {
             RepositoryToMonitor monitorRow = new RepositoryToMonitor();
             monitorRow.setNativeId(repository.getNativeId());
-            monitorRow.setWorkspace(workspace);
+            monitorRow.setWorkspaceId(workspace.getId());
             monitorRow.setNameWithOwner(nameWithOwner);
             repositoryToMonitorRepository.save(monitorRow);
         }

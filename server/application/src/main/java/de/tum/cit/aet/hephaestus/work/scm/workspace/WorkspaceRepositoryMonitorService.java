@@ -581,8 +581,9 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(monitor.getNameWithOwner()));
             return;
         }
-        Optional<IntegrationKind> source = sources.findActive(workspace.getId()).map(ActiveConnection::kind);
-        if (workspaceScopeFilter.mayMonitor(workspace, source.orElse(null), monitor)) {
+        Optional<IntegrationKind> source =
+                sources.findActive(monitor.getWorkspaceId()).map(ActiveConnection::kind);
+        if (workspaceScopeFilter.mayMonitor(workspace.getAccountLogin(), source.orElse(null), monitor)) {
             // Sync the just-persisted target through the bound kind's trigger (async, looked up
             // by monitor id). No trigger for the active kind = no sync wiring, not an error.
             source.ifPresent(kind -> {

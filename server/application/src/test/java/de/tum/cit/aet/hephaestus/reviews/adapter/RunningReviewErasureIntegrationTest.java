@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
@@ -627,6 +628,23 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         assertThat(state(erased)).isEqualTo(tuple("RUNNING", stopped));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
+    }
+
+    @Test
+    void shouldForgetTheCapturedWorkOfAnOpenReviewWhenItsToolDeletedTheDocument() {
+        var deleted = running("docs.document");
+        var kept = running("docs.document");
+        CapturedCopies.store(jdbc, workspace, deleted.jobId());
+        var keptCopy = CapturedCopies.store(jdbc, workspace, kept.jobId());
+
+        transactions.executeWithoutResult(status -> modules.forEach(module -> module.erase(
+                workspace,
+                new ItemKind("docs.document"),
+                List.of(source(deleted)),
+                ItemErasure.Reason.DELETED_AT_TOOL)));
+
+        assertThat(CapturedCopies.withFiles(jdbc, deleted.jobId(), kept.jobId()))
+                .containsExactly(keptCopy);
     }
 
     private void settle() {

@@ -34,31 +34,14 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
-/** What a person's AI choice and their removal do to feedback, for each place that shows it. */
+/** The facts that the gate reads about a removed person and about the work. {@link MaySpeakTest} has the rules. */
 @Tag("unit")
 class FeedbackGateTest {
     private static final long WORKSPACE = 1;
     private static final long DEVELOPER = 7;
     private static final long ITEM = 9;
-
-    /** The feedback here has no evidence, so feedback that no choice stops is stopped for that. */
-    @ParameterizedTest
-    @CsvSource({
-        "CHOOSE_FIRST, ON_WORK, NO_AI",
-        "CHOOSE_FIRST, PRACTICE_PAGE, EVIDENCE_NOT_PERMITTED",
-        "CHOOSE_FIRST, CONVERSATION, EVIDENCE_NOT_PERMITTED",
-        "NO_AI, ON_WORK, NO_AI",
-        "NO_AI, PRACTICE_PAGE, NO_AI",
-        "NO_AI, CONVERSATION, NO_AI"
-    })
-    void shouldKeepWhatOnlyTheDeveloperSeesWhenTheyHaveMadeNoChoice(
-            ServingAnswer.PrivateReason reason, FeedbackDestination destination, FeedbackStopReason expected) {
-        assertThat(reasonFor(new ServingAnswer.PrivateEnd(reason, Set.of(DEVELOPER)), destination, Set.of()))
-                .isEqualTo(expected);
-    }
 
     @ParameterizedTest
     @EnumSource(FeedbackDestination.class)

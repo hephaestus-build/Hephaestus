@@ -345,7 +345,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
                     ? workspace
                     : workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conversation-github-context"));
             RepositoryToMonitor monitor = new RepositoryToMonitor();
-            monitor.setWorkspace(scope);
+            monitor.setWorkspaceId(scope.getId());
             monitor.setNameWithOwner(repository.getNameWithOwner());
             monitor.setNativeId(repository.getNativeId());
             repositoryToMonitorRepository.save(monitor);

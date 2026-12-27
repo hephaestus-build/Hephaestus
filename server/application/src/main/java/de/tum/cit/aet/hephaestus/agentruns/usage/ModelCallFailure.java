@@ -25,6 +25,12 @@ public record ModelCallFailure(String kind, @Nullable Integer status) {
      */
     public static final String UPSTREAM_PAUSED = "upstream_paused";
 
+    /**
+     * The call lost its place in its model pool, so the server stopped it. This says nothing about the provider. The
+     * proxy also sends this text to the runner as an error code, so it is a wire contract.
+     */
+    public static final String CAPACITY_LEASE_ENDED = "capacity_lease_ended";
+
     /** The provider answered with a status other than 2xx. */
     public static final String UPSTREAM_STATUS = "upstream_status";
 

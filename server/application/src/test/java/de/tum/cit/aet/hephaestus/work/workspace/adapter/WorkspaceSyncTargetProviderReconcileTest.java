@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.ResourceReaderRepository;
@@ -80,6 +81,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         workspace.setId(WORKSPACE_ID);
         provider = new WorkspaceSyncTargetProvider(
                 new SyncedWorkspacesAdapter(workspaceRepository),
+                mock(WorkspaceSyncStates.class),
                 repositoryToMonitorRepository,
                 mock(ResourceReaderRepository.class),
                 mock(Removals.class),
@@ -120,7 +122,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         RepositoryToMonitor rtm = new RepositoryToMonitor();
         rtm.setNativeId(nativeId);
         rtm.setNameWithOwner(nameWithOwner);
-        rtm.setWorkspace(workspace);
+        rtm.setWorkspaceId(workspace.getId());
         return rtm;
     }
 

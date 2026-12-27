@@ -76,6 +76,16 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Query("SELECT j FROM ReviewJob j  WHERE j.id = :id AND j.workspaceId = :workspaceId")
     Optional<ReviewJob> findByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
 
+    /**
+     * Deletes the recorded files of the job's captured work, because its results are final or its source may no longer be
+     * read. A later attempt captures again.
+     */
+    @Modifying
+    @Query(
+            value = "DELETE FROM review_attempt_input WHERE workspace_id = :workspaceId AND job_id = :id",
+            nativeQuery = true)
+    int deleteCapturedWork(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
     /** Whether this job of the review still holds the admission that its seal recorded. */
     @Query("SELECT count(j) > 0 FROM ReviewJob j WHERE j.id = :id AND j.workspaceId = :workspaceId"
             + " AND j.reviewId = :reviewId AND j.admissionDigest = :digest")
