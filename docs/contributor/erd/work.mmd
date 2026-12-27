@@ -585,6 +585,9 @@ erDiagram
         JSONB progress
         TEXT error_summary
         BIGINT triggered_by_account_id
+        UUID held_by
+        INTEGER lost "NOT NULL"
+        BOOLEAN again "NOT NULL"
     }
 
     Team {

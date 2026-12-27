@@ -16,8 +16,7 @@ import org.springframework.data.repository.query.Param;
  *
  * <p>Every finder carries the {@code workspace_id} predicate the tenancy
  * {@code StatementInspector} requires. {@link #deleteByWorkspaceId(Long)} is the bulk-erase
- * used by workspace teardown; {@link #findDistinctWorkspaceIdsWithPendingSync()} is the
- * unscoped fan-out enumeration the catch-up tick runs (native, workspace-agnostic caller).
+ * used by workspace teardown.
  */
 public interface OutlineCollectionRepository extends JpaRepository<OutlineCollection, Long> {
     long deleteByWorkspaceId(Long workspaceId);
@@ -81,17 +80,16 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
             @Param("connectionId") long connectionId,
             @Param("state") MirrorState state);
 
-    /** ENABLED rows still awaiting their first clean pass — the catch-up tick's per-workspace worklist. */
+    /** ENABLED rows still awaiting their first clean pass, for a job that reads only the sources that wait. */
     List<OutlineCollection> findByWorkspaceIdAndStateAndSyncStatus(
             Long workspaceId, MirrorState state, SyncStatus syncStatus);
 
     /**
-     * Workspaces with at least one ENABLED collection still PENDING — the catch-up tick's fan-out.
-     * Native + unscoped: runs inside a {@code @WorkspaceAgnostic} scheduler before any tenant is bound.
+     * Whether an ENABLED collection still awaits a clean pass. One whose last read failed is left out: its page shows the
+     * error, and the next full pass reads it again.
      */
-    @Query(
-            value = "SELECT DISTINCT workspace_id FROM outline_collection "
-                    + "WHERE state = 'ENABLED' AND sync_status = 'PENDING'",
-            nativeQuery = true)
-    List<Long> findDistinctWorkspaceIdsWithPendingSync();
+    @Query("SELECT COUNT(c) > 0 FROM OutlineCollection c WHERE c.workspaceId = :workspaceId "
+            + "AND c.connectionId = :connectionId AND c.state = ENABLED AND c.syncStatus = PENDING "
+            + "AND c.lastSyncError IS NULL")
+    boolean existsWaiting(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 }

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
@@ -46,6 +47,7 @@ public class SyncStatusService {
     private final SyncConnections syncConnections;
     private final RepositoryAvailabilityProvider repositoryAvailabilityProvider;
     private final SyncJobService syncJobService;
+    private final SyncRuns syncRuns;
     private final SyncJobRepository syncJobRepository;
     private final ConnectionActivityRepository connectionActivityRepository;
     private final AsyncTaskExecutor taskExecutor;
@@ -55,6 +57,7 @@ public class SyncStatusService {
     public SyncStatusService(
             SyncConnections syncConnections,
             SyncJobService syncJobService,
+            SyncRuns syncRuns,
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
             @Qualifier("syncJobExecutor") AsyncTaskExecutor taskExecutor,
@@ -64,6 +67,7 @@ public class SyncStatusService {
         this.repositoryAvailabilityProvider = repositoryAvailabilityProvider;
         this.syncConnections = syncConnections;
         this.syncJobService = syncJobService;
+        this.syncRuns = syncRuns;
         this.syncJobRepository = syncJobRepository;
         this.connectionActivityRepository = connectionActivityRepository;
         this.taskExecutor = taskExecutor;
@@ -193,7 +197,8 @@ public class SyncStatusService {
 
     /**
      * Trigger a manual sync. Creates the job row synchronously (so a duplicate-active conflict can be
-     * answered immediately) and dispatches the runner body on the dedicated no-queue sync executor.
+     * answered immediately). {@link SyncRuns} starts it if it continues the jobs of this kind. Otherwise this dispatches
+     * the runner body on the dedicated no-queue sync executor.
      *
      * @throws SyncStateConflictException if the connection is not ACTIVE (409)
      * @throws SyncNotSupportedException  if no runner is registered for this kind, or the kind's runner
@@ -245,7 +250,8 @@ public class SyncStatusService {
     }
 
     /**
-     * A connection read already runs on the monitoring executor. Its publication waits for the job.
+     * Stores the read that the event asks for, if {@link SyncRuns} continues the jobs of this kind. Otherwise the read
+     * runs here, on the monitoring executor, and the publication waits for the job.
      *
      * @throws TaskRejectedException if the job ended before its sync ran, so the publication stays open
      */
@@ -260,8 +266,12 @@ public class SyncStatusService {
                 .orElse(null);
         if (source == null || source.generation() != event.generation()) return;
         var type = event.initial() ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION;
-        var trigger = event.initial() ? SyncJobTrigger.LIFECYCLE : SyncJobTrigger.SYSTEM;
-        var request = new SyncJobRequest(event.workspaceId(), event.connectionId(), event.kind(), type, trigger, null);
+        var request = new SyncJobRequest(
+                event.workspaceId(), event.connectionId(), event.kind(), type, SyncJobTrigger.LIFECYCLE, null);
+        if (syncRuns.continues(event.kind())) {
+            syncRuns.request(request, event);
+            return;
+        }
         var started = syncJobService.beginJob(request, event).orElse(null);
         if (started == null) return;
         if (!syncJobService.executeBody(started, handle -> run(source.toRef(), runner, type, handle))) {
@@ -285,8 +295,11 @@ public class SyncStatusService {
             SyncJobTrigger trigger,
             @Nullable Long triggeredByAccountId) {
         WorkspaceConnectionRef ref = connection.toRef();
-        SyncJobService.Started started = syncJobService.beginJob(new SyncJobRequest(
-                ref.workspaceId(), ref.connectionId(), connection.kind(), type, trigger, triggeredByAccountId));
+        var request = new SyncJobRequest(
+                ref.workspaceId(), ref.connectionId(), connection.kind(), type, trigger, triggeredByAccountId);
+        if (syncRuns.continues(connection.kind()))
+            return syncRuns.request(request, null).orElseThrow();
+        SyncJobService.Started started = syncJobService.beginJob(request);
         try {
             taskExecutor.execute(() -> syncJobService.executeBody(started, handle -> run(ref, runner, type, handle)));
         } catch (TaskRejectedException e) {
@@ -305,13 +318,10 @@ public class SyncStatusService {
     public SyncJobDTO cancelJob(long workspaceId, long connectionId, long jobId) {
         // Validate the (workspace, connection) scope BEFORE mutating anything — a job id that exists
         // but belongs to a different connection must 404, not have its cancel flag flipped first.
-        boolean jobInScope = syncJobRepository
+        if (syncJobRepository
                 .findByIdAndWorkspaceId(jobId, workspaceId)
                 .filter(j -> j.getConnectionId() == connectionId)
-                .isPresent();
-        if (!jobInScope) {
-            throw new EntityNotFoundException("SyncJob", jobId);
-        }
+                .isEmpty()) throw new EntityNotFoundException("SyncJob", jobId);
 
         syncJobService.requestCancel(workspaceId, jobId);
 

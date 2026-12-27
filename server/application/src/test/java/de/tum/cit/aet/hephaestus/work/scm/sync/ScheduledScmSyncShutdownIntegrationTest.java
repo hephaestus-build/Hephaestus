@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -169,7 +170,8 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
     @BeforeEach
     void setUp() {
         // The server context stops this instance on close; the shared test context keeps its own.
-        jobs = new SyncJobService(jobRepository, syncConnections, workspaceQueries, events, transactions);
+        jobs = new SyncJobService(
+                jobRepository, mock(SyncRunRepository.class), syncConnections, workspaceQueries, events, transactions);
         otherReplica = new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
                 .withJdbcTemplate(jdbc)
                 .usingDbTime()

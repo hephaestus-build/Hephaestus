@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>A conflict on the bookkeeping of a collection fails a delivery, and the inbox gives it again. In a pass that a
  * delivery started, a conflict on the result of a collection makes that collection PENDING instead. If PENDING loses
- * twice too, the delivery fails: a collection that was COMPLETE would stay so, and no catch-up would take it. A job goes
+ * twice too, the delivery fails: a collection that was COMPLETE would stay so, and no job of the waiting collections would take it. A job goes
  * on without the write, because the next full pass writes it again.
  */
 @Component

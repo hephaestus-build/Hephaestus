@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessException;
 
@@ -44,6 +45,11 @@ public final class SyncJobHandle implements SyncExecutionHandle {
      */
     private final Clock clock;
 
+    /** The claim that this handle runs under, or null before the claim. */
+    private volatile @Nullable UUID hold;
+
+    private volatile @Nullable Instant startedAt;
+
     private volatile boolean cancellationRequested;
     private volatile boolean cancelledReported;
     private volatile boolean warningsReported;
@@ -81,6 +87,21 @@ public final class SyncJobHandle implements SyncExecutionHandle {
         this.jobId = jobId;
         this.writer = writer;
         this.clock = clock;
+    }
+
+    void claimed(UUID hold, @Nullable Instant startedAt) {
+        this.hold = hold;
+        this.startedAt = startedAt;
+    }
+
+    @Nullable
+    UUID hold() {
+        return hold;
+    }
+
+    @Override
+    public @Nullable Instant startedAt() {
+        return startedAt;
     }
 
     @Override

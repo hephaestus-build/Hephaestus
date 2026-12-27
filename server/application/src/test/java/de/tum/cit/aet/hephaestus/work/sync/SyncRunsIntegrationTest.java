@@ -1,0 +1,558 @@
+package de.tum.cit.aet.hephaestus.work.sync;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.core.task.support.TaskExecutorAdapter;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** Two servers on one database. A {@link Server} runs its jobs on the thread that asks for them. */
+class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String FULL = "whole connection";
+    private static final String WAITING = "waiting sources";
+    private static final int PATIENCE_SECONDS = 20;
+
+    @Autowired
+    private SyncJobRepository jobRows;
+
+    @Autowired
+    private SyncRunRepository rows;
+
+    @Autowired
+    private SyncRunFence fence;
+
+    @Autowired
+    private SyncConnections connections;
+
+    @Autowired
+    private WorkspaceSummaryQuery workspaces;
+
+    @Autowired
+    private WorkspaceLifecycleService workspaceLifecycle;
+
+    @Autowired
+    private ConnectionRepository connectionRepository;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ApplicationEventPublisher events;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private Workspace workspace;
+    private Connection connection;
+
+    @BeforeEach
+    void setUp() {
+        workspace = createWorkspace("sync-runs", "Sync runs", "sync-runs-org", AccountType.ORG, persistUser("owner"));
+        connection = new Connection(
+                workspace.getId(),
+                IntegrationKind.OUTLINE,
+                new OutlineConfig("https://outline.example.test", "team-1"));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connection = connectionRepository.saveAndFlush(connection);
+        // The fixture connects long ago, so the first read would be due by the schedule.
+        jdbc.update("UPDATE connection SET activated_at = now() WHERE id = ?", connection.getId());
+    }
+
+    private final class Server {
+        final List<String> reads = new ArrayList<>();
+        final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        final SyncJobService jobs = new SyncJobService(jobRows, rows, connections, workspaces, events, transactions);
+        final SyncRuns runs;
+        boolean sourcesWait;
+        boolean busy;
+
+        Server(Consumer<SyncExecutionHandle> body) {
+            var executor = new TaskExecutorAdapter(task -> {
+                if (busy) throw new TaskRejectedException("busy");
+                task.run();
+            });
+            runs = new SyncRuns(
+                    jobs,
+                    rows,
+                    jobRows,
+                    connections,
+                    workspaces,
+                    events,
+                    transactions,
+                    executor,
+                    List.of(new Runner(this, body)),
+                    meters);
+        }
+
+        double oldestWaitingSeconds() {
+            return meters.get(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS)
+                    .gauge()
+                    .value();
+        }
+    }
+
+    private record Runner(Server server, Consumer<SyncExecutionHandle> body) implements IntegrationSyncRunner {
+        @Override
+        public IntegrationKind kind() {
+            return IntegrationKind.OUTLINE;
+        }
+
+        @Override
+        public Optional<String> schedule() {
+            return Optional.of("0 0 3 * * *");
+        }
+
+        @Override
+        public boolean sourcesWait(long workspaceId, long connectionId) {
+            return server.sourcesWait;
+        }
+
+        @Override
+        public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
+            server.reads.add(FULL);
+            body.accept(handle);
+        }
+
+        @Override
+        public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+            server.reads.add(WAITING);
+            body.accept(handle);
+        }
+    }
+
+    private Server server() {
+        return new Server(handle -> {});
+    }
+
+    private SyncJobRequest request(SyncJobTrigger trigger) {
+        return new SyncJobRequest(
+                workspace.getId(),
+                connection.getId(),
+                IntegrationKind.OUTLINE,
+                SyncJobType.RECONCILIATION,
+                trigger,
+                null);
+    }
+
+    /** What a runner does with one page. */
+    private void storePage() {
+        transactions.executeWithoutResult(status -> fence.check());
+    }
+
+    private static void endWhenStopped(SyncExecutionHandle handle) {
+        if (handle.isCancellationRequested()) handle.reportCancelled();
+    }
+
+    private SyncJob onlyJob() {
+        assertThat(jobs()).hasSize(1);
+        return jobs().getFirst();
+    }
+
+    private List<SyncJob> jobs() {
+        return jobRows.findAll().stream()
+                .sorted((a, b) -> Objects.requireNonNull(a.getId()).compareTo(Objects.requireNonNull(b.getId())))
+                .toList();
+    }
+
+    /** A job as the row of a server that no longer beats. */
+    private long lostJob(int lost, boolean cancelRequested) {
+        SyncJob job =
+                server().jobs.request(request(SyncJobTrigger.MANUAL), null).orElseThrow();
+        long id = Objects.requireNonNull(job.getId());
+        transactions.executeWithoutResult(
+                status -> assertThat(jobRows.markRunning(id, UUID.randomUUID())).isOne());
+        jdbc.update("UPDATE sync_job SET lost = ?, cancel_requested = ? WHERE id = ?", lost, cancelRequested, id);
+        missHeartbeats();
+        return id;
+    }
+
+    private void missHeartbeats() {
+        jdbc.update("UPDATE sync_job SET heartbeat_at = now() - interval '4 minutes'");
+    }
+
+    private void finishedAgo(String interval) {
+        jdbc.update(
+                "UPDATE sync_job SET created_at = now() - ?::interval, finished_at = now() - ?::interval",
+                interval,
+                interval);
+    }
+
+    @Test
+    void shouldContinueTheJobOfAStoppedServerInTheSameRow() {
+        var stopped = new Server[1];
+        stopped[0] = new Server(handle -> {
+            storePage();
+            stopped[0].jobs.stop();
+            endWhenStopped(handle);
+        });
+        stopped[0].runs.request(request(SyncJobTrigger.MANUAL), null);
+
+        SyncJob waiting = onlyJob();
+        assertThat(waiting.getStatus()).isEqualTo(SyncJobStatus.PENDING);
+        assertThat(waiting.getHeldBy()).isNull();
+        assertThat(waiting.getStartedAt()).isNotNull();
+
+        List<@Nullable Instant> starts = new ArrayList<>();
+        var next = new Server(handle -> {
+            storePage();
+            starts.add(handle.startedAt());
+        });
+        next.runs.tick();
+
+        assertThat(next.reads).containsExactly(FULL);
+        SyncJob ended = onlyJob();
+        assertThat(ended.getId()).isEqualTo(waiting.getId());
+        assertThat(ended.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+        assertThat(ended.getStartedAt()).isEqualTo(waiting.getStartedAt());
+        assertThat(starts).containsExactly(waiting.getStartedAt());
+        assertThat(ended.getLost()).isZero();
+    }
+
+    @Test
+    void shouldRefuseEachWriteOfAServerThatLostItsJob() throws Exception {
+        var paused = new CompletableFuture<SyncExecutionHandle>();
+        var awake = new CompletableFuture<Void>();
+        var refused = new CompletableFuture<@Nullable Throwable>();
+        var lost = new Server(handle -> {
+            storePage();
+            paused.complete(handle);
+            awake.join();
+            try {
+                storePage();
+                refused.complete(null);
+            } catch (RuntimeException e) {
+                refused.complete(e);
+                throw e;
+            }
+        });
+        var body = CompletableFuture.runAsync(
+                () -> lost.runs.request(request(SyncJobTrigger.MANUAL), null), Thread::startVirtualThread);
+        paused.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
+        missHeartbeats();
+
+        var next = new Server(handle -> {
+            storePage();
+            awake.complete(null);
+            body.join();
+            SyncJob running = onlyJob();
+            assertThat(running.getStatus()).isEqualTo(SyncJobStatus.RUNNING);
+            assertThat(running.getItemsProcessed()).isNull();
+            storePage();
+        });
+        next.runs.tick();
+
+        assertThat(refused.get(PATIENCE_SECONDS, TimeUnit.SECONDS)).isInstanceOf(SyncRunLostException.class);
+        SyncJob ended = onlyJob();
+        assertThat(ended.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+        assertThat(ended.getLost()).isOne();
+    }
+
+    @Test
+    void shouldNotTakeAJobWhileItsServerStoresAPage() throws Exception {
+        long id = lostJob(0, false);
+        UUID hold = Objects.requireNonNull(onlyJob().getHeldBy());
+        var page = HeldTransaction.holdIn(
+                transactions, jdbc, () -> assertThat(rows.shareHold(id, hold)).isPresent());
+
+        var next = server();
+        page.commitAfter(CompletableFuture.runAsync(next.runs::tick, Thread::startVirtualThread), () -> {
+            assertThat(onlyJob().getHeldBy()).isEqualTo(hold);
+        });
+        assertThat(next.reads).isEmpty();
+
+        next.runs.tick();
+        assertThat(next.reads).containsExactly(FULL);
+        assertThatThrownBy(() -> SyncRunFence.run(id, hold, this::storePage)).isInstanceOf(SyncRunLostException.class);
+    }
+
+    @Test
+    void shouldLetTheHeartbeatTheProgressAndACancelPassAnOpenPage() throws Exception {
+        long id = lostJob(0, false);
+        UUID hold = Objects.requireNonNull(onlyJob().getHeldBy());
+        var page = HeldTransaction.holdIn(
+                transactions, jdbc, () -> assertThat(rows.shareHold(id, hold)).isPresent());
+
+        var others = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    assertThat(jobRows.touchHeartbeat(List.of(hold))).isOne();
+                    assertThat(jobRows.recordProgress(id, hold, 1, 2, Map.of())).isOne();
+                    assertThat(jobRows.markCancelRequested(id, SyncJobStatus.ACTIVE))
+                            .isOne();
+                }),
+                Thread::startVirtualThread);
+
+        page.commitAfter(others, () -> assertThat(others).isCompleted());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,false,PENDING", "1,false,PENDING", "2,false,FAILED", "0,true,CANCELLED", "2,true,CANCELLED"})
+    void shouldEndAJobThatLosesItsServerAgainAndAgainOrThatAnAdminCancelled(
+            int lost, boolean cancelRequested, SyncJobStatus expected) {
+        lostJob(lost, cancelRequested);
+        var next = server();
+        next.busy = true;
+
+        next.runs.tick();
+
+        SyncJob job = onlyJob();
+        assertThat(job.getStatus()).isEqualTo(expected);
+        assertThat(job.getHeldBy()).isNull();
+        assertThat(job.getLost()).isEqualTo(lost + 1);
+        assertThat(job.getErrorSummary()).isEqualTo(expected == SyncJobStatus.FAILED ? SyncRuns.SERVER_LOST : null);
+        assertThat(job.getFinishedAt() == null).isEqualTo(expected == SyncJobStatus.PENDING);
+    }
+
+    /** After a pause of the database, the row of a healthy job is old until the next heartbeat. */
+    @Test
+    void shouldNotTakeItsOwnLiveJob() {
+        var alone = new Server[1];
+        alone[0] = new Server(handle -> {
+            missHeartbeats();
+            alone[0].runs.tick();
+            storePage();
+        });
+
+        alone[0].runs.request(request(SyncJobTrigger.MANUAL), null);
+
+        assertThat(alone[0].reads).containsExactly(FULL);
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+        assertThat(onlyJob().getLost()).isZero();
+    }
+
+    @Test
+    void shouldEndAWaitingJobAtOnceWhenAnAdminCancelsIt() {
+        var busy = server();
+        busy.busy = true;
+        long id = Objects.requireNonNull(busy.runs
+                .request(request(SyncJobTrigger.MANUAL), null)
+                .orElseThrow()
+                .getId());
+
+        busy.jobs.requestCancel(workspace.getId(), id);
+
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
+        assertThat(onlyJob().getFinishedAt()).isNotNull();
+        var next = server();
+        next.runs.tick();
+        assertThat(next.reads).isEmpty();
+    }
+
+    /** The cancel reaches the row while its server stops, so the row must not wait for another one. */
+    @Test
+    void shouldEndAJobThatAnAdminCancelledBeforeItsServerStopped() {
+        var stopped = new Server[1];
+        stopped[0] = new Server(handle -> {
+            stopped[0].jobs.stop();
+            jdbc.update("UPDATE sync_job SET cancel_requested = true");
+            endWhenStopped(handle);
+        });
+
+        stopped[0].runs.request(request(SyncJobTrigger.MANUAL), null);
+
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
+        assertThat(onlyJob().getFinishedAt()).isNotNull();
+    }
+
+    @Test
+    void shouldReadASourceThatWasAddedDuringAJobRightAfterIt() {
+        var server = new Server[1];
+        server[0] = new Server(handle -> {
+            if (server[0].reads.size() == 1)
+                server[0].runs.sourceAdded(workspace.getId(), connection.getId(), IntegrationKind.OUTLINE);
+        });
+
+        server[0].runs.request(request(SyncJobTrigger.MANUAL), null);
+
+        assertThat(server[0].reads).containsExactly(FULL, WAITING);
+        assertThat(jobs())
+                .extracting(SyncJob::getStatus, SyncJob::getTrigger)
+                .containsExactly(
+                        tuple(SyncJobStatus.SUCCEEDED, SyncJobTrigger.MANUAL),
+                        tuple(SyncJobStatus.SUCCEEDED, SyncJobTrigger.SYSTEM));
+    }
+
+    @Test
+    void shouldReadASourceAtOnceWhenNoJobRuns() {
+        var server = server();
+
+        server.runs.sourceAdded(workspace.getId(), connection.getId(), IntegrationKind.OUTLINE);
+
+        assertThat(server.reads).containsExactly(WAITING);
+    }
+
+    @Test
+    void shouldWaitWhileTheWorkspaceIsPausedAndContinueAfterIt() {
+        var server = new Server[1];
+        server[0] = new Server(handle -> {
+            if (server[0].reads.size() == 1) {
+                workspaceLifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
+                handle.reportWarnings();
+            }
+        });
+        server[0].runs.request(request(SyncJobTrigger.MANUAL), null);
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.PENDING);
+        jdbc.update("UPDATE sync_job SET heartbeat_at = now() - interval '1 hour'");
+
+        server[0].runs.tick();
+        assertThat(server[0].reads).hasSize(1);
+        // Nobody can start it, so it is no fault of the servers.
+        assertThat(server[0].oldestWaitingSeconds()).isZero();
+
+        workspaceLifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
+        server[0].runs.tick();
+        assertThat(server[0].oldestWaitingSeconds()).isGreaterThanOrEqualTo(3600);
+        assertThat(server[0].reads).hasSize(2);
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+    }
+
+    @Test
+    void shouldNeverContinueAJobOfAConnectionThatEnded() {
+        var busy = server();
+        busy.busy = true;
+        busy.runs.request(request(SyncJobTrigger.MANUAL), null);
+
+        ConnectionFixtures.end(connectionLifecycle, connection);
+
+        var next = server();
+        next.runs.tick();
+        assertThat(next.reads).isEmpty();
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
+    }
+
+    @Test
+    void shouldPurgeAWorkspaceWhoseJobWaits() {
+        var busy = server();
+        busy.busy = true;
+        busy.runs.request(request(SyncJobTrigger.MANUAL), null);
+
+        assertThat(workspaceLifecycle.purgeAgain(workspace.getId())).isTrue();
+
+        var next = server();
+        next.runs.tick();
+        assertThat(next.reads).isEmpty();
+        assertThat(jobs()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepAWaitingJobWhenTheHistoryIsPruned() {
+        var busy = server();
+        busy.runs.request(request(SyncJobTrigger.MANUAL), null);
+        busy.busy = true;
+        busy.runs.request(request(SyncJobTrigger.MANUAL), null);
+        jdbc.update("UPDATE sync_job SET created_at = now() - interval '1 day' WHERE status = 'PENDING'");
+
+        transactions.executeWithoutResult(
+                status -> assertThat(jobRows.pruneOldJobs(workspace.getId(), connection.getId(), 1))
+                        .isZero());
+
+        assertThat(jobs())
+                .extracting(SyncJob::getStatus)
+                .containsExactly(SyncJobStatus.SUCCEEDED, SyncJobStatus.PENDING);
+    }
+
+    /** The schedule fires at three each night. */
+    @Test
+    void shouldAskForTheScheduledReadOnceItsTimePassed() {
+        var server = server();
+        server.runs.request(request(SyncJobTrigger.MANUAL), null);
+        server.runs.tick();
+        assertThat(server.reads).containsExactly(FULL);
+
+        finishedAgo("25 hours");
+        server.runs.tick();
+        server.runs.tick();
+
+        assertThat(server.reads).containsExactly(FULL, FULL);
+        assertThat(jobs().getLast().getTrigger()).isEqualTo(SyncJobTrigger.SCHEDULED);
+    }
+
+    /** A read of the waiting sources is no read of the connection, so it does not move the schedule. */
+    @Test
+    void shouldAskForTheScheduledReadAfterAReadOfTheWaitingSources() {
+        var server = server();
+        server.runs.request(request(SyncJobTrigger.MANUAL), null);
+        finishedAgo("25 hours");
+        server.runs.sourceAdded(workspace.getId(), connection.getId(), IntegrationKind.OUTLINE);
+
+        assertThat(server.reads).containsExactly(FULL, WAITING, FULL);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "SUCCEEDED,1 minute,false",
+        "SUCCEEDED,6 minutes,true",
+        "SUCCEEDED_WITH_WARNINGS,6 minutes,true",
+        "CANCELLED,1 minute,false",
+        "CANCELLED,6 minutes,true",
+        "FAILED,6 minutes,false"
+    })
+    void shouldReadTheSourcesThatStillWaitAfterARestExceptAfterAFailure(
+            SyncJobStatus last, String interval, boolean expected) {
+        var server = server();
+        server.runs.request(request(SyncJobTrigger.MANUAL), null);
+        jdbc.update("UPDATE sync_job SET status = ?, finished_at = now() - ?::interval", last.name(), interval);
+        server.sourcesWait = true;
+
+        server.runs.tick();
+
+        assertThat(server.reads).hasSize(expected ? 2 : 1);
+    }
+
+    @Test
+    void shouldReportHowLongAJobWaitsThatAServerCanTake() {
+        var server = server();
+        server.busy = true;
+        server.runs.request(request(SyncJobTrigger.MANUAL), null);
+        jdbc.update("UPDATE sync_job SET created_at = now() - interval '10 minutes'");
+
+        server.runs.tick();
+        assertThat(server.oldestWaitingSeconds()).isBetween(600.0, 660.0);
+
+        server.busy = false;
+        server.runs.tick();
+        server.runs.tick();
+        assertThat(server.oldestWaitingSeconds()).isZero();
+    }
+}

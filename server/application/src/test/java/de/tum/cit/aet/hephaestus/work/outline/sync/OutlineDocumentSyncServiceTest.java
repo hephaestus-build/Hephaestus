@@ -56,8 +56,8 @@ import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityReso
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -186,6 +186,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         return new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access,
                 locks,
+                mock(SyncRunFence.class),
                 documentRepository,
                 collectionRepository,
                 people,
@@ -351,7 +352,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @Test
     void shouldRejectAnotherRowForTheSameTeamThroughTheManualRunner() {
-        var scheduler = new OutlineDocumentSyncScheduler(
+        var runner = new OutlineIntegrationSyncRunner(
                 new OutlineConnectionResolver(
                         workspaces.query(),
                         workspaces,
@@ -359,8 +360,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         mock(ConnectionProblemRecorder.class)),
                 service(10),
                 collectionRepository,
-                mock(SyncJobService.class));
-        var runner = new OutlineIntegrationSyncRunner(scheduler);
+                "0 0 3 * * *");
         var handle = mock(SyncExecutionHandle.class);
         var selected = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 99L);
         runner.reconcile(selected, handle, SyncJobType.RECONCILIATION);
@@ -396,7 +396,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         sync.refreshCollectionCatalog(REF, EventAttempt.none());
 
         workspaces.disconnect(WORKSPACE);
-        sync.syncCollection(REF, COLLECTION_ID);
+        sync.syncPendingCollections(REF, null);
 
         connected(REF.connection());
         workspaces.suspend(WORKSPACE);
@@ -1682,17 +1682,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.getDocumentsSyncedAt()).isNull();
         // An under-cap mirror needs no eviction, so the abort never reaches the candidate query.
         verify(documentRepository, never()).findEvictionCandidates(anyLong(), anyInt());
-    }
-
-    @Test
-    void syncCollection_rateLimit_abortsWithoutMarkingComplete() {
-        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
-                .thenThrow(new ThrottleException(Instant.now().plusSeconds(600)));
-
-        service(10).syncCollection(REF, COLLECTION_ID);
-
-        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
-        assertThat(collection.getDocumentsSyncedAt()).isNull();
     }
 
     @Test
