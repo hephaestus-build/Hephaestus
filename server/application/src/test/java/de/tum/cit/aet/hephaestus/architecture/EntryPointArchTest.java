@@ -161,7 +161,7 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
             case "org.springframework.scheduling.config.ScheduledTaskRegistrar" ->
                 name.startsWith("add")
                         || name.startsWith("schedule")
-                        || name.startsWith("set") && name.endsWith("Tasks");
+                        || (name.startsWith("set") && name.endsWith("Tasks"));
             case "org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder" -> name.equals("build");
             case "java.util.concurrent.Executors" -> name.startsWith("new") && name.contains("Scheduled");
             case "java.util.concurrent.CompletableFuture" ->
