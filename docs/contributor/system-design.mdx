@@ -219,9 +219,11 @@ If the owner of the table is lower, call its contract. If it is higher, declare 
 If a changed line of the map gives code to a module, the gate does not compare the uses by and of this module.
 To give code back to the module of the package around it, write that module in the line. If you only delete the line, the gate refuses the uses that appear.
 
-When the list of a module is empty, set the module to `closed` in the map. In the same change, add the uses of it that remain outside its contract to the lists of the other modules. Each of these uses goes when its contract replaces it. Then other modules can only add uses of its `contract` package and its annotations. A closed module cannot open again.
+When the list of a module is empty, set the module to `closed` in the map. In the same change, add the uses of it that remain outside its contract to the lists of the other modules. Each of these uses goes when its contract replaces it. Then other modules can only add uses of its `contract` package, its published classes and its annotations. A closed module cannot open again.
 
 A module can close its tables before its classes. Set it to `tables-closed`, and add the reads of its tables that remain to the lists in the same change. Then the test refuses each new read of its tables, also in a function or a trigger. A use of its classes and a foreign key follow the order of the modules as before.
+
+A class that carries no plain values, such as the client of a provider, cannot be a contract. If other modules must use one, write `published` as the third word of its own line in the map. The build refuses a package and a pattern there, and the line of a class that is gone.
 
 A contract is an interface, a record or an enum of the package `contract` directly in the package of a module. It carries only plain values: IDs, text, numbers, times, lists, and records and enums of the same package.
 A contract has one form and no version. Change it together with its callers, in the same pull request.
