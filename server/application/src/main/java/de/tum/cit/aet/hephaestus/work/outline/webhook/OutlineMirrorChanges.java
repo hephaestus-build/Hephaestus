@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
-import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -29,7 +29,7 @@ public class OutlineMirrorChanges implements OutlineChanges {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorChanges.class);
 
-    private final OutlineDocumentSyncScheduler syncScheduler;
+    private final OutlineDocumentSyncService syncService;
     private final OutlineMirrorRetentionService retention;
 
     @Override
@@ -45,12 +45,12 @@ public class OutlineMirrorChanges implements OutlineChanges {
         if (type == OutlineEventType.DOCUMENT) {
             if (delivery.payloadId().isBlank()) {
                 // Cannot target without a document id — fall back to the authoritative reconcile.
-                syncScheduler.syncWorkspaceNow(grant, attempt);
+                syncService.syncWorkspace(grant, attempt);
             } else {
-                syncScheduler.refreshDocumentNow(grant, event, delivery.payloadId(), delivery.notice(), attempt);
+                syncService.refreshDocument(grant, event, delivery.payloadId(), delivery.notice(), attempt);
             }
         } else if (type == OutlineEventType.COLLECTION) {
-            syncScheduler.refreshCollectionCatalogNow(grant, attempt);
+            syncService.refreshCollectionCatalog(grant, attempt);
         } else {
             log.debug("outline.consumer: ignoring event '{}' for workspaceId={}", event, grant.workspaceId());
         }

@@ -457,7 +457,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         team.setSlug("hidden-work");
         team.setHtmlUrl(SERVER_URL + "/groups/owner/hidden-work");
         team.setPrivacy(Team.Privacy.VISIBLE);
-        var settings = new WorkspaceTeamRepositorySettings(workspace, teams.save(team), repository);
+        var settings = new WorkspaceTeamRepositorySettings(workspace.getId(), teams.save(team), repository);
         settings.setHiddenFromContributions(true);
         teamRepositorySettings.save(settings);
     }

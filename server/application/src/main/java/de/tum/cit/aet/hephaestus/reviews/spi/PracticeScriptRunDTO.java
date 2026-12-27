@@ -28,7 +28,9 @@ public record PracticeScriptRunDTO(
         @Nullable
         Instant startedAt,
 
+        @Schema(description = "When the practice finished. Absent in the review of a person's own work.") @Nullable
         Instant finishedAt,
+
         @Nullable Long durationMs,
         @Nullable String error,
 
@@ -39,7 +41,7 @@ public record PracticeScriptRunDTO(
         @Nullable
         Integer reviewModelCalls) {
 
-    /** Without what staff do not learn of the review of a person's own work: its error and its start. */
+    /** Without what staff do not learn of the review of a person's own work: its error and its exact times. */
     public PracticeScriptRunDTO ofPersonalReview() {
         return new PracticeScriptRunDTO(
                 jobId,
@@ -51,7 +53,7 @@ public record PracticeScriptRunDTO(
                 stopReason,
                 noResultCause,
                 null,
-                finishedAt,
+                null,
                 durationMs,
                 null,
                 reviewModelCalls);

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
@@ -41,6 +42,9 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
  * connection. Holding one across the wire turns a slow-but-alive Outline into pool starvation and a Postgres
  * backend {@code idle in transaction}, blocking vacuum on the mirror.
  *
+ * <p>Each one checks the {@link SyncRunFence} after it shares the connection, so a server that lost its sync job stores
+ * nothing more.
+ *
  * <p>These live apart from {@link OutlineMirrorWriter} because {@code @Transactional} only takes effect across a
  * proxy hop, and the retry layered on top must run outside any transaction — a failed optimistic-lock flush marks
  * its transaction rollback-only, so retrying inside it could never commit.
@@ -54,6 +58,7 @@ public class OutlineMirrorTransactions {
 
     private final DocumentRequests access;
     private final ConnectionLocks locks;
+    private final SyncRunFence fence;
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineRosterIdentityResolver people;
@@ -66,6 +71,7 @@ public class OutlineMirrorTransactions {
     public OutlineMirrorTransactions(
             DocumentRequests access,
             ConnectionLocks locks,
+            SyncRunFence fence,
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
             OutlineRosterIdentityResolver people,
@@ -73,6 +79,7 @@ public class OutlineMirrorTransactions {
             StoredEvents inbox) {
         this.access = access;
         this.locks = locks;
+        this.fence = fence;
         this.documentRepository = documentRepository;
         this.collectionRepository = collectionRepository;
         this.people = people;
@@ -126,6 +133,7 @@ public class OutlineMirrorTransactions {
         if (!locks.tryShare(workspaceId, grant.connection())) {
             throw new ObjectOptimisticLockingFailureException(OutlineDocument.class, documentId);
         }
+        fence.check();
         // Even a stale delivery can commit an inbox claim.
         if (older) return OutlineDocumentSnapshot.of(doc);
         String collectionId = doc.getCollectionId();
@@ -302,17 +310,23 @@ public class OutlineMirrorTransactions {
     public long dropStaleTombstones(DocumentGrant grant, Instant cutoff, EventAttempt attempt) {
         // Alone: a document that comes back during the deletion would fail the whole step.
         if (locks.hold(grant.workspaceId(), grant.connection()).isEmpty()) return 0;
+        fence.check();
         long workspaceId = grant.workspaceId();
         if (!attempt.claim("outline.tombstones.prune." + workspaceId)) return 0;
         return documentRepository.deleteByWorkspaceIdAndDeletedAtBefore(workspaceId, cutoff);
     }
 
     private boolean sharesStored(WorkspaceConnectionRef source) {
-        return locks.shareStored(
-                source.workspaceId(), IntegrationKind.OUTLINE, Objects.requireNonNull(source.providerAccountId()));
+        if (!locks.shareStored(
+                source.workspaceId(), IntegrationKind.OUTLINE, Objects.requireNonNull(source.providerAccountId())))
+            return false;
+        fence.check();
+        return true;
     }
 
     private boolean shares(DocumentGrant grant) {
-        return locks.share(grant.workspaceId(), grant.connection());
+        if (!locks.share(grant.workspaceId(), grant.connection())) return false;
+        fence.check();
+        return true;
     }
 }

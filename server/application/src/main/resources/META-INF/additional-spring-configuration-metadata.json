@@ -113,13 +113,7 @@
       "name": "hephaestus.integration.outline.sync.cron",
       "type": "java.lang.String",
       "description": "Cron expression for the full reconcile of each workspace's Outline document mirror. Uses six fields: second, minute, hour, day of month, month and day of week.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler"
-    },
-    {
-      "name": "hephaestus.integration.outline.sync.catch-up-delay",
-      "type": "java.time.Duration",
-      "description": "Pause between the catch-up passes that resume Outline collections still awaiting a complete sync. A pass without pending collections makes no API calls. Accepts an ISO-8601 duration such as PT5M.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler"
+      "sourceType": "de.tum.cit.aet.hephaestus.work.outline.sync.OutlineIntegrationSyncRunner"
     },
     {
       "name": "hephaestus.privacy.restricted-sweep.cron",
