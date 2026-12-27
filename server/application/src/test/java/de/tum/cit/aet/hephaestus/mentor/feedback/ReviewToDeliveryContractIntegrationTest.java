@@ -1376,6 +1376,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     SandboxLayout.INPUTS_PREFIX + "history/problems.json",
                     mapper.writeValueAsBytes(List.of(Map.of("summary", problem))));
             retained.put("INDEX.md", index.getBytes(StandardCharsets.UTF_8));
+            // Both people may read the captured work itself.
+            retained.put("context/description.md", QUOTE.getBytes(StandardCharsets.UTF_8));
             var storedBasis = compositionBases
                     .findByWorkspaceIdAndJobId(review.workspaceId(), job.getId())
                     .orElseThrow();
@@ -1530,8 +1532,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var store = agentStore("review_job");
             var selected = store.select(erased);
             store.prepareErasure(selected, erased);
-            assertThat(jdbc.queryForObject(
-                            """
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForObject(
+                                    """
                     SELECT state || '/' || reason FROM review_feedback WHERE workspace_id=? AND review_id=?
                     AND audience='PERSON' AND account_id=?
                     """, String.class, review.workspaceId(), review.reviewId(), review.developerId()))
@@ -1684,7 +1687,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     } else if (author) {
                         if (session.destination() != FeedbackDestination.PRACTICE_PAGE) continue;
                         assertThat(session.input()).contains(PLACE_SUMMARY);
-                        words = QUOTE;
+                        words = Objects.requireNonNull(row.summary());
                     } else {
                         assertThat(session.input()).doesNotContain(PLACE_SUMMARY, SUMMARY);
                         var sources = Objects.requireNonNull(
@@ -1753,6 +1756,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         admissions.assigned(
                 new ReviewAdmissionData.Pending(pending.scenario(), pending.review(), pending.jobId(), assignee),
                 practice);
+        // The capture read the same sources for both practices. A result without them never becomes private feedback.
+        jdbc.update("""
+                UPDATE review_practice added SET capture_decision=own.capture_decision FROM review_practice own
+                WHERE own.workspace_id=added.workspace_id AND own.review_id=added.review_id AND own.practice_id=?
+                AND added.workspace_id=? AND added.review_id=? AND added.practice_id=?
+                """, review.practiceId(), review.workspaceId(), review.reviewId(), practice.getId());
         var author =
                 request(review, "The export loses the failure cause").results().getFirst();
         var other = request(review, "The recovery plan lacks a retry check")
