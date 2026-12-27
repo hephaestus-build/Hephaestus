@@ -1103,7 +1103,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                                 () -> true))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
-                                failure -> assertThat(failure.isRateLimited()).isTrue());
+                                failure -> assertThat(failure.isRefusedForNow()).isTrue());
                 var observation = calls.latestLimit("T1").orElseThrow();
                 var deadline = Timestamp.from(Objects.requireNonNull(observation.throttledUntil()));
 
