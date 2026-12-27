@@ -133,9 +133,9 @@ public class DefaultReviewExecutionHandler {
         }
         // Every practice's inputs carry the item's record, so a capture reads its source even when no open practice
         // declares it, as on a retry whose remaining practices read only the code.
-        var itemEvidence = items.descriptorFor(item.kind())
-                .orElseThrow(() -> new IllegalStateException("The captured item kind has no descriptor"))
-                .evidence();
+        var descriptor = items.descriptorFor(item.kind())
+                .orElseThrow(() -> new IllegalStateException("The captured item kind has no descriptor"));
+        var itemEvidence = descriptor.evidence();
         var recordSource = itemEvidence.recordSource();
         var required = pinned.stream()
                 .flatMap(a -> practiceSources(a, level, item, recordSource).stream())
@@ -243,6 +243,7 @@ public class DefaultReviewExecutionHandler {
                                             .map(SourceKind::value)
                                             .sorted()
                                             .toList(),
+                                    descriptor.ordinaryGaps(),
                                     manifest)));
                 }
                 var reused = record(job, review.id(), copy, captureDecisions);
@@ -413,6 +414,7 @@ public class DefaultReviewExecutionHandler {
             @Nullable AppliesWhenCheck check,
             Map<String, String> sourceFingerprints,
             List<String> ownSources,
+            Map<SourceKind, String> ordinaryGaps,
             JobFolderIndex manifest) {
         ObjectNode facts = mapper.valueToTree(decision);
         if (check != null) facts.set("applicability", mapper.valueToTree(check));
@@ -424,7 +426,10 @@ public class DefaultReviewExecutionHandler {
             if (source.state() instanceof SourceCaptureState.Available available
                     && (available.completeness() == SourceCompleteness.PARTIAL
                             || !available.limitations().isEmpty()))
-                leftOut.set(source.kind().value(), mapper.valueToTree(available.limitations()));
+                leftOut.set(
+                        source.kind().value(),
+                        mapper.valueToTree(ReviewCaptureDecision.leftOutCodes(
+                                available.limitations(), ordinaryGaps.get(source.kind()))));
         return facts;
     }
 

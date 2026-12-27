@@ -1,7 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -15,11 +20,20 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
 public class PullRequestItemDescriptor implements ItemDescriptor {
+    /** A submitted review is captured with the same sources. */
+    static final Map<SourceKind, String> ORDINARY_GAPS = Map.of(
+            PullRequestContentSource.CORE, PullRequestContentSource.RETAINED_BODY_UNKNOWN,
+            PullRequestContentSource.COMMENTS, ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE,
+            ReviewThreadContentSource.KIND, ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE,
+            GeneralReviewCommentContentSource.KIND, ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE,
+            LinkedWorkItemContentSource.KIND, LinkedWorkItemContentSource.NOT_PROVEN_COMPLETE);
+
     @Override
     public ItemKind kind() {
         return ScmItemEvents.PULL_REQUEST;
@@ -113,6 +127,11 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
         var sources = new HashSet<>(ScmDiscussionSource.PULL_REQUEST);
         sources.add(PullRequestContentSource.DIFF);
         return new ItemEvidence("contracts/items/scm/pull_request.schema.json", PullRequestContentSource.CORE, sources);
+    }
+
+    @Override
+    public Map<SourceKind, String> ordinaryGaps() {
+        return ORDINARY_GAPS;
     }
 
     @Override

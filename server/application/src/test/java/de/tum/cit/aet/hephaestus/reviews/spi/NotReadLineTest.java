@@ -3,8 +3,19 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.TeamBoardDescriptor;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +24,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.FieldSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -50,8 +60,16 @@ class NotReadLineTest extends BaseUnitTest {
             Map.entry("team.work.elements", List.of()),
             Map.entry("team.work.supporting", List.of()));
 
-    private static final List<String> SOURCES =
-            ORDINARY.keySet().stream().sorted().toList();
+    private static final List<ItemDescriptor> DESCRIPTORS = List.of(
+            new PullRequestItemDescriptor(),
+            new PullRequestReviewItemDescriptor(),
+            new IssueItemDescriptor(),
+            new FileItemDescriptor(),
+            new RepositoryItemDescriptor(),
+            new DocumentItemDescriptor(),
+            new ThreadItemDescriptor(),
+            new TeamBoardDescriptor(),
+            new CapturedBoardDescriptor());
 
     private static Stream<Arguments> lines() {
         return Stream.of(
@@ -81,21 +99,28 @@ class NotReadLineTest extends BaseUnitTest {
         assertThat(NotReadLine.of(Map.of())).isNull();
     }
 
-    /** A new source has to state its ordinary codes here, so that the next test covers it. */
-    @Test
-    void shouldKnowTheOrdinaryGapsOfEverySourceOfTheCatalog() {
-        assertThat(new ClasspathSourceCatalogRegistry(new JsonMapper(), Clock.systemUTC())
-                        .current().sources().stream()
-                                .map(source -> source.kind().value()))
-                .containsExactlyInAnyOrderElementsOf(SOURCES);
+    /** Each source of the catalog, with each kind of item that it can be captured for. */
+    private static Stream<Arguments> sources() {
+        return new ClasspathSourceCatalogRegistry(new JsonMapper(), Clock.systemUTC())
+                .current().sources().stream()
+                        .flatMap(source -> source.itemKinds().stream()
+                                .map(item -> Arguments.of(item, source.kind().value())));
     }
 
+    /** A new source has to state its ordinary codes above. */
     @ParameterizedTest
-    @FieldSource("SOURCES")
-    void shouldNotShowThatAPersonRefusedAiProcessing(String kind) {
-        var ordinary = Objects.requireNonNull(ORDINARY.get(kind));
+    @MethodSource("sources")
+    void shouldNotShowThatAPersonRefusedAiProcessing(String item, String kind) {
+        var ordinary =
+                Objects.requireNonNull(ORDINARY.get(kind), () -> kind + " has no entry in the ordinary codes above");
+        var gap = DESCRIPTORS.stream()
+                .filter(descriptor -> descriptor.kind().value().equals(item))
+                .findFirst()
+                .orElseThrow()
+                .ordinaryGaps()
+                .get(new SourceKind(kind));
 
-        assertThat(line(kind, List.of(REFUSED)))
+        assertThat(line(kind, ReviewCaptureDecision.leftOutCodes(List.of(REFUSED), gap)))
                 .as("a refusal alone reads as an ordinary gap of this source")
                 .isIn(
                         ordinary.isEmpty()
@@ -104,7 +129,7 @@ class NotReadLineTest extends BaseUnitTest {
                                         .map(code -> line(kind, List.of(code)))
                                         .toList());
         for (var code : ordinary)
-            assertThat(line(kind, List.of(code, REFUSED)))
+            assertThat(line(kind, ReviewCaptureDecision.leftOutCodes(List.of(code, REFUSED), gap)))
                     .as("a refusal beside %s", code)
                     .isEqualTo(line(kind, List.of(code)));
     }

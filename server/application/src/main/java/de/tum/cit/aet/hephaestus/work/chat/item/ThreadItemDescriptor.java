@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,9 @@ import org.springframework.stereotype.Component;
 public class ThreadItemDescriptor implements ItemDescriptor {
     /** The conversation thread source, which holds a thread's record. */
     public static final SourceKind RECORD_SOURCE = new SourceKind("slack.conversation.thread");
+
+    /** The limitation of a thread whose stored messages are not all of it. */
+    public static final String THREAD_NOT_STORED_WHOLE = "THREAD_NOT_STORED_WHOLE";
 
     @Override
     public ItemKind kind() {
@@ -67,6 +71,11 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     public ItemEvidence evidence() {
         // The thread record holds the opening message and its replies.
         return ItemEvidence.record("contracts/items/chat.thread.schema.json", RECORD_SOURCE);
+    }
+
+    @Override
+    public Map<SourceKind, String> ordinaryGaps() {
+        return Map.of(RECORD_SOURCE, THREAD_NOT_STORED_WHOLE);
     }
 
     @Override

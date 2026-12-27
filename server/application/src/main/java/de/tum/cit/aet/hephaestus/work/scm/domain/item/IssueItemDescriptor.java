@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
@@ -12,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewStateDimension;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -81,6 +84,11 @@ public class IssueItemDescriptor implements ItemDescriptor {
     public ItemEvidence evidence() {
         return new ItemEvidence(
                 "contracts/items/scm/issue.schema.json", IssueContentSource.CORE, Set.of(IssueContentSource.COMMENTS));
+    }
+
+    @Override
+    public Map<SourceKind, String> ordinaryGaps() {
+        return Map.of(IssueContentSource.COMMENTS, ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE);
     }
 
     @Override

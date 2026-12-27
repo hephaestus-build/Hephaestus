@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -13,8 +12,8 @@ import org.jspecify.annotations.Nullable;
  * The one line that tells a reader what a capture left out, such as "Hidden layers and images were not read." Hephaestus
  * says it, never the model. Only this class puts a limitation code in the words of a result's reader.
  *
- * <p>The line never shows that a person refused AI processing. {@link SourceCaptureState.Available#WORDS_LEFT_OUT} says
- * nothing beside another code of its source, and alone it reads as an ordinary gap of that source.
+ * <p>The line never shows that a person refused AI processing, because {@link ReviewCaptureDecision#leftOutCodes} records
+ * an ordinary gap of the source in place of the refusal.
  */
 final class NotReadLine {
     private static final String MESSAGES = "some messages";
@@ -51,19 +50,6 @@ final class NotReadLine {
             "COMMENT_COUNT_UNKNOWN", MESSAGES,
             "LINKED_WORK_NOT_PROVEN_COMPLETE", "some linked work");
 
-    /**
-     * The ordinary code of each source that can leave a person's words out. It has to be a code that the source gives
-     * for another reason, because a wording of its own would tell the reader about the refusal.
-     */
-    private static final Map<String, String> ORDINARY_GAP = Map.of(
-            "scm.pull-request.core", "RETAINED_BODY_UNKNOWN",
-            "scm.pull-request.comments", "DISCUSSION_NOT_READ_WHOLE",
-            "scm.review-threads", "DISCUSSION_NOT_READ_WHOLE",
-            "scm.general-review-comments", "DISCUSSION_NOT_READ_WHOLE",
-            "scm.issue.comments", "DISCUSSION_NOT_READ_WHOLE",
-            "scm.linked-work-items", "LINKED_WORK_NOT_PROVEN_COMPLETE",
-            "slack.conversation.thread", "THREAD_NOT_STORED_WHOLE");
-
     private NotReadLine() {}
 
     /**
@@ -76,8 +62,7 @@ final class NotReadLine {
         var notRead = new LinkedHashSet<String>();
         var notProven = new LinkedHashSet<String>();
         boolean other = false;
-        for (var source : partial.entrySet()) {
-            var codes = withoutRefusal(source.getKey(), source.getValue());
+        for (var codes : partial.values()) {
             other |= codes.isEmpty();
             for (var code : codes) {
                 var certain = NOT_READ.get(code);
@@ -94,16 +79,6 @@ final class NotReadLine {
         if (!notRead.isEmpty()) lines.add(sentence(notRead, "were not read"));
         if (!notProven.isEmpty()) lines.add(sentence(notProven, "may not have been read"));
         return String.join(" ", lines);
-    }
-
-    private static List<String> withoutRefusal(String kind, List<String> codes) {
-        if (!codes.contains(SourceCaptureState.Available.WORDS_LEFT_OUT)) return codes;
-        var others = codes.stream()
-                .filter(code -> !code.equals(SourceCaptureState.Available.WORDS_LEFT_OUT))
-                .toList();
-        if (!others.isEmpty()) return others;
-        var ordinary = ORDINARY_GAP.get(kind);
-        return ordinary == null ? List.of() : List.of(ordinary);
     }
 
     private static String sentence(Collection<String> kinds, String verb) {

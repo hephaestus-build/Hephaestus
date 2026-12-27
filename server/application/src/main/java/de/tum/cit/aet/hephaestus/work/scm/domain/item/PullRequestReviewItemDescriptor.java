@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -67,6 +69,11 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
                 "contracts/items/scm/pull_request_review.schema.json",
                 PullRequestContentSource.CORE,
                 ScmDiscussionSource.PULL_REQUEST);
+    }
+
+    @Override
+    public Map<SourceKind, String> ordinaryGaps() {
+        return PullRequestItemDescriptor.ORDINARY_GAPS;
     }
 
     @Override

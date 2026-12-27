@@ -42,7 +42,7 @@ class NotReadLinesTest extends BaseUnitTest {
         var namesNoSource = result(6, """
                 {"citations": []}""");
         String leftOut = """
-                {"leftOut": {"team.board.document": ["IMAGE"], "scm.pull-request.comments": ["WORDS_LEFT_OUT"]}}""";
+                {"leftOut": {"team.board.document": ["IMAGE"], "scm.pull-request.comments": ["DISCUSSION_NOT_READ_WHOLE"]}}""";
         when(practices.sourceCaptures(eq(WORKSPACE), any(), any()))
                 .thenReturn(List.of(
                         capture(1, leftOut),

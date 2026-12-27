@@ -1142,7 +1142,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE review_practice SET status = 'DONE', capture_decision = CAST(? AS jsonb) WHERE review_id = ?",
                 """
-                {"leftOut": {"team.board.document": ["HIDDEN", "IMAGE"], "conversation.thread": ["WORDS_LEFT_OUT"]}}""",
+                {"leftOut": {"team.board.document": ["HIDDEN", "IMAGE"], "conversation.thread": ["THREAD_NOT_STORED_WHOLE"]}}""",
                 trial.id());
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE id = ?",
