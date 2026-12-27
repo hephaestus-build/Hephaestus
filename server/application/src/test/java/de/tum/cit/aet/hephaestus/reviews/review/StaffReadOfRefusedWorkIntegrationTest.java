@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -53,13 +54,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.ObjectMapper;
 
@@ -70,11 +71,9 @@ import tools.jackson.databind.ObjectMapper;
  * no Outline.
  */
 class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
-    @TestBean
-    ReviewStarts reviewStarts;
-
-    static ReviewStarts reviewStarts() {
-        return new ReviewStarts(true);
+    @BeforeEach
+    void startReviews(@Autowired ReviewStarts reviewStarts) {
+        when(reviewStarts.enabled()).thenReturn(true);
     }
 
     @Autowired

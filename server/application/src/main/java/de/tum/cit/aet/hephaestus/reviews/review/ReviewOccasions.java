@@ -5,14 +5,17 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventView;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +36,7 @@ public class ReviewOccasions {
     private @Nullable EvaluationObservations evaluation;
     private final Clock clock;
     private final ItemEventTiming properties;
+    private final ReviewWindows windows;
 
     @Autowired(required = false)
     public void setEvaluationObservations(EvaluationObservations observer) {
@@ -93,8 +97,23 @@ public class ReviewOccasions {
                             .orElse(null)
                     instanceof OccasionSettlement.Next.Decide decision)
                 changed = decide(ws, event.eventId(), state, decision.state(), decision.reason());
-        }
+        } else if (changed && fact.itemVersion() != null) openTogether(ws, fact, now);
         return changed;
+    }
+
+    /**
+     * Work can commit several events of one change, such as a push and the edit of its head, each with its own
+     * publication. The first publication opens the occasions of the others too, so that one window decides them all. They
+     * have no retry time yet, so their own publication still asks for a check when they are open.
+     */
+    private void openTogether(long workspaceId, ItemEventView fact, Instant now) {
+        var version = Objects.requireNonNull(fact.itemVersion());
+        var ids = facts.matching(workspaceId, fact.itemId(), version).toArray(UUID[]::new);
+        var cutoff = now.minus(properties.pendingLapseAfter());
+        for (var id : repository.unopened(workspaceId, ids))
+            facts.find(workspaceId, id)
+                    .filter(other -> other.occurredAt().isAfter(cutoff))
+                    .ifPresent(other -> repository.record(workspaceId, id, other, now, null));
     }
 
     /** The pinned occasions of the item that no review started and none withheld yet, oldest first. */
@@ -121,6 +140,32 @@ public class ReviewOccasions {
             decide(workspaceId, event.id(), event.state(), decision.state(), decision.reason());
         }
         return open.stream().filter(event -> event.occurredAt().isAfter(cutoff)).toList();
+    }
+
+    /** Binds the stored owner, then locks an occasion that the pass found due. The caller holds the item lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ReviewOccasionRepository.DueRow> lockDue(long workspaceId, long itemId, UUID eventId) {
+        owners.ofWorkspaceJob(workspaceId);
+        return repository.lockDue(workspaceId, itemId, eventId);
+    }
+
+    /**
+     * One offer decides the whole window of its event. The held occasions of that window that are due by {@code dueBy}
+     * wait one more quiet window, so they do not ask for the same decision again. An occasion outside the window, or
+     * one held for longer, keeps its time. The caller holds the item lock.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void postponeWindow(long workspaceId, long itemId, ItemKind kind, UUID eventId, Instant dueBy) {
+        owners.ofWorkspaceJob(workspaceId);
+        var open = openRows(repository.findOpen(workspaceId, itemId));
+        var window = windows.offered(kind, open, eventId);
+        if (window.isEmpty()) return;
+        repository.postponeHeld(
+                workspaceId,
+                itemId,
+                window.stream().map(Open::id).toList(),
+                dueBy,
+                dueBy.plus(windows.quietWindow(kind)));
     }
 
     /** The open occasions of this window, locked until the caller settles them. */
@@ -158,7 +203,7 @@ public class ReviewOccasions {
             Instant decidedAt) {}
 
     /**
-     * Holds the occasions as waiting for {@code reason} until {@code until}, when the quiet window closer offers them
+     * Holds the occasions as waiting for {@code reason} until {@code until}, when {@link ReviewOccasionPass} offers them
      * again. An occasion that already waits in the window keeps the moment it joined.
      */
     public void hold(long workspaceId, long itemId, List<Open> events, ReviewRequestReason reason, Instant until) {

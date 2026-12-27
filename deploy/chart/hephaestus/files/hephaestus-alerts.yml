@@ -534,8 +534,6 @@ groups:
         annotations:
           summary: More than 10 % of a model's conversation calls waited over 5 seconds for a free call in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A review's calls queue by design. A call that waits two minutes holds its sandbox idle inside its deadline.
-      # Product feedback is a background call too, and it waits only for capacity that no other call waits for.
       - alert: HephaestusReviewOccasionCheckFailed
         expr: sum(increase(practice_review_occasion_failures_total{job="hephaestus"}[10m])) > 5
         labels:
@@ -551,6 +549,8 @@ groups:
         annotations:
           summary: An event or its source has waited over 30 minutes for a review check
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A review's calls queue by design. A call that waits two minutes holds its sandbox idle inside its deadline.
+      # Product feedback is a background call too, and it waits only for capacity that no other call waits for.
       - alert: HephaestusReviewModelWaitLong
         expr: >-
           1 - sum by (pool) (increase(llm_pool_permit_wait_seconds_bucket{job="hephaestus",band!="interactive",le="120.0"}[1h]))

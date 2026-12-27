@@ -6504,8 +6504,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(itemReviews(prepared)).isEmpty();
             advance(Duration.ofSeconds(1));
             closeDueWindows();
+            // The push and the edit of its head happen at the same time, so either of them can carry the review.
             var newest = pushes.removeLast();
-            assertThat(itemReviews(prepared)).extracting(Review::getEventId).containsExactly(newest.getId());
+            assertThat(itemReviews(prepared))
+                    .extracting(Review::getItemVersion)
+                    .containsExactly(newest.getItemVersion());
             offerAgain(prepared, newest);
             for (var older : pushes) {
                 var settled =
@@ -6515,7 +6518,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(itemReviews(prepared)).singleElement().satisfies(review -> {
                 assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
                 assertThat(review.getItemVersion()).isEqualTo(newest.getItemVersion());
-                assertThat(review.getEventId()).isEqualTo(newest.getId());
                 assertThat(review.getCreatedAt()).isEqualTo(cap);
             });
         }
@@ -6971,12 +6973,79 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
 
         @Test
-        void shouldDecideAMergeAtOnceWithoutClosingTheWindow() {
+        void shouldKeepTheClosingTimeOfTheWindowWhenAHeldMergeIsOfferedAgain() {
             var prepared = prepare(
                     IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_MERGED));
+            var item = prepared.item();
             publish(prepared);
-            assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WAITING);
-            var merged = Objects.requireNonNull(transactions.execute(ignored -> itemEvents.record(new ItemEventInput(
+            var opened = event(prepared);
+            var start = clock.instant();
+            var closesAt = start.plus(Duration.ofMinutes(30));
+            assertWaitingUntil(opened, closesAt);
+            transactions.executeWithoutResult(ignored -> decisions.postponeWindow(
+                    item.workspaceId(),
+                    item.itemId(),
+                    ScmItemEvents.PULL_REQUEST,
+                    opened.getId(),
+                    closesAt.minusSeconds(1)));
+            assertWaitingUntil(event(prepared), closesAt);
+
+            var merged = recordMerge(prepared);
+            OccasionHistory.decide(merged, "WAITING", "REVIEW_IN_PROGRESS", start.plus(Duration.ofMinutes(20)));
+            advance(Duration.ofMinutes(20));
+            closeDueWindows();
+            assertThat(events.findById(merged)
+                            .map(OccasionHistory::of)
+                            .orElseThrow()
+                            .getState())
+                    .isNotEqualTo(ItemEventState.WAITING);
+            assertWaitingUntil(event(prepared), closesAt);
+
+            // The merge comes due first in the same pass. The window still closes in that pass.
+            OccasionHistory.decide(merged, "WAITING", "REVIEW_IN_PROGRESS", start.plus(Duration.ofMinutes(29)));
+            advance(Duration.ofMinutes(10));
+            closeDueWindows();
+            assertThat(event(prepared).getReason()).isNotEqualTo(ReviewRequestReason.QUIET_WINDOW);
+        }
+
+        @Test
+        void shouldReadTheSourceOnlyOnceForAWindowWhoseReadFails() {
+            var prepared = prepare(
+                    IdentityProviderType.GITHUB,
+                    false,
+                    Map.of(),
+                    false,
+                    List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+            publish(prepared);
+            push(prepared, "c", "b");
+            // A record that a newer server wrote fails each offer, and a later offer can pass.
+            jdbc.update(
+                    "UPDATE item_event SET evidence = jsonb_set(evidence, '{schema}', to_jsonb(CAST(? AS integer))) WHERE item_id=?",
+                    ScmOccasionEvidence.SCHEMA + 1,
+                    prepared.item().itemId());
+
+            // The other occasions of the window would come due 30 minutes after the first offer.
+            advance(Duration.ofMinutes(30));
+            for (int offer = 0; offer < 8; offer++) {
+                closeDueWindows();
+                wakes.retry(clock.instant(), ledger.sweepBatchSize());
+                advance(Duration.ofSeconds(301));
+            }
+
+            assertThat(itemEvents(prepared))
+                    .hasSizeGreaterThan(1)
+                    .extracting(OccasionHistory::getState)
+                    .containsOnly(ItemEventState.WAITING);
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForObject(
+                                    "SELECT count(*) FROM review_occasion WHERE item_id=? AND wake_id IS NOT NULL",
+                                    Integer.class,
+                                    prepared.item().itemId()))
+                    .isOne();
+        }
+
+        private UUID recordMerge(Prepared prepared) {
+            return Objects.requireNonNull(transactions.execute(ignored -> itemEvents.record(new ItemEventInput(
                     prepared.item().workspaceId(),
                     prepared.item().itemId(),
                     ScmItemEvents.PULL_REQUEST_MERGED,
@@ -6985,6 +7054,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     FoundBy.WEBHOOK,
                     null,
                     null))));
+        }
+
+        @Test
+        void shouldDecideAMergeAtOnceWithoutClosingTheWindow() {
+            var prepared = prepare(
+                    IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_MERGED));
+            publish(prepared);
+            assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WAITING);
+            var merged = recordMerge(prepared);
             assertThat(events.findById(merged)
                             .map(OccasionHistory::of)
                             .orElseThrow()

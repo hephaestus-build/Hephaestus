@@ -109,6 +109,19 @@ BEGIN
     END IF;
 END $$;
 
+-- The release before checked the results of a decided event inside its publication. The new listener stores no wake for
+-- a decided event, so an unfinished publication becomes the wake here.
+WITH unfinished AS MATERIALIZED (
+    SELECT (p.serialized_event::jsonb ->> 'eventId')::uuid AS event_id
+    FROM public.event_publication p
+    WHERE p.completion_date IS NULL
+      AND p.event_type = 'de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded'
+      AND p.listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ItemEventReviewListener.on(' || p.event_type || ')'
+)
+UPDATE public.review_occasion q SET wake_id=gen_random_uuid(), wake_at=CURRENT_TIMESTAMP
+WHERE q.state IN ('STARTED','WITHHELD','EXPIRED') AND q.name LIKE 'scm.%'
+  AND q.id IN (SELECT event_id FROM unfinished);
+
 -- A sync may read the commits of old work only when an event of that work started a review here.
 CREATE FUNCTION public.event_started_review(ws bigint, work_id bigint, event_key uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -171,6 +184,20 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.oldest_review_wake() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.oldest_review_wake() TO hephaestus_app;
 
+-- The evaluation reads the queues of all its workspaces in one snapshot.
+CREATE FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean)
+RETURNS TABLE(id uuid, state varchar, due_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT q.id, coalesce(q.reason, q.state), CASE
+        WHEN q.wake_id IS NOT NULL THEN q.wake_retry_at
+        WHEN NOT enabled OR q.item_version IS NULL THEN q.occurred_at + lapse
+        WHEN q.retry_at IS NOT NULL THEN least(q.retry_at, q.occurred_at + lapse) END
+    FROM public.review_occasion q
+    WHERE q.workspace_id = ANY(workspace_ids) AND (q.state IN ('RECORDED','WAITING') OR q.wake_id IS NOT NULL)
+$$;
+REVOKE EXECUTE ON FUNCTION public.unfinished_review_occasions(bigint[],interval,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.unfinished_review_occasions(bigint[],interval,boolean) TO hephaestus_app;
+
 CREATE FUNCTION public.due_review_occasions(due timestamptz, expired timestamptz, retired timestamptz, enabled boolean, max_rows integer, skip_rows integer)
 RETURNS TABLE(workspace_id bigint,item_id bigint,event_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -219,6 +246,7 @@ DROP FUNCTION public.settled_review_occasions(bigint,bigint,uuid[]);
 DROP FUNCTION public.event_started_review(bigint,bigint,uuid);
 DROP FUNCTION public.missing_review_occasions(timestamptz,timestamptz,integer,integer);
 DROP FUNCTION public.oldest_review_wake();
+DROP FUNCTION public.unfinished_review_occasions(bigint[],interval,boolean);
 DROP FUNCTION public.due_review_occasions(timestamptz,timestamptz,timestamptz,boolean,integer,integer);
 DROP FUNCTION public.due_review_wakes(timestamptz,integer);
 DROP TABLE public.review_occasion;

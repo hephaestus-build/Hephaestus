@@ -7,9 +7,19 @@ import org.springframework.stereotype.Component;
 
 /** A server still records changes, invalidates results and expires occasions when the agent is off. */
 @Component
-public record ReviewStarts(boolean enabled) {
+public class ReviewStarts {
+    private final boolean enabled;
+
     @Autowired
     public ReviewStarts(Environment environment) {
         this(environment.getProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, Boolean.class, false));
+    }
+
+    public ReviewStarts(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public boolean enabled() {
+        return enabled;
     }
 }

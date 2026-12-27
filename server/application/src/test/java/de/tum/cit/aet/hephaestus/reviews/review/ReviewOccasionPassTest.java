@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +25,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 
 @Tag("unit")
@@ -32,6 +34,7 @@ class ReviewOccasionPassTest {
     @Test
     void shouldOfferAllDueItemEventsWhenTheClockAdvances() {
         var repository = mock(ReviewOccasionRepository.class);
+        var occasions = mock(ReviewOccasions.class);
         var publisher = mock(ApplicationEventPublisher.class);
         var clock = new ControlledClock(Instant.EPOCH);
         var properties = new ItemEventLedgerProperties(
@@ -44,7 +47,8 @@ class ReviewOccasionPassTest {
                 Duration.ofMinutes(30),
                 Duration.ofMinutes(60));
         var items = mock(ItemIndexService.class);
-        var listener = mock(ItemEventReviewListener.class);
+        var listener =
+                new ItemEventReviewListener(mock(OwnerScope.class), occasions, items, repository, publisher, clock);
         var transactions = mock(ReviewRequestTransactions.class);
         doAnswer(call -> {
                     ((Runnable) call.getArgument(0)).run();
@@ -62,7 +66,7 @@ class ReviewOccasionPassTest {
                 mock(ReviewWakes.class),
                 transactions,
                 items,
-                mock(OwnerScope.class),
+                occasions,
                 listener,
                 new SimpleMeterRegistry());
         Instant now = clock.instant().plus(Duration.ofHours(2));
@@ -81,20 +85,25 @@ class ReviewOccasionPassTest {
         when(pending.getState()).thenReturn("RECORDED");
         when(pending.getOccurredAt()).thenReturn(Instant.EPOCH);
         for (var event : List.of(first, second))
-            when(repository.lockDue(1L, 2L, event.getId())).thenReturn(Optional.of(pending));
+            when(occasions.lockDue(1L, 2L, event.getId())).thenReturn(Optional.of(pending));
+        when(repository.offer(eq(1L), eq(2L), any(), any(), eq(now))).thenReturn(1);
 
         clock.set(now);
         reaper.advance(now);
 
-        for (var event : List.of(first, second)) {
+        for (var event : List.of(first, second))
             verify(repository).attempted(event.getWorkspaceId(), event.getId(), now, now.plus(Duration.ofHours(1)));
-            verify(listener).offer(new ItemEventRecorded(event.getWorkspaceId(), event.getId(), event.getItemId()));
-        }
+        var wakes = ArgumentCaptor.forClass(Object.class);
+        verify(publisher, times(2)).publishEvent(wakes.capture());
+        assertThat(wakes.getAllValues())
+                .extracting(wake -> ((ReviewWakeEvent) wake).eventId())
+                .containsExactly(first.getId(), second.getId());
     }
 
     @Test
     void shouldPassAFullBatchOfFailuresAndContinueAfterAFailureInTheNextBatch() {
         var repository = mock(ReviewOccasionRepository.class);
+        var occasions = mock(ReviewOccasions.class);
         var properties = mock(ItemEventLedgerProperties.class);
         when(properties.pendingLapseAfter()).thenReturn(Duration.ofDays(7));
         when(properties.historyFor()).thenReturn(Duration.ofDays(30));
@@ -121,11 +130,11 @@ class ReviewOccasionPassTest {
                 mock(ReviewWakes.class),
                 transactions,
                 items,
-                mock(OwnerScope.class),
+                occasions,
                 listener,
                 meters);
         var broken = List.of(event(), event(), event(), event());
-        for (var key : broken) when(repository.lockDue(1L, 2L, key.getId())).thenThrow(new IllegalStateException());
+        for (var key : broken) when(occasions.lockDue(1L, 2L, key.getId())).thenThrow(new IllegalStateException());
         var expired = event();
         var ready = event();
         var cutoff = now.minus(Duration.ofDays(7));
@@ -139,8 +148,8 @@ class ReviewOccasionPassTest {
         var last = mock(ReviewOccasionRepository.DueRow.class);
         when(last.getState()).thenReturn("WAITING");
         when(last.getOccurredAt()).thenReturn(cutoff);
-        when(repository.lockDue(1L, 2L, ready.getId())).thenReturn(Optional.of(first));
-        when(repository.lockDue(1L, 2L, expired.getId())).thenReturn(Optional.of(last));
+        when(occasions.lockDue(1L, 2L, ready.getId())).thenReturn(Optional.of(first));
+        when(occasions.lockDue(1L, 2L, expired.getId())).thenReturn(Optional.of(last));
         long stop = System.nanoTime() + Duration.ofSeconds(30).toNanos();
         pass.run(now, true, 3, stop);
         pass.run(now, true, 3, stop);

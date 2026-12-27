@@ -162,6 +162,8 @@ For other item kinds, including issues and Slack threads, the defaults are 2 min
 The [operations guide](../admin/practice-review-operations#quiet-window) gives the defaults.
 
 Reviews stores each decision in `review_occasion`, including the reason and the time of the next check.
+Work can commit several events of one version together, such as a push and the edit of its head.
+The first event that Reviews handles also opens the occasions of the others, so one window decides them.
 The event keeps the version and the evidence.
 The listener records a request for the worker in the same row.
 

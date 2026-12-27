@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
@@ -31,7 +35,9 @@ class QuietWindowTest extends BaseUnitTest {
     private final ReviewWindows windows = new ReviewWindows(
             clock,
             new Binder(new MapConfigurationPropertySource())
-                    .bindOrCreate("hephaestus.item-event-ledger", ItemEventLedgerProperties.class));
+                    .bindOrCreate("hephaestus.item-event-ledger", ItemEventLedgerProperties.class),
+            new ItemDescriptorRegistry(
+                    List.of(new PullRequestItemDescriptor(), new IssueItemDescriptor(), new ThreadItemDescriptor())));
 
     static Stream<Arguments> itemWindows() {
         return Stream.of(
@@ -77,6 +83,21 @@ class QuietWindowTest extends BaseUnitTest {
         clock.advance(Duration.ofHours(1));
         assertThat(windows.windowCloses(ScmItemEvents.PULL_REQUEST, List.of(refused, recorded(PUSH))))
                 .isEqualTo(clock.instant().plus(Duration.ofMinutes(30)));
+    }
+
+    @Test
+    void shouldOfferAWindowTogetherAndAMergeAlone() {
+        var opened = waiting(ScmItemEvents.PULL_REQUEST_OPENED, clock.instant());
+        var pushed = recorded(PUSH);
+        var merged = waiting(ScmItemEvents.PULL_REQUEST_MERGED, clock.instant());
+        var open = List.of(opened, pushed, merged);
+
+        assertThat(windows.offered(ScmItemEvents.PULL_REQUEST, open, pushed.id()))
+                .containsExactly(opened, pushed);
+        assertThat(windows.offered(ScmItemEvents.PULL_REQUEST, open, merged.id()))
+                .containsExactly(merged);
+        assertThat(windows.offered(ScmItemEvents.PULL_REQUEST, open, UUID.randomUUID()))
+                .isEmpty();
     }
 
     private ReviewOccasions.Open recorded(ItemEventName name) {

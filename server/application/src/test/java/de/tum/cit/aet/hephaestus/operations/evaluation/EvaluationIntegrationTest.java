@@ -434,7 +434,8 @@ class EvaluationIntegrationTest {
                 .param("item", item)
                 .param("recordedAt", recordedAt.toString())
                 .update();
-        OccasionHistory.decide(id, "WAITING", "MODEL_UNAVAILABLE", recordedAt.plus(Duration.ofHours(1)));
+        var owner = PostgreSQLTestContainer.ownerJdbc(DATABASE);
+        OccasionHistory.decide(owner, id, "WAITING", "MODEL_UNAVAILABLE", recordedAt.plus(Duration.ofHours(1)));
 
         setClock(recordedAt.plus(Duration.ofHours(2)));
         settle(5_000)
@@ -448,8 +449,7 @@ class EvaluationIntegrationTest {
 
         setClock(recordedAt.plus(Duration.ofDays(8)));
 
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .queryForObject("SELECT state FROM review_occasion WHERE id=?", String.class, id))
+        assertThat(owner.queryForObject("SELECT state FROM review_occasion WHERE id=?", String.class, id))
                 .isEqualTo("EXPIRED");
         settle(5_000).expectStatus().isOk().expectBody().jsonPath("$.settled").isEqualTo(true);
     }

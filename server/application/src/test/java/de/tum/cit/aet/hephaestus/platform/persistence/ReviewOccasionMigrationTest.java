@@ -109,7 +109,7 @@ class ReviewOccasionMigrationTest {
     }
 
     @Test
-    void shouldRefuseToLoseAnOutstandingWakeOnRollback() throws Exception {
+    void shouldKeepTheUnfinishedResultsCheckOfADecidedEventAndRefuseToLoseItOnRollback() throws Exception {
         var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -118,9 +118,24 @@ class ReviewOccasionMigrationTest {
                         new ClassLoaderResourceAccessor(),
                         DatabaseFactory.getInstance()
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            // The release before left these unfinished: two decided events and one that waits. A third decided event is
+            // done.
+            PracticeMigrationFixture.execute(database, """
+                INSERT INTO event_publication(id,listener_id,event_type,serialized_event,publication_date,completion_date)
+                SELECT gen_random_uuid(),l.listener || '.on(' || t.type || ')',t.type,
+                    jsonb_build_object('workspaceId',e.workspace_id,'eventId',e.id,'itemId',e.item_id)::text,now(),
+                    CASE WHEN e.id='00000000-0000-0000-0000-000000992185' THEN now() END
+                FROM item_event e,
+                    (VALUES ('de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded')) t(type),
+                    (VALUES ('de.tum.cit.aet.hephaestus.reviews.review.ItemEventReviewListener')) l(listener)
+                WHERE e.id IN ('00000000-0000-0000-0000-000000992181','00000000-0000-0000-0000-000000992184',
+                    '00000000-0000-0000-0000-000000992185','00000000-0000-0000-0000-000000992188')
+                """);
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
-            PracticeMigrationFixture.execute(
-                    database, "UPDATE review_occasion SET wake_id=gen_random_uuid(),wake_at=now() WHERE " + WAITING);
+            assertThat(PracticeMigrationFixture.column(
+                            database, "SELECT id::text FROM review_occasion WHERE wake_id IS NOT NULL"))
+                    .containsExactlyInAnyOrder(
+                            "00000000-0000-0000-0000-000000992181", "00000000-0000-0000-0000-000000992188");
             assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG))
                     .hasStackTraceContaining("Finish the pending review requests");
         }

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -178,7 +179,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 null,
                 other.getId()));
         var subject = new PersonScope(requester.getId(), List.of(), List.of(actor.getId()));
-        var store = catalog.contributors().getFirst();
+        var store = (PersonDataCatalog.Store) catalog.contributors().getFirst();
         var selection = store.select(subject);
         var exported = transactions.execute(ignored -> {
             owners.ofJob(Objects.requireNonNull(requester.getId()));
@@ -205,7 +206,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         for (var source : facts.contributors()) {
             var keys = source.select(subject);
             if (source.store().equals("item_event_requester"))
-                assertThat(source.export(keys, subject))
+                assertThat(((PersonDataCatalog.Store) source).export(keys, subject))
                         .singleElement()
                         .satisfies(row -> assertThat(row.has("stop_reason")).isFalse());
             transactions.executeWithoutResult(ignored -> source.erase(keys, subject));

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -43,7 +42,6 @@ public class ReviewOccasionWorker {
     private final ReviewService reviews;
     private final ReviewRepository reviewRows;
     private final ResultCurrentness currentness;
-    private final ItemDescriptorRegistry itemOptions;
     private final Clock clock;
     private final ReviewRequestTransactions transactions;
     private final ReviewReplacement replacement;
@@ -90,18 +88,9 @@ public class ReviewOccasionWorker {
         // The source pins the version later and offers the occasion again; the expiry bounds the wait.
         if (event.itemVersion() == null) return Optional.empty();
         var kind = item.orElseThrow().kind();
-        var open = events.ready(recorded.workspaceId(), recorded.itemId());
-        var offered = open.stream()
-                .filter(waiting -> waiting.id().equals(recorded.eventId()))
-                .findFirst()
-                .orElse(null);
-        if (offered == null) return Optional.empty();
-        if (!itemOptions.occasion(kind, event.name()).joinsWindow())
-            return Optional.of(new ReadyWindow(kind, List.of(offered)));
-        var window = open.stream()
-                .filter(waiting -> itemOptions.occasion(kind, waiting.name()).joinsWindow())
-                .toList();
+        var window = windows.offered(kind, events.ready(recorded.workspaceId(), recorded.itemId()), recorded.eventId());
         if (window.isEmpty()) return Optional.empty();
+        if (!windows.joins(kind, event.name())) return Optional.of(new ReadyWindow(kind, window));
         var newest = window.getLast();
         if (OccasionSettlement.keeps(newest.reason())) return Optional.of(new ReadyWindow(kind, window));
         // Occasions that wait for people already reached a readiness edge. They join selection but keep their reason

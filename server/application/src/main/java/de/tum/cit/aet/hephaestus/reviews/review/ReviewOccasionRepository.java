@@ -23,14 +23,21 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
     @Query(value = """
         INSERT INTO review_occasion(id,workspace_id,item_id,event_id,name,item_version,occurred_at,state,decided_at,retry_at)
         VALUES (:eventId,:workspaceId,:#{#fact.itemId()},:eventId,:#{#fact.name().value()},:#{#fact.itemVersion()},
-                :#{#fact.occurredAt()},'RECORDED',:now,:retryAt)
+                :#{#fact.occurredAt()},'RECORDED',:now,CAST(:retryAt AS timestamptz))
         ON CONFLICT (id) DO UPDATE SET item_version=excluded.item_version, retry_at=excluded.retry_at
         WHERE review_occasion.workspace_id=:workspaceId AND review_occasion.item_id=excluded.item_id
             AND ((review_occasion.item_version IS NULL AND excluded.item_version IS NOT NULL)
                 OR (review_occasion.state='RECORDED' AND review_occasion.retry_at IS NULL AND review_occasion.wake_id IS NULL))
             AND review_occasion.state IN ('RECORDED','WAITING')
         """, nativeQuery = true)
-    int record(long workspaceId, UUID eventId, ItemEventView fact, Instant now, Instant retryAt);
+    int record(long workspaceId, UUID eventId, ItemEventView fact, Instant now, @Nullable Instant retryAt);
+
+    /** Those of these events that have no occasion with a version. */
+    @Query(value = """
+        SELECT e.id FROM unnest(CAST(:ids AS uuid[])) AS e(id) WHERE NOT EXISTS (
+            SELECT FROM review_occasion q WHERE q.workspace_id=:workspaceId AND q.id=e.id AND q.item_version IS NOT NULL)
+        """, nativeQuery = true)
+    List<UUID> unopened(long workspaceId, UUID[] ids);
 
     @Query(value = """
         SELECT name, item_version AS itemVersion, state, occurred_at AS occurredAt FROM review_occasion
@@ -96,7 +103,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         UPDATE review_occasion SET source_unavailable=:capture,wake_retry_at=:retryAt
         WHERE workspace_id=:workspaceId AND item_id=:itemId AND wake_id=:wake
         """, nativeQuery = true)
-    void failed(long workspaceId, long itemId, UUID wake, Instant retryAt, boolean capture);
+    int failed(long workspaceId, long itemId, UUID wake, Instant retryAt, boolean capture);
 
     @WorkspaceAgnostic("The monitor reads the time of the oldest unfinished wake across all workspaces.")
     @Query(value = "SELECT public.oldest_review_wake()", nativeQuery = true)
@@ -162,10 +169,10 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
 
     @Modifying
     @Query(value = """
-        UPDATE review_occasion SET retry_at=:retryAt WHERE workspace_id=:workspaceId AND item_id=:itemId
-        AND state='WAITING' AND reason IN ('QUIET_WINDOW','REVIEW_IN_PROGRESS')
+        UPDATE review_occasion SET retry_at=:retryAt WHERE workspace_id=:workspaceId AND item_id=:itemId AND id IN (:ids)
+        AND state='WAITING' AND reason IN ('QUIET_WINDOW','REVIEW_IN_PROGRESS') AND (retry_at IS NULL OR retry_at<=:dueBy)
         """, nativeQuery = true)
-    int postponeWindow(long workspaceId, long itemId, Instant retryAt);
+    void postponeHeld(long workspaceId, long itemId, Collection<UUID> ids, Instant dueBy, Instant retryAt);
 
     @Modifying
     @Query(value = """
@@ -174,15 +181,12 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         """, nativeQuery = true)
     int attempted(long workspaceId, UUID id, Instant now, Instant retryAt);
 
+    /** One snapshot reads the queues of all workspaces, and a transaction can bind only one of them. */
     @Query(value = """
-        SELECT CAST(id AS text) AS id, COALESCE(reason, state) AS state, CASE
-            WHEN wake_id IS NOT NULL THEN wake_retry_at
-            WHEN NOT :enabled OR item_version IS NULL THEN occurred_at + make_interval(secs => :lapseSeconds)
-            WHEN retry_at IS NOT NULL THEN LEAST(retry_at, occurred_at + make_interval(secs => :lapseSeconds))
-            END AS "futureDueAt"
-          FROM review_occasion WHERE workspace_id=:workspaceId AND (state IN ('RECORDED','WAITING') OR wake_id IS NOT NULL)
+        SELECT CAST(id AS text) AS id, state, due_at AS "futureDueAt"
+        FROM public.unfinished_review_occasions(CAST(:workspaceIds AS bigint[]), make_interval(secs => :lapseSeconds), :enabled)
         """, nativeQuery = true)
-    List<EvaluationWork.Row> findEvaluationWork(long workspaceId, long lapseSeconds, boolean enabled);
+    List<EvaluationWork.Row> findEvaluationWork(Long[] workspaceIds, long lapseSeconds, boolean enabled);
 
     @Query(
             value =

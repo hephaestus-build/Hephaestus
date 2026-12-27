@@ -179,6 +179,7 @@ Add it when a transaction takes it together with a lock that is.
 | 9a | The filing of a report (`ProductFeedbackFilingRepository`) | Exclusive | The draft of a report, its model calls, its routing, its filing and its follow-up in GitHub, a change by the person who sent it, an admin who resolves or reopens it (`FeedbackService.triage`), an erasure, a purge |
 | 10 | The sandbox, the turn, its run | The turn `FOR UPDATE`. The sandbox and the run shared, or exclusive to change them. | A turn, an erasure |
 | 11 | The review and the reviews that reuse its results, the item and its children, the submitted versions, the results, the feedback, the feedback copies, then the team redaction lock (`TeamRedactionLock`) before the first team message or team guidance row | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
+| 11a | The review occasions (`review_occasion`), after their item and its results | The item lock comes first and orders the decisions. A claim or the end of a check changes one row without the item lock, and then takes no other lock. `due_review_wakes` claims its rows with `SKIP LOCKED` and waits for nothing. | The event listener, the occasion pass and its worker, the request of an event review |
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
@@ -309,6 +310,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The Slack retention sweep can end a review when it erases an old thread.
   If PostgreSQL rolls back the transaction for that workspace, the sweep continues with the other workspaces.
   The next daily sweep selects the old threads again.
+- **The item before a new review.** The request of an event review locks the item before it inserts the review (`ReviewServiceImpl.request`), because the item lock orders the decisions about its occasions.
+  It then locks no review that was there before, and no other transaction can see the new one until the commit.
+  So the end of a review can wait for the request at the item, but the request never waits for a review.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.
   The commit list of a pull request (`ErasedCommitActors.holdAndFindErased`) shares them there too, before the row of the pull request.
   The erasure admission, which holds such a key exclusively, locks no workspace or connection row.

@@ -12,6 +12,7 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** Snapshot of the fact and the committed decision, including the interval before the listener opens it. */
@@ -92,10 +93,16 @@ public final class OccasionHistory {
     public @Nullable String getItemVersion() {
         return fact.getItemVersion();
     }
+
     /** Adds the decision to an event created directly by a fixture. */
     public static void decide(UUID eventId, String state, @Nullable String reason, @Nullable Instant retryAt) {
-        int count = PostgreSQLTestContainer.ownerJdbc()
-                .update("""
+        decide(PostgreSQLTestContainer.ownerJdbc(), eventId, state, reason, retryAt);
+    }
+
+    /** For a context with its own database. */
+    public static void decide(
+            JdbcTemplate owner, UUID eventId, String state, @Nullable String reason, @Nullable Instant retryAt) {
+        int count = owner.update("""
             INSERT INTO review_occasion(id,event_id,workspace_id,item_id,name,item_version,occurred_at,state,reason,decided_at,retry_at)
             SELECT id,id,workspace_id,item_id,name,item_version,occurred_at,?,?,occurred_at,? FROM item_event WHERE id=?
             ON CONFLICT(id) DO UPDATE SET state=excluded.state,reason=excluded.reason,retry_at=excluded.retry_at

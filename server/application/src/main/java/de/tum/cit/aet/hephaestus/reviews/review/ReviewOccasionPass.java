@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
@@ -26,7 +25,6 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @ConditionalOnServerRole
-@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class ReviewOccasionPass {
     private final ItemEventService events;
@@ -38,7 +36,7 @@ public class ReviewOccasionPass {
     private final ReviewWakes wakes;
     private final ReviewRequestTransactions transactions;
     private final ItemIndexService items;
-    private final OwnerScope owners;
+    private final ReviewOccasions occasions;
     private final ItemEventReviewListener listener;
     private final MeterRegistry meters;
     // Success removes a key from the queue. Skip only failed rows, then wrap after the last page.
@@ -119,8 +117,7 @@ public class ReviewOccasionPass {
         var id = key.getId();
         var kind = items.lockIfPresent(ws, item).orElse(null);
         if (kind == null) return;
-        owners.ofWorkspaceJob(ws);
-        var row = repository.lockDue(ws, item, id).orElse(null);
+        var row = occasions.lockDue(ws, item, id).orElse(null);
         if (row == null) return;
         var state = ItemEventState.valueOf(row.getState());
         if (state.isTerminal()) {
@@ -142,7 +139,7 @@ public class ReviewOccasionPass {
                 || row.getBusy()
                 || (row.getRetryAt() != null && row.getRetryAt().isAfter(now))) return;
         if (reason == ReviewRequestReason.QUIET_WINDOW || reason == ReviewRequestReason.REVIEW_IN_PROGRESS) {
-            repository.postponeWindow(ws, item, now.plus(properties.quietWindowFor(kind)));
+            occasions.postponeWindow(ws, item, kind, id, now);
         } else {
             repository.attempted(ws, id, now, now.plus(properties.pendingRetryAfter()));
         }

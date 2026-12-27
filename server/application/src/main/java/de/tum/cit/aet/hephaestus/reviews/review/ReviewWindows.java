@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions.Open;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -9,6 +11,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +20,19 @@ import org.springframework.stereotype.Component;
 class ReviewWindows {
     private final Clock clock;
     private final ItemEventTiming properties;
+    private final ItemDescriptorRegistry itemOptions;
+
+    /** Whether an occasion of this name joins the item's quiet window. Every other occasion is decided alone. */
+    public boolean joins(ItemKind kind, ItemEventName name) {
+        return itemOptions.occasion(kind, name).joinsWindow();
+    }
+
+    /** The open occasions that an offer of this event decides together. It is empty when the event is not open. */
+    public List<Open> offered(ItemKind kind, List<Open> open, UUID eventId) {
+        var offered = open.stream().filter(event -> event.id().equals(eventId)).toList();
+        if (offered.isEmpty() || !joins(kind, offered.getFirst().name())) return offered;
+        return open.stream().filter(event -> joins(kind, event.name())).toList();
+    }
 
     /**
      * When the quiet window of these occasions closes: one window after the newest joined, and at most one cap after

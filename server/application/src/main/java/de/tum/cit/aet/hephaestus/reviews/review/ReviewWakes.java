@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import io.micrometer.core.instrument.Gauge;
@@ -29,6 +30,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class ReviewWakes {
     private final OwnerScope owners;
     private final ReviewOccasionRepository occasions;
+    private final ReviewOccasions decisions;
+    private final ItemIndexService items;
     private final ReviewOccasionWorker worker;
     private final ReviewRequestTransactions transactions;
     private final ApplicationEventPublisher publisher;
@@ -84,14 +87,14 @@ public class ReviewWakes {
         } catch (RuntimeException failure) {
             boolean unavailable = failure instanceof ItemCaptureException capture
                     && ItemCaptureException.consentRefusalIn(capture) == null;
+            var retryAt = clock.instant().plus(Duration.ofMinutes(5));
             transactions.run(() -> {
+                var kind = items.lockIfPresent(workspace, wake.itemId());
                 owners.ofWorkspaceJob(workspace);
-                occasions.failed(
-                        workspace,
-                        wake.itemId(),
-                        wake.wakeId(),
-                        clock.instant().plus(Duration.ofMinutes(5)),
-                        unavailable);
+                // The retry reads the source for the whole window. Its other occasions must not ask for it earlier.
+                if (occasions.failed(workspace, wake.itemId(), wake.wakeId(), retryAt, unavailable) == 1
+                        && event != null)
+                    kind.ifPresent(known -> decisions.postponeWindow(workspace, wake.itemId(), known, event, retryAt));
             });
             log.atWarn()
                     .addKeyValue("event.name", "practice_review.occasion_offer_failed")

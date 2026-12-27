@@ -37,7 +37,7 @@ public class ReviewOccasionPersonDataCatalog implements PersonDataCatalog {
 
     @Override
     public List<PersonDataContributor> contributors() {
-        return List.of(new PersonDataContributor() {
+        return List.of(new Store() {
             @Override
             public String store() {
                 return "review_occasion";

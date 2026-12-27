@@ -197,7 +197,6 @@ AS $function$
       AND e.started_at >= since
 $function$;
 
--- The review and job times used to be readable columns. The owner now reads them for the diagnostic role.
 -- Expose decisions and times only. The reader has no direct access to review_occasion.
 CREATE OR REPLACE FUNCTION diagnosis.review_occasions()
     RETURNS TABLE (workspace_id bigint, event_id uuid, state varchar, reason varchar, decided_at timestamptz,
@@ -211,6 +210,7 @@ AS $function$
     FROM public.review_occasion q WHERE q.event_id IS NOT NULL
 $function$;
 
+-- The review and job times used to be readable columns. The owner now reads them for the diagnostic role.
 -- The reader has no grant on the protected table. A job with only a digest contributes no row.
 CREATE OR REPLACE FUNCTION diagnosis.review_composition_times()
     RETURNS TABLE (workspace_id bigint, review_id uuid, job_id uuid, public_review_at timestamptz,

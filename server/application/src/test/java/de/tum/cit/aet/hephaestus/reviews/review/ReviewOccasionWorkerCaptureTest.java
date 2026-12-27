@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -46,6 +48,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -61,12 +65,16 @@ class ReviewOccasionWorkerCaptureTest {
     private static final ItemEventName PUSHED = new ItemEventName("scm.pull_request.synchronized");
     private static final ItemKind KIND = new ItemKind("scm.pull_request");
 
-    private final ReviewWindows windows = mock(ReviewWindows.class);
     private final ReviewOccasions events = mock(ReviewOccasions.class);
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final WorkspaceQueries workspaces = mock(WorkspaceQueries.class);
     private final ReviewService reviews = mock(ReviewService.class);
     private final ItemDescriptorRegistry itemOptions = mock(ItemDescriptorRegistry.class);
+    private final ReviewWindows windows = spy(new ReviewWindows(
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            new Binder(new MapConfigurationPropertySource())
+                    .bindOrCreate("hephaestus.item-event-ledger", ItemEventLedgerProperties.class),
+            itemOptions));
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final ReviewRepository reviewRows = mock(ReviewRepository.class);
     private final ReviewStart starts = mock(ReviewStart.class);
@@ -82,7 +90,6 @@ class ReviewOccasionWorkerCaptureTest {
             reviews,
             reviewRows,
             mock(ResultCurrentness.class),
-            itemOptions,
             Clock.fixed(NOW, ZoneOffset.UTC),
             transactions,
             new ReviewReplacement(
@@ -330,7 +337,7 @@ class ReviewOccasionWorkerCaptureTest {
                                 NOW),
                         newest));
         var closes = NOW.plusSeconds(60);
-        when(windows.windowCloses(KIND, List.of(newest))).thenReturn(closes);
+        doReturn(closes).when(windows).windowCloses(KIND, List.of(newest));
 
         listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
 
@@ -451,7 +458,7 @@ class ReviewOccasionWorkerCaptureTest {
                         new ReviewOccasions.Open(
                                 older, PUSHED, "head", ItemEventState.RECORDED, null, NOW.minusSeconds(60), NOW),
                         new ReviewOccasions.Open(occasion, PUSHED, "head", ItemEventState.RECORDED, null, NOW, NOW)));
-        when(windows.windowCloses(eq(KIND), any())).thenReturn(NOW.minusSeconds(1));
+        doReturn(NOW.minusSeconds(1)).when(windows).windowCloses(eq(KIND), any());
         return older;
     }
 

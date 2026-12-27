@@ -91,6 +91,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -100,7 +101,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -111,11 +111,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional
 @TestPropertySource(properties = "hephaestus.integration.slack.enabled=true")
 class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
-    @TestBean
-    ReviewStarts reviewStarts;
-
-    static ReviewStarts reviewStarts() {
-        return new ReviewStarts(true);
+    @BeforeEach
+    void startReviews(@Autowired ReviewStarts reviewStarts) {
+        when(reviewStarts.enabled()).thenReturn(true);
     }
 
     @Autowired
