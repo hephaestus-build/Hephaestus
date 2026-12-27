@@ -158,7 +158,7 @@ Its `type` tells practice conflicts apart, such as a changed version or a slug t
 | `get_review_queue` | What runs, waits, or is held for budget now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
 | `get_review_timing` | How long each review stage took over the last 7, 30, or 90 UTC days. The default is 7 days. Figures based on 1 to 4 reviews are withheld. A timing group can also be withheld when a part is withheld in the same response. |
 | `list_reviews` | Reviews that match a status, queue state, item, practice, or time range. |
-| `get_review` | The status of one review and the status and reason code for each practice. Where the page shows counts, `listed` gives the number of items to check and `finished` gives the number that are complete. Personal reviews omit both counts. |
+| `get_review` | The status of one review and the status and reason code for each practice. Where the page shows counts, `listed` gives the number of items to check and `finished` gives the number that are complete. Both counts are `null` for a personal review. |
 
 An empty health report means Hephaestus found no known problem. Individual reviews can still fail.
 

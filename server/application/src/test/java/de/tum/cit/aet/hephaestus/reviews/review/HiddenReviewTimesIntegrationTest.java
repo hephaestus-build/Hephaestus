@@ -265,13 +265,14 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
             assertThat(practice.path("slug")).isEqualTo(shown.path("slug"));
             assertThat(practice.path("status")).isEqualTo(shown.path("status"));
             assertThat(practice.path("status").asString()).isEqualTo("DONE");
+            assertThat(practice.propertyNames())
+                    .containsExactlyInAnyOrder("slug", "status", "reasonCode", "listed", "finished");
             if (teamReview) {
-                assertThat(practice.propertyNames())
-                        .containsExactlyInAnyOrder("slug", "status", "reasonCode", "listed", "finished");
                 assertThat(practice.path("listed")).isEqualTo(shown.path("listed"));
                 assertThat(practice.path("finished")).isEqualTo(shown.path("finished"));
             } else {
-                assertThat(practice.propertyNames()).containsExactlyInAnyOrder("slug", "status", "reasonCode");
+                assertThat(practice.path("listed").isNull()).isTrue();
+                assertThat(practice.path("finished").isNull()).isTrue();
                 assertThat(List.of(detail, listed, answer).toString())
                         .doesNotContain(refusal.wireValue(), refusal.name());
             }
