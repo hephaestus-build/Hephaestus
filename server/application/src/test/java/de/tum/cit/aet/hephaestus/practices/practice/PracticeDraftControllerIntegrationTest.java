@@ -146,7 +146,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var clause = new AppliesWhenClause(paths, null, null, null);
         var folder = folder(
                 "Explain why the change is needed.",
-                new AppliesWhen(Collections.nCopies(37, clause), "Not for this work."));
+                new AppliesWhen(Collections.nCopies(38, clause), "Not for this work."));
         assertThat(folder.values().stream().mapToInt(String::length).sum())
                 .isBetween(PracticeFiles.MAX_BYTES - 40 * 1024, PracticeFiles.MAX_BYTES);
 
