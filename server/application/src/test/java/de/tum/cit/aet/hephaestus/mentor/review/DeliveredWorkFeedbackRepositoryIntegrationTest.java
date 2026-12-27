@@ -122,9 +122,9 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
     UUID feedback(Result result, String state) {
         var id = UUID.randomUUID();
         jdbc.sql("INSERT INTO"
-                        + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,body,checks,created_at)"
-                        + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK',:state,'DELIVERY_UNCONFIRMED','Recorded"
-                        + " feedback','{}'::jsonb,:at)")
+                        + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,body,checks,created_at,delivered_at)"
+                        + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK',:state,CASE WHEN :state='UNCONFIRMED' THEN 'DELIVERY_UNCONFIRMED' END,'Recorded"
+                        + " feedback','{}'::jsonb,:at,CASE WHEN :state='DELIVERED' THEN CAST(:at AS timestamptz) END)")
                 .param("id", id)
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())

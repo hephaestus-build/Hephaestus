@@ -1966,7 +1966,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         pull.setState(Issue.State.OPEN);
         pull.setTitle("Change");
         long local = context.getBean(PullRequestRepository.class).save(pull).getId();
-        jdbc.update("UPDATE item SET source_id=? WHERE workspace_id=? AND id=?", local, first, itemId);
+        reviewPullRequest(local);
         prepare(false);
         sender.send(first, feedbackId);
         UUID firstFeedback = feedbackId;
@@ -1975,13 +1975,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 "also-monitoring", "Also monitoring", "another-org", AccountType.ORG, persistUser("another-owner"));
         long ws = workspace.getId();
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
-        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now()) RETURNING id",
-                Long.class,
-                ws,
-                local)));
-        workIs(itemId, "github:123#31");
-        configureProvider();
+        reviewPullRequest(local);
         prepare(true);
         var summary = children().getFirst();
         var note = children().getLast();
@@ -2028,6 +2022,20 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(first, firstFeedback))
                 .extracting(FeedbackCopy::getSeen)
                 .containsExactly("PRESENT");
+    }
+
+    private void reviewPullRequest(long sourceId) {
+        jdbc.update(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now()) ON CONFLICT DO NOTHING",
+                workspace.getId(),
+                sourceId);
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM item WHERE workspace_id=? AND kind='scm.pull_request' AND source_id=?",
+                Long.class,
+                workspace.getId(),
+                sourceId)));
+        workIs(itemId, "github:123#31");
+        prepareDelivery();
     }
 
     @ParameterizedTest

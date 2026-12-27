@@ -191,6 +191,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     Instant.now(),
                     new FeedbackCheckFacts(0, 0, true, true, true, true, incorrect, true, true, false));
         });
+        prepareDelivery();
+    }
+
+    protected final void prepareDelivery() {
         supportingResult = negativeResult();
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         target = new FeedbackTarget(

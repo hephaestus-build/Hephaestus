@@ -73,5 +73,7 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
             OR (NOT :nativeParent AND w.id=:parent))
         ORDER BY i.workspace_id, i.id
         """, nativeQuery = true)
+    @WorkspaceAgnostic(
+            "The provider names the parent in the shared mirror. Each item carries the workspace for its later writes.")
     List<WorkspaceItem> commentItems(long repositoryId, String provider, long parent, boolean nativeParent);
 }
