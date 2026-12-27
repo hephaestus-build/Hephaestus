@@ -88,8 +88,8 @@ public class FeedbackCopyRepository {
         if (selected.isEmpty()) return 0;
         UUID[] ids = selected.toArray(UUID[]::new);
         var comments = rows.commentsToDelete(workspaceId, ids, copiesOnly).toArray(UUID[]::new);
-        threads.erase(workspaceId, rows.threadsToDelete(workspaceId, new UUID[0], comments));
         placements.erase(workspaceId, comments);
+        threads.erase(workspaceId, rows.threadsToDelete(workspaceId, new UUID[0], comments));
         return copiesOnly ? rows.eraseCopies(workspaceId, ids) : rows.eraseTexts(workspaceId, ids);
     }
 
@@ -523,5 +523,12 @@ public class FeedbackCopyRepository {
 
     public int failUnstarted(long workspaceId, UUID feedbackId, boolean keepDeleted) {
         return plans.failUnstarted(workspaceId, feedbackId, keepDeleted);
+    }
+
+    /** The caller holds the feedback rows. Lock every affected copy before any placement. */
+    public void removed(long workspaceId, List<UUID> owners, List<String> references) {
+        if (owners.isEmpty() || references.isEmpty()) return;
+        var ids = rows.commentsToDelete(workspaceId, owners.toArray(UUID[]::new), false);
+        placements.removed(workspaceId, ids.toArray(UUID[]::new), references);
     }
 }

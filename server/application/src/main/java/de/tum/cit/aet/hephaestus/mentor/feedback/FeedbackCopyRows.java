@@ -52,13 +52,13 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
     int eraseTexts(long workspaceId, UUID[] ids);
 
     @Query(value = """
- SELECT c.feedback_id AS "feedbackId", coalesce(cp.state,c.chat_state) AS state, count(*) AS total, count(c.body) AS bodies
+ SELECT c.feedback_id AS "feedbackId", CASE WHEN cp.state='POSTED' AND cp.seen='GONE' THEN 'RETRACTED' ELSE coalesce(cp.state,c.chat_state) END AS state, count(*) AS total, count(c.body) AS bodies
  FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
  JOIN feedback f ON f.workspace_id=c.workspace_id AND f.id=c.feedback_id
  WHERE c.workspace_id=:workspaceId AND c.feedback_id IN (:feedbackIds)
  AND NOT (f.destination='ON_WORK' AND coalesce(f.stop_reason IN (:reasons),false))
  AND NOT (coalesce(coalesce(cp.stop_reason,c.stop_reason) IN (:reasons),false) AND NOT coalesce(f.stop_reason IN (:reasons),false))
- GROUP BY c.feedback_id, coalesce(cp.state,c.chat_state)
+ GROUP BY c.feedback_id, 2
  """, nativeQuery = true)
     List<CountRow> counts(long workspaceId, Collection<UUID> feedbackIds, Set<String> reasons);
 
@@ -231,7 +231,8 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
              SELECT DISTINCT related.card_id AS "feedbackId", related.item_id AS "itemId"
              FROM related JOIN feedback_copy c ON c.workspace_id = :workspaceId AND c.id = related.id
              JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
-             WHERE (cp.state IN ('PLANNED','WRITE_STARTED')
+             WHERE NOT (cp.state='POSTED' AND cp.seen='GONE')
+               AND (cp.state IN ('PLANNED','WRITE_STARTED')
                OR (cp.state IN ('POSTED','RETRACTED') AND (c.removal_asked_at IS NULL OR cp.readback = 'TRANSIENT'))
                OR (cp.state = 'POSTED' AND (cp.last_error IS NULL OR coalesce(cp.stop_reason,c.stop_reason) = 'WRITTEN_BY_ANOTHER_ACCOUNT')))
         """, nativeQuery = true)

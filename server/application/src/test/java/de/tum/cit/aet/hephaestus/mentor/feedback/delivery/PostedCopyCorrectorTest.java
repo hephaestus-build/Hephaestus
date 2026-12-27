@@ -92,8 +92,13 @@ class PostedCopyCorrectorTest {
                 .writeKey(copyId.toString())
                 .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .build();
+        var gone = mock(FeedbackCopy.class);
+        var goneId = UUID.randomUUID();
+        when(gone.getId()).thenReturn(goneId);
+        when(gone.deletedOnWork()).thenReturn(true);
+        when(gone.getState()).thenReturn(FeedbackCopyState.POSTED);
         var repository = mock(FeedbackCopyRepository.class);
-        when(repository.incorrectCopyIds(1, id)).thenReturn(Set.of(copyId));
+        when(repository.incorrectCopyIds(1, id)).thenReturn(Set.of(goneId, copyId));
         when(transactions.admitCorrection(1, id, OWNER, copyId, false)).thenReturn(CorrectionAdmission.ADMITTED);
         when(writer.updateSummary(eq(target), any(), any()))
                 .thenReturn(new CopyUpdateReceipt(copyId, CopyUpdateKind.EDITED, "note-17", null, null));
@@ -105,9 +110,11 @@ class PostedCopyCorrectorTest {
                         transactions,
                         FeedbackTargetResolverMocks.unmoved())
                 .correct(
-                        new FeedbackSendTransactions.Attempt(feedback, FeedbackSendAction.RETRACT, List.of(copy), 1),
+                        new FeedbackSendTransactions.Attempt(
+                                feedback, FeedbackSendAction.RETRACT, List.of(gone, copy), 1),
                         target,
                         OWNER);
+        verify(transactions, never()).admitCorrection(1, id, OWNER, goneId, false);
         var content = ArgumentCaptor.forClass(SummaryComment.class);
         verify(writer).updateSummary(eq(target), eq(new SummaryReceipt("note-17", null)), content.capture());
         assertThat(content.getValue().writeMarker()).isEqualTo(copy.getWriteMarker());

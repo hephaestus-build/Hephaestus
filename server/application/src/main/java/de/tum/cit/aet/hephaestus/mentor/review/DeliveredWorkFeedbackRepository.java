@@ -64,7 +64,7 @@ interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
         SELECT f.id,COALESCE(f.delivered_at,min(cp.posted_at)) AS deliveredAt
         FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
         WHERE f.workspace_id=:ws AND f.person_account_id=:developer AND f.item_id=:item AND f.destination='ON_WORK'
-          AND f.state<>'REPLACED' AND cp.state='POSTED' AND cp.posted_at IS NOT NULL AND\s""" + FeedbackAudience.SHOWN + """
+          AND f.state<>'REPLACED' AND cp.state='POSTED' AND cp.seen<>'GONE' AND cp.posted_at IS NOT NULL AND\s""" + FeedbackAudience.SHOWN + """
         GROUP BY f.id,f.delivered_at ORDER BY COALESCE(f.delivered_at,min(cp.posted_at)) DESC,f.id::text DESC LIMIT 50
         """, nativeQuery = true)
     List<DeliveredRow> delivered(long ws, long developer, long item);
@@ -81,7 +81,7 @@ interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
         SELECT feedback_id AS feedbackId,id,kind,external_ref AS externalRef,external_url AS externalUrl,path,
           start_line AS startLine,end_line AS endLine,side,posted_at AS postedAt FROM feedback_copy c
         JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
-        WHERE c.workspace_id=:ws AND feedback_id IN (:feedback) AND state='POSTED' AND posted_at IS NOT NULL
+        WHERE c.workspace_id=:ws AND feedback_id IN (:feedback) AND state='POSTED' AND cp.seen<>'GONE' AND posted_at IS NOT NULL
         ORDER BY position,id::text
         """, nativeQuery = true)
     List<CopyRow> copies(long ws, Collection<UUID> feedback);

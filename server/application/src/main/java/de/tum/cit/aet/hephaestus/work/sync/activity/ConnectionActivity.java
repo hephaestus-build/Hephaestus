@@ -1,13 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.sync.activity;
 
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -32,15 +27,6 @@ public class ConnectionActivity {
 
     @Column(name = "workspace_id", nullable = false)
     private Long workspaceId;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(
-            name = "workspace_id",
-            insertable = false,
-            updatable = false,
-            foreignKey = @ForeignKey(name = "fk_connection_activity_workspace"))
-    @SuppressWarnings("UnusedVariable") // mapping-only: Hibernate reads it to declare fk_connection_activity_workspace
-    private @Nullable Workspace workspace;
 
     @Column(name = "last_event_at")
     @Nullable

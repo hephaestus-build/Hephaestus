@@ -529,7 +529,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             // the type-level annotation and the one to prefer: a scheduler whose cron fan-outs are
                             // cross-tenant but whose other (single-workspace) entry points are not must NOT blanket
                             // the whole class in a bypass — that would silently disarm WorkspaceStatementInspector on
-                            // the scoped methods too (see OutlineDocumentSyncScheduler).
+                            // the scoped methods too (see SyncRuns).
                             boolean everyScheduledMethodDeclaresBypass = javaClass.getMethods().stream()
                                     .filter(m -> m.isAnnotatedWith(Scheduled.class))
                                     .allMatch(m -> m.isAnnotatedWith(WorkspaceAgnostic.class));
@@ -700,10 +700,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // Passkey outcomes identify an account, not a workspace.
                                         "PasskeySuccess",
                                         "PasskeyFailure",
-                                        // Carries workspaceId + collectionId. An in-module after-commit hop: the
-                                        // Outline collection resume must not kick its async sync until the ENABLED
-                                        // write is committed, or the sync reads PAUSED and no-ops.
-                                        "OutlineCollectionResumedEvent",
                                         // An account-wide choice; the listener tells each workspace of the account.
                                         "AiChoiceChangedEvent",
                                         // The @WorkspaceAgnostic sweeper reprices calls that share one instance price.

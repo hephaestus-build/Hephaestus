@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
@@ -31,14 +31,6 @@ public class ActivityAutomation {
     private Id id = new Id();
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @MapsId("workspaceId")
-    @JoinColumn(
-            name = "workspace_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_activity_automation_workspace"))
-    private Workspace workspace;
-
-    @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("userId")
     @JoinColumn(name = "user_id", nullable = false, foreignKey = @ForeignKey(name = "fk_activity_automation_user"))
     private User user;
@@ -53,7 +45,9 @@ public class ActivityAutomation {
         @Serial
         private static final long serialVersionUID = 1L;
 
+        @Column(name = "workspace_id", nullable = false)
         private @Nullable Long workspaceId;
+
         private @Nullable Long userId;
     }
 }

@@ -61,7 +61,7 @@ public class MarkedComments {
 
     private boolean canBeOnWork(Feedback row, FeedbackCopy copy) {
         String comment = copy.getExternalRef();
-        if (comment == null) return false;
+        if (comment == null || copy.deletedOnWork()) return false;
         // A request to remove a retracted copy leaves the same readback as a restore without an answer.
         if (copy.getState() == FeedbackCopyState.RETRACTED)
             return copy.getRemovalAskedAt() == null && copy.restoreUnconfirmed();

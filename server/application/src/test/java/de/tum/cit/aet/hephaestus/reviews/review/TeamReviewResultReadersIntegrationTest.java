@@ -53,6 +53,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
+    private static final String SCRIPT_FINISHED = "2026-01-02T03:04:07Z";
     private static final String SCRIPT_STARTED = "2026-01-02T03:04:05Z";
 
     @Autowired
@@ -319,7 +320,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
     /** The runner writes into the error why it refused an observation, which can name the outcome. */
     @Test
-    void shouldShowTheErrorAndStartOfARunToStaffOnEachReviewButAPersonalOne() {
+    void shouldShowTheErrorAndExactTimesOfARunToStaffOnEachReviewButAPersonalOne() {
         String error = "met_coverage_incomplete: a MET result needs complete coverage";
         var other = data.onOtherWork(scm);
         var personal = data.result(other, ResultOutcome.NOT_MET, Instant.now());
@@ -331,10 +332,14 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
             for (var route : List.of(
                     "/practices/reviews?reviewId=" + result.getReviewId(),
                     "/practices/reviews/" + result.getReviewId())) {
-                var body = assertThat(body(route)).contains("\"stopReason\":\"INVALID_CANDIDATE\"");
+                var body = assertThat(body(route))
+                        .contains(
+                                "\"stopReason\":\"INVALID_CANDIDATE\"",
+                                "\"durationMs\":2000",
+                                "\"reviewModelCalls\":3");
                 if (result.getId().equals(personal.getId()))
-                    body.doesNotContain("met_coverage_incomplete", SCRIPT_STARTED);
-                else body.contains(error, "\"startedAt\":\"" + SCRIPT_STARTED + "\"");
+                    body.doesNotContain("met_coverage_incomplete", SCRIPT_STARTED, SCRIPT_FINISHED);
+                else body.contains(error, SCRIPT_FINISHED, "\"startedAt\":\"" + SCRIPT_STARTED + "\"");
             }
         }
     }
@@ -776,8 +781,8 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     private void scriptFailed(Result result, String stop, String error) {
         assertThat(jdbc.sql("""
                 INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
-                    script_kind,stop_reason,error,started_at,finished_at)
-                VALUES(:job,1,:practice,:ws,:version,'FAILED','CUSTOM',:stop,:error,CAST(:started AS timestamptz),now())
+                    script_kind,stop_reason,error,started_at,finished_at,duration_ms,calls)
+                VALUES(:job,1,:practice,:ws,:version,'FAILED','CUSTOM',:stop,:error,CAST(:started AS timestamptz),CAST(:finished AS timestamptz),2000,'{"reviewSessions":{"modelCalls":3}}')
                 """)
                         .param("job", data.job(result))
                         .param("practice", result.getPracticeId())
@@ -786,6 +791,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                         .param("stop", stop)
                         .param("error", error)
                         .param("started", SCRIPT_STARTED)
+                        .param("finished", SCRIPT_FINISHED)
                         .update())
                 .isEqualTo(1);
     }
