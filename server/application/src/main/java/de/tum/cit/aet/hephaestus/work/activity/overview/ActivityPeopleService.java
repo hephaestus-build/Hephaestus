@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
 import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -55,20 +56,34 @@ public class ActivityPeopleService {
     private final PublicRepositoryVisibility visibility;
     private final PublicActivityWorkQueryRepository publicWork;
     private final WorkspaceMemberships memberships;
+    private final WorkspaceQueries workspaces;
     private final RepositoryReadAccess access;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityPeopleDTO people(
             long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
-        var teams = queries.teams(workspace);
+        var teams = teams(workspace);
         var repositories = repositories(workspace);
         var scope = select(workspace, team, repositoryKeys, teams, repositories);
         return aggregate(scope, params, teams, repositories);
     }
 
+    List<ActivityTeamDTO> teams(long workspace) {
+        return workspaces
+                .organizationId(workspace)
+                .map(id -> queries.teams(workspace, id))
+                .orElseGet(List::of);
+    }
+
+    private List<ActivityRepositoryDTO> publicRepositories(long workspace) {
+        return queries.publicRepositories(
+                workspace, workspaces.organizationId(workspace).orElse(null), visibility.maxAgeSeconds());
+    }
+
     /** The monitored repositories that member Activity reads: those {@link #readable(long, Collection)} admits. */
     List<ActivityRepositoryDTO> repositories(long workspace) {
-        var monitored = queries.repositories(workspace);
+        var monitored = queries.repositories(
+                workspace, workspaces.organizationId(workspace).orElse(null));
         var readable = readable(
                 workspace, monitored.stream().map(ActivityRepositoryDTO::id).toList());
         return monitored.stream()
@@ -95,7 +110,7 @@ public class ActivityPeopleService {
     /** What {@link #people} lists to narrow by, without counting anyone. No period or scope changes it. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityFacetsDTO facets(long workspace) {
-        return new ActivityFacetsDTO(repositories(workspace), queries.teams(workspace));
+        return new ActivityFacetsDTO(repositories(workspace), teams(workspace));
     }
 
     /**
@@ -108,7 +123,7 @@ public class ActivityPeopleService {
             ActivityPeopleRangeParams params,
             Set<String> repositoryKeys,
             boolean contributorsWithoutAccount) {
-        var repositories = queries.publicRepositories(workspace, visibility.maxAgeSeconds());
+        var repositories = publicRepositories(workspace);
         var selected = select(workspace, null, repositoryKeys, List.of(), repositories);
         var scope = ActivityScope.published(
                 workspace, selected.repositoryIds(), withoutAccount(contributorsWithoutAccount));
@@ -199,7 +214,7 @@ public class ActivityPeopleService {
                 userId,
                 own,
                 repositories.stream().map(ActivityRepositoryDTO::id).toList());
-        var scope = select(workspace, team, repositoryKeys, queries.teams(workspace), repositories);
+        var scope = select(workspace, team, repositoryKeys, teams(workspace), repositories);
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
         return detail(scope, range, userId, own, contributor, repositories);
     }
@@ -257,7 +272,7 @@ public class ActivityPeopleService {
             ActivityPeopleRangeParams params,
             Set<String> repositoryKeys,
             boolean contributorsWithoutAccount) {
-        var repositories = queries.publicRepositories(workspace, visibility.maxAgeSeconds());
+        var repositories = publicRepositories(workspace);
         var selected = select(workspace, null, repositoryKeys, List.of(), repositories);
         var scope = ActivityScope.published(
                 workspace, selected.repositoryIds(), withoutAccount(contributorsWithoutAccount));
@@ -275,7 +290,7 @@ public class ActivityPeopleService {
             Set<String> repositoryKeys,
             ActivityWorkFilterParams page,
             boolean contributorsWithoutAccount) {
-        var repositories = queries.publicRepositories(workspaceId, visibility.maxAgeSeconds());
+        var repositories = publicRepositories(workspaceId);
         var selected = select(workspaceId, null, repositoryKeys, List.of(), repositories);
         var scope = ActivityScope.published(
                 workspaceId, selected.repositoryIds(), withoutAccount(contributorsWithoutAccount));

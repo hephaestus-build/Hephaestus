@@ -23,11 +23,10 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             "Bounded by the monitored repositories: one row with the proof of each, for the instance-wide operator gauges,"
                     + " which expose only counts and the longest wait")
     @NativeQuery("""
-            SELECT w.status, w.account_login, m.name_with_owner, proof.visibility_class, proof.proof_state,
+            SELECT m.workspace_id, m.name_with_owner, proof.visibility_class, proof.proof_state,
                 proof.proof_reason, proof.proof_changed_at, proof.readers_synced_at
             FROM repository_to_monitor m
             JOIN repository_proof proof ON proof.monitor_id = m.id
-            JOIN workspace w ON w.id = m.workspace_id
             """)
     List<MonitoredReadersProof> findReadersProofs();
 

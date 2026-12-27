@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import java.util.HashSet;
 import java.util.List;
@@ -228,9 +229,13 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
                             }
 
                             boolean hasDirectWorkspace = javaClass.getFields().stream()
-                                    .anyMatch(
-                                            f -> f.getRawType().getSimpleName().equals("Workspace")
-                                                    || f.getName().equals("workspaceId"));
+                                    .anyMatch(f ->
+                                            f.getRawType().getSimpleName().equals("Workspace")
+                                                    || f.getName().equals("workspaceId")
+                                                    || (f.isAnnotatedWith(EmbeddedId.class)
+                                                            && f.getRawType().getFields().stream()
+                                                                    .anyMatch(part -> part.getName()
+                                                                            .equals("workspaceId"))));
 
                             Set<String> fieldTypes = javaClass.getFields().stream()
                                     .map(f -> f.getRawType().getSimpleName())

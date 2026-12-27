@@ -62,7 +62,7 @@ public class ActivityService {
                 userId,
                 CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
                 repositories.stream().map(ActivityRepositoryDTO::id).toList());
-        return people.select(workspaceId, team, repositoryKeys, peopleQueries.teams(workspaceId), repositories)
+        return people.select(workspaceId, team, repositoryKeys, people.teams(workspaceId), repositories)
                 .of(Set.of(userId));
     }
 
@@ -103,7 +103,7 @@ public class ActivityService {
 
     private ActivityScope workspaceScope(long workspaceId, @Nullable String team, Set<String> repositoryKeys) {
         return people.select(
-                workspaceId, team, repositoryKeys, peopleQueries.teams(workspaceId), people.repositories(workspaceId));
+                workspaceId, team, repositoryKeys, people.teams(workspaceId), people.repositories(workspaceId));
     }
 
     private Set<Long> actors(ActivityScope scope, TimeRange range) {

@@ -109,6 +109,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "connection_audit",
             "sync_job",
             "connection_activity",
+            "activity_automation",
+            "workspace_team_settings",
+            "workspace_team_repository_settings",
+            "workspace_team_label_filter",
             "slack_channel_consent_event",
             "work_copy_generation",
             "review_feedback",
@@ -669,6 +673,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         job.setStatus(SyncJobStatus.SUCCEEDED);
         syncJobRepository.saveAndFlush(job);
         recordActivity(ws, connection.getId());
+        seedActivitySettings(ws);
         jdbcTemplate.update("""
                 INSERT INTO slack_channel_consent_event(workspace_id, slack_channel_id, to_state, actor_account_id)
                 VALUES (?, 'C1', 'ACTIVE', ?)
@@ -708,6 +713,43 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 ws,
                 work.review().getId());
         return connection.getId();
+    }
+
+    private void seedActivitySettings(long workspaceId) {
+        User user = persistUser("automation-" + workspaceId);
+        jdbcTemplate.update(
+                "INSERT INTO activity_automation(workspace_id, user_id) VALUES (?, ?)", workspaceId, user.getId());
+        // Leave the team and repository outside the workspace mirror so their deletion cannot clear the settings.
+        jdbcTemplate.update(
+                """
+                WITH t AS (
+                    INSERT INTO team(provider_id, native_id, name) VALUES (?, ?, 'team') RETURNING id
+                ), r AS (
+                    INSERT INTO repository(provider_id, native_id, name_with_owner, is_archived, is_disabled, is_private)
+                    VALUES (?, ?, ?, false, false, false) RETURNING id
+                ), l AS (
+                    INSERT INTO label(provider_id, native_id, repository_id, name)
+                    SELECT ?, ?, r.id, 'label' FROM r RETURNING id
+                ), hidden_team AS (
+                    INSERT INTO workspace_team_settings(workspace_id, team_id, hidden)
+                    SELECT ?, t.id, true FROM t
+                ), hidden_repository AS (
+                    INSERT INTO workspace_team_repository_settings(workspace_id, team_id, repository_id, hidden_from_contributions)
+                    SELECT ?, t.id, r.id, true FROM t CROSS JOIN r
+                )
+                INSERT INTO workspace_team_label_filter(workspace_id, team_id, label_id)
+                SELECT ?, t.id, l.id FROM t CROSS JOIN l
+                """,
+                user.getProviderId(),
+                user.getNativeId(),
+                user.getProviderId(),
+                user.getNativeId(),
+                "settings/repo-" + workspaceId,
+                user.getProviderId(),
+                user.getNativeId(),
+                workspaceId,
+                workspaceId,
+                workspaceId);
     }
 
     private void recordActivity(long workspaceId, long connectionId) {

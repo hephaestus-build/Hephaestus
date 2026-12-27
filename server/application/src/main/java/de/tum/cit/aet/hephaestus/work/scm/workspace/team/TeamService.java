@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,15 +46,16 @@ public class TeamService {
     }
 
     @Transactional(readOnly = true)
-    public List<TeamInfoDTO> getAllTeams(Workspace workspace) {
-        Organization organization = organizations.find(workspace).orElse(null);
+    public List<TeamInfoDTO> getAllTeams(SyncedWorkspace workspace) {
+        Organization organization =
+                organizations.find(workspace.organizationId()).orElse(null);
         if (organization == null) {
             return List.of();
         }
         long organizationId = Objects.requireNonNull(organization.getId());
         long providerId = organization.getProviderId();
 
-        Long workspaceId = workspace.getId();
+        Long workspaceId = workspace.id();
         Set<Long> hiddenTeamIds = workspaceTeamSettingsService.getHiddenTeamIds(workspaceId);
         Set<Long> hiddenRepoIds = workspaceTeamSettingsService.getHiddenRepositoryIds(workspaceId);
         Set<Long> hiddenMemberIds = workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId);
@@ -77,8 +78,7 @@ public class TeamService {
 
     /** One team of the workspace as the team list shows it, or empty when the team is not in the workspace. */
     @Transactional(readOnly = true)
-    public Optional<TeamInfoDTO> teamInfo(Workspace workspace, Long teamId) {
-        Long workspaceId = workspace.getId();
+    public Optional<TeamInfoDTO> teamInfo(long workspaceId, Long teamId) {
         return mirror.team(workspaceId, teamId).map(team -> {
             // Fill the team's permissions and memberships in this transaction, each in its own query.
             teamRepository.findWithRepoPermissionsById(teamId);
@@ -94,22 +94,22 @@ public class TeamService {
     }
 
     @Transactional
-    public boolean updateTeamVisibility(Workspace workspace, Long teamId, Boolean hidden) {
+    public boolean updateTeamVisibility(long workspaceId, Long teamId, Boolean hidden) {
         return workspaceTeamSettingsService
-                .updateTeamVisibility(workspace, teamId, Boolean.TRUE.equals(hidden))
+                .updateTeamVisibility(workspaceId, teamId, Boolean.TRUE.equals(hidden))
                 .isPresent();
     }
 
     @Transactional
     public boolean updateRepositoryVisibility(
-            Workspace workspace, Long teamId, Long repositoryId, Boolean hiddenFromContributions) {
+            long workspaceId, Long teamId, Long repositoryId, Boolean hiddenFromContributions) {
         if (hiddenFromContributions == null) {
             throw new IllegalArgumentException("hiddenFromContributions must not be null");
         }
 
         return workspaceTeamSettingsService
                 .updateRepositoryVisibility(
-                        workspace, teamId, repositoryId, Boolean.TRUE.equals(hiddenFromContributions))
+                        workspaceId, teamId, repositoryId, Boolean.TRUE.equals(hiddenFromContributions))
                 .isPresent();
     }
 
@@ -128,12 +128,12 @@ public class TeamService {
     }
 
     @Transactional(readOnly = true)
-    public boolean isTeamHidden(Workspace workspace, Long teamId) {
-        return workspaceTeamSettingsService.isTeamHidden(workspace.getId(), teamId);
+    public boolean isTeamHidden(long workspaceId, Long teamId) {
+        return workspaceTeamSettingsService.isTeamHidden(workspaceId, teamId);
     }
 
     @Transactional(readOnly = true)
-    public Set<Label> getTeamLabelFilters(Workspace workspace, Long teamId) {
-        return workspaceTeamSettingsService.getTeamLabelFilters(workspace.getId(), teamId);
+    public Set<Label> getTeamLabelFilters(long workspaceId, Long teamId) {
+        return workspaceTeamSettingsService.getTeamLabelFilters(workspaceId, teamId);
     }
 }
