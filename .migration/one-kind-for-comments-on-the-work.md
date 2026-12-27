@@ -6,6 +6,7 @@
 The table `agent_action` holds each message that Hephaestus sends.
 The migration gives the comments on pull requests, merge requests and issues one kind.
 It writes in the new column `operation` what each message does.
+
 The migration Job does this by itself. You run no SQL.
 It makes no call to GitHub or GitLab, and it sends and deletes no message.
 A message that waits goes on after the start of the new release.
