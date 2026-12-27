@@ -97,7 +97,16 @@ The window closes when the wait after the newest event or the cap from the first
 GitHub pull requests and GitLab merge requests have a 30-minute wait and a 60-minute cap by default.
 For other work, including issues and Slack threads, the defaults are 2 minutes and 10 minutes.
 
-The item event records why an event waits or does not start a review:
+Open the history of the work item to see why a review waits and when the next check is due.
+The server checks for due reviews every 10 seconds.
+Work that still needs a version has a separate check every 15 minutes.
+
+While the agent is off, the server records each new event but does not decide whether a review starts.
+The history then shows the event as recorded, without a reason, also if a rule would refuse the review.
+An event that came too late, or that waits for a version which can no longer come, still gets its reason.
+After you turn the agent on, the server checks the event when its next check is due.
+By default, this is one hour after the server recorded the event.
+An event that is still pending seven days after it occurred expires.
 
 | Reason | Meaning |
 | --- | --- |
@@ -173,6 +182,8 @@ The server exports these meters.
 
 | Meter | Meaning |
 | --- | --- |
+| `practice.review.occasion.failures` | Number of times the server could not check pending review occasions. It still processes finished jobs. |
+| `practice.review.wake.age_seconds` | The time in seconds that the oldest due check has waited. This is a request that no worker finished, or an event whose next check time has passed. `0` when no check is due or the agent is off. After a failed read, the worker waits five minutes before it tries again. In Practice reviews, the history of the work item shows when the next check is due. |
 | `agent.run.oldest_due_age_seconds` | By `kind` and `band`: the time since the oldest due run became due. `0` when no run is due. Growth that continues means that the reviews have no capacity. |
 | `agent.run.due` | By `kind` and `band`: queued runs whose `available_at` has passed and that have no hold in force. An expired `model_pool`, `source` or `source_paused` hold counts as due. |
 | `agent.run.runs` | Runs that have not ended, by `kind`, `band`, `state` (`queued` or `leased`) and `hold_reason`. `state="queued",hold_reason="budget"` separates a workspace that spent its budget from an idle instance. `hold_reason="source"` counts the reviews that wait because a tool refuses access to their work. Such a hold lasts one hour. `hold_reason="source_paused"` counts the reviews that wait because the provider suspends the tool, for example GitHub suspends the app. |

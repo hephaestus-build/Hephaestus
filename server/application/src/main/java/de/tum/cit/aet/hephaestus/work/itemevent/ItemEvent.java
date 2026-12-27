@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.itemevent;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -17,7 +16,6 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
@@ -75,6 +73,9 @@ public class ItemEvent {
     @Column(name = "source_key", length = 512)
     private String sourceKey;
 
+    @Column(name = "recorded_at", nullable = false, insertable = false, updatable = false)
+    private Instant recordedAt;
+
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
 
@@ -90,26 +91,14 @@ public class ItemEvent {
     @Column(name = "requested_by_id")
     private Long requestedById;
 
-    @Enumerated(EnumType.STRING)
-    @ColumnDefault("'RECORDED'")
-    @Column(name = "state", nullable = false, length = 16)
-    private ItemEventState state;
-
     @Nullable
     @Enumerated(EnumType.STRING)
-    @Column(name = "reason", length = 48)
-    private ReviewRequestReason reason;
-
-    @Column(name = "decided_at", nullable = false)
-    private Instant decidedAt;
+    @Column(name = "stop_reason", length = 24)
+    private Stop stopReason;
 
     @Nullable
-    @Column(name = "last_attempted_at")
-    private Instant lastAttemptedAt;
-
-    @Nullable
-    @Column(name = "retry_at")
-    private Instant retryAt;
+    @Column(name = "pin_due_at")
+    private Instant pinDueAt;
 
     /**
      * The source's own record of the occasion, retained with it before admission so a later change to the work cannot

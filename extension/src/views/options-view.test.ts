@@ -333,6 +333,26 @@ it("disconnects only after the reader confirms changing the instance", async () 
 	await until(() => expect(requests("clear-instance")).toHaveLength(1));
 });
 
+it("explains how to update a managed extension instead of offering sign-in or a retry", async () => {
+	const state: AppState = {
+		generation: 0,
+		developmentBuild: false,
+		instance: HOSTED,
+		session: {
+			status: "extension-too-old",
+			extensionVersion: "1.0.0",
+			oldestExtension: "1.1.0",
+			installation: "managed",
+		},
+	};
+	answer(() => state);
+	await render();
+	await until(() => expect(container.textContent).toContain("Ask your organization"));
+	expect(container.textContent).not.toMatch(/Retry|Check again|Sign in/u);
+	expect(requests("list-sign-in-options")).toHaveLength(0);
+	expect(requests("list-site-access")).toHaveLength(0);
+});
+
 it("says a server is too old, asks it for nothing, and recovers after the upgrade", async () => {
 	const tooOld: AppState = {
 		generation: 0,
@@ -385,6 +405,9 @@ it("sends a signed-in reader without a connected workspace to the web app, not t
 		expect(container.textContent).toContain("No GitHub or GitLab site to allow yet"),
 	);
 
+	expect(container.textContent).toContain(
+		"the extension sends its address to hephaestus.build to find its practice review. It never sends the page’s content.",
+	);
 	const link = [...container.querySelectorAll("a")].find((anchor) =>
 		anchor.textContent.includes("Open Hephaestus"),
 	);

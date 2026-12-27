@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -51,7 +52,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import reactor.core.publisher.Mono;
@@ -82,9 +82,6 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
     private final GitHubBackfillRepair repair = mock(GitHubBackfillRepair.class);
@@ -215,8 +212,8 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                         .backfillRepository(target, 1, BackfillPageObserver.NOOP))
                 .isTrue();
 
-        assertThat(jdbc.queryForList("""
-                        SELECT w.number || ' ' || e.name || ' ' || (e.state = 'EXPIRED') FROM item_event e
+        assertThat(PostgreSQLTestContainer.ownerJdbc().queryForList("""
+                        SELECT w.number || ' ' || e.name || ' ' || (e.state = 'EXPIRED') FROM review_occasion e
                         JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id
                         JOIN issue w ON w.id = i.source_id
                         WHERE e.workspace_id = ?

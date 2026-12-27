@@ -250,6 +250,7 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.apexOrigin").value("https://hephaestus.build"))
+                .andExpect(jsonPath("$.oldestExtensionVersion").value("1.0.0-rc.1"))
                 // A build from source is no release, so the document names none.
                 .andExpect(jsonPath("$.version").value(""));
     }

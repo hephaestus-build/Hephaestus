@@ -114,7 +114,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     private List<ConnectionDataErasure> ownersOf(IntegrationKind kind) {
         var ordered = new ArrayList<ConnectionDataErasure>();
         for (Rows rows : Rows.values()) {
-            var found = owners.stream()
+            var found = owners.orderedStream()
                     .filter(owner -> owner.rows() == rows && owner.covers(kind))
                     .toList();
             if (found.isEmpty() || (rows == Rows.SOURCE && found.size() != 1))

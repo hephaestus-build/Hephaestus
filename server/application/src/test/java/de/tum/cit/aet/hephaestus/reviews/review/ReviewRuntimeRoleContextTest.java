@@ -106,6 +106,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ProductItemQuery.class,
             ReviewFreshness.class,
             ResultFreshness.class,
+            ReviewOccasions.class,
             ItemEventService.class,
             ItemIndexService.class,
             FeedbackModeQuery.class);

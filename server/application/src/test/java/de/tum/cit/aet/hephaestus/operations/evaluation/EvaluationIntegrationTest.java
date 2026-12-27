@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
@@ -426,17 +427,15 @@ class EvaluationIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at,
-                  found_by, state, reason, decided_at, retry_at)
-                VALUES (:id, :workspace, :item, 'scm.pull_request.evaluation', 'fixture-version',
-                  CAST(:recordedAt AS timestamptz), 'WEBHOOK', 'WAITING', 'MODEL_UNAVAILABLE',
-                  CAST(:recordedAt AS timestamptz), CAST(:retryAt AS timestamptz))
+                  found_by) VALUES (:id,:workspace,:item,'scm.pull_request.evaluation','fixture-version',CAST(:recordedAt AS timestamptz),'WEBHOOK')
                 """)
                 .param("id", id)
                 .param("workspace", workspace)
                 .param("item", item)
                 .param("recordedAt", recordedAt.toString())
-                .param("retryAt", recordedAt.plus(Duration.ofHours(1)).toString())
                 .update();
+        var owner = PostgreSQLTestContainer.ownerJdbc(DATABASE);
+        OccasionHistory.decide(owner, id, "WAITING", "MODEL_UNAVAILABLE", recordedAt.plus(Duration.ofHours(1)));
 
         setClock(recordedAt.plus(Duration.ofHours(2)));
         settle(5_000)
@@ -445,15 +444,12 @@ class EvaluationIntegrationTest {
                 .expectBody()
                 .jsonPath("$.settled")
                 .isEqualTo(true)
-                .jsonPath("$.future[?(@.queue == 'item_event')].id")
+                .jsonPath("$.future[?(@.queue == 'review_occasion')].id")
                 .isEqualTo(List.of(id.toString()));
 
         setClock(recordedAt.plus(Duration.ofDays(8)));
 
-        assertThat(jdbc.sql("SELECT state FROM item_event WHERE id = :id")
-                        .param("id", id)
-                        .query(String.class)
-                        .single())
+        assertThat(owner.queryForObject("SELECT state FROM review_occasion WHERE id=?", String.class, id))
                 .isEqualTo("EXPIRED");
         settle(5_000).expectStatus().isOk().expectBody().jsonPath("$.settled").isEqualTo(true);
     }

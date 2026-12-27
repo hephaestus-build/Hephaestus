@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.LoginProviderRows;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -385,8 +386,11 @@ final class PersonErasureAllStoresFixture {
                 workspace);
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT item_id FROM result WHERE id=? AND workspace_id=?", Long.class, person.result(), workspace));
+        var event = UUID.randomUUID();
         row(
                 "item_event",
+                "id",
+                event,
                 "workspace_id",
                 workspace,
                 "item_id",
@@ -403,6 +407,7 @@ final class PersonErasureAllStoresFixture {
                 account,
                 "evidence",
                 "{\"participants\":[{\"userId\":" + person.user() + "}],\"text\":\"" + CANARY + "\"}");
+        OccasionHistory.decide(event, "STARTED", null, null);
         row(
                 "llm_usage_event",
                 "workspace_id",

@@ -80,6 +80,15 @@ These values belong to the identity of the item. The lists can filter and sort b
 
 Standing also uses *Results*, so it stores nothing twice.
 
+## When work changes
+
+Work records the event and keeps its version and evidence.
+Reviews keeps the decision and the time of the next check in `review_occasion`.
+
+The listener records a request. After commit, the worker reads the source.
+A source check without a new event can end an outdated result. It cannot start a review.
+See [When a review starts](../practice-review-pipeline) for the quiet window.
+
 ## Two cases, step by step
 
 These steps describe the target.

@@ -112,7 +112,12 @@ public final class PostgreSQLTestContainer {
      * deadlock check, until the task's timeout.
      */
     public static JdbcTemplate ownerJdbc() {
-        TestDatabase owner = owner();
+        return ownerJdbc(administrator());
+    }
+
+    /** {@link #ownerJdbc()} of a context's own database. */
+    public static JdbcTemplate ownerJdbc(TestDatabase database) {
+        TestDatabase owner = asOwner(database);
         var dataSource = new DriverManagerDataSource(owner.jdbcUrl(), owner.username(), owner.password());
         var properties = new Properties();
         properties.setProperty("options", "-c lock_timeout=30s");

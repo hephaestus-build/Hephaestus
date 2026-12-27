@@ -1073,6 +1073,39 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .param("ws", scan.getWorkspaceId())
                 .param("job", job)
                 .update();
+        assignments.bind(
+                scan.getWorkspaceId(),
+                scan.getId(),
+                job,
+                List.of(new ReviewAssignmentId(
+                        scan.getId(), scenario.owner().practice().getId(), other.getId())));
+        assignments.capture(
+                scan.getWorkspaceId(),
+                scan.getId(),
+                job,
+                0,
+                null,
+                List.of(new ReviewCaptureDecision(
+                        scenario.owner().practice().getId(),
+                        ReviewPracticeStatus.READY,
+                        null,
+                        json.createObjectNode())));
+        assertThat(jdbc.sql("""
+                        SELECT count(*) AS requested,
+                          count(*) FILTER (WHERE detail->>'captureStatus' = 'READY') AS possible,
+                          count(*) FILTER (WHERE state IN ('JUDGED','REUSED')) AS covered
+                        FROM review_item WHERE workspace_id=:ws AND review_id=:review
+                        """)
+                        .param("ws", scan.getWorkspaceId())
+                        .param("review", scan.getId())
+                        .query((row, n) ->
+                                List.of(row.getInt("requested"), row.getInt("possible"), row.getInt("covered")))
+                        .single())
+                .containsExactly(2, 1, 0);
+        jdbc.sql("UPDATE review_item SET job_id=NULL WHERE workspace_id=:ws AND job_id=:job")
+                .param("ws", scan.getWorkspaceId())
+                .param("job", job)
+                .update();
         jdbc.sql("DELETE FROM review_job WHERE workspace_id=:ws AND id=:job")
                 .param("ws", scan.getWorkspaceId())
                 .param("job", job)

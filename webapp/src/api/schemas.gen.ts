@@ -7926,6 +7926,10 @@ export const ItemEventSchema = {
 				},
 			],
 		},
+		retryAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
 		reviewId: {
 			type: ["string", "null"],
 			format: "uuid",
@@ -18964,6 +18968,7 @@ export const ReviewRequestReasonSchema = {
 		"CONSENT_WITHHELD",
 		"COMMIT_AUTHOR_UNKNOWN",
 		"COMMITS_UNREADABLE",
+		"SOURCE_UNAVAILABLE",
 		"QUIET_WINDOW",
 		"REVIEW_IN_PROGRESS",
 		"ALREADY_CURRENT",
