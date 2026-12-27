@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -1141,23 +1142,34 @@ class CompositionClosedDestinationTest {
         var session = (CompositionSessions.Session)
                 sessions.next(server.job, identity(server), Set.of()).orElseThrow();
         assertThat(session.destination()).isNotEqualTo(FeedbackDestination.ON_WORK);
-        var failed = withoutPrivateRead(server, new IllegalStateException("The earlier feedback cannot be read"));
+        var failed = withoutPrivateRead(
+                server,
+                new IllegalArgumentException("private feedback body", new IllegalStateException("private evidence")));
         when(server.compositionAdmissions.compositionAdmission(server.job)).thenReturn(failed);
 
-        var answer = sessions.tool(
-                server.job,
-                identity(server),
-                new CompositionSessions.ToolCall(
-                        session.destination(),
-                        "call-1",
-                        tool,
-                        JsonNodeFactory.instance.objectNode(),
-                        session.publicationContext(),
-                        Instant.now().plusSeconds(60)));
+        try (var logs = new LogCapture(CompositionSessions.class)) {
+            var answer = sessions.tool(
+                    server.job,
+                    identity(server),
+                    new CompositionSessions.ToolCall(
+                            session.destination(),
+                            "call-1",
+                            tool,
+                            JsonNodeFactory.instance.objectNode(),
+                            session.publicationContext(),
+                            Instant.now().plusSeconds(60)));
 
-        assertThat(answer.published()).isFalse();
-        assertThat(answer.ending()).isEqualTo(CompositionSessions.Ending.STOPPED);
-        assertThat(answer.stop()).isEqualTo(CompositionStop.UNEXPECTED);
+            assertThat(answer.published()).isFalse();
+            assertThat(answer.ending()).isEqualTo(CompositionSessions.Ending.STOPPED);
+            assertThat(answer.stop()).isEqualTo(CompositionStop.UNEXPECTED);
+            assertThat(logs.events("agent.composition.tool_failed"))
+                    .singleElement()
+                    .satisfies(fields ->
+                            assertThat(fields).containsEntry("error.type", IllegalArgumentException.class.getName()));
+            assertThat(String.join("", logs.encoded()))
+                    .contains("shouldAnswerAPrivateToolWithUnexpectedWhenThePrivateReadFails")
+                    .doesNotContain("private feedback body", "private evidence");
+        }
     }
 
     /** What the server answers while the developer's private feedback cannot be read: only the public results. */

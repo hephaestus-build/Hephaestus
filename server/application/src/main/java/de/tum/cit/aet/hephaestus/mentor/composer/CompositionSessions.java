@@ -453,8 +453,11 @@ public class CompositionSessions {
                 | ReviewCompositionContinuation.InputsUnavailableException answeredByTheRoute) {
             throw answeredByTheRoute;
         } catch (RuntimeException failed) {
-            // A defect of the server ends the session with its own cause, never as a failed request.
+            // A tool failure or its causes can quote private feedback. Keep only the type and original frames.
+            var reported = new IllegalStateException();
+            reported.setStackTrace(failed.getStackTrace());
             log.atError()
+                    .setCause(reported)
                     .addKeyValue("event.name", "agent.composition.tool_failed")
                     .addKeyValue("error.type", failed.getClass().getName())
                     .log("A composition tool failed");
