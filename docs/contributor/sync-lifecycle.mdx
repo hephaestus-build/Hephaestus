@@ -104,7 +104,8 @@ If GitHub refuses another field, such as the check state, the sync still stores 
   The sync leaves these commits and completed commits alone.
 
 An older commit starts with `NULL` because stored contributors cannot prove that the last page arrived.
-Each repository sync checks up to 50 such commits, newest rows first. It skips older commits with an erasure mark.
+Each repository sync checks up to 50 older commits, newest first.
+It checks only commits with captured Git details, a nonempty message and no erasure mark.
 A push does not start this check.
 
 ### A sync reads all commits of a GitHub pull request

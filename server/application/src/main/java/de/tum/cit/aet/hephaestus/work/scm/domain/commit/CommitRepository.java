@@ -381,6 +381,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
         UNION ALL
         (SELECT gc.sha FROM git_commit gc
          WHERE gc.repository_id = :repositoryId AND gc.metadata_state IS NULL
+           AND gc.git_details_captured_at IS NOT NULL AND gc.message <> ''
            AND NOT gc.authored_text_erased AND NOT gc.author_erased AND NOT gc.committer_erased
            AND gc.sha ~ '^[0-9a-f]{40}$'
          ORDER BY gc.id DESC LIMIT :legacyLimit)

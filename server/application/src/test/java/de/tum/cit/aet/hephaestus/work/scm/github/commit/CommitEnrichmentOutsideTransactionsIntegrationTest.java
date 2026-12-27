@@ -441,7 +441,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     @Test
-    void shouldLimitOlderCommitsAndLeaveErasedRowsAloneWhenTheirProgressIsUnknown() {
+    void shouldCheckOnlyOlderCommitsWithCapturedDetailsANonemptyMessageAndNoErasureMark() {
         String older = sha();
         String newer = sha();
         long olderId = commit(older);
@@ -449,11 +449,17 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         long erased = commit(sha());
         commits.markErased(erased, true, false, false);
         context.getBean(CommitContributorRepository.class).upsertContributor(newerId, null, "AUTHOR", null, author, 0);
-        jdbc.update("UPDATE git_commit SET metadata_state = NULL WHERE repository_id = ?", repository.getId());
+        long empty = commit(sha());
+        long uncaptured = commit(sha());
+        jdbc.update("UPDATE git_commit SET metadata_state = NULL, git_details_captured_at = now() WHERE repository_id = ?", repository.getId());
+        jdbc.update("UPDATE git_commit SET git_details_captured_at = NULL WHERE id = ?", uncaptured);
+        jdbc.update("UPDATE git_commit SET message = '' WHERE id = ?", empty);
+        var before = jdbc.queryForList("SELECT * FROM git_commit WHERE id IN (?, ?) ORDER BY id", empty, uncaptured);
         String fresh = sha();
         long freshId = commit(fresh);
         assertThat(state(freshId)).isEqualTo("PENDING");
         assertThat(commits.findShasForMetadata(repository.getId(), 1)).containsExactlyInAnyOrder(newer, fresh);
+        assertThat(commits.findShasForMetadata(repository.getId(), 50)).containsExactlyInAnyOrder(older, newer, fresh);
         answer(fresh, commitData(fresh, "VALID"));
         new CommitEnrichmentEventListener(service).onCommitCreated(pushed(freshId, fresh));
         assertThat(state(newerId)).isNull();
@@ -464,6 +470,11 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(state(newerId)).isEqualTo("COMPLETED");
         assertThat(state(olderId)).isEqualTo("COMPLETED");
         assertThat(state(erased)).isNull();
+        assertThat(commits.findShasForMetadata(repository.getId(), 50)).isEmpty();
+        assertThat(jdbc.queryForList("SELECT * FROM git_commit WHERE id IN (?, ?) ORDER BY id", empty, uncaptured))
+                .isEqualTo(before);
+        assertThat(contributors(empty)).isEmpty();
+        assertThat(contributors(uncaptured)).isEmpty();
     }
 
     private void sync() {
