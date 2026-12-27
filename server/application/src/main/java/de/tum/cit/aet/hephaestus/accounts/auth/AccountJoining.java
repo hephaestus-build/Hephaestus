@@ -35,7 +35,7 @@ final class AccountJoining {
 
     /**
      * An unclaimed account never signed in, so it never answered the public activity question.
-     * The target keeps its answer, status and contact details. Only it can confirm personal scope.
+     * The target keeps its public activity answer, status and contact details. Only it can confirm personal scope.
      */
     static Answers answers(Answers source, Answers target) {
         boolean delivery = source.delivery() && target.delivery();

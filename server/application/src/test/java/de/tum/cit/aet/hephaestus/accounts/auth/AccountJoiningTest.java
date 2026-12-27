@@ -55,6 +55,8 @@ class AccountJoiningTest {
                         true),
                 arguments("the target can be blocked", AccountJoining.mayJoin(UNCLAIMED, BLOCKED), true),
                 arguments("a blocked source cannot join", AccountJoining.mayJoin(BLOCKED, ACTIVE), false),
+                arguments("the source is being erased", AccountJoining.mayJoin(DELETING, ACTIVE), false),
+                arguments("the source was erased", AccountJoining.mayJoin(DELETED, ACTIVE), false),
                 arguments("two active accounts cannot join", AccountJoining.mayJoin(ACTIVE, ACTIVE), false),
                 arguments("two unclaimed accounts cannot join", AccountJoining.mayJoin(UNCLAIMED, UNCLAIMED), false),
                 arguments("the target is being erased", AccountJoining.mayJoin(UNCLAIMED, DELETING), false),
@@ -83,6 +85,10 @@ class AccountJoiningTest {
                         "a later link to another owner is excluded",
                         AccountJoining.recovery(1, 2, early, late),
                         Recovery.EXCLUDE),
+                arguments(
+                        "an earlier link to another owner requires a claim check",
+                        AccountJoining.recovery(1, 2, late, early),
+                        Recovery.CHECK_UNCLAIMED),
                 arguments(
                         "an equal link time requires a claim check",
                         AccountJoining.recovery(1, 2, early, early),
