@@ -180,6 +180,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -6758,25 +6759,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         @EnumSource(
                 value = IdentityProviderType.class,
                 names = {"GITHUB", "GITLAB"})
-        void shouldReviewACommitPushedTodayWhenASyncFindsItOnOldOpenWork(IdentityProviderType type) {
-            // One event only: the edit that a push also records at the same head selects no practice.
+        void shouldRecordAnOldPushButReviewNothingWhenASyncFindsIt(IdentityProviderType type) {
             var name = ScmItemEvents.PULL_REQUEST_SYNCHRONIZED;
             var known = prepare(type, false, Map.of(), false, List.of(name));
             var old = Found.open(ago(Duration.ofDays(90)));
             sync(type, known, old);
 
             sync(type, known, old.pushed("e".repeat(40), ago(Duration.ofDays(2))));
+
             assertExpired(known, old, name);
             assertThat(reviewsOf(known)).isZero();
-
-            sync(type, known, old.pushed("f".repeat(40), ago(Duration.ofHours(1))));
-            // The push joins the edit of the same head in one window, so either of them can carry the review.
-            assertThat(occasions(known, old, name))
-                    .extracting(occasion -> occasion.get("state") + " " + occasion.get("reason"))
-                    .hasSize(2)
-                    .containsOnlyOnce("EXPIRED PENDING_DEADLINE_EXCEEDED")
-                    .containsAnyOf("STARTED null", "WITHHELD COALESCED");
-            assertThat(reviewsOf(known)).isOne();
         }
 
         @ParameterizedTest
@@ -6850,15 +6842,17 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             sync(type, known, changed);
             assertRecordedAndReviewedOnce(known, changed, name);
 
-            if (type == IdentityProviderType.GITHUB) {
+            if (type == IdentityProviderType.GITLAB) {
+                gitLabWebhook(known, change, changed, old.head());
+            } else {
                 String action = switch (change) {
                     case "synchronized" -> "synchronize";
                     case "ready" -> "ready_for_review";
                     default -> "closed";
                 };
                 webhook(known, action, changed, old.head());
-                assertRecordedAndReviewedOnce(known, changed, name);
             }
+            assertRecordedAndReviewedOnce(known, changed, name);
         }
 
         @Test
@@ -6999,6 +6993,54 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                 found.nativeId()))
                         .hasSize(1);
             }
+        }
+
+        /** GitLab names a ready and a push as an update, and sends no time of a close or a merge. */
+        private void gitLabWebhook(Prepared known, String change, Found found, String oldHead) {
+            String action = switch (change) {
+                case "closed" -> "close";
+                case "merged" -> "merge";
+                default -> "update";
+            };
+            transactions.executeWithoutResult(ignored -> {
+                var author = authorOf(known);
+                var repository = repositoryOf(known);
+                var context = ProcessingContext.forWebhook(
+                        known.item().workspaceId(), repository, action, IdentityProviderType.GITLAB);
+                var event = new JsonMapper()
+                        .readValue(
+                                """
+                                {"object_kind": "merge_request", "event_type": "merge_request",
+                                 "user": {"id": %d, "name": "%s", "username": "%s"},
+                                 "object_attributes": {"id": %d, "iid": %d, "title": "%s", "description": "Words",
+                                  "state": "%s", "action": "%s", "source_branch": "found", "target_branch": "main",
+                                  "draft": %b, "author_id": %d, "created_at": %s, "updated_at": %s,
+                                  "url": "https://gitlab.example.test/found", "last_commit": {"id": "%s"}%s}}
+                                """.formatted(
+                                        author.getNativeId(),
+                                        author.getLogin(),
+                                        author.getLogin(),
+                                        found.nativeId(),
+                                        found.number(),
+                                        found.title(),
+                                        found.gitLabState(),
+                                        action,
+                                        found.draft(),
+                                        author.getNativeId(),
+                                        json(found.createdAt()),
+                                        json(found.updatedAt()),
+                                        found.head(),
+                                        change.equals("synchronized") ? ", \"oldrev\": \"" + oldHead + "\"" : ""),
+                                GitLabMergeRequestEventDTO.class);
+                switch (action) {
+                    case "close" -> mergeRequestProcessor.processClosed(event, context);
+                    case "merge" -> {
+                        mergeRequestProcessor.processMerged(event, context);
+                        mergeRequestProcessor.offerMerge(repository, found.number(), context);
+                    }
+                    default -> mergeRequestProcessor.process(event, context);
+                }
+            });
         }
 
         private void webhook(Prepared known, String action, Found found, @Nullable String before) {

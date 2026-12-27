@@ -451,7 +451,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     public PullRequest processClosed(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
         PullRequest pr = processed == null ? null : processed.pr();
-        // A first close that arrives after sync stored it still records its occasion; a redelivery records none.
+        // A sync that stored this close first recorded it under the same identity, so this adds nothing then.
         if (pr != null && pr.getState() == Issue.State.CLOSED) {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(
                     ScmEventPayload.PullRequestData.from(pr), false, EventContext.from(context)));

@@ -121,9 +121,9 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     }
 
     /**
-     * Processes a read that only looks for facts Hephaestus lacks, of a pull request that did not change. What it finds
-     * at the stored version is stored, and is no occasion for a review: the work can be old. A newer version is processed
-     * as in {@link #process}.
+     * Processes a read that only looks for facts Hephaestus lacks, of a pull request that did not change. A fact that it
+     * learns at the stored version is stored, and is no occasion for a review: the work can be old. A change of a known
+     * fact, such as a second push of one second, and a newer version are processed as in {@link #process}.
      */
     @Transactional
     @Nullable
@@ -363,8 +363,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
 
     /**
      * Processes a payload and publishes its lifecycle event under the event's own identity. A first delivery that
-     * arrives after a later change still records its occasion for the current work; a redelivery of the same event
-     * records none (sync-lifecycle.mdx § A redelivered or older payload changes nothing).
+     * arrives after a later change still records its occasion for the current work, if no earlier write reported it; a
+     * redelivery of the same event records none (sync-lifecycle.mdx § A redelivered or older payload changes nothing).
      */
     @Nullable
     private PullRequest processLifecycle(
