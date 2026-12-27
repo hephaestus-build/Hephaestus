@@ -1,6 +1,4 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { lazy } from "react";
-import type { CredentialConfirmationProps } from "@/hooks/use-confirm-access";
 
 import { PageSkeleton } from "@/components/layout/PageSkeleton";
 import { useBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
@@ -62,16 +60,3 @@ function BrowserPageToolsGate() {
 	}
 	return <BrowserPageTools />;
 }
-
-// The signed-in routes share a loader for the existing access prompt.
-export const ConfirmAccess = lazy(async () => {
-	const [{ ConfirmAccessDialog }, { loadCredentialConfirmation }] = await Promise.all([
-		import("@/areas/accounts/auth/ConfirmAccessDialog"),
-		import("@/hooks/use-confirm-access"),
-	]);
-	const useCredentialConfirmation = await loadCredentialConfirmation();
-	function Confirmation(props: CredentialConfirmationProps) {
-		return <ConfirmAccessDialog {...useCredentialConfirmation(props)} />;
-	}
-	return { default: Confirmation };
-});

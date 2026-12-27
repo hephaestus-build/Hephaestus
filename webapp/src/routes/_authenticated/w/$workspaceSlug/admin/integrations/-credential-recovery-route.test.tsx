@@ -1,4 +1,4 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { notifyManager, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
@@ -271,14 +271,25 @@ describe("Confirm access", () => {
 			expect(JSON.stringify(sessionStorage)).not.toContain("example-key");
 			expect(JSON.stringify(sessionStorage)).toContain("https://wiki.example.com");
 			cleanup();
-			renderRouteAtWithRouter(outlineUrl);
+			// After a full page load, the router can mount the page before the account reaches useAuth.
+			notifyManager.setScheduler((notify) => setTimeout(notify, 100));
+			const { router } = renderRouteAtWithRouter(outlineUrl);
 			await expect(
 				screen.findByLabelText("Server URL", {}, ROUTE_RENDER_WAIT),
 			).resolves.toHaveProperty("value", "https://wiki.example.com");
 			expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
 			expect(JSON.stringify(sessionStorage)).not.toContain("https://wiki.example.com");
 			expect(writes.requests).toHaveLength(1);
+
+			// The draft serves one visit, also when the router still knows the page.
+			await act(async () => router.navigate({ to: overviewUrl }));
+			await waitFor(() => expect(screen.queryByLabelText("Server URL")).toBeNull());
+			await act(async () => router.navigate({ to: outlineUrl }));
+			await expect(
+				screen.findByLabelText("Server URL", {}, ROUTE_RENDER_WAIT),
+			).resolves.toHaveProperty("value", "");
 		} finally {
+			notifyManager.setScheduler((notify) => setTimeout(notify, 0));
 			login.mockRestore();
 		}
 	});

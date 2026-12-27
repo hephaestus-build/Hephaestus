@@ -1,8 +1,9 @@
-import { Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import type { CredentialDraft } from "@/lib/sign-in-draft";
 
 import { stepUpChallengeOf } from "@/lib/problem-detail";
-import { ConfirmAccess } from "@/routes/_authenticated";
+
+const CredentialConfirmationDialog = lazy(async () => import("./-CredentialConfirmationDialog"));
 
 export function credentialConfirmation(
 	write: { error: unknown; reset: () => void },
@@ -12,9 +13,9 @@ export function credentialConfirmation(
 	const challenge = stepUpChallengeOf(write.error);
 	return challenge === undefined ? null : (
 		<Suspense fallback={<p role="status">Loading sign-in options…</p>}>
-			<ConfirmAccess
+			<CredentialConfirmationDialog
 				maxAgeSeconds={challenge.maxAgeSeconds}
-				dismiss={write.reset}
+				onDismiss={write.reset}
 				returnFocusId={returnFocusId}
 				draft={draft}
 			/>

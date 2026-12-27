@@ -35,6 +35,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 		head: workspaceAdminHead("Outline"),
 		remountDeps: ({ params }) => params.workspaceSlug,
 		loader: credentialLoader,
+		// The page consumes the draft. A cached answer would bring it back on a later visit.
+		gcTime: 0,
 		component: OutlineIntegrationPage,
 	},
 );

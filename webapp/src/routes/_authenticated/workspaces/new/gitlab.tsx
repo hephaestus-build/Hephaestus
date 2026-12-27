@@ -59,6 +59,8 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 export const Route = createFileRoute("/_authenticated/workspaces/new/gitlab")({
 	head: pageHead("Connect GitLab"),
 	loader: credentialLoader,
+	// The page consumes the draft. A cached answer would bring it back on a later visit.
+	gcTime: 0,
 	component: GitLabWizardPage,
 });
 
@@ -309,6 +311,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 
 	const createWorkspace = useMutation({
 		...createWorkspaceMutation(),
+		gcTime: 0,
 		onSuccess: (data) => {
 			queryClient.setQueryData<WorkspaceListItem[]>(listWorkspacesQueryKey(), (workspaces) => [
 				...(workspaces ?? []),

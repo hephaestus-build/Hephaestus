@@ -6,15 +6,10 @@ import { currentUserQueryOptions } from "@/runtime/auth/guard";
 export async function credentialLoader({
 	context,
 	location,
-	preload,
 }: {
 	context: { queryClient: QueryClient };
 	location: { pathname: string };
-	preload: boolean;
 }) {
-	if (preload) {
-		return null;
-	}
 	const id = context.queryClient.getQueryData(currentUserQueryOptions().queryKey)?.id;
 	if (id === undefined) {
 		return null;
