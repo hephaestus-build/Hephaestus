@@ -249,7 +249,13 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isCreated()
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("mentor-space")).isPresent();
+        Workspace created = workspaceRepository.findByWorkspaceSlug("mentor-space").orElseThrow();
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_account_id FROM connection_audit WHERE workspace_id = ?"
+                                + " AND event_type = 'PAT_PROVISIONED' AND actor_kind = 'USER'",
+                        Long.class,
+                        created.getId()))
+                .containsExactly(creator);
     }
 
     /** A workspace that starts with a token GitHub refuses would never sync, and nobody would know why. */
