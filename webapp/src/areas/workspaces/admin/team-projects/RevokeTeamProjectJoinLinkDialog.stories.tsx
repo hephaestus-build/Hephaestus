@@ -1,11 +1,12 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { WAYFINDING } from "./fixtures";
 import { RevokeTeamProjectJoinLinkDialog } from "./RevokeTeamProjectJoinLinkDialog";
 
 const meta = preview.meta({
 	component: RevokeTeamProjectJoinLinkDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: { team: WAYFINDING, onConfirm: fn(), onClose: fn() },
 });

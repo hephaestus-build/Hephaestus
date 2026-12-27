@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import storybookPreview from "#.storybook/preview";
+import storybookPreview, { modalDocs } from "#.storybook/preview";
 
 import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import type {
@@ -69,7 +69,7 @@ const ready = (
 
 const meta = storybookPreview.meta({
 	component: WorkspaceGroupAdoptionPanel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		state: ready(),

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { AdminAccountView } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ const ada: AdminAccountView = {
 /** Confirms ending every session of an account in the instance users table. */
 const meta = preview.meta({
 	component: ForceSignOutDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: { user: ada, open: true, pending: false, onOpenChange: fn(), onConfirm: fn() },
 });

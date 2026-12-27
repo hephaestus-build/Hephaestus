@@ -1,4 +1,4 @@
-import { expect, fn, screen } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 import {
 	Command,
@@ -13,9 +13,11 @@ import {
 	CommandItemIcon,
 	CommandItemText,
 	CommandShortcut,
+	CommandStatus,
 } from "@/components/ui/command";
 import { expectDismissed } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { themeColor } from "@/stories/theme-color";
 
 function Pages(props: React.ComponentProps<typeof Command>) {
 	return (
@@ -53,6 +55,7 @@ const meta = preview.meta({
 		CommandItemIcon,
 		CommandItemText,
 		CommandShortcut,
+		CommandStatus,
 	},
 	tags: ["autodocs"],
 	args: { onAction: fn() },
@@ -76,8 +79,36 @@ export const Default = meta.story({
 		await expect(input).toHaveFocus();
 	},
 });
+/** The arrow keys outline a command. A pointer only fills it, because the cursor shows the place. */
+export const KeyboardAndPointer = meta.story({
+	tags: ["!dev", "!autodocs"],
+	play: async ({ canvas, userEvent }) => {
+		const activity = canvas.getByRole("option", { name: "Activity" });
+		const profile = canvas.getByRole("option", { name: "Practice profile" });
+		await userEvent.click(canvas.getByRole("combobox", { name: "Search pages" }));
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(profile).toHaveAttribute("data-highlighted");
+		await expect(getComputedStyle(profile).outlineStyle).toBe("solid");
+		await expect(getComputedStyle(profile).outlineColor).toBe(themeColor(profile, "ring", "color"));
+
+		// UI SDK takes a move of more than 2 px as the pointer, so a list that scrolls under it does not count.
+		await userEvent.pointer([
+			{ target: activity, coords: { clientX: 10, clientY: 10 } },
+			{ target: activity, coords: { clientX: 30, clientY: 10 } },
+		]);
+		await waitFor(async () => expect(activity).toHaveAttribute("data-highlighted"));
+		await expect(getComputedStyle(activity).outlineStyle).toBe("none");
+		await expect(getComputedStyle(activity).backgroundColor).toBe(themeColor(activity, "accent"));
+	},
+});
+export const KeyboardAndPointerDark = meta.story({
+	...KeyboardAndPointer.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 /** Enter runs the command that matches the search. */
 export const Keyboard = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.type(canvas.getByRole("combobox", { name: "Search pages" }), "profile");
 		await expect(await canvas.findByRole("option", { name: "Practice profile" })).toBeVisible();
@@ -126,4 +157,54 @@ export const Reflow = meta.story({
 	play: async () => expectNoPageOverflow(),
 });
 /** Highlighted commands remain distinct in dark mode. */
-export const DarkMode = meta.story({ ...Default.input, globals: { theme: "dark" } });
+export const DarkMode = meta.story({
+	...Default.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
+
+function SearchResults(args: React.ComponentProps<typeof Command>) {
+	return (
+		<Command {...args}>
+			<CommandInput aria-label="Find a repository" placeholder="Find a repository…" />
+			<CommandStatus>
+				{({ loading, count }) => {
+					if (loading) {
+						return "Searching repositories…";
+					}
+					if (args.status === "error") {
+						return "We could not load repositories. Try again.";
+					}
+					return count === 1 ? "1 repository" : `${count} repositories`;
+				}}
+			</CommandStatus>
+			<CommandList aria-label="Repositories" />
+		</Command>
+	);
+}
+
+/** A search in progress has no final result count or empty message. */
+export const Loading = meta.story({
+	args: { status: "loading" },
+	render: (args) => <SearchResults {...args} />,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("listbox")).toHaveAttribute("aria-busy", "true");
+		await expect(canvas.getByText("Searching repositories…")).toHaveAttribute("role", "status");
+	},
+});
+
+/** A failed request explains the failure and leaves the search field usable. */
+export const ErrorState = meta.story({
+	name: "Error",
+	args: { status: "error" },
+	render: (args) => <SearchResults {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText(/could not load repositories/u)).toHaveAttribute(
+			"role",
+			"status",
+		);
+		await expect(canvas.getByRole("listbox")).not.toHaveAttribute("aria-busy", "true");
+		await userEvent.tab();
+		await expect(canvas.getByRole("combobox", { name: "Find a repository" })).toHaveFocus();
+	},
+});

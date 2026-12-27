@@ -1,5 +1,5 @@
 import { expect, fn, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import { withPageBehind } from "@/stories/decorators";
@@ -19,7 +19,7 @@ import { problemLevel } from "./review-levels";
 
 const meta = preview.meta({
 	component: ProblemLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	tags: ["autodocs"],
 	args: {

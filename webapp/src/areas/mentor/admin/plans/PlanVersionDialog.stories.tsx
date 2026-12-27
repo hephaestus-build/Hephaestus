@@ -1,11 +1,12 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { FINAL_PROJECT } from "./fixtures";
 import { PlanVersionDialog } from "./PlanVersionDialog";
 
 const meta = preview.meta({
 	component: PlanVersionDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: {
 		version: 2,

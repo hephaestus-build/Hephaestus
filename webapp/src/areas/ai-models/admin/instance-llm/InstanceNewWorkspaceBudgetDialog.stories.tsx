@@ -1,11 +1,11 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { InstanceNewWorkspaceBudgetDialog } from "./InstanceNewWorkspaceBudgetDialog";
 
 const meta = preview.meta({
 	component: InstanceNewWorkspaceBudgetDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		budget: { choice: "NOT_CHOSEN" },

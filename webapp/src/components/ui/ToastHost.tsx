@@ -30,19 +30,19 @@ const icons = {
 
 const actionStyle = cn(
 	buttonVariants({ variant: "outline", size: "sm" }),
-	"mt-2 aria-disabled:opacity-70",
+	"mt-2.5 aria-disabled:opacity-70",
 );
-const closeStyle = buttonVariants({ variant: "quiet", size: "icon-xs" });
+const closeStyle = cn(buttonVariants({ variant: "quiet", size: "icon-sm" }), "-my-1 -me-1");
 const toastStyle = cn(
 	styles.toast,
-	"group/toast flex items-start gap-2.5 rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-lg",
+	"group/toast flex items-start gap-2.5 rounded-xl border bg-popover p-3 text-sm text-popover-foreground shadow-lg sm:gap-3 sm:p-3.5",
 	FOCUS_RING,
 );
 const iconStyle = cn(
-	"mt-0.5 size-4 shrink-0 text-muted-foreground",
-	"group-data-[type=success]/toast:text-success",
-	"group-data-[type=warning]/toast:text-warning",
-	"group-data-[type=error]/toast:text-destructive",
+	"flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground",
+	"group-data-[type=success]/toast:bg-badge-success group-data-[type=success]/toast:text-success",
+	"group-data-[type=warning]/toast:bg-badge-warning group-data-[type=warning]/toast:text-warning",
+	"group-data-[type=error]/toast:bg-badge-destructive group-data-[type=error]/toast:text-destructive",
 );
 const workingLabel = "Working…";
 
@@ -88,6 +88,16 @@ function ToastActionLabel({
 	);
 }
 
+/**
+ * **Use it** once at the application root to announce short outcomes from the toast queue.
+ * **Not for** an error that someone corrects in a form. Use FieldError beside the field.
+ *
+ * Send messages through `toast`. Errors and warnings stay until dismissed by default.
+ * Keep a message with an action short. Put recovery instructions in `description`.
+ * Alt+T enters the stack. Tab moves to actions. Escape dismisses the focused message if allowed.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/toast)
+ */
 function ToastHost() {
 	// UI SDK takes one announcement for the region: the pending action says what it is doing.
 	const [announcement, setAnnouncement] = useState(workingLabel);
@@ -125,10 +135,14 @@ function ToastHost() {
 							}
 						}}
 					>
-						{Icon && <Icon aria-hidden="true" className={iconStyle} />}
+						{Icon && (
+							<span aria-hidden className={iconStyle}>
+								<Icon className="size-4" />
+							</span>
+						)}
 						<div className="min-w-0 flex-1 wrap-anywhere">
-							<ToastTitle className="font-medium" />
-							<ToastDescription className="text-muted-foreground" />
+							<ToastTitle className="py-0.5 font-medium text-pretty" />
+							<ToastDescription className="mt-0.5 text-pretty text-muted-foreground" />
 							{action && (
 								<ToastAction tabIndex={0} className={actionStyle}>
 									{({ pending, error }) => (

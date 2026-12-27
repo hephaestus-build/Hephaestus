@@ -1,6 +1,7 @@
 import {
 	TreeGroup,
 	TreeItem,
+	TreeItemCheckbox,
 	type TreeItemData,
 	TreeItemIndicator,
 	TreeItemLabel,
@@ -9,7 +10,7 @@ import {
 	type TreeProps as TreePrimitiveProps,
 	visibleTreeRows,
 } from "@ui-sdk/react/tree";
-import { ChevronRightIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, MinusIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import { cn } from "cn";
@@ -36,86 +37,49 @@ type TreeProps<Mode extends TreeMode = "single"> = Omit<
 > & {
 	/** The whole hierarchy, collapsed branches included. A leaf with `href` is a link. */
 	items: TreeItemData[];
+	/** An optional icon before the label. The text must identify the item on its own. */
+	renderIcon?: (item: TreeItemData, state: TreeRowState) => ReactNode;
 	/** What a row shows after its name, such as a count or a status. Screen readers hear it as the row's description. */
 	renderEnd?: (item: TreeItemData, state: TreeRowState) => ReactNode;
 	windowed?: TreeWindow;
 	className?: string;
 };
 
-/**
- * Rows of `TreeItemLabel`: the row carries the item's state, since an item's own background would
- * cover its children. Each level indents 1.25rem, from its item's `--tree-indent`.
- */
-const ROW =
-	"flex h-8 min-w-0 items-center gap-1.5 rounded-md ps-(--tree-indent) pe-2 text-sm text-foreground outline-hidden select-none hover:bg-muted data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[current]:font-medium data-[disabled]:opacity-50 [[data-slot=tree-item]:focus-visible>&]:ring-2 [[data-slot=tree-item]:focus-visible>&]:ring-ring [&>a]:min-w-0";
+type RowOptions = Pick<TreeProps, "renderIcon" | "renderEnd" | "checkable">;
 
-/** A tree on UI SDK's Tree: one tab stop, arrow keys between rows, typeahead, and the WAI-ARIA tree pattern. */
-function Tree<Mode extends TreeMode = "single">({
-	items,
-	renderEnd,
-	windowed,
-	className,
-	expanded,
-	defaultExpanded,
-	onExpandedChange,
-	...props
-}: TreeProps<Mode>) {
-	// A windowed tree flattens the open branches itself, so it reads which are open on every render.
-	const [ownExpanded, setOwnExpanded] = useState(defaultExpanded ?? []);
-	const open = expanded ?? ownExpanded;
-	const shared = {
-		...props,
-		items,
-		onExpandedChange: (
-			next: string[],
-			details: Parameters<NonNullable<typeof onExpandedChange>>[1],
-		) => {
-			// The caller may cancel the change, which then never reaches the tree.
-			onExpandedChange?.(next, details);
-			if (!details.canceled) {
-				setOwnExpanded(next);
-			}
-		},
-	};
+/**
+ * **Use it** to explore a hierarchy such as folders and files. Give it a name and a full set of items.
+ * **Not for** a short, flat list of options. Use Listbox.
+ *
+ * Arrow keys move between items. Type to find a name. Use TreeSkeleton while items load.
+ * Use `checkable` to check a branch and its descendants with Space.
+ * For a large tree, set `windowed` to render only the rows near the viewport.
+ *
+ * [APG tree view](https://www.w3.org/WAI/ARIA/apg/patterns/treeview/) · [UI SDK](https://ui-sdk.dev/docs/react/components/tree)
+ */
+function Tree<Mode extends TreeMode = "single">({ windowed, ...props }: TreeProps<Mode>) {
 	if (windowed !== undefined) {
-		return (
-			<WindowedTree
-				{...shared}
-				expanded={open}
-				window={windowed}
-				renderEnd={renderEnd}
-				className={className}
-			/>
-		);
+		return <WindowedTree {...props} window={windowed} />;
 	}
+	const { renderIcon, renderEnd, items, className, ...root } = props;
 	return (
-		<TreePrimitive
-			{...shared}
-			expanded={expanded}
-			defaultExpanded={defaultExpanded}
-			className={cn("flex flex-col text-sm", className)}
-		>
-			<Rows items={items} level={1} renderEnd={renderEnd} expanded={open} />
+		<TreePrimitive {...root} items={items} className={cn("flex flex-col text-sm", className)}>
+			<Rows
+				items={items}
+				renderIcon={renderIcon}
+				renderEnd={renderEnd}
+				checkable={root.checkable}
+			/>
 		</TreePrimitive>
 	);
 }
 
-function Rows({
-	items,
-	level,
-	renderEnd,
-	expanded,
-}: {
-	items: TreeItemData[];
-	level: number;
-	renderEnd: TreeProps["renderEnd"];
-	expanded: string[];
-}) {
+function Rows({ items, ...options }: RowOptions & { items: TreeItemData[] }) {
 	return items.map((item) => (
-		<Row key={item.value} item={item} level={level} renderEnd={renderEnd} expanded={expanded}>
+		<Row key={item.value} item={item} {...options}>
 			{item.children !== undefined && (
 				<TreeGroup>
-					<Rows items={item.children} level={level + 1} renderEnd={renderEnd} expanded={expanded} />
+					<Rows items={item.children} {...options} />
 				</TreeGroup>
 			)}
 		</Row>
@@ -124,82 +88,112 @@ function Rows({
 
 function Row({
 	item,
-	level,
+	renderIcon,
+	checkable,
 	renderEnd,
-	expanded,
 	top,
 	children,
-}: {
+}: RowOptions & {
 	item: TreeItemData;
-	level: number;
-	renderEnd: TreeProps["renderEnd"];
-	expanded: string[];
-	/** Its offset in pixels, in a windowed tree. */
 	top?: number;
 	children?: ReactNode;
 }) {
 	const endId = useId();
 	const branch = item.children !== undefined;
-	const end = renderEnd?.(item, { level, expanded: expanded.includes(item.value) });
 	return (
 		<TreeItem
 			value={item.value}
 			disabled={item.disabled}
 			branch={branch}
-			aria-describedby={end === undefined || end === null ? undefined : endId}
 			className={cn(
 				"relative outline-hidden",
 				top !== undefined && "absolute inset-x-0 top-(--tree-row-top)",
 			)}
 			style={{
-				"--tree-indent": `${(level - 1) * 1.25 + 0.5}rem`,
+				"--tree-indent": "min(35%, (var(--tree-level) - 1) * 1.25rem + 0.5rem)",
 				"--tree-row-top": top === undefined ? undefined : `${top}px`,
 			}}
-		>
-			<TreeItemLabel
-				className={cn(ROW, end !== undefined && end !== null && "pe-24")}
-				render={item.href !== undefined && !branch ? <a href={item.href} /> : undefined}
-			>
-				{branch ? (
-					<TreeItemIndicator className="flex size-4 shrink-0 items-center justify-center text-muted-foreground transition-transform data-[expanded]:rotate-90 motion-reduce:transition-none rtl:-scale-x-100">
-						<ChevronRightIcon aria-hidden className="size-4" />
-					</TreeItemIndicator>
-				) : (
-					<span aria-hidden className="size-4 shrink-0" />
-				)}
-				<span className="truncate">{item.label}</span>
-			</TreeItemLabel>
-			{end !== undefined && end !== null && (
-				<span
-					id={endId}
-					className="absolute end-2 top-0 flex h-8 items-center gap-1 text-xs text-muted-foreground"
-				>
-					{end}
-				</span>
-			)}
-			{children}
-		</TreeItem>
+			render={(props, { level, expanded, selected, current, disabled, checked }) => {
+				const state = { level, expanded };
+				const end = renderEnd?.(item, state);
+				const icon = renderIcon?.(item, state);
+				return (
+					<div {...props} aria-describedby={end == null ? undefined : endId}>
+						<div
+							className={cn(
+								"flex h-[var(--tree-row-height,2rem)] min-w-0 items-center rounded-md text-sm outline-hidden select-none [[data-slot=tree-item]:focus-visible>&]:inset-ring-2 [[data-slot=tree-item]:focus-visible>&]:inset-ring-ring",
+								disabled ? "opacity-50" : "hover:bg-muted",
+								(selected || current) && "bg-highlight-wash font-medium hover:bg-highlight-wash",
+							)}
+						>
+							<TreeItemLabel
+								className="flex h-full min-w-0 flex-1 items-center gap-1.5 ps-(--tree-indent) pe-2 data-[failed]:text-destructive"
+								render={item.href !== undefined && !branch ? <a href={item.href} /> : undefined}
+							>
+								{branch ? (
+									<TreeItemIndicator className="flex size-4 shrink-0 items-center justify-center text-muted-foreground data-[expanded]:rotate-90 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out rtl:-scale-x-100">
+										<ChevronRightIcon aria-hidden className="size-4" />
+									</TreeItemIndicator>
+								) : (
+									<span aria-hidden className="size-4 shrink-0" />
+								)}
+								{checkable === true && (
+									<TreeItemCheckbox className="grid size-4 shrink-0 place-items-center rounded-xs border border-control-edge text-primary-foreground data-[checked]:border-primary data-[checked]:bg-primary data-[indeterminate]:border-primary data-[indeterminate]:bg-primary">
+										{checked === "indeterminate" ? (
+											<MinusIcon aria-hidden className="size-3.5" />
+										) : (
+											checked && <CheckIcon aria-hidden className="size-3.5" />
+										)}
+									</TreeItemCheckbox>
+								)}
+								{icon != null && (
+									<span
+										aria-hidden
+										className={cn(
+											"shrink-0 [&>svg]:size-4",
+											selected || current ? "text-highlight" : "text-muted-foreground",
+										)}
+									>
+										{icon}
+									</span>
+								)}
+								<span className="truncate">{item.label}</span>
+							</TreeItemLabel>
+							{end != null && (
+								<span
+									id={endId}
+									className="flex max-w-[48%] items-center gap-1 overflow-hidden pe-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums empty:hidden [&>span]:truncate [&>span:first-child]:shrink-0"
+								>
+									{end}
+								</span>
+							)}
+						</div>
+						{children}
+					</div>
+				);
+			}}
+		/>
 	);
 }
 
 function WindowedTree<Mode extends TreeMode>({
 	items,
 	expanded,
+	defaultExpanded,
+	onExpandedChange,
 	window: { rowHeight, height },
+	renderIcon,
 	renderEnd,
 	className,
 	onHighlight,
 	...props
-}: Omit<TreePrimitiveProps<Mode>, "items" | "className" | "children" | "expanded"> & {
-	items: TreeItemData[];
-	expanded: string[];
-	window: TreeWindow;
-	renderEnd: TreeProps["renderEnd"];
-	className?: string;
-}) {
+}: TreeProps<Mode> & { window: TreeWindow }) {
+	// The virtual window needs the open branches before their rows mount.
+	const [ownExpanded, setOwnExpanded] = useState(defaultExpanded ?? []);
+	const open = expanded ?? ownExpanded;
 	const scroller = useRef<HTMLDivElement>(null);
 	const [scrollTop, setScrollTop] = useState(0);
-	const rows = visibleTreeRows(items, expanded);
+	const rows = visibleTreeRows(items, open);
 	// A few rows past each edge, so a fast scroll does not show an empty band.
 	const first = Math.max(0, Math.floor(scrollTop / rowHeight) - 4);
 	const last = Math.min(rows.length, Math.ceil((scrollTop + height) / rowHeight) + 4);
@@ -207,13 +201,19 @@ function WindowedTree<Mode extends TreeMode>({
 		<div
 			ref={scroller}
 			className={cn("h-(--tree-window) overflow-auto overscroll-contain", className)}
-			style={{ "--tree-window": `${height}px` }}
+			style={{ "--tree-window": `${height}px`, "--tree-row-height": `${rowHeight}px` }}
 			onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
 		>
 			<TreePrimitive
 				{...props}
 				items={items}
-				expanded={expanded}
+				expanded={open}
+				onExpandedChange={(next, details) => {
+					onExpandedChange?.(next, details);
+					if (expanded === undefined && !details.canceled) {
+						setOwnExpanded(next);
+					}
+				}}
 				className="relative h-(--tree-rows) text-sm"
 				style={{ "--tree-rows": `${rows.length * rowHeight}px` }}
 				onHighlight={(value, details) => {
@@ -231,13 +231,13 @@ function WindowedTree<Mode extends TreeMode>({
 					onHighlight?.(value, details);
 				}}
 			>
-				{rows.slice(first, last).map(({ item, index, level }) => (
+				{rows.slice(first, last).map(({ item, index }) => (
 					<Row
 						key={item.value}
 						item={item}
-						level={level}
 						renderEnd={renderEnd}
-						expanded={expanded}
+						renderIcon={renderIcon}
+						checkable={props.checkable}
 						top={index * rowHeight}
 					/>
 				))}

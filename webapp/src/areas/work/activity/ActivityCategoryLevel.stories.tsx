@@ -1,5 +1,5 @@
 import { expect, fn, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { readyOverview, OVERVIEW, WORK_LOG } from "@/stories/activity-story-data";
@@ -31,7 +31,7 @@ const reviews = WORK_LOG.flatMap((item) => {
 // The level has no page of its own, so every story mounts a real drawer over a real page.
 const meta = preview.meta({
 	component: ActivityCategoryLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		path: { behind: [{ label: "Workspace activity", depth: 0 }], onClose: fn() },

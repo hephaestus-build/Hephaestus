@@ -385,7 +385,7 @@ function ReleaseForm({
 						items={options.map((option) => ({ value: option.id, label: option.label }))}
 						value={hasText(draft.workspaceId) ? draft.workspaceId : null}
 						disabled={release.pending}
-						onValueChange={(value) => setDraft({ ...draft, workspaceId: value })}
+						onValueChange={(value) => setDraft({ ...draft, workspaceId: value ?? "" })}
 					>
 						<SelectTrigger className="w-full @md/field-group:w-56">
 							<SelectValue placeholder="Select a workspace" />

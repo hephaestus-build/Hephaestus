@@ -25,7 +25,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  *
  * Do: put it in a `Field` for the label, the description and the error. Don't: change the toggle's name with its state. `aria-pressed` says whether the text is shown.
  *
- * [APG button](https://www.w3.org/WAI/ARIA/apg/patterns/button/) · [UI SDK](https://ui-sdk.dev/docs/components/password-input)
+ * [APG button](https://www.w3.org/WAI/ARIA/apg/patterns/button/) · [UI SDK](https://ui-sdk.dev/docs/react/components/password-input)
  */
 function PasswordInput({
 	className,
@@ -34,7 +34,7 @@ function PasswordInput({
 	return (
 		<PasswordInputPrimitive
 			className={cn(
-				"flex h-8 w-full min-w-0 items-center rounded-lg border border-control-edge transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-focus-halo has-[input[aria-invalid=true]]:border-destructive has-[input[aria-invalid=true]]:ring-3 has-[input[aria-invalid=true]]:ring-destructive/20 dark:bg-input/30 dark:has-[input[aria-invalid=true]]:ring-destructive/40 data-disabled:bg-input/50 data-disabled:opacity-50 dark:data-disabled:bg-input/80",
+				"field-surface flex h-9 w-full min-w-0 items-center transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-focus-halo has-[input[aria-invalid=true]]:border-destructive data-disabled:bg-input/50 data-disabled:opacity-50 dark:data-disabled:bg-input/80",
 				className,
 			)}
 			{...props}
@@ -50,7 +50,7 @@ function PasswordInputControl({
 	return (
 		<PasswordInputControlPrimitive
 			className={cn(
-				"h-full min-w-0 flex-1 bg-transparent py-1 pr-1.5 pl-2.5 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed md:text-sm",
+				"h-full min-w-0 flex-1 bg-transparent py-1 ps-2.5 pe-1.5 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed md:text-sm",
 				className,
 			)}
 			{...props}
@@ -72,10 +72,10 @@ function PasswordInputToggle({
 		<PasswordInputTogglePrimitive
 			className={cn(
 				buttonVariants({ variant: "ghost", size: null }),
-				"mr-1 size-6 rounded-[calc(var(--radius)-3px)] text-muted-foreground data-visible:bg-muted data-visible:text-foreground",
+				"me-1 size-6 rounded-[calc(var(--radius)-3px)] text-muted-foreground data-visible:bg-muted data-visible:text-foreground",
 				className,
 			)}
-			// Safari's default Tab order skips a native button without it (`button.tsx`, item 10).
+			// Safari skips a native button in the default Tab order without this.
 			tabIndex={0}
 			{...props}
 		>

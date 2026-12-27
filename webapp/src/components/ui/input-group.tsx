@@ -1,9 +1,13 @@
+import { InputClear, InputGroup as Group } from "@ui-sdk/react/input";
 import { cva, type VariantProps } from "class-variance-authority";
+import { XIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
+import type { AccessibleNameProps } from "@/components/ui/accessible-name";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { partClass } from "@/components/ui/part-class";
 import { Textarea } from "@/components/ui/textarea";
 
 /**
@@ -13,7 +17,7 @@ const inputGroupVariants = cva("", {
 	variants: {
 		variant: {
 			default: "",
-			soft: "border-input/30 bg-input/30",
+			soft: "bg-input/30",
 		},
 	},
 	defaultVariants: {
@@ -21,19 +25,31 @@ const inputGroupVariants = cva("", {
 	},
 });
 
+/**
+ * **Use it** when a field needs a unit, an icon, or an action such as Clear.
+ * **Not for** a label or an error. Use Field around the group.
+ *
+ * The field comes first in the tab order. Pressing the unit or an icon focuses the field.
+ * Use InputGroupClear to clear just this field and put focus back in it.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/input)
+ */
 function InputGroup({
 	className,
 	variant,
 	...props
-}: React.ComponentProps<"div"> & VariantProps<typeof inputGroupVariants>) {
+}: React.ComponentProps<typeof Group> & VariantProps<typeof inputGroupVariants>) {
 	return (
-		<div
-			data-slot="input-group"
+		<Group
+			render={<div role="group" />}
 			data-variant={variant ?? "default"}
-			role="group"
-			className={cn(
-				"group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-control-edge transition-colors outline-none has-[[data-input-group-control]:disabled]:bg-input/50 has-[[data-input-group-control]:disabled]:opacity-50 has-[[data-input-group-control]:focus-visible]:border-ring has-[[data-input-group-control]:focus-visible]:ring-3 has-[[data-input-group-control]:focus-visible]:ring-focus-halo has-[[data-slot][aria-invalid=true]]:border-destructive has-[[data-slot][aria-invalid=true]]:ring-3 has-[[data-slot][aria-invalid=true]]:ring-destructive/20 has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto dark:bg-input/30 dark:has-[[data-input-group-control]:disabled]:bg-input/80 dark:has-[[data-slot][aria-invalid=true]]:ring-destructive/40 has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
-				inputGroupVariants({ variant }),
+			className={partClass(
+				cn(
+					// Only hide the browser's second clear button when the SDK supplies one.
+					"[&:has([data-slot=input-clear])_input::-webkit-search-cancel-button]:appearance-none",
+					"group/input-group field-surface relative flex h-9 w-full min-w-0 items-center transition-colors outline-none has-[:is(input,textarea):focus-visible]:border-ring has-[:is(input,textarea):focus-visible]:ring-2 has-[:is(input,textarea):focus-visible]:ring-focus-halo has-[:is(input,textarea)[aria-invalid=true]]:border-destructive has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto data-disabled:bg-input/50 data-disabled:opacity-50 dark:data-disabled:bg-input/80 has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pe-1.5 has-[>[data-align=inline-start]]:[&>input]:ps-1.5",
+					inputGroupVariants({ variant }),
+				),
 				className,
 			)}
 			{...props}
@@ -42,12 +58,12 @@ function InputGroup({
 }
 
 const inputGroupAddonVariants = cva(
-	"flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4",
+	"flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4",
 	{
 		variants: {
 			align: {
-				"inline-start": "order-first pl-2 has-[>button]:ml-[-0.3rem] has-[>kbd]:ml-[-0.15rem]",
-				"inline-end": "order-last pr-2 has-[>button]:mr-[-0.3rem] has-[>kbd]:mr-[-0.15rem]",
+				"inline-start": "order-first ps-2 has-[>button]:ms-[-0.3rem] has-[>kbd]:ms-[-0.15rem]",
+				"inline-end": "order-last pe-2 has-[>button]:me-[-0.3rem] has-[>kbd]:me-[-0.15rem]",
 				"block-start":
 					"order-first w-full justify-start px-2.5 pt-2 group-has-[>input]/input-group:pt-2 [.border-b]:pb-2",
 				"block-end":
@@ -60,64 +76,68 @@ const inputGroupAddonVariants = cva(
 	},
 );
 
+/** Places an icon, unit, or action beside the input or on a separate line. */
 function InputGroupAddon({
 	className,
 	align = "inline-start",
 	...props
 }: React.ComponentProps<"div"> & VariantProps<typeof inputGroupAddonVariants>) {
 	return (
-		// oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- The click only forwards focus to the input, which is a tab stop of its own, so a key handler would reach nothing new.
 		<div
-			role="group"
 			data-slot="input-group-addon"
 			data-align={align}
 			className={cn(inputGroupAddonVariants({ align }), className)}
-			onClick={(e) => {
-				if (e.target instanceof Element && e.target.closest("button")) {
-					return;
-				}
-				e.currentTarget.parentElement?.querySelector("input")?.focus();
-			}}
 			{...props}
 		/>
 	);
 }
 
-const inputGroupButtonVariants = cva("flex items-center gap-2 text-sm shadow-none", {
-	variants: {
-		size: {
-			xs: "h-6 gap-1 rounded-[calc(var(--radius)-3px)] px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
-			sm: "",
-			"icon-xs": "size-6 rounded-[calc(var(--radius)-3px)] p-0 has-[>svg]:p-0",
-			"icon-sm": "size-8 p-0 has-[>svg]:p-0",
-		},
-	},
-	defaultVariants: {
-		size: "xs",
-	},
-});
-
+/** Runs an action beside a field. Set type to submit to send the enclosing form. */
 function InputGroupButton({
 	className,
 	type = "button",
 	variant = "ghost",
 	size = "xs",
 	...props
-}: Omit<React.ComponentProps<typeof Button>, "size" | "type"> &
-	VariantProps<typeof inputGroupButtonVariants> & {
-		type?: "button" | "submit" | "reset";
-	}) {
+}: Omit<React.ComponentProps<typeof Button>, "size" | "type"> & {
+	size?: "xs" | "sm" | "icon-xs" | "icon-sm";
+	type?: "button" | "submit" | "reset";
+}) {
 	return (
 		<Button
 			type={type}
+			size={size}
 			data-size={size}
 			variant={variant}
-			className={cn(inputGroupButtonVariants({ size }), className)}
+			className={cn("shadow-none", size === "xs" && "px-1.5", className)}
 			{...props}
 		/>
 	);
 }
 
+/** Clears the current input on press or Escape. Give it a name such as “Clear search”. */
+function InputGroupClear({
+	className,
+	children,
+	tabIndex = 0,
+	...props
+}: Omit<React.ComponentProps<typeof InputClear>, "aria-label" | "aria-labelledby" | "children"> &
+	AccessibleNameProps & { children?: React.ReactNode }) {
+	return (
+		<InputClear
+			tabIndex={tabIndex}
+			className={partClass(
+				cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), "me-1"),
+				className,
+			)}
+			{...props}
+		>
+			{children ?? <XIcon aria-hidden />}
+		</InputClear>
+	);
+}
+
+/** Displays a unit or prefix. Include its meaning in the field label or description. */
 function InputGroupText({ className, ...props }: React.ComponentProps<"span">) {
 	return (
 		<span
@@ -130,12 +150,12 @@ function InputGroupText({ className, ...props }: React.ComponentProps<"span">) {
 	);
 }
 
+/** One line of text. The group draws the focus ring. */
 function InputGroupInput({ className, ...props }: React.ComponentProps<typeof Input>) {
 	return (
 		<Input
-			data-input-group-control=""
 			className={cn(
-				"flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent",
+				"h-full flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent",
 				className,
 			)}
 			{...props}
@@ -143,10 +163,10 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<typeof In
 	);
 }
 
+/** A growing text area that shares the frame with its actions. */
 function InputGroupTextarea({ className, ...props }: React.ComponentProps<typeof Textarea>) {
 	return (
 		<Textarea
-			data-input-group-control=""
 			className={cn(
 				"flex-1 resize-none rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent",
 				className,
@@ -160,6 +180,7 @@ export {
 	InputGroup,
 	InputGroupAddon,
 	InputGroupButton,
+	InputGroupClear,
 	InputGroupInput,
 	InputGroupText,
 	InputGroupTextarea,

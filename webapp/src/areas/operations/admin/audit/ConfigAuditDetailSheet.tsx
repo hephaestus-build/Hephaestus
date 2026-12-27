@@ -6,20 +6,21 @@ import {
 import { prettyJson } from "@/areas/operations/admin/audit/pretty-json";
 import { workspaceLabel } from "@/areas/operations/admin/audit/ref-label";
 import { formatTimestamp } from "@/areas/operations/admin/audit/time-format";
-import { DetailRow } from "@/components/common/DetailRow";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	CodeBlock,
 	CodeBlockActions,
 	CodeBlockContent,
-	CodeBlockCopyButton,
 	CodeBlockHeader,
 	CodeBlockTitle,
 } from "@/components/ui/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { CopyButton } from "@/components/ui/copy-button";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import {
 	Sheet,
+	SheetBody,
 	SheetContent,
 	SheetDescription,
 	SheetHeader,
@@ -69,112 +70,112 @@ export function ConfigAuditDetailSheet({
 
 	return (
 		<Sheet open={open} onOpenChange={onOpenChange}>
-			<SheetContent
-				side="right"
-				initialFocus="content"
-				className="w-full overflow-y-auto sm:max-w-lg"
-			>
+			<SheetContent side="right" initialFocus="content" className="max-w-lg">
 				<SheetHeader>
 					<SheetTitle>{entry ? subject?.label : "Settings change"}</SheetTitle>
 					<SheetDescription>
 						{entry ? `${actionLabel(entry.action)} · ${entityTypeLabel(entry.entityType)}` : ""}
 					</SheetDescription>
 				</SheetHeader>
+				<SheetBody aria-label="Change details">
+					{entry && actor && (
+						<div className="space-y-4">
+							<DescriptionList>
+								<DescriptionListRow label="Time">
+									{ts ? (
+										<>
+											<span>{ts.local}</span>
+											<span className="ml-2 text-xs text-muted-foreground">({ts.isoUtc})</span>
+										</>
+									) : (
+										"—"
+									)}
+								</DescriptionListRow>
+								<DescriptionListRow label="Action">
+									<Badge variant={ACTION_BADGE[entry.action ?? "UPDATED"]}>
+										{actionLabel(entry.action)}
+									</Badge>
+								</DescriptionListRow>
+								<DescriptionListRow label="Setting">
+									<span>{entityTypeLabel(entry.entityType)}</span>
+									{hasText(entry.entityId) && (
+										<span className="ml-2 font-mono text-xs text-muted-foreground">
+											{entry.entityId}
+										</span>
+									)}
+								</DescriptionListRow>
+								<DescriptionListRow label="Actor">
+									{actor.kind === "SYSTEM" ? (
+										<span className="text-muted-foreground">System</span>
+									) : (
+										<span>
+											{actor.primary}
+											{hasText(actor.primaryEmail) && actor.primaryEmail !== actor.primary && (
+												<span className="ml-1 text-xs text-muted-foreground">
+													{actor.primaryEmail}
+												</span>
+											)}
+										</span>
+									)}
+								</DescriptionListRow>
+								{entry.elevatedViaInstanceAdmin && (
+									<DescriptionListRow label="Access">
+										<ElevationBadge elevated />
+										<span className="ml-2 text-xs text-muted-foreground">
+											{ELEVATION_DESCRIPTION}
+										</span>
+									</DescriptionListRow>
+								)}
+								{hasText(actor.actingAs) && (
+									<DescriptionListRow label="Impersonating">{actor.actingAs}</DescriptionListRow>
+								)}
+								<DescriptionListRow label="Workspace">
+									{entry.workspaceId == null
+										? "Instance-wide"
+										: workspaceLabel(entry.workspaceId, workspaceName)}
+								</DescriptionListRow>
+							</DescriptionList>
 
-				{entry && actor && (
-					<div className="space-y-4 px-4 pb-4">
-						<dl className="divide-y">
-							<DetailRow label="Time">
-								{ts ? (
-									<>
-										<span>{ts.local}</span>
-										<span className="ml-2 text-xs text-muted-foreground">({ts.isoUtc})</span>
-									</>
+							<div>
+								<h3 className="mb-2 text-sm font-medium">{valuesHeading}</h3>
+								{changes.length === 0 ? (
+									<p className="text-sm text-muted-foreground">No field changes recorded</p>
 								) : (
-									"—"
-								)}
-							</DetailRow>
-							<DetailRow label="Action">
-								<Badge variant={ACTION_BADGE[entry.action ?? "UPDATED"]}>
-									{actionLabel(entry.action)}
-								</Badge>
-							</DetailRow>
-							<DetailRow label="Setting">
-								<span>{entityTypeLabel(entry.entityType)}</span>
-								{hasText(entry.entityId) && (
-									<span className="ml-2 font-mono text-xs text-muted-foreground">
-										{entry.entityId}
-									</span>
-								)}
-							</DetailRow>
-							<DetailRow label="Actor">
-								{actor.kind === "SYSTEM" ? (
-									<span className="text-muted-foreground">System</span>
-								) : (
-									<span>
-										{actor.primary}
-										{hasText(actor.primaryEmail) && actor.primaryEmail !== actor.primary && (
-											<span className="ml-1 text-xs text-muted-foreground">
-												{actor.primaryEmail}
-											</span>
-										)}
-									</span>
-								)}
-							</DetailRow>
-							{entry.elevatedViaInstanceAdmin && (
-								<DetailRow label="Access">
-									<ElevationBadge elevated />
-									<span className="ml-2 text-xs text-muted-foreground">
-										{ELEVATION_DESCRIPTION}
-									</span>
-								</DetailRow>
-							)}
-							{hasText(actor.actingAs) && (
-								<DetailRow label="Impersonating">{actor.actingAs}</DetailRow>
-							)}
-							<DetailRow label="Workspace">
-								{entry.workspaceId == null
-									? "Instance-wide"
-									: workspaceLabel(entry.workspaceId, workspaceName)}
-							</DetailRow>
-						</dl>
-
-						<div>
-							<h3 className="mb-2 text-sm font-medium">{valuesHeading}</h3>
-							{changes.length === 0 ? (
-								<p className="text-sm text-muted-foreground">No field changes recorded</p>
-							) : (
-								<dl className="divide-y rounded-md border">
-									{changes.map((change) => (
-										<div key={change.path} className="grid grid-cols-[10rem_1fr] gap-2 p-2 text-sm">
-											<dt
-												className="truncate font-mono text-xs text-muted-foreground"
-												title={change.path}
+									<dl className="divide-y rounded-md border">
+										{changes.map((change) => (
+											<div
+												key={change.path}
+												className="grid gap-2 p-2 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]"
 											>
-												{change.path}
-											</dt>
-											<dd className="min-w-0 break-words">
-												<ChangeValue action={entry.action} change={change} />
-											</dd>
-										</div>
-									))}
-								</dl>
+												<dt
+													className="truncate font-mono text-xs text-muted-foreground"
+													title={change.path}
+												>
+													{change.path}
+												</dt>
+												<dd className="min-w-0 break-words">
+													<ChangeValue action={entry.action} change={change} />
+												</dd>
+											</div>
+										))}
+									</dl>
+								)}
+							</div>
+
+							{(hasText(oldRaw) || hasText(newRaw)) && (
+								<Collapsible key={entry.id}>
+									<CollapsibleTrigger render={<Button type="button" variant="quiet" size="sm" />}>
+										Show raw snapshots
+									</CollapsibleTrigger>
+									<CollapsibleContent className="mt-2 space-y-2">
+										{hasText(oldRaw) && <RawSnapshot title="Before" raw={oldRaw} />}
+										{hasText(newRaw) && <RawSnapshot title="After" raw={newRaw} />}
+									</CollapsibleContent>
+								</Collapsible>
 							)}
 						</div>
-
-						{(hasText(oldRaw) || hasText(newRaw)) && (
-							<Collapsible key={entry.id}>
-								<CollapsibleTrigger render={<Button type="button" variant="quiet" size="sm" />}>
-									Show raw snapshots
-								</CollapsibleTrigger>
-								<CollapsibleContent className="mt-2 space-y-2">
-									{hasText(oldRaw) && <RawSnapshot title="Before" raw={oldRaw} />}
-									{hasText(newRaw) && <RawSnapshot title="After" raw={newRaw} />}
-								</CollapsibleContent>
-							</Collapsible>
-						)}
-					</div>
-				)}
+					)}
+				</SheetBody>
 			</SheetContent>
 		</Sheet>
 	);
@@ -187,7 +188,7 @@ function RawSnapshot({ title, raw }: { title: "Before" | "After"; raw: string })
 			<CodeBlockHeader>
 				<CodeBlockTitle>{title}</CodeBlockTitle>
 				<CodeBlockActions>
-					<CodeBlockCopyButton value={raw} aria-label={`Copy ${title.toLowerCase()} snapshot`} />
+					<CopyButton value={raw} aria-label={`Copy ${title.toLowerCase()} snapshot`} />
 				</CodeBlockActions>
 			</CodeBlockHeader>
 			<CodeBlockContent className="max-h-48">{raw}</CodeBlockContent>

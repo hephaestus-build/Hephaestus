@@ -1,9 +1,22 @@
+import { ArrowUpToLineIcon, MessagesSquareIcon } from "lucide-react";
 import { useState } from "react";
 import { expect, spyOn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { cn } from "cn";
+import alicePhoto from "@/assets/alice_developer.jpg";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
+import {
+	Empty as EmptyState,
+	EmptyHeader,
+	EmptyMedia,
+	EmptyTitle,
+	EmptyDescription,
+} from "@/components/ui/empty";
+import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/ui/message";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { nextFrame } from "@/test/async";
 
 import {
@@ -67,12 +80,19 @@ function Scroller({ rows, actions = false }: { rows: Row[]; actions?: boolean })
 
 const meta = preview.meta({
 	component: MessageScroller,
-	parameters: { layout: "fullscreen" },
+	subcomponents: {
+		MessageScrollerProvider,
+		MessageScrollerViewport,
+		MessageScrollerContent,
+		MessageScrollerItem,
+		MessageScrollerButton,
+	},
+	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	render: () => <Scroller rows={rowsOf(30)} />,
 	decorators: [
 		(Story) => (
-			<div className="h-96">
+			<div className="mx-auto h-96 max-w-xl rounded-xl border bg-card">
 				<Story />
 			</div>
 		),
@@ -95,11 +115,93 @@ async function viewHeldStill(viewport: HTMLElement) {
 	});
 }
 
+const discussion = [
+	["09:12", "What should I put in the pull request description?"],
+	[
+		"09:13",
+		"Start with what a reader would notice. What happens when someone chooses a file and then goes back to the list?",
+	],
+	["09:14", "They lose their place and have to find the file again."],
+	[
+		"09:15",
+		"That gives you the first sentence. Now describe what changed and how the reviewer can check it.",
+	],
+	["09:17", "The list now opens at the last selected file. How do I show that?"],
+	[
+		"09:18",
+		"Give the reviewer a short test. Open a file near the end of the list, go back, then check that the same file is still in view.",
+	],
+] as const;
+
+function FirstQuestion() {
+	const { scrollToMessage } = useMessageScroller();
+	return (
+		<Button variant="ghost" size="sm" onClick={() => scrollToMessage(discussion[0][0])}>
+			<ArrowUpToLineIcon aria-hidden />
+			First question
+		</Button>
+	);
+}
+
+/** Jump to the first question. The arrow takes you back to the latest reply. */
+export const Conversation = meta.story({
+	render: (args) => (
+		<MessageScrollerProvider>
+			<div className="flex h-full flex-col">
+				<div className="flex flex-wrap items-center justify-between gap-1 border-b px-3 py-2">
+					<h2 className="text-sm font-medium">Pull request notes</h2>
+					<FirstQuestion />
+				</div>
+				<MessageScroller {...args} className="flex-1 rounded-b-xl">
+					<MessageScrollerViewport aria-label="Messages">
+						<MessageScrollerContent className="gap-5 p-4">
+							{discussion.map(([time, text], index) => {
+								const question = index % 2 === 0;
+								return (
+									<MessageScrollerItem key={time} messageId={time} scrollAnchor={question}>
+										<Message align={question ? "end" : "start"}>
+											{!question && (
+												<MessageAvatar aria-hidden>
+													<Avatar>
+														<AvatarImage src={alicePhoto} alt="" />
+														<AvatarFallback>AD</AvatarFallback>
+													</Avatar>
+												</MessageAvatar>
+											)}
+											<MessageContent>
+												<MessageHeader>
+													{question ? "You" : "Alice"}
+													<time dateTime={time}>{time}</time>
+												</MessageHeader>
+												<Bubble variant={question ? "muted" : "ghost"}>
+													<BubbleContent render={<p />}>{text}</BubbleContent>
+												</Bubble>
+											</MessageContent>
+										</Message>
+									</MessageScrollerItem>
+								);
+							})}
+						</MessageScrollerContent>
+					</MessageScrollerViewport>
+					<MessageScrollerButton />
+				</MessageScroller>
+			</div>
+		</MessageScrollerProvider>
+	),
+	play: async ({ canvas }) => {
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		await viewHeldStill(viewport);
+		await expect(viewport.scrollTop).toBeGreaterThan(0);
+		await expectNoPageOverflow();
+	},
+});
+
 /**
  * Opens at the last anchor, with a peek of the row above it in view. That row and the rows after it
  * are taller than the view, so the end is further down.
  */
 export const OpensAtTheLastAnchor = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		const anchor = canvas.getByText("Message m 24");
@@ -114,6 +216,7 @@ export const OpensAtTheLastAnchor = meta.story({
 
 /** The last anchor and what follows it fit in the view: the list opens at its end. */
 export const OpensAtTheEndWhenTheLastTurnFits = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => <Scroller rows={[...rowsOf(30).slice(0, 29), ...rowsOf(2, "tail")]} />,
 	play: async ({ canvas }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -130,10 +233,31 @@ export const OpensAtTheEndWhenTheLastTurnFits = meta.story({
 
 /** Without rows there is nothing to scroll to: the log is empty, and the end button is out of reach. */
 export const Empty = meta.story({
-	render: () => <Scroller rows={[]} />,
+	render: (args) => (
+		<MessageScrollerProvider>
+			<MessageScroller {...args}>
+				<MessageScrollerViewport aria-label="Messages" className="grid items-center">
+					<EmptyState>
+						<EmptyHeader>
+							<EmptyMedia variant="icon">
+								<MessagesSquareIcon aria-hidden />
+							</EmptyMedia>
+							<EmptyTitle>Start a conversation</EmptyTitle>
+							<EmptyDescription>Ask Hephaestus a question about your work.</EmptyDescription>
+						</EmptyHeader>
+					</EmptyState>
+					<MessageScrollerContent>{null}</MessageScrollerContent>
+				</MessageScrollerViewport>
+				<MessageScrollerButton />
+			</MessageScroller>
+		</MessageScrollerProvider>
+	),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("log")).toBeVisible();
-		await expect(canvas.queryByText(/^Message /u)).toBeNull();
+		await expect(canvas.getByText("Start a conversation")).toBeVisible();
+		const region = canvas.getByRole("region", { name: "Messages" });
+		await viewHeldStill(region);
+		await expect(region.scrollHeight).toBe(region.clientHeight);
 		await expect(
 			canvas.getByRole("button", { name: "Scroll to end", hidden: true }),
 		).toHaveAttribute("inert");
@@ -142,6 +266,7 @@ export const Empty = meta.story({
 
 /** Scrolling up brings the end button, and it takes the reader back to the end. */
 export const ScrollToEnd = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		const button = canvas.getByRole("button", { name: "Scroll to end", hidden: true });
@@ -167,6 +292,7 @@ export const ScrollToEnd = meta.story({
  * otherwise fall back to the page.
  */
 export const ScrollToEndByKeyboard = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		const button = canvas.getByRole("button", { name: "Scroll to end", hidden: true });
@@ -187,6 +313,7 @@ export const ScrollToEndByKeyboard = meta.story({
 
 /** Messages with nothing to focus: the list that scrolls is a Tab stop, so a keyboard reader can scroll it. */
 export const ListIsATabStopWithoutFocusableRows = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		await viewHeldStill(viewport);
@@ -196,6 +323,7 @@ export const ListIsATabStopWithoutFocusableRows = meta.story({
 
 /** Messages that hold a button, as each message holds Copy: Tab reaches the buttons, and the list is no stop of its own. */
 export const ListIsNoTabStopWithFocusableRows = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => <Scroller rows={rowsOf(30)} actions />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -240,6 +368,7 @@ function SendsAQuestion() {
  * the answer leaves the view, it comes.
  */
 export const ScrollingUpFromAShortAnswer = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => <SendsAQuestion />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -318,6 +447,7 @@ function LateLayoutAbove() {
  * right above it grows next, the view puts the question back near the top.
  */
 export const LateLayoutAboveKeepsTheQuestion = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => <LateLayoutAbove />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -340,6 +470,7 @@ export const LateLayoutAboveKeepsTheQuestion = meta.story({
 
 /** Under reduced motion, the end button jumps at once. */
 export const ScrollToEndUnderReducedMotion = meta.story({
+	tags: ["!dev", "!autodocs"],
 	beforeEach: () => {
 		const scrollTo = spyOn(HTMLElement.prototype, "scrollTo");
 		const matchMedia = window.matchMedia.bind(window);
@@ -383,6 +514,7 @@ function OlderRows() {
 
 /** Rows that arrive above leave what the reader looks at where it is. */
 export const OlderRowsKeepPlace = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => <OlderRows />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -410,6 +542,7 @@ function JumpToRow() {
 
 /** A message comes to the top of the view. */
 export const ScrollsToAMessage = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => (
 		<div className="flex h-full flex-col">
 			<MessageScrollerProvider anchorPeek={PEEK}>
@@ -460,6 +593,7 @@ function RowsArriveLater() {
 
 /** Asked before its row is there, as a link opens before the first page, the jump waits for the row. */
 export const ScrollsToAMessageThatArrivesLater = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => <RowsArriveLater />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -502,6 +636,7 @@ function ListMountsAgain() {
  * that still waited for its row in the old list does not move the new one.
  */
 export const OpensAgainWhenTheListMountsAgain = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => <ListMountsAgain />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -513,5 +648,73 @@ export const OpensAgainWhenTheListMountsAgain = meta.story({
 		await waitFor(async () => {
 			await expect(Math.round(offsetOf(anchor, viewport))).toBe(PEEK);
 		});
+	},
+});
+
+export const DarkMode = meta.story({
+	...Conversation.input,
+	play: async ({ canvas, userEvent }) => {
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		await viewHeldStill(viewport);
+		await userEvent.click(canvas.getByRole("button", { name: "First question" }));
+		const first = canvas.getByText(discussion[0][1]);
+		await waitFor(async () => expect(offsetOf(first, viewport)).toBeGreaterThanOrEqual(0));
+		const jump = canvas.getByRole("button", { name: "Scroll to end", hidden: true });
+		await waitFor(async () => expect(jump).toHaveAttribute("data-visible"));
+		await userEvent.click(jump);
+		await waitFor(async () => expect(distanceFromEnd(viewport)).toBeLessThanOrEqual(1));
+		await expectNoPageOverflow();
+	},
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+});
+
+/** A list that mounts in a hidden box, as a story or a panel can before it shows. */
+function ShownLater() {
+	const [shown, setShown] = useState(false);
+	return (
+		<div className="flex h-full flex-col">
+			<MessageScrollerProvider anchorPeek={PEEK}>
+				<div className="flex gap-2">
+					<JumpToRow />
+					<Button variant="outline" onClick={() => setShown(true)}>
+						Show
+					</Button>
+				</div>
+				<div className={cn("min-h-0 flex-1", !shown && "hidden")}>
+					<MessageScroller>
+						<MessageScrollerViewport aria-label="Messages">
+							<Rows rows={rowsOf(30)} />
+						</MessageScrollerViewport>
+					</MessageScroller>
+				</div>
+			</MessageScrollerProvider>
+		</div>
+	);
+}
+
+/** A view without height has nothing to measure, so the list opens when the view gets one. */
+export const OpensWhenItIsShown = meta.story({
+	render: () => <ShownLater />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Show" }));
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		const anchor = canvas.getByText("Message m 24");
+		await waitFor(async () => {
+			await expect(Math.round(offsetOf(anchor, viewport))).toBe(PEEK);
+		});
+	},
+});
+
+/** A jump asked while the view is hidden waits for the view, as it waits for its row. */
+export const ScrollsToAMessageOnceItIsShown = meta.story({
+	render: () => <ShownLater />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Go to 10" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show" }));
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		const row = canvas.getByText("Message m 10");
+		await viewHeldStill(viewport);
+		await expect(Math.abs(offsetOf(row, viewport))).toBeLessThan(2);
 	},
 });

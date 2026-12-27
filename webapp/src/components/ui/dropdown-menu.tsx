@@ -30,6 +30,15 @@ import {
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
+/**
+ * **Use it** to offer actions for one subject, such as Rename or Duplicate.
+ * **Not for** a value that a form submits. Use Select.
+ *
+ * Give the trigger an accessible name. Put each action on its item's `onSelect`.
+ * The arrow keys move focus between items. Escape returns focus to the trigger.
+ *
+ * [APG menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) · [UI SDK](https://ui-sdk.dev/docs/react/components/menu)
+ */
 function DropdownMenu({
 	onOpenChange,
 	onOpenChangeComplete,
@@ -47,6 +56,7 @@ function DropdownMenu({
 	);
 }
 
+/** Use `render` for a styled button. Give an icon-only trigger an accessible name. */
 function DropdownMenuTrigger(props: React.ComponentProps<typeof MenuTrigger>) {
 	return <MenuTrigger {...props} />;
 }
@@ -71,7 +81,7 @@ function DropdownMenuContent({
 			side={side}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+				"z-50 max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg bg-popover p-1 wrap-anywhere text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
 				POPUP_MOTION,
 				className,
 			)}
@@ -80,10 +90,12 @@ function DropdownMenuContent({
 	);
 }
 
+/** Keep related commands together. Add a DropdownMenuLabel inside the group to name it. */
 function DropdownMenuGroup(props: React.ComponentProps<typeof MenuGroup>) {
 	return <MenuGroup {...props} />;
 }
 
+/** Label a group. Use `inset` to align the text with items that reserve space for icons. */
 function DropdownMenuLabel({
 	className,
 	inset,
@@ -95,7 +107,7 @@ function DropdownMenuLabel({
 		<MenuGroupLabel
 			data-inset={inset}
 			className={cn(
-				"px-1.5 py-1 text-xs font-medium text-muted-foreground data-[inset]:pl-8",
+				"px-1.5 py-1 text-xs font-medium text-muted-foreground data-[inset]:ps-8",
 				className,
 			)}
 			{...props}
@@ -122,7 +134,7 @@ function DropdownMenuItem({
 			data-inset={inset}
 			data-variant={variant}
 			className={cn(
-				"group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[inset]:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
+				"group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[inset]:ps-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
 				highlightedItem,
 				className,
 			)}
@@ -131,10 +143,12 @@ function DropdownMenuItem({
 	);
 }
 
+/** Nest a trigger and its submenu inside the parent menu content. */
 function DropdownMenuSub(props: React.ComponentProps<typeof MenuSub>) {
 	return <MenuSub {...props} />;
 }
 
+/** Name the branch with a short label. The chevron follows the reading direction. */
 function DropdownMenuSubTrigger({
 	className,
 	inset,
@@ -148,14 +162,14 @@ function DropdownMenuSubTrigger({
 		<MenuSubTrigger
 			data-inset={inset}
 			className={cn(
-				"flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[inset]:pl-8 data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				"flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[inset]:ps-8 data-open:bg-accent data-open:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				highlightedItem,
 				className,
 			)}
 			{...props}
 		>
 			{children}
-			<ChevronRightIcon className="ml-auto" />
+			<ChevronRightIcon aria-hidden className="ms-auto rtl:rotate-180" />
 		</MenuSubTrigger>
 	);
 }
@@ -164,7 +178,7 @@ function DropdownMenuSubTrigger({
 function DropdownMenuSubContent({
 	align = "start",
 	alignOffset = -3,
-	side = "right",
+	side,
 	sideOffset = 0,
 	className,
 	...props
@@ -172,7 +186,7 @@ function DropdownMenuSubContent({
 	return (
 		<MenuSubContent
 			className={cn(
-				"z-50 max-h-(--available-height) w-auto min-w-[96px] overflow-y-auto rounded-md bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+				"z-50 max-h-(--available-height) w-auto max-w-(--available-width) min-w-24 overflow-y-auto overscroll-contain rounded-lg bg-popover p-1 wrap-anywhere text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
 				className,
 			)}
 			align={align}
@@ -184,6 +198,7 @@ function DropdownMenuSubContent({
 	);
 }
 
+/** Toggle an independent option. Use radio items for mutually exclusive choices. */
 function DropdownMenuCheckboxItem({
 	className,
 	children,
@@ -192,13 +207,13 @@ function DropdownMenuCheckboxItem({
 	return (
 		<MenuCheckboxItem
 			className={cn(
-				"relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				"relative flex cursor-default items-center gap-1.5 rounded-md py-1 ps-1.5 pe-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				highlightedItem,
 				className,
 			)}
 			{...props}
 		>
-			<span className="pointer-events-none absolute right-2 flex items-center justify-center">
+			<span className="pointer-events-none absolute end-2 flex items-center justify-center">
 				<MenuItemIndicator>
 					<CheckIcon />
 				</MenuItemIndicator>
@@ -208,27 +223,14 @@ function DropdownMenuCheckboxItem({
 	);
 }
 
-/** The parameter carries the items' type to `onValueChange`; a press always selects a value. */
-function DropdownMenuRadioGroup<Value extends string>({
-	value,
-	defaultValue,
-	onValueChange,
-	...props
-}: Omit<React.ComponentProps<typeof MenuRadioGroup>, "value" | "defaultValue" | "onValueChange"> & {
-	value?: Value;
-	defaultValue?: Value;
-	onValueChange?: (value: Value) => void;
-}) {
-	return (
-		<MenuRadioGroup<Value>
-			value={value}
-			defaultValue={defaultValue}
-			onValueChange={(next) => onValueChange?.(next)}
-			{...props}
-		/>
-	);
+/** Radio choices stay open by default. Call `details.cancel()` to keep the previous choice. */
+function DropdownMenuRadioGroup<Value extends string>(
+	props: React.ComponentProps<typeof MenuRadioGroup<Value>>,
+) {
+	return <MenuRadioGroup<Value> {...props} />;
 }
 
+/** Give each choice a unique value within its DropdownMenuRadioGroup. */
 function DropdownMenuRadioItem({
 	className,
 	children,
@@ -237,13 +239,13 @@ function DropdownMenuRadioItem({
 	return (
 		<MenuRadioItem
 			className={cn(
-				"relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				"relative flex cursor-default items-center gap-1.5 rounded-md py-1 ps-1.5 pe-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				highlightedItem,
 				className,
 			)}
 			{...props}
 		>
-			<span className="pointer-events-none absolute right-2 flex items-center justify-center">
+			<span className="pointer-events-none absolute end-2 flex items-center justify-center">
 				<MenuItemIndicator>
 					<CheckIcon />
 				</MenuItemIndicator>
@@ -253,6 +255,7 @@ function DropdownMenuRadioItem({
 	);
 }
 
+/** Separate sets of commands. Use a group label to explain what they do. */
 function DropdownMenuSeparator({
 	className,
 	...props
@@ -260,12 +263,13 @@ function DropdownMenuSeparator({
 	return <MenuSeparator className={cn("-mx-1 my-1 h-px bg-border", className)} {...props} />;
 }
 
+/** Show a shortcut hint. Register the actual shortcut in the owning view. */
 function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"span">) {
 	return (
 		<span
 			data-slot="dropdown-menu-shortcut"
 			className={cn(
-				"ml-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground",
+				"ms-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground",
 				className,
 			)}
 			{...props}

@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within, mocked } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { LlmModel } from "@/api/types.gen";
 import { DATA_HANDLING_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
@@ -98,7 +98,7 @@ const mockWorkspaces: WorkspaceOption[] = [
  */
 const meta = preview.meta({
 	component: AdminLlmModelFormDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		open: true,

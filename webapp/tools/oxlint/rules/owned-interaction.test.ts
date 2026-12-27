@@ -90,6 +90,25 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		at(
 			'import { ScrollAreaViewport as Viewport } from "@ui-sdk/react/scroll-area";\nconst m = <Viewport role="region" aria-label="Messages" />;',
 		),
+		// The app controls pending while a request runs, independently of the SDK's activation.
+		{
+			...at(
+				'import { Switch as Base } from "@ui-sdk/react/switch"; const a = <Base aria-busy={pending} />;',
+			),
+			filename: path.join(WEBAPP_ROOT, "src/components/ui/switch.tsx"),
+		},
+		{
+			...at(
+				'import { Button } from "@ui-sdk/react/button"; const a = <Button aria-busy={pending} />;',
+			),
+			filename: path.join(WEBAPP_ROOT, "src/components/ui/button.tsx"),
+		},
+		{
+			...at(
+				'import { SelectTrigger } from "@ui-sdk/react/select"; const a = <SelectTrigger aria-busy={pending} />;',
+			),
+			filename: path.join(WEBAPP_ROOT, "src/components/ui/select.tsx"),
+		},
 		// State through the part's props, not its attributes.
 		at('import { Toggle } from "@ui-sdk/react/toggle";\nconst k = <Toggle pressed={on} />;'),
 		// The baseline allows the part attributes the file has.
@@ -101,6 +120,18 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		),
 	],
 	invalid: [
+		{
+			...at(
+				'import { Switch } from "@ui-sdk/react/switch"; const a = <Switch aria-busy={pending} />;',
+			),
+			errors: [{ messageId: "part" }],
+		},
+		{
+			...at(
+				'import { Switch, SwitchThumb } from "@ui-sdk/react/switch"; const a = <Switch aria-checked={pending}><SwitchThumb aria-busy={pending} /></Switch>;',
+			),
+			errors: [{ messageId: "part" }, { messageId: "part" }],
+		},
 		// Outside a primitive, both forms count.
 		{ ...at("api.roving.focus(key);"), errors: [{ messageId: "focus" }] },
 		{

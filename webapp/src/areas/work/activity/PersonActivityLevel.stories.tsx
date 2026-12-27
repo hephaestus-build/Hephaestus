@@ -1,5 +1,5 @@
 import { expect, fn, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ const copy: CopyWorkActionProps = {
 
 const meta = preview.meta({
 	component: PersonActivityLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	// The level slides in; the accessibility check reads it only once it has landed.
 	play: async () => {

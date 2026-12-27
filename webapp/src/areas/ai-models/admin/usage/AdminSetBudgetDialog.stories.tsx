@@ -1,5 +1,5 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { expectAmountRejected } from "@/stories/budget-amount-field";
 
@@ -7,7 +7,7 @@ import { AdminSetBudgetDialog } from "./AdminSetBudgetDialog";
 
 const meta = preview.meta({
 	component: AdminSetBudgetDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		workspace: {

@@ -1,27 +1,14 @@
-// ⚠️ Diverges from the shadcn registry — `shadcn add code-block` drops the following; re-apply it.
-//
-// 1. A header that is the last part of the block also pads its bottom edge, and a footer that is the
-//    first part also pads its top edge. Upstream pads a header only above and a footer only below,
-//    so a block that names a place but quotes no code had its text against the border.
-// 2. Lint conformance only, with no change in behaviour: named React imports, a `u` flag on the
-//    line split, a reason on the empty `catch`, and suppressions for the focusable `<pre>` and the
-//    `counter-reset` style.
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import type * as React from "react";
-import { useEffect, useState } from "react";
-
-import { CheckIcon, CopyIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
 const codeBlockVariants = cva(
-	"group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-lg text-sm has-[>[data-slot=code-block-content]:focus-visible]:ring-3 has-[>[data-slot=code-block-content]:focus-visible]:ring-focus-halo data-[size=sm]:text-xs",
+	"group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-lg border bg-code text-sm text-foreground [--code-inset:--spacing(3)] has-[>[data-slot=code-block-content]:focus-visible]:ring-3 has-[>[data-slot=code-block-content]:focus-visible]:ring-focus-halo data-[size=sm]:text-xs data-[size=sm]:[--code-inset:--spacing(2.5)]",
 	{
 		variants: {
 			variant: {
-				default:
-					"border border-input text-foreground has-[>[data-slot=code-block-content]:focus-visible]:border-ring dark:bg-input/30",
-				destructive: "border border-destructive/30 text-destructive dark:border-destructive/40",
+				default: "border-input has-[>[data-slot=code-block-content]:focus-visible]:border-ring",
+				destructive: "border-destructive/30 dark:border-destructive/40",
 			},
 		},
 		defaultVariants: {
@@ -30,6 +17,13 @@ const codeBlockVariants = cva(
 	},
 );
 
+/**
+ * **Use it** for a passage of source code, a diff or diagnostic output.
+ * **Not for** editing text. Use Textarea. Use inline code for one identifier.
+ *
+ * Show the file path in the header. Wrap logs at narrow widths. Keep horizontal scrolling when
+ * line breaks matter. Give CopyButton the original text without line numbers.
+ */
 function CodeBlock({
 	className,
 	variant = "default",
@@ -48,12 +42,13 @@ function CodeBlock({
 	);
 }
 
+/** A bar that keeps the source path and its actions above the scrollable text. */
 function CodeBlockHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="code-block-header"
 			className={cn(
-				"flex min-w-0 shrink-0 items-center gap-2 px-3 pt-3 text-muted-foreground group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:pt-2.5 group-data-[variant=destructive]/code-block:text-destructive last:pb-3 group-data-[size=sm]/code-block:last:pb-2.5 *:has-[>[data-slot=code-block-title]]:min-w-0",
+				"flex min-h-10 min-w-0 shrink-0 items-center gap-2 border-b border-input bg-code-header px-(--code-inset) py-2 text-muted-foreground group-data-[size=sm]/code-block:min-h-8 group-data-[size=sm]/code-block:py-1.5 group-data-[variant=destructive]/code-block:border-destructive/20 group-data-[variant=destructive]/code-block:bg-badge-destructive group-data-[variant=destructive]/code-block:text-destructive last:border-b-0 *:has-[>[data-slot=code-block-title]]:min-w-0 [[data-slot=code-block-content]+&]:border-t",
 				className,
 			)}
 			{...props}
@@ -61,6 +56,7 @@ function CodeBlockHeader({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
+/** The file path or other source identifier. */
 function CodeBlockTitle({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -74,6 +70,7 @@ function CodeBlockTitle({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
+/** Place actions in the header to keep them visible, or directly in the block for hover and focus. */
 function CodeBlockActions({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -87,53 +84,7 @@ function CodeBlockActions({ className, ...props }: React.ComponentProps<"div">) 
 	);
 }
 
-function CodeBlockCopyButton({
-	value,
-	variant = "ghost",
-	size = "icon-xs",
-	className,
-	onClick,
-	...props
-}: React.ComponentProps<typeof Button> & { value: string }) {
-	const [copied, setCopied] = useState(false);
-
-	useEffect(() => {
-		if (!copied) {
-			return;
-		}
-
-		const timeout = setTimeout(() => setCopied(false), 2000);
-		return () => clearTimeout(timeout);
-	}, [copied]);
-
-	return (
-		<>
-			<Button
-				data-copied={copied || undefined}
-				variant={variant}
-				size={size}
-				aria-label={copied ? "Copied" : "Copy"}
-				className={cn(className)}
-				onClick={(event) => {
-					onClick?.(event);
-					navigator.clipboard
-						.writeText(value)
-						.then(() => setCopied(true))
-						.catch(() => {
-							// A refused write leaves the button as it was.
-						});
-				}}
-				{...props}
-			>
-				{copied ? <CheckIcon /> : <CopyIcon />}
-			</Button>
-			<span aria-live="polite" className="sr-only">
-				{copied ? "Copied" : ""}
-			</span>
-		</>
-	);
-}
-
+/** Preserves line breaks and keeps source code left to right inside any surrounding text. */
 function CodeBlockContent({
 	className,
 	children,
@@ -143,8 +94,11 @@ function CodeBlockContent({
 	startLine = 1,
 	...props
 }: React.ComponentProps<"pre"> & {
+	/** Break long lines within the available width. */
 	wrap?: boolean;
+	/** Number each line of a string, or each explicit CodeBlockLine. */
 	lineNumbers?: boolean;
+	/** The first line number when the block quotes part of a larger file. */
 	startLine?: number;
 }) {
 	return (
@@ -158,7 +112,7 @@ function CodeBlockContent({
 			// oxlint-disable-next-line shadcn/no-inline-styles -- The counter starts at the caller's `startLine`, a runtime number.
 			style={{ counterReset: `line ${startLine - 1}`, ...style }}
 			className={cn(
-				"min-h-0 min-w-0 scroll-fade-x scrollbar-thin overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-has-data-[slot=code-block-footer]/code-block:pb-2 group-has-data-[slot=code-block-header]/code-block:pt-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5 data-wrap:scroll-fade-y data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap",
+				"min-h-0 min-w-0 scroll-fade-x scrollbar-thin overflow-auto p-(--code-inset) text-start font-mono leading-relaxed outline-hidden data-wrap:scroll-fade-y data-wrap:wrap-anywhere data-wrap:whitespace-pre-wrap",
 				className,
 			)}
 			{...props}
@@ -179,14 +133,14 @@ function CodeBlockContent({
 }
 
 const codeBlockLineVariants = cva(
-	"relative -mx-3 block min-h-lh px-3 group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5 before:min-w-6 before:text-end before:text-muted-foreground after:absolute after:start-1 after:top-0 after:text-muted-foreground after:select-none in-data-numbered:col-span-2 in-data-numbered:grid in-data-numbered:grid-cols-subgrid in-data-numbered:gap-x-3 in-data-numbered:[counter-increment:line] in-data-numbered:before:content-[counter(line)] in-data-numbered:before:select-none in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']",
+	"relative -mx-(--code-inset) block min-h-lh px-(--code-inset) before:min-w-6 before:text-end before:text-muted-foreground before:tabular-nums after:absolute after:start-(--code-inset) after:top-0 after:select-none in-data-numbered:col-span-2 in-data-numbered:grid in-data-numbered:grid-cols-subgrid in-data-numbered:gap-x-3 in-data-numbered:[counter-increment:line] in-data-numbered:before:content-[counter(line)] in-data-numbered:before:select-none in-[[data-slot=code-block-content]:has([data-variant=added],[data-variant=removed])]:ps-7 in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']",
 	{
 		variants: {
 			variant: {
 				default: "",
-				added: "bg-muted after:content-['+']",
+				added: "bg-success/10 after:text-success after:content-['+']",
 				removed: "bg-destructive/10 after:text-destructive after:content-['−']",
-				highlighted: "bg-muted",
+				highlighted: "bg-marked/50 after:inset-y-0 after:start-0 after:w-0.5 after:bg-brand",
 			},
 		},
 		defaultVariants: {
@@ -195,6 +149,10 @@ const codeBlockLineVariants = cva(
 	},
 );
 
+/**
+ * One line of a diff or a passage. Added and removed lines carry a sign and the highlighted line
+ * carries an edge, so color is never the only mark.
+ */
 function CodeBlockLine({
 	className,
 	variant = "default",
@@ -222,12 +180,13 @@ function CodeBlockLine({
 	);
 }
 
+/** Shows the origin of a passage or a reason for omitting it. */
 function CodeBlockFooter({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="code-block-footer"
 			className={cn(
-				"flex min-w-0 shrink-0 items-center gap-2 px-3 pb-3 text-muted-foreground group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:pb-2.5 first:pt-3 group-data-[size=sm]/code-block:first:pt-2.5",
+				"flex min-w-0 shrink-0 items-center gap-2 px-(--code-inset) py-2 text-muted-foreground [[data-slot=code-block-content]+&]:border-t [[data-slot=code-block-content]+&]:border-input",
 				className,
 			)}
 			{...props}
@@ -240,7 +199,6 @@ export {
 	CodeBlockHeader,
 	CodeBlockTitle,
 	CodeBlockActions,
-	CodeBlockCopyButton,
 	CodeBlockContent,
 	CodeBlockLine,
 	CodeBlockFooter,

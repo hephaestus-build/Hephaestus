@@ -1,33 +1,46 @@
-import { expect, userEvent, waitFor } from "storybook/test";
+import { expect, fn, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion";
 
-/**
- * Tab moves between the triggers, and Enter or Space opens and closes a panel. One panel is open at a time unless `multiple` is set.
- */
 const meta = preview.meta({
-	component: AccordionItem,
+	component: Accordion,
+	tags: ["autodocs"],
+	subcomponents: { AccordionContent, AccordionItem, AccordionTrigger },
 	parameters: { layout: "padded" },
-	args: { value: "decides", variant: "default" },
+	decorators: [
+		(Story) => (
+			<div className="mx-auto max-w-lg">
+				<Story />
+			</div>
+		),
+	],
+	args: { "aria-label": "Practice review details", onValueChange: fn() },
 	render: (args) => (
-		<Accordion aria-label="Practice review details">
-			<AccordionItem {...args}>
+		<Accordion {...args}>
+			<AccordionItem value="decides">
 				<AccordionTrigger>How it decides</AccordionTrigger>
-				<AccordionContent>Judge whether the change explains why it was made.</AccordionContent>
+				<AccordionContent>
+					Hephaestus checks whether the pull request explains why the change was needed.
+				</AccordionContent>
 			</AccordionItem>
-			<AccordionItem value="script" variant={args.variant}>
-				<AccordionTrigger>Practice script</AccordionTrigger>
-				<AccordionContent>definePracticeScript(…)</AccordionContent>
+			<AccordionItem value="script">
+				<AccordionTrigger>What can I change?</AccordionTrigger>
+				<AccordionContent>
+					Edit the practice to describe what counts as an explanation for your team.
+				</AccordionContent>
 			</AccordionItem>
 		</Accordion>
 	),
 });
 
+export const Default = meta.story();
+
 export const Keyboard = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas }) => {
 		const decides = canvas.getByRole("button", { name: "How it decides" });
-		const script = canvas.getByRole("button", { name: "Practice script" });
+		const script = canvas.getByRole("button", { name: "What can I change?" });
 		// Safari's default Tab order reaches a button only with an explicit tabindex.
 		await expect(decides).toHaveAttribute("tabindex", "0");
 		await userEvent.tab();
@@ -51,11 +64,14 @@ export const Keyboard = meta.story({
 
 /** Under a record sheet's `h3` section, the trigger is an `h4`. */
 export const HeadingLevel = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => (
 		<Accordion>
 			<AccordionItem value="decides">
 				<AccordionTrigger headingLevel={4}>How it decides</AccordionTrigger>
-				<AccordionContent>Judge whether the change explains why it was made.</AccordionContent>
+				<AccordionContent>
+					Hephaestus checks whether the pull request explains why the change was needed.
+				</AccordionContent>
 			</AccordionItem>
 		</Accordion>
 	),
@@ -65,11 +81,42 @@ export const HeadingLevel = meta.story({
 	},
 });
 
+/** Give each section a boundary when it stands on its own. The whole heading opens the section. */
 export const Card = meta.story({
-	args: { variant: "card" },
+	args: { defaultValue: ["decides"] },
+	render: (args) => (
+		<Accordion {...args}>
+			<AccordionItem value="decides" variant="card">
+				<AccordionTrigger>Who can see my feedback?</AccordionTrigger>
+				<AccordionContent>
+					<p className="text-muted-foreground">
+						Your practice page is private. People who can read the pull request can see comments
+						posted there.
+					</p>
+				</AccordionContent>
+			</AccordionItem>
+			<AccordionItem value="script" variant="card">
+				<AccordionTrigger>Where can I ask a follow-up question?</AccordionTrigger>
+				<AccordionContent>
+					<p className="text-muted-foreground">
+						Open a private conversation with Hephaestus from your practice page.
+					</p>
+				</AccordionContent>
+			</AccordionItem>
+		</Accordion>
+	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "How it decides" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Practice script" })).toBeVisible();
+		const first = canvas.getByRole("button", { name: "Who can see my feedback?" });
+		const second = canvas.getByRole("button", { name: /follow-up question/u });
+		const text = canvas.getByText(/^Your practice page/u);
+		const inset = text.getBoundingClientRect().left - first.getBoundingClientRect().left;
+		await expect(inset).toBeGreaterThanOrEqual(12);
+		await expect(Number.parseFloat(getComputedStyle(first).paddingInlineStart)).toBeCloseTo(
+			inset,
+			0,
+		);
+		await expect(second).toHaveAttribute("aria-expanded", "false");
+		await expect(first).toHaveAttribute("aria-expanded", "true");
 	},
 });
 
@@ -89,6 +136,7 @@ export const Disabled = meta.story({
 
 /** UI SDK issue #1057: a panel closed while it opens must not stay on the page. */
 export const ClosedWhileOpening = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas }) => {
 		const decides = canvas.getByRole("button", { name: "How it decides" });
 		decides.click();
@@ -101,4 +149,29 @@ export const ClosedWhileOpening = meta.story({
 		});
 		await expect(canvas.queryByText(/explains why/u)).not.toBeInTheDocument();
 	},
+});
+
+export const Multiple = meta.story({
+	args: { multiple: true, defaultValue: ["decides"] },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ args, canvas }) => {
+		const script = canvas.getByRole("button", { name: "What can I change?" });
+		script.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onValueChange).toHaveBeenCalledWith(
+			["decides", "script"],
+			expect.objectContaining({ reason: "trigger-press" }),
+		);
+		await expect(canvas.getByRole("button", { name: "How it decides" })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
+		await expect(script).toHaveAttribute("aria-expanded", "true");
+	},
+});
+
+export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
+	args: { defaultValue: ["decides"] },
+	globals: { theme: "dark" },
 });

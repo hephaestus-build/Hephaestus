@@ -1,6 +1,6 @@
 import { useSearch } from "@tanstack/react-router";
 import { expect, fn, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 import type { PublicActivityPersonDetail } from "@/api/types.gen";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import type { PeopleTableState } from "./ActivityPeopleTable";
@@ -147,6 +147,7 @@ function PublicActivityStory(args: PublicActivityPageProps) {
 const meta = preview.meta({
 	component: PublicActivityPage,
 	parameters: {
+		docs: modalDocs,
 		router: { initialUrl: "/" },
 		layout: "fullscreen",
 		chromatic: { viewports: [320, 1440] },
