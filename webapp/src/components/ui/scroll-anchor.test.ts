@@ -131,9 +131,8 @@ describe("messageLog", () => {
 			view.api.scrollToMessage("a");
 			expect(scrolls).toStrictEqual([]);
 			size.height = 40;
-			for (const onResize of [...observed]) {
-				onResize([], new Observer(onResize));
-			}
+			// The first observer is the one the log's bind made.
+			observed[0]?.([], new Observer(vi.fn()));
 			await vi.waitFor(() => expect(scrolls).toStrictEqual([{ top: 300, behavior: "instant" }]));
 		} finally {
 			view.unmount();
