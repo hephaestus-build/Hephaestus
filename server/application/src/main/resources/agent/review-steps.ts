@@ -14,6 +14,7 @@ import {
 	MAX_GATEWAY_RESPONSE_REPLAYS,
 	untilGatewayTakes,
 } from "./gateway-connection.ts";
+import { ATTEMPT_ENDED } from "./pi-model-failure.ts";
 import { answerText } from "./pi-runner-retry.ts";
 import { z } from "./work/practice-scripts/lib/core/practice-script.ts";
 
@@ -180,7 +181,9 @@ function pathOf(at: StepAt): StepPath {
 
 /** The server names a code. Any other text of an answer can quote the call, so it stays out of the error. */
 async function stopOf(response: Response): Promise<StepError> {
-	const detail = await answerText(response);
+	const text = await answerText(response);
+	// Every route of a run says this end in the same words, and not as a code.
+	const detail = text === ATTEMPT_ENDED ? "ATTEMPT_ENDED" : text;
 	return isStop(detail)
 		? new StepError(detail)
 		: new StepError("STEP_REFUSED", `The server refused a step: HTTP ${response.status}`);

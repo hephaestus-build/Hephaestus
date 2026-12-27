@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 
 import { GatewayUnavailableError } from "../../../main/resources/agent/gateway-connection.ts";
+import { ATTEMPT_ENDED } from "../../../main/resources/agent/pi-model-failure.ts";
 import {
 	reviewSteps,
 	StepError,
@@ -191,8 +192,12 @@ void test("an output that the server cannot store ends the step as failed", asyn
 });
 
 void test("a refusal stops the program with the server's code, and its work never runs", async () => {
-	for (const code of ["ATTEMPT_ENDED", "STEP_CHANGED", "STEP_EXPIRED"]) {
-		const { steps } = gateway([refused(409, code)]);
+	for (const [detail, code] of [
+		[ATTEMPT_ENDED, "ATTEMPT_ENDED"],
+		["STEP_CHANGED", "STEP_CHANGED"],
+		["STEP_EXPIRED", "STEP_EXPIRED"],
+	] as const) {
+		const { steps } = gateway([refused(409, detail)]);
 		await assert.rejects(
 			steps.step(at(), async () => assert.fail("the work ran")),
 			(error) => error instanceof StepError && error.stops && error.code === code,

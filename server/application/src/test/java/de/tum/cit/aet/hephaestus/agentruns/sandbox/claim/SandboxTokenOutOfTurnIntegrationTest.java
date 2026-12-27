@@ -352,6 +352,8 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
     }
 
+    private static final UUID STEP = UUID.randomUUID();
+
     /** Every run endpoint of the gateway: the method, the route below the run and its content type. */
     private static final List<String[]> RUN_ROUTES = List.of(
             new String[] {"GET", "context", "application/json"},
@@ -365,7 +367,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             new String[] {"GET", "runtime/workspace", "application/json"},
             new String[] {"POST", "runtime/result", "application/x-tar"},
             new String[] {"POST", "steps/begin", "application/json"},
-            new String[] {"POST", "steps/" + UUID.randomUUID() + "/finish", "application/json"},
+            new String[] {"POST", "steps/" + STEP + "/finish", "application/json"},
             new String[] {"POST", "turn/link-result", "application/json"},
             new String[] {"POST", "turn/link-problem", "application/json"},
             new String[] {"POST", "turn/show-feedback", "application/json"},
@@ -451,7 +453,9 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             }
         }
 
-        assertThat(RUN_ROUTES.stream().map(route -> route[0] + " " + route[1].replace("tools/read", "tools/{name}")))
+        assertThat(RUN_ROUTES.stream()
+                        .map(route -> route[0] + " "
+                                + route[1].replace("tools/read", "tools/{name}").replace(STEP.toString(), "{stepId}")))
                 .containsExactlyInAnyOrderElementsOf(mapped);
     }
 
