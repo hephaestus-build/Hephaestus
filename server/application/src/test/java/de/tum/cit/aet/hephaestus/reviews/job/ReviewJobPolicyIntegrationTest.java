@@ -3085,7 +3085,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         doThrow(new ReviewJobStateConflictException(
                         "The configured model or judgment options changed after the review was pinned"))
                 .when(methods)
-                .require(any(), eq("review"), any());
+                .requireReviewModel(any(), any());
 
         assertThat(claimLeased(job)).isEmpty();
 
@@ -3099,7 +3099,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheJobQueuedWhenModelAdmissionFailsUnexpectedly() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var failure = new IllegalStateException("Unexpected programming error");
-        doThrow(failure).when(methods).require(any(), any(), any());
+        doThrow(failure).when(methods).requireReviewModel(any(), any());
         // The lease's transaction rolls back with the failure, so the run and its job wait for the next pull.
         assertThatThrownBy(() -> claimLeased(job)).isSameAs(failure);
         assertThat(jobs.findById(job.getId()))

@@ -247,6 +247,7 @@
   "work.reason.invalid-script": "Das Skript ist ungültig.",
   "work.reason.issue-snapshot-changed": "Das Issue hat sich nach der Prüfung geändert.",
   "work.reason.item-capability-unsupported": "Diese Art von Arbeit unterstützt eine erforderliche Prüffunktion nicht.",
+  "work.reason.model-purpose-unknown": "Diese Praktik braucht eine Art von Modell, die diese Version von Hephaestus nicht kennt.",
   "work.reason.item-closed": "Der Eintrag wurde geschlossen.",
   "work.reason.item-gone": "Die Arbeit ist nicht mehr verfügbar.",
   "work.reason.item-merged": "Die Änderung wurde übernommen.",

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
@@ -199,7 +200,7 @@ public class ReviewSummaryQueryService {
                     .map(ReviewPractice::getMethod)
                     .filter(Objects::nonNull)
                     .flatMap(m -> m.models().stream())
-                    .filter(m -> m.slot().equals("review") && m.model() != null)
+                    .filter(m -> m.slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()) && m.model() != null)
                     .map(m -> Objects.requireNonNull(m.model()).modelId())
                     .findFirst()
                     .orElse(null);
