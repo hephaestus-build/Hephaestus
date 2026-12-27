@@ -65,7 +65,7 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
 
     @Query(value = """
         SELECT i.workspace_id AS workspaceId, i.id AS itemId
-        FROM issue w JOIN repository r ON r.id=w.repository_id AND r.provider_id=w.provider_id
+        FROM issue w JOIN repository r ON r.id=w.repository_id AND w.provider_id=r.provider_id
         JOIN identity_provider_view p ON p.id=r.provider_id
         JOIN item i ON i.source_id=w.id AND i.kind=CASE w.issue_type WHEN 'PULL_REQUEST' THEN 'scm.pull_request' ELSE 'scm.issue' END
         WHERE r.id=:repositoryId AND p.type=:provider

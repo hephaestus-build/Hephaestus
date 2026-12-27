@@ -518,7 +518,7 @@ public class FeedbackCopyRepository {
     }
 
     /** The caller holds the feedback rows. Lock every affected copy before any placement. */
-    void removed(long workspaceId, List<UUID> owners, List<String> references) {
+    public void removed(long workspaceId, List<UUID> owners, List<String> references) {
         if (owners.isEmpty() || references.isEmpty()) return;
         var ids = rows.commentsToDelete(workspaceId, owners.toArray(UUID[]::new), false);
         placements.removed(workspaceId, ids.toArray(UUID[]::new), references);

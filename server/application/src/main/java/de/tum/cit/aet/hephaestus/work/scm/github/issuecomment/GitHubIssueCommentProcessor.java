@@ -329,11 +329,12 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
      * we must remove the comment from the parent Issue's collection before deleting
      * to avoid TransientObjectException when Hibernate flushes the persistence context.
      *
-     * @param commentId the ID of the comment to delete
+     * @param dto the deleted comment from the event
      * @param context processing context
      */
     @Transactional
-    public void delete(@Nullable Long commentId, @Nullable String nodeId, ProcessingContext context) {
+    public void delete(GitHubCommentDTO dto, ProcessingContext context) {
+        Long commentId = dto.id();
         if (commentId == null) {
             return;
         }
@@ -354,8 +355,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                     }
 
                     commentRepository.delete(comment);
-                    eventPublisher.publishEvent(
-                            new ScmDomainEvent.CommentDeleted(commentId, issueId, nodeId, EventContext.from(context)));
+                    eventPublisher.publishEvent(new ScmDomainEvent.CommentDeleted(
+                            commentId, issueId, dto.nodeId(), EventContext.from(context)));
                     log.info("Deleted comment: commentId={}", commentId);
                 });
     }
