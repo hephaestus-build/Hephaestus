@@ -19,6 +19,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -51,6 +53,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanItemVersions;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.context.CaptureConsentRefusedException;
@@ -123,6 +126,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             new FileItemDescriptor(),
             new RepositoryItemDescriptor()));
     private final JsonMapper mapper = new JsonMapper();
+    private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ClasspathSourceCatalogRegistry sourceCatalog = new ClasspathSourceCatalogRegistry(mapper, clock);
     private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
@@ -138,10 +142,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
             sourceCatalog,
-            new ReadyPracticeInputs(
-                    catalog,
-                    new PracticeScriptInputs(mapper),
-                    new WorkflowInputs(mock(PracticeWorkflows.class), mapper)));
+            new ReadyPracticeInputs(catalog, new PracticeScriptInputs(mapper), new WorkflowInputs(workflows, mapper)));
 
     private ReviewJob prepare(boolean available) {
         return prepare(
@@ -264,6 +265,62 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         argThat(report ->
                                 report != null && report.decisions().stream().noneMatch(report::runs)));
         verify(source, never()).record(any(), any());
+    }
+
+    @Test
+    void shouldStageTheRunOfAPackageWithTheJobAndThePracticesThatAreStillOpen() {
+        var job = prepare(true);
+        var document = RuntimeReviewTestData.assignment(5L, null);
+        var reads = new PracticeReads("3.2.0", List.of(read("docs.document.core", ReadNeed.REQUIRED)));
+        var kept = practice(document, document.item(), 31, "clear-names", reads);
+        var open = practice(document, document.item(), 41, "names-risk", reads);
+        when(assignments.load(job)).thenReturn(List.of(kept, open));
+        when(assignments.review(job))
+                .thenReturn(new ReviewSnapshot(
+                        job.getReviewId(),
+                        kept.item().workspaceId(),
+                        kept.item(),
+                        ReviewKind.ITEM,
+                        kept.version(),
+                        ReviewOrigin.REQUEST,
+                        1,
+                        List.of(kept.practice(), open.practice()),
+                        List.of(new WorkflowInvocation(
+                                50,
+                                List.of(
+                                        kept.practice().practiceId(),
+                                        open.practice().practiceId()))),
+                        null,
+                        null));
+        when(members.capture(eq(1L), eq(job.getReviewId()), eq(job.getId()), eq(job.getAttempt()), any()))
+                .thenReturn(Set.of(kept.practice().practiceId()));
+        var packaged = new PinnedWorkflow.Workflow(
+                50,
+                "hand-off",
+                1,
+                "Hand-off",
+                "d".repeat(64),
+                true,
+                List.of(),
+                Map.of("names-risk", List.of("review-agent")));
+        when(workflows.pinned(1L, Set.of(open.practice().practiceVersionId())))
+                .thenReturn(Map.of(open.practice().practiceVersionId(), new PinnedWorkflow("names-risk", packaged)));
+        when(workflows.files(1L, 50)).thenReturn(Map.of("workflow.ts", "export {};"));
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNotNull();
+        }
+
+        ArgumentCaptor<PreparedEvidence> captured = ArgumentCaptor.captor();
+        verify(files).prepare(eq(job), captured.capture(), any());
+        var run = mapper.readTree(captured.getValue().files().get("inputs/workflows/0/run.json"));
+        assertThat(run.path("assignments")).singleElement().satisfies(assignment -> {
+            assertThat(assignment.path("slug").asString()).isEqualTo("names-risk");
+            assertThat(assignment.path("key").asString())
+                    .isEqualTo(CanonicalDigest.sha256Hex(
+                                    job.getId() + ":41:" + open.item().itemId())
+                            .substring(0, 32));
+        });
     }
 
     @Test

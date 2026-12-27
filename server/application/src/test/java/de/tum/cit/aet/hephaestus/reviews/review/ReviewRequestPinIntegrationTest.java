@@ -493,6 +493,28 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .containsExactlyInAnyOrder("names-issue", "verify");
     }
 
+    /** Its practice is still checked from the definition. */
+    @Test
+    void shouldStoreNoRunOfAPackageForATrial(@Autowired ReviewSnapshotQuery snapshots) {
+        var review = itemReview();
+        recordFingerprintReads(review.ref());
+        long practice = another(review, List.of("review-agent"));
+
+        var id = service.request(ReviewRequest.builder()
+                .workspaceId(review.workspace())
+                .itemId(review.ref().itemId())
+                .kind(ReviewKind.TRIAL)
+                .origin(ReviewOrigin.TRIAL)
+                .requestedById(review.request().requestedById())
+                .practiceIds(List.of(practice))
+                .requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
+                .build());
+
+        assertThat(snapshots.find(review.workspace(), id).orElseThrow().invocations())
+                .isEmpty();
+    }
+
     /** Saves a package that checks practices like {@code like} in one run, each with the model purposes it lists. */
     private long workflowPackage(
             long workspace, Practice like, PracticeDefinition definition, Map<String, List<String>> purposes) {

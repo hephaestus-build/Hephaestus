@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -18,6 +19,17 @@ class SubmissionContractTest extends BaseUnitTest {
                         new SubmittedResultDTO(slug, id, version, new JsonMapper().createObjectNode(), List.of(), null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid " + field);
+    }
+
+    /** The digest of a request covers its JSON, and a request that an older server took has no such field. */
+    @Test
+    void shouldNameNoStepInTheRequestWhenNoPackageRan() {
+        var json = new JsonMapper();
+        var without = new SubmittedResultDTO("clear-names", "2", "v1", json.createObjectNode(), List.of(), null);
+        var with = new SubmittedResultDTO("clear-names", "2", "v1", json.createObjectNode(), List.of(), "run/check");
+
+        assertThat(json.valueToTree(without).has("stepPath")).isFalse();
+        assertThat(json.valueToTree(with).path("stepPath").asString()).isEqualTo("run/check");
     }
 
     @Test
