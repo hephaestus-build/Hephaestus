@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.adapter;
 
+import static de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyFixture.message;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +27,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.contract.Message;
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
@@ -33,7 +36,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.RequestAnswerText;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import java.time.Clock;
@@ -53,12 +55,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-01-01T12:00:00Z");
+    private static final Message.Place PLACE = new Message.Place("GITHUB", 3L, "repo#4", "45");
     private final AgentActions actions = mock(AgentActions.class);
     private final ScmCommentReplySink sink = mock(ScmCommentReplySink.class);
     private final ActionAttempt.Fence fence = mock(ActionAttempt.Fence.class);
     private final ActiveConnections connections = mock(ActiveConnections.class);
     private final ConnectionLocks locks = mock(ConnectionLocks.class);
-    private final WorkDeliveryTarget targets = mock(WorkDeliveryTarget.class);
+    private final MessageOwner owner = mock(MessageOwner.class);
     private final ReviewCommandReplyAdapter adapter = adapter(List.of(sink), ScmFeedbackFixtures.formatter());
 
     private ReviewCommandReplyAdapter adapter(List<ScmCommentReplySink> sinks, RequestAnswerText answerText) {
@@ -67,7 +70,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 sinks,
                 connections,
                 locks,
-                targets,
+                owner,
                 answerText,
                 JsonMapper.shared(),
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -79,15 +82,16 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldIdentifyTheNativeCommandAcrossRedeliveryAndRestore() {
-        adapter.reply(IntegrationKind.GITHUB, "45", 2L, 3L, "repo#4", "First");
-        adapter.reply(IntegrationKind.GITHUB, "45", 2L, 19L, "renamed#4", "Second");
-        adapter.reply(IntegrationKind.GITHUB, "45", 7L, 3L, "repo#4", "Other workspace");
-        adapter.reply(IntegrationKind.GITHUB, "46", 2L, 3L, "repo#4", "Other command");
+        adapter.want(message("45", 2L, 3L, "repo#4", "First"));
+        adapter.want(message("45", 2L, 19L, "renamed#4", "Second"));
+        adapter.want(message("45", 7L, 3L, "repo#4", "Other workspace"));
+        adapter.want(message("46", 2L, 3L, "repo#4", "Other command"));
         var requests = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions, times(4)).enqueue(requests.capture());
         var first = requests.getAllValues().getFirst();
         assertThat(first.kind()).isEqualTo(ActionKind.REVIEW_COMMAND_REPLY);
         assertThat(first.deliveryKey()).startsWith("reply:v1:");
+        assertThat(first.idempotencyKey()).isEqualTo("review-command:2:GITHUB:45");
         assertThat(requests.getAllValues().get(1).idempotencyKey()).isEqualTo(first.idempotencyKey());
         assertThat(requests.getAllValues())
                 .extracting(ActionRequest::deliveryKey)
@@ -282,7 +286,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         when(locks.shareActive(2L, 8L)).thenReturn(connected);
         // A new connection of the same kind does not stand in for the one that brought the command.
         when(locks.shareActive(2L, 9L)).thenReturn(true);
-        when(targets.isReachable(2L, 3L)).thenReturn(monitored);
+        when(owner.mayGo(2L, PLACE)).thenReturn(monitored);
 
         assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isEqualTo(current);
         assertThat(adapter.sourceIsCurrent(2L, request.payload(), true))
@@ -294,7 +298,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     void shouldAskTheActiveConnectionForAnAnswerThatWasQueuedWithoutOne() {
         when(connections.findActiveId(2L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
         var request = queue();
-        when(targets.isReachable(2L, 3L)).thenReturn(true);
+        when(owner.mayGo(2L, PLACE)).thenReturn(true);
         assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isFalse();
 
         when(connections.findActiveId(2L, IntegrationKind.GITHUB)).thenReturn(Optional.of(9L));
@@ -308,7 +312,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
 
     private ActionRequest queue(String text) {
         when(sink.kind()).thenReturn(IntegrationKind.GITHUB);
-        adapter.reply(IntegrationKind.GITHUB, "45", 2L, 3L, "repo#4", text);
+        adapter.want(message("45", 2L, 3L, "repo#4", text));
         var request = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions).enqueue(request.capture());
         return request.getValue();

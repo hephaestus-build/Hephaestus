@@ -100,6 +100,7 @@ public final class SandboxReviewClaims {
                 calls,
                 context.getBean(RunModelAdmission.class),
                 context.getBean(ReviewAssignmentProgress.class),
+                context.getBean(ReviewJobAssignments.class),
                 context.getBean(AgentRuns.class),
                 context.getBean(ActiveWorkspaceIds.class),
                 sourceHold(context),

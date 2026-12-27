@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextCheck;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace;
+import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -152,7 +153,7 @@ final class CompositionEvalCases {
                                             .map(error -> "- " + error)
                                             .toList()),
                     null);
-        var texts = WorkPlaceComposer.texts(composed, scenario.turn().restable());
+        var texts = texts(composed, scenario.turn().restable());
         var refused = FeedbackTextCheck.refusal(texts, quotes(scenario.response()), Set.of());
         if (refused == null) return new Checked(true, List.of(), null, null);
         String reason = refused.correction();
@@ -697,8 +698,7 @@ final class CompositionEvalCases {
             var texts = new LinkedHashMap<String, FeedbackTextPolicy.ComposedText>();
             for (int i = 0; i < draft.feedback.size(); i++) {
                 var piece = draft.feedback.get(i);
-                texts.put(
-                        "feedback[" + i + "]", WorkPlaceComposer.text(piece.feedbackBody(), piece.basedOn(), results));
+                texts.put("feedback[" + i + "]", text(piece.feedbackBody(), piece.basedOn(), results));
             }
             var verified = destination.equals("PRACTICE_PAGE") ? supportedItems(response) : Set.<String>of();
             var refused = FeedbackTextCheck.refusal(texts, quotes(response), verified);
@@ -811,7 +811,7 @@ final class CompositionEvalCases {
                 null,
                 gitlab ? IntegrationKind.GITLAB : IntegrationKind.GITHUB,
                 (gitlab ? "!" : "#") + number,
-                (earlier == 0 ? "" : "Earlier ") + work.path("title").asString(),
+                null,
                 url,
                 container,
                 null,
@@ -908,9 +908,7 @@ final class CompositionEvalCases {
     }
 
     private static JsonNode catalog() throws IOException {
-        try (var stream = CompositionEvalCases.class.getResourceAsStream("/practices/default-catalog.json")) {
-            return MAPPER.readTree(Objects.requireNonNull(stream).readAllBytes());
-        }
+        return ShippedCatalogFixture.tree();
     }
 
     private static String uuid(String caseId, String name) {
@@ -966,5 +964,30 @@ final class CompositionEvalCases {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
+    }
+    /** The review's texts by field, each with the words of the results that it rests on. */
+    private static Map<String, FeedbackTextPolicy.ComposedText> texts(
+            ReviewOnWork.ComposedReview review, Map<String, Evidence.Result> results) {
+        var texts = new LinkedHashMap<String, FeedbackTextPolicy.ComposedText>();
+        var summary = review.summary();
+        if (summary != null) texts.put("summary", text(summary.body(), summary.basedOn(), results));
+        for (int index = 0; index < review.inline().size(); index++) {
+            var note = review.inline().get(index);
+            texts.put("notes[" + index + "]", text(note.body(), note.basedOn(), results));
+        }
+        return texts;
+    }
+
+    private static FeedbackTextPolicy.ComposedText text(
+            String body, List<Evidence.Ref> basedOn, Map<String, Evidence.Result> results) {
+        return new FeedbackTextPolicy.ComposedText(
+                body,
+                basedOn.stream()
+                        .map(Evidence.Ref::resultId)
+                        .distinct()
+                        .map(results::get)
+                        .filter(Objects::nonNull)
+                        .flatMap(result -> result.observations().stream())
+                        .toList());
     }
 }

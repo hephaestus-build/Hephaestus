@@ -30,7 +30,7 @@ class ReviewPracticeQueriesAdapterTest extends BaseUnitTest {
     @Test
     void shouldKeepTheRecordedDefinitionWhenACallerChangesItsCopy() {
         var definition = new JsonMapper().createObjectNode().putNull("about");
-        var pin = new PracticeVersionFacts(1, 2, 3, "tests", 1, null, "digest", definition);
+        var pin = new PracticeVersionFacts(1, 2, 3, "tests", 1, null, "digest", 2, definition);
         definition.remove("about");
         var read = pin.definition();
         assertThat(read.path("about").isNull()).isTrue();
@@ -39,7 +39,7 @@ class ReviewPracticeQueriesAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldOmitAnotherPracticesPinAndAnAbsentVersionWhenReadingABatch() {
-        var pin = new PracticeVersionFacts(1, 2, 3, "tests", 1, null, "digest", new JsonMapper().createObjectNode());
+        var pin = new PracticeVersionFacts(1, 2, 3, "tests", 1, null, "digest", 2, new JsonMapper().createObjectNode());
         var batch = Map.of(pin.id(), pin);
         assertThat(PracticeVersionFacts.pinned(batch, 3, 2L)).isSameAs(pin);
         assertThat(PracticeVersionFacts.pinned(batch, 4, 2L)).isNull();
@@ -52,7 +52,7 @@ class ReviewPracticeQueriesAdapterTest extends BaseUnitTest {
         assertThat(queries.inUseById(1, Set.of())).isEmpty();
         assertThat(queries.idsInUse(1, Set.of())).isEmpty();
         assertThat(queries.versions(1, Set.of())).isEmpty();
-        assertThat(queries.reviewDigestsAt(1, Set.of(), Instant.EPOCH)).isEmpty();
+        assertThat(queries.meaningKeysAt(1, Set.of(), Instant.EPOCH)).isEmpty();
         verifyNoInteractions(practices, versions, groups);
     }
 }

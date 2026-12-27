@@ -77,8 +77,7 @@ const figmaInputsOfTheWebapp = new Set([
 // Server files the webapp's tests and stories read, so they cannot drift from them unseen. Keep in
 // step with the `webapp` filter in `cicd.yml`.
 const serverInputsOfTheWebapp = [
-	/^server\/application\/src\/main\/resources\/practices\/default-catalog\.json$/u,
-	/^server\/application\/src\/main\/resources\/practices\/guidance\//u,
+	/^server\/application\/src\/main\/resources\/practices\//u,
 	/^server\/application\/src\/main\/resources\/contracts\/source-use\//u,
 	/^server\/application\/src\/test\/resources\/agent\/internal-feedback-terms\.json$/u,
 	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/practices\/version\/PracticeGuidanceRules\.java$/u,
@@ -102,12 +101,11 @@ export const serverDocs: ReadonlySet<string> = new Set([
 // The agents scope runs the tooling checks and tests, including the chart suites.
 const treesCheckedWithTooling = ["docker/agents/", "figma-plugin/", "evals/", "deploy/chart/"];
 
-// Server files the tooling tests judge (`practice-catalog-schema.test.ts`, `practice-guidance.test.ts`,
+// Server files the tooling tests judge (`practice-catalog.test.ts`, `practice-guidance.test.ts`,
 // and `pull-request-policy.test.ts` for the modules).
 // Keep in step with the `tooling` filter in `cicd.yml`.
 const serverInputsOfTheTooling = [
-	/^server\/application\/src\/main\/resources\/practices\/default-catalog(?:\.schema)?\.json$/u,
-	/^server\/application\/src\/main\/resources\/practices\/guidance\//u,
+	/^server\/application\/src\/main\/resources\/practices\//u,
 	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/[^/]+\/package-info\.java$/u,
 ];
 
@@ -168,7 +166,7 @@ export function scopesFor(paths: string[]): Scope[] {
 			if (serverInputsOfTheWebapp.some((pattern) => pattern.test(file))) {
 				scopes.add("server");
 				scopes.add("webapp");
-			} else if (/\/resources\/(?:agent|practices\/scripts)\//u.test(file)) {
+			} else if (/\/resources\/agent\//u.test(file)) {
 				scopes.add("agents");
 			} else {
 				scopes.add("server");

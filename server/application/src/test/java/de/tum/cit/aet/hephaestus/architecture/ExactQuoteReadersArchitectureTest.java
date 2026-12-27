@@ -39,8 +39,7 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                         BASE + "reviews.review.admission.CapturedQuoteProbe",
                         BASE + "reviews.review.report.ProblemComparison",
                         BASE + "mentor.feedback.text.FeedbackTextPolicy",
-                        BASE + "mentor.handler.AdmittedResultProjectionService",
-                        BASE + "mentor.handler.PracticePageCompositionsAdapter");
+                        BASE + "mentor.handler.AdmittedResultProjectionService");
     }
 
     @Test
@@ -56,8 +55,7 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                             base + "reviews/review/admission/CitationVerification.java",
                             base + "reviews/review/admission/candidate/CandidateValidation.java",
                             base + "mentor/composer/CompositionSessions.java",
-                            base + "mentor/composer/PrivateFeedback.java",
-                            base + "mentor/composer/WorkPlaceScope.java");
+                            base + "mentor/composer/PrivateFeedback.java");
         }
     }
 

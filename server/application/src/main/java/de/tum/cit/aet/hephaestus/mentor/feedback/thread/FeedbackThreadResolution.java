@@ -97,9 +97,10 @@ public class FeedbackThreadResolution {
 
     /**
      * Asks for the thread resolved or open, with the cited problems of {@code copy}. True when an action must carry the
-     * ask out. A reopen when no resolve of Hephaestus can be in effect on the provider only cancels that resolve. The
-     * same state asked again while its action waits moves the ask to the newest owning copy, which the waiting action
-     * reads before it writes.
+     * ask out. A row that changes to open needs one also when no resolve is recorded as written: the provider, not this
+     * row, says whether the thread is open. The state that the row already has asks nothing, unless the row stopped: so a
+     * row that is done and open asks nothing. If its action still waits, the ask moves to the newest owning copy, which
+     * the waiting action reads before it writes.
      */
     boolean ask(boolean resolve, UUID copy, Instant at) {
         if (state == FeedbackThreadResolutionState.STOPPED
@@ -108,7 +109,6 @@ public class FeedbackThreadResolution {
             if (state == FeedbackThreadResolutionState.PENDING) copyId = copy;
             return false;
         }
-        boolean undo = !resolve && resolved && !resolveWritten;
         boolean flips = resolve != resolved;
         copyId = copy;
         resolved = resolve;
@@ -117,10 +117,6 @@ public class FeedbackThreadResolution {
         changedAt = at;
         // The account of a write of the other state answers no ask of this one.
         if (flips) actor = null;
-        if (undo) {
-            moveTo(FeedbackThreadResolutionState.DONE);
-            return false;
-        }
         moveTo(FeedbackThreadResolutionState.PENDING);
         return true;
     }

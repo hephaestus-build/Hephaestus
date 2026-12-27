@@ -8,13 +8,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.ReleaseGate;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsagePeriod;
-import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
-import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCounts;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -37,7 +38,10 @@ class UsageReleaseServiceTest extends BaseUnitTest {
     private UsageReleaseStore releases;
 
     @Mock
-    private UsageCounts counts;
+    private Reviews reviews;
+
+    @Mock
+    private MentorFigures mentor;
 
     @Mock
     private PublicUsagePolicy policy;
@@ -46,7 +50,7 @@ class UsageReleaseServiceTest extends BaseUnitTest {
 
     private UsageReleaseService service() {
         return new UsageReleaseService(
-                new UsageReleaser(releases, List.of(counts), policy), Clock.fixed(NOW, ZoneOffset.UTC), meters);
+                new UsageReleaser(releases, reviews, mentor, policy), Clock.fixed(NOW, ZoneOffset.UTC), meters);
     }
 
     @Test
@@ -71,7 +75,7 @@ class UsageReleaseServiceTest extends BaseUnitTest {
         when(policy.lockForRelease()).thenReturn(OFF);
 
         assertThat(service().releaseDue()).isZero();
-        verify(counts, never()).count(any(), any());
+        verifyNoInteractions(reviews, mentor);
         assertThat(meters.get("practice.usage.release.runs")
                         .tag("outcome", "success")
                         .counter()
@@ -85,7 +89,7 @@ class UsageReleaseServiceTest extends BaseUnitTest {
         when(releases.findLatestPeriodStart()).thenReturn(Optional.of(LocalDate.of(2025, 10, 1)));
 
         assertThat(service().releaseDue()).isZero();
-        verify(counts, never()).count(any(), any());
+        verifyNoInteractions(reviews, mentor);
     }
 
     @Test
@@ -93,7 +97,7 @@ class UsageReleaseServiceTest extends BaseUnitTest {
         when(policy.lockForRelease()).thenReturn(OFF, ON);
         when(releases.findLatestPeriodStart()).thenReturn(Optional.of(LocalDate.of(2024, 10, 1)));
         when(policy.unchangedUntilCommit(ON)).thenReturn(true);
-        when(counts.count(any(), any())).thenReturn(List.of());
+        when(reviews.usage(any(), any())).thenReturn(List.of());
         when(releases.insertOnce(any(), any(), any(), anyShort(), any())).thenReturn(1);
 
         var service = service();
@@ -112,17 +116,15 @@ class UsageReleaseServiceTest extends BaseUnitTest {
     void shouldMakeTheFirstReleaseWhenThePageIsOnAgainAndNothingIsStored() {
         when(policy.lockForRelease()).thenReturn(OFF, ON);
         when(releases.findLatestPeriodStart()).thenReturn(Optional.empty());
-        when(counts.count(any(), any())).thenReturn(List.of());
+        when(reviews.usage(any(), any())).thenReturn(List.of());
 
         var service = service();
         assertThat(service.releaseDue()).as("off").isZero();
-        verify(counts, never()).count(any(), any());
+        verifyNoInteractions(reviews, mentor);
 
         assertThat(service.releaseDue()).as("no practice review yet").isZero();
-        verify(counts)
-                .count(
-                        UsageReleaser.BEGINNING.start().atStartOfDay(),
-                        LocalDate.of(2025, 10, 1).atStartOfDay());
+        verify(reviews).usage(UsageReleaser.BEGINNING.start(), LocalDate.of(2025, 10, 1));
+        verify(mentor).delivered(UsageReleaser.BEGINNING.start(), LocalDate.of(2025, 10, 1));
         verify(releases, never()).insertOnce(any(), any(), any(), anyShort(), any());
     }
 
@@ -131,12 +133,12 @@ class UsageReleaseServiceTest extends BaseUnitTest {
         when(policy.lockForRelease()).thenReturn(ON);
         when(policy.unchangedUntilCommit(ON)).thenReturn(false);
         when(releases.findLatestPeriodStart()).thenReturn(Optional.empty());
-        when(counts.count(any(), any()))
-                .thenReturn(List.of(new UsageCount("2025-10", "PRACTICE_REVIEWS", 10, 100, 10)));
+        when(reviews.usage(any(), any()))
+                .thenReturn(List.of(new Reviews.Usage("2025-10", Reviews.Figure.PRACTICE_REVIEWS, 10, 100, 10)));
         when(releases.insertOnce(any(), any(), any(), anyShort(), any())).thenReturn(1);
 
         // The releaser throws, which rolls back what it staged; the run is not a failure.
-        assertThatThrownBy(() -> new UsageReleaser(releases, List.of(counts), policy).releaseDue(NOW))
+        assertThatThrownBy(() -> new UsageReleaser(releases, reviews, mentor, policy).releaseDue(NOW))
                 .isInstanceOf(ReleaseDiscarded.class);
         assertThat(service().releaseDue()).isZero();
         assertThat(meters.get("practice.usage.release.runs")

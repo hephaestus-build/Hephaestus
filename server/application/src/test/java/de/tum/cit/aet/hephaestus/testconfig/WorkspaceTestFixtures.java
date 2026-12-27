@@ -174,16 +174,26 @@ public final class WorkspaceTestFixtures {
     }
 
     /**
+     * The part of an {@code UPDATE repository_to_monitor SET} that gives a proof the access that the workspace has now.
+     * Without it, the proof that the statement writes does not count.
+     */
+    public static final String WITH_CURRENT_ACCESS = """
+            (proof_connection_id, proof_access_generation) = (
+                SELECT source.connection_id, source.repository_access_generation FROM workspace_source_provider source
+                WHERE source.workspace_id = repository_to_monitor.workspace_id)\
+            """;
+
+    /**
      * The listing of one repository stopped before its end: the stored collaborators stay and prove nothing, and the
      * monitors drop their readers and wait.
      */
     public static void stoppedListing(JdbcTemplate jdbc, long repositoryId) {
         jdbc.update("UPDATE repository SET readers_listed_at = NULL WHERE id = ?", repositoryId);
         jdbc.update("""
-                UPDATE repository_to_monitor m SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
-                    proof_reason = 'LISTING_INCOMPLETE'
-                FROM repository r WHERE r.id = ? AND r.native_id = m.native_id
-                """, repositoryId);
+                UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
+                    proof_reason = 'LISTING_INCOMPLETE', %s
+                WHERE native_id = (SELECT native_id FROM repository WHERE id = ?)
+                """.formatted(WITH_CURRENT_ACCESS), repositoryId);
     }
 
     /**
@@ -201,9 +211,9 @@ public final class WorkspaceTestFixtures {
                 jdbc.update("""
                         UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
                             proof_reason = 'READERS_LISTED',
-                            readers_synced_at = statement_timestamp() - make_interval(secs => ?)
+                            readers_synced_at = statement_timestamp() - make_interval(secs => ?), %s
                         WHERE id = ?
-                        """, (double) age.toSeconds(), monitor.get("id"));
+                        """.formatted(WITH_CURRENT_ACCESS), (double) age.toSeconds(), monitor.get("id"));
                 inWorkspace(jdbc, Objects.requireNonNull(monitor.get("workspace_id")), bound -> {
                     bound.update("DELETE FROM resource_reader WHERE repository_to_monitor_id = ?", monitor.get("id"));
                     bound.update("""

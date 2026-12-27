@@ -80,6 +80,7 @@ erDiagram
         VARCHAR(160) identity_key
         VARCHAR(96) comparability_class
         TIMESTAMPTZ dismissed_at
+        BIGINT meaning_key "NOT NULL"
     }
 
     Account["Account · Accounts"]

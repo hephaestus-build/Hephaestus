@@ -5,10 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
+import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsageFigure;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsagePeriod;
-import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
-import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCounts;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -19,6 +20,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -57,7 +59,16 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private List<UsageCounts> owners;
+    private UsageReleaseStore releases;
+
+    @Autowired
+    private Reviews reviews;
+
+    @Autowired
+    private MentorFigures mentor;
+
+    @Autowired
+    private PublicUsagePolicy policy;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -553,14 +564,8 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         // A session in another time zone must not move the boundary.
         var counts = Objects.requireNonNull(transactions.execute(status -> {
             jdbc.execute("SET LOCAL TIME ZONE 'Pacific/Auckland'");
-            return owners.stream()
-                    .flatMap(owner ->
-                            owner
-                                    .count(
-                                            PERIOD.start().atStartOfDay(),
-                                            PERIOD.next().next().start().atStartOfDay())
-                                    .stream())
-                    .toList();
+            return new UsageReleaser(releases, reviews, mentor, policy)
+                    .counts(PERIOD, PERIOD.next().next());
         }));
 
         assertThat(counts)
@@ -585,5 +590,15 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
                         "SELECT count(*) FROM usage_release WHERE period_start < ?", Long.class, PERIOD.start()))
                 .isZero();
         assertThat(figures(later).status()).isEqualTo(PublicUsageStatus.NOT_ENOUGH_ACTIVITY);
+    }
+
+    @Test
+    void shouldNotStartTheFirstReleaseAtFeedbackWithoutAPracticeReview() {
+        // The review and its result belong to the next half-year; only the delivery is dated in this one.
+        reviewed(data.scenario(), PERIOD.next().start().atStartOfDay().toInstant(ZoneOffset.UTC));
+        jdbc.update("UPDATE feedback SET delivered_at = ?", Timestamp.from(DURING));
+
+        assertThat(releaseAt(PERIOD.next().releaseAt())).containsExactly(PERIOD.next());
+        assertThat(storedAmong(PERIOD)).isZero();
     }
 }

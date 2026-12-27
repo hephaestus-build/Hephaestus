@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
@@ -276,7 +277,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     void shouldPassTheClaimedSessionLimitToTheRunner() {
         job.setConfigSnapshot(RunModelPortFixtures.frozenModels(mapper)
                 .withSessionLimit(snapshot().toJson(mapper), 3));
-        job.setCallPoolId(1L);
 
         var prepared = prepare(first);
         try (var staged = prepared.stagedInputs()) {
@@ -285,14 +285,31 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         }
     }
 
+    /** The claim of a review without an open practice reserves no session, so a refusal here would repeat for ever. */
     @Test
-    void shouldRefuseAPooledReviewWhoseClaimReservedNoSessionLimit() {
+    void shouldSealAReviewWithoutOpenPracticesWhoseClaimReservedNoSession() {
         job.setConfigSnapshot(mapper.valueToTree(snapshot()));
-        job.setCallPoolId(1L);
+        when(handler.endedEveryPractice(job)).thenReturn(true);
+        when(admission.sealUnmeasured(any(), any())).thenReturn(true);
+
+        var prepared = prepare(first);
+
+        assertThat(prepared.spec()).isNull();
+        assertThat(prepared.sealedStaged()).isTrue();
+        assertThat(captures).hasValue(0);
+        assertThat(tokenDeadlines).isEmpty();
+    }
+
+    @Test
+    void shouldGiveBackAnOpenReviewWhoseClaimReservedNoSessionWithoutCaptureOrCredential() {
+        job.setConfigSnapshot(mapper.valueToTree(snapshot()));
 
         assertThatThrownBy(() -> prepare(first))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("joined its call pool without a session limit");
+                .isInstanceOfSatisfying(
+                        ReviewAttemptPreparation.FreshEpochRequired.class,
+                        fresh -> assertThat(fresh.charge()).isEqualTo(AgentRuns.Charge.FREE));
+        assertThat(captures).hasValue(0);
+        assertThat(tokenDeadlines).isEmpty();
         verify(adapter, never()).buildSandboxSpec(any());
     }
 

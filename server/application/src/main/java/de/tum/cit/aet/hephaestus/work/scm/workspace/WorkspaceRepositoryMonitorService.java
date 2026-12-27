@@ -405,8 +405,8 @@ public class WorkspaceRepositoryMonitorService {
 
         var credential = installations
                 .fenceActiveInstallation(workspaceId, installationId)
-                .map(token ->
-                        new Credential(token.connectionId(), token.credentialGeneration(), token.lifecycleGeneration()))
+                .map(token -> new Credential(
+                        token.connectionId(), token.credentialGeneration(), token.lifecycleGeneration(), null))
                 .orElse(null);
         if (credential == null) return;
 

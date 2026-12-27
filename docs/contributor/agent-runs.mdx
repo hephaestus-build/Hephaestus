@@ -354,6 +354,11 @@ A model pool takes another measuring review only when it can serve it:
 - It also takes the next one only while no measuring call of the pool has waited longer than `hephaestus.agent.capacity.permit-aging`, and only once its newest measurement has run that long.
   Thus, a pool that has just admitted a review shows its load before it admits another.
 
+A review without an open practice only seals its results, so no pool holds it and it takes no place in a pool.
+Here, a practice that the last capture found not applicable is not open, because no model decides it.
+Such a review still needs a sandbox, because the sandbox claims the run. The claim reserves no session.
+If the preparation then finds an open practice, the run goes back to the queue without a spent retry, and the next claim asks the pool.
+
 The sandbox dispatch applies this rule as it walks the due runs in the claim order, and it admits at most one review for each pool in a pass.
 A held review gets no sandbox and keeps its place, so the workspace with the fewest leased runs still goes first.
 A due review whose sandbox has started, but has not claimed its run yet, holds its pool's place in the pass.
@@ -949,7 +954,8 @@ The file does not describe the fields of these bodies, because their type in the
 
 ### Sandbox dispatch
 
-`SandboxDispatcher` starts the sandboxes that queued runs need. It runs where the sandbox owner is. It runs when a run is queued and every `hephaestus.agent.capacity.lease-renewal`.
+`SandboxDispatcher` starts the sandboxes that queued runs need. It runs where the sandbox owner is. It runs when a run is queued, when its server deleted a sandbox, and every `hephaestus.agent.capacity.lease-renewal`.
+Only the server that deleted the sandbox's row runs a pass for it (`AgentSandboxes.onFreed`). Each other server sees the free place at its next pass.
 It reads the runs that the claim would offer next, in the claim's order (`AgentRuns.due`), for each run kind that a `SandboxRunKind` registers.
 For each run whose subject has no live sandbox, it requests one (`AgentSandboxes.ensure`), while the live sandboxes of that kind stay within their limit.
 It leases nothing: the sandbox claims its own run when it pulls.

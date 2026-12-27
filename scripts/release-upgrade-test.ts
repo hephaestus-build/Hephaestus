@@ -14,6 +14,7 @@ import { waitForFinalServer } from "./lib/postgres-container.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { retryRegistryRead } from "./lib/registry.ts";
 import {
+	changedRows,
 	partialMigration,
 	preservationSql,
 	type PreservedPeopleIds,
@@ -232,6 +233,10 @@ function startApplication(
 		"HEPHAESTUS_WORKSPACE_INIT_DEFAULT=false",
 		"--env",
 		"HEPHAESTUS_SYNC_RUN_ON_STARTUP=false",
+		// The sweep erases the profile of a restricted identity, which a seed holds. On its schedule it can change a
+		// seeded row between the two fingerprints.
+		"--env",
+		"HEPHAESTUS_PRIVACY_RESTRICTED_SWEEP_CRON=-",
 		"--env",
 		`HEPHAESTUS_SECURITY_ENCRYPTION_KEY=${SYSTEM_KEY}`,
 		"--env",
@@ -1156,7 +1161,9 @@ try {
 	executeFixture("assert-migrated.sql");
 	assertDispositions(seeds, "after the upgrade");
 	if (upgradedData !== seededData) {
-		throw new Error("Seeded application data changed during upgrade");
+		throw new Error(
+			`Seeded application data changed during upgrade, in: ${changedRows(seededData, upgradedData).join(", ")}`,
+		);
 	}
 	const upgradedPractices = workspacePracticeCount(WORKSPACE_SLUG);
 	if (upgradedPractices < previousPractices) {

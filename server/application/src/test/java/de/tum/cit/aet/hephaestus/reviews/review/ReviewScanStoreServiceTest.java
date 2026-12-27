@@ -90,7 +90,7 @@ class ReviewScanStoreServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(practice));
         var definition = json.createObjectNode();
         definition.putObject("scan").put("itemKind", "scm.file");
-        var pin = new PracticeVersionFacts(1, 4, 2, "p", 1, "Practice", "digest", definition);
+        var pin = new PracticeVersionFacts(1, 4, 2, "p", 1, "Practice", "digest", 4, definition);
         when(versions.versions(1, Set.of(4L))).thenReturn(Map.of(4L, pin));
         var file = new ItemRef(1, 3, new ItemKind("scm.file"), null, 10L, "A.java");
         var version = new ItemVersion("file:v1", null);
@@ -108,7 +108,7 @@ class ReviewScanStoreServiceTest extends BaseUnitTest {
         }
         when(index.findAll(1, List.of(3L))).thenReturn(Map.of(3L, file));
         definition.putObject("scan").put("itemKind", "scm.repository");
-        var other = new PracticeVersionFacts(1, 4, 2, "p", 1, "Practice", "digest", definition);
+        var other = new PracticeVersionFacts(1, 4, 2, "p", 1, "Practice", "digest", 4, definition);
         when(versions.versions(1, Set.of(4L))).thenReturn(Map.of(4L, other));
         var listed = List.of(new ScanListedItem(file, version));
         assertThatThrownBy(() -> store.list(1, review.getId(), 2, listed, false))

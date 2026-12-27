@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,13 +74,20 @@ public class SandboxDispatcher implements DisposableBean {
         meters.counter(AgentMetrics.AGENT_SANDBOX_DISPATCH_FAILURE);
     }
 
-    /** Asks for a pass soon, on the dispatch's own thread; asks while one waits make no second pass. */
+    /**
+     * Asks for a pass soon, on the dispatch's own thread; asks while one waits make no second pass. A stopped dispatch
+     * ignores it, so a sandbox can still be deleted while the server stops.
+     */
     public void wake() {
-        if (pending.compareAndSet(false, true))
+        if (!pending.compareAndSet(false, true)) return;
+        try {
             passes.execute(() -> {
                 pending.set(false);
                 dispatch();
             });
+        } catch (RejectedExecutionException stopped) {
+            pending.set(false);
+        }
     }
 
     /** One pass: releases the inputs of ended attempts, then requests the sandboxes that due runs need. */

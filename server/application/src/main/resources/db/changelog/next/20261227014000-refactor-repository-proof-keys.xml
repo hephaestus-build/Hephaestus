@@ -1,0 +1,427 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798318800000-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <viewExists viewName="workspace_source_provider"/>
+            <columnExists tableName="connection" columnName="problems"/>
+            <columnExists tableName="repository_to_monitor" columnName="proof_generation"/>
+        </preConditions>
+        <comment>The proof of who can see a repository stores the connection and the number of the access that it was made with. Before, a trigger on the connection wrote to every monitored repository of the workspace. Now the connection only counts its own changes of access, and a proof counts while its number is the current one. All roles stop, because the previous server calls the functions without this number. The functions that store a proof change in few lines, so this change edits their current text and stops if it finds another text.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+-- The part of Connections.
+-- An existing row keeps no time, so the times that its monitors already store decide about queued events.
+ALTER TABLE public.connection
+    ADD COLUMN repository_access_generation bigint NOT NULL DEFAULT 1,
+    ADD COLUMN repository_access_changed_at timestamptz;
+ALTER TABLE public.connection ALTER COLUMN repository_access_changed_at SET DEFAULT clock_timestamp();
+
+DROP TRIGGER repository_confirmation_connection_changed ON public.connection;
+DROP TRIGGER repository_confirmation_credential_changed ON public.connection;
+
+CREATE FUNCTION public.count_repository_access_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.repository_access_generation := OLD.repository_access_generation + 1;
+    NEW.repository_access_changed_at := clock_timestamp();
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER connection_counts_repository_access BEFORE UPDATE ON public.connection
+    FOR EACH ROW WHEN (OLD.kind IN ('GITHUB', 'GITLAB') AND (
+        OLD.credentials_generation IS DISTINCT FROM NEW.credentials_generation
+        OR (OLD.lifecycle_generation IS DISTINCT FROM NEW.lifecycle_generation
+            AND NOT (OLD.state = 'ACTIVE' AND NEW.state = 'ACTIVE'))
+        OR OLD.server_url IS DISTINCT FROM NEW.server_url
+        OR (CASE WHEN OLD.state = 'ACTIVE' THEN public.repository_sync_problem(OLD.kind, OLD.problems) END)
+            IS DISTINCT FROM
+           (CASE WHEN NEW.state = 'ACTIVE' THEN public.repository_sync_problem(NEW.kind, NEW.problems) END)
+    )) EXECUTE FUNCTION public.count_repository_access_change();
+
+CREATE OR REPLACE VIEW public.workspace_source_provider WITH (security_invoker = true) AS
+    SELECT c.workspace_id, p.id AS provider_id,
+           c.id AS connection_id, c.repository_access_generation, c.repository_access_changed_at,
+           public.repository_sync_problem(c.kind, c.problems) AS sync_problem
+    FROM public.connection AS c
+    JOIN public.identity_provider AS p ON p.type = c.kind AND p.server_url = c.server_url
+    WHERE c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE';
+COMMENT ON VIEW public.workspace_source_provider IS 'The identity provider that a workspace reads its repositories from now, and the access that it reads them with: the connection, the number and time of the last change of that access, and the problem that stops its sync. Connections owns it. Statements of other modules read it instead of the table connection. Compare the number to decide if something is still from this access. The time only orders an event that carries no number.';
+
+-- The part of Work.
+ALTER TABLE public.repository_to_monitor
+    ADD COLUMN proof_connection_id bigint,
+    ADD COLUMN proof_access_generation bigint;
+
+CREATE VIEW public.repository_proof WITH (security_invoker = true) AS
+    SELECT m.id AS monitor_id, m.workspace_id,
+           source.connection_id, source.repository_access_generation AS access_generation,
+           k.is_current,
+           CASE WHEN k.is_current THEN m.repository_visibility_confirmed_at END AS repository_visibility_confirmed_at,
+           CASE WHEN k.is_current THEN m.public_observation_at END AS public_observation_at,
+           shown.visibility_class, shown.proof_state, shown.proof_reason, m.readers_synced_at,
+           CASE WHEN (shown.visibility_class, shown.proof_state) = (m.visibility_class, m.proof_state) THEN m.proof_changed_at
+                ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at) END AS proof_changed_at
+    FROM public.repository_to_monitor AS m
+    LEFT JOIN public.workspace_source_provider AS source ON source.workspace_id = m.workspace_id
+    CROSS JOIN LATERAL (SELECT COALESCE(source.connection_id = m.proof_connection_id
+        AND source.repository_access_generation = m.proof_access_generation
+        AND source.sync_problem IS NULL, false) AS is_current) AS k
+    -- A change of the access ends a proof. A repository that had none keeps why it has none and since when, except when
+    -- the reason was the access itself.
+    CROSS JOIN LATERAL (SELECT k.is_current OR (source.sync_problem IS NULL AND m.unavailable_since IS NULL
+        AND m.visibility_class = 'UNPROVEN'
+        AND m.proof_reason NOT IN ('CREDENTIAL_REVOKED', 'PROVIDER_SUSPENDED')) AS as_stored) AS s
+    CROSS JOIN LATERAL (SELECT
+        CASE WHEN k.is_current THEN m.visibility_class ELSE 'UNPROVEN' END AS visibility_class,
+        CASE WHEN s.as_stored THEN m.proof_state
+             WHEN source.sync_problem IS NOT NULL OR m.unavailable_since IS NOT NULL THEN 'FAILED'
+             ELSE 'PENDING' END AS proof_state,
+        CASE WHEN s.as_stored THEN m.proof_reason
+             WHEN source.sync_problem IS NOT NULL THEN source.sync_problem
+             WHEN m.unavailable_since IS NOT NULL THEN 'RESOURCE_UNAVAILABLE'
+             ELSE 'AWAITING_READERS' END AS proof_reason) AS shown;
+COMMENT ON VIEW public.repository_proof IS 'The proof of who can see each monitored repository, as it counts now. A proof counts only for the connection and the number of the access that it was made with, and while no problem stops the sync. Work owns it. Read a proof here and never from the columns of repository_to_monitor.';
+
+-- An answer about a repository, and an event about its connection, first write the proof as it counts now. The proof of
+-- an earlier access then has no reader rows and cannot count again, also when the row gets the current number.
+CREATE FUNCTION public.settle_repository_proofs(p_workspace bigint, p_monitor bigint) RETURNS integer
+    LANGUAGE plpgsql AS $$
+DECLARE
+    settled integer;
+BEGIN
+    -- A change of the connection already holds the connection row. The monitors follow in forget_repository_reader
+    -- order: native id, then id. The keys do not change, and scope inserts can hold KEY SHARE in any order.
+    PERFORM 1 FROM public.repository_to_monitor AS m
+    WHERE m.workspace_id = p_workspace AND (p_monitor IS NULL OR m.id = p_monitor)
+    ORDER BY m.native_id, m.id FOR NO KEY UPDATE;
+    UPDATE public.repository_to_monitor AS m
+    SET proof_connection_id = proof.connection_id, proof_access_generation = proof.access_generation,
+        repository_visibility_confirmed_at = NULL, public_observation_at = NULL,
+        visibility_class = proof.visibility_class, proof_state = proof.proof_state, proof_reason = proof.proof_reason
+    FROM public.repository_proof AS proof
+    WHERE proof.monitor_id = m.id AND m.workspace_id = p_workspace AND (p_monitor IS NULL OR m.id = p_monitor)
+      AND NOT proof.is_current
+      AND (m.proof_connection_id, m.proof_access_generation, m.visibility_class, m.proof_state, m.proof_reason,
+           m.repository_visibility_confirmed_at, m.public_observation_at)
+          IS DISTINCT FROM
+          (proof.connection_id, proof.access_generation, proof.visibility_class, proof.proof_state, proof.proof_reason,
+           NULL::timestamptz, NULL::timestamptz);
+    GET DIAGNOSTICS settled = ROW_COUNT;
+    RETURN settled;
+END
+$$;
+
+DROP TRIGGER repository_confirmation_identity_changed ON public.repository_to_monitor;
+DROP TRIGGER repository_proof_initial_attention ON public.repository_to_monitor;
+DROP TRIGGER repository_proof_keeps_attention ON public.repository_to_monitor;
+DROP FUNCTION public.invalidate_repository_confirmations();
+DROP FUNCTION public.keep_repository_sync_problem();
+CREATE FUNCTION public.end_proof_of_replaced_repository() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.repository_to_monitor
+    SET repository_visibility_confirmed_at = NULL, public_observation_at = NULL,
+        proof_generation = GREATEST(proof_generation, OLD.proof_generation + 1),
+        visibility_class = 'UNPROVEN', proof_state = 'PENDING', proof_reason = 'AWAITING_READERS'
+    WHERE id = NEW.id AND workspace_id = NEW.workspace_id;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER repository_proof_identity_changed AFTER UPDATE OF native_id ON public.repository_to_monitor
+    FOR EACH ROW WHEN (OLD.native_id IS DISTINCT FROM NEW.native_id)
+    EXECUTE FUNCTION public.end_proof_of_replaced_repository();
+
+DROP FUNCTION public.capture_repository_observations(bigint, bigint, bigint);
+CREATE FUNCTION public.capture_repository_observations(p_workspace bigint, p_provider bigint, p_monitor bigint)
+RETURNS TABLE (connection_id bigint, credentials_generation bigint, lifecycle_generation bigint, access_generation bigint,
+               monitor_id bigint, native_id bigint, proof_generation bigint, observed_at timestamptz)
+LANGUAGE sql STABLE AS $$
+    SELECT c.id, c.credentials_generation, c.lifecycle_generation, c.repository_access_generation,
+           m.id, m.native_id, m.proof_generation, statement_timestamp()
+    FROM public.identity_provider AS p
+    LEFT JOIN public.connection AS c ON c.kind = p.type AND c.server_url = p.server_url
+        AND c.workspace_id = p_workspace AND c.state = 'ACTIVE'
+    LEFT JOIN public.repository_to_monitor AS m ON m.workspace_id = c.workspace_id
+        AND (p_monitor IS NULL OR m.id = p_monitor)
+    WHERE p.id = p_provider
+    ORDER BY m.id
+$$;
+
+DO $edit$
+DECLARE
+    observation CONSTANT regprocedure := 'public.store_repository_observation(bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, timestamptz, text, text, jsonb)';
+    readers CONSTANT regprocedure := 'public.store_repository_readers(bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, timestamptz, text, bigint[])';
+    target regprocedure;
+    definition text;
+    edits text[][];
+    i integer;
+BEGIN
+    FOREACH target IN ARRAY ARRAY[observation, readers] LOOP
+        definition := pg_get_functiondef(target);
+        edits := CASE WHEN target = observation THEN ARRAY[
+            ['p_patch jsonb)', 'p_patch jsonb, p_access_generation bigint)'],
+            [$t$    kind text;
+BEGIN$t$, $t$    kind text;
+    access_generation bigint;
+    access_changed_at timestamptz;
+BEGIN$t$],
+            [$t$        SELECT c.kind INTO kind
+$t$, $t$        SELECT c.kind, c.repository_access_generation, c.repository_access_changed_at
+        INTO kind, access_generation, access_changed_at
+$t$],
+            [$t$        metadata_current := monitor_current;
+$t$, $t$        -- A read that began with an earlier access can end a proof but cannot give one.
+        monitor_current := monitor_current AND p_access_generation IS NOT DISTINCT FROM access_generation;
+        PERFORM public.settle_repository_proofs(p_workspace, p_monitor);
+        metadata_current := monitor_current;
+$t$],
+            ['SELECT m.proof_generation_at < p_observed_at INTO metadata_current',
+             'SELECT GREATEST(m.proof_generation_at, access_changed_at) < p_observed_at INTO metadata_current']]
+        ELSE ARRAY[
+            ['p_readers bigint[])', 'p_readers bigint[], p_access_generation bigint)'],
+            [$t$AND c.lifecycle_generation = p_lifecycle_generation
+$t$, $t$AND c.lifecycle_generation = p_lifecycle_generation
+            AND c.repository_access_generation = p_access_generation
+$t$],
+            [$t$    IF NOT FOUND OR monitor_native IS DISTINCT FROM p_native THEN RETURN false; END IF;
+$t$, $t$    IF NOT FOUND OR monitor_native IS DISTINCT FROM p_native THEN RETURN false; END IF;
+    PERFORM public.settle_repository_proofs(p_workspace, p_monitor);
+$t$],
+            [$t$ ELSE p_outcome END
+    WHERE id = p_monitor AND workspace_id = p_workspace;
+$t$, $t$ ELSE p_outcome END
+    WHERE id = p_monitor AND workspace_id = p_workspace;
+    -- While a problem stops the sync, the problem stays the reason, also after a late answer.
+    PERFORM public.settle_repository_proofs(p_workspace, p_monitor);
+$t$]] END;
+        FOR i IN 1 .. array_length(edits, 1) LOOP
+            IF length(definition) - length(replace(definition, edits[i][1], '')) <> length(edits[i][1]) THEN
+                RAISE EXCEPTION 'Unexpected text of %: edit %', target, i;
+            END IF;
+            definition := replace(definition, edits[i][1], edits[i][2]);
+        END LOOP;
+        EXECUTE definition;
+        EXECUTE 'DROP FUNCTION ' || target;
+    END LOOP;
+END
+$edit$;
+
+-- A proof that counts now gets the number of the access that proves it, and so does an answer that the provider gave
+-- without a proof. Every other proof gets none and is then settled, so it cannot count.
+DO $$
+DECLARE
+    valid bigint;
+    kept bigint;
+BEGIN
+    SELECT count(*) INTO valid FROM public.repository_to_monitor AS m
+    JOIN public.connection AS c ON c.workspace_id = m.workspace_id
+        AND c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE'
+        AND public.repository_sync_problem(c.kind, c.problems) IS NULL
+    WHERE m.visibility_class <> 'UNPROVEN' OR m.public_observation_at IS NOT NULL;
+
+    UPDATE public.repository_to_monitor AS m
+    SET proof_connection_id = source.connection_id, proof_access_generation = source.repository_access_generation
+    FROM public.workspace_source_provider AS source
+    WHERE source.workspace_id = m.workspace_id AND source.sync_problem IS NULL
+      AND m.proof_reason NOT IN ('CREDENTIAL_REVOKED', 'PROVIDER_SUSPENDED');
+    PERFORM public.settle_repository_proofs(w.id, NULL) FROM public.workspace AS w;
+
+    SELECT count(*) INTO kept FROM public.repository_proof
+    WHERE visibility_class <> 'UNPROVEN' OR public_observation_at IS NOT NULL;
+    IF kept <> valid THEN
+        RAISE EXCEPTION '% proofs of repository access counted before, and % count now', valid, kept;
+    END IF;
+END $$;
+
+ALTER TABLE public.repository_to_monitor ADD CONSTRAINT ck_repository_to_monitor_proof_key CHECK (
+    (proof_connection_id IS NULL) = (proof_access_generation IS NULL)
+    AND (proof_connection_id IS NOT NULL OR (visibility_class = 'UNPROVEN' AND public_observation_at IS NULL)));
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- The previous release reads the proof from the columns, so write it there as it counts now.
+DO $$ BEGIN PERFORM public.settle_repository_proofs(w.id, NULL) FROM public.workspace AS w; END $$;
+
+DO $edit$
+DECLARE
+    observation CONSTANT regprocedure := 'public.store_repository_observation(bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, timestamptz, text, text, jsonb, bigint)';
+    readers CONSTANT regprocedure := 'public.store_repository_readers(bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, timestamptz, text, bigint[], bigint)';
+    target regprocedure;
+    definition text;
+    edits text[][];
+    i integer;
+BEGIN
+    FOREACH target IN ARRAY ARRAY[observation, readers] LOOP
+        definition := pg_get_functiondef(target);
+        edits := CASE WHEN target = observation THEN ARRAY[
+            ['p_patch jsonb, p_access_generation bigint)', 'p_patch jsonb)'],
+            [$t$    access_generation bigint;
+    access_changed_at timestamptz;
+$t$, ''],
+            [$t$        SELECT c.kind, c.repository_access_generation, c.repository_access_changed_at
+        INTO kind, access_generation, access_changed_at
+$t$, $t$        SELECT c.kind INTO kind
+$t$],
+            [$t$        -- A read that began with an earlier access can end a proof but cannot give one.
+        monitor_current := monitor_current AND p_access_generation IS NOT DISTINCT FROM access_generation;
+        PERFORM public.settle_repository_proofs(p_workspace, p_monitor);
+$t$, ''],
+            ['SELECT GREATEST(m.proof_generation_at, access_changed_at) < p_observed_at INTO metadata_current',
+             'SELECT m.proof_generation_at < p_observed_at INTO metadata_current']]
+        ELSE ARRAY[
+            ['p_readers bigint[], p_access_generation bigint)', 'p_readers bigint[])'],
+            [$t$            AND c.repository_access_generation = p_access_generation
+$t$, ''],
+            [$t$    -- While a problem stops the sync, the problem stays the reason, also after a late answer.
+    PERFORM public.settle_repository_proofs(p_workspace, p_monitor);
+$t$, ''],
+            [$t$    PERFORM public.settle_repository_proofs(p_workspace, p_monitor);
+$t$, '']] END;
+        FOR i IN 1 .. array_length(edits, 1) LOOP
+            IF length(definition) - length(replace(definition, edits[i][1], '')) <> length(edits[i][1]) THEN
+                RAISE EXCEPTION 'Unexpected text of %: edit %', target, i;
+            END IF;
+            definition := replace(definition, edits[i][1], edits[i][2]);
+        END LOOP;
+        EXECUTE definition;
+        EXECUTE 'DROP FUNCTION ' || target;
+    END LOOP;
+END
+$edit$;
+
+DROP FUNCTION public.capture_repository_observations(bigint, bigint, bigint);
+CREATE FUNCTION public.capture_repository_observations(p_workspace bigint, p_provider bigint, p_monitor bigint)
+RETURNS TABLE (connection_id bigint, credentials_generation bigint, lifecycle_generation bigint,
+               monitor_id bigint, native_id bigint, proof_generation bigint, observed_at timestamptz)
+LANGUAGE sql STABLE AS $$
+    SELECT c.id, c.credentials_generation, c.lifecycle_generation,
+           m.id, m.native_id, m.proof_generation, statement_timestamp()
+    FROM public.identity_provider AS p
+    LEFT JOIN public.connection AS c ON c.kind = p.type AND c.server_url = p.server_url
+        AND c.workspace_id = p_workspace AND c.state = 'ACTIVE'
+    LEFT JOIN public.repository_to_monitor AS m ON m.workspace_id = c.workspace_id
+        AND (p_monitor IS NULL OR m.id = p_monitor)
+    WHERE p.id = p_provider
+    ORDER BY m.id
+$$;
+
+DROP TRIGGER repository_proof_identity_changed ON public.repository_to_monitor;
+DROP TRIGGER connection_counts_repository_access ON public.connection;
+DROP FUNCTION public.end_proof_of_replaced_repository();
+DROP FUNCTION public.count_repository_access_change();
+DROP FUNCTION public.settle_repository_proofs(bigint, bigint);
+DROP VIEW public.repository_proof;
+DROP VIEW public.workspace_source_provider;
+CREATE VIEW public.workspace_source_provider WITH (security_invoker = true) AS
+    SELECT c.workspace_id, p.id AS provider_id
+    FROM public.connection AS c
+    JOIN public.identity_provider AS p ON p.type = c.kind AND p.server_url = c.server_url
+    WHERE c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE';
+COMMENT ON VIEW public.workspace_source_provider IS 'The identity provider that a workspace reads its repositories from now. Connections owns it. Statements of other modules read it instead of the table connection.';
+
+-- A queued event that is older than the last change of access stays refused.
+UPDATE public.repository_to_monitor AS m
+SET proof_generation_at = GREATEST(m.proof_generation_at, c.repository_access_changed_at)
+FROM public.connection AS c
+WHERE c.workspace_id = m.workspace_id AND c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE';
+ALTER TABLE public.repository_to_monitor
+    DROP CONSTRAINT ck_repository_to_monitor_proof_key,
+    DROP COLUMN proof_connection_id, DROP COLUMN proof_access_generation;
+ALTER TABLE public.connection
+    DROP COLUMN repository_access_generation, DROP COLUMN repository_access_changed_at;
+
+CREATE FUNCTION public.invalidate_repository_confirmations() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    scope bigint;
+    source_kind text;
+    blocking_reason text;
+BEGIN
+    IF TG_TABLE_NAME = 'repository_to_monitor' THEN
+        UPDATE public.repository_to_monitor
+        SET repository_visibility_confirmed_at = NULL, public_observation_at = NULL,
+            proof_generation = GREATEST(proof_generation, OLD.proof_generation + 1),
+            visibility_class = 'UNPROVEN', proof_state = 'PENDING', proof_reason = 'AWAITING_READERS'
+        WHERE id = NEW.id AND workspace_id = NEW.workspace_id;
+        RETURN NULL;
+    END IF;
+    scope := CASE WHEN TG_OP = 'INSERT' THEN NEW.workspace_id ELSE OLD.workspace_id END;
+    source_kind := CASE WHEN TG_OP = 'INSERT' THEN NEW.kind ELSE OLD.kind END;
+    IF source_kind NOT IN ('GITHUB', 'GITLAB') THEN RETURN NULL; END IF;
+
+    SELECT public.repository_sync_problem(c.kind, c.problems) INTO blocking_reason
+    FROM public.connection c
+    WHERE c.workspace_id = scope AND c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE';
+
+    -- Keep monitors after any copy fence and the ProviderSyncLocks sequence (person keys, workspace rows,
+    -- account rows). The connection writer takes monitors in forget_repository_reader order: native id, then id.
+    -- Proof changes leave keys intact. Scope inserts can hold KEY SHARE on the same monitors in any order.
+    PERFORM 1 FROM public.repository_to_monitor WHERE workspace_id = scope ORDER BY native_id, id FOR NO KEY UPDATE;
+    -- Repair fences reads begun during the outage. Only a fresh availability answer ends a repository failure.
+    UPDATE public.repository_to_monitor
+    SET repository_visibility_confirmed_at = NULL, public_observation_at = NULL, proof_generation = proof_generation + 1,
+        visibility_class = 'UNPROVEN',
+        proof_state = CASE WHEN blocking_reason IS NOT NULL OR unavailable_since IS NOT NULL THEN 'FAILED'
+                           WHEN visibility_class IN ('WORKSPACE', 'RESTRICTED')
+                             OR proof_reason IN ('CREDENTIAL_REVOKED', 'PROVIDER_SUSPENDED') THEN 'PENDING'
+                           ELSE proof_state END,
+        proof_reason = CASE WHEN blocking_reason IS NOT NULL THEN blocking_reason
+                            WHEN unavailable_since IS NOT NULL THEN 'RESOURCE_UNAVAILABLE'
+                            WHEN visibility_class IN ('WORKSPACE', 'RESTRICTED')
+                              OR proof_reason IN ('CREDENTIAL_REVOKED', 'PROVIDER_SUSPENDED') THEN 'AWAITING_READERS'
+                            ELSE proof_reason END
+    WHERE workspace_id = scope;
+    RETURN NULL;
+END
+$$;
+CREATE FUNCTION public.keep_repository_sync_problem() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    blocking_reason text;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        SELECT public.repository_sync_problem(c.kind, c.problems) INTO blocking_reason
+        FROM public.connection c
+        WHERE c.workspace_id = NEW.workspace_id AND c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE'
+        FOR SHARE OF c;
+    ELSE
+        SELECT public.repository_sync_problem(c.kind, c.problems) INTO blocking_reason
+        FROM public.connection c
+        WHERE c.workspace_id = NEW.workspace_id AND c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE';
+    END IF;
+    IF blocking_reason IS NOT NULL THEN
+        NEW.repository_visibility_confirmed_at := NULL;
+        NEW.public_observation_at := NULL;
+        NEW.visibility_class := 'UNPROVEN';
+        NEW.proof_state := 'FAILED';
+        NEW.proof_reason := blocking_reason;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER repository_confirmation_identity_changed AFTER UPDATE OF native_id ON public.repository_to_monitor
+    FOR EACH ROW WHEN (OLD.native_id IS DISTINCT FROM NEW.native_id)
+    EXECUTE FUNCTION public.invalidate_repository_confirmations();
+CREATE TRIGGER repository_proof_initial_attention BEFORE INSERT ON public.repository_to_monitor
+    FOR EACH ROW EXECUTE FUNCTION public.keep_repository_sync_problem();
+CREATE TRIGGER repository_proof_keeps_attention BEFORE UPDATE OF proof_reason ON public.repository_to_monitor
+    FOR EACH ROW WHEN ((((old.proof_reason)::text = ANY ((ARRAY['CREDENTIAL_REVOKED'::character varying, 'PROVIDER_SUSPENDED'::character varying])::text[])) AND ((old.proof_reason)::text IS DISTINCT FROM (new.proof_reason)::text)))
+    EXECUTE FUNCTION public.keep_repository_sync_problem();
+CREATE TRIGGER repository_confirmation_connection_changed AFTER INSERT OR DELETE ON public.connection
+    FOR EACH ROW EXECUTE FUNCTION public.invalidate_repository_confirmations();
+CREATE TRIGGER repository_confirmation_credential_changed AFTER UPDATE ON public.connection
+    FOR EACH ROW WHEN (OLD.kind IN ('GITHUB', 'GITLAB') AND (
+        OLD.credentials_generation IS DISTINCT FROM NEW.credentials_generation
+        OR (OLD.lifecycle_generation IS DISTINCT FROM NEW.lifecycle_generation
+            AND NOT (OLD.state = 'ACTIVE' AND NEW.state = 'ACTIVE'))
+        OR OLD.server_url IS DISTINCT FROM NEW.server_url
+        OR (CASE WHEN OLD.state = 'ACTIVE' THEN public.repository_sync_problem(OLD.kind, OLD.problems) END)
+            IS DISTINCT FROM
+           (CASE WHEN NEW.state = 'ACTIVE' THEN public.repository_sync_problem(NEW.kind, NEW.problems) END)
+    )) EXECUTE FUNCTION public.invalidate_repository_confirmations();
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

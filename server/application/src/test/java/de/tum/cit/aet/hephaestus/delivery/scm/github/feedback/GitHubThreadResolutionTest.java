@@ -107,7 +107,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
 
     @Test
     void shouldReopenAThreadItResolved() {
-        thread = thread(true, NOTE, true);
+        thread = thread(true, NOTE, true, true, Long.parseLong(BOT));
 
         assertThat(writer.resolveThread(TARGET, copy(), false, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
         assertThat(mutations).containsExactly("ReopenFeedbackThread");
@@ -140,7 +140,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
         assertThat(mutations).isEmpty();
 
-        thread = thread(true, NOTE, true, false);
+        thread = thread(true, NOTE, true, false, Long.parseLong(BOT));
         assertThat(writer.resolveThread(TARGET, copy(), false, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
         assertThat(mutations).containsExactly("ReopenFeedbackThread");
     }
@@ -181,6 +181,14 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         thread = thread(true, NOTE, true, true, 7L);
         assertThat(writer.resolveThread(TARGET, copy(), false, BOT).outcome()).isEqualTo(ThreadChange.Outcome.TAKEN);
         assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.TAKEN);
+        assertThat(mutations).isEmpty();
+    }
+
+    @Test
+    void shouldNotReopenAThreadWhenGitHubNamesNoResolver() {
+        thread = thread(true, NOTE, true);
+
+        assertThat(writer.resolveThread(TARGET, copy(), false, BOT).outcome()).isEqualTo(ThreadChange.Outcome.TAKEN);
         assertThat(mutations).isEmpty();
     }
 
@@ -259,7 +267,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         return thread(resolved, firstNote, ownFirst, ownLatest, null);
     }
 
-    /** {@code resolver} is the resolving User's id; a bot is no User, so its resolve names none. */
+    /** {@code resolver} is the id of the account that resolved the thread, a person or a bot; null when GitHub names none. */
     private static Map<String, Object> thread(
             boolean resolved, String firstNote, boolean ownFirst, boolean ownLatest, @Nullable Long resolver) {
         var thread = new HashMap<String, Object>();

@@ -14,17 +14,16 @@ import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
-import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
@@ -39,7 +38,6 @@ import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
-import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
@@ -74,16 +72,14 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * The work-place composer writes where a team reads, so it reads only scoped work and public observations (ADR 0121
- * decisions 4, 5 and 12). Its side, the handoff it reads, the composer and the on-work turn, never reaches a private
- * source or a write path, not even through another class. Only the scope builds a handoff, so the scope is the one
- * place that decides what the public writer may read.
+ * The first turn on the work uses only scoped work and public observations (ADR 0121 decisions 4, 5 and 12).
+ * It must not reach a private source or a write path, even through another class.
  *
  * <p>Practice review admits results with their evidence. It does not compose or send learner feedback itself (ADR 0160).
  * Only the Mentor's decision and the delivery path behind the gate call a door that composes or sends learner feedback.
  * A legacy path may still call a door until its removal checkpoint. Each such path is an entry in {@link
  * #LEGACY_SENDERS}. A caller that sends only fixed product text is an entry in {@link #STATUS_TEXT}, for the doors it
- * names only. The work-place producer has no entry: it goes through the Mentor's inbox.
+ * names only.
  * Only the owners in {@link #LEARNER_ACTIONS} name an outbox action that posts learner-visible text on Slack.
  */
 class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
@@ -92,13 +88,11 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final DescribedPredicate<JavaClass> REVIEW_HANDLER =
             resideInAnyPackage(BASE_PACKAGE + ".[mentor|reviews].handler..");
 
-    /** The classes the work-place composer runs on, with their nested types: the scope reads what the seal hands it. */
-    private static final Set<String> COMPOSER_SIDE =
-            Set.of("WorkPlaceComposer", "WorkPlaceHandoff", "WorkPlaceScope", "OnWorkTurn", "PlaceTools");
+    /** The public prompt renderer and its nested types. */
+    private static final Set<String> COMPOSER_SIDE = Set.of("OnWorkTurn");
 
-    private static final DescribedPredicate<JavaClass> WORK_PLACE_COMPOSER = DescribedPredicate.describe(
-            "the work-place composer, its scope, its handoff and the on-work turn",
-            type -> named(type, COMPOSER, COMPOSER_SIDE));
+    private static final DescribedPredicate<JavaClass> PUBLIC_RENDERER = DescribedPredicate.describe(
+            "the turn that renders the review on the work", type -> named(type, COMPOSER, COMPOSER_SIDE));
 
     /** The legacy composition's private half and its custody: the admission, the private read, the basis. */
     private static final Set<String> LEGACY_COMPOSITION = Set.of(
@@ -153,7 +147,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     record Door(String owner, Set<String> methods, Set<String> callers) {}
 
     static final List<Door> DOORS = List.of(
-            new Door(PRACTICES_SPI + "OnWorkFeedback", Set.of("submit"), Set.of(MENTOR)),
             new Door(TeamFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
             new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
             new Door(PRACTICES_SPI + "TeamGuidanceWrites", Set.of("revise"), Set.of(MENTOR)),
@@ -187,7 +180,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     SummaryWriter.class.getName(),
                     Set.of("updateSummary"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
-            new Door(ReviewCommandReplies.class.getName(), Set.of("reply"), Set.of()),
+            new Door(Messages.class.getName(), Set.of("want"), Set.of()),
             new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
             new Door(SLACK + "conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
             new Door(
@@ -260,7 +253,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     static final List<StatusText> STATUS_TEXT = List.of(
             new StatusText(
                     DELIVERY + "CommandAnswers",
-                    Set.of("ReviewCommandReplies.reply"),
+                    Set.of("Messages.want"),
                     "the answer to a review command that no feedback answers"),
             new StatusText(
                     DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
@@ -282,19 +275,16 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                             "SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
                     "the confirmation of a Slack opt-out and the answer that the weekly digest ended"));
 
-    /** The item kinds of the work place: their copy on the work is the Mentor's to decide after the cutover. */
-    private static final Set<String> WORK_PLACE_SURFACES =
+    /** The item kinds that can receive feedback on the work. */
+    private static final Set<String> ON_WORK_SURFACES =
             Set.of(WORK_ITEMS + "PullRequestItemDescriptor", WORK_ITEMS + "PullRequestReviewItemDescriptor");
 
     private static final Set<String> ON_WORK_COPIES =
             Set.of(CopyCapability.SUMMARY.name(), CopyCapability.LINE_NOTE.name());
 
-    /** Whether the class is the producer that ADR 0160 d4 sends through the Mentor's inbox, or one of its nested types. */
-    private static boolean isWorkPlaceProducer(JavaClass type) {
-        var name = type.getName();
-        return name.startsWith(COMPOSER + "WorkPlace")
-                || name.startsWith(COMPOSER + "OnWorkTurn")
-                || (REVIEW_HANDLER.test(type) && name.contains(".WorkPlace"));
+    /** The renderer of a public prompt has no direct route to a reader. */
+    private static boolean isPublicRenderer(JavaClass type) {
+        return PUBLIC_RENDERER.test(type);
     }
 
     private static boolean named(JavaClass type, String prefix, Set<String> names) {
@@ -304,26 +294,12 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldKeepTheWorkPlaceComposerAwayFromPrivateSourcesAndWritePaths() {
+    void shouldKeepThePublicRendererAwayFromPrivateSourcesAndWritePaths() {
         noClasses()
-                .that(WORK_PLACE_COMPOSER)
+                .that(PUBLIC_RENDERER)
                 .should()
                 .transitivelyDependOnClassesThat(PRIVATE_OR_WRITING)
-                .because("a teammate never reads a person's private data, and a shadow composer never writes")
-                .check(classes);
-    }
-
-    @Test
-    void shouldBuildAWorkPlaceHandoffOnlyInItsScope() {
-        noClasses()
-                .that(DescribedPredicate.describe(
-                        "are not the work-place scope", type -> !type.getName().equals(COMPOSER + "WorkPlaceScope")))
-                .should()
-                .callConstructorWhere(DescribedPredicate.describe(
-                        "constructs a work-place handoff",
-                        (JavaConstructorCall call) ->
-                                call.getTargetOwner().getName().equals(COMPOSER + "WorkPlaceHandoff")))
-                .because("the scope is the one place that decides what the public writer reads")
+                .because("a teammate never reads a person's private data, and the renderer has no write access")
                 .check(classes);
     }
 
@@ -358,18 +334,18 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     void shouldGiveACopyOnTheWorkOnlyToTheWorkPlace() {
         assertThat(onWorkSurfaces(classes))
                 .as("item kinds that declare a copy on the work")
-                .containsExactlyElementsOf(new TreeSet<>(WORK_PLACE_SURFACES));
+                .containsExactlyElementsOf(new TreeSet<>(ON_WORK_SURFACES));
     }
 
     @Test
-    void shouldKeepTheWorkPlaceProducerOffEveryDoor() {
+    void shouldKeepThePublicRendererOffEveryDoor() {
         var producer = new ArrayList<String>();
-        for (var type : classes) if (isWorkPlaceProducer(type)) producer.add(type.getName());
+        for (var type : classes) if (isPublicRenderer(type)) producer.add(type.getName());
         assertThat(producer)
-                .as("the work-place producer's classes; rename the predicate with them")
+                .as("the public prompt renderer and its nested types")
                 .isNotEmpty();
-        assertThat(workPlaceWirings(classes, WorkPlaceComposerBoundaryArchTest::isWorkPlaceProducer))
-                .as("the work-place producer reaches the learner through the Mentor's inbox only")
+        assertThat(workPlaceWirings(classes, WorkPlaceComposerBoundaryArchTest::isPublicRenderer))
+                .as("the public prompt renderer must not send feedback")
                 .isEmpty();
     }
 
@@ -385,7 +361,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         assertThat(unlisted(doorCallers(FIXTURES), listedSenders()))
                 .containsOnlyKeys(
                         UnlistedSender.class.getName(),
-                        MentorDoorFromOutside.class.getName(),
                         LegacyRelay.class.getName(),
                         WorkPlaceShortcut.class.getName(),
                         SendsThroughAnImplementation.class.getName(),
@@ -753,7 +728,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static List<Class<?>> fixtureClasses() {
         var fixtures = new ArrayList<Class<?>>(List.of(
                 UnlistedSender.class,
-                MentorDoorFromOutside.class,
                 LegacyRelay.class,
                 WorkPlaceShortcut.class,
                 IssueLikeSurface.class,
@@ -853,13 +827,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     static final class UnlistedSender {
         PreparedPackage send(FeedbackStore store) {
             return store.prepareAll(1L, UUID.randomUUID(), List.of(), null);
-        }
-    }
-
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class MentorDoorFromOutside {
-        PreparedPackage submit(OnWorkFeedback mentorDoor) {
-            return mentorDoor.submit(1L, UUID.randomUUID(), List.of());
         }
     }
 

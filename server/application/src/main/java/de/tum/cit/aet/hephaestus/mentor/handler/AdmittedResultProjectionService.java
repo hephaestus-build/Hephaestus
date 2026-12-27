@@ -45,15 +45,9 @@ public class AdmittedResultProjectionService {
     private final ProblemIdentityQuery problemIdentities;
     private final ObjectMapper mapper;
 
-    /** The problems that the legacy plan and the work place leave out: answered before {@code asOf}. */
+    /** The plan leaves out problems answered before {@code asOf}. */
     public Set<UUID> answeredProblems(ReviewJob job, List<AdmittedResultSnapshot> admitted, Instant asOf) {
         return publicEligibility.answeredProblems(job, admitted, asOf);
-    }
-
-    /** {@link #answeredProblems(ReviewJob, List, Instant)} of the review {@code reviewId}. */
-    public Set<UUID> answeredProblems(
-            long workspaceId, UUID reviewId, List<AdmittedResultSnapshot> admitted, Instant asOf) {
-        return publicEligibility.answeredProblems(workspaceId, reviewId, admitted, asOf);
     }
 
     public List<AdmittedResultDTO> results(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
@@ -154,21 +148,6 @@ public class AdmittedResultProjectionService {
                 rows,
                 onWork ? publicEligibility.publicResultIds(job, rows) : Set.of(),
                 anchors(rows, inlineAnchors.placement(job)));
-    }
-
-    /** The anchors that the retained composition basis of the job {@code jobId} permits. */
-    public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(
-            long workspaceId, UUID jobId, List<AdmittedResultSnapshot> rows) {
-        return anchors(rows, inlineAnchors.placement(workspaceId, jobId));
-    }
-
-    /**
-     * The anchors that a copied change file permits, such as the one a work-place handoff carries: the job removes its
-     * own composition inputs when its attempt ends, before the mentor checks an answer.
-     */
-    public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(
-            List<AdmittedResultSnapshot> rows, byte @Nullable [] change) {
-        return anchors(rows, inlineAnchors.placement(change));
     }
 
     /** The anchors of the rows' problems that {@code placement} permits; none when nothing pins the placement. */

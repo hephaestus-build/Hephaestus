@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.SQLTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -119,20 +120,22 @@ class ActionExecutorTest extends BaseUnitTest {
     void shouldRetryWhenTheAdapterThrowsBeforeAnyWrite() {
         try (var logs = new LogCapture(ActionExecutor.class)) {
             ActionResult result = executor(attempt -> {
-                        throw new IllegalStateException("contact lookup failed for someone@example.com");
+                        throw new IllegalStateException(
+                                "contact lookup failed for someone@example.com", new SQLTimeoutException());
                     })
                     .run(claim(false));
 
             assertThat(result).isEqualTo(new ActionResult.Retry(ActionExecutor.backoff(1)));
             verify(store).settle(eq(claim(false)), eq(result), any());
             assertThat(logs.events("action.attempt.failed"))
-                    .as("the event names the action and the failure class, never the provider's message")
+                    .as("the event names the action and the failure classes, never the provider's message")
                     .singleElement()
                     .satisfies(fields -> assertThat(fields)
                             .containsEntry("action.id", ID.toString())
                             .containsEntry("action.kind", "EMAIL")
                             .containsEntry("action.attempt", "1")
                             .containsEntry("error.type", IllegalStateException.class.getName())
+                            .containsEntry("error.root_type", SQLTimeoutException.class.getName())
                             .doesNotContainKey("workspace.id")
                             .doesNotContainValue("contact lookup failed for someone@example.com"));
         }

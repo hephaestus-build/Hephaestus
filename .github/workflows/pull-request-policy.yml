@@ -81,7 +81,7 @@ jobs:
   validate-pr:
     name: "Judge the pull request"
     needs: resolve
-    if: needs.resolve.outputs.number != '' && needs.resolve.outputs.draft == 'false' && needs.resolve.outputs.base == 'main'
+    if: needs.resolve.outputs.number != '' && needs.resolve.outputs.draft == 'false' && (needs.resolve.outputs.base == 'main' || startsWith(needs.resolve.outputs.base, 'integration/'))
     timeout-minutes: 15
     runs-on: ubuntu-slim
     permissions:

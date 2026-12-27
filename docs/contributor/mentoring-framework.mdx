@@ -82,7 +82,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | Practice reviews that record observations with cited evidence | Exists |
 | Feedback on the work, on the Practice profile and in conversation | Exists. One composition run writes all three destinations. |
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
-| The mentor runtime that takes over a sealed review (ADR 0158, ADR 0160) | Built in part, off. Every review of work in a connected source keeps the one composition run. |
+| Feedback on a team review (ADR 0160) | The mentor runtime can write a reply in the team discussion. |
 | Lasting advice on the Practice profile (ADR 0160) | Not built. |
 | A personal goal (ADR 0157) | Exists. A person saves, edits and forgets one goal for each account on [Our work](/user/our-work). Private answers in the app use it in the workspace that the person chose. No review, digest or team answer reads it. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
@@ -119,32 +119,25 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 
 ### From the seal to the person
 
-This flow answers one question: what happens between the work and the person?
-Look at the choice at the seal: it happens once, and it decides who writes.
-
-Today one composition run writes the copy on the work, the Practice profile and the conversation feedback.
-ADR 0160 splits that work. That path is built in part and turned off.
+The server seals the observations before it prepares feedback (ADR 0160).
+One composition run writes feedback for a person. A separate call writes feedback for a team.
 
 ```mermaid
 flowchart TD
-  accTitle: From the seal to the person
-  accDescr: A review returns observations. The server seals them and chooses one producer. With the mentor runtime, the runtime can start the composer for the copy on the work, write advice, contact the person or stay silent. With the work place, only the composer writes the copy on the work. Today every review of connected work takes the legacy composition, which writes all three destinations.
-  W[Work] -->|review| S[Seal: one producer]
-  S -->|mentor| M[Mentor runtime]
-  M -->|task| P[Composer on the work place]
-  S -->|work place| P
-  P -->|guardrails, then the outbox| O[Copy on the work]
-  M -->|advice| A[Practice profile]
-  M -->|contact or silence| U[The person]
-  S -->|legacy, today| L[One composition run: work, Practice profile, conversation]
+  accTitle: From the seal to feedback
+  accDescr: The server seals the results. For a person, one composition run can prepare feedback on the work, on the Practice profile and in conversation. For a team, the mentor runtime can reply in the team discussion.
+  W[Work] -->|review| S[Sealed results]
+  S -->|person| P[One composition run]
+  P --> O[Copy on the work]
+  P --> A[Practice profile]
+  P --> U[Conversation]
+  S -->|team| M[Mentor runtime]
+  M --> D[Team discussion]
 ```
 
-1. **A review only produces observations.** The server admits each candidate when its evidence holds. The seal then stores the results in one transaction, and nothing changes them later.
+1. **A review produces observations.** The server checks the evidence and stores the results in one transaction at the seal.
 2. **The result is available at once.** The planned item card shows it at the seal, before any model runs. In On request mode, it shows when the person asks, within what the destinations allow (ADR 0137).
-3. **The seal chooses one producer, once** (ADR 0160). The choices are the mentor runtime, only the work place, or the legacy composition during the transition.
-4. **The mentor runtime decides three outcomes**: a fix on the work, advice on the Practice profile, and contact. It may stay silent. The server controls the audience, the approval and each contact.
-5. **The composer writes the copy on the work.** It runs on the work place, the shared thread of one pull request. It reads only the data of that work.
-6. **Private context reaches the work only by the person's act.** A typed command needs a confirmed preview.
+3. **The seal chooses one producer, once** (ADR 0160). The server checks who can receive feedback at each destination. It can withhold feedback and keep the observations.
 
 ### The concepts
 
@@ -164,7 +157,7 @@ Each concept links to the one entry that defines it.
 | [Check-in](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Planned |
 | [Mentor runtime](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) | Built in part, off |
-| [Composer](./practice-review-glossary.mdx#mentoring-terms-planned) | The composition run exists. The composer of one work place is built in part, off. |
+| [Composer](./practice-review-glossary.mdx#mentoring-terms-planned) | One composition run prepares feedback for a person. |
 | [Mentoring Plan](#mentoring-plans) | Workspace admins prepare and publish plans on a page. The people of a plan see it on **Your Mentoring Plans**, and change its milestones for themselves. No message uses a plan yet. |
 
 ### The trust commitments

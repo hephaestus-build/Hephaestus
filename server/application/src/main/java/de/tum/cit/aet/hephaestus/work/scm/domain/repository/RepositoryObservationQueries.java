@@ -20,6 +20,8 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
 
         long getLifecycleGeneration();
 
+        long getAccessGeneration();
+
         @Nullable
         Long getMonitorId();
 
@@ -36,7 +38,8 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
 
     @Query(value = """
             SELECT s.connection_id AS "connectionId", s.credentials_generation AS "credentialsGeneration",
-                s.lifecycle_generation AS "lifecycleGeneration", s.monitor_id AS "monitorId",
+                s.lifecycle_generation AS "lifecycleGeneration", s.access_generation AS "accessGeneration",
+                s.monitor_id AS "monitorId",
                 s.native_id AS "nativeId", s.proof_generation AS "proofGeneration", s.observed_at AS "observedAt"
             FROM public.capture_repository_observations(:workspaceId, :providerId, CAST(:monitor AS bigint)) AS s
             """, nativeQuery = true)
@@ -52,7 +55,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
                 CAST(:#{#read.credential()?.lifecycleGeneration()} AS bigint),
                 :#{#read.providerId()}, :#{#read.repositoryNativeId()}, CAST(:#{#read.syncTargetId()} AS bigint),
                 :#{#read.generation()}, CAST(:#{#read.requestedAt()} AS timestamptz), :observation, CAST(:visibility AS text),
-                CAST(:patch AS jsonb))
+                CAST(:patch AS jsonb), CAST(:#{#read.credential()?.accessGeneration()} AS bigint))
             """, nativeQuery = true)
     long applyObservation(
             @Param("read") ReadersRead read,

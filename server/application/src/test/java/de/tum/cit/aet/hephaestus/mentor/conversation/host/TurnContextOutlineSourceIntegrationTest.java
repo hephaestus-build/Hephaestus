@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -74,7 +75,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * #5277: the {@code GET …/context} handoff binds each Outline document of the documents archive to the attempt's basis
- * before the archive leaves, and a tombstone that commits during the build refuses the handoff.
+ * before the archive leaves, with the file that holds its words or its title. A tombstone that commits during the build
+ * refuses the handoff.
  */
 @TestPropertySource(
         properties = {
@@ -131,6 +133,9 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     private JdbcTemplate jdbc;
 
     @Autowired
+    private PracticeModelTestFixtures reviews;
+
+    @Autowired
     private MeterRegistry meters;
 
     private AgentSandboxes sandboxes;
@@ -179,6 +184,26 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(sources(turn.getId()))
                 .containsExactly("OUTLINE_DOCUMENT " + document.getId() + " ARCHIVE outline_docs.json");
+    }
+
+    /** The review attempts hold the title of a reviewed document, and the attempt's basis names it with that file too. */
+    @Test
+    void shouldBindAReviewedDocumentOfTheReviewAttemptsWhenTheContextIsServed() {
+        OutlineDocument document = document("Release guide");
+        var work = reviews.work(workspace, "on-document", "docs.document", document.getId());
+        reviews.result(work, conversation.getAccountId(), "The guide names each step.");
+        // The review names whose work it read, so the attempts list it for this person.
+        jdbc.update(
+                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint) WHERE review_id = ?",
+                conversation.getAccountId(),
+                work.review().getId());
+        ConversationTurn turn = ask("How do we release?");
+        TurnSandboxRunKind kind = kind(ConversationTurnFixtures.contexts(beans));
+
+        kind.context(claim(kind));
+
+        assertThat(sources(turn.getId()))
+                .contains("OUTLINE_DOCUMENT " + document.getId() + " ARCHIVE review_attempts.json");
     }
 
     /**

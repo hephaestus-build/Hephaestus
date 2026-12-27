@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -280,8 +281,8 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
         // A sync confirmed the repository public now, so its scans export (PublicRepositoryVisibility).
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now()"
-                        + " WHERE workspace_id=? AND name_with_owner=?",
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND name_with_owner=?",
                 workspace.getId(),
                 repository.getNameWithOwner());
 

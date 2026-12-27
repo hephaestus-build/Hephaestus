@@ -186,7 +186,15 @@ public class ReviewJobAssignments {
     }
 
     public boolean readyToSeal(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return hasStaged(job) && open(job, assigned).isEmpty();
+        return hasStaged(job) && nothingOpen(job, assigned);
+    }
+
+    /**
+     * Whether the next attempt of the job needs no model call: each practice ended, or the job's capture decided that
+     * it does not apply. An ended practice never opens again, and only an attempt with an open practice captures anew.
+     */
+    public boolean nothingOpen(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        return open(job, assigned).isEmpty();
     }
 
     public List<ReviewAssignmentSnapshot> open(ReviewJob job) {

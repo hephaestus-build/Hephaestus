@@ -274,6 +274,7 @@ jobs:
       # state is written last: a read that fails before it leaves the run outside the draft tier.
       # A layer of a stack, whose base is another pull request's branch, runs the light tier unless
       # it carries `ci:full` or is a release candidate: ci-cd.mdx § Light tier for stacked layers.
+      # An `integration/` branch collects pull requests and is no layer, so they run the ordinary tier.
       # An unreadable pull request runs the full tier.
       - name: Read the opt-in labels
         id: opt_in
@@ -291,8 +292,9 @@ jobs:
           echo "images=$(jq -r '[.labels[].name] | any(. == "ci:images")' <<< "$pull_request")" >> "$GITHUB_OUTPUT"
           base=$(jq -er .base.ref <<< "$pull_request")
           echo "base=$base" >> "$GITHUB_OUTPUT"
-          light=false
-          if [ "$base" != "$DEFAULT_BRANCH" ] && [ "$full" != true ] && [ "$RELEASE_CANDIDATE" != true ]; then light=true; fi
+          light=true
+          case "$base" in "$DEFAULT_BRANCH" | integration/*) light=false ;; esac
+          if [ "$full" = true ] || [ "$RELEASE_CANDIDATE" = true ]; then light=false; fi
           echo "light=$light" >> "$GITHUB_OUTPUT"
           echo "draft=$(jq -r '.draft == true' <<< "$pull_request")" >> "$GITHUB_OUTPUT"
 
@@ -414,9 +416,10 @@ jobs:
       # once it has one, so a failed `gh api` call takes the safe answer. Failing the step instead
       # would fail a merge group's run, which drops its pull requests from the queue without failing
       # a check on them.
+      # The images of main lack what an `integration/` branch merged, so a pull request into one builds every image.
       - name: Resolve the commit unchanged images are aliased from
         id: alias_base
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: (github.event_name == 'pull_request' && !startsWith(steps.opt_in.outputs.base || github.event.pull_request.base.ref, 'integration/')) || github.event_name == 'merge_group'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -471,13 +474,14 @@ jobs:
               - 'scripts/visual-review.test.ts'
               - 'scripts/ci-browser.ts'
               - '.github/playwright-image.json'
+              # The practice fixtures and stories read the shipped folders through it.
+              - 'scripts/lib/practice-folders.ts'
               # The fixture tests compare the webapp's catalog fixtures with these server resources,
               # the practice guidance stories render the bundled guidance, the SVG sanitizer test
               # compares its allowlist with the server's, the card copy test reads the internal
               # feedback terms, and the code editor check serves the editor under the server's policy.
-              - 'server/application/src/main/resources/practices/default-catalog.json'
+              - 'server/application/src/main/resources/practices/**'
               - 'server/application/src/test/resources/agent/internal-feedback-terms.json'
-              - 'server/application/src/main/resources/practices/guidance/**'
               - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/version/PracticeGuidanceRules.java'
               - 'server/application/src/main/resources/contracts/source-use/**'
               - 'server/application/src/main/resources/security/content-security-policy.txt'
@@ -611,9 +615,7 @@ jobs:
               # format:load:check and test:load:syntax run on this leg.
               - 'load-tests/**'
               # The catalog and guidance tests in scripts/ judge these bundled server resources.
-              - 'server/application/src/main/resources/practices/default-catalog.json'
-              - 'server/application/src/main/resources/practices/default-catalog.schema.json'
-              - 'server/application/src/main/resources/practices/guidance/**'
+              - 'server/application/src/main/resources/practices/**'
               # github-app-manifest.test.ts compares the App's permissions and events with these sources.
               - 'server/generated-clients/src/main/resources/graphql/github/**'
               - 'server/application/src/main/java/**/github/**'

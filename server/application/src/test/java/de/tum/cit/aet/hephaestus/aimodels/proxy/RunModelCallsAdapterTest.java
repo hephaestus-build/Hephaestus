@@ -58,7 +58,7 @@ class RunModelCallsAdapterTest {
     private static final Instant DEADLINE = Instant.parse("2026-12-06T10:10:00Z");
     private static final UUID REVIEW = UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10");
     /** The session of the review that the call sends, which the gateway passes on to the attempt's fence unread. */
-    private static final String PART = "WORK_PLACE";
+    private static final String PART = "TEAM";
 
     private static final ModelRoute ROUTE = new ModelRoute(
             WORKSPACE,

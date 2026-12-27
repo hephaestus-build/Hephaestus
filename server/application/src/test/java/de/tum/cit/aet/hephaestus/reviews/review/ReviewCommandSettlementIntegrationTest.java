@@ -293,10 +293,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         assertNothingToPost(target);
     }
 
-    /**
-     * The mentor decides after the review ended. A decision to post nothing stores no feedback. The answer does not wait
-     * for the text to the person, because the wait would show the readers of the work that one is still to come.
-     */
+    /** A decision on the work does not depend on the personal record. */
     @ParameterizedTest
     @EnumSource(
             value = IntegrationKind.class,
@@ -304,18 +301,18 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     void shouldAnswerOnceWhenTheMentorDecidesToPostNothing(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
-        writesAfterTheEnd(result);
-
-        end(result);
+        recordPersonalFeedback(result);
+        silent(result, SilenceReason.NO_FEEDBACK);
         ActionTestSupport.drain(executor, jdbc);
-        assertThat(answers(target)).as("the mentor has not decided").isEmpty();
-        assertThat(records(result)).contains("PERSON:OPEN", "WORK:OPEN");
+        assertThat(answers(target)).as("the review has not ended").isEmpty();
+        assertThat(records(result)).contains("PERSON:FEEDBACK", "WORK:SILENT");
+        end(result);
 
         for (int report = 0; report < 2; report++) {
             silent(result, SilenceReason.NO_FEEDBACK);
             ActionTestSupport.drain(executor, jdbc);
             assertNothingToPost(target);
-            assertThat(records(result)).contains("PERSON:OPEN");
+            assertThat(records(result)).contains("PERSON:FEEDBACK");
         }
     }
 
@@ -326,10 +323,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     void shouldAnswerThatTheCommentCouldNotBeWritten(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
-        writesAfterTheEnd(result);
-        end(result);
-
         silent(result, SilenceReason.NOT_WRITTEN);
+        end(result);
         ActionTestSupport.drain(executor, jdbc);
 
         assertAnswer(target, "Hephaestus reviewed this " + work(target) + " but could not write its comment.");
@@ -369,6 +364,19 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         ActionTestSupport.drain(executor, jdbc);
 
         assertNothingToPost(target);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldAnswerWhenTheReviewWasCancelled(IntegrationKind kind) {
+        var target = command(kind);
+        var result = commandedReview(target, ResultOutcome.NOT_MET);
+        transactions.executeWithoutResult(
+                transaction -> termination.cancel(result.getWorkspaceId(), result.getReviewId()));
+        ActionTestSupport.drain(executor, jdbc);
+        assertCancelled(target);
     }
 
     @ParameterizedTest
@@ -515,11 +523,12 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                         + " this time, so it has no new feedback. The review in Hephaestus says why.");
     }
 
-    private void writesAfterTheEnd(Result result) {
-        jdbc.update(
-                "UPDATE review SET feedback_producer = 'MENTOR', sealed_at = now() WHERE workspace_id = ? AND id = ?",
-                result.getWorkspaceId(),
-                result.getReviewId());
+    private static void recordPersonalFeedback(Result result) {
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                INSERT INTO review_feedback(id, workspace_id, review_id, audience, account_id, state)
+                VALUES (gen_random_uuid(), ?, ?, 'PERSON', ?, 'FEEDBACK')
+                """, result.getWorkspaceId(), result.getReviewId(), result.getDeveloperId());
     }
 
     private void silent(Result result, SilenceReason reason) {

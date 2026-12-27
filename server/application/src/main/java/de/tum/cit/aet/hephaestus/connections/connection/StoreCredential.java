@@ -34,7 +34,8 @@ public class StoreCredential {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Connection store(Connection connection, @Nullable CredentialBundle credential, Cause cause) {
-        boolean replaces = connection.getState() == ConnectionState.ACTIVE && connection.hasCredentials();
+        boolean active = connection.getState() == ConnectionState.ACTIVE;
+        boolean replaces = active && connection.hasCredentials();
         ConnectionProblem problem = connection.problem();
         ConnectionProblemType ended = problem != null && problem.type().stopsSync() ? problem.type() : null;
         requireOneHolder(connection, credential);
@@ -43,7 +44,11 @@ public class StoreCredential {
         try {
             // The flush compares the version, so a stale row ends here and not after its history and its event.
             Connection stored = connections.saveAndFlush(connection);
-            if (credential == null) return stored;
+            if (credential == null) {
+                // A new grant of the same installation ends no problem, so a problem that stops the sync goes on.
+                if (active && ended == null) events.publishEvent(stored.accessRestored(false, null));
+                return stored;
+            }
             if (replaces) {
                 history.record(stored, ConnectionState.ACTIVE, ConnectionState.ACTIVE, cause);
             }

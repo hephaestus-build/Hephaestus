@@ -27,8 +27,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -92,6 +94,9 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
     private OrganizationService organizations;
 
     @Autowired
@@ -150,6 +155,46 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .as("GitHub keeps the choice")
                 .isNull();
         assertThat(recordedWorkspace()).containsExactly(workspace.getId());
+    }
+
+    /** The proof of the earlier grant does not count anymore, so its readers go in the same transaction. */
+    @Test
+    void shouldEndTheProofOfARepositoryWhenThePersonCompletesTheSameInstallationAgain() {
+        User admin = accountHolder("again");
+        Workspace workspace = workspaceOwnedBy(admin, "Acme");
+        givenOwnedByTheAuthorizingPerson();
+        assertThat(installed(state(workspace, admin), installationId)).hasParameter("status", "success");
+        long monitor = Objects.requireNonNull(monitors.saveAndFlush(
+                        WorkspaceTestFixtures.repositoryMonitor(workspace, login + "/private", organization))
+                .getId());
+        jdbc.update("""
+                UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
+                    proof_reason = 'READERS_LISTED', readers_synced_at = now(), %s
+                WHERE id = ?
+                """.formatted(WorkspaceTestFixtures.WITH_CURRENT_ACCESS), monitor);
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> bound.update(
+                        """
+                        INSERT INTO resource_reader(workspace_id, repository_to_monitor_id, provider_id, reader_native_id)
+                        VALUES (?, ?, ?, 7)
+                        """, workspace.getId(), monitor, ensureGitHubProvider().getId()));
+
+        assertThat(installed(state(workspace, admin), installationId)).hasParameter("status", "success");
+        assertThat(jdbc.queryForObject(
+                        "SELECT visibility_class || ' ' || proof_reason FROM repository_proof WHERE monitor_id = ?",
+                        String.class,
+                        monitor))
+                .isEqualTo("UNPROVEN AWAITING_READERS");
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> assertThat(bound.queryForList(
+                                "SELECT reader_native_id FROM resource_reader WHERE repository_to_monitor_id = ?",
+                                Long.class,
+                                monitor))
+                        .isEmpty());
     }
 
     @Test

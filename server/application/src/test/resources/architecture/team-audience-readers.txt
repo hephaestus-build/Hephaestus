@@ -8,6 +8,7 @@
 CapturedPersonDataContributor#select ALL_ROWS NEVER_SERVED erasure and export select the person's derived jobs through the review items that copied their identities; job ids only
 ContentAudienceGuardRepository#findTeamObservations ALL_ROWS NEVER_SERVED the guard itself reads each observation's team to decide who may read it
 ConversationToolResultCopyPersonDataStore#feedbackWithoutWords ALL_ROWS NEVER_SERVED erasure finds the recorded feedback that is gone or was in an erased answer; ids only
+DeliveredFeedbackRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage total counts the delivered feedback without that of team reviews; no feedback content
 DeliveredWorkFeedbackRepository#basis CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies TeamAudience.FEEDBACK; result and version ids only
 DeliveredWorkFeedbackRepository#copies CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies TeamAudience.FEEDBACK
 EndedVersionRepository#holdingContent ALL_ROWS NEVER_SERVED the withdrawal job ends a withdrawn version's content in every review that holds it
@@ -115,13 +116,13 @@ ProblemRepository#findByWorkspaceIdAndResultIdOrderByPositionAsc CHECKED_IN_JAVA
 ProblemRepository#findCitations CHECKED_IN_JAVA citations of results that ResultEvidenceQueryService's caller already holds; no problem text
 ProblemRepository#findIdentities ALL_ROWS NEVER_SERVED the lineage writer and problem identities read the identity keys of problems; never shown
 ProblemStandingRepository#findPracticeIdsOfProblems ALL_ROWS NEVER_SERVED the standing of cited problems asks which practices they belong to; it returns practice ids only, which reach no reader
-ProblemStandingRepository#findStandingByReviewKeys ALL_ROWS NEVER_SERVED the thread resolver job reads where a cited problem stands; lineage stays within one practice, item and person, so a verdict about the same work
+ProblemStandingRepository#findStandingByMeaningKeys ALL_ROWS NEVER_SERVED the thread resolver job reads where a cited problem stands; lineage stays within one practice, item and person, so a verdict about the same work
 ProfileOverviewRepository#activeReview CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 ProfileOverviewRepository#finishedWithoutObservations CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW_Q, which the guard cannot match once literals are blanked
-ResearchFeedbackRepository#basis CHECKED_IN_JAVA ResearchFeedbackAdapter reads the basis of the keys that FeedbackRepository.findShownIds admitted, which applies TeamAudience.FEEDBACK
-ResearchFeedbackRepository#candidatesAfter CHECKED_IN_JAVA ResearchFeedbackAdapter passes each page of keys through FeedbackRepository.findShownIds, which applies TeamAudience.FEEDBACK, before it counts or reads one; keys only
-ResearchFeedbackRepository#feedback CHECKED_IN_JAVA ResearchFeedbackAdapter reads the pieces whose keys FeedbackRepository.findShownIds admitted, which applies TeamAudience.FEEDBACK
-ResearchFeedbackRepository#firstCandidates CHECKED_IN_JAVA ResearchFeedbackAdapter passes each page of keys through FeedbackRepository.findShownIds, which applies TeamAudience.FEEDBACK, before it counts or reads one; keys only
+ResearchFeedbackRepository#basis CHECKED_IN_JAVA MentorFiguresAdapter reads the basis of the keys that FeedbackRepository.findShownIds admitted, which applies TeamAudience.FEEDBACK
+ResearchFeedbackRepository#candidatesAfter CHECKED_IN_JAVA MentorFiguresAdapter passes each page of keys through FeedbackRepository.findShownIds, which applies TeamAudience.FEEDBACK, before it counts or reads one; keys only
+ResearchFeedbackRepository#feedback CHECKED_IN_JAVA MentorFiguresAdapter reads the pieces whose keys FeedbackRepository.findShownIds admitted, which applies TeamAudience.FEEDBACK
+ResearchFeedbackRepository#firstCandidates CHECKED_IN_JAVA MentorFiguresAdapter passes each page of keys through FeedbackRepository.findShownIds, which applies TeamAudience.FEEDBACK, before it counts or reads one; keys only
 ResultCommunicationRepository#boundFeedback CHECKED_IN_JAVA ResultPresentation reads the feedback bound to a result its caller already admitted; the text_source trigger keeps that feedback on the result's side of a team boundary
 ResultFeedbackRepository#ownCopies CHECKED_IN_JAVA ResultFeedbackQuery reads the posted copies of the developer's own pieces that ownFeedback bound to admitted results
 ResultFeedbackRepository#ownFeedback CHECKED_IN_JAVA ResultFeedbackQuery reads the developer's own feedback bound to results its caller already admitted; the text_source trigger keeps it on the result's side
@@ -231,7 +232,7 @@ TeamResultRepository#candidates ALL_ROWS NEVER_SERVED the writer checks the subm
 TeamReviewOutputRepository#findAfter ONE_REVIEW the member routes' observations page, after ContentAudienceGuard admitted the reader to the review
 TeamReviewOutputRepository#findChanges ONE_REVIEW the member comparison, after the guard admitted the reader to the review and its baseline
 TeamReviewOutputRepository#findFirst ONE_REVIEW the member routes' first observations page, after ContentAudienceGuard admitted the reader to the review
-UsageReleaseRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage totals count reviews, results and delivered feedback; no review content
+UsageReleaseRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage totals count reviews and results; no review content
 ChoiceProblemRepository#findIn ALL_ROWS AGGREGATE_NO_TEXT problem, result and practice ids only, for the sources and choices of a discussion that the content audience guard admitted
 AnswerSourceRepository#hasErasedEntry ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
 AnswerSourceRepository#findEntriesThatRead ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content

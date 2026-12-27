@@ -309,8 +309,7 @@ public class FeedbackRepairService implements FeedbackRepair, ReviewFeedbackRepa
                 proposal.composition(),
                 proposal.page(),
                 proposal.model(),
-                copiedPeople(proposal, target),
-                proposal.edit());
+                copiedPeople(proposal, target));
     }
 
     /**

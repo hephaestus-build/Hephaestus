@@ -136,7 +136,7 @@ class ComposerTurnsTest {
         assertThat(occurrences.get(1).path("resultId").asString()).isEqualTo("30000000-0000-4000-8000-000000000001");
     }
 
-    /** Every entry keeps its place and every other field, such as the earlier work's label, title and outcome. */
+    /** Every entry keeps its place and every other field, such as the earlier work's label and outcome. */
     @ParameterizedTest
     @ValueSource(strings = {"pull-request", "issue", "resumed", "oversized"})
     void shouldTakeOnlyTheIdFromAnEarlierResult(String name) throws Exception {
@@ -240,10 +240,9 @@ class ComposerTurnsTest {
     void shouldMentionOnlyNamesThatTheModelReceives() throws Exception {
         var known = new HashSet<>(TOOLS);
         known.add("null");
-        // Names the model receives outside a rendered turn: the server's check receipt and the publish_package and
-        // edit_own parameters carry draftId, and an earlier review record names its work (ResultHistoryContentSource
-        // .putWork), which no scenario stages.
-        known.addAll(List.of("draftId", "work", "number", "url"));
+        // The model receives this name outside a rendered turn: the server's check receipt and the publish_package and
+        // edit_own parameters carry it.
+        known.add("draftId");
         for (JsonNode block : blocks(markedDiscussion().privateTurn())) vocabulary(block, known);
         for (String name : SCENARIOS) {
             var scenario = render(name);

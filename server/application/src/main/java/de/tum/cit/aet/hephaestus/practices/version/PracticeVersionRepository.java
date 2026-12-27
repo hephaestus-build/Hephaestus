@@ -29,16 +29,16 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<PracticeVersion> findWithPracticesAndDrafts(long workspaceId, Collection<Long> ids);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$DigestAt(v.id, v.practice.id, v.reviewDigest)
+        SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$MeaningAt(v.id, v.practice.id, v.meaningKey)
         FROM PracticeVersion v
         WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds AND v.createdAt <= :at AND v.proposed = false
         AND NOT EXISTS (SELECT newer.id FROM PracticeVersion newer
             WHERE newer.workspaceId = :workspaceId AND newer.practice.id = v.practice.id
             AND newer.createdAt <= :at AND newer.number > v.number AND newer.proposed = false)
         """)
-    List<DigestAt> findAt(long workspaceId, Collection<Long> practiceIds, Instant at);
+    List<MeaningAt> findAt(long workspaceId, Collection<Long> practiceIds, Instant at);
 
-    record DigestAt(long id, long practiceId, String reviewDigest) {}
+    record MeaningAt(long id, long practiceId, long meaningKey) {}
 
     /** The item kind that each version's scan section declares; null when it declares no scan. */
     @Query(value = """
@@ -62,7 +62,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$VersionQuestion(
-            v.id, v.practice.id, v.number, v.reviewDigest, v.createdAt, v.proposed)
+            v.id, v.practice.id, v.number, v.meaningKey, v.createdAt, v.proposed)
         FROM PracticeVersion v
         WHERE v.workspaceId = :workspaceId AND v.practice.id IN (
             SELECT named.practice.id FROM PracticeVersion named
@@ -71,11 +71,11 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<VersionQuestion> questionsOfOwners(long workspaceId, Collection<Long> versionIds);
 
     record VersionQuestion(
-            long id, long practiceId, int number, String reviewDigest, Instant createdAt, boolean proposed) {}
+            long id, long practiceId, int number, long meaningKey, Instant createdAt, boolean proposed) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$PreviousDefinition(
-            current.id, previous.definition, previous.reviewDigest)
+            current.id, previous.definition, previous.meaningKey)
         FROM PracticeVersion current JOIN PracticeVersion previous
           ON previous.workspaceId = :workspaceId AND previous.practice.id = current.practice.id
         WHERE current.workspaceId = :workspaceId AND current.id IN :currentVersionIds
@@ -85,7 +85,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         """)
     List<PreviousDefinition> previousDefinitions(long workspaceId, Collection<Long> currentVersionIds);
 
-    record PreviousDefinition(long currentVersionId, JsonNode definition, String reviewDigest) {}
+    record PreviousDefinition(long currentVersionId, JsonNode definition, long meaningKey) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$ReviewDigestRow(
@@ -97,6 +97,23 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     record ReviewDigestRow(
             long versionId, long practiceId, @Nullable String reviewDigest) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$VersionMeaning(v.id, v.meaningKey)
+        FROM PracticeVersion v
+        WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds
+        """)
+    List<VersionMeaning> findMeanings(long workspaceId, Collection<Long> practiceIds);
+
+    record VersionMeaning(long versionId, long meaningKey) {}
+
+    @Query("""
+        SELECT same.id FROM PracticeVersion asked JOIN PracticeVersion same
+          ON same.workspaceId = :workspaceId AND same.practice.id = asked.practice.id
+        WHERE asked.workspaceId = :workspaceId AND asked.id = :versionId
+          AND (same.id = asked.id OR same.reviewDigest = asked.reviewDigest)
+        """)
+    List<Long> findWithSameDigest(long workspaceId, long versionId);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$Question(

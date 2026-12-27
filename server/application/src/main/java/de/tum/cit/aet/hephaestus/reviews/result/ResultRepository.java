@@ -450,11 +450,11 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     /**
      * The result that a newer item review's result compares its problems with: the newest earlier result of the same
-     * practice, item, developer and lineage, of a version that asks for the same review ({@code alikeVersionIds},
-     * from {@code PracticeReviewKeys}), measured with the same model method. It is the comparability that reuse
-     * requires, without its currentness: a push ends the earlier claim, and the comparison is about that version. A
-     * result that a newer one outranked was never the previous decision, and a result with an active incorrect mark is
-     * no basis. A comparison never crosses a team boundary, as reuse does not (ADR 0167 decision 3).
+     * practice, item, developer and lineage, of a version that expects the same ({@code alikeVersionIds}, from
+     * {@code MeaningKeys}), measured with the same model method. It needs no currentness: a push ends the earlier
+     * claim, and the comparison is about that version. A result that a newer one outranked was never the previous
+     * decision, and a result with an active incorrect mark is no basis. A comparison never crosses a team boundary, as
+     * reuse does not (ADR 0167 decision 3).
      */
     @Query(value = """
         SELECT r.* FROM result r

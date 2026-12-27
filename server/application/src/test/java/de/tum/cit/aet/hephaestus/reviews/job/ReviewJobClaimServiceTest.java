@@ -126,6 +126,30 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
         assertWaits();
     }
 
+    @Test
+    void shouldAskNoPoolForAReviewWithoutOpenPractices() {
+        job.setCallPoolId(7L);
+        when(assignments.nothingOpen(eq(job), any())).thenReturn(true);
+
+        assertThat(claims.claimLeased(fence)).isPresent();
+
+        verifyNoInteractions(pools);
+        verify(models).withSessionLimit(any(), eq(0));
+        assertThat(job.getCallPoolId())
+                .as("the place of an earlier attempt is given back")
+                .isNull();
+    }
+
+    @Test
+    void shouldNotStartAReviewWithoutOpenPracticesWhosePermissionEndedDuringItsClaim() {
+        when(assignments.nothingOpen(eq(job), any())).thenReturn(true);
+        when(permission.askHeld(job.run())).thenReturn(new Never(Why.AI_CHOICE, null));
+
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        assertWaits();
+    }
+
     private void assertWaits() {
         assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         verify(runs).defer(fence, AgentRuns.Deferral.LOCKED);
