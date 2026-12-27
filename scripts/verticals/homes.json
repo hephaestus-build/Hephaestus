@@ -1009,7 +1009,6 @@
 		"practices.PracticeReleaseService": "practices.catalog",
 		"practices.PracticeRepository": "practices.practice",
 		"practices.PracticeReviewDigest": "practices.version",
-		"practices.PracticeReviewKeys": "practices.version",
 		"practices.PracticeService": "practices.practice",
 		"practices.PracticeSlugConflictException": "practices.practice",
 		"practices.PracticeUsageSnapshot": "practices.practice",

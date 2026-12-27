@@ -287,6 +287,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
                 current.number(),
                 name,
                 current.reviewDigest(),
+                current.meaningKey(),
                 current.definition());
         return new PracticeFacts(WORKSPACE, id, slug, facts.kind(), facts.position(), null, version, false, null);
     }

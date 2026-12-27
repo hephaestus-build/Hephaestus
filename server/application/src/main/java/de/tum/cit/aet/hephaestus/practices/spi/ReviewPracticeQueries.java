@@ -28,6 +28,7 @@ public interface ReviewPracticeQueries {
             int number,
             @Nullable String name,
             String reviewDigest,
+            long meaningKey,
             JsonNode definition) {
         public PracticeVersionFacts {
             definition = definition.deepCopy();
@@ -89,8 +90,8 @@ public interface ReviewPracticeQueries {
     /** Review pins can refer to an older or proposed version, including one owned by a draft. */
     Map<Long, PracticeVersionFacts> versions(long workspaceId, Set<Long> versionIds);
 
-    /** Earlier standings compare against the last standard in effect by that time, excluding trials. */
-    Map<Long, String> reviewDigestsAt(long workspaceId, Set<Long> practiceIds, Instant at);
+    /** Earlier standings compare against the meaning key of the version in effect by that time, excluding trials. */
+    Map<Long, Long> meaningKeysAt(long workspaceId, Set<Long> practiceIds, Instant at);
 
     /** Standings follow the workspace's group order, with names breaking position ties. */
     List<PracticeGroupFacts> shownGroups(long workspaceId);

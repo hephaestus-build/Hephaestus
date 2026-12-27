@@ -594,8 +594,8 @@ public class FeedbackGate {
                 }
                 var validity = ResultValidity.decide(
                         Objects.requireNonNull(sources.get(result.getId())),
-                        version.get().reviewDigest(),
-                        practice.get().current().reviewDigest());
+                        version.get().meaningKey(),
+                        practice.get().current().meaningKey());
                 switch (validity) {
                     case ResultValidity.Current _ -> {}
                     case ResultValidity.Unverifiable _ -> unverifiable = true;

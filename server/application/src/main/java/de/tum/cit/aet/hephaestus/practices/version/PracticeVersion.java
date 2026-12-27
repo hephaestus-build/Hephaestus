@@ -23,9 +23,11 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.GeneratedColumn;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -139,6 +141,20 @@ public class PracticeVersion {
     @Column(name = "comparability_class", length = 96, updatable = false)
     private @Nullable String comparabilityClass;
 
+    /**
+     * What this version expects: versions of one practice with the same key expect the same. The value is the id of the
+     * first of them, which can be gone by now. The database gives a new version the key of the earlier versions with its
+     * review digest, and its own id if there are none.
+     */
+    @Generated(event = EventType.INSERT)
+    @Column(name = "meaning_key", nullable = false, insertable = false, updatable = false)
+    @Getter(AccessLevel.NONE)
+    private @Nullable Long meaningKey;
+
+    public long getMeaningKey() {
+        return Objects.requireNonNull(meaningKey, "Persist the practice version before reading its meaning key.");
+    }
+
     public String getReviewDigest() {
         return Objects.requireNonNull(
                 reviewDigest, "Persist the practice version before reading its generated digest.");
@@ -154,6 +170,7 @@ public class PracticeVersion {
                 number,
                 name,
                 getReviewDigest(),
+                getMeaningKey(),
                 definition);
     }
 
