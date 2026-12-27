@@ -32,6 +32,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -348,6 +350,31 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(job.getLost()).isEqualTo(lost + 1);
         assertThat(job.getErrorSummary()).isEqualTo(expected == SyncJobStatus.FAILED ? SyncRuns.SERVER_LOST : null);
         assertThat(job.getFinishedAt() == null).isEqualTo(expected == SyncJobStatus.PENDING);
+    }
+
+    /** The previous release wrote no hold, so its row of a killed server has none. */
+    @Test
+    void shouldTakeAJobOfThePreviousReleaseOnceWhenTwoServersLookAtTheSameTime() throws Exception {
+        long id = lostJob(0, false);
+        jdbc.update("UPDATE sync_job SET held_by = NULL WHERE id = ?", id);
+        var servers = List.of(server(), server());
+        var together = new CyclicBarrier(servers.size());
+
+        try (var threads = Executors.newFixedThreadPool(servers.size())) {
+            var ticks = servers.stream()
+                    .map(server -> threads.submit(() -> {
+                        together.await(10, TimeUnit.SECONDS);
+                        server.runs.tick();
+                        return null;
+                    }))
+                    .toList();
+            for (var tick : ticks) tick.get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(servers).flatExtracting(server -> server.reads).containsExactly(FULL);
+        assertThat(onlyJob().getId()).isEqualTo(id);
+        assertThat(onlyJob().getLost()).isOne();
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
     }
 
     /** After a pause of the database, the row of a healthy job is old until the next heartbeat. */
