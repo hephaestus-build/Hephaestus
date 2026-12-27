@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +42,8 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     private final ConnectionWebhooks webhooks;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final WorkspaceLocks workspaces;
+    private final IntegrationCatalog tools;
 
     @Override
     @Transactional
@@ -303,6 +307,28 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
         recordChange(event.connectionId(), event.workspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, true);
         recordChange(event.connectionId(), event.workspaceId(), ConnectionProblemType.CREDENTIAL_SHARED, true);
         recordChange(event.connectionId(), event.workspaceId(), ConnectionProblemType.CREDENTIAL_EXPIRING, true);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<List<AnnouncedConnection>> holdAnnounced(long workspaceId) {
+        if (!workspaces.holdActive(workspaceId)) return Optional.empty();
+        var held = Set.copyOf(connections.shareForNotices(workspaceId));
+        if (held.isEmpty()) return Optional.of(List.of());
+        var rows = connections.findSummaryRows(workspaceId, tools.readableKinds());
+        Instant now = clock.instant();
+        var result = new ArrayList<AnnouncedConnection>();
+        for (var row : rows) {
+            if (!held.contains(row.id())) continue;
+            // A notice outlives a single email. Reconnecting can keep the data only until erasure is due.
+            if (row.state() == ConnectionState.DISCONNECTED
+                    && (row.eraseAfter() == null || !row.eraseAfter().isAfter(now))) continue;
+            var reports = ConnectionProblems.announced(row);
+            if (row.state() == ConnectionState.ACTIVE || !reports.isEmpty()) {
+                result.add(new AnnouncedConnection(row.id(), row.kind(), reports));
+            }
+        }
+        return Optional.of(List.copyOf(result));
     }
 
     @Override

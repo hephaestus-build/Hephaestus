@@ -32,6 +32,9 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ConnectionRepository extends JpaRepository<Connection, Long> {
+    @NativeQuery("SELECT id FROM connection WHERE workspace_id = :workspaceId ORDER BY id FOR SHARE")
+    List<Long> shareForNotices(long workspaceId);
+
     record SourceConnectionRow(
             long id,
             IntegrationKind kind,

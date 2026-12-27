@@ -9192,6 +9192,17 @@ export const zOffsetPageDtoWorkspaceMembership = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * A problem for the admins of the workspace, open until Hephaestus sees the recovery
+ */
+export const zWorkspaceNotice = z.object({
+	action: zConnectionProblemAction,
+	cause: zConnectionProblemType,
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	tool: zIntegrationKind,
+});
+
 export const zWorkspaceOnboardingLink = z.object({
 	available: z.boolean(),
 	connectionId: z.int(),
