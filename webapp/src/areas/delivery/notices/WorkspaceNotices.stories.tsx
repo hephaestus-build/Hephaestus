@@ -22,14 +22,14 @@ const meta = preview.meta({
 
 export const Empty = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No connection notices yet.")).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Connection notices" })).toBeNull();
 	},
 });
 
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("No connection notices yet.")).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Connection notices" })).toBeNull();
 	},
 });
 
@@ -85,6 +85,7 @@ export const Webhook = meta.story({
 export const Closed = meta.story({
 	args: { state: { status: "ready", notices: [{ ...suspension, closedAt: minutesBefore(5) }] } },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Connection notices" })).toBeVisible();
 		await expect(canvas.getByText("The app is suspended in GitHub")).toBeVisible();
 		await expect(canvas.getByText(/Closed/u)).toHaveTextContent("Closed 5 minutes ago");
 		await expect(canvas.queryByRole("link")).toBeNull();
@@ -96,6 +97,7 @@ const retry = fn();
 export const FailedLoad = meta.story({
 	args: { state: { status: "error", error: new Error("Offline"), pending: false, onRetry: retry } },
 	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("heading", { name: "Connection notices" })).toBeVisible();
 		await expect(canvas.getByText("We could not load connection notices")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry (connection notices)" }));
 		await expect(retry).toHaveBeenCalledOnce();

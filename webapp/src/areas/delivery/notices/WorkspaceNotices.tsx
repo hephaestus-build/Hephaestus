@@ -9,7 +9,6 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { definitionFor } from "@/components/common/status-def";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 
@@ -35,12 +34,15 @@ interface WorkspaceNoticesProps {
 
 export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps) {
 	const heading = useId();
+	if (state.status === "loading" || (state.status === "ready" && state.notices.length === 0)) {
+		return null;
+	}
 	return (
 		<section aria-labelledby={heading} className="space-y-3">
 			<h2 id={heading} className="text-lg font-semibold">
 				Connection notices
 			</h2>
-			{state.status === "error" && (
+			{state.status === "error" ? (
 				<QueryErrorAlert
 					title="We could not load connection notices"
 					error={state.error}
@@ -48,17 +50,7 @@ export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps
 					onRetry={state.onRetry}
 					retrySubject="connection notices"
 				/>
-			)}
-			{state.status === "loading" && (
-				<div aria-busy="true" className="space-y-2">
-					<Skeleton className="h-5 w-2/3" />
-					<Skeleton className="h-4 w-1/3" />
-				</div>
-			)}
-			{state.status === "ready" && state.notices.length === 0 && (
-				<p className="text-sm text-muted-foreground">No connection notices yet.</p>
-			)}
-			{state.status === "ready" && state.notices.length > 0 && (
+			) : (
 				<ul aria-labelledby={heading} className="rounded-xl border bg-card">
 					{state.notices.map((notice) => (
 						<NoticeRow
