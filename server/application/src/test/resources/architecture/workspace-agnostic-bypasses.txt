@@ -773,6 +773,7 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.lockTeamWorkspacesForSh
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceService
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservationRepository
+de.tum.cit.aet.hephaestus.work.workspace.WorkspaceSyncStateRepository.anyAwaitsTeamSync([Ljava.lang.Long;, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositoryMonitorQueryAdapter.workspacesMonitoring(long)
 de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityChoiceRepository
 de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingService
