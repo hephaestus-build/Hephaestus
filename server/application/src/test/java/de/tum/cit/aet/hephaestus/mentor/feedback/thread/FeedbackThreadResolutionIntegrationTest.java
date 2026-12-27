@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -241,6 +242,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             new FeedbackTarget.Place("https://example.test", "octo/renamed#1", 42L, null, null);
 
     private final ActiveConnection connection = mock(ActiveConnection.class);
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final Threads provider = new Threads();
     private final FeedbackTargetResolver targets = mock(FeedbackTargetResolver.class);
     private FeedbackTarget target;
@@ -296,7 +298,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 threadEvidence,
                 removals,
                 threadStates,
-                new FeedbackThreadMeters(new SimpleMeterRegistry()),
+                new FeedbackThreadMeters(registry),
                 Clock.systemUTC()));
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(
@@ -498,14 +500,23 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(resolution(thread).isResolved()).isEqualTo(!resolved);
     }
 
-    @Test
-    void shouldPlanAgainWhenAnotherRevisionOwnsTheSamePendingChange() {
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false"})
+    void shouldPlanAgainWhenAnotherRevisionOwnsTheSamePendingChange(boolean earlierWrite, boolean shortLease) {
         var first = sealed("m1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("m2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         long workspace = scenario.workspace().getId();
         var pending = resolution(thread);
         var original = copies.findByIdAndWorkspaceId(copyOf(thread), workspace).orElseThrow();
+        String lane = "feedback-thread:" + pending.getId();
+        if (earlierWrite) {
+            provider.loseAnswer = true;
+            assertThat(run(pending)).containsInstanceOf(ActionResult.Reread.class);
+            provider.reads.clear();
+            provider.writtenCopies.clear();
+        }
+        var before = resolution(thread);
         provider.duringActor = () -> {
             var replacement =
                     postNote(first, problems(first), thread, Objects.requireNonNull(original.getExternalRef()));
@@ -515,16 +526,27 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         .isEqualTo(Messages.Threads.Change.WAITING);
                 row.follow(replacement, Instant.now());
             });
+            if (shortLease) shortenLease(workspace, lane);
         };
 
-        assertThat(run(pending)).containsInstanceOf(ActionResult.Defer.class);
-        assertThat(resolution(thread)).isEqualTo(pending);
+        if (shortLease) {
+            assertThat(run(pending)).containsInstanceOf(ActionResult.Abandoned.class);
+            ActionTestSupport.expireLease(jdbc, lane);
+        } else {
+            assertThat(run(pending)).containsInstanceOf(ActionResult.Defer.class);
+        }
+        assertThat(resolution(thread)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("""
+                SELECT write_started_at IS NOT NULL FROM agent_action
+                WHERE workspace_id=? AND lane_key=? AND ended_at IS NULL
+                """, Boolean.class, workspace, lane)).isEqualTo(earlierWrite);
         assertThat(provider.writtenCopies).isEmpty();
         var current =
                 resolutions.findByIdAndWorkspaceId(pending.getId(), workspace).orElseThrow();
         assertThat(current.getCopyId()).isNotEqualTo(original.getId());
         assertThat(run(pending)).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.writtenCopies).containsExactly(current.getCopyId());
+        assertThat(provider.reads).containsExactly(thread);
         assertThat(provider.changes).containsExactly(thread);
     }
 
@@ -585,11 +607,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             provider.loseAnswer = true;
             assertThat(run(pending)).containsInstanceOf(ActionResult.Reread.class);
         }
-        provider.duringActor =
-                () -> assertThat(jdbc.update("""
-                UPDATE agent_action SET leased_until=clock_timestamp()+interval '20 seconds'
-                WHERE workspace_id=? AND lane_key=? AND state='EXECUTING'
-                """, workspace, lane)).isOne();
+        provider.duringActor = () -> shortenLease(workspace, lane);
 
         assertThat(run(pending)).containsInstanceOf(ActionResult.Abandoned.class);
         assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
@@ -602,6 +620,37 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         ActionTestSupport.expireLease(jdbc, lane);
         assertThat(run(pending)).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.changes).containsExactly(thread);
+    }
+
+    private void shortenLease(long workspace, String lane) {
+        assertThat(jdbc.update("""
+                UPDATE agent_action SET leased_until=clock_timestamp()+interval '20 seconds'
+                WHERE workspace_id=? AND lane_key=? AND state='EXECUTING'
+                """, workspace, lane)).isOne();
+    }
+
+    @Test
+    void shouldCountOnlyTheCommittedRefusalAfterAShortLease() {
+        var first = sealed("s1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("s2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        long workspace = scenario.workspace().getId();
+        var pending = resolution(thread);
+        String lane = "feedback-thread:" + pending.getId();
+        var stops = registry.counter(
+                FeedbackMetrics.FEEDBACK_THREAD_CHANGES, "direction", "resolve", "outcome", "person_suppressed");
+        when(removals.holdForAccount(developer, Removals.AccountWrite.CONTENT)).thenReturn(false);
+        provider.duringActor = () -> shortenLease(workspace, lane);
+
+        assertThat(run(pending)).containsInstanceOf(ActionResult.Abandoned.class);
+        assertThat(resolution(thread)).isEqualTo(pending);
+        assertThat(stops.count()).isZero();
+
+        ActionTestSupport.expireLease(jdbc, lane);
+        assertThat(run(pending)).containsInstanceOf(ActionResult.Cancelled.class);
+        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.PERSON_SUPPRESSED);
+        assertThat(stops.count()).isEqualTo(1);
+        assertThat(provider.writtenCopies).isEmpty();
     }
 
     @Test

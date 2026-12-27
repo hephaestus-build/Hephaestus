@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
@@ -27,7 +28,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The owner joins the write fence for permission and the settlement transaction for the result. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -130,7 +130,7 @@ class FeedbackThreadSteps {
         var row = resolutions.lockById(id, workspaceId).orElseThrow();
         var reason = end == MessageOwner.End.DONE ? null : FeedbackThreadStopReason.valueOf(end.name());
         row.record(reason, clock.instant());
-        meters.record(resolved, reason);
+        TransactionCallbacks.afterCommit(() -> meters.record(resolved, reason));
     }
 
     /** Even a superseded request can discover a person's change. */
@@ -145,7 +145,8 @@ class FeedbackThreadSteps {
         if (row == null) return;
         if (row.getStopReason() == null) {
             var event = messages.attribute(workspaceId, id, true, null);
-            meters.record(event.resolved(), FeedbackThreadStopReason.HUMAN_CONTROLLED);
+            TransactionCallbacks.afterCommit(
+                    () -> meters.record(event.resolved(), FeedbackThreadStopReason.HUMAN_CONTROLLED));
         }
         row.record(FeedbackThreadStopReason.HUMAN_CONTROLLED, clock.instant());
         threadStates.protect(workspaceId, item, row.getThreadRef());
@@ -154,7 +155,7 @@ class FeedbackThreadSteps {
     private MessageOwner.Permission stop(
             FeedbackThreadResolution row, boolean resolved, FeedbackThreadStopReason reason) {
         row.record(reason, clock.instant());
-        meters.record(resolved, reason);
+        TransactionCallbacks.afterCommit(() -> meters.record(resolved, reason));
         return MessageOwner.Permission.STOP;
     }
 
