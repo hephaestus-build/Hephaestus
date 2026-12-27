@@ -2,117 +2,117 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 1139,
+			"growthBytes": 1097,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.audit.tsx?tsr-split=component",
-			"growthBytes": 2023,
+			"growthBytes": 1990,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
-			"growthBytes": 2587,
+			"growthBytes": 2582,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/activity.tsx?tsr-split=component",
-			"growthBytes": 1891,
+			"growthBytes": 1877,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/audit.tsx?tsr-split=component",
-			"growthBytes": 1421,
+			"growthBytes": 1402,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
-			"growthBytes": 3009,
+			"growthBytes": 2980,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx?tsr-split=component",
-			"growthBytes": 1367,
+			"growthBytes": 1358,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"growthBytes": 2933,
+			"growthBytes": 2910,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
-			"growthBytes": 3102,
+			"growthBytes": 3059,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
-			"growthBytes": 1100,
+			"growthBytes": 1054,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 1319,
+			"growthBytes": 1314,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
-			"growthBytes": 1442,
+			"growthBytes": 1433,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
-			"growthBytes": 1236,
+			"growthBytes": 1227,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practice-profile.tsx?tsr-split=component",
-			"growthBytes": 3092,
+			"growthBytes": 3043,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practices-across-the-workspace.tsx?tsr-split=component",
-			"growthBytes": 1476,
+			"growthBytes": 1467,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/workspace-activity.tsx?tsr-split=component",
-			"growthBytes": 2295,
+			"growthBytes": 2274,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"growthBytes": 1348,
+			"growthBytes": 1342,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",
-			"growthBytes": 1443,
+			"growthBytes": 1434,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 1693,
+			"growthBytes": 1663,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8089",
-			"reason": "The controls share one behavior layer. Copy buttons confirm the result, long detail paths fold, and drawers, tables and timelines have more states."
+			"reason": "Copy buttons confirm the result, long detail paths fold into a menu, and drawers, tables, timelines and fields have more states than before."
 		}
 	]
 }
