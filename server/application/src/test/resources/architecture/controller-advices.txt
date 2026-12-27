@@ -27,6 +27,7 @@ ResultAdmissionController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewa
 ReviewBatchController <- ReviewScheduleControllerAdvice -2147483648
 ReviewSandboxController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 ReviewScheduleController <- ReviewScheduleControllerAdvice -2147483648
+ReviewStepController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 SlackChannelAdminController <- SlackChannelControllerAdvice -2147483648
 SlackPersonalContextController <- SlackChannelControllerAdvice -2147483648
 SlackUserPreferencesUserController <- SlackChannelControllerAdvice -2147483648

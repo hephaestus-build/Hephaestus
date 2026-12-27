@@ -12,6 +12,8 @@ import { ArrowDownIcon } from "lucide-react";
 import { type ComponentProps, createContext, type ReactNode, use, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { partClass } from "@/components/ui/part-class";
+import { SCROLL_VIEWPORT, ScrollBar } from "@/components/ui/scroll-area";
 
 import { createMessageLogController } from "./message-log";
 import { MessageLogList, MessageLogRoom, MessageLogRoot, MessageLogRow } from "./message-log-parts";
@@ -29,6 +31,7 @@ function useScroller() {
 	return scroller;
 }
 
+/** Owns the viewport and history controllers for a single conversation. */
 function MessageScrollerProvider({
 	anchorPeek = 64,
 	onStart,
@@ -51,18 +54,25 @@ function MessageScrollerProvider({
 	);
 }
 
+/**
+ * **Use it** for a conversation that opens at a turn and can load older messages above it.
+ * **Not for** a plain scrollable panel. Use ScrollArea.
+ *
+ * Wrap the list in MessageScrollerProvider. Keep each message ID stable when history loads.
+ * Mark the start of each turn as a scroll anchor and name the viewport.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/scroll-area)
+ */
 function MessageScroller({
 	className,
 	...props
-}: Omit<ComponentProps<typeof ScrollArea>, "className" | "controller" | "stickToEnd"> & {
-	className?: string;
-}) {
+}: Omit<ComponentProps<typeof ScrollArea>, "controller" | "stickToEnd">) {
 	const { scrollArea } = useScroller();
 	return (
 		<ScrollArea
 			controller={scrollArea}
-			className={cn(
-				"group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden",
+			className={partClass(
+				"relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[inherit]",
 				className,
 			)}
 			{...props}
@@ -70,22 +80,26 @@ function MessageScroller({
 	);
 }
 
+/** A named region. The SDK adds a tab stop only when the user needs one to scroll. */
 function MessageScrollerViewport({
 	className,
 	children,
 	...props
-}: Omit<ComponentProps<typeof ScrollAreaViewport>, "className"> & { className?: string }) {
+}: ComponentProps<typeof ScrollAreaViewport>) {
 	return (
-		<ScrollAreaViewport
-			role="region"
-			className={cn(
-				"size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content",
-				className,
-			)}
-			{...props}
-		>
-			<ScrollAreaContent>{children}</ScrollAreaContent>
-		</ScrollAreaViewport>
+		<>
+			<ScrollAreaViewport
+				role="region"
+				className={partClass(
+					cn(SCROLL_VIEWPORT, "min-h-0 scroll-p-2 overscroll-contain contain-content"),
+					className,
+				)}
+				{...props}
+			>
+				<ScrollAreaContent>{children}</ScrollAreaContent>
+			</ScrollAreaViewport>
+			<ScrollBar />
+		</>
 	);
 }
 
@@ -106,6 +120,7 @@ function MessageScrollerContent({
 	);
 }
 
+/** One row. Its stable ID lets the reader return to it after earlier messages arrive. */
 function MessageScrollerItem({
 	className,
 	messageId,
@@ -113,6 +128,7 @@ function MessageScrollerItem({
 	...props
 }: Omit<ComponentProps<typeof MessageLogRow>, "className" | "value" | "anchor"> & {
 	className?: string;
+	/** A stable key for the reader’s position when the list changes. */
 	messageId: string;
 	/** A row that scrolls near the top as it appears, and where the view opens. */
 	scrollAnchor?: boolean;
@@ -130,10 +146,7 @@ function MessageScrollerItem({
 	);
 }
 
-/**
- * Takes the reader to the end. Under reduced motion it jumps and only fades (`webapp/DESIGN.md`
- * § Motion): UI SDK reads the preference, so the glide is its own.
- */
+/** Returns to the newest message. UI SDK skips the glide when the reader requests reduced motion. */
 function MessageScrollerButton({
 	className,
 	children,
@@ -149,19 +162,21 @@ function MessageScrollerButton({
 			data-variant={variant}
 			data-size={size}
 			className={cn(
-				"absolute inset-s-1/2 bottom-4 -translate-x-1/2 border-border bg-background text-foreground transition-[translate,scale,opacity] duration-200 not-data-visible:pointer-events-none not-data-visible:translate-y-full not-data-visible:scale-95 not-data-visible:opacity-0 not-data-visible:duration-400 not-data-visible:ease-[cubic-bezier(0.7,0,0.84,0)] hover:bg-muted hover:text-foreground data-visible:translate-y-0 data-visible:scale-100 data-visible:opacity-100 data-visible:ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity rtl:translate-x-1/2",
+				"absolute inset-s-1/2 bottom-3 -translate-x-1/2 border-border bg-popover text-popover-foreground shadow-sm transition-[background-color,translate,scale,opacity] duration-150 ease-out not-data-visible:pointer-events-none not-data-visible:opacity-0 hover:bg-secondary motion-safe:not-data-visible:translate-y-1 motion-safe:not-data-visible:scale-95 motion-reduce:transition-none rtl:translate-x-1/2",
 				className,
 			)}
-			render={<Button variant={variant} size={size} />}
+			render={<Button variant={variant} size={size} shape="pill" />}
 			onClick={(event) => {
-				log.leaveAnchor();
 				onClick?.(event);
+				if (!event.defaultPrevented) {
+					log.leaveAnchor();
+				}
 			}}
 			{...props}
 		>
 			{children ?? (
 				<>
-					<ArrowDownIcon />
+					<ArrowDownIcon aria-hidden />
 					<span className="sr-only">Scroll to end</span>
 				</>
 			)}

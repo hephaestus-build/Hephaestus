@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -21,7 +22,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
-    private static final ActionAdmission ADMISSION = new ActionAdmission("{\"DELIVER_FEEDBACK\":\"$\"}");
+    private static final ActionAdmission ADMISSION = new ActionAdmission("{\"WORK_COMMENT\":\"$\"}");
 
     @Autowired
     private AgentActions actions;
@@ -88,6 +89,16 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
         assertThat(store.claim(newer, LEASE, ADMISSION)).isPresent();
     }
 
+    /** Nobody knows whether a removal that timed out arrived, and a new post does not need the answer. */
+    @ParameterizedTest
+    @EnumSource(FeedbackSendAction.class)
+    void onlyAnUncertainRemovalLetsNewerWorkPass(FeedbackSendAction operation) {
+        timeout(operation);
+        UUID newer = enqueue(null);
+
+        assertThat(store.claim(newer, LEASE, ADMISSION).isPresent()).isEqualTo(operation == FeedbackSendAction.RETRACT);
+    }
+
     @Test
     void aProviderRefusalThatProvesNoWriteCanEndTheHead() {
         UUID older = enqueue(null);
@@ -102,7 +113,11 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
     }
 
     private UUID timeout() {
-        UUID older = enqueue(null);
+        return timeout(FeedbackSendAction.POST);
+    }
+
+    private UUID timeout(FeedbackSendAction operation) {
+        UUID older = enqueue(operation, null);
         var claim = store.claim(older, LEASE, ADMISSION).orElseThrow();
         assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true))
                 .isTrue();
@@ -112,14 +127,18 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
     }
 
     private UUID enqueue(@Nullable UUID reconciles) {
+        return enqueue(FeedbackSendAction.POST, reconciles);
+    }
+
+    private UUID enqueue(FeedbackSendAction operation, @Nullable UUID reconciles) {
         var payload = JsonNodeFactory.instance.objectNode();
         if (reconciles != null) payload.put("reconciles", reconciles.toString());
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.DELIVER_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 workspace,
                 lane,
                 "work:" + UUID.randomUUID(),
                 payload,
-                new ActionRequest.Options(null, 3, null, null, fixtureScope(ActionKind.DELIVER_FEEDBACK))));
+                new ActionRequest.Options(null, 3, null, null, fixtureScope(operation), operation)));
     }
 }

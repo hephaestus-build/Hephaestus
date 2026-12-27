@@ -68,6 +68,15 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         """, nativeQuery = true)
     int deleteCapturedWork(long ws, Long[] itemIds);
 
+    /** Deletes the contents of the steps of the open jobs of these items, and returns the steps cleared. */
+    @Query(value = """
+        SELECT public.clear_review_steps(:ws, ARRAY(SELECT DISTINCT j.id FROM review_job j
+          JOIN review_item m ON m.job_id=j.id AND m.workspace_id=j.workspace_id
+          WHERE j.workspace_id=:ws AND m.item_id=ANY(CAST(:itemIds AS bigint[]))
+            AND j.status IN ('QUEUED','RUNNING') AND j.admission_digest IS NULL), CAST(NULL AS uuid))
+        """, nativeQuery = true)
+    long clearStepsOfOpenJobs(long ws, Long[] itemIds);
+
     @Modifying
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
     int deleteResults(long ws, UUID[] ids);

@@ -297,6 +297,12 @@ erDiagram
         VARCHAR(8) level "NOT NULL"
     }
 
+    ReviewProgress {
+        UUID review_id PK,FK
+        BIGINT workspace_id PK,FK
+        BIGINT revision "NOT NULL"
+    }
+
     ReviewSchedule {
         UUID id PK,UK
         BIGINT version "NOT NULL"
@@ -318,6 +324,31 @@ erDiagram
         VARCHAR(24) review_scope_people "NOT NULL"
         VARCHAR(24) review_scope_repositories "NOT NULL"
         BIGINT version "NOT NULL"
+    }
+
+    ReviewStep {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID job_id FK,UK "NOT NULL"
+        VARCHAR(512) path UK "NOT NULL"
+        INTEGER try_number UK "NOT NULL"
+        VARCHAR(512) parent_path
+        VARCHAR(64) name "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        UUID evidence_copy_id "NOT NULL"
+        INTEGER job_attempt "NOT NULL"
+        UUID run_id "NOT NULL"
+        INTEGER lease_epoch "NOT NULL"
+        VARCHAR(64) workflow_digest "NOT NULL"
+        VARCHAR(64) input_digest "NOT NULL"
+        VARCHAR(64) output_digest
+        ARRAY depends_on "NOT NULL"
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(32) reason
+        TIMESTAMPTZ started_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+        JSONB content
+        INTEGER content_bytes "NOT NULL"
     }
 
     TeamResult {
@@ -342,6 +373,7 @@ erDiagram
     ReviewJob ||--|| ReviewCompositionBasi : reviewed
     AgentRun ||--|| ReviewJob : handed_off_run_id
     AgentRun ||--|| ReviewJob : run_id
+    Review ||--|| ReviewProgress : reviewed
     Workspace ||--|| ReviewSetting : reviewed
     Result ||--|| TeamResult : has
 
@@ -396,6 +428,7 @@ erDiagram
     Workspace ||--o{ ReviewPractice : reviewed
     Account ||--o{ ReviewSchedule : reviewed
     Workspace ||--o{ ReviewSchedule : reviewed
+    ReviewJob ||--o{ ReviewStep : reviewed
 
     %% Many-to-Many relationships
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed

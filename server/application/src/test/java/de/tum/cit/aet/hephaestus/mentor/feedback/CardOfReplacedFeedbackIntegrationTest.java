@@ -481,7 +481,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(onThePage(unread).path("disagreeWith").isNull())
                 .as("the removal still runs")
                 .isTrue();
-        jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE kind = 'RETRACT_FEEDBACK'");
+        jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE operation = 'RETRACT'");
         run();
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
 
@@ -503,7 +503,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         provider.updateFailure = Failure.BEFORE_CREATE;
         provider.retraction = CopyUpdateKind.TRANSIENT;
         withdraw();
-        jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE kind = 'RETRACT_FEEDBACK'");
+        jdbc.update("UPDATE agent_action SET attempts = max_attempts - 1 WHERE operation = 'RETRACT'");
         run();
 
         var card = onThePage(unread);

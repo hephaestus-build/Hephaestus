@@ -195,7 +195,12 @@ function ownerPolicyProblems(before: ChangelogSnapshot, after: ChangelogSnapshot
 		);
 }
 
-export function violations(before: ChangelogSnapshot, after: ChangelogSnapshot): string[] {
+/** With `ordered: false`, a new migration can sort before the history: `before` is not the branch that it merges into. */
+export function violations(
+	before: ChangelogSnapshot,
+	after: ChangelogSnapshot,
+	{ ordered = true }: { ordered?: boolean } = {},
+): string[] {
 	const errors: string[] = [];
 	let oldIncludes: string[];
 	let newIncludes: string[];
@@ -233,7 +238,7 @@ export function violations(before: ChangelogSnapshot, after: ChangelogSnapshot):
 				throw new Error(`New migrations belong in ${NEXT_CHANGELOG_DIRECTORY}: ${file}`);
 			}
 			migrationTime(file);
-			if (previous !== undefined && file <= previous) {
+			if (ordered && previous !== undefined && file <= previous) {
 				throw new Error(`New migration sorts before existing history: ${file} <= ${previous}`);
 			}
 			errors.push(...recoveryProblems(file, after.read(file)));

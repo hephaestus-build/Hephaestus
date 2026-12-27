@@ -571,11 +571,15 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             """, nativeQuery = true)
     Optional<UUID> lockParentByReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /** The parent of a run's job, locked before the job, as every writer of the review and its job takes them. */
+    /**
+     * The parent of a run's job, locked before the job, as every writer of the review and its job takes them. A new row
+     * below the review does not wait for it: the row of a model call comes after the lock of its run, which the caller
+     * takes later. The writers of results, feedback and jobs lock the review too, so they still wait.
+     */
     @WorkspaceAgnostic("Run-based lock; the run carries its workspace")
     @Query(value = """
             SELECT r.id FROM review r JOIN review_job j ON j.review_id=r.id AND j.workspace_id=r.workspace_id
-            WHERE j.run_id=:runId AND j.workspace_id=:workspaceId FOR UPDATE OF r
+            WHERE j.run_id=:runId AND j.workspace_id=:workspaceId FOR NO KEY UPDATE OF r
             """, nativeQuery = true)
     Optional<UUID> lockParentByRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
@@ -596,11 +600,11 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             """, nativeQuery = true)
     Optional<UUID> shareByRunOrSkip(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
-    /** The parent of a job, locked before the job, as every writer of the review and its job takes them. */
+    /** As {@link #lockParentByRun}, for the job. */
     @WorkspaceAgnostic("ID-based lock; the caller holds the job's run")
     @Query(value = """
             SELECT r.id FROM review r JOIN review_job j ON j.review_id=r.id AND j.workspace_id=r.workspace_id
-            WHERE j.id=:jobId FOR UPDATE OF r
+            WHERE j.id=:jobId FOR NO KEY UPDATE OF r
             """, nativeQuery = true)
     Optional<UUID> lockParentOfJob(@Param("jobId") UUID jobId);
 
@@ -833,11 +837,14 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("attempt") int attempt,
             @Param("nextRunId") UUID nextRunId);
 
+    /** The caller bound the workspace: the steps show no row without it. */
     @Query("SELECT DISTINCT j.reviewId FROM ReviewJob j"
             + " WHERE j.workspaceId = :workspaceId AND j.reviewId IN :reviewIds AND (j.output IS NOT NULL"
             + " OR j.outcome IS NOT NULL OR j.measuredStatus IS NOT NULL"
             + " OR EXISTS (SELECT 1 FROM ReviewCompositionBasis b"
-            + " WHERE b.workspaceId = j.workspaceId AND b.jobId = j.id))")
+            + " WHERE b.workspaceId = j.workspaceId AND b.jobId = j.id)"
+            + " OR EXISTS (SELECT 1 FROM ReviewStep s"
+            + " WHERE s.workspaceId = j.workspaceId AND s.jobId = j.id AND s.content IS NOT NULL))")
     List<UUID> findReviewsHoldingOutput(
             @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
@@ -855,6 +862,41 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                     + " AND processing_status IN ('DONE','FAILED')",
             nativeQuery = true)
     int clearSettledOutputs(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    /**
+     * Deletes the contents of the steps of these reviews, and leaves the steps. A job that can still go on keeps them.
+     *
+     * @return the steps cleared
+     */
+    @Query(value = """
+        SELECT public.clear_review_steps(:workspaceId, ARRAY(SELECT j.id FROM review_job j
+          WHERE j.workspace_id=:workspaceId AND j.review_id=ANY(CAST(:reviewIds AS uuid[]))
+            AND (j.admission_digest IS NOT NULL OR j.status NOT IN ('QUEUED','RUNNING'))), CAST(NULL AS uuid))
+        """, nativeQuery = true)
+    long clearSteps(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    /**
+     * Deletes the contents of the steps of this job, also while it can still go on, unless its results are final. A later
+     * attempt needs none of them: with the recorded files gone, it captures the work again, and a cancelled job has no
+     * later attempt.
+     *
+     * @return the steps cleared
+     */
+    @Query(value = """
+        SELECT public.clear_review_steps(:workspaceId, ARRAY(SELECT j.id FROM review_job j
+          WHERE j.workspace_id=:workspaceId AND j.id=:id AND j.admission_digest IS NULL), CAST(NULL AS uuid))
+        """, nativeQuery = true)
+    long clearStepsWithoutResult(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
+    /**
+     * Deletes the contents of the steps of jobs that ended before {@code cutoff}, of ended jobs whose copy of the work
+     * has no complete receipt, and of steps of open jobs that began before {@code cutoff} on a copy that expired.
+     *
+     * @return the steps cleared
+     */
+    @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")
+    @Query(value = "SELECT public.expire_review_steps(:cutoff, :batchSize)", nativeQuery = true)
+    long expireSteps(@Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
 
     @Query("SELECT COUNT(r) > 0 FROM Review r"
             + " WHERE r.workspaceId = :workspaceId AND r.id = :reviewId AND r.cancelRequested = true")

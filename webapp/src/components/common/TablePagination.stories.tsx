@@ -16,7 +16,7 @@ async function expectEndStep(step: HTMLElement) {
 
 const meta = preview.meta({
 	component: TablePagination,
-	parameters: { layout: "centered" },
+	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { page: 0, totalPages: 5 },
 });

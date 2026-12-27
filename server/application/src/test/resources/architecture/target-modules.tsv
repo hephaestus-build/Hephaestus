@@ -36,7 +36,6 @@ delivery.spi.FeedbackDecisionAction	Mentor
 delivery.spi.FeedbackDecisionReason	Mentor
 delivery.spi.FeedbackReadbackObservedEvent	Mentor
 delivery.spi.FeedbackRepairStatus	Mentor
-delivery.spi.FeedbackSendAction	Mentor
 delivery.spi.FeedbackSendState	Mentor
 delivery.spi.FeedbackTarget	Mentor
 delivery.spi.LineNote	Mentor

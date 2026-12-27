@@ -56,10 +56,13 @@ import tools.jackson.databind.node.ObjectNode;
  * No erasure waits for a server. {@link EvidenceCaptures} writes a receipt while an attempt captures, and
  * {@link EvidenceReceipts} reads them.
  *
+ * <p>The steps of a review can quote what its copy holds, so a person's steps are those of the jobs whose receipts name
+ * the person, also after the job ended.
+ *
  * <p>Exact-person receipts span workspaces. Every job mutation also pins its workspace key.
  */
 @Component
-@PersonDataStores({"person_evidence_copy", "review_attempt_input"})
+@PersonDataStores({"person_evidence_copy", "review_attempt_input", "review_step"})
 public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, WorkspacePurgeContributor {
     public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 
@@ -203,7 +206,67 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                                     Long.parseLong(key.columns().get("workspace_id")));
                         return count;
                     }
+                },
+                new PersonDataCatalog.Store() {
+                    @Override
+                    public String store() {
+                        return "review_step";
+                    }
+
+                    @Override
+                    public int getOrder() {
+                        return -298;
+                    }
+
+                    @Override
+                    public PersonDataSelection select(PersonScope person) {
+                        var jobs = selectCopies(person).rows().stream()
+                                .map(key -> key.columns().get("job_id"))
+                                .distinct()
+                                .toArray();
+                        return new PersonDataSelection(jdbc.query(
+                                "SELECT job_id,workspace_id FROM public.review_steps_of_jobs(CAST(? AS uuid[]))"
+                                        + " ORDER BY job_id",
+                                (rs, row) -> new PersonDataSelection.RowKey(
+                                        Map.of("job_id", rs.getString(1), "workspace_id", rs.getString(2))),
+                                new SqlArrayValue("text", jobs)));
+                    }
+
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                        return selection.rows().stream()
+                                .map(key -> {
+                                    ObjectNode row = mapper.createObjectNode();
+                                    row.put("jobId", key.columns().get("job_id"));
+                                    row.put("workspaceId", key.columns().get("workspace_id"));
+                                    row.put("kind", "review-steps");
+                                    return (JsonNode) row;
+                                })
+                                .toList();
+                    }
+
+                    // As for the recorded inputs: the copies' erasure deletes these rows first.
+                    @Override
+                    public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {}
+
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        long count = 0;
+                        for (var key : selection.rows())
+                            count += eraseSteps(
+                                    UUID.fromString(key.columns().get("job_id")),
+                                    Long.parseLong(key.columns().get("workspace_id")));
+                        return count;
+                    }
                 });
+    }
+
+    private long eraseSteps(UUID jobId, long workspaceId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT public.erase_review_steps(?, CAST(? AS uuid[]))",
+                Long.class,
+                workspaceId,
+                new SqlArrayValue("text", jobId.toString())));
     }
 
     // The sandbox ID contains no copied personal data and lets every reconcile retry physical removal.
@@ -333,11 +396,11 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     }
 
     /**
-     * Marks the selected copies erased, then cancels their open jobs and deletes their captured work. From
-     * then on, no attempt can admit or retain the copies, and only {@link #removeErasedFolders} removes the folders
-     * of their jobs, in a later reconcile pass once leases are released. The copies are erased before the jobs stop,
-     * so an attempt that a cancellation ends never finds its folder unclaimed: its release and the sweep leave the
-     * folder to erasure, which removes and counts it.
+     * Marks the selected copies erased, then cancels their open jobs and deletes their captured work and their steps. From
+     * then on, no attempt can admit or retain the copies or store a step, and only {@link #removeErasedFolders} removes
+     * the folders of their jobs, in a later reconcile pass once leases are released. The copies are erased before the
+     * jobs stop, so an attempt that a cancellation ends never finds its folder unclaimed: its release and the sweep leave
+     * the folder to erasure, which removes and counts it.
      */
     private void requestRemoval(PersonDataSelection selection) {
         var jobs = new LinkedHashMap<UUID, Long>();
@@ -363,6 +426,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                 }
             }
             jdbc.update("DELETE FROM review_attempt_input WHERE job_id=? AND workspace_id=?", jobId, workspaceId);
+            eraseSteps(jobId, workspaceId);
         });
         if (!jobs.isEmpty()) notifyErased();
     }

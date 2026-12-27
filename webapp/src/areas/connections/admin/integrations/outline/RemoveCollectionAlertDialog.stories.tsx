@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { OutlineCollection } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -35,7 +35,7 @@ const collection: OutlineCollection = {
  */
 const meta = preview.meta({
 	component: RemoveCollectionAlertDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		collection,

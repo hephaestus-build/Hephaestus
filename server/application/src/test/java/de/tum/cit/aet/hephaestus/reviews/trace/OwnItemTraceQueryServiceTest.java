@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
@@ -64,7 +65,8 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
             presentation,
             developer,
             authorization,
-            new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())));
+            new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())),
+            mock(ReviewLiveQueryService.class));
 
     @ParameterizedTest
     @CsvSource({

@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
@@ -14,6 +14,7 @@ const github = { registrationId: "github", providerType: "GITHUB", displayName: 
 
 const meta = preview.meta({
 	component: ConfirmAccessDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: {
 		open: true,

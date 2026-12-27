@@ -253,6 +253,7 @@ public class ReviewRunKind implements RunOwner {
                     default -> AUTHORITY_CHANGED;
                 },
                 outcome);
+        jobs.clearSteps(job.getWorkspaceId(), new UUID[] {job.getReviewId()});
         // A repair resumes a review that settled already: its review keeps its result, and the feedback that the
         // repair was for stops waiting for it.
         if (job.getProcessingStatus() == ProcessingStatus.DONE)

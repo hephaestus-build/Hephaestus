@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { Practice } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ const secondName = currentDefinition(second).name;
 /** Confirms deleting a practice on the workspace's practices page, and says how to stop one instead. */
 const meta = preview.meta({
 	component: WorkspaceDeletePracticeDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: { practice: second, pending: false, onOpenChange: fn(), onConfirm: fn() },
 });

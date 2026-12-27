@@ -8,7 +8,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import Header from "./Header";
+import Header, { HeaderButtonSlot } from "./Header";
 
 const meta = preview.meta({
 	component: Header,
@@ -149,6 +149,27 @@ export const SessionRetryPending = meta.story({
 export const Loading = meta.story({
 	args: {
 		session: "loading",
+	},
+});
+
+/** The kept place is as large as the button that takes it, so the header does not move. */
+export const KeepsTheConversationPlace = meta.story({
+	args: {
+		session: "signed-in",
+		conversation: (
+			<>
+				<HeaderButtonSlot />
+				<ConversationPanel onOpenInConversation={fn()}>
+					<p className="p-4">Your conversation</p>
+				</ConversationPanel>
+			</>
+		),
+	},
+	play: async ({ canvas }) => {
+		const button = canvas.getByRole("button", { name: /^Ask Hephaestus/u });
+		const place = button.previousElementSibling?.getBoundingClientRect();
+		await expect(place?.width).toBe(button.getBoundingClientRect().width);
+		await expect(place?.height).toBe(button.getBoundingClientRect().height);
 	},
 });
 

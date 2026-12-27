@@ -66,7 +66,7 @@ export function FoldedPractices({
 					<TableCell colSpan={columns} className="p-0 whitespace-normal">
 						{/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- The button inside is the keyboard path and the name; the line only widens a pointer's target to the whole row. */}
 						<div
-							className="flex cursor-pointer items-center gap-2 pr-2 transition-colors hover:bg-muted/50 @max-[38rem]:pr-0"
+							className="flex cursor-pointer items-center gap-2 pr-(--cell-inset) transition-colors hover:bg-muted/50 @max-[38rem]:pr-0"
 							onClick={(event) => {
 								if (!(event.target instanceof Element) || event.target.closest("button") === null) {
 									toggle();
@@ -80,7 +80,7 @@ export function FoldedPractices({
 								aria-describedby={open ? descriptionId : undefined}
 								onClick={toggle}
 								className={cn(
-									"flex min-h-10 flex-1 cursor-pointer items-center gap-2 rounded-sm px-2 text-left text-sm font-medium",
+									"flex min-h-10 flex-1 cursor-pointer items-center gap-2 rounded-sm px-(--cell-inset) text-left text-sm font-medium",
 									"focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:-outline-offset-2 focus-visible:ring-inset",
 									"@max-[38rem]:min-h-8 @max-[38rem]:px-0",
 								)}
@@ -98,7 +98,7 @@ export function FoldedPractices({
 						{open && (
 							<p
 								id={descriptionId}
-								className="max-w-2xl px-2 pb-2.5 text-sm text-muted-foreground @max-[38rem]:px-0"
+								className="max-w-2xl px-(--cell-inset) pb-2.5 text-sm text-muted-foreground @max-[38rem]:px-0"
 							>
 								{description}
 							</p>

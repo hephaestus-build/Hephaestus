@@ -1,14 +1,23 @@
 .region {
 	--toast-gap: 0.5rem;
 
-	width: min(24rem, calc(100% - 2rem));
+	/* Keep the newest message at the bottom when the stack outgrows the viewport. */
+	flex-direction: column-reverse;
+	width: min(26rem, 100%);
+	height: var(--visual-viewport-height, 100dvh);
+	padding: 1rem;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	pointer-events: none;
+}
+
+.region [data-slot="toast-list"] {
+	position: relative;
+	flex: none;
+	pointer-events: auto;
 	height: calc(
 		var(--toast-stack-height, 0px) + max(0, var(--toast-count, 0) - 1) * var(--toast-gap)
 	);
-	margin-block-end: 1rem;
-	margin-inline-end: 1rem;
-	overflow: visible;
-	pointer-events: none;
 }
 
 .region:has(.toast[data-ending-style]) {
@@ -37,10 +46,6 @@
 	transition: none;
 }
 
-.toast[data-starting-style][data-front] {
-	translate: 0 calc(var(--stack-position) + 100% + var(--toast-gap));
-}
-
 .toast[data-ending-style] {
 	opacity: 0;
 	pointer-events: none;
@@ -49,23 +54,34 @@
 		opacity 120ms var(--ease-exit);
 }
 
-.toast[data-ending-style][data-front] {
-	translate: var(--toast-swipe-x, 0px) calc(var(--stack-position) + 100% + var(--toast-gap));
-}
-
 .toast[data-ending-style]:not([data-front]) {
 	z-index: 0;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+	.toast[data-front][data-starting-style] {
+		translate: 0 calc(var(--stack-position) + 1rem);
+	}
+
+	.toast[data-front][data-ending-style] {
+		translate: 0 calc(var(--stack-position) + 0.5rem);
+	}
+
+	.toast[data-ending-style][data-swipe-direction="right"] {
+		translate: calc(100% + 1rem) var(--stack-position);
+	}
+
+	.toast[data-ending-style][data-swipe-direction="left"] {
+		translate: calc(-100% - 1rem) var(--stack-position);
+	}
+
+	.toast[data-ending-style][data-swipe-direction="down"] {
+		translate: 0 calc(var(--stack-position) + 100% + 1rem);
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
-	.toast {
-		transition-property: opacity;
-	}
-
-	.toast[data-front]:is([data-starting-style], [data-ending-style]) {
-		translate: var(--toast-swipe-x, 0px) calc(var(--stack-position) + var(--toast-swipe-y, 0px));
-	}
-
+	.toast,
 	.toast[data-ending-style] {
 		transition-property: opacity;
 	}

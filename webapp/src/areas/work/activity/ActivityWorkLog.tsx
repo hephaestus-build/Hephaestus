@@ -236,7 +236,7 @@ export function WorkLogRow({
 					)}
 				</ItemTitle>
 				{work && (
-					<ItemDescription className="line-clamp-none text-xs">
+					<ItemDescription className="text-xs">
 						<MetaRow captions={[workReference(providerType, work), author]} />
 					</ItemDescription>
 				)}

@@ -319,7 +319,13 @@ function commandsIn(directory: string) {
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd: directory, env: environmentForGitFixture(), stdio: "pipe" });
 	const calls = path.join(directory, ".git/calls");
-	const run = (cwd = directory, base = "HEAD", failCheck?: string, prBaseSha?: string) =>
+	const run = (
+		cwd = directory,
+		base = "HEAD",
+		failCheck?: string,
+		prBaseSha?: string,
+		prBaseRef?: string,
+	) =>
 		spawnSync(process.execPath, [path.join(cwd, "scripts/check-push.ts"), "--base", base], {
 			cwd,
 			encoding: "utf8",
@@ -328,6 +334,7 @@ function commandsIn(directory: string) {
 				FAIL_CHECK: failCheck,
 				NODE_TEST_CONTEXT: undefined,
 				PR_BASE_SHA: prBaseSha,
+				PR_BASE_REF: prBaseRef,
 				GIT_DIR: path.join(directory, ".git"),
 				GIT_WORK_TREE: directory,
 			}),
@@ -567,6 +574,37 @@ void test("the hook checks only the stacked branch's own migrations when given i
 		assert.match(result.stdout, /Ignoring PR_BASE_SHA/u);
 		assert.match(result.stderr, /20261101000000-parent\.xml/u);
 	}
+});
+
+void test("an integration branch that merged main keeps its earlier migrations, and a new one sorts after its own", async (t) => {
+	const f = await migrationFixture(t, true);
+	const push = (ref?: string) => f.run(f.directory, "origin/main", undefined, undefined, ref);
+	const ref = "integration/one";
+	f.git("update-ref", `refs/remotes/origin/${ref}`, "stack-base");
+	f.git("-c", "commit.gpgsign=false", "merge", "--quiet", "--no-edit", "origin/main");
+	const merged = push(ref);
+	assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+	assert.match(merged.stdout, /compared with origin\/integration\/one\./u);
+	for (const other of [undefined, "main", "feat/layer-below", "integration/unknown"]) {
+		const result = push(other);
+		assert.equal(result.status, 1, `${other ?? "no base"}: ${result.stdout}`);
+		assert.match(result.stdout, /compared with origin\/main\./u);
+		assert.match(result.stderr, /20261101000000-parent\.xml/u);
+	}
+
+	await f.addMigration("20261031000000-early.xml");
+	const early = push(ref);
+	assert.equal(early.status, 1, early.stdout + early.stderr);
+	assert.match(early.stderr, /sort after 20261101000000-parent\.xml/u);
+	f.git("reset", "--quiet", "--hard", "HEAD^");
+
+	await f.addMigration(
+		"20261103000000-merged.xml",
+		"<databaseChangeLog><!-- edited --></databaseChangeLog>\n",
+	);
+	const edited = push(ref);
+	assert.equal(edited.status, 1, edited.stdout + edited.stderr);
+	assert.match(edited.stderr, /Released migration changed/u);
 });
 
 void test("a raw SQL change set without a rollback blocks the push before any check runs", async () => {
@@ -899,10 +937,7 @@ void test("a push plan reports a migration's order as checked at push, and never
 		await rm(f.calls, { force: true });
 		const { result, ghCalled } = runPlan(f.directory, "base");
 		assert.equal(result.status, 0, result.stderr);
-		assert.equal(
-			planLine(result.stdout, "Migration order"),
-			"checked at push, against the live merge queue",
-		);
+		assert.equal(planLine(result.stdout, "Migration order"), "checked at push");
 		assert.equal(ghCalled, false, "the plan read the merge queue");
 		assert.equal(existsSync(f.calls), false, "the plan ran a task");
 	} finally {

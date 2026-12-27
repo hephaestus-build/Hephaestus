@@ -40,6 +40,9 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     Optional<UUID> latestOwnTraceId(long workspaceId, long itemId, long account);
 
+    boolean existsByWorkspaceIdAndReviewIdAndItemIdAndDeveloperId(
+            long workspaceId, UUID reviewId, long itemId, long developerId);
+
     /** Whether the developer has a result in (after, through] that today's readers show. */
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=:workspaceId AND r.person_account_id=:developerId

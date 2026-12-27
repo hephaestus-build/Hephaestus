@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureOperation;
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
@@ -49,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -181,8 +184,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         var scripted = List.<ActionAdapter>of(
                 new Scripted(ActionKind.FILE_ISSUE),
                 new Scripted(ActionKind.EMAIL),
-                new Scripted(ActionKind.EDIT_FEEDBACK),
-                new Scripted(ActionKind.DELIVER_FEEDBACK),
+                new Scripted(ActionKind.WORK_COMMENT),
                 new Scripted(ActionKind.SLACK_NOTICE));
         return Stream.concat(
                         context.getBeansOfType(ActionAdapter.class).values().stream()
@@ -319,7 +321,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveAPendingActionToItsCheckWhenItExpiresOrItsOwnerWithdrawsIt() {
         String lane = "lane:" + UUID.randomUUID();
-        UUID id = enqueueIn(workspace(), ActionKind.DELIVER_FEEDBACK, lane, "unreadable");
+        UUID id = enqueueIn(workspace(), FeedbackSendAction.POST, lane, "unreadable");
         jdbc.update("UPDATE agent_action SET expires_at = now() - interval '1 second' WHERE id = ?", id);
         raise(List.of(id));
 
@@ -338,8 +340,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     void shouldNotSayNotSentForAnActionThatTheBarrierMarked() {
         String checked = "lane:" + UUID.randomUUID();
         String repeated = "lane:" + UUID.randomUUID();
-        UUID absent = enqueueIn(workspace(), ActionKind.DELIVER_FEEDBACK, checked, "absent");
-        UUID edit = enqueueIn(workspace(), ActionKind.EDIT_FEEDBACK, repeated, "edit");
+        UUID absent = enqueueIn(workspace(), FeedbackSendAction.POST, checked, "absent");
+        UUID edit = enqueueIn(workspace(), FeedbackSendAction.EDIT, repeated, "edit");
         script.put("absent", new CheckResult.Absent());
         raise(List.of(absent, edit));
         restoreChecks().runDue();
@@ -359,7 +361,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldNotCheckAnActionThatItsOwnerWithdrewBeforeTheBarrier() {
         String lane = "lane:" + UUID.randomUUID();
-        UUID id = enqueueIn(workspace(), ActionKind.DELIVER_FEEDBACK, lane, "unreadable");
+        UUID id = enqueueIn(workspace(), FeedbackSendAction.POST, lane, "unreadable");
         claimNow(id);
         Withdrawal withdrawal = transactions.execute(status -> actions.withdraw(WORKSPACE, lane));
         assertThat(withdrawal).isEqualTo(Withdrawal.WILL_STOP);
@@ -458,28 +460,31 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({
-        "FILE_ISSUE, SOURCE_TIME, false",
-        "SLACK_NOTICE, SOURCE_TIME, false",
-        "SLACK_POST, SOURCE_TIME, false",
-        "SLACK_POST, SOURCE_TIME, true",
-        "SLACK_CONSENT, SOURCE_TIME, false",
-        "MENTOR_EFFECT, SOURCE_TIME, true",
-        "DELIVER_FEEDBACK, TARGET, false",
-        "EDIT_FEEDBACK, NOT_NEEDED, false",
-        "RETRACT_FEEDBACK, NOT_NEEDED, false",
-        "RESOLVE_FEEDBACK_THREAD, NOT_NEEDED, false",
-        "SLACK_JOIN, NOT_NEEDED, false",
-        "EMAIL, NOT_NEEDED, false",
-        "REVIEW_COMMAND_REPLY, NOT_NEEDED, false"
+        "FILE_ISSUE, SOURCE_TIME, false,",
+        "SLACK_NOTICE, SOURCE_TIME, false,",
+        "SLACK_POST, SOURCE_TIME, false,",
+        "SLACK_POST, SOURCE_TIME, true,",
+        "SLACK_CONSENT, SOURCE_TIME, false,",
+        "MENTOR_EFFECT, SOURCE_TIME, true,",
+        "WORK_COMMENT, TARGET, false, POST",
+        "WORK_COMMENT, TARGET, false, READBACK",
+        "WORK_COMMENT, NOT_NEEDED, false, EDIT",
+        "WORK_COMMENT, NOT_NEEDED, false, RETRACT",
+        "RESOLVE_FEEDBACK_THREAD, NOT_NEEDED, false,",
+        "SLACK_JOIN, NOT_NEEDED, false,",
+        "EMAIL, NOT_NEEDED, false,",
+        "REVIEW_COMMAND_REPLY, NOT_NEEDED, false,"
     })
-    void shouldApplyTheDeclaredScopeToAdmissions(ActionKind kind, RestoreScopeRule rule, boolean delayed) {
+    void shouldApplyTheDeclaredScopeToAdmissions(
+            ActionKind kind, RestoreScopeRule rule, boolean delayed, @Nullable FeedbackSendAction operation) {
         Instant earlier = raiseAndLift().minusSeconds(1);
         RestoreScope scope = switch (rule) {
             case SOURCE_TIME -> new RestoreScope.SourceTime(earlier);
             case TARGET -> new RestoreScope.Target("work:" + UUID.randomUUID(), earlier);
             case NOT_NEEDED -> RestoreScope.NotNeeded.INSTANCE;
         };
-        ActionRequest request = scopedRequest(kind, kind.instanceLevel() ? null : workspace(), scope, "found", null);
+        ActionRequest request =
+                scopedRequest(kind, operation, kind.instanceLevel() ? null : workspace(), scope, "found", null);
 
         UUID id = delayed ? actions.enqueueNew(request, LEASE).orElseThrow() : actions.enqueue(request);
 
@@ -622,7 +627,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     void shouldRecordRestoreHeldWhenTheDeadlinePassesDuringTheCheck() {
         Instant heldSince = raiseAndLift();
         var request = scopedRequest(
-                ActionKind.DELIVER_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 workspace(),
                 new RestoreScope.Target("work:" + UUID.randomUUID(), heldSince.minusSeconds(1)),
                 "target",
@@ -881,15 +886,20 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .isBetween(25_200.0, 25_260.0);
     }
 
-    @Test
-    void shouldRepeatARepeatableActionOnlyAfterTheLift() {
-        UUID id = enqueueIn(workspace(), ActionKind.EDIT_FEEDBACK, "lane:" + UUID.randomUUID(), "edit");
+    /** An edit writes the same words again, and a second removal finds nothing. No check reads the provider for them. */
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackSendAction.class,
+            names = {"EDIT", "RETRACT"})
+    void shouldRepeatAnEditAndARemovalOnlyAfterTheLift(FeedbackSendAction operation) {
+        UUID id = enqueueIn(workspace(), operation, "lane:" + UUID.randomUUID(), "repeats");
         raise(List.of(id));
 
         assertThat(row(id)).containsEntry("restore_outcome", "REPEATS");
         assertThat(store.claim(16, LEASE, admission())).isEmpty();
 
         restoreChecks().runDue();
+        assertThat(row(id)).as("no check decides it").containsEntry("restore_outcome", "REPEATS");
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", id);
         runNow(id);
 
@@ -924,7 +934,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 null,
                 null,
                 RestoreScope.NotNeeded.INSTANCE,
-                Wanted.GONE);
+                Wanted.GONE,
+                null);
     }
 
     @Test
@@ -1294,22 +1305,28 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private UUID enqueueScoped(@Nullable Long workspaceId, RestoreScope scope, String n) {
         return actions.enqueue(scopedRequest(
-                workspaceId == null ? ActionKind.FILE_ISSUE : ActionKind.DELIVER_FEEDBACK,
-                workspaceId,
-                scope,
-                n,
-                null));
+                workspaceId == null ? ActionKind.FILE_ISSUE : ActionKind.WORK_COMMENT, workspaceId, scope, n, null));
     }
 
     private static ActionRequest scopedRequest(
             ActionKind kind, @Nullable Long workspaceId, RestoreScope scope, String n, @Nullable Instant expiresAt) {
+        return scopedRequest(kind, fixtureOperation(kind), workspaceId, scope, n, expiresAt);
+    }
+
+    private static ActionRequest scopedRequest(
+            ActionKind kind,
+            @Nullable FeedbackSendAction operation,
+            @Nullable Long workspaceId,
+            RestoreScope scope,
+            String n,
+            @Nullable Instant expiresAt) {
         return ActionRequest.keyedByIdempotency(
                 kind,
                 workspaceId,
                 "lane:" + UUID.randomUUID(),
                 "restore:" + UUID.randomUUID() + ":KNOWN",
                 payload(n),
-                new ActionRequest.Options(null, 3, expiresAt, null, scope));
+                new ActionRequest.Options(null, 3, expiresAt, null, scope, operation));
     }
 
     private Instant raiseAndLift() {
@@ -1343,14 +1360,14 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .containsEntry("restore_outcome", "PENDING");
     }
 
-    private UUID enqueueIn(long workspaceId, ActionKind kind, String lane, String n) {
+    private UUID enqueueIn(long workspaceId, FeedbackSendAction operation, String lane, String n) {
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                kind,
+                ActionKind.WORK_COMMENT,
                 workspaceId,
                 lane,
                 "restore:" + UUID.randomUUID() + ":KNOWN",
                 payload(n),
-                new ActionRequest.Options(null, 3, null, null, fixtureScope(kind))));
+                new ActionRequest.Options(null, 3, null, null, fixtureScope(operation), operation)));
     }
 
     private ActionRequest request(ActionKind kind, String lane, String n) {

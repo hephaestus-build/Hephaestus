@@ -230,7 +230,13 @@ function subjectsOf(rows: TimelineRow[], developer: MessageAuthor): Map<string, 
 				row.kind === "entry"
 					? row.entry
 					: { kind: "USER" as const, createdAt: row.message.createdAt };
-			subjects.set(row.key, messageSubject(message, developer));
+			const subject = messageSubject(message, developer);
+			subjects.set(
+				row.key,
+				row.kind === "entry" && row.entry.parentEntryId !== undefined
+					? `${subject}, in thread`
+					: subject,
+			);
 		}
 	}
 	const shared = new Map<string, number>();

@@ -1,5 +1,5 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 
 import type { AccountRef, ResultMark, ReviewResultDetail } from "@/api/types.gen";
@@ -90,7 +90,7 @@ const markedAccepted: ReviewResultDetail = {
 
 const meta = preview.meta({
 	component: ResultLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	tags: ["autodocs"],
 	args: {

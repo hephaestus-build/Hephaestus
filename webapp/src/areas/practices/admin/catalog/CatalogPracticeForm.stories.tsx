@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
@@ -63,10 +63,7 @@ function PracticeFormInDrawer(args: CatalogPracticeFormProps) {
 
 const meta = preview.meta({
 	component: CatalogPracticeForm,
-	parameters: {
-		layout: "fullscreen",
-		chromatic: { viewports: [1440] },
-	},
+	parameters: { docs: modalDocs, layout: "fullscreen", chromatic: { viewports: [1440] } },
 	decorators: [withPageBehind],
 	tags: ["autodocs"],
 	args: {

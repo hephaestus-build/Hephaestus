@@ -2426,9 +2426,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 modelFixtures.feedback(result, FeedbackDestination.ON_WORK, FeedbackState.READY, "Prepared feedback");
         var job = work.job();
         jdbc.update("""
-            INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
+            INSERT INTO agent_action(id,workspace_id,kind,operation,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
               max_attempts,next_attempt_at,created_at,updated_at, wanted, seen)
-            SELECT uuidv7(),f.workspace_id,'DELIVER_FEEDBACK','feedback:' || f.id,'feedback:' || f.id || ':1:POST',
+            SELECT uuidv7(),f.workspace_id,'WORK_COMMENT','POST','feedback:' || f.id,'feedback:' || f.id || ':1:POST',
               'v0:' || gen_random_uuid(), 'ADMITTED',jsonb_build_object('feedbackId',f.id),f.person_account_id,8,CURRENT_TIMESTAMP + INTERVAL '1 day',
               CURRENT_TIMESTAMP,CURRENT_TIMESTAMP, 'PRESENT', 'NOTHING'
               FROM feedback f WHERE f.workspace_id=? AND f.id=?
@@ -3202,6 +3202,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "feedback_decision_actor",
                 "product_feedback_resolver",
                 "review_attempt_input",
+                "review_step",
                 "team_element",
                 "team_snapshot",
                 "reply_coverage")) {
@@ -3791,6 +3792,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 null)) {
             assertThat(prepared.filesOnDisk()).isNotEmpty();
         }
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO review_step(id,workspace_id,job_id,path,try_number,name,kind,evidence_copy_id,job_attempt,run_id,
+                  lease_epoch,workflow_digest,input_digest,output_digest,depends_on,status,started_at,ended_at,content,content_bytes)
+                SELECT gen_random_uuid(),c.workspace_id,c.job_id,'read',1,'read','READ',c.id,0,gen_random_uuid(),
+                  1,'digest','digest','digest','{}','SUCCEEDED',now(),now(),'{"output":"STEP-PROFILE-CANARY"}',32
+                FROM person_evidence_copy c WHERE c.job_id=?
+                """, job.getId());
         return evidenceRoot
                 .resolve("jobs")
                 .resolve(Long.toString(job.getWorkspaceId()))

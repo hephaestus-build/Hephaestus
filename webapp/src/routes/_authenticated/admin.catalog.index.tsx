@@ -99,7 +99,6 @@ function AdminCatalogPage() {
 	const pathAt = levelPathAt(detailStack, {
 		pageLabel: "Practice catalog",
 		labelOf: (entry) => CATALOG_LEVEL_LABELS[entry.kind],
-		onClose: stackControls.close,
 	});
 	const catalogQuery = useQuery({ ...getInstanceCatalogOptions() });
 
@@ -363,7 +362,7 @@ function AdminCatalogPage() {
 			>
 				{(entry, level) => {
 					const done = () => stackControls.close(level.depth);
-					const levelProps = { nested: level.nested, path: pathAt(level.depth), onDone: done };
+					const levelProps = { nested: level.nested, path: pathAt(level), onDone: done };
 					if (entry.kind === "practice-new") {
 						return <CatalogPracticeCreateLevel {...levelProps} />;
 					}

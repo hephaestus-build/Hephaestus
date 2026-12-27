@@ -55,6 +55,8 @@ AvailableLlmModelDTO.per1mInputUsd
 AvailableLlmModelDTO.per1mOutputUsd
 BackfillSummaryDTO.percent
 Basis.practiceVersionId  # identifier
+BegunStep.output  # what the program of the same review stored for this step
+BegunStep.tryNumber
 Capabilities.protocolVersion
 Capabilities.resultByteBudget
 Capabilities.workspaceByteBudget
@@ -355,6 +357,8 @@ ReviewItemCountsDTO.reviewed
 ReviewItemCountsDTO.withheld
 ReviewJobDTO.attempt
 ReviewJobDTO.exitCode
+ReviewLivePracticeDTO.finished
+ReviewLivePracticeDTO.listed
 ReviewMethodDTO.epoch
 ReviewOverviewDTO.resultsMarkedIncorrect  # results
 ReviewOverviewFeedbackCountsDTO.delivered  # feedback

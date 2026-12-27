@@ -48,8 +48,10 @@ class ReviewSourceHold {
                 .orElse(null);
         var reason = job == null ? null : reason(job, reviewStart);
         if (job == null || reason == null) return false;
-        if (runs.hold(run, reason, INTERVAL) && reason == AgentRunHold.SOURCE)
+        if (runs.hold(run, reason, INTERVAL) && reason == AgentRunHold.SOURCE) {
             jobs.deleteCapturedWork(job.getWorkspaceId(), job.getId());
+            jobs.clearStepsWithoutResult(job.getWorkspaceId(), job.getId());
+        }
         return true;
     }
 

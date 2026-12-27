@@ -74,6 +74,7 @@ export async function sweptTooltip(): Promise<typeof TooltipModule> {
 		TooltipTrigger: ({ render, ...props }) =>
 			renderElement("button", { type: "button", ...props }, render, { open: false }),
 		TooltipContent: () => createElement(Fragment),
+		TooltipShortcut: () => createElement(Fragment),
 	};
 }
 

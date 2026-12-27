@@ -366,7 +366,10 @@ export const TwoOfThreeClean = meta.story({
 		if (!box) {
 			throw new Error("Expected the timeline's box.");
 		}
-		await expect(list.getBoundingClientRect().width).toBeGreaterThanOrEqual(box.clientWidth - 8);
+		// Both widths unrounded: `clientWidth` rounds a fraction of a pixel up, past the list that fills it.
+		await expect(list.getBoundingClientRect().width).toBeCloseTo(
+			box.getBoundingClientRect().width - 8,
+		);
 		const places = [...list.querySelectorAll<HTMLElement>(":scope > *")];
 		await expect(places.findIndex((place) => Object.hasOwn(place.dataset, "feedbackCreated"))).toBe(
 			3,
@@ -406,12 +409,17 @@ export const TwoOfThreeClean = meta.story({
 			true,
 		]);
 		for (const marker of markers) {
-			await expect(marker.closest(".rounded-full")).toBeNull();
+			const wrapper = marker.closest('[data-slot="timeline-marker"]');
+			if (!wrapper) {
+				throw new Error("Missing timeline marker");
+			}
+			await expect(getComputedStyle(wrapper).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 		}
-		// The card's own edge is the one strong line, with a faint shadow; the rules inside are lighter.
+		// The rules inside the card are lighter than its edge.
 		const article = canvas.getByRole("article");
 		const edge = getComputedStyle(article);
-		await expect(edge.boxShadow).not.toBe("none");
+		await expect(edge.borderTopWidth).toBe("1px");
+		await expect(edge.boxShadow).toBe("none");
 		const footer = canvas.getByRole("group", { name: "Rate this feedback" }).parentElement;
 		if (!footer) {
 			throw new Error("Expected the card's footer.");

@@ -110,7 +110,7 @@ html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"] 
 
 html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"],
 html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed_high_contrast"] {
-	--destructive: oklch(0.75 0.15 15);
+	--destructive: oklch(0.75 0.145 24);
 }
 
 html[data-surface="inline"][data-provider="github"][data-palette="light_high_contrast"] {
