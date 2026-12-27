@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.Credentials;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Duration;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,14 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @RequiredArgsConstructor
 @Slf4j
 public class GitLabTokenRenewal implements TokenRenewal {
+    /**
+     * Hephaestus sends for at most {@link GitLabTokenRotationClient#REQUEST_TIMEOUT}. GitLab goes on without its client,
+     * and by default it stops a request after 60 seconds. The rest is for clocks of two servers that differ.
+     *
+     * @see <a href="https://docs.gitlab.com/administration/operations/puma/#change-the-worker-timeout">GitLab request timeout</a>
+     */
+    private static final Duration LONGEST_RENEWAL = Duration.ofMinutes(2);
+
     private final GitLabTokenRotationClient client;
     private final GitLabTokenRotationProperties rotation;
 
@@ -36,7 +45,7 @@ public class GitLabTokenRenewal implements TokenRenewal {
 
     @Override
     public Rule rule() {
-        return new Rule(rotation.thresholdDays(), rotation.validityDays());
+        return new Rule(rotation.thresholdDays(), rotation.validityDays(), LONGEST_RENEWAL);
     }
 
     @Override

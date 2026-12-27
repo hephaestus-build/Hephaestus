@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.NewWebhook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Plan;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
-import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -32,7 +31,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -63,18 +61,13 @@ public class WebhookRegistrar {
     private final ConnectionService connections;
     private final ConnectionResources resources;
     private final ProviderResourceRegistrations registrations;
+    private final ConnectionWebhooks webhooks;
     private final WorkspaceProviderAccounts accounts;
     private final WorkspaceSummaryQuery workspaces;
     private final ConnectedRepositories repositories;
     private final ConnectionProblemService problems;
     private final ClusterLock locks;
     private final Clock clock;
-
-    /**
-     * The connections whose webhooks the last check did not confirm. It is in memory, so after a restart, and on another
-     * server, the provider answers once more.
-     */
-    private final Map<Long, Waiting> unconfirmed = new ConcurrentHashMap<>();
 
     public enum Outcome {
         COMPLETE,
@@ -107,7 +100,7 @@ public class WebhookRegistrar {
         Binding binding = bind(connection);
         return questionOf(binding)
                 .due(
-                        unconfirmed.get(connection.getId()),
+                        connection.webhookWait(),
                         clock.instant(),
                         connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
                                 || connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS),
@@ -127,7 +120,7 @@ public class WebhookRegistrar {
         if (connection == null) return false;
         WebhookSet stored = registrations.hooks(workspaceId, connection.getId());
         if (!stored.projectHooks().isEmpty()) return hasUsableCredential(connection);
-        return (unconfirmed.containsKey(connection.getId())
+        return (connection.webhookWait() != null
                         || connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
                         || !stored.hooks().isEmpty())
                 && isDue(workspaceId, setup);
@@ -255,7 +248,7 @@ public class WebhookRegistrar {
         Binding binding = bind(connection);
         // A stored address does not show that the provider still has the webhook, so an open question is asked there.
         boolean readAll = readBack
-                || unconfirmed.containsKey(connection.getId())
+                || connection.webhookWait() != null
                 || connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
                 || connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
         Outcome outcome;
@@ -336,9 +329,8 @@ public class WebhookRegistrar {
 
     /** @param confirmedBefore whether the first try without a result shows no problem, because the webhooks delivered before */
     private void leaveUnconfirmed(WebhookSetup setup, Connection connection, Binding binding, boolean confirmedBefore) {
-        boolean again = unconfirmed.containsKey(connection.getId());
         postpone(connection, binding);
-        if (!again && confirmedBefore) return;
+        if (connection.webhookWait() == null && confirmedBefore) return;
         // The connection shows that problem until the provider answers otherwise.
         if (connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS)) return;
         Set<Long> without = new HashSet<>(binding.monitoredProjects());
@@ -350,10 +342,10 @@ public class WebhookRegistrar {
     }
 
     private void postpone(Connection connection, Binding binding) {
-        Waiting last = unconfirmed.get(connection.getId());
-        unconfirmed.put(
-                connection.getId(),
-                questionOf(binding).postpone(last, clock.instant(), hasUsableCredential(connection)));
+        webhooks.storeWait(
+                connection,
+                questionOf(binding)
+                        .postpone(connection.webhookWait(), clock.instant(), hasUsableCredential(connection)));
     }
 
     /**
@@ -631,8 +623,8 @@ public class WebhookRegistrar {
             }
             // A connection without a webhook, as in a tier without group webhooks while no project is monitored, has
             // nothing that a stored webhook could confirm.
-            if (missing.isEmpty() && refused.isEmpty() && !stored.hooks().isEmpty()) unconfirmed.remove(connectionId);
-            else postpone(connection, binding);
+            if (!missing.isEmpty() || !refused.isEmpty() || stored.hooks().isEmpty()) postpone(connection, binding);
+            else if (connection.webhookWait() != null) webhooks.endWait(workspaceId, connectionId);
             Set<Long> without = withoutWebhook();
             if (without == null) report(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
             else showUnconfirmed(connection, without, stopped == Outcome.REFUSED || hasRefusal(without));

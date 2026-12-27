@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -23,12 +25,14 @@ import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CompositeType;
 import org.hibernate.annotations.CreationTimestamp;
@@ -129,6 +133,13 @@ public class Connection {
     @Nullable
     private Instant credentialsReencryptionFailedAt;
 
+    /**
+     * When a server was about to ask the provider for a new token with the stored one. It is null again as soon as a
+     * result is stored, so a value says that a server stopped in between, or that the request still runs.
+     */
+    @Column(name = "credentials_renewal_sent_at")
+    private @Nullable Instant credentialsRenewalSentAt;
+
     /** When the connection last became active. A credential change or a disconnect leaves it. */
     @Column(name = "activated_at")
     private @Nullable Instant activatedAt;
@@ -193,6 +204,21 @@ public class Connection {
     @Column(nullable = false)
     @ColumnDefault("0")
     private long version;
+
+    // The last check of the webhooks that did not confirm each one, or null in all four. ConnectionWebhooks writes them
+    // without a new version, because a wait changes nothing that another writer decides about.
+    @Column(name = "webhook_check_tries", insertable = false, updatable = false)
+    private @Nullable Integer webhookCheckTries;
+
+    @Column(name = "webhook_check_next_at", insertable = false, updatable = false)
+    private @Nullable Instant webhookCheckNextAt;
+
+    @Column(name = "webhook_check_generation", insertable = false, updatable = false)
+    private @Nullable Long webhookCheckGeneration;
+
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "webhook_check_projects", insertable = false, updatable = false)
+    private long @Nullable [] webhookCheckProjects;
 
     /** What was reported about this connection, at most once for each type. The types do not exclude each other. */
     @JdbcTypeCode(SqlTypes.JSON)
@@ -447,6 +473,7 @@ public class Connection {
     /** Encrypts or clears this connection's credentials. */
     public void setCredentials(@Nullable CredentialBundle bundle, CredentialBundleConverter converter) {
         this.credentialsGeneration++;
+        this.credentialsRenewalSentAt = null;
         this.tokenDigest = digestOf(bundle);
         if (bundle == null) {
             this.credentialsEncrypted = null;
@@ -459,6 +486,31 @@ public class Connection {
         this.credentialsAlg = CredentialBundleConverter.ALGORITHM_TAG;
         this.credentialsKeyVersion = converter.activeKeyVersion();
         this.credentialsReencryptionFailedAt = null;
+    }
+
+    @Nullable
+    Instant getCredentialsRenewalSentAt() {
+        return credentialsRenewalSentAt;
+    }
+
+    void recordRenewalSent(Instant now) {
+        this.credentialsRenewalSentAt = now;
+    }
+
+    /** The result of the renewal is known, or nothing more can be learned about it. */
+    void endRenewal() {
+        this.credentialsRenewalSentAt = null;
+    }
+
+    /** The wait after a check that did not confirm each webhook. Null if the last check confirmed them, or none ran. */
+    @Nullable
+    Waiting webhookWait() {
+        if (webhookCheckTries == null
+                || webhookCheckNextAt == null
+                || webhookCheckGeneration == null
+                || webhookCheckProjects == null) return null;
+        var projects = Arrays.stream(webhookCheckProjects).boxed().collect(Collectors.toSet());
+        return new Waiting(new Question(webhookCheckGeneration, projects), webhookCheckTries, webhookCheckNextAt);
     }
 
     @Nullable

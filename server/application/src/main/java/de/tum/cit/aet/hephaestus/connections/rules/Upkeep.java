@@ -23,17 +23,30 @@ public final class Upkeep {
      * @param readable   whether the keys of this server can read it
      * @param refused    whether the connection shows that the provider refuses it
      * @param known      whether a look stored when it ends
+     * @param renewing   whether a renewal was sent with it and no result is stored
      * @param generation rises with each new credential
      */
-    public record StoredToken(boolean readable, boolean refused, boolean known, long generation) {
+    public record StoredToken(boolean readable, boolean refused, boolean known, boolean renewing, long generation) {
         /**
          * Whether the token needs a look before the check of every token.
          *
          * @param seen the generation that this server looked at last; null if it looked at none
          */
         public boolean lookDue(@Nullable Long seen) {
-            return readable && (refused || (!known && !Objects.equals(seen, generation)));
+            return readable && (refused || renewing || (!known && !Objects.equals(seen, generation)));
         }
+    }
+
+    /**
+     * Whether the provider can still work on a renewal without a stored result, because a server stopped after it sent
+     * the request. A look before the end of that request says nothing: the provider can accept the token and end it right
+     * after. A second renewal at that time can end the new token too.
+     *
+     * @param sentAt  stored before the request; null if each renewal of the stored token has a stored result
+     * @param longest how long the provider can work on a renewal
+     */
+    public static boolean renewalRuns(@Nullable Instant sentAt, Duration longest, Instant now) {
+        return sentAt != null && now.isBefore(sentAt.plus(longest));
     }
 
     /**
@@ -60,20 +73,26 @@ public final class Upkeep {
      * @param refused      whether to report that the provider refuses the token
      * @param showExpiring whether to report that the token ends soon. A refusal is reported alone. What the connection
      *                     shows already stays
+     * @param endsRenewal  whether nothing more can be learned about a renewal that was sent with the token
      */
-    public record Failure(boolean uncertain, boolean refused, boolean showExpiring) {
-        public static Failure ofLook(boolean refused, boolean expiring) {
-            return new Failure(false, refused, !refused && expiring);
+    public record Failure(boolean uncertain, boolean refused, boolean showExpiring, boolean endsRenewal) {
+        /**
+         * @param renewing whether a renewal was sent with the token and no result is stored. If the provider refuses the
+         *                 token now, that renewal ended it, and the new token is lost
+         */
+        public static Failure ofLook(boolean refused, boolean expiring, boolean renewing) {
+            boolean lost = refused && renewing;
+            return new Failure(lost, refused, !refused && expiring, lost);
         }
 
         /** The provider can have renewed the token. Only a token that ends soon is renewed. */
         public static Failure ofRenewal(boolean refused) {
-            return new Failure(true, refused, !refused);
+            return new Failure(true, refused, !refused, true);
         }
 
         /** A limit of the provider stopped the renewal, so the old token stays. */
         public static Failure ofLimitedRenewal() {
-            return new Failure(false, false, true);
+            return new Failure(false, false, true, true);
         }
     }
 

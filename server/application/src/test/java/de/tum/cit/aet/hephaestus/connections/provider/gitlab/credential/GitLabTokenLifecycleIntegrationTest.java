@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -57,6 +59,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -624,6 +627,86 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .doesNotContain(ConnectionProblemType.CREDENTIAL_EXPIRING, ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(uncertainties(connection)).isEqualTo(1L);
         verify(rotation, times(1)).rotateToken(forWorkspace(workspace), any());
+    }
+
+    /** GitLab never got the request, or did not finish it. */
+    @Test
+    void shouldRenewOnceTheRequestOfAStoppedServerIsOverWhenGitLabStillAcceptsTheToken() {
+        var connection = connection("before-stop");
+        long workspace = connection.getWorkspaceId();
+        stopDuringARenewal(connection);
+
+        tokens.check(workspace, renewal);
+
+        verify(rotation, times(1)).probe(forWorkspace(workspace));
+
+        letTheRequestEnd(connection);
+        doReturn(new GitLabTokenRotationClient.RotatedToken(
+                        "after-stop", LocalDate.now(ZoneOffset.UTC).plusDays(90)))
+                .when(rotation)
+                .rotateToken(forWorkspace(workspace), any());
+        tokens.check(workspace, renewal);
+
+        verify(rotation, times(2)).probe(forWorkspace(workspace));
+        assertThat(tokenOf(connection)).isEqualTo("after-stop");
+        assertThat(renewalSentAt(connection)).isNull();
+        assertThat(uncertainties(connection)).isZero();
+    }
+
+    /** GitLab renewed the token, and only the stopped server got the new one. */
+    @Test
+    void shouldReportTheRefusedTokenAndRecordTheLostRenewalOnceWhenAServerStoppedBeforeItStoredTheNewToken() {
+        var connection = connection("lost");
+        long workspace = connection.getWorkspaceId();
+        stopDuringARenewal(connection);
+        letTheRequestEnd(connection);
+        doThrow(new WebClientResponseException(401, "Unauthorized", null, null, null))
+                .when(rotation)
+                .probe(forWorkspace(workspace));
+
+        tokens.check(workspace, renewal);
+        tokens.check(workspace, renewal);
+
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
+        assertThat(uncertainties(connection)).isEqualTo(1L);
+        assertThat(renewalSentAt(connection)).isNull();
+        verify(rotation, times(1)).rotateToken(forWorkspace(workspace), any());
+    }
+
+    /** The error ends the check as a stop of the server does: the lock goes, and no result is stored. */
+    private void stopDuringARenewal(Connection connection) {
+        long workspace = connection.getWorkspaceId();
+        when(rotation.probe(forWorkspace(workspace)))
+                .thenReturn(new GitLabTokenRotationClient.TokenInfo(
+                        1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(1)));
+        when(rotation.rotateToken(forWorkspace(workspace), any())).thenAnswer(invocation -> {
+            assertThat(renewalSentAt(connection))
+                    .as("committed before the request")
+                    .isNotNull();
+            throw new ServerStopped();
+        });
+        assertThatThrownBy(() -> tokens.check(workspace, renewal)).isInstanceOf(ServerStopped.class);
+    }
+
+    private static final class ServerStopped extends Error {
+        private static final long serialVersionUID = 1L;
+    }
+
+    private void letTheRequestEnd(Connection connection) {
+        jdbc.update(
+                "UPDATE connection SET credentials_renewal_sent_at = credentials_renewal_sent_at - interval '2 minutes'"
+                        + " WHERE workspace_id = ? AND id = ?",
+                connection.getWorkspaceId(),
+                connection.getId());
+    }
+
+    private @Nullable Timestamp renewalSentAt(Connection connection) {
+        return jdbc.queryForObject(
+                "SELECT credentials_renewal_sent_at FROM connection WHERE workspace_id = ? AND id = ?",
+                Timestamp.class,
+                connection.getWorkspaceId(),
+                connection.getId());
     }
 
     private long uncertainties(Connection connection) {

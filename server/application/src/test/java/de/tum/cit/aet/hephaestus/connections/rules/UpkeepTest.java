@@ -27,22 +27,33 @@ class UpkeepTest {
     private static final Instant NOW = Instant.parse("2026-12-12T00:00:00Z");
     private static final Question ASKED = new Question(3, Set.of(1L, 2L));
 
-    @ParameterizedTest(name = "readable={0} refused={1} known={2} seen={3}: {4}")
+    @ParameterizedTest(name = "readable={0} refused={1} known={2} renewing={3} seen={4}: {5}")
     @CsvSource({
         // Nobody looked at this token on this server.
-        "true, false, false, , true",
-        "true, false, false, 2, true",
+        "true, false, false, false, , true",
+        "true, false, false, false, 2, true",
         // This server looked and got no answer, or the end is stored.
-        "true, false, false, 3, false",
-        "true, false, true, 2, false",
+        "true, false, false, false, 3, false",
+        "true, false, true, false, 2, false",
         // Only a look finds a refused token accepted again.
-        "true, true, true, 3, true",
-        "false, true, true, 3, false",
-        "false, false, false, , false"
+        "true, true, true, false, 3, true",
+        // Only a look tells if a renewal without a stored result took effect.
+        "true, false, true, true, 3, true",
+        "false, true, true, true, 3, false",
+        "false, false, false, false, , false"
     })
-    void shouldLookAtATokenThatIsRefusedOrNew(
-            boolean readable, boolean refused, boolean known, @Nullable Long seen, boolean due) {
-        assertThat(new StoredToken(readable, refused, known, 3).lookDue(seen)).isEqualTo(due);
+    void shouldLookAtATokenThatIsRefusedOrNewOrBetweenTwoTokens(
+            boolean readable, boolean refused, boolean known, boolean renewing, @Nullable Long seen, boolean due) {
+        assertThat(new StoredToken(readable, refused, known, renewing, 3).lookDue(seen))
+                .isEqualTo(due);
+    }
+
+    @ParameterizedTest(name = "sent {0} seconds ago: {1}")
+    @CsvSource({", false", "0, true", "119, true", "120, false", "86400, false"})
+    void shouldLeaveATokenAloneWhileItsRenewalCanRun(@Nullable Long secondsAgo, boolean runs) {
+        Instant sentAt = secondsAgo == null ? null : NOW.minusSeconds(secondsAgo);
+
+        assertThat(Upkeep.renewalRuns(sentAt, Duration.ofMinutes(2), NOW)).isEqualTo(runs);
     }
 
     @ParameterizedTest(name = "ends {0}, renewed {1} days before: expiring={2} renew={3}")
@@ -61,23 +72,27 @@ class UpkeepTest {
         assertThat(Expiry.of(end, TODAY, daysBefore)).isEqualTo(new Expiry(expiring, renew));
     }
 
-    @ParameterizedTest(name = "refused={0} expiring={1}: reports refused={2} expiring={3}")
+    @ParameterizedTest(name = "refused={0} expiring={1} renewing={2}: lost={3} expiring={4}")
     @CsvSource({
-        "true, true, true, false",
-        "true, false, true, false",
-        "false, true, false, true",
-        "false, false, false, false"
+        "true, true, false, false, false",
+        "true, false, false, false, false",
+        "false, true, false, false, true",
+        "false, false, false, false, false",
+        // The renewal ended the token that the provider refuses now. Without an answer, that stays open.
+        "true, true, true, true, false",
+        "false, true, true, false, true"
     })
     void shouldReportOnlyTheRefusalOfATokenThatAlsoEnds(
-            boolean refused, boolean expiring, boolean reportsRefused, boolean reportsExpiring) {
-        assertThat(Failure.ofLook(refused, expiring)).isEqualTo(new Failure(false, reportsRefused, reportsExpiring));
+            boolean refused, boolean expiring, boolean renewing, boolean lost, boolean reportsExpiring) {
+        assertThat(Failure.ofLook(refused, expiring, renewing))
+                .isEqualTo(new Failure(lost, refused, reportsExpiring, lost));
     }
 
     @Test
     void shouldRecordARenewalAsUncertainUnlessALimitStoppedIt() {
-        assertThat(Failure.ofRenewal(true)).isEqualTo(new Failure(true, true, false));
-        assertThat(Failure.ofRenewal(false)).isEqualTo(new Failure(true, false, true));
-        assertThat(Failure.ofLimitedRenewal()).isEqualTo(new Failure(false, false, true));
+        assertThat(Failure.ofRenewal(true)).isEqualTo(new Failure(true, true, false, true));
+        assertThat(Failure.ofRenewal(false)).isEqualTo(new Failure(true, false, true, true));
+        assertThat(Failure.ofLimitedRenewal()).isEqualTo(new Failure(false, false, true, true));
     }
 
     @ParameterizedTest(name = "problem={0} complete={1}: {2}")

@@ -228,6 +228,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
         for (int minutes : List.of(5, 10, 20, 40, 60, 60)) {
             connection.check(tool);
+            connection.restart();
             connection.pass(Duration.ofMinutes(minutes).minusSeconds(1));
             assertThat(connection.isDue(tool)).as("before %s minutes", minutes).isFalse();
             connection.pass(Duration.ofSeconds(1));
@@ -251,9 +252,6 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
         connection.credentialsGeneration++;
 
-        assertThat(connection.isDueAgain(tool)).isTrue();
-        // Another server has only the reported problem.
-        connection.restart();
         assertThat(connection.isDueAgain(tool)).isTrue();
     }
 

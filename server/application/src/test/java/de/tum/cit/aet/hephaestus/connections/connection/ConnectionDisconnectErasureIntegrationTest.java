@@ -572,10 +572,12 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldPurgeAWorkspaceWhoseActiveConnectionCannotBeRead() {
         long unreadable = storeActiveUnreadableConnection();
         jdbcTemplate.update(
-                "UPDATE connection SET credentials_encrypted = '\\x01', credentials_key_version = 1"
+                "UPDATE connection SET credentials_encrypted = '\\x01', credentials_key_version = 1,"
+                        + " credentials_renewal_sent_at = now(), webhook_check_tries = 1,"
+                        + " webhook_check_next_at = now(), webhook_check_generation = 0,"
+                        + " webhook_check_projects = '{7}'"
                         + " WHERE workspace_id = ? AND id = ?",
-                workspace.getId(),
-                unreadable);
+                workspace.getId(), unreadable);
 
         beforePurge.removeBeforePurge(workspace.getId(), () -> true);
         new TransactionTemplate(transactionManager)
@@ -583,12 +585,14 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
         assertThat(jdbcTemplate.queryForMap(
                         "SELECT state, credentials_encrypted IS NULL AS released,"
-                                + " provider_resource_cleanup_requested_at IS NOT NULL AS removal_requested"
+                                + " provider_resource_cleanup_requested_at IS NOT NULL AS removal_requested,"
+                                + " num_nonnulls(credentials_renewal_sent_at, webhook_check_tries,"
+                                + " webhook_check_next_at, webhook_check_generation, webhook_check_projects) AS open"
                                 + " FROM connection WHERE workspace_id = ? AND id = ?",
                         workspace.getId(),
                         unreadable))
                 .containsExactlyInAnyOrderEntriesOf(
-                        Map.of("state", "DISCONNECTED", "released", true, "removal_requested", true));
+                        Map.of("state", "DISCONNECTED", "released", true, "removal_requested", true, "open", 0));
         assertThat(connectionRepository
                         .findById(connection.getId())
                         .orElseThrow()
