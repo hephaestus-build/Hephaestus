@@ -1038,6 +1038,11 @@ async function runReview(): Promise<void> {
 		[...partialSourceKinds].filter((kind) => !unreadOnlySourceKinds.has(kind)),
 	);
 	const capturedTexts = citableTextIndex(folderIndex);
+	const recordPaths = new Map(
+		capturedTexts
+			.filter((text) => sourceFileSources.get(text.stagedPath) === text.source)
+			.map((text) => [text.stagedPath, text.path]),
+	);
 	const availableSourceKindValues = [...availableSourceKinds].toSorted();
 	const practiceIndex = readPracticeIndex();
 	/** A practice's position in the practice index: what a diagnostic names it by. */
@@ -2783,6 +2788,7 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			treeSourceFile: `${taskEnvelope.paths.repositoryRoot}/.git/HEAD`,
 			contextDir: existsSync(INPUT_PATHS.contextRoot) ? INPUT_PATHS.contextRoot : null,
 			contextReference: taskEnvelope.paths.contextRoot,
+			records: { root: CWD, paths: recordPaths },
 			change,
 			sourceKindOf: (sourcePath) => sourceFileSources.get(sourcePath),
 			derivedKindOf: (sourcePath) => derivedFileSources.get(sourcePath),

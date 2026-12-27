@@ -1,0 +1,110 @@
+{
+  "contents" : {
+    "inputs/context/supporting/research.txt" : "Interview notes\n",
+    "inputs/context/board.json" : "{\"text\":\"snapshot/main.txt\",\"elements\":[{\"id\":\"8:2\",\"parent\":null,\"firstLine\":1,\"lastLine\":1,\"kind\":\"sticky\",\"text\":\"Refunds\",\"cell\":null,\"tables\":[]}],\"limitations\":[]}",
+    "inputs/context/snapshot/main.txt" : "Sticky note: Refunds\n"
+  },
+  "manifest" : {
+    "contractVersion" : "3.2.0",
+    "catalogDigest" : "f49d1d68eaf664ef2f96e35c8338d2b0a966ea0d885524f1c37c0abc4c1fa653",
+    "itemKind" : "team.board",
+    "capturedAt" : "1970-01-01T00:00:00Z",
+    "sources" : [ {
+      "kind" : "team.work.supporting",
+      "state" : {
+        "availability" : "AVAILABLE",
+        "content" : "NON_EMPTY",
+        "completeness" : "COMPLETE",
+        "facts" : {
+          "capturedAt" : "1970-01-01T00:00:00Z",
+          "sourceEffectiveAt" : null,
+          "observedAt" : "1970-01-01T00:00:00Z",
+          "immutableIdentity" : "0b6cf3a5-3e4e-4c3f-9d0a-6d2f1b8e1c11"
+        },
+        "limitations" : [ ]
+      },
+      "citation" : {
+        "side" : "FORBIDDEN",
+        "commit" : "FORBIDDEN"
+      },
+      "files" : [ {
+        "path" : "inputs/context/supporting/research.txt",
+        "mediaType" : "text/plain",
+        "sha256" : "041b1a187d3a4f8c54aa66b768bf81ee2681ac856e4f153d1cdb2ed2f4e7bc89",
+        "bytes" : 16
+      } ]
+    }, {
+      "kind" : "team.work.elements",
+      "state" : {
+        "availability" : "AVAILABLE",
+        "content" : "NON_EMPTY",
+        "completeness" : "COMPLETE",
+        "facts" : {
+          "capturedAt" : "1970-01-01T00:00:00Z",
+          "sourceEffectiveAt" : null,
+          "observedAt" : "1970-01-01T00:00:00Z",
+          "immutableIdentity" : "0b6cf3a5-3e4e-4c3f-9d0a-6d2f1b8e1c11"
+        },
+        "limitations" : [ ],
+        "extent" : "NOT_KNOWN"
+      },
+      "citation" : {
+        "side" : "FORBIDDEN",
+        "commit" : "FORBIDDEN"
+      },
+      "files" : [ {
+        "path" : "inputs/context/board.json",
+        "mediaType" : "application/json",
+        "sha256" : "3cbd52b0ffe5c01314a4f95e82a1846ba824f7dae51d1442935352e5d84dc33d",
+        "bytes" : 169
+      }, {
+        "path" : "inputs/context/snapshot/main.txt",
+        "mediaType" : "text/plain",
+        "sha256" : "36342189d033ccc2087d7a2159d0fea1a8bfd11dea887da3b3c634bacf2cc0f1",
+        "bytes" : 21
+      } ]
+    } ],
+    "refusals" : [ ],
+    "files" : [ {
+      "kind" : "team.work.supporting",
+      "file" : {
+        "path" : "inputs/context/supporting/research.txt",
+        "mediaType" : "text/plain",
+        "sha256" : "041b1a187d3a4f8c54aa66b768bf81ee2681ac856e4f153d1cdb2ed2f4e7bc89",
+        "bytes" : 16
+      }
+    }, {
+      "kind" : "team.work.elements",
+      "file" : {
+        "path" : "inputs/context/board.json",
+        "mediaType" : "application/json",
+        "sha256" : "3cbd52b0ffe5c01314a4f95e82a1846ba824f7dae51d1442935352e5d84dc33d",
+        "bytes" : 169
+      },
+      "derivedForScripts" : true
+    }, {
+      "kind" : "team.work.elements",
+      "file" : {
+        "path" : "inputs/context/snapshot/main.txt",
+        "mediaType" : "text/plain",
+        "sha256" : "36342189d033ccc2087d7a2159d0fea1a8bfd11dea887da3b3c634bacf2cc0f1",
+        "bytes" : 21
+      }
+    } ],
+    "citableTexts" : [ {
+      "source" : "team.work.supporting",
+      "path" : "context/supporting/research.txt",
+      "side" : "NEW",
+      "commit" : null,
+      "stagedPath" : "inputs/context/supporting/research.txt",
+      "sha256" : "041b1a187d3a4f8c54aa66b768bf81ee2681ac856e4f153d1cdb2ed2f4e7bc89"
+    }, {
+      "source" : "team.work.elements",
+      "path" : "context/snapshot/main.txt",
+      "side" : "NEW",
+      "commit" : null,
+      "stagedPath" : "inputs/context/snapshot/main.txt",
+      "sha256" : "36342189d033ccc2087d7a2159d0fea1a8bfd11dea887da3b3c634bacf2cc0f1"
+    } ]
+  }
+}

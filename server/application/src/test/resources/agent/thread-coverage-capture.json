@@ -1,0 +1,75 @@
+{
+  "contents" : {
+    "inputs/context/conversation_thread_texts/1.txt" : "Which checks should I run?",
+    "inputs/context/conversation_thread.json" : "{\"messageCount\":1,\"truncated\":false,\"messages\":[{\"text\":\"Which checks should I run?\"}]}"
+  },
+  "manifest" : {
+    "contractVersion" : "3.2.0",
+    "catalogDigest" : "f49d1d68eaf664ef2f96e35c8338d2b0a966ea0d885524f1c37c0abc4c1fa653",
+    "itemKind" : "chat.thread",
+    "capturedAt" : "2026-10-14T00:00:00Z",
+    "sources" : [ {
+      "kind" : "slack.conversation.thread",
+      "state" : {
+        "availability" : "AVAILABLE",
+        "content" : "NON_EMPTY",
+        "completeness" : "COMPLETE",
+        "facts" : {
+          "capturedAt" : "2026-10-14T00:00:00Z",
+          "sourceEffectiveAt" : null,
+          "observedAt" : null,
+          "immutableIdentity" : "eac53032a8c9c101248b97e641405098febb0869973849c2b36f585499389bbf"
+        },
+        "limitations" : [ ]
+      },
+      "citation" : {
+        "side" : "FORBIDDEN",
+        "commit" : "FORBIDDEN"
+      },
+      "files" : [ {
+        "path" : "inputs/context/conversation_thread_texts/1.txt",
+        "mediaType" : "text/plain",
+        "sha256" : "769cb1ea9797117f49bf4fc050fb05983b373a1e555ba921f02f7fb8eb230e89",
+        "bytes" : 26
+      }, {
+        "path" : "inputs/context/conversation_thread.json",
+        "mediaType" : "application/json",
+        "sha256" : "75f8edfb82fdd439436aecb2474b16a88d4c4544c3a215110f24cbf413255cc9",
+        "bytes" : 87
+      } ]
+    } ],
+    "refusals" : [ ],
+    "files" : [ {
+      "kind" : "slack.conversation.thread",
+      "file" : {
+        "path" : "inputs/context/conversation_thread_texts/1.txt",
+        "mediaType" : "text/plain",
+        "sha256" : "769cb1ea9797117f49bf4fc050fb05983b373a1e555ba921f02f7fb8eb230e89",
+        "bytes" : 26
+      }
+    }, {
+      "kind" : "slack.conversation.thread",
+      "file" : {
+        "path" : "inputs/context/conversation_thread.json",
+        "mediaType" : "application/json",
+        "sha256" : "75f8edfb82fdd439436aecb2474b16a88d4c4544c3a215110f24cbf413255cc9",
+        "bytes" : 87
+      }
+    } ],
+    "citableTexts" : [ {
+      "source" : "slack.conversation.thread",
+      "path" : "context/conversation_thread.json",
+      "side" : "NEW",
+      "commit" : null,
+      "stagedPath" : "inputs/context/conversation_thread.json",
+      "sha256" : "75f8edfb82fdd439436aecb2474b16a88d4c4544c3a215110f24cbf413255cc9"
+    }, {
+      "source" : "slack.conversation.thread",
+      "path" : "context/conversation_thread.json#/messages/0/text",
+      "side" : "NEW",
+      "commit" : null,
+      "stagedPath" : "inputs/context/conversation_thread_texts/1.txt",
+      "sha256" : "769cb1ea9797117f49bf4fc050fb05983b373a1e555ba921f02f7fb8eb230e89"
+    } ]
+  }
+}
