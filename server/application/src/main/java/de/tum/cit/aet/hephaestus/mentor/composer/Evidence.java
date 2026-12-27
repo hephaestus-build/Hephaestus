@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -41,43 +40,28 @@ final class Evidence {
             List<JsonNode> citations,
             @Nullable String identity) {}
 
-    /**
-     * The facts of an admitted result that a composed text is checked against.
-     *
-     * @param observations its summary and explanation, and those of its problems, as far as the composer reads them
-     */
+    /** The facts of an admitted result that a composed text is checked against. */
     record Result(
             String practiceSlug,
             boolean summaryOnly,
             @Nullable String outcome,
-            List<Problem> problems,
-            List<String> observations) {
+            List<Problem> problems) {
         static Result of(JsonNode result) {
             var problems = new ArrayList<Problem>();
-            var observations = new ArrayList<>(words(result));
             for (JsonNode problem : listOf(result.path("problems")))
-                if (problem.isObject()) {
-                    observations.addAll(words(problem));
+                if (problem.isObject())
                     problems.add(new Problem(
                             text(problem.path("problemId")),
                             listOf(problem.path("citations")).stream()
                                     .filter(JsonNode::isObject)
                                     .toList(),
                             string(problem.path("identity"))));
-                }
             return new Result(
                     text(result.path("practiceSlug")),
                     result.path("summaryOnly").isBoolean()
                             && result.path("summaryOnly").asBoolean(),
                     string(result.path("outcome")),
-                    problems,
-                    observations);
-        }
-
-        private static List<String> words(JsonNode observed) {
-            return Stream.of("summary", "explanation")
-                    .flatMap(field -> Stream.ofNullable(string(observed.path(field))))
-                    .toList();
+                    problems);
         }
 
         boolean notMet() {

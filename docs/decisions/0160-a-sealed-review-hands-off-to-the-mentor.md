@@ -598,7 +598,7 @@ Each later change to erasure had to carry them.
 
 ## Amendment of 2026-12-24: a text can state the numbers of its observations
 
-**Status of this amendment:** Accepted (coordinator decision of 2026-12-24).
+**Status of this amendment:** Ended on 2026-12-27. Hephaestus no longer checks the numbers of a feedback text. The prompts tell the composer not to count unless the evidence states the number.
 
 The composer gets the observation as the fact that it must tell.
 So the feedback must be able to state a number that the observation states, such as "31 files".

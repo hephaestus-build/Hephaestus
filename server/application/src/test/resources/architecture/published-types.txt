@@ -388,7 +388,6 @@ de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution$Read is a class
 de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents is a class
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents is a class
 de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters is a class
-de.tum.cit.aet.hephaestus.work.evidence.NumberWords is a class
 de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog is a class
 de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint is a class
 de.tum.cit.aet.hephaestus.work.evidence.StrictJson is a class
