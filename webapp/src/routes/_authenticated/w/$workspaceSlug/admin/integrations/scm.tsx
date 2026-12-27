@@ -127,7 +127,7 @@ function ScmIntegrationPage() {
 			);
 		},
 	});
-	const confirmation = credentialConfirmation(scm.tokenWrite);
+	const confirmation = credentialConfirmation(scm.tokenWrite, SCM_CONNECTION_HEADING_ID);
 	// Only GitHub connects at the provider. GitLab connects with a token on this page.
 	useConnectResult("GitHub", search, scm.connectionStored);
 	const { syncStatusHeaderProps: header, jobHistoryProps: history, connectionId } = scm;

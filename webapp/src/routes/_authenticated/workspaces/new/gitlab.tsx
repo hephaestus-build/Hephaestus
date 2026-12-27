@@ -12,7 +12,10 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "@/lib/toast";
-import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
+import {
+	credentialConfirmation,
+	useCredentialDraft,
+} from "@/routes/_authenticated/-credential-confirmation";
 import { credentialLoader } from "@/routes/_authenticated/-credential-loader";
 
 import {
@@ -260,7 +263,7 @@ function GitLabWizardPage() {
 
 /** Mounted once the server has named its GitLab instance, so no request goes anywhere else. */
 function GitLabWizard({ serverUrl }: { serverUrl: string }) {
-	const stored = Route.useLoaderData();
+	const stored = useCredentialDraft(Route.useLoaderData());
 	const [saved, setSaved] = useState(
 		stored && "groupId" in stored && stored.serverUrl === serverUrl ? stored : undefined,
 	);
@@ -336,6 +339,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 
 	const confirmation = credentialConfirmation(
 		createWorkspace,
+		"wizard-heading",
 		state.selectedGroup
 			? {
 					serverUrl,

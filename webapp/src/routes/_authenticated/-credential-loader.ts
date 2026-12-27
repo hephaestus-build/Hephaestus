@@ -24,8 +24,7 @@ export async function credentialLoader({
 		const raw = sessionStorage.getItem(key);
 		if (raw !== null) {
 			const { readDraft } = await import("@/lib/sign-in-draft");
-			sessionStorage.removeItem(key);
-			return readDraft(raw);
+			return { key, fields: readDraft(raw) };
 		}
 	} catch {
 		// Sign-in also works without storage.

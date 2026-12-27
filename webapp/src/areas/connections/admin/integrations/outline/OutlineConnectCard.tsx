@@ -74,7 +74,7 @@ const EXPIRY_WARNING_DAYS = 14;
  * Takes focus when a disconnect removes the connected card. The page remounts this card for the new
  * connection, and the id carries over, so focus lands on Connect Outline.
  */
-const OUTLINE_HEADING_ID = "outline-connection-heading";
+export const OUTLINE_HEADING_ID = "outline-connection-heading";
 
 /**
  * The Outline lifecycle card — the one piece with no SCM/Slack analogue, because Outline is an

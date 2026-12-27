@@ -238,6 +238,9 @@ describe("Confirm access", () => {
 			await screen.findByRole("dialog", { name: "Confirm access" });
 			expect(screen.queryByLabelText("New access token")).toBeNull();
 			await dismissConfirmAccess();
+			await waitFor(() =>
+				expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Access token" })),
+			);
 			await expect(screen.findByLabelText("New access token")).resolves.toHaveProperty("value", "");
 			expect(writes.requests).toHaveLength(1);
 		},
@@ -1250,6 +1253,11 @@ describe("Outline", () => {
 		await user.type(await screen.findByLabelText("Replace API key"), "replacement-key");
 		await press(user, "Replace key");
 		await dismissConfirmAccess();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole("heading", { name: "Outline connection" }),
+			),
+		);
 		expect(screen.getByLabelText("Replace API key")).toHaveProperty("value", "");
 		expect(replacements.requests).toHaveLength(1);
 		await press(user, "Disconnect Outline…");

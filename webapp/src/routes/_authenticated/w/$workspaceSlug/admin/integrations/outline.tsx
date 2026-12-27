@@ -1,12 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
+import {
+	credentialConfirmation,
+	useCredentialDraft,
+} from "@/routes/_authenticated/-credential-confirmation";
 import { credentialLoader } from "@/routes/_authenticated/-credential-loader";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
-import { OutlineConnectCard } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
+import {
+	OutlineConnectCard,
+	OUTLINE_HEADING_ID,
+} from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
@@ -36,7 +42,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 function OutlineIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
 	const outline = useOutlineIntegration(slug);
-	const draft = Route.useLoaderData();
+	const draft = useCredentialDraft(Route.useLoaderData());
 	const [address, setAddress] = useState(draft && "address" in draft ? draft.address : undefined);
 	const { error, reset, serverUrl } = outline.credentialWrite;
 	const confirmation = credentialConfirmation(
@@ -47,6 +53,7 @@ function OutlineIntegrationPage() {
 				reset();
 			},
 		},
+		OUTLINE_HEADING_ID,
 		serverUrl === undefined ? undefined : { address: serverUrl },
 	);
 	const cleanupId = Route.useSearch().cleanupConnection ?? outline.cleanupConnectionId;

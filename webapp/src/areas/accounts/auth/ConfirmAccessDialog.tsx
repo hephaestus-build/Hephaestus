@@ -1,5 +1,5 @@
 import { formatDuration, intervalToDuration } from "date-fns";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import type { IdentityProviderView } from "@/api/types.gen";
 import { SignInProviderButton } from "@/areas/accounts/auth/SignInProviderButton";
@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export interface ConfirmAccessDialogProps {
 	open: boolean;
+	contentRef?: Ref<HTMLDivElement>;
 	onOpenChange: (open: boolean) => void;
 	/**
 	 * Registrations this account can confirm with — the caller has already intersected what the
@@ -39,6 +40,7 @@ function signInWindow(maxAgeSeconds: number): string {
 
 export function ConfirmAccessDialog({
 	open,
+	contentRef,
 	onOpenChange,
 	providers,
 	loading,
@@ -79,7 +81,7 @@ export function ConfirmAccessDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent>
+			<DialogContent ref={contentRef}>
 				<DialogHeader>
 					<DialogTitle>Confirm access</DialogTitle>
 					<DialogDescription>

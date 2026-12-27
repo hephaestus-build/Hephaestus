@@ -65,5 +65,5 @@ function BrowserPageToolsGate() {
 // The signed-in routes share a loader for the existing access prompt.
 export const ConfirmAccess = lazy(async () => {
 	const dialog = await import("@/hooks/use-confirm-access");
-	return { default: dialog.ConfirmAccess };
+	return dialog.loadCredentialConfirmation();
 });
