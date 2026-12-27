@@ -90,7 +90,7 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         verifyNoInteractions(copies, replies, jdbc);
     }
 
-    /** Row 18: live, so an erasure frozen before this store existed takes an empty selection for it. */
+    /** Row 18: live, so a reply that is sent after the preview does not refuse the confirmation. */
     @Test
     void shouldBeALiveStoreBeforeTheCopiesAreDeleted() {
         var store = new SlackReplyDeletionPersonDataStore(

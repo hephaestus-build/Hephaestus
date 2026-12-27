@@ -68,7 +68,7 @@ final class RepositoryReadersPersonDataStore implements PersonDataCatalog.Store 
 
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-        // A listing can arrive after selection. Remove all current matches, even for an older request without keys.
+        // A listing can arrive after selection. Remove all current matches.
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT public.erase_repository_readers(CAST(:identities AS jsonb))",
                 JdbcPersonDataStore.parameters(frozenScope, mapper),
