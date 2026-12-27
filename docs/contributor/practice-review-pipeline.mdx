@@ -388,10 +388,12 @@ The frozen method of a practice holds only the models that its purposes need.
 A practice that names no purpose has a method without models.
 The review's job still freezes the workspace's review model, because Hephaestus writes the review's feedback with it.
 A change of that model does not stop the reuse of a result of a practice without models.
+
 The gateway refuses a model call that names a practice without models.
+A call that names no practice passes this check. For example, the call that writes the feedback names none.
 
 A name that the server does not know withholds only that practice, with `MODEL_PURPOSE_UNKNOWN`.
-In a scan, each file of that practice is withheld with the same reason, so the scan ends as `PARTIAL`.
+In a scan, each file of that practice is withheld with the same reason. If the practice has files, the scan ends as `PARTIAL`.
 If this reason withholds every selected practice, no review starts. The request is refused, and an event is withheld with `NO_ACTIVE_PRACTICE`.
 
 Explicit `about=null` permits a developerless result.
