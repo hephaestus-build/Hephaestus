@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.resource;
+package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
