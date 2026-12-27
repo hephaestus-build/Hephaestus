@@ -3,6 +3,7 @@ import { XMLParser } from "fast-xml-parser";
 import { SyntaxValidator } from "fast-xml-validator";
 
 import nodePath from "node:path";
+import { parseArgs } from "node:util";
 
 import {
 	type ChangelogElement,
@@ -280,11 +281,22 @@ export function snapshot(revision: string): ChangelogSnapshot {
 }
 
 if (import.meta.main) {
-	const [base, head = "HEAD"] = process.argv.slice(2);
-	if (!isSet(base) || process.argv.length > 4) {
-		throw new Error("Usage: node scripts/check-changelog-immutability.ts <base> [head]");
+	const {
+		values,
+		positionals: [base, head = "HEAD", ...rest],
+	} = parseArgs({ allowPositionals: true, options: { "skip-order": { type: "boolean" } } });
+	if (!isSet(base) || rest.length > 0) {
+		throw new Error(
+			"Usage: node scripts/check-changelog-immutability.ts [--skip-order] <base> [head]",
+		);
 	}
-	const errors = violations(snapshot(base), snapshot(head));
+	const ordered = values["skip-order"] !== true;
+	if (!ordered) {
+		console.log(
+			"::warning title=Migration order not checked::New migrations were not compared with the order of the base. Released migrations were.",
+		);
+	}
+	const errors = violations(snapshot(base), snapshot(head), { ordered });
 	for (const error of errors) {
 		console.error(`::error::${error}`);
 	}
