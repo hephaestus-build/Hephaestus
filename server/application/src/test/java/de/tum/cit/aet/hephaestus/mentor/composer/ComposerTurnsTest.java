@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -18,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -52,6 +55,27 @@ class ComposerTurnsTest {
     private static final Pattern JSON_BLOCK = Pattern.compile("(?m)^```json\\n(.*?)\\n```$", Pattern.DOTALL);
 
     private static final JsonMapper MAPPER = new JsonMapper();
+
+    @Test
+    void shouldOmitEachPublicPieceWithAnySupportFromAnotherPerson() {
+        var own = new FeedbackCompositionTrace.Support(UUID.randomUUID(), null);
+        var other = new FeedbackCompositionTrace.Support(UUID.randomUUID(), null);
+        var response = MAPPER.createObjectNode();
+        response.putArray("admitted")
+                .addObject()
+                .put("resultId", own.resultId().toString())
+                .put("practiceSlug", "recovery")
+                .put("outcome", "NOT_MET");
+        var state = Admission.of(response, Map.of());
+        var keep = new FeedbackCompositionTrace.QuietDecision(List.of(own), "BELOW_BAR", List.of());
+        var drop = new FeedbackCompositionTrace.QuietDecision(List.of(other), "BELOW_BAR", List.of());
+        var publicCopy = new CompositionAdmissions.PreparedReview(
+                UUID.randomUUID(), "Mixed summary", List.of(own, other), List.of(), List.of(keep, drop));
+        var filtered = ComposerTurns.ownReview(publicCopy, state).orElseThrow();
+        assertThat(filtered.summary()).isNull();
+        assertThat(filtered.summaryBasis()).isEmpty();
+        assertThat(filtered.withheld()).containsExactly(keep);
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"pull-request", "issue", "oversized"})
