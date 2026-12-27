@@ -12,6 +12,9 @@ public final class PracticeMetrics {
      */
     public static final String REVIEW_PERMISSION = "agent.review.permission";
 
+    /** Tries of the steps of review programs that ended, by {@code kind}, {@code status} and {@code reason}. */
+    public static final String REVIEW_STEPS_ENDED = "practice.review.steps.ended";
+
     public static final String REVIEW_ENDED = "practice.review.ended";
     public static final String REVIEW_ITEMS_ENDED = "practice.review.items.ended";
     public static final String RESULT_SOURCE_GAPS = "practice.result.source.gaps";

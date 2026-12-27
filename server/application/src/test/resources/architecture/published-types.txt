@@ -144,6 +144,7 @@ de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController is a controller
 de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController is a controller
 de.tum.cit.aet.hephaestus.operations.release.ReleaseAdminController is a controller
 de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController is a controller
+de.tum.cit.aet.hephaestus.reviews.step.ReviewStepController is a controller
 de.tum.cit.aet.hephaestus.work.contributors.ContributorController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamVersionController is a controller
