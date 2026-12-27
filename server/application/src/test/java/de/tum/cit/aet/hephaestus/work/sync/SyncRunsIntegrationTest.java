@@ -323,8 +323,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 () -> transactions.executeWithoutResult(status -> {
                     assertThat(jobRows.touchHeartbeat(List.of(hold))).isOne();
                     assertThat(jobRows.recordProgress(id, hold, 1, 2, Map.of())).isOne();
-                    assertThat(jobRows.markCancelRequested(id, SyncJobStatus.ACTIVE))
-                            .isOne();
+                    assertThat(jobRows.markCancelRequested(id)).isOne();
                 }),
                 Thread::startVirtualThread);
 

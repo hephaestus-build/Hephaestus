@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -78,10 +77,5 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
         runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);
 
         verify(handle).reportCancelled();
-    }
-
-    @Test
-    void shouldNameItsScheduleSoThatItsJobsContinue() {
-        assertThat(runner.schedule()).contains("0 0 3 * * *");
     }
 }

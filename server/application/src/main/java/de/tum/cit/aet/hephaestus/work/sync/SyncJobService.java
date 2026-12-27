@@ -314,7 +314,7 @@ public class SyncJobService implements SmartLifecycle {
             }
             // Targeted UPDATE (not a full-row save): a full save would write back this stale
             // snapshot's status column and could resurrect a job that the executor just completed.
-            if (syncJobRepository.markCancelRequested(jobId, SyncJobStatus.ACTIVE) == 0) {
+            if (syncJobRepository.markCancelRequested(jobId) == 0) {
                 throw new SyncStateConflictException(
                         "Cannot cancel sync job " + jobId + ". It completed at the same time.");
             }

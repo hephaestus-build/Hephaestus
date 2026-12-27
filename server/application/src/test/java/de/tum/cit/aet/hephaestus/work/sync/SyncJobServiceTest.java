@@ -836,7 +836,7 @@ class SyncJobServiceTest extends BaseUnitTest {
                 assertThat(service.reapAbandonedJobs(Set.of(IntegrationKind.GITHUB)))
                         .isZero();
                 verify(syncJobRepository, never()).markAbandoned(anyLong(), any(), anyLong());
-                verify(syncJobRepository, never()).markCancelRequested(anyLong(), any());
+                verify(syncJobRepository, never()).markCancelRequested(anyLong());
                 assertThat(interrupted).isFalse();
             } finally {
                 releaseBody.countDown();
@@ -912,11 +912,11 @@ class SyncJobServiceTest extends BaseUnitTest {
         SyncJobService.Started started = beginTestJob(); // PENDING: no in-JVM handle registered yet
         long jobId = started.job().getId();
         when(syncJobRepository.findByIdAndWorkspaceId(jobId, WORKSPACE_ID)).thenReturn(Optional.of(started.job()));
-        when(syncJobRepository.markCancelRequested(jobId, SyncJobStatus.ACTIVE)).thenReturn(1);
+        when(syncJobRepository.markCancelRequested(jobId)).thenReturn(1);
 
         service.requestCancel(WORKSPACE_ID, jobId);
 
-        verify(syncJobRepository).markCancelRequested(jobId, SyncJobStatus.ACTIVE);
+        verify(syncJobRepository).markCancelRequested(jobId);
         assertThat(started.handle().isCancellationRequested()).isFalse();
     }
 
@@ -925,7 +925,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         SyncJobService.Started started = beginTestJob();
         long jobId = started.job().getId();
         when(syncJobRepository.findByIdAndWorkspaceId(jobId, WORKSPACE_ID)).thenReturn(Optional.of(started.job()));
-        when(syncJobRepository.markCancelRequested(jobId, SyncJobStatus.ACTIVE)).thenReturn(1);
+        when(syncJobRepository.markCancelRequested(jobId)).thenReturn(1);
 
         // The handle is registered only while executeBody runs; issue the cancel from inside the body so it
         // lands on the same JVM that's executing the job and the local handle refreshes without the sweep.

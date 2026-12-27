@@ -104,11 +104,13 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      */
     @WorkspaceAgnostic("ID-based cancel flag; jobId is validated against the workspace by the caller first")
     @Modifying(clearAutomatically = true)
-    @Query("UPDATE SyncJob j SET j.cancelRequested = true, "
-            + "j.finishedAt = CASE WHEN j.status = PENDING THEN instant ELSE j.finishedAt END, "
-            + "j.status = CASE WHEN j.status = PENDING THEN CANCELLED ELSE j.status END "
-            + "WHERE j.id = :id AND j.status IN :statuses")
-    int markCancelRequested(@Param("id") long id, @Param("statuses") Collection<SyncJobStatus> statuses);
+    @Query(value = """
+            UPDATE sync_job SET cancel_requested = true,
+                finished_at = CASE WHEN status = 'PENDING' THEN now() ELSE finished_at END,
+                status = CASE WHEN status = 'PENDING' THEN 'CANCELLED' ELSE status END
+            WHERE id = :id AND status IN ('PENDING', 'RUNNING')
+            """, nativeQuery = true)
+    int markCancelRequested(@Param("id") long id);
 
     /**
      * Closes the active job of a connection that ended, so a connection that comes back can sync at once. The cancel
