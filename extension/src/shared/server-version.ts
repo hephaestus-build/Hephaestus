@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * The oldest server this extension supports. Chrome updates the extension on its own, ahead of a
  * self-hosted server, so a 1.y extension calls only what this release offers, or handles the 404.
@@ -54,12 +56,13 @@ export function serverTooOldText(facts: {
 	return `Hephaestus on ${facts.instanceHost} ${age}. This extension needs version ${facts.oldestServer} or newer. Chrome updates the extension on its own, so ask your instance operator to upgrade the server.`;
 }
 
-export interface ExtensionTooOld {
-	status: "extension-too-old";
-	extensionVersion: string;
-	oldestExtension: string;
-	installation: "managed" | "unpacked" | "unknown";
-}
+export const extensionTooOldSchema = z.object({
+	status: z.literal("extension-too-old"),
+	extensionVersion: z.string(),
+	oldestExtension: z.string(),
+	installation: z.enum(["managed", "unpacked", "unknown"]),
+});
+export type ExtensionTooOld = z.infer<typeof extensionTooOldSchema>;
 
 export const EXTENSION_TOO_OLD = "This extension is too old for this server";
 

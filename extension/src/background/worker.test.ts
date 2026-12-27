@@ -153,6 +153,17 @@ async function harness() {
 	};
 }
 
+function requireNewerExtension(h: Awaited<ReturnType<typeof harness>>) {
+	vi.spyOn(fakeBrowser.runtime, "getManifest").mockReturnValue({
+		name: "Hephaestus",
+		manifest_version: 3,
+		version: "1.9.0",
+	});
+	h.release.mockImplementation(async () =>
+		Response.json({ version: "2.0.0", oldestExtensionVersion: "1.10.0" }),
+	);
+}
+
 beforeEach(() => {
 	vi.resetModules();
 	vi.resetAllMocks();
@@ -323,16 +334,32 @@ describe("worker instance transitions", () => {
 		);
 	});
 
+	it("keeps open reports blocked when Chrome restarts the worker", async () => {
+		const h = await harness();
+		requireNewerExtension(h);
+		await h.ask({ type: "get-state" });
+		vi.resetModules();
+		const fresh = await import("~/background/worker");
+		const inline = {
+			id: ID,
+			url: `chrome-extension://${ID}/inline.html`,
+			frameId: 2,
+			tab: { id: 42 },
+		};
+		for (const type of ["list-results", "get-work-feedback"]) {
+			await expect(
+				fresh.handleMessage({ type, workspaceSlug: "team" }, inline),
+			).resolves.toMatchObject({
+				ok: false,
+				error: { code: "server" },
+			});
+		}
+		expect(h.sent.map(({ path }) => path)).toStrictEqual(["/.well-known/hephaestus.json"]);
+	});
+
 	it("blocks account, report, sign-in and setup requests when the extension is too old", async () => {
 		const h = await harness();
-		vi.spyOn(fakeBrowser.runtime, "getManifest").mockReturnValue({
-			name: "Hephaestus",
-			manifest_version: 3,
-			version: "1.9.0",
-		});
-		h.release.mockImplementation(async () =>
-			Response.json({ version: "2.0.0", oldestExtensionVersion: "1.10.0" }),
-		);
+		requireNewerExtension(h);
 		const mismatch = {
 			status: "extension-too-old",
 			extensionVersion: "1.9.0",

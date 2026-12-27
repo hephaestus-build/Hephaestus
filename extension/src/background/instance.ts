@@ -36,7 +36,7 @@ export async function discoverInstance(
 	}
 	const { origin } = parsed;
 	await versionMismatch(origin);
-	requireSupportedExtension(origin);
+	await requireSupportedExtension(origin);
 	if (!(await answersAsApi(`${origin}/api`))) {
 		throw new WorkerError(
 			"invalid",

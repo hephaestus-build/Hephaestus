@@ -1,12 +1,13 @@
+import { fakeBrowser } from "@webext-core/fake-browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { extensionBlocks } from "~/background/api";
 import { versionMismatch } from "~/background/server-fit";
 import { isOlderThanSupported, serverTooOldText } from "~/shared/server-version";
 
 const manifest = vi.hoisted(() => ({ version: "1.0.0", version_name: "1.0.0-rc.9" }));
 vi.mock("@wxt-dev/browser", () => ({
 	browser: {
+		storage: fakeBrowser.storage,
 		runtime: { getManifest: () => manifest },
 		management: { getSelf: async () => ({ installType: "development" }) },
 	},
@@ -24,7 +25,7 @@ const discovery = (body: Response | (() => never)) => {
 };
 
 afterEach(() => {
-	extensionBlocks.clear();
+	fakeBrowser.reset();
 	vi.unstubAllGlobals();
 });
 
@@ -42,6 +43,18 @@ describe("isOlderThanSupported", () => {
 });
 
 describe("versionMismatch", () => {
+	it("keeps a known block when discovery fails", async () => {
+		discovery(Response.json({ version: "2.0.0", oldestExtensionVersion: "1.1.0" }));
+		await versionMismatch(ORIGIN);
+		discovery(() => {
+			throw new TypeError("offline");
+		});
+		await expect(versionMismatch(ORIGIN)).resolves.toMatchObject({
+			status: "extension-too-old",
+			oldestExtension: "1.1.0",
+		});
+	});
+
 	it.each(["1.0.0-rc.10", "1.0.0", "1.1.0"])(
 		"requires an update for %s",
 		async (oldestExtensionVersion) => {

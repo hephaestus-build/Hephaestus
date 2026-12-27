@@ -124,7 +124,7 @@ async function startSignIn(method: SignInMethod): Promise<AppState> {
 		const snapshot = await session.snapshot();
 		return { instance: selected, epoch: snapshot.epoch };
 	});
-	requireSupportedExtension(instance.origin);
+	await requireSupportedExtension(instance.origin);
 	const credentials = await signIn(instance, method);
 	if (!(await session.adopt(credentials, epoch))) {
 		throw new WorkerError("stale", "Something changed while you were signing in. Try again.");

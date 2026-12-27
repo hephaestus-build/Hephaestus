@@ -1,9 +1,12 @@
 import { once } from "node:events";
 import { createServer, type RequestListener, type Server } from "node:http";
+import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { discoverInstance } from "~/background/instance";
+
+vi.mock("@wxt-dev/browser", () => ({ browser: fakeBrowser }));
 
 const servers: Server[] = [];
 

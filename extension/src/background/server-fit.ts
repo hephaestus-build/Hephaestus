@@ -1,7 +1,8 @@
 import { browser } from "@wxt-dev/browser";
 import { z } from "zod";
 
-import { publicApi, extensionBlocks } from "~/background/api";
+import { publicApi } from "~/background/api";
+import { readExtensionBlock, writeExtensionBlock } from "~/background/storage";
 import type { ServerTooOld } from "~/shared/rpc";
 import {
 	type ExtensionTooOld,
@@ -50,11 +51,11 @@ export async function versionMismatch(
 	try {
 		body = await publicApi.runtimeConfig(origin, AbortSignal.timeout(timeoutMs));
 	} catch {
-		return extensionBlocks.get(origin);
+		return readExtensionBlock(origin);
 	}
 	const discovery = discoverySchema.safeParse(body);
 	if (!discovery.success) {
-		return extensionBlocks.get(origin);
+		return readExtensionBlock(origin);
 	}
 	const { version, oldestExtensionVersion } = discovery.data;
 	if (oldestExtensionVersion !== undefined) {
@@ -67,11 +68,11 @@ export async function versionMismatch(
 				oldestExtension: oldestExtensionVersion,
 				installation: await installation(),
 			};
-			extensionBlocks.set(origin, mismatch);
+			await writeExtensionBlock(origin, mismatch);
 			return mismatch;
 		}
 	}
-	extensionBlocks.delete(origin);
+	await writeExtensionBlock(origin);
 	if (version === undefined) {
 		return { status: "server-too-old", oldestServer: OLDEST_SERVER_VERSION };
 	}
