@@ -1,17 +1,2 @@
 # debt: shrink-only
 Mentor ThreadChange x3
-# CommentAnchor carries the side of the diff.
-Work CitationSide x7
-Work GitLabSyncConstants x2
-Work ItemCaptureCode x1
-Work ItemCaptureException x1
-# CommentTarget, InlineCommentWriter, ScmCommentFormatter and ScmCommentTargetResolver use the item IDs.
-Work ItemRef x10
-# CommentTarget carries the reviewed version.
-Work ItemVersion x1
-# InlineCommentWriter reports whether the head changed.
-Work LiveHead x3
-Work ScmDiffVersionSource x1
-Work WorkMarkerPages x4
-# ReplyScan and ScmDeliveryMarkers read provider comments.
-Work WorkMarkerReader x6

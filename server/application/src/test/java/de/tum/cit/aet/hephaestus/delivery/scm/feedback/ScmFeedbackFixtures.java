@@ -10,10 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
@@ -39,15 +36,16 @@ public final class ScmFeedbackFixtures {
         long id = NEXT.incrementAndGet();
         boolean issue =
                 subject.contains("/issues/") || (integration.kind().name().equals("GITLAB") && subject.contains("#"));
-        ItemRef item = new ItemRef(
-                integration.workspaceId(), id, new ItemKind(issue ? "scm.issue" : "scm.pull_request"), id, null, null);
+        CommentTarget.Item item =
+                new CommentTarget.Item(integration.workspaceId(), id, issue ? "scm.issue" : "scm.pull_request");
         ItemVersion version = head == null
                 ? new ItemVersion("test-unpinned", null)
                 : ScmVersion.pullRequest(base, head, "Test", null);
         // The scripted GitLab gives a merge request its number as its global ID, unless a test says otherwise.
         long nativeId = Long.parseLong(subject.replaceFirst(".*\\D", ""));
         var place = new CommentTarget.Place(SERVER_URL, subject, nativeId, head == null ? null : base, head);
-        return new CommentTarget(item, integration, version).at(place);
+        return new CommentTarget(item, integration, new CommentTarget.Version(version.value(), version.baseVersion()))
+                .at(place);
     }
 
     public static ScmCommentTargetResolver resolver() {
@@ -79,7 +77,7 @@ public final class ScmFeedbackFixtures {
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
                 workspaces(slug)) {
             @Override
-            public Footer footer(ItemRef item) {
+            public Footer footer(CommentTarget.Item item) {
                 var footer = super.footer(item);
                 String marker = ScmCommentFormatter.DISCLOSURE + "\n";
                 return new Footer(
@@ -151,10 +149,10 @@ public final class ScmFeedbackFixtures {
     }
 
     public static CommentAnchor anchor(String path, int line, @Nullable Integer start) {
-        return new CommentAnchor(path, start, line, CitationSide.NEW);
+        return new CommentAnchor(path, start, line, CommentAnchor.Side.NEW);
     }
 
     public static CommentAnchor range(String path, int start, int end) {
-        return new CommentAnchor(path, start, end, CitationSide.NEW);
+        return new CommentAnchor(path, start, end, CommentAnchor.Side.NEW);
     }
 }

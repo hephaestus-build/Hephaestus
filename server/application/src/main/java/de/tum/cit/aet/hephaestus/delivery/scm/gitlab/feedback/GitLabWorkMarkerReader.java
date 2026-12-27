@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
-import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.body;
-import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.field;
-import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.graphField;
-import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.pages;
-import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.request;
-import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.string;
+import static de.tum.cit.aet.hephaestus.delivery.scm.feedback.WorkMarkerPages.body;
+import static de.tum.cit.aet.hephaestus.delivery.scm.feedback.WorkMarkerPages.field;
+import static de.tum.cit.aet.hephaestus.delivery.scm.feedback.WorkMarkerPages.graphField;
+import static de.tum.cit.aet.hephaestus.delivery.scm.feedback.WorkMarkerPages.pages;
+import static de.tum.cit.aet.hephaestus.delivery.scm.feedback.WorkMarkerPages.request;
+import static de.tum.cit.aet.hephaestus.delivery.scm.feedback.WorkMarkerPages.string;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.WorkMarkerReader;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;

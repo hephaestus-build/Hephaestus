@@ -57,8 +57,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -170,9 +168,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         expireClaim();
         var item = target.item();
         target = new CommentTarget(
-                new ItemRef(workspaceId, item.itemId(), new ItemKind(kind), item.sourceId(), null, null),
-                target.integration(),
-                target.version());
+                new CommentTarget.Item(workspaceId, item.itemId(), kind), target.integration(), target.version());
 
         newSender().send(workspaceId, feedbackId);
 

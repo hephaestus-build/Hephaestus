@@ -147,7 +147,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 new GitLabNotesApi(guard),
                 guard,
                 targets,
-                new GitLabDiffVersionReader(calls),
+                new GitLabDiffVersionReader(),
                 ScmFeedbackFixtures.formatter());
         var corrector = new PostedCopyCorrector(
                 copies, visibility, List.of(gitlab.channel()), List.of(writer), corrections, resolution);

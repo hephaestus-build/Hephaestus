@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.time.Duration;
 import java.time.Instant;
@@ -56,7 +55,7 @@ class GitLabFeedbackCopyReaderTest {
     private static final String MARKER = "<!-- hephaestus-feedback-copy:" + COPY + " -->";
     private static final String HEAD = "b".repeat(40);
     private static final String SERVER = "https://gitlab.example.test";
-    private static final CommentAnchor CITED = new CommentAnchor("src/actual.ts", 12, 14, CitationSide.NEW);
+    private static final CommentAnchor CITED = new CommentAnchor("src/actual.ts", 12, 14, CommentAnchor.Side.NEW);
     // GitLab writes one time in two ways: its REST answer keeps the milliseconds, its GraphQL answer cuts them off.
     private static final String REST_TIME = "2026-01-01T00:00:00.749Z";
     private static final String GRAPHQL_TIME = "2026-01-01T00:00:00Z";
@@ -67,7 +66,7 @@ class GitLabFeedbackCopyReaderTest {
         assertThat(actual.status()).isEqualTo(CopyReadback.Status.FOUND);
         assertThat(actual.body()).isEqualTo("Actual provider text\n" + MARKER);
         assertThat(actual.renderedBody()).isEqualTo("<p>Actual rendered text</p>");
-        assertThat(actual.anchor()).isEqualTo(new CommentAnchor("src/actual.ts", 12, 14, CitationSide.NEW));
+        assertThat(actual.anchor()).isEqualTo(new CommentAnchor("src/actual.ts", 12, 14, CommentAnchor.Side.NEW));
     }
 
     @Test
@@ -154,7 +153,7 @@ class GitLabFeedbackCopyReaderTest {
     /** GitLab 19.5 answers a note on one unchanged line with both line numbers and no range. */
     @ParameterizedTest
     @CsvSource({"OLD,5", "NEW,6"})
-    void shouldReadANoteOnAnUnchangedLineOnTheSideThatTheCopyCites(CitationSide side, int line) {
+    void shouldReadANoteOnAnUnchangedLineOnTheSideThatTheCopyCites(CommentAnchor.Side side, int line) {
         var note = note();
         ((ObjectNode) note.path("position")).put("oldLine", 5).put("newLine", 6);
         var rest = rest();
@@ -169,7 +168,7 @@ class GitLabFeedbackCopyReaderTest {
     /** GitLab 19.5 gives both ends of an unchanged range the type {@code old}, so the type does not name the side. */
     @ParameterizedTest
     @CsvSource({"OLD,6,7", "NEW,7,8"})
-    void shouldReadANoteOnAnUnchangedRangeOnTheSideThatTheCopyCites(CitationSide side, int start, int end) {
+    void shouldReadANoteOnAnUnchangedRangeOnTheSideThatTheCopyCites(CommentAnchor.Side side, int start, int end) {
         var note = note();
         ((ObjectNode) note.path("position")).put("oldLine", 7).put("newLine", 8);
         var rest = rest();

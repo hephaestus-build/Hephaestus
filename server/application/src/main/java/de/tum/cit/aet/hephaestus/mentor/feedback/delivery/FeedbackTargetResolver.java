@@ -77,8 +77,13 @@ public class FeedbackTargetResolver {
             var command = review.command().orElse(null);
             if (command != null && (review.itemId() != itemId || integration.kind() != command.kind()))
                 throw new TargetUnavailable(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
-            return current(
-                    new CommentTarget(item, integration, version, command == null ? null : command.commentId(), null));
+            return current(new CommentTarget(
+                    new CommentTarget.Item(
+                            item.workspaceId(), item.itemId(), item.kind().value()),
+                    integration,
+                    new CommentTarget.Version(version.value(), version.baseVersion()),
+                    command == null ? null : command.commentId(),
+                    null));
         } catch (ItemCaptureException failure) {
             switch (failure.code()) {
                 case ITEM_REMOVED -> throw new TargetUnavailable(FeedbackStopReason.ITEM_GONE, failure);
