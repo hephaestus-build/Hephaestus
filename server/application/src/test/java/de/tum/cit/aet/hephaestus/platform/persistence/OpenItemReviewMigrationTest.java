@@ -113,6 +113,12 @@ class OpenItemReviewMigrationTest {
                 WHERE workspace_id = 992101 AND review_id = ? AND state = 'STAGED'
                 """, trial);
 
+        PracticeMigrationFixture.upgradeBefore(database, "prod", "-refactor-mentor-team-review-runner.xml");
+        // The later upgrade refuses a pending event, so the release before it answers the event first.
+        jdbc.update("""
+                UPDATE mentor_event SET disposition = 'RECORDED', reason = 'NO_REQUEST'
+                WHERE workspace_id = 992101 AND review_id = ?
+                """, writing);
         PostgreSQLTestContainer.migrateDatabase(database, "prod");
         PracticeMigrationFixture.execute(database, seed("expect"));
 

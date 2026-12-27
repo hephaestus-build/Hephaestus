@@ -315,7 +315,7 @@ public class MentorTeamAttempts {
     }
 
     /**
-     * {@link MentorAttempts#currentReview} for a team's attempt, which the proxy names by its id and lease epoch: whether
+     * The proxy names the team's attempt by its id and lease epoch. Check whether
      * the lease at that epoch still holds it on the call's model and connection, the team may still have the review
      * answered, and what the call read is still read. A read ends its transaction before its call, so an erasure or a
      * withdrawal in between shows only here and at the commit. It takes {@link #holdForRead}'s locks, so a commit, a
@@ -478,7 +478,7 @@ public class MentorTeamAttempts {
             ReviewDecision decision = !answered
                     ? null
                     : switch (outcome) {
-                        case Outcome.Reviewed(ReviewDecision d, var _, var _) -> d;
+                        case Outcome.Reviewed(ReviewDecision d) -> d;
                         // The seal writes the team's guidance before it settles, so the request records what
                         // became of it.
                         case Outcome.TeamReviewed reviewed

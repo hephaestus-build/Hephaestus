@@ -44,11 +44,6 @@ public final class TransientFailures {
                     || cause instanceof SocketTimeoutException
                     || cause instanceof UnknownHostException
                     || cause instanceof TimeoutException
-                    || cause instanceof SQLTransientException
-                    || cause instanceof SQLRecoverableException
-                    || cause instanceof TransientDataAccessException
-                    || cause instanceof DataAccessResourceFailureException
-                    || cause instanceof MaintenanceInProgressException
                     || cause instanceof WebClientRequestException
                     // WebClient wraps no failure that comes after the headers of an answer.
                     || cause instanceof PrematureCloseException
@@ -65,9 +60,18 @@ public final class TransientFailures {
                     && isTransientResponse(response.getStatusCode(), response.getResponseHeaders())) {
                 return true;
             }
-            if (cause instanceof SQLException sql && isTransientSqlState(sql.getSQLState())) {
+            if (isTransientInDatabase(cause)) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    /** Whether {@code failure} or any of its causes is an outage of our own database, and not one of a provider. */
+    public static boolean isTransientDatabase(Throwable failure) {
+        Set<Throwable> seen = new HashSet<>();
+        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (isTransientInDatabase(cause)) return true;
         }
         return false;
     }
@@ -79,6 +83,15 @@ public final class TransientFailures {
             if (cause instanceof SQLException sql && "40P01".equals(sql.getSQLState())) return true;
         }
         return false;
+    }
+
+    private static boolean isTransientInDatabase(Throwable cause) {
+        return cause instanceof SQLTransientException
+                || cause instanceof SQLRecoverableException
+                || cause instanceof TransientDataAccessException
+                || cause instanceof DataAccessResourceFailureException
+                || cause instanceof MaintenanceInProgressException
+                || (cause instanceof SQLException sql && isTransientSqlState(sql.getSQLState()));
     }
 
     private static boolean isTransientSqlState(@Nullable String state) {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import java.io.Serial;
 
 /** A delivery failure. Only the writer knows whether a provider write may already have started. */
@@ -29,8 +30,12 @@ public class FeedbackDeliveryException extends RuntimeException {
         this.reason = reason;
     }
 
-    /** Use only before the write fence. Provider messages can contain private text. */
+    /**
+     * Why {@code failure} ends the copies. Use only before the write fence. Provider messages can contain private text.
+     * A short outage of our own database says nothing about the copies, so it is thrown on, and the send tries again.
+     */
     public static CopyNotSentReason beforeWrite(RuntimeException failure) {
+        if (TransientFailures.isTransientDatabase(failure)) throw failure;
         if (ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) != null)
             return CopyNotSentReason.RATE_LIMITED;
         if (failure instanceof FeedbackNotSentException) return CopyNotSentReason.TARGET_UNAVAILABLE;

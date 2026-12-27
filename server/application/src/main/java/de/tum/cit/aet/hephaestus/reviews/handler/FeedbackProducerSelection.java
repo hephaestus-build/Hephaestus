@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -12,25 +11,21 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
@@ -38,36 +33,21 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Chooses the producer of a sealed item review once, and pins it on the review (ADR 0160). Every later seal of the
- * review takes the pin. The mentor produces for the one person whom all practices of the review concern, when that
- * person qualifies: the author of a pull or merge request or of an issue, or the reviewer of a pull request review. For
- * an issue and a pull request review it writes only that person's private feedback. Any other review of a pull or merge
- * request goes to its work place, whose mentor inbox gets the review's one reference (ADR 0160, amendment of
- * 2026-12-08). Any other review of an issue or a pull request review gets only its observations. A scan, a backfill,
- * and a review of a file, a repository, a chat thread or a document get only their observations (ADR 0160, amendment of
- * 2026-12-14). Every other review of a person's work stays LEGACY until its route ships. That person qualifies with a
- * linked, active account that did not choose No AI, a current, visible membership, and a write fence that admits
- * them. Comments on the work do not count: the feedback gate applies them to the mentor's copy on the work.
+ * A review of a person's work uses the review's own writer. Backfills, files, repositories, documents,
+ * chat threads and private reviews of captured boards keep observations only.
  *
  * <p>Team work never takes a producer of ADR 0160 (ADR 0165). The team mentor produces only for a requested review for
  * the work's own team, in a workspace with the team mentor on whose course rule permits team work to reach a model (ADR
  * 0165 § Update — 2026-11-27, open points). It reads no member's AI choice. Every other review of team work gets only
  * its observations. A review for a team that gets only its observations records why, once, for the team.
  */
+@RequiredArgsConstructor
 @Component
 @ConditionalOnServerRole
 @NamedInterface(name = "admission", propagate = false)
 public class FeedbackProducerSelection {
-    private static final Logger log = LoggerFactory.getLogger(FeedbackProducerSelection.class);
-    /** The one item kind with a work place in 1.0: a GitHub pull request or a GitLab merge request. */
-    public static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
-
-    private static final ItemKind PULL_REQUEST_REVIEW = new ItemKind("scm.pull_request_review");
-
-    private static final ItemKind ISSUE = new ItemKind("scm.issue");
-
-    /** The item kinds of a person's own work, whose review that person's mentor can take. */
-    private static final Set<ItemKind> MENTOR_KINDS = Set.of(PULL_REQUEST, PULL_REQUEST_REVIEW, ISSUE);
+    private static final Set<ItemKind> FEEDBACK_KINDS = Set.of(
+            new ItemKind("scm.pull_request"), new ItemKind("scm.pull_request_review"), new ItemKind("scm.issue"));
 
     public record Choice(FeedbackProducer producer, FeedbackProducerReason reason) {}
 
@@ -85,10 +65,7 @@ public class FeedbackProducerSelection {
         record Locked(UUID teamId, List<Long> members) implements TeamHold {}
     }
 
-    private final FeedbackProducerProperties properties;
     private final ReviewProducerPin pins;
-    private final ReviewJobAssignments assignments;
-    private final SealedReviewHandoff intake;
     private final ApplicationEventPublisher events;
     private final ReviewSnapshotQuery reviews;
     private final WorkspaceLocks workspaceLocks;
@@ -97,36 +74,6 @@ public class FeedbackProducerSelection {
     private final TeamFeedbackPort teamFeedback;
     private final TeamAiPermission teamAi;
     private final TeamResults teamResults;
-
-    FeedbackProducerSelection(
-            FeedbackProducerProperties properties,
-            ReviewProducerPin pins,
-            ReviewJobAssignments assignments,
-            SealedReviewHandoff intake,
-            ApplicationEventPublisher events,
-            ReviewSnapshotQuery reviews,
-            WorkspaceLocks workspaceLocks,
-            TeamItems teamItems,
-            SealedTeamReviewHandoff teams,
-            TeamFeedbackPort teamFeedback,
-            TeamAiPermission teamAi,
-            TeamResults teamResults) {
-        this.properties = properties;
-        this.pins = pins;
-        this.assignments = assignments;
-        this.intake = intake;
-        this.events = events;
-        this.reviews = reviews;
-        this.workspaceLocks = workspaceLocks;
-        this.teamItems = teamItems;
-        this.teams = teams;
-        this.teamFeedback = teamFeedback;
-        this.teamAi = teamAi;
-        this.teamResults = teamResults;
-        if (properties.isAllowMentorBeforeAdviceErasure())
-            log.warn("A seal may choose the mentor before the release that opens it: for a synthetic proof environment"
-                    + " only");
-    }
 
     /**
      * The first step of a seal after its copy fence, before the submitted version, the review and the job. For a first
@@ -241,7 +188,7 @@ public class FeedbackProducerSelection {
         if (!PERSON_WORK_KINDS.contains(kind)) return decideTeam(job, review, admissionDigest, team);
         if (review.origin() == ReviewOrigin.BACKFILL) return observations(FeedbackProducerReason.BACKFILL);
         if (OBSERVATIONS_KINDS.contains(kind)) return observations(FeedbackProducerReason.NO_FEEDBACK_ROUTE);
-        return decide(job, review, admissionDigest);
+        return new Choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED);
     }
 
     /** The kinds of a person's own work that take no feedback: each review of one gets only its observations. */
@@ -258,7 +205,7 @@ public class FeedbackProducerSelection {
      * version (ADR 0165), fails closed: it gets only its sealed observations until the team's mentor can produce for it.
      */
     private static final Set<ItemKind> PERSON_WORK_KINDS =
-            Stream.concat(MENTOR_KINDS.stream(), OBSERVATIONS_KINDS.stream()).collect(Collectors.toUnmodifiableSet());
+            Stream.concat(FEEDBACK_KINDS.stream(), OBSERVATIONS_KINDS.stream()).collect(Collectors.toUnmodifiableSet());
 
     private Choice decideTeam(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
         return switch (team) {
@@ -292,100 +239,6 @@ public class FeedbackProducerSelection {
             case TeamHold.Refused refused -> refused.forTeam();
             case TeamHold.Locked ignored -> true;
         };
-    }
-
-    private Choice decide(ReviewJob job, ReviewSnapshot review, String admissionDigest) {
-        if (!properties.isAllowMentorBeforeAdviceErasure()) return legacy(FeedbackProducerReason.GATE_CLOSED);
-        if (!properties.getMentorWorkspaceIds().contains(job.getWorkspaceId()))
-            return legacy(FeedbackProducerReason.NOT_SELECTED);
-        var assigned = assignments.load(job);
-        var kind = review.item().kind();
-        boolean onWork = PULL_REQUEST.equals(kind);
-        // The review of a pull request review concerns the reviewer, who wrote it. Any other review concerns the
-        // author.
-        var subject = PULL_REQUEST_REVIEW.equals(kind) ? AboutRole.REVIEWER : AboutRole.AUTHOR;
-        // A practice about another role has a private destination with no cutover yet.
-        if (assigned.stream()
-                .map(assignment -> assignment.practice().about())
-                .anyMatch(about -> about != null && about != subject))
-            return legacy(FeedbackProducerReason.UNSUPPORTED_ROUTE);
-        var people = assigned.stream()
-                .filter(assignment -> assignment.practice().about() == subject)
-                .map(assignment -> assignment.developerId())
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (people.isEmpty())
-            return withoutPerson(job, review, admissionDigest, onWork, FeedbackProducerReason.NO_LINKED_AUTHOR);
-        if (people.size() > 1)
-            return withoutPerson(job, review, admissionDigest, onWork, FeedbackProducerReason.SEVERAL_AUTHORS);
-        var outcome = intake.admit(new SealedReviewHandoff.SealedReview(
-                job.getWorkspaceId(),
-                job.getReviewId(),
-                job.getId(),
-                people.getFirst(),
-                admissionDigest,
-                Instant.now()));
-        return switch (outcome) {
-            case SealedReviewHandoff.Outcome.Admitted ignored ->
-                new Choice(FeedbackProducer.MENTOR, FeedbackProducerReason.OWNER_BOUND);
-            // The review has an event for another owner already, so the work place's would mismatch too.
-            case SealedReviewHandoff.Outcome.Refused(SealedReviewHandoff.Refusal refusal)
-            when refusal == SealedReviewHandoff.Refusal.EVENT_MISMATCH ->
-                onWork
-                        ? new Choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.EVENT_MISMATCH)
-                        : observations(FeedbackProducerReason.EVENT_MISMATCH);
-            case SealedReviewHandoff.Outcome.Refused refused ->
-                withoutPerson(job, review, admissionDigest, onWork, reason(refused.reason()));
-        };
-    }
-
-    /**
-     * A review that no one person's mentor takes. A pull or merge request still has its work place. An issue and a pull
-     * request review take no comment, so such a review has nothing left to write and keeps only its observations.
-     */
-    private Choice withoutPerson(
-            ReviewJob job,
-            ReviewSnapshot review,
-            String admissionDigest,
-            boolean onWork,
-            FeedbackProducerReason reason) {
-        return onWork ? workPlace(job, review, admissionDigest, reason) : observations(reason);
-    }
-
-    /**
-     * The work place produces, and only through the mentor's decision on the reference that this writes to its inbox. A
-     * refused reference records its reason on the job instead of the route's, and nothing reaches the work: no
-     * composition starts without a reference.
-     */
-    private Choice workPlace(
-            ReviewJob job, ReviewSnapshot review, String admissionDigest, FeedbackProducerReason reason) {
-        var admitted = intake.admitWorkPlace(new SealedReviewHandoff.SealedWorkPlaceReview(
-                job.getWorkspaceId(),
-                job.getReviewId(),
-                job.getId(),
-                review.item().itemId(),
-                admissionDigest,
-                Instant.now()));
-        return new Choice(
-                FeedbackProducer.WORK_PLACE,
-                admitted instanceof SealedReviewHandoff.WorkPlaceAdmission.Admitted
-                        ? reason
-                        : FeedbackProducerReason.EVENT_MISMATCH);
-    }
-
-    private static FeedbackProducerReason reason(SealedReviewHandoff.Refusal refusal) {
-        return switch (refusal) {
-            case OWNER_REFUSED -> FeedbackProducerReason.OWNER_REFUSED;
-            case AUTHOR_INACTIVE -> FeedbackProducerReason.AUTHOR_INACTIVE;
-            case AUTHOR_NOT_MEMBER -> FeedbackProducerReason.AUTHOR_NOT_MEMBER;
-            case AUTHOR_NOT_CONSENTING -> FeedbackProducerReason.AUTHOR_NOT_CONSENTING;
-            case EVENT_MISMATCH -> FeedbackProducerReason.EVENT_MISMATCH;
-        };
-    }
-
-    private static Choice legacy(FeedbackProducerReason reason) {
-        return new Choice(FeedbackProducer.LEGACY, reason);
     }
 
     private static Choice observations(FeedbackProducerReason reason) {

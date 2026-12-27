@@ -409,7 +409,7 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
         UUID attempt = UUID.randomUUID();
         var call = routed(new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 4, null, 1L));
         when(mentorCalls.source(attempt, 4))
-                .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, 1L, UUID.randomUUID())))
+                .thenReturn(Optional.of(new MentorCallSources.Source(1L, UUID.randomUUID(), UUID.randomUUID())))
                 .thenReturn(Optional.empty());
 
         assertThat(routing.ownsAttempt(call)).isTrue();
@@ -436,13 +436,13 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                 new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 4, null, 1L),
                 Instant.now().plusSeconds(60),
                 null,
-                ReviewModelCalls.Session.PRACTICE_PAGE.name());
+                ReviewModelCalls.Session.TEAM.name());
         Runnable handoff = () -> {};
         when(mentorFence.send(
                         attempt,
                         4,
                         FrozenRoute.workspace(1L, ModelCatalog.WORKSPACE, 1L, 1L),
-                        ReviewModelCalls.Session.PRACTICE_PAGE,
+                        ReviewModelCalls.Session.TEAM,
                         handoff))
                 .thenReturn(MentorDispatchFence.Admission.SENT)
                 .thenReturn(MentorDispatchFence.Admission.ENDED)

@@ -127,15 +127,13 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     @Autowired
     private JdbcTemplate jdbc;
 
-    private @Nullable String previousPublic;
-    private @Nullable Long previousModel;
+    private ProductFeedbackDestination previous;
     private long author;
 
     @BeforeEach
     void setUp() {
+        previous = destination();
         var destination = destination();
-        previousPublic = destination.getPublicRepository();
-        previousModel = destination.getLlmModelId();
         destination.setPublicRepository("acme/feedback");
         destinations.save(destination);
         author = account();
@@ -145,10 +143,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     void tearDown() {
         jdbc.update("DELETE FROM product_feedback WHERE account_id = ?", author);
         jdbc.update("DELETE FROM product_feedback_consent WHERE account_id = ?", author);
-        var destination = destination();
-        destination.setPublicRepository(previousPublic);
-        destination.setLlmModelId(previousModel);
-        destinations.save(destination);
+        destinations.save(previous);
     }
 
     @Test
@@ -167,6 +162,41 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertErased();
         assertThat(met.secondWaited()).isTrue();
         assertThat(met.second()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    /** The admission of an erasure selects its rows. Another admin can take one of them before the steps run. */
+    @Test
+    void shouldClearOnlyTheErasedAdminFromTheReportsThatAreResolved() {
+        long erased = account();
+        long other = account();
+        UUID taken = resolvedBy(erased);
+        UUID kept = resolvedBy(erased);
+
+        admitErasure(erased);
+        feedback.triage(taken, true, other);
+        personData.eraseForAccount(erased);
+
+        assertThat(accounts.findById(erased).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+        assertThat(resolver(taken)).isEqualTo(other);
+        assertThat(resolver(kept)).isNull();
+    }
+
+    @Test
+    void shouldClearOnlyTheErasedAdminFromTheDestinations() {
+        long first = account();
+        long second = account();
+
+        changeDestinations(first);
+        admitErasure(first);
+        changeDestinations(second);
+        personData.eraseForAccount(first);
+
+        assertThat(accounts.findById(first).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+        assertThat(destination().getUpdatedByAccountId()).isEqualTo(second);
+
+        personData.eraseForAccount(second);
+
+        assertThat(destination().getUpdatedByAccountId()).isNull();
     }
 
     @Test
@@ -471,6 +501,30 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertThat(jdbc.update("UPDATE product_feedback_filing SET route = 'PRIVATE' WHERE feedback_id = ?", report))
                 .isOne();
         return report;
+    }
+
+    private UUID resolvedBy(long admin) {
+        sentAMinuteAgo();
+        UUID report = savedForAdmins(null);
+        feedback.triage(report, true, admin);
+        assertThat(resolver(report)).isEqualTo(admin);
+        return report;
+    }
+
+    private @Nullable Long resolver(UUID report) {
+        return jdbc.queryForObject(
+                "SELECT resolved_by_account_id FROM product_feedback WHERE id = ?", Long.class, report);
+    }
+
+    /** Only the admission. A deletion by the person also starts the steps when it commits. */
+    private void admitErasure(long account) {
+        transactions.executeWithoutResult(status -> personData.admitAccountErasure(account));
+    }
+
+    private void changeDestinations(long admin) {
+        destinationSettings.update(
+                new FilingDTOs.UpdateProductFeedbackDestinationsDTO(null, null, null, 50, false, false, false), admin);
+        assertThat(destination().getUpdatedByAccountId()).isEqualTo(admin);
     }
 
     /** Without the mention, so it also changes the filings. */
