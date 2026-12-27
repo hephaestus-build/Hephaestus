@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
@@ -66,7 +67,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @Tag(name = "Connections", description = "Workspace integration connection management")
 @ApiResponse(
         responseCode = "403",
-        description = "The account is not an admin of this workspace",
+        description = "The account is not an admin of this workspace or needs a recent sign-in to connect with a token",
         content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class ConnectionController {
 
@@ -95,6 +96,7 @@ public class ConnectionController {
 
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
+    @RequiresRecentSignIn(value = RequiresRecentSignIn.When.INLINE_CREDENTIAL, refusal = "WORKSPACE_TOKEN_CONNECTION")
     @Operation(
             summary = "Connect or reconnect an integration",
             description =
