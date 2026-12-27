@@ -58,10 +58,6 @@ public interface ReviewModelCalls {
 
     /** The sessions of a sealed review, each a call of its own. */
     enum Session {
-        /** The feedback on the work, over the review's work-place handoff ({@link WorkPlaceCompositions}). */
-        WORK_PLACE,
-        /** The person's practice page, over their own results ({@link PracticePageCompositions}). */
-        PRACTICE_PAGE,
         /** A project team's call, over the team's packet ({@link TeamReviewPrompt}). */
         TEAM
     }

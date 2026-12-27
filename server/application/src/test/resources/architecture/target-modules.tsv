@@ -26,6 +26,7 @@ connections	Connections
 delivery	Delivery
 delivery.review	Mentor
 delivery.scm.feedback	Mentor
+delivery.scm.feedback.GraphQlWrite	Delivery
 delivery.spi.FeedbackAnchor	Mentor
 delivery.spi.FeedbackCopyInput	Mentor
 delivery.spi.FeedbackCopyKind	Mentor
@@ -33,8 +34,6 @@ delivery.spi.FeedbackCopyReader	Mentor
 delivery.spi.FeedbackCopyState	Mentor
 delivery.spi.FeedbackDecisionAction	Mentor
 delivery.spi.FeedbackDecisionReason	Mentor
-delivery.spi.FeedbackDeliveryException	Mentor
-delivery.spi.FeedbackNotSentException	Mentor
 delivery.spi.FeedbackReadbackObservedEvent	Mentor
 delivery.spi.FeedbackRepairStatus	Mentor
 delivery.spi.FeedbackSendAction	Mentor
@@ -45,7 +44,6 @@ delivery.spi.LineNoteWriter	Mentor
 delivery.spi.NoteThreadState	Mentor
 delivery.spi.OnWorkCopyDeadline	Mentor
 delivery.spi.OnWorkPackage	Mentor
-delivery.spi.ReviewCommandReplies	Mentor
 delivery.spi.SummaryContent	Mentor
 delivery.spi.SummaryHandle	Mentor
 delivery.spi.SummaryWriter	Mentor
@@ -69,11 +67,9 @@ reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
 reviews.composer	Mentor
 reviews.events	Mentor
 reviews.feedback	Mentor
-reviews.handler.FeedbackProducerProperties	Mentor
 reviews.handler.FeedbackProducerSelection	Mentor
 reviews.job.CompositionAttemptEnded	Mentor
 reviews.job.FeedbackProducerReason	Mentor
-reviews.job.HandoffExpiry	Mentor
 reviews.job.KeptCompositionInputs	Mentor
 reviews.job.ReviewCompositionBasis	Mentor
 reviews.job.ReviewCompositionBasisRepository	Mentor
@@ -103,7 +99,6 @@ reviews.spi.FeedbackState	Mentor
 reviews.spi.FeedbackUsefulness	Mentor
 reviews.spi.ReviewFeedbackRepairs	Mentor
 reviews.spi.ReviewFeedbackSort	Mentor
-reviews.spi.SealedReviewHandoff	Mentor
 reviews.spi.SealedTeamReviewHandoff	Mentor
 reviews.spi.TeamFeedbackPort	Mentor
 work	Work

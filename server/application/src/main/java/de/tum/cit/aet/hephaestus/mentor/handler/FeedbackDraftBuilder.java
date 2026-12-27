@@ -235,7 +235,6 @@ public final class FeedbackDraftBuilder {
                                     piece.page().nextStep(),
                                     historyById.keySet()),
                     job.composerModel(),
-                    null,
                     null));
         }
         return List.copyOf(drafts);

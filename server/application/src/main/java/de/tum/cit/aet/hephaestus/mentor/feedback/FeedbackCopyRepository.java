@@ -270,6 +270,11 @@ public class FeedbackCopyRepository {
         return rows.removalAskedOfComment(workspaceId, feedbackId, externalRef);
     }
 
+    /** Whether a comment that a restore check found for this feedback belongs to other feedback on the same work. */
+    public boolean otherFeedbackRecords(long workspaceId, UUID feedbackId, String externalRef) {
+        return rows.otherFeedbackRecords(workspaceId, feedbackId, externalRef);
+    }
+
     public boolean hasWriteFence(long workspaceId, UUID feedbackId) {
         return rows.hasWriteFence(workspaceId, feedbackId);
     }

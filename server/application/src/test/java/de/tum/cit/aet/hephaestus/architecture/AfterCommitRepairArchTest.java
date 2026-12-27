@@ -92,9 +92,9 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     "reviews.handler.ReviewProducerSignals.on",
                     new Repair(
                             RepairKind.RECONCILE,
-                            "A lost count or record hides no work: the choice is on the committed review and job rows. The mentor review waiting gauge reads the mentor event and attempt tables each 30 seconds, so a stalled review shows there.",
-                            "mentor.runtime.MentorReviewWaiting.sample",
-                            true)),
+                            "The producer remains on the review when a count or log record is lost. Each later seal reads it.",
+                            "reviews.review.ReviewProducerPinService.pinned",
+                            false)),
             Map.entry(
                     "reviews.review.ReviewWakes.run",
                     new Repair(

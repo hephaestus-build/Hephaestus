@@ -23,7 +23,7 @@ de/tum/cit/aet/hephaestus/mentor/context/providers/conversation/ReviewAttemptsCo
 de/tum/cit/aet/hephaestus/mentor/conversation/turn/ConversationTurnCompletion.java SLACK x1
 de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.file x1
 de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.issue x1
-de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.pull_request x1 | Moved from WorkPlaceHandoffEnrolment, which reads it here, so Reviews names no Mentor type for it.
+de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.pull_request x1 | The review chooses a producer for each supported kind of work.
 de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.pull_request_review x1
 de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.repository x1
 de/tum/cit/aet/hephaestus/mentor/handler/composition/PinnedInlineAnchors.java scm.pull x2

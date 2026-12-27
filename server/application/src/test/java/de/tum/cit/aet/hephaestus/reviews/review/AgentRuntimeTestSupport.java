@@ -108,6 +108,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     private final MockWebServer provider = new MockWebServer();
     private volatile int promptTokens = PROMPT_TOKENS;
     private final AtomicReference<@Nullable Runnable> duringModelCall = new AtomicReference<>();
+    private volatile @Nullable ToolAnswer toolAnswer;
     private final InstanceLlmSettingsRepository instanceLlmSettings;
     private final WorkspaceLlmConnectionService connections;
     private final WorkspaceLlmModelService models;
@@ -132,15 +133,13 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
             public MockResponse dispatch(RecordedRequest request) {
                 var during = duringModelCall.getAndSet(null);
                 if (during != null) during.run();
-                return new MockResponse.Builder()
-                        .code(200)
-                        .addHeader("Content-Type", "application/json")
-                        .body("""
+                var tool = toolAnswer;
+                if (tool != null && offers(request, tool.name())) return json(toolCall(tool));
+                return json("""
                             {"id":"stub","object":"chat.completion","created":1,"model":"review",
                              "choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"MET"}}],
                              "usage":{"prompt_tokens":%d,"completion_tokens":3,"total_tokens":%d}}
-                            """.formatted(promptTokens, promptTokens + 3))
-                        .build();
+                            """.formatted(promptTokens, promptTokens + 3));
             }
         });
         provider.start();
@@ -154,6 +153,42 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     /** Each later stub answer reports {@code tokens} prompt tokens, so each model call costs what they are worth. */
     void reportPromptTokens(int tokens) {
         promptTokens = tokens;
+    }
+
+    /** Each later request that offers the tool {@code name} is answered with a call of it with {@code arguments}. */
+    public void answerTool(String name, String arguments) {
+        toolAnswer = new ToolAnswer(name, arguments);
+    }
+
+    private record ToolAnswer(String name, String arguments) {}
+
+    private boolean offers(RecordedRequest request, String tool) {
+        var body = request.getBody();
+        if (body == null) return false;
+        for (var offered : mapper.readTree(body.utf8()).path("tools"))
+            if (tool.equals(offered.path("function").path("name").asString(""))) return true;
+        return false;
+    }
+
+    private String toolCall(ToolAnswer tool) {
+        return """
+                {"id":"stub","object":"chat.completion","created":1,"model":"review",
+                 "choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[
+                  {"id":"call","type":"function","function":{"name":%s,"arguments":%s}}]}}],
+                 "usage":{"prompt_tokens":%d,"completion_tokens":3,"total_tokens":%d}}
+                """.formatted(
+                        mapper.writeValueAsString(tool.name()),
+                        mapper.writeValueAsString(tool.arguments()),
+                        promptTokens,
+                        promptTokens + 3);
+    }
+
+    private static MockResponse json(String body) {
+        return new MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "application/json")
+                .body(body)
+                .build();
     }
 
     /** The requests that reached the stub model provider so far. */

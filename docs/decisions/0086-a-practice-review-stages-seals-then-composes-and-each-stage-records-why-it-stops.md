@@ -372,9 +372,13 @@ Repeats by identity and the composer's view of lineage stay decided, not shipped
   The mark takes back the proof, so that resolved thread reopens when its problems lost their standing.
   A mark on a result that the note itself rests on reopens nothing.
   The note is retracted, and its thread stops.
-  The server reopens only a thread that its own resolve may have reached.
-  The row keeps that fact across asks, until a reopen is confirmed.
-  A resolve that never started is withdrawn instead.
+  When a cited problem is present again, a resolve that still waits is withdrawn.
+  The same applies when such a mark takes back its proof.
+  The server then asks for the thread open.
+  On GitLab, it does not ask when a resolve began to write.
+  When the proof is only unknown, it withdraws only a resolve that has not begun, and it asks for nothing.
+  On GitHub, the attempt of a reopen reads the thread first, and it writes nothing when the thread is open.
+  It reopens a resolved thread only when the provider names its own account as the resolver.
   The decision holds the item's lock, the lock of the seal, while it reads standing and asks.
   So no newer lineage commits in between, and two decisions for one thread never race.
   The server reopens only where the provider can tell its own reopen from a person's: on GitHub, not on GitLab.
@@ -431,8 +435,8 @@ Integrations:
 
 - **GitHub**: `resolveReviewThread` and `unresolveReviewThread`.
   The writing account is the token's viewer: for a GitHub App, its bot, which webhooks name as the sender.
-  A bot is no GitHub User, so a thread that the bot resolved names no resolver.
-  The server takes any resolve without a resolver as its own, also one by another app or workflow.
+  GitHub names a bot as the resolver of a thread too, with the id of its account.
+  A resolved thread that names no resolver can be a person's, so the server never reopens it.
   The pull request review thread webhook now records its sender as the event's actor.
   The activity of a reopened thread now names that sender, not the pull request's author.
 - **GitLab: resolve only, no reopen.** The server resolves the discussion through its `resolved` flag, as the token's user.
@@ -457,7 +461,8 @@ Enforced by:
 - `FeedbackThreadResolutionIntegrationTest#shouldTakeAThreadEventWithoutAnActorAsAPersons`
 - `FeedbackThreadResolutionIntegrationTest#shouldNotResolveAThreadWhereAPersonRepliedAfterTheNote`
 - `FeedbackThreadResolutionIntegrationTest#shouldNotResolveAThreadWhoseEvidenceNoLongerPermitsDelivery`
-- `FeedbackThreadResolutionIntegrationTest#shouldWithdrawAResolveThatNeverStartedWhenTheProblemComesBackWithoutTouchingTheThread`
+- `FeedbackThreadResolutionIntegrationTest#shouldLeaveAnOpenThreadAsItIsWhenTheProblemComesBackBeforeItsResolveRan`
+- `FeedbackThreadResolutionIntegrationTest#shouldReopenOnlyItsOwnResolvedThreadWhenTheProblemComesBack`
 - `FeedbackThreadResolutionIntegrationTest#shouldHandAThreadToPeopleWhenItFindsItResolvedByAPersonWithoutAnEvent`
 - `FeedbackThreadResolutionIntegrationTest#shouldReopenAResolvedThreadWhenAPersonMarksItsProofIncorrect`
 - `FeedbackThreadResolutionIntegrationTest#shouldNotReopenAThreadWhenAPersonMarksTheResultItsNoteRestsOnIncorrect`

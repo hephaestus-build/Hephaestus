@@ -140,11 +140,6 @@ public class AttemptCopyReceipts {
         return receipts.vouchesForLiveAttempt(jobId, workspaceId, attempt);
     }
 
-    /** See {@link EvidenceReceipts#captureAttempt}. */
-    public Optional<Integer> captureAttempt(UUID jobId, long workspaceId, int sealedAttempt) {
-        return receipts.captureAttempt(jobId, workspaceId, sealedAttempt);
-    }
-
     /**
      * Whether somebody whose words or changes the latest capture up to {@code attempt} copied refuses AI now. It is asked before
      * each call to a model that reads these words. For a sealed review, {@code attempt} is the one that sealed it.

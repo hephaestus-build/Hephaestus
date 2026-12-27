@@ -183,7 +183,7 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         // A fence refuses an epoch of zero.
         if (type == AgentRunFence.class) return new AgentRunFence(new UUID(0, 0), 0L, 1);
         // Only a refused check names its refusal step, so a component-wise placeholder breaks the decision's rule.
-        if (type == ReviewDecision.class) return new ReviewDecision(ReviewOutcome.NOT_RUN, null, null, null);
+        if (type == ReviewDecision.class) return new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOT_RUN);
         if (type.isAnnotationPresent(Entity.class)) return reference(type);
         if (type.isRecord()) return record(type);
         Class<?>[] permitted = type.getPermittedSubclasses();

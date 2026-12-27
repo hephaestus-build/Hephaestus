@@ -213,11 +213,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // The one statement that selects and leases an event; each limit of the turn is a distinct @Param.
                     "ProviderEventRepository.claim",
                     "ItemEventRepository.insertUnresolvedIfAbsent",
-                    // Each work-place lease and settle statement binds its scope, attempt and the clock's instant
-                    // individually.
-                    "MentorWorkPlaceRepository.leaseLive",
-                    "MentorWorkPlaceRepository.leaseOrSkip",
-                    "MentorWorkPlaceRepository.settle",
                     // A native call of a database function; each column of the record is a distinct @Param.
                     "ReviewFeedbackRepository.write",
                     "ResultRepository.findReuseCandidate");

@@ -9,7 +9,6 @@ Mentor FeedbackProducerSelection x2
 Mentor FeedbackResolution x1
 Mentor FeedbackSourceCountDTO x2
 Mentor FeedbackState x3
-Mentor HandoffExpiry x1
 Mentor KeptCompositionInputs x1
 Mentor OwnFeedbackRefDTO x5
 Mentor ResultCommunicationRepository x1

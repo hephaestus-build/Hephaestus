@@ -253,7 +253,7 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 |---|---|
 | `FILE_ISSUE` that files a report | the report still waits for this hand-over, and its reporter still allows the public issue and the mention that it carries (locks the report) |
 | `FILE_ISSUE` that publishes a report | its reporter still allows a public issue (locks the report; the proof of the create; a refusal gets a comment) |
-| `REVIEW_COMMAND_REPLY` | the workspace still monitors the work, through the connection that the reply was queued under (locks the connection) |
+| `REVIEW_COMMAND_REPLY` | the Mentor still wants the reply (`MessageOwner`): the workspace monitors the work. The connection that the reply was queued under is active (locks the connection) |
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
 | `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
@@ -524,6 +524,7 @@ If the mark was removed during the check, the end queues a send of the parts tha
 If the check of a send that has not started ends `ABSENT`, the send posts the missing parts after the lift.
 When a lost post matches the lane but has a different key, adoption can replace an unstarted action with an edit.
 The edit takes only the found parts that the action still plans. A planned part that was not found ends as failed.
+If other feedback on the same work records a found part, the edit of that part does not start. Only that part is withheld, with `PUBLIC_HISTORY_CHANGED`. The edits of the other found parts continue.
 If something holds back a found part before its edit starts, the end of the edit can record the part. It then queues the removal if the mark or the request still stands and no other write of the feedback needs proof.
 A removal request records each found part. An incorrect mark records only a part whose key names this feedback. If a part has both, the request decides.
 A part that other feedback on the same work records is never recorded here.

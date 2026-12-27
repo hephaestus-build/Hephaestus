@@ -1,6 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-When your workspace is paused, personal feedback waits for it to resume.
-The request still expires 24 hours after the review was sealed.
+No user-facing effect. This note described the second feedback writer, which no longer exists.

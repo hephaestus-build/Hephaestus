@@ -14,7 +14,7 @@ final class ComposerPrompts {
         return prompt("feedback-style.md") + "\n\n" + FeedbackWritingGuide.text();
     }
 
-    /** The system prompt of the review on the work, for the legacy composition and the work-place composer alike. */
+    /** The system prompt of the review on the work. */
     static String reviewSystem() {
         return sharedStyle() + "\n\n" + prompt("review-composer.md");
     }

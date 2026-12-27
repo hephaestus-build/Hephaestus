@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.token;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withProviderAccountId;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -19,10 +20,12 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.sql.SQLTransientConnectionException;
 import java.util.Optional;
 import java.util.function.IntSupplier;
 import org.junit.jupiter.api.Test;
 import org.mockito.quality.Strictness;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 /** Reuse the native provider scripts. Only the current connection may publish the reviewed package. */
 public interface InlineFeedbackContract {
@@ -85,6 +88,28 @@ public interface InlineFeedbackContract {
         assertThat(scenario.writer().postPackage(scenario.target(), publication, (ids, done) -> true))
                 .isEqualTo(publication.notSent(CopyNotSentReason.PREPARATION_FAILED));
         assertThat(scenario.publishedNotes().getAsInt()).isZero();
+    }
+
+    @Test
+    default void shouldPublishOnceWhenOurDatabaseDoesNotAnswerAtTheFirstFence() {
+        var scenario = inlineScenario(ScmFeedbackFixtures.resolver());
+        var publication = scenario.publication();
+        var outage = new CannotCreateTransactionException("no connection", new SQLTransientConnectionException());
+
+        assertThatThrownBy(() -> scenario.writer().postPackage(scenario.target(), publication, (ids, done) -> {
+                    throw outage;
+                }))
+                .isSameAs(outage);
+        assertThat(scenario.publishedNotes().getAsInt()).isZero();
+
+        assertThat(scenario.writer()
+                        .postPackage(scenario.target(), publication, (ids, done) -> true)
+                        .receipts())
+                .extracting(CopyReceipt::copyId)
+                .containsExactlyInAnyOrderElementsOf(publication.copyIds());
+        // GitLab posts the summary as one more note.
+        assertThat(scenario.publishedNotes().getAsInt())
+                .isBetween(publication.notes().size(), publication.copyIds().size());
     }
 
     @Test

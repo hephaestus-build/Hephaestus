@@ -689,8 +689,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL submitted team work",
             "PostgreSQL support shares",
             "PostgreSQL transient composition",
-            "PostgreSQL work-copy generations",
-            "PostgreSQL work-place handoff");
+            "PostgreSQL work-copy generations");
 
     /**
      * The dependent kinds that each store of the person-data map holds. A store that holds none is in
@@ -864,8 +863,7 @@ class CascadeTableTest extends BaseUnitTest {
             "user",
             "workspace",
             "workspace_onboarding_settings",
-            "work_copy_generation",
-            "work_place_handoff");
+            "work_copy_generation");
 
     private static final Path MAP = Path.of("../../docs/admin/dsms/personal-data-map.mdx");
     private static final String MAIN_TABLE = "| Store / copy |";
