@@ -125,10 +125,16 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
 
     void copy(Result result, UUID feedback, int position, boolean posted) {
         var id = UUID.randomUUID();
-        jdbc.sql(
-                        "INSERT INTO"
-                                + " feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,write_key,write_marker,external_ref,external_url,created_at,posted_at)"
-                                + " VALUES(:id,:ws,:feedback,'SUMMARY',:position,:state,:at,:key,:marker,:ref,:url,:at,:posted)")
+        jdbc.sql("""
+            WITH added AS (
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,created_at)
+                VALUES(:id,:ws,:feedback,'SUMMARY',:position,:at)
+                RETURNING id,workspace_id,feedback_id
+            )
+            INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,write_key,write_marker,external_ref,external_url,posted_at)
+            SELECT id,workspace_id,feedback_id,'PRESENT',:seen,:state,:at,:key,:marker,:ref,:url,:posted FROM added
+            """)
+                .param("seen", posted ? "PRESENT" : "UNKNOWN")
                 .param("id", id)
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", feedback)

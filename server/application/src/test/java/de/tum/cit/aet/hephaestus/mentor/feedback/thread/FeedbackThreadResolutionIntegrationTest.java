@@ -74,6 +74,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -438,6 +439,21 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @Test
+    void shouldResolveAThreadAfterATransientReadFailure() {
+        var first = sealed("p1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("p2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET seen='UNKNOWN', readback='TRANSIENT' WHERE workspace_id=? AND copy_id=?",
+                        scenario.workspace().getId(),
+                        copyOf(thread));
+
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.changes).containsExactly(thread);
+    }
+
+    @Test
     void shouldNotResolveAThreadWhoseEvidenceNoLongerPermitsDelivery() {
         var first = sealed("p1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
@@ -536,7 +552,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                     c -> withProblems(c, List.of()),
                     cited -> CapturedTextProbe.Presence.GONE);
         } else {
-            jdbc.update("UPDATE feedback_copy SET state = 'RETRACTED' WHERE id = ?", copyOf(thread));
+            jdbc.update(
+                    "UPDATE comment_placement SET state='RETRACTED',seen='GONE',wanted='GONE' WHERE workspace_id=? AND copy_id=?",
+                    scenario.workspace().getId(),
+                    copyOf(thread));
         }
 
         var checks = ActionTestSupport.restoreChecksWith(context, adapter);
@@ -1068,8 +1087,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     private UUID copyOf(String thread) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM feedback_copy WHERE thread_ref = ?", UUID.class, thread));
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("SELECT copy_id FROM comment_placement WHERE thread_ref = ?", UUID.class, thread));
     }
 
     private FeedbackThreadResolution resolution(String thread) {
@@ -1091,9 +1110,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     private boolean humanControlled(String thread) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
+        return Boolean.TRUE.equals(PostgreSQLTestContainer.ownerJdbc().queryForObject("""
                 SELECT bool_or(f.composition->>'humanControlled' = 'true') FROM feedback f
-                JOIN feedback_copy c ON c.feedback_id = f.id AND c.workspace_id = f.workspace_id
+                JOIN comment_placement c ON c.owner_id = f.id AND c.workspace_id = f.workspace_id
                 WHERE c.thread_ref = ?
                 """, Boolean.class, thread));
     }

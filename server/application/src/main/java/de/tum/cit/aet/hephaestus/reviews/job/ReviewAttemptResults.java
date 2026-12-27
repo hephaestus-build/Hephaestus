@@ -386,7 +386,7 @@ public class ReviewAttemptResults {
                         job.getWorkspaceId(),
                         job.getAttempt(),
                         fence.runId(),
-                        preparation.diagnosis(objectMapper, job.getAttempt()));
+                        preparation.diagnosis(job.getAttempt()));
             return updated;
         });
         if (preparation != null)

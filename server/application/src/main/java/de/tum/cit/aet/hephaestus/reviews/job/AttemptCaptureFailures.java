@@ -13,7 +13,6 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Ends an attempt whose folder a server could not rebuild while it admitted the attempt's results: the capture failure
@@ -29,7 +28,6 @@ public class AttemptCaptureFailures {
     private final AgentRuns runs;
     private final ReviewRunKind reviewRuns;
     private final ReviewJobTelemetry telemetry;
-    private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
 
     AttemptCaptureFailures(
@@ -37,13 +35,11 @@ public class AttemptCaptureFailures {
             AgentRuns runs,
             ReviewRunKind reviewRuns,
             ReviewJobTelemetry telemetry,
-            ObjectMapper mapper,
             PlatformTransactionManager transactions) {
         this.jobs = jobs;
         this.runs = runs;
         this.reviewRuns = reviewRuns;
         this.telemetry = telemetry;
-        this.mapper = mapper;
         this.transactions = new TransactionTemplate(transactions);
     }
 
@@ -80,7 +76,7 @@ public class AttemptCaptureFailures {
                     identity.workspaceId(),
                     identity.attempt(),
                     identity.runId(),
-                    preparation.diagnosis(mapper, identity.attempt()));
+                    preparation.diagnosis(identity.attempt()));
             return true;
         });
         if (!Boolean.TRUE.equals(ended)) return false;

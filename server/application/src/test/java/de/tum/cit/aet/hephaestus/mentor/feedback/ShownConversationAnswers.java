@@ -92,8 +92,8 @@ public final class ShownConversationAnswers {
             UUID copy = FeedbackIds.copy(piece.getId(), FeedbackCopyKind.CHAT_TURN, 0);
             var at = Timestamp.from(Objects.requireNonNullElse(piece.getDeliveredAt(), Instant.now()));
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,"
-                            + "write_started_at,posted_at,conversation_turn_id,conversation_entry_id,created_at)"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,"
+                            + "chat_write_started_at,chat_posted_at,conversation_turn_id,conversation_entry_id,created_at)"
                             + " VALUES (?,?,?,'CHAT_TURN',0,'POSTED',?,?,?,?,?,?)",
                     copy,
                     workspace,
@@ -117,8 +117,8 @@ public final class ShownConversationAnswers {
         UUID copy = FeedbackIds.copy(piece.getId(), FeedbackCopyKind.CHAT_TURN, 0);
         var at = Timestamp.from(Objects.requireNonNullElse(piece.getDeliveredAt(), Instant.now()));
         jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,write_key,"
-                        + "write_started_at,created_at,posted_at) VALUES (?,?,?,'CHAT_TURN',0,?,'POSTED',?,?,?,?)",
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,chat_write_key,"
+                        + "chat_write_started_at,created_at,chat_posted_at) VALUES (?,?,?,'CHAT_TURN',0,?,'POSTED',?,?,?,?)",
                 copy,
                 piece.getWorkspaceId(),
                 piece.getId(),

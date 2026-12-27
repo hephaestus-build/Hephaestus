@@ -86,6 +86,8 @@ public record FeedbackSendAdapter(
     public void holdOwner(ActionRef action) {
         feedback.lockCorrectionFamily(
                 Objects.requireNonNull(action.workspaceId()), FeedbackSendQueue.feedbackOf(action.idempotencyKey()));
+        transactions.holdCopies(
+                Objects.requireNonNull(action.workspaceId()), FeedbackSendQueue.feedbackOf(action.idempotencyKey()));
     }
 
     @Override

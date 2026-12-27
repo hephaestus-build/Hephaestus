@@ -172,7 +172,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Verifies orphan recovery, retry fencing, and claim eligibility against PostgreSQL. */
 @DisplayName("Orphan recovery over PostgreSQL Integration")
@@ -362,8 +361,14 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 "orphan-recovery-practice",
                 new ItemKind("scm.pull_request"),
-                DefinitionTestFixtures.definition(
-                        new ItemKind("scm.pull_request"), "Orphan recovery practice", "The first definition", null),
+                // About no role, so that an assignment of it can also name nobody.
+                DefinitionTestFixtures.withAbout(
+                        DefinitionTestFixtures.definition(
+                                new ItemKind("scm.pull_request"),
+                                "Orphan recovery practice",
+                                "The first definition",
+                                null),
+                        null),
                 null,
                 0,
                 null));
@@ -878,6 +883,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldEndAPrivateReviewWhenTheMemberWhoAskedLeftAndCameBackButNotWhenAColleagueLeaves() {
         UUID jobId = runningJobOwnedBy("private-review", Instant.now(), 0);
         long requester = member();
+        // A private review runs only on a model that its requester chose.
+        jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", requester);
         long colleague = member();
         privateReview(jobId, requester);
         AgentRunFence fence =
@@ -1266,12 +1273,14 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
             long itemId = job.getInput().itemId();
             jdbc.update(
-                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)"
-                            + " VALUES (?,?,?,?,'READY','ITEM')",
+                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
+                            + " SELECT review_id,workspace_id,?,?,status,level,method FROM review_practice"
+                            + " WHERE review_id=? AND workspace_id=? AND practice_id=?",
+                    sibling.getId(),
+                    sibling.getCurrentVersion().getId(),
                     job.getReviewId(),
                     workspace.getId(),
-                    sibling.getId(),
-                    sibling.getCurrentVersion().getId());
+                    practice.getId());
             jdbc.update(
                     "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)"
                             + " SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version FROM review WHERE workspace_id=? AND id=?",
@@ -1600,7 +1609,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
      */
     private ReviewJobClaimService reviewClaims() {
         var policy = mock(ReviewMemberAiPolicy.class);
-        when(policy.permitsReview(any(), any())).thenReturn(true);
+        SandboxReviewClaims.answering(policy, true);
         when(policy.route(any(), any()))
                 .thenReturn(Optional.of(new ModelRoute(
                         requireNonNull(workspace.getId()),
@@ -1616,9 +1625,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         return new ReviewJobClaimService(
                 jobRepository,
                 policy,
+                SandboxReviewClaims.permission(context, policy, assignments),
                 mock(ReviewMethodVerifier.class),
                 assignments,
-                context.getBean(JsonMapper.class),
                 context.getBean(ReviewStart.class),
                 budgets,
                 RunModelPortFixtures.keepingFrozenModels(context.getBean(RunModelAdmission.class)),
@@ -2274,16 +2283,24 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 itemVersion,
                 origin.name(),
                 origin == ReviewOrigin.TRIAL ? "OPERATIONAL" : "PERSONAL");
+        var slots = List.of(new BoundModelSlot(
+                "review",
+                ModelKind.CHAT,
+                new de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel(
+                        "instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of())));
+        String digest = requireNonNull(jdbc.queryForObject(
+                "SELECT review_model_digest(CAST(? AS jsonb))", String.class, objectMapper.writeValueAsString(slots)));
         jdbc.update(
-                "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level) VALUES"
-                        + " (?,?,?,?,'READY','ITEM')",
+                "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
+                        + " VALUES (?,?,?,?,'READY','ITEM',CAST(? AS jsonb))",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),
-                practice.getCurrentVersion().getId());
+                practice.getCurrentVersion().getId(),
+                objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
         jdbc.update(
-                "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version) VALUES"
-                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?)",
+                "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail) VALUES"
+                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'{\"developerId\":null}')",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),

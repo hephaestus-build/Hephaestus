@@ -189,7 +189,7 @@ export const TIME_ZONES: readonly string[] = [
 
 /**
  * A moment as a clock in `timeZone` shows it, such as "Monday, 7 December 2026 at 09:00": when a
- * check-in comes next, in the check-in's own zone rather than the reader's.
+ * plan step runs in the time zone of the plan.
  */
 export function formatZonedDayTime(date: Date, timeZone: string): string {
 	return new Intl.DateTimeFormat(DATE_LOCALE, {

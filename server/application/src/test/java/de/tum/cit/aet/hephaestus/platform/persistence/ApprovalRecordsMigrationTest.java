@@ -319,13 +319,17 @@ class ApprovalRecordsMigrationTest {
         copy(database, n, "'POSTED', now(), NULL, 'provider:" + n + "', now()");
     }
 
-    /** Both schemas in this test predate the move of feedback citations to text_source. */
+    /** Both schemas in this test still store citations in feedback_basis and posting times in feedback_copy. */
     private static String timelines() throws Exception {
         return ReviewTimingRepository.class
                 .getMethod("timelines", long.class, Collection.class, String.class, String.class)
                 .getAnnotation(Query.class)
                 .value()
-                .replace("text_source", "feedback_basis");
+                .replace("text_source", "feedback_basis")
+                .replace("cp.posted_at", "c.posted_at")
+                .replace(
+                        "JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id",
+                        "");
     }
 
     /** The last digit of each {@link #timed} review whose first post the query counts. */

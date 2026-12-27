@@ -426,9 +426,9 @@ public class AgentSandboxes {
             }
             sandboxes.used(sandbox.id(), sandbox.workspaceId());
             // A composition's first claim binds the deadline after the claim read the lease, and the driver times the
-            // run from the deadline that it receives. A turn's or a digest's deadline is on the conversation clock,
-            // which the driver does not read, so their lease stays as it was read.
-            Instant written = leased.kind() == AgentRunKind.TURN || leased.kind() == AgentRunKind.DIGEST
+            // run from the deadline that it receives. A turn's deadline is on the conversation clock,
+            // which the driver does not read, so its lease stays as it was read.
+            Instant written = leased.kind() == AgentRunKind.TURN
                     ? null
                     : runs.find(new AgentRunRef(leased.runId(), sandbox.workspaceId()))
                             .map(AgentRun::getDeadline)

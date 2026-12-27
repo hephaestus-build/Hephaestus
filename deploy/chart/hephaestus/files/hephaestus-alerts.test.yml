@@ -1696,6 +1696,26 @@ tests:
               summary: The server answered a review's results with its own error, so the review ended without them
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a review whose answers stay busy fires, and some busy answers among others do not
+    interval: 1m
+    input_series:
+      - series: 'agent_review_permission_seconds_count{job="hephaestus",instance="server-a:9090",form="held",answer="go"}'
+        values: "0+10x30 300x30"
+      - series: 'agent_review_permission_seconds_count{job="hephaestus",instance="server-a:9090",form="held",answer="busy"}'
+        values: "0+2x30 60+4x30"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HephaestusReviewAnswersBusy
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: HephaestusReviewAnswersBusy
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: More than half of the answers to whether a review may start or go on were busy for 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: zero evaluated before the first scrape fires for an hour even if the reporting pod leaves
     interval: 1m
     input_series:

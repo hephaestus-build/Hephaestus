@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -229,20 +230,29 @@ public final class ScmReviewFixtures {
                     recorded.resultId(),
                     recorded.problemId(),
                     recorded.developerId());
-            jdbc.update(
-                    "INSERT INTO"
-                            + " feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,write_key,write_marker,external_ref,external_url,created_at,posted_at)"
-                            + " VALUES (?,?,?,'SUMMARY',0,'POSTED',?,?,?,?,?,?,?)",
-                    copy,
-                    workspaceId,
-                    feedback,
-                    Timestamp.from(at),
-                    copy.toString(),
-                    FeedbackTestMarkers.copyMarker(copy),
-                    ref,
-                    url,
-                    Timestamp.from(at),
-                    Timestamp.from(at));
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            """
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,write_key,write_marker,external_ref,external_url,created_at,posted_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',CAST(? AS timestamptz),?,?,?,?,CAST(? AS timestamptz),CAST(? AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,write_key,write_marker,external_ref,external_url,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_started_at,write_key,write_marker,external_ref,external_url,posted_at FROM sample JOIN stored USING(id)
+                """,
+                            copy,
+                            workspaceId,
+                            feedback,
+                            Timestamp.from(at),
+                            copy.toString(),
+                            FeedbackTestMarkers.copyMarker(copy),
+                            ref,
+                            url,
+                            Timestamp.from(at),
+                            Timestamp.from(at));
         });
     }
 

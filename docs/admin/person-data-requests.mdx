@@ -731,7 +731,7 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
    SELECT c.workspace_id, c.feedback_id, c.id AS copy_id, c.conversation_turn_id, t.surface, t.status, t.finished_at
    FROM feedback_copy c
    LEFT JOIN conversation_turn t ON t.id = c.conversation_turn_id
-   WHERE c.kind = 'CHAT_TURN' AND c.state = 'WRITE_STARTED' AND c.posted_at IS NULL AND c.last_error IS NULL
+   WHERE c.kind = 'CHAT_TURN' AND c.chat_state = 'WRITE_STARTED' AND c.chat_posted_at IS NULL AND c.chat_last_error IS NULL
      AND (t.id IS NULL OR (t.status IN ('DONE', 'FAILED', 'STOPPED') AND t.finished_at < now() - interval '1 hour'));
    ```
 
@@ -800,16 +800,18 @@ Restore the app's access or resume the workspace, and then select **Check delive
 To find all such copies of migrated history before an erasure, run this read-only query:
 
 ```sql
-SELECT c.workspace_id, f.review_id, c.feedback_id, c.id AS copy_id, c.state, c.write_started_at
+SELECT c.workspace_id, f.review_id, c.feedback_id, c.id AS copy_id, coalesce(cp.state,c.chat_state) AS state,
+       coalesce(cp.write_started_at,c.chat_write_started_at) AS write_started_at, coalesce(cp.posted_at,c.chat_posted_at) AS posted_at
 FROM feedback_copy c
+LEFT JOIN comment_placement cp ON cp.workspace_id = c.workspace_id AND cp.copy_id = c.id
 JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
 JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
 WHERE jsonb_exists(v.checks, 'MIGRATION')
-  AND c.posted_at IS NULL
-  AND c.edited_ref IS NULL
-  AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
-  AND NOT (c.state IN ('FAILED', 'WITHHELD') AND c.readback IS NOT DISTINCT FROM 'ABSENT')
-  AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL)
+  AND coalesce(cp.posted_at,c.chat_posted_at) IS NULL
+  AND cp.edited_ref IS NULL
+  AND (coalesce(cp.write_started_at,c.chat_write_started_at) IS NOT NULL OR coalesce(cp.state,c.chat_state) = 'WRITE_STARTED')
+  AND NOT (coalesce(cp.state,c.chat_state) IN ('FAILED', 'WITHHELD') AND coalesce(cp.readback,c.chat_readback) IS NOT DISTINCT FROM 'ABSENT')
+  AND NOT (c.kind = 'CHAT_TURN' AND coalesce(cp.last_error,c.chat_last_error) IS NOT NULL)
 ORDER BY c.workspace_id, c.feedback_id;
 ```
 

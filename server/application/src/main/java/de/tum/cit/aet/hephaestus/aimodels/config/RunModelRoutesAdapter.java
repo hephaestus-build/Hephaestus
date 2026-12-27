@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +53,14 @@ class RunModelRoutesAdapter implements RunModelRoutes {
     @Override
     public boolean allowsInReview(long workspaceId, @Nullable Long developerId, ModelTarget model) {
         return routing.allowsInReview(workspaceId, developerId, ref(model));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<DataHandlingTier> kindOf(long workspaceId, ModelTarget model) {
+        return model.workspaceId() != null && model.workspaceId() == workspaceId
+                ? models.dataHandlingTier(ref(model))
+                : Optional.empty();
     }
 
     @Override

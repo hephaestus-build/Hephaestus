@@ -6,10 +6,15 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.reviews.review.NoSetupAudience;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
@@ -34,6 +39,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 public final class RuntimeJobTestData {
     /** How long a fixture's lease lasts unless the test sets another. */
@@ -176,31 +182,78 @@ public final class RuntimeJobTestData {
                 job.getReviewId(),
                 job.getWorkspaceId());
         if (!Boolean.TRUE.equals(present)) {
-            jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", job.getWorkspaceId());
-            long sourceId = (job.getReviewId().getLeastSignificantBits() & Long.MAX_VALUE) | 1;
-            Long itemId = jdbc.queryForObject(
-                    "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?, 'test.item', ?, now())"
-                            + " RETURNING id",
-                    Long.class,
-                    job.getWorkspaceId(),
-                    sourceId);
-            if (itemId == null) throw new IllegalStateException("Fixture item was not inserted");
-            boolean scan = kind == ReviewKind.SCAN;
-            jdbc.update(
-                    "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,"
-                            + "budget_usd) VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'test:1', 'REQUEST', now(), ?, ?, ?)",
-                    job.getReviewId(),
-                    job.getWorkspaceId(),
-                    itemId,
-                    itemId,
-                    job.getWorkspaceId(),
-                    kind.name(),
-                    ReviewVersionKind.of(kind).name(),
-                    NoSetupAudience.of(kind).name(),
-                    scan ? BigDecimal.TEN : null);
+            long itemId = insertReview(jdbc, job, kind, "test.item");
             job.setInput(new ReviewJobInput(itemId, List.of(new ReviewAssignmentId(job.getReviewId(), 1, itemId))));
         }
         return persistRun(jdbc, job, spent);
+    }
+
+    /**
+     * As {@link #persistParent(JdbcTemplate, ReviewJob)}, for a new review whose assignments the job can load: one for
+     * each of {@code practices}, about nobody. Every recheck of a review reads them, so a review with the assignment that
+     * {@link #persistParent(JdbcTemplate, ReviewJob)} only names ends at its first one.
+     *
+     * @param practices practices about no role, all on pull requests
+     */
+    public static ReviewJob persistParent(JdbcTemplate jdbc, ReviewJob job, List<Practice> practices) {
+        // A kind whose people an owner names: work that nobody can attribute is reviewed by no model.
+        long itemId = insertReview(jdbc, job, ReviewKind.ITEM, "scm.pull_request");
+        var mapper = new JsonMapper();
+        var slots = List.of(new BoundModelSlot(
+                "review",
+                ModelKind.CHAT,
+                new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of())));
+        String digest = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT review_model_digest(CAST(? AS jsonb))", String.class, mapper.writeValueAsString(slots)));
+        for (var practice : practices) {
+            jdbc.update(
+                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
+                            + " VALUES (?,?,?,?,'READY','ITEM',CAST(? AS jsonb))",
+                    job.getReviewId(),
+                    job.getWorkspaceId(),
+                    practice.getId(),
+                    practice.getCurrentVersion().getId(),
+                    mapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
+            jdbc.update(
+                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail)"
+                            + " SELECT ?,workspace_id,?,id,kind,path,'test:1','{\"developerId\":null}' FROM item"
+                            + " WHERE id=? AND workspace_id=?",
+                    job.getReviewId(),
+                    practice.getId(),
+                    itemId,
+                    job.getWorkspaceId());
+        }
+        job.setInput(new ReviewJobInput(
+                itemId,
+                practices.stream()
+                        .map(practice -> new ReviewAssignmentId(job.getReviewId(), practice.getId(), itemId))
+                        .toList()));
+        return persistRun(jdbc, job, 0);
+    }
+
+    private static long insertReview(JdbcTemplate jdbc, ReviewJob job, ReviewKind kind, String itemKind) {
+        jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", job.getWorkspaceId());
+        long sourceId = (job.getReviewId().getLeastSignificantBits() & Long.MAX_VALUE) | 1;
+        Long itemId = jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?, ?, ?, now()) RETURNING id",
+                Long.class,
+                job.getWorkspaceId(),
+                itemKind,
+                sourceId);
+        if (itemId == null) throw new IllegalStateException("Fixture item was not inserted");
+        boolean scan = kind == ReviewKind.SCAN;
+        jdbc.update(
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,"
+                        + "budget_usd) VALUES (?, ?, ?, ?, ?, 'test:1', 'REQUEST', now(), ?, ?, ?)",
+                job.getReviewId(),
+                job.getWorkspaceId(),
+                itemId,
+                itemKind,
+                kind.name(),
+                ReviewVersionKind.of(kind).name(),
+                NoSetupAudience.of(kind).name(),
+                scan ? BigDecimal.TEN : null);
+        return itemId;
     }
 
     /**

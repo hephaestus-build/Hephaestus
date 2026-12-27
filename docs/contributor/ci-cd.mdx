@@ -57,7 +57,7 @@ Pinned upstream images
 Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests, Windows, Clean install, Webapp stories (1 of 2), Webapp stories (2 of 2), Webapp Storybook build, Webapp story plays
 Server package
 Server test classes
-Build / Generated API, Database migrations, PostgreSQL drills
+Build / Generated API, Database migrations (1 of 2), Database migrations (2 of 2), PostgreSQL drills
 Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 7) … Integration (7 of 7)
 Browser tests / Webapp, Extension
 Images / linux/amd64, linux/arm64, Tag unchanged images
@@ -117,7 +117,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Server package | `./gradlew :application:bootJar :application:processTestResources`. Uploads the main classes, the resources and the JARs once | — |
 | Server test classes | `./gradlew :application:compileTestJava`, beside the package. Uploads only the compiled tests | — |
 | Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
-| Build → Database migrations                                            | Gradle `databaseTest` task in four JVMs in CI, each with its own PostgreSQL container                                                                                                                                            | —                                                                        |
+| Build → Database migrations (1 of 2) and (2 of 2)                      | One part of the Gradle `databaseTest` classes each ([Database test jobs](#database-test-jobs)), in four JVMs, each with its own PostgreSQL container                                                                                                                                            | —                                                                        |
 | Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
 | Browser tests → Extension                                                  | Playwright with the extension's `e2e` build — not the production zip — against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run. Then the [promise tests](./e2e-testing.mdx#promises) run on the same server. The last promise test stops its server and restores its database. It runs on a new server and a new database, also after a failed test | `vp run test:extension:e2e`                                              |
@@ -1344,10 +1344,10 @@ The merge group runs every class.
 When the pull request changes a Spring Data repository, the job also runs `RepositoryMethodsTenancyIntegrationTest`, outside this limit.
 That class calls each method that the repositories declare, so a change in another package can break it.
 
-**Database migrations** runs when the pull request changes a Spring Data repository.
+The **Database migrations** jobs run when the pull request changes a Spring Data repository.
 The Spring Data type in the source decides, not the file name.
 Thus, a query interface with another name counts, and an entity named `Repository` does not.
-It also runs for a changed fragment implementation (`*Impl`) whose interface a repository extends.
+They also run for a changed fragment implementation (`*Impl`) whose interface a repository extends.
 A database test slice builds every repository with its fragments.
 A fragment that needs a bean outside the slice stops the slice from starting.
 
@@ -1806,7 +1806,7 @@ CI then reads Docker Hub images in these ways:
 | The PostgreSQL image's base | The database jobs, when no published image fits | Mirror, then Docker Hub |
 | Any other Docker Hub image that dockerd pulls | Every job after `setup-toolchain` | Docker Hub |
 
-The integration jobs and Database migrations set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers starts no Ryuk and pulls no `testcontainers/ryuk` image.
+The integration jobs and the Database migrations jobs set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers starts no Ryuk and pulls no `testcontainers/ryuk` image.
 Ryuk removes a JVM's containers after the JVM exits. The hosted runner is discarded after the job, so CI does not need it.
 Local runs keep Ryuk.
 
@@ -1854,7 +1854,7 @@ That job also compiles the main classes, but only as the classpath of the tests,
 Every suite runs the main classes of `Server package`, so the tested classes stay the shipped classes.
 The job has no secret and only the `contents: read` permission.
 
-The job runs when a job that reads the compiled tests can run: a server suite, or `Database migrations`.
+The job runs when a job that reads the compiled tests can run: a server suite, or a `Database migrations` job.
 A push to `main` runs it only for a version bump, because no other push runs those suites.
 A version bump can reuse the package of its merge group, but it compiles the tests again.
 A push reuses that package only if `Server test classes` also passed in the merge group's run.
@@ -2290,6 +2290,26 @@ If a test is missing, restore the package pattern in `reviewShardTests`.
 When server suites are selected, the merge group runs every shard, so a partition never removes a test from that run.
 Each shard's job summary lists its classes, their seconds and their context boots.
 To repeat a failure locally, run its class with `--tests`, or run the shard with `HEPHAESTUS_INTEGRATION_SHARD=<n>`.
+
+### Database test jobs
+
+Two jobs run the `databaseTest` task. `HEPHAESTUS_DATABASE_SHARD` selects the part of each job.
+Locally, the variable is unset and the task runs every class.
+
+`server/application/database-test-durations.json` has the number of jobs and the seconds of each class.
+Gradle gives each class to the job with the fewest seconds, the longest class first.
+A class without recorded seconds, such as a new class, goes to job `hash(class) mod n + 1`.
+When one job is usually more than a minute longer than the other, update the seconds by hand from the `database-<n>-test-reports` artifacts of recent merge groups.
+`integration-test-durations.ts` does not read these reports.
+
+`vp run test:server:selection` proves that the jobs run each database test exactly once.
+
+To change the number of jobs, change `shards` in the file.
+Then add or remove a `server-database-<n>` job in `ci-build.yml`, and correct the total in each job name.
+The contract tests fail until these places agree.
+For one job, set `shards` to 1, remove `server-database-2`, and name the other job `Database migrations (1 of 1)`.
+
+To repeat one job locally, run this from `server/`: `HEPHAESTUS_DATABASE_SHARD=2 ./gradlew :application:databaseTest`.
 
 ## Recovery tests
 

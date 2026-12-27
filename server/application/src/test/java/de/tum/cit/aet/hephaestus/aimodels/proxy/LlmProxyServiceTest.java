@@ -180,7 +180,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        // As the owners register it: a turn's request leaves inside its fence, and a review's has none.
+        // As the owners register it: a turn's request leaves inside its fence, and a review's has none until a test
+        // gives it one.
         lenient()
                 .when(routingService.sendFence(any()))
                 .thenAnswer(
@@ -1024,6 +1025,90 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .isEqualTo("ATTEMPT_ENDED");
             assertThat(upstream.getRequestCount()).isZero();
             verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
+        }
+
+        /** A review's fence decides every rule at the send, so nothing asks them again between the wait and the send. */
+        @Test
+        void shouldAskNoRuleTwiceForACallWhoseFenceDecides() throws Exception {
+            when(routingService.decidesAtSend(any())).thenReturn(true);
+            fenceOfEachSend(Runnable::run);
+
+            assertThat(proxyStream("[DONE]").getStatus()).isEqualTo(200);
+
+            verify(requestPolicy).refusal(any());
+            verify(routingService, never()).dispatchRefusal(any());
+        }
+
+        /** The fence says only that the call may not go. The answer names the reason, and the request stays here. */
+        @Test
+        void shouldNameTheReasonOfACallThatItsFenceRefused() throws Exception {
+            when(routingService.decidesAtSend(any())).thenReturn(true);
+            when(requestPolicy.refusal(any())).thenReturn(null, ProxyRefusal.AI_CHOICE);
+
+            ResponseEntity<?> answer = refusedReview();
+
+            assertThat(answer.getStatusCode().value()).isEqualTo(403);
+            assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
+        }
+
+        /** What refused the call has passed by the time its reason is asked: the call asks again and never leaves here. */
+        @Test
+        void shouldLetACallAskAgainWhenNothingRefusesItAnyMore() throws Exception {
+            when(routingService.decidesAtSend(any())).thenReturn(true);
+
+            ResponseEntity<?> answer = refusedReview();
+
+            assertThat(answer.getStatusCode().value()).isEqualTo(503);
+            assertThat(answer.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
+                    .isEqualTo("CONTEXT_BUSY");
+            assertThat(upstream.getRequestCount()).isZero();
+        }
+
+        /** Nothing left, so the provider did not fail and billed nothing. */
+        @Test
+        void shouldLeaveTheProviderHealthyAndTheRowUnbilledWhenAFenceFails() throws Exception {
+            var answer = reviewWithFence(_ -> {
+                throw new IllegalStateException("the last check cannot be read");
+            });
+
+            assertThat(answer.getStatusCode().value()).isEqualTo(502);
+            assertThat(answer.getHeaders().getFirst(LlmProxyService.UNANSWERED_HEADER))
+                    .isNull();
+            assertThat(upstream.getRequestCount()).isZero();
+            assertThat(streamingBreakers
+                            .circuitBreaker("llm-connection-INSTANCE-7")
+                            .getMetrics()
+                            .getNumberOfFailedCalls())
+                    .isZero();
+            verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
+        }
+
+        /** A review's call whose fence refuses the send. */
+        private ResponseEntity<?> refusedReview() throws Exception {
+            return reviewWithFence(_ -> {
+                throw new ProxyRoutingService.ModelRequestRefused(false);
+            });
+        }
+
+        private ResponseEntity<?> reviewWithFence(Consumer<Runnable> fence) throws Exception {
+            fenceOfEachSend(fence);
+            ProxyRouting routing = streamingRouting();
+            authenticate(routing);
+            stubCredential(
+                    routing,
+                    new LlmModelResolver.ProxyCredential(
+                            upstream.url("/v1").toString(),
+                            "openai-completions",
+                            LlmAuthMode.BEARER,
+                            "catalog-model",
+                            "secret",
+                            42L));
+            return Objects.requireNonNull(streamingController.proxy(
+                    request("POST", "/internal/llm/chat/completions"),
+                    new MockHttpServletResponse(),
+                    new HttpHeaders(),
+                    "{\"stream\":true,\"messages\":[]}".getBytes(StandardCharsets.UTF_8)));
         }
 
         @Test

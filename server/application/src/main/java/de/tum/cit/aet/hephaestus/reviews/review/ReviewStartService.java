@@ -79,6 +79,10 @@ public class ReviewStartService implements ReviewStart {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public @Nullable ReviewStopReason replaceByNewerOccasion(long workspaceId, UUID reviewId) {
+        return endReplaced(workspaceId, reviewId);
+    }
+
+    private @Nullable ReviewStopReason endReplaced(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus() != ReviewStatus.QUEUED
                 || review.getChecks().has("startedAt")
@@ -109,9 +113,7 @@ public class ReviewStartService implements ReviewStart {
                 .orElse(null);
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public @Nullable ReviewStopReason endBeforeStart(long workspaceId, UUID reviewId) {
+    private @Nullable ReviewStopReason endBeforeStart(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus() != ReviewStatus.QUEUED
                 || review.getChecks().has("startedAt")
@@ -155,14 +157,54 @@ public class ReviewStartService implements ReviewStart {
                 at);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public @Nullable ReviewStopReason endIfUnwanted(long workspaceId, UUID reviewId) {
+        var replaced = endReplaced(workspaceId, reviewId);
+        return replaced != null ? replaced : endBeforeStart(workspaceId, reviewId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean endForHiddenPeople(long workspaceId, UUID reviewId) {
+        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
+        if (review.getStatus().isTerminal() || review.isCancelRequested()) return false;
+        var listed =
+                memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId).stream()
+                        .filter(member -> member.getState() == ReviewItemState.LISTED)
+                        .toList();
+        if (review.getStatus() != ReviewStatus.QUEUED || review.getChecks().has("startedAt") || listed.isEmpty())
+            throw new IllegalStateException("Only a review that never started and lists a practice ends here");
+        end(
+                review,
+                listed,
+                ReviewStatus.PARTIAL,
+                ReviewStopReason.READINESS_REFUSED,
+                ReviewWithholdings.ROLE_UNAVAILABLE,
+                "The person whose work this practice reads is not reviewed in this workspace.",
+                clock.instant());
+        return true;
+    }
+
     private ReviewStopReason end(
             Review review, List<ReviewItem> listed, ReviewStopReason stop, String reason, String message, Instant at) {
+        return end(review, listed, ReviewStatus.CANCELLED, stop, reason, message, at);
+    }
+
+    private ReviewStopReason end(
+            Review review,
+            List<ReviewItem> listed,
+            ReviewStatus status,
+            ReviewStopReason stop,
+            String reason,
+            String message,
+            Instant at) {
         for (var member : listed) member.withhold(reason, message, at);
         var withheld = listed.stream().map(ReviewItem::getPracticeId).collect(Collectors.toSet());
         for (var assignment : assignments.lockAssignments(review.getWorkspaceId(), review.getId()))
             if (withheld.contains(assignment.getPracticeId()) && assignment.getStatus() == ReviewPracticeStatus.QUEUED)
                 assignment.withhold(reason);
-        closure.close(review, ReviewStatus.CANCELLED, stop, at);
+        closure.close(review, status, stop, at);
         return stop;
     }
 

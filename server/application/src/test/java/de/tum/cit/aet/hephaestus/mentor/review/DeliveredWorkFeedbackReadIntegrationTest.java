@@ -222,8 +222,13 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
                     .update();
         var copy = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,write_key,write_marker,external_ref,external_url,created_at,posted_at)
-            VALUES(:id,:ws,:feedback,'SUMMARY',0,'POSTED',:at,:key,:marker,:ref,:url,:at,:at)
+            WITH added AS (
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,created_at)
+                VALUES(:id,:ws,:feedback,'SUMMARY',0,:at)
+                RETURNING id,workspace_id,feedback_id
+            )
+            INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,write_key,write_marker,external_ref,external_url,posted_at)
+            SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT','POSTED',:at,:key,:marker,:ref,:url,:at FROM added
             """)
                 .param("id", copy)
                 .param("ws", scenario.workspace().getId())

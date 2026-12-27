@@ -29,8 +29,11 @@ class AttemptCallOwners {
     /** A mentor attempt calls in process, so no gateway credential names it. */
     private static final Set<CallSource> OVER_THE_GATEWAY = EnumSet.of(CallSource.REVIEW, CallSource.TURN);
 
-    /** A review's request needs no fence around its send. */
-    private static final Set<CallSource> FENCED = EnumSet.of(CallSource.TURN, CallSource.MENTOR);
+    /** Every source sends inside a fence of its owner. */
+    private static final Set<CallSource> FENCED = EVERY;
+
+    /** The sources whose fence decides by itself whether the call may go, so no check before it is needed. */
+    private static final Set<CallSource> DECIDED_AT_SEND = EnumSet.of(CallSource.REVIEW);
 
     /** A turn's calls are bounded by its turn's ceiling instead. */
     private static final Set<CallSource> LIMITED = EnumSet.of(CallSource.REVIEW, CallSource.MENTOR);
@@ -78,10 +81,13 @@ class AttemptCallOwners {
         return Objects.requireNonNull(billing.get(source));
     }
 
-    /** The fence around the source's sends; null for a source whose send needs none. */
-    @Nullable
+    /** The fence around the source's sends. */
     AttemptCallFence fence(CallSource source) {
-        return fences.get(source);
+        return Objects.requireNonNull(fences.get(source));
+    }
+
+    boolean decidesAtSend(CallSource source) {
+        return DECIDED_AT_SEND.contains(source);
     }
 
     /** The limits on the source's work; null for a source whose calls have none here. */

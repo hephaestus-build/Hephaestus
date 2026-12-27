@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -572,14 +573,16 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         UUID copyId = children().getFirst().getId();
-        jdbc.update(
-                "UPDATE feedback_copy SET thread_ref='owned-thread' WHERE workspace_id=? AND id=?",
-                workspace.getId(),
-                copyId);
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE feedback_copy SET thread_ref='another-thread' WHERE workspace_id=? AND id=?",
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET thread_ref='owned-thread' WHERE workspace_id=? AND copy_id=?",
                         workspace.getId(),
-                        copyId))
+                        copyId);
+        assertThatThrownBy(() -> PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE comment_placement SET thread_ref='another-thread' WHERE workspace_id=? AND copy_id=?",
+                                workspace.getId(),
+                                copyId))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("thread binding is immutable");
         assertThat(copies.findById(copyId).orElseThrow().getThreadRef()).isEqualTo("owned-thread");
@@ -729,10 +732,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         provider.updateFailure = Failure.BEFORE_CREATE;
         transport.sender().send(workspace.getId(), revision);
         provider.updateFailure = Failure.NONE;
-        jdbc.update(
-                "UPDATE feedback_copy SET edited_ref = NULL, edited_url = NULL WHERE workspace_id = ? AND feedback_id = ?",
-                workspace.getId(),
-                revision);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET edited_ref = NULL, edited_url = NULL WHERE workspace_id = ? AND owner_id = ?",
+                        workspace.getId(),
+                        revision);
         assertThatThrownBy(() -> custody.requireAcknowledged(workspace.getId(), List.of(revision)))
                 .isInstanceOf(PersonDataCopyUnresolved.class);
 
@@ -761,7 +765,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         inTransaction(() -> {
             custody.release(workspace.getId(), List.of(revision));
-            feedback.deleteByWorkspaceIdAndIds(workspace.getId(), new UUID[] {revision});
+            copies.erase(workspace.getId(), List.of(revision), false);
         });
         assertThat(resolutionOfTheNewestSend(revision))
                 .as("the action still runs, so it has no uncertain write yet")
@@ -786,7 +790,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         var deletion = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, () -> {
             if (releasesFirst) custody.release(workspace.getId(), List.of(ids));
-            feedback.deleteByWorkspaceIdAndIds(workspace.getId(), ids);
+            copies.erase(workspace.getId(), List.of(ids), false);
             if (!releasesFirst) ErasedFeedbackWrites.release(actions, workspace.getId(), List.of(ids));
         });
         var end = CompletableFuture.runAsync(() -> endUncertain(owner));

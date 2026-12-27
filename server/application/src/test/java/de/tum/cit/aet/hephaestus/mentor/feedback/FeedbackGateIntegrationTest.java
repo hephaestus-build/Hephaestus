@@ -1154,8 +1154,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         prepare(planned);
         followTheWorkspace();
 
-        var met =
-                meetings.meet(Tx.stopping(this::send, "SET state = 'WRITE_STARTED'"), Tx.running(this::turnTheModeOff));
+        var met = meetings.meet(
+                Tx.stopping(this::send, "state = 'WRITE_STARTED', write_started_at"), Tx.running(this::turnTheModeOff));
 
         assertThat(met.secondWaited()).isTrue();
         assertThat(met.second().defaultFeedbackMode()).isEqualTo(FeedbackMode.OFF);

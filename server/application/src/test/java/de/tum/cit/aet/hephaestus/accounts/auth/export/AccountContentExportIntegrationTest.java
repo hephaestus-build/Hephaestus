@@ -478,8 +478,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
     private void chatTurn(UUID feedback, long workspace, int position, Card card) {
         jdbc.sql("""
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,conversation_turn_id,
-                                      conversation_entry_id,created_at,posted_at)
+            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_turn_id,
+                                      conversation_entry_id,created_at,chat_posted_at)
             VALUES(:id,:ws,:feedback,'CHAT_TURN',:position,'POSTED',:turn,:answer,:at,:at)
             """)
                 .param("id", UUID.randomUUID())
@@ -494,10 +494,18 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
     private void copy(UUID feedback, long workspace, int position, String state, String body) {
         boolean posted = state.equals("POSTED");
-        jdbc.sql("""
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,created_at,posted_at)
-            VALUES(:id,:ws,:feedback,'FILE_NOTE',:position,'src/Example.java',:body,:state,:at,:posted)
-            """)
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,created_at,posted_at) AS (
+                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),'FILE_NOTE',CAST(:position AS integer),'src/Example.java',:body,:state,CAST(:at AS timestamptz),CAST(:posted AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT',CASE state WHEN 'POSTED' THEN 'PRESENT' WHEN 'RETRACTED' THEN 'GONE' WHEN 'WRITE_STARTED' THEN 'UNKNOWN' ELSE 'NOTHING' END,
+                       state,posted_at FROM sample JOIN stored USING(id)
+                """)
                 .param("id", UUID.randomUUID())
                 .param("ws", workspace)
                 .param("feedback", feedback)

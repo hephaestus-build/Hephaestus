@@ -73,6 +73,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -195,6 +196,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         sender = newSender();
     }
 
+    protected final SimpleMeterRegistry readbackRegistry = new SimpleMeterRegistry();
+
     protected Sender newSender() {
         return newSender(provider);
     }
@@ -227,7 +230,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         return newSender(provider, mock(SilentModeQuery.class), mock(FeedbackOwnCopyEditor.class), targets);
     }
 
-    private Sender newSender(
+    protected Sender newSender(
             LineNoteWriter notes,
             SilentModeQuery silentMode,
             FeedbackOwnCopyEditor editor,
@@ -239,7 +242,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 targets,
                 List.of(notes),
                 corrector,
-                new FeedbackReadbackMeters(new SimpleMeterRegistry()),
+                new FeedbackReadbackMeters(readbackRegistry),
                 mock(FeedbackProviderReadback.class),
                 editor,
                 gate,
@@ -544,10 +547,11 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** The previous release planned a copy again also when no read had found it, and left its write fence. */
     protected void retryAsThePreviousReleaseDid() {
-        jdbc.update(
-                "UPDATE feedback_copy SET state = 'PLANNED' WHERE workspace_id = ? AND feedback_id = ? AND state = 'FAILED'",
-                workspace.getId(),
-                feedbackId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state = 'PLANNED' WHERE workspace_id = ? AND owner_id = ? AND state = 'FAILED'",
+                        workspace.getId(),
+                        feedbackId);
         jdbc.update(
                 "UPDATE feedback SET state = 'READY', stop_reason = NULL WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
@@ -559,10 +563,11 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
      * more, so readback may prove its copies absent.
      */
     protected void settledWrites() {
-        jdbc.update(
-                "UPDATE feedback_copy SET write_sent_at = write_sent_at - interval '2 hours'"
-                        + " WHERE feedback_id = ? AND write_sent_at IS NOT NULL",
-                feedbackId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET write_sent_at = write_sent_at - interval '2 hours'"
+                                + " WHERE owner_id = ? AND write_sent_at IS NOT NULL",
+                        feedbackId);
     }
 
     /** Ends the lease of the feedback's running send, as if its process stopped. */

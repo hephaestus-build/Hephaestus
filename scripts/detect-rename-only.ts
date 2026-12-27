@@ -17,6 +17,7 @@ import path from "node:path";
 
 import { NEXT_CHANGELOG_DIRECTORY, migrationTime } from "./lib/changelog.ts";
 import { requiredEnv } from "./lib/env.ts";
+import { databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString } from "./lib/json.ts";
 import { ghApi } from "./resolve-server-build.ts";
 
@@ -135,8 +136,10 @@ export function ownDiff(head: string, base: string): Map<string, string> {
 export function passedSkippedSuites(
 	jobs: readonly { readonly name: string; readonly conclusion: string | null }[],
 ): boolean {
-	const database = jobs.filter((job) => job.name === "Build / Database migrations");
-	return database.length === 1 && database[0]?.conclusion === "success";
+	return databaseJobs().every((name) => {
+		const database = jobs.filter((job) => job.name === name);
+		return database.length === 1 && database[0]?.conclusion === "success";
+	});
 }
 
 async function runJobs(repository: string, runId: number) {

@@ -11,8 +11,8 @@ const SHIPPED_PATHS = [
 	":!**/*.md",
 	":!server/application/src/test",
 	":!webapp/src/test",
-	// The test durations that partition the integration shards: test data, in no image.
-	":!server/application/integration-test-durations.json",
+	// The test durations that split the integration and database jobs: test data, in no image.
+	":!server/application/*-test-durations.json",
 	":!webapp/e2e",
 	":!extension/e2e",
 	":!**/*.test.ts",

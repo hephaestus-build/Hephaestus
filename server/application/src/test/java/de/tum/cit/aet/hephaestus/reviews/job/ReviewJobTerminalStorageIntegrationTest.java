@@ -151,7 +151,6 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
                 runs,
                 mock(ReviewRunKind.class),
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
-                new JsonMapper(),
                 transactionManager);
         var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
 
@@ -167,12 +166,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         var paused = mock(ReviewRunKind.class, delegatesTo(reviewRuns));
         doReturn(true).when(paused).toolPaused(any());
         var failures = new AttemptCaptureFailures(
-                jobs,
-                runs,
-                paused,
-                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
-                new JsonMapper(),
-                transactionManager);
+                jobs, runs, paused, new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP), transactionManager);
         var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
 
         assertThat(failures.fail(

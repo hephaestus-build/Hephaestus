@@ -136,6 +136,12 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
          */
         @Nullable
         Long getAccountId();
+
+        /** Whether an attempt of the review started already. */
+        boolean getStarted();
+
+        /** Whether it is a private review. */
+        boolean getPrivateReview();
     }
 
     @NativeQuery("""
@@ -143,7 +149,10 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             CASE WHEN
         """ + PrivateReviews.REVIEW_V + """
                  THEN v.requested_by_id
-                 WHEN v.kind IN ('ITEM','TRIAL') THEN CAST(m.detail ->> 'developerId' AS bigint) END AS "accountId"
+                 WHEN v.kind IN ('ITEM','TRIAL') THEN CAST(m.detail ->> 'developerId' AS bigint) END AS "accountId",
+            (v.checks ->> 'startedAt') IS NOT NULL AS "started",
+            COALESCE(""" + PrivateReviews.REVIEW_V + """
+                , FALSE) AS "privateReview"
         FROM review_job j
         JOIN review v ON v.id = j.review_id AND v.workspace_id = j.workspace_id
         LEFT JOIN review_item m ON m.review_id = v.id AND m.workspace_id = v.workspace_id
@@ -206,6 +215,18 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
     record CompositionClaim(UUID id, @Nullable String claim) {}
+
+    /** Whether the claim of the run numbered {@code epoch} composes, and was taken only to withhold what is open. */
+    @NativeQuery("""
+        SELECT EXISTS (
+            SELECT 1 FROM review_job j
+            WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
+              AND j.capture -> 'compositionClaim' ->> 'runId' = CAST(:runId AS text)
+              AND j.capture -> 'compositionClaim' ->> 'epoch' = CAST(:epoch AS text)
+              AND j.capture -> 'compositionClaim' -> 'snapshot' ->> 'withholdOnly' IS NOT NULL)
+        """)
+    boolean claimOnlyWithholds(
+            @Param("runId") UUID runId, @Param("workspaceId") long workspaceId, @Param("epoch") int epoch);
 
     /** A job blocks a purge until it ends and settlement marks it DONE or FAILED. */
     @Query("SELECT CASE WHEN COUNT(j) > 0 THEN true ELSE false END FROM ReviewJob j "
@@ -542,6 +563,23 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             WHERE j.run_id=:runId AND j.workspace_id=:workspaceId FOR UPDATE OF r
             """, nativeQuery = true)
     Optional<UUID> lockParentByRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
+
+    /**
+     * The parent of a run's job, shared until the caller's transaction ends; empty while another transaction changes it.
+     * Calls of one review share it, and a writer of the review waits for them.
+     */
+    @Query(value = """
+            SELECT r.id FROM review r JOIN review_job j ON j.review_id=r.id AND j.workspace_id=r.workspace_id
+            WHERE j.run_id=:runId AND j.workspace_id=:workspaceId FOR SHARE OF r SKIP LOCKED
+            """, nativeQuery = true)
+    Optional<UUID> shareParentByRunOrSkip(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
+
+    /** As {@link #shareParentByRunOrSkip}, for the job. The caller shares the parent first. */
+    @Query(value = """
+            SELECT j.id FROM review_job j
+            WHERE j.run_id=:runId AND j.workspace_id=:workspaceId FOR SHARE OF j SKIP LOCKED
+            """, nativeQuery = true)
+    Optional<UUID> shareByRunOrSkip(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
     /** The parent of a job, locked before the job, as every writer of the review and its job takes them. */
     @WorkspaceAgnostic("ID-based lock; the caller holds the job's run")

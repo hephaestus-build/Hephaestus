@@ -652,7 +652,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace);
         var selected = new ReviewJobInput(late.itemId(), assignmentQuery.executable(workspace, id, late.itemId()));
-        assertThat(memberAi.suppressedAssignment(job, jobAssignments.load(workspace, id, selected)))
+        assertThat(memberAi.suppressedAssignment(
+                        job.getWorkspaceId(), job.getReviewId(), jobAssignments.load(workspace, id, selected)))
                 .isEqualTo(authorErased ? ReviewJobCancellationReason.PERSON_DATA_ERASED : null);
     }
 
