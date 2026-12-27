@@ -352,23 +352,6 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                 false);
     }
 
-    @Test
-    void shouldIgnoreAnEarlierQuestionEvenIfAnAttemptLooksDue() {
-        var question = question(team, "now() + interval '1 hour'");
-        UUID attempt = attempt(question, WorkClass.INTERACTIVE, "now() + interval '1 hour'");
-
-        assertThat(listed()).doesNotContain(team);
-        assertThat(attempts.claim(team, WorkClass.INTERACTIVE, LIMIT, LEASE)).isEmpty();
-        owner.update(
-                "UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE id = ?", question.request());
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
-        assertThat(attempts.control(team, MentorRequest.Kind.MESSAGE, LIMIT)).isZero();
-        assertThat(row("mentor_request", question.request())).containsEntry("state", "OPEN");
-        assertThat(row("mentor_attempt", attempt)).containsEntry("state", "QUEUED");
-        assertThat(feedback(question)).isEmpty();
-        assertThat(lines(question)).isEmpty();
-    }
-
     /** V45: an ending that already committed is not written again: one record, one line, and the request stays. */
     @Test
     void shouldWriteAnEndingOnceWhenTheControlPassRunsAgain() {

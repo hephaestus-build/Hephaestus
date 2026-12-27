@@ -164,8 +164,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         assertThat(row(line.messageId()))
                 .containsEntry("status", "NOT_COMPOSED")
                 .containsEntry("body", null)
-                .containsEntry("body_digest", null)
-                .containsEntry("revisits", null);
+                .containsEntry("body_digest", null);
         assertThat(sources(line.messageId())).isZero();
         assertThat(open(opened)).isNotNull();
     }

@@ -231,7 +231,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         var observation = product.readInApp(member, review).observation();
         String text = "The board shows where to return the cups.";
         runtime.answerTool("post_team_feedback", """
-                {"body":"%s","citations":["%s"],"choice":null,"revisits":[],"guidance":[]}
+                {"body":"%s","citations":["%s"]}
                 """.formatted(text, observation));
         assertThat(statusOf(review)).isEqualTo("COMPLETE");
 

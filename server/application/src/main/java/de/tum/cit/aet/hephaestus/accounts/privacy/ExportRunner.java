@@ -68,7 +68,7 @@ public class ExportRunner {
             throw new IllegalStateException("Unknown store in the data request");
 
         var file = mapper.createObjectNode();
-        file.put("schemaVersion", request instanceof Current ? "2.7" : "1.0");
+        file.put("schemaVersion", request instanceof Current ? "3.0" : "1.0");
         file.put("generatedAt", clock.instant().toString());
         var body = file;
         if (request instanceof Frozen frozen) {
