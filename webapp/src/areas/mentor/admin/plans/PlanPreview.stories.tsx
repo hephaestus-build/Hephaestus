@@ -28,7 +28,8 @@ export const Default = meta.story({
 		await expect(
 			canvas.getByText("Hephaestus would stay silent: milestone already done."),
 		).toBeVisible();
-		await expect(canvas.getByText("Tuesday, 19 January 2027 at 09:00")).toBeVisible();
+		// Safari writes no comma after the weekday.
+		await expect(canvas.getByText(/^Tuesday,? 19 January 2027 at 09:00$/u)).toBeVisible();
 	},
 });
 
