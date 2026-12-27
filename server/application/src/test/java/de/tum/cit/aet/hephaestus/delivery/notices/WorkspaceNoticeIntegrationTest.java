@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblem
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.PROVIDER_SUSPENDED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -31,7 +30,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
-import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -40,7 +38,6 @@ import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceResumedEvent;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -52,16 +49,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.core.EventPublicationRegistry;
-import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @TestBean(methodName = SpiedClock.SYSTEM_TIME)
-    private Clock clock;
-
     @Autowired
     private ReplaceToken tokens;
 
@@ -175,8 +168,13 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .singleElement()
                 .satisfies(row -> assertThat(row.closedAt()).isNotNull());
         // A sort by opening time alone would put the closed notice first.
-        when(clock.instant()).thenReturn(Instant.now().minus(Duration.ofDays(1)));
-        report(slack, PROVIDER_SUSPENDED, false);
+        transactions.executeWithoutResult(tx -> {
+            var current = connections
+                    .findByIdAndWorkspaceId(slack.getId(), workspace.getId())
+                    .orElseThrow();
+            ConnectionFixtures.report(current, PROVIDER_SUSPENDED, Instant.now().minus(Duration.ofDays(1)));
+        });
+        updates.refresh(workspace.getId());
         var two = requests.measure(
                 http,
                 client -> get(client, workspace, token)
@@ -302,10 +300,17 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldDropTheRemovalWhenRetentionEnds() {
-        Instant expiry = Instant.parse("2036-01-02T03:04:05Z");
-        when(clock.instant()).thenReturn(expiry.minusSeconds(1));
-        removeApp(expiry);
-        when(clock.instant()).thenReturn(expiry);
+        removeApp(Instant.now().plus(Duration.ofDays(7)));
+        // A restore can bring back an end whose retention period has already passed.
+        var ended = connections
+                .findByIdAndWorkspaceId(slack.getId(), workspace.getId())
+                .orElseThrow();
+        assertThat(lifecycle.endAgain(
+                        ended,
+                        new Cause("RESTORE", "SYSTEM", null, "restored", null),
+                        Instant.now().minusSeconds(1),
+                        false))
+                .isTrue();
         updates.refresh(workspace.getId());
         assertThat(list()).isEmpty();
     }
