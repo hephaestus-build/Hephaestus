@@ -367,7 +367,6 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
         UUID resultId = UUID.randomUUID(), problemId = UUID.randomUUID();
         var candidate = candidate();
         when(candidate.developerId()).thenReturn(5L);
-        when(candidate.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
         var admitted = List.of(new AdmittedResultSnapshot(
                 resultId, candidate, List.of(new AdmittedProblemSnapshot(problemId, mock(ProblemCandidate.class)))));
         var anchors = Map.of(
