@@ -181,7 +181,7 @@ class GitLabEventInterceptorTest {
                 .thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
         ReflectionTestUtils.setField(workspace, "id", WORKSPACE_ID);
         workspace.setAccountLogin(GROUP);
-        when(scopeFilter.isWorkspaceAllowed(workspace)).thenReturn(true);
+        when(scopeFilter.isWorkspaceAllowed(GROUP)).thenReturn(true);
         when(workspaces.find(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         when(projectAdmission.followed(eq(WORKSPACE_ID), eq(CONNECTION_ID), anyLong()))
                 .thenReturn(true);
@@ -856,7 +856,7 @@ class GitLabEventInterceptorTest {
         @Test
         void shouldKeepHandlingAMonitoredRepositoryTheFilterStillAllows() {
             when(monitors.monitorsPath(WORKSPACE_ID, GROUP + "/selected")).thenReturn(true);
-            when(scopeFilter.isRepositoryAllowed(workspace, GROUP + "/selected"))
+            when(scopeFilter.isGroupRepositoryAllowed(GROUP, GROUP + "/selected"))
                     .thenReturn(true);
 
             Repository selected = repository(PROJECT_A, GROUP + "/selected");

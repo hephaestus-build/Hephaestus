@@ -29,10 +29,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabDefaultWorkspace;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.BootstrapPeopleAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
@@ -257,11 +259,8 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 .satisfies(created -> {
                     assertThat(connections.findActiveBearerToken(created.getId(), IntegrationKind.GITHUB))
                             .isPresent();
-                    assertThat(jdbc.queryForObject(
-                                    "SELECT repository_selection FROM workspace WHERE id = ?",
-                                    String.class,
-                                    created.getId()))
-                            .isEqualTo("SELECTED");
+                    assertThat(WorkspaceTestFixtures.selectionOf(created.getId()))
+                            .isEqualTo(RepositorySelection.SELECTED);
                     assertThat(jdbc.queryForList(
                                     "SELECT native_id FROM repository_to_monitor WHERE workspace_id = ?",
                                     Long.class,

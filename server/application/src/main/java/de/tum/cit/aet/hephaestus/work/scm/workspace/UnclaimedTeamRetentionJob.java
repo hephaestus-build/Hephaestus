@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,7 +36,7 @@ public class UnclaimedTeamRetentionJob {
     private static final Logger log = LoggerFactory.getLogger(UnclaimedTeamRetentionJob.class);
 
     private final TeamRepository teams;
-    private final WorkspaceProviderAccounts workspaces;
+    private final WorkspaceSyncStates states;
     private final Clock clock;
 
     @Scheduled(fixedDelayString = "P1D", initialDelayString = "PT6H")
@@ -46,7 +46,7 @@ public class UnclaimedTeamRetentionJob {
         List<Team> expired =
                 teams.findAllByOrganizationMissingSinceBefore(clock.instant().minus(RETENTION));
         List<Team> unclaimed = expired.stream()
-                .filter(team -> !awaitsATeamSync(team, teams, workspaces))
+                .filter(team -> !awaitsATeamSync(team, teams, states))
                 .toList();
         if (expired.isEmpty()) return;
         teams.deleteAll(unclaimed);
@@ -57,12 +57,8 @@ public class UnclaimedTeamRetentionJob {
     }
 
     /** Whether a workspace that has settings for the team has not finished a team sync since the organization is missing. */
-    static boolean awaitsATeamSync(Team team, TeamRepository teams, WorkspaceProviderAccounts workspaces) {
+    static boolean awaitsATeamSync(Team team, TeamRepository teams, WorkspaceSyncStates states) {
         Instant since = Objects.requireNonNull(team.getOrganizationMissingSince());
-        return teams.findWorkspaceIdsWithSettings(team.getId()).stream()
-                .anyMatch(workspaceId -> workspaces
-                        .teamsSyncedAt(workspaceId)
-                        .filter(syncedAt -> syncedAt.isAfter(since))
-                        .isEmpty());
+        return states.anyAwaitsTeamSync(teams.findWorkspaceIdsWithSettings(team.getId()), since);
     }
 }

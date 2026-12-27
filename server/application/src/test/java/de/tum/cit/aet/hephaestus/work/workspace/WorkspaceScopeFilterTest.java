@@ -7,11 +7,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter.Discovery;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -20,7 +17,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.NullSource;
 
 @Tag("unit")
 class WorkspaceScopeFilterTest {
@@ -78,30 +74,28 @@ class WorkspaceScopeFilterTest {
     @Test
     void shouldKeepAnExcludedRepositoryOutUnlessTheSourceIsAnotherTool() {
         WorkspaceScopeFilter filter = excluding("acme/reports", 5L);
-        Workspace workspace = workspace("acme");
 
-        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITHUB, monitor("acme/renamed", 5L)))
+        assertThat(filter.mayMonitor("acme", IntegrationKind.GITHUB, monitor("acme/renamed", 5L)))
                 .isFalse();
-        assertThat(filter.mayMonitor(workspace, null, monitor("Acme/Reports", 5L)))
+        assertThat(filter.mayMonitor("acme", null, monitor("Acme/Reports", 5L)))
                 .isFalse();
-        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITLAB, monitor("Acme/Reports", 5L)))
+        assertThat(filter.mayMonitor("acme", IntegrationKind.GITLAB, monitor("Acme/Reports", 5L)))
                 .isTrue();
-        assertThat(filter.mayMonitor(workspace, IntegrationKind.GITHUB, monitor("acme/product", 6L)))
+        assertThat(filter.mayMonitor("acme", IntegrationKind.GITHUB, monitor("acme/product", 6L)))
                 .isTrue();
     }
 
     @Test
     void shouldJudgeARepositoryByItsWorkspaceAccountOnlyWhenItLiesInside() {
         WorkspaceScopeFilter filter = filter(Set.of("Acme/Platform", "partner"), Set.of());
-        Workspace platform = workspace("acme/platform");
 
-        assertThat(filter.mayMonitor(platform, IntegrationKind.GITLAB, monitor("Acme/platform/team/api", 6L)))
+        assertThat(filter.mayMonitor("acme/platform", IntegrationKind.GITLAB, monitor("Acme/platform/team/api", 6L)))
                 .isTrue();
-        assertThat(filter.mayMonitor(platform, IntegrationKind.GITHUB, monitor("partner/moved", 6L)))
+        assertThat(filter.mayMonitor("acme/platform", IntegrationKind.GITHUB, monitor("partner/moved", 6L)))
                 .isTrue();
-        assertThat(filter.mayMonitor(platform, IntegrationKind.GITHUB, monitor("acme/platform-two", 6L)))
+        assertThat(filter.mayMonitor("acme/platform", IntegrationKind.GITHUB, monitor("acme/platform-two", 6L)))
                 .isFalse();
-        assertThat(filter.mayMonitor(workspace("acme"), IntegrationKind.GITLAB, monitor("acme/platform/api", 6L)))
+        assertThat(filter.mayMonitor("acme", IntegrationKind.GITLAB, monitor("acme/platform/api", 6L)))
                 .isFalse();
     }
 
@@ -132,60 +126,46 @@ class WorkspaceScopeFilterTest {
         return monitor;
     }
 
-    private static Workspace workspace(String accountLogin) {
-        Workspace workspace = new Workspace();
-        workspace.setAccountLogin(accountLogin);
-        return workspace;
-    }
-
     @Test
     void shouldAllowRepositoriesOfAnAllowedNestedGroupWithoutAllowingItsSiblings() {
         WorkspaceScopeFilter filter = filter(Set.of("course.fixture.invalid/workshop"), Set.of());
 
-        assertThat(filter.isRepositoryAllowed(
-                        workspace("course.fixture.invalid/workshop"), "course.fixture.invalid/workshop/team1/project"))
+        assertThat(filter.isGroupRepositoryAllowed(
+                        "course.fixture.invalid/workshop", "course.fixture.invalid/workshop/team1/project"))
                 .isTrue();
         String sibling = "course.fixture.invalid/other-course";
-        assertThat(filter.isRepositoryAllowed(workspace(sibling), sibling + "/project"))
+        assertThat(filter.isGroupRepositoryAllowed(sibling, sibling + "/project"))
                 .isFalse();
     }
 
     @ParameterizedTest
     @EnumSource(Discovery.class)
     void shouldStartMonitoringNoRepositoryWhenTheWorkspaceSelectedItsRepositories(Discovery discovery) {
-        var selected = new ProviderAccount("course/workshop", RepositorySelection.SELECTED);
-
-        assertThat(filter(Set.of(), Set.of()).startsMonitoring(selected, "course/workshop/project", discovery))
+        assertThat(filter(Set.of(), Set.of()).startsMonitoring("course/workshop", true, "course/workshop/project", discovery))
                 .isFalse();
     }
 
-    @ParameterizedTest
-    @NullSource
-    @EnumSource(value = RepositorySelection.class, names = "ALL")
-    void shouldStartMonitoringTheWholeGroupAtSetupAndOnlyAllowedRepositoriesLater(
-            @Nullable RepositorySelection selection) {
-        var following = new ProviderAccount("course/workshop", selection);
+    @Test
+    void shouldStartMonitoringTheWholeGroupAtSetupAndOnlyAllowedRepositoriesLater() {
         WorkspaceScopeFilter filter = filter(Set.of("course/workshop"), Set.of("course/workshop/allowed"));
 
-        assertThat(filter.startsMonitoring(following, "course/workshop/other", Discovery.SETUP))
+        assertThat(filter.startsMonitoring("course/workshop", false, "course/workshop/other", Discovery.SETUP))
                 .isTrue();
-        assertThat(filter.startsMonitoring(following, "course/workshop/other", Discovery.LATER))
+        assertThat(filter.startsMonitoring("course/workshop", false, "course/workshop/other", Discovery.LATER))
                 .isFalse();
-        assertThat(filter.startsMonitoring(following, "course/workshop/allowed", Discovery.LATER))
+        assertThat(filter.startsMonitoring("course/workshop", false, "course/workshop/allowed", Discovery.LATER))
                 .isTrue();
-        assertThat(filter.startsMonitoring(
-                        new ProviderAccount("course/sibling", selection), "course/workshop/allowed", Discovery.LATER))
+        assertThat(filter.startsMonitoring("course/sibling", false, "course/workshop/allowed", Discovery.LATER))
                 .isFalse();
     }
 
     @Test
     void shouldStillRequireTheExactRepositoryWhenRepositoriesAreFiltered() {
         WorkspaceScopeFilter filter = filter(Set.of(), Set.of("course.fixture.invalid/workshop/allowed"));
-        Workspace workspace = workspace("course.fixture.invalid/workshop");
 
-        assertThat(filter.isRepositoryAllowed(workspace, "course.fixture.invalid/workshop/allowed"))
+        assertThat(filter.isGroupRepositoryAllowed("course.fixture.invalid/workshop", "course.fixture.invalid/workshop/allowed"))
                 .isTrue();
-        assertThat(filter.isRepositoryAllowed(workspace, "course.fixture.invalid/workshop/other"))
+        assertThat(filter.isGroupRepositoryAllowed("course.fixture.invalid/workshop", "course.fixture.invalid/workshop/other"))
                 .isFalse();
     }
 }

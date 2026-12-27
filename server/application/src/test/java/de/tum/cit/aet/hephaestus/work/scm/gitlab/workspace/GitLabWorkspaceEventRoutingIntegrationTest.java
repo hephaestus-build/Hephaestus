@@ -1222,8 +1222,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
         Workspace selecting = workspaceRepository.findById(workspaceId).orElseThrow();
-        selecting.setRepositorySelection(RepositorySelection.SELECTED);
-        workspaceRepository.save(selecting);
+        WorkspaceTestFixtures.selectRepositories(selecting, RepositorySelection.SELECTED);
         Repository project = discoveredRepository();
         long projectId = project.getNativeId();
         String renamed = GROUP + "/renamed-repository";
@@ -1257,8 +1256,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         Workspace selecting = workspaceRepository.findById(workspaceId).orElseThrow();
-        selecting.setRepositorySelection(RepositorySelection.SELECTED);
-        workspaceRepository.save(selecting);
+        WorkspaceTestFixtures.selectRepositories(selecting, RepositorySelection.SELECTED);
         long siblingId = 2_216_001L;
         Repository sibling = foreignRepository(GROUP + "/unselected-sibling", siblingId);
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
@@ -1281,8 +1279,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
         Workspace selecting = workspaceRepository.findById(workspaceId).orElseThrow();
-        selecting.setRepositorySelection(RepositorySelection.SELECTED);
-        workspaceRepository.save(selecting);
+        WorkspaceTestFixtures.selectRepositories(selecting, RepositorySelection.SELECTED);
         long unselectedId = 2_216_002L;
         String unselected = GROUP + "/test-subgroup/unselected-project";
         // GitLab reports the project inside the connected group; only the selection keeps it out.
@@ -1384,13 +1381,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         RepositoryToMonitor held = new RepositoryToMonitor();
         held.setNameWithOwner(stoppedPath);
         held.setNativeId(stoppedId);
-        held.setWorkspace(holder);
+        held.setWorkspaceId(holder.getId());
         held = repositoryToMonitorRepository.save(held);
         Repository stopped = foreignRepository(stoppedPath, stoppedId);
         RepositoryToMonitor stopping = new RepositoryToMonitor();
         stopping.setNameWithOwner(stoppedPath);
         stopping.setNativeId(stoppedId);
-        stopping.setWorkspace(connected);
+        stopping.setWorkspaceId(connected.getId());
         repositoryToMonitorRepository.save(stopping);
         workspaceRepositoryMonitorService.removeRepositoryFromMonitor(connected.getWorkspaceSlug(), stoppedPath);
 
@@ -1423,8 +1420,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             assertThat(monitor.getNativeId()).isEqualTo(stoppedId);
             assertThat(monitor.getNameWithOwner()).isEqualTo(stoppedPath);
         });
-        assertThat(workspaceRepository.findById(holder.getId()).orElseThrow().getRepositorySelection())
-                .isEqualTo(holder.getRepositorySelection());
+        assertThat(WorkspaceTestFixtures.selectionOf(holder.getId())).isNull();
         assertThat(selectionChanges(connected))
                 .extracting(ConfigAuditRows.Row::before, ConfigAuditRows.Row::after)
                 .containsExactly(
@@ -1478,10 +1474,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             narrow.countDown();
 
             assertThat(holder.get(20, SECONDS)).isEqualTo(RepositorySelection.SELECTED);
-            assertThat(workspaceRepository
-                            .findMonitorPolicy(workspaceId)
-                            .orElseThrow()
-                            .getRepositorySelection())
+            assertThat(WorkspaceTestFixtures.selectionOf(workspaceId))
                     .isEqualTo(RepositorySelection.SELECTED);
             Throwable addOutcome = catchThrowable(() -> add.get(20, SECONDS));
             List<RepositoryToMonitor> addedAtTarget =
@@ -1539,10 +1532,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL))).thenAnswer(invocation -> {
             long scopeId = invocation.getArgument(0);
             seededAtDiscovery.set(repositoryToMonitorRepository.findByWorkspaceId(scopeId));
-            modeAtDiscovery.set(workspaceRepository
-                    .findMonitorPolicy(scopeId)
-                    .map(policy -> policy.getRepositorySelection())
-                    .orElse(null));
+            modeAtDiscovery.set(WorkspaceTestFixtures.selectionOf(scopeId));
             activeAtDiscovery.set(connectionRepository
                     .findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
                             scopeId, IntegrationKind.GITLAB, ConnectionState.ACTIVE)
@@ -1636,8 +1626,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
         Workspace selecting = workspaceRepository.findById(workspaceId).orElseThrow();
-        selecting.setRepositorySelection(RepositorySelection.SELECTED);
-        workspaceRepository.save(selecting);
+        WorkspaceTestFixtures.selectRepositories(selecting, RepositorySelection.SELECTED);
         GitLabProjectAdmission.ConnectionRead before =
                 admission.captureConnection(workspaceId, gitLabProviderId()).orElseThrow();
         doReturn(Optional.of(reported(NESTED_PROJECT_ID, NESTED_PROJECT)))
@@ -1694,8 +1683,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
         Workspace selecting = workspaceRepository.findById(workspaceId).orElseThrow();
-        selecting.setRepositorySelection(RepositorySelection.SELECTED);
-        workspaceRepository.save(selecting);
+        WorkspaceTestFixtures.selectRepositories(selecting, RepositorySelection.SELECTED);
         Workspace holder = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaceRepository,
                 connectionRepository,
@@ -1853,10 +1841,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             Integer created = transactionTemplate.execute(status -> {
                 Workspace managed = workspaceRepository.findById(workspaceId).orElseThrow();
                 CompletableFuture.runAsync(
-                                () -> transactionTemplate.executeWithoutResult(inner -> workspaceRepository
-                                        .findById(workspaceId)
-                                        .orElseThrow()
-                                        .setRepositorySelection(RepositorySelection.SELECTED)),
+                                () -> WorkspaceTestFixtures.selectRepositories(managed, RepositorySelection.SELECTED),
                                 committer)
                         .orTimeout(20, SECONDS)
                         .join();

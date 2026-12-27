@@ -15,15 +15,18 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +44,10 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
     private RepositoryMonitorQuery monitors;
 
     @Mock
-    private WorkspaceRoots workspaces;
+    private WorkspaceSummaryQuery workspaces;
+
+    @Mock
+    private WorkspaceSyncStates states;
 
     @Mock
     private RepositoryMonitorCommands commands;
@@ -84,8 +90,10 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
     void shouldStoreTheChoiceBeforeTheFirstRepositories() {
         var stored = new ArrayList<List<Object>>();
         doAnswer(call -> stored.add(List.of(call.getArguments())))
-                .when(workspaces)
-                .selectRepositories(anyLong(), any());
+                .when(states)
+                .select(anyLong(), any());
+        when(workspaces.findStateForUpdate(anyLong()))
+                .thenAnswer(call -> Optional.of(new WorkspaceState(call.getArgument(0), "team", "ACTIVE", true)));
         when(commands.add(anyLong(), anyString(), anyLong())).thenAnswer(call -> {
             stored.add(List.of(call.getArguments()));
             return new RepositoryToMonitor();
@@ -114,6 +122,7 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
                 mock(),
                 mock(),
                 workspaces,
+                states,
                 commands);
     }
 

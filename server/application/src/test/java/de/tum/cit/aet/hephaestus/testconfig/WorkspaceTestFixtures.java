@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -255,12 +256,33 @@ public final class WorkspaceTestFixtures {
         });
     }
 
+    /** Stores which repositories a committed workspace follows. */
+    public static void selectRepositories(Workspace workspace, RepositorySelection selection) {
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO workspace_sync_state (workspace_id, repository_selection) VALUES (?, ?)
+                ON CONFLICT (workspace_id) DO UPDATE SET repository_selection = EXCLUDED.repository_selection
+                """, workspace.getId(), selection.name());
+    }
+
+    /** The committed selection of the workspace, or null if it stored none. */
+    public static @Nullable RepositorySelection selectionOf(long workspaceId) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT repository_selection FROM workspace_sync_state"
+                                + " WHERE workspace_id = ? AND repository_selection IS NOT NULL",
+                        RepositorySelection.class,
+                        workspaceId)
+                .stream()
+                .findFirst()
+                .orElse(null);
+    }
+
     /**
      * Creates an unsaved repository monitor.
      */
     public static RepositoryToMonitor repositoryMonitor(Workspace workspace, String nameWithOwner, long nativeId) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNameWithOwner(nameWithOwner);
         monitor.setNativeId(nativeId);
         return monitor;
@@ -298,11 +320,6 @@ public final class WorkspaceTestFixtures {
 
         public WorkspaceBuilder withAccountType(AccountType type) {
             workspace.setAccountType(type);
-            return this;
-        }
-
-        public WorkspaceBuilder withRepositorySelection(RepositorySelection selection) {
-            workspace.setRepositorySelection(selection);
             return this;
         }
 

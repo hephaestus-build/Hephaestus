@@ -3,11 +3,8 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -45,9 +42,9 @@ public class WorkspaceScopeFilter {
         log.info("Initialized repository filter: allowedRepositories={}", allowedRepositories);
     }
 
-    /** Whether the recurring sync runs in this workspace. */
-    public boolean isWorkspaceAllowed(Workspace workspace) {
-        return organizations.allows(workspace.getAccountLogin());
+    /** Whether the recurring sync runs in a workspace whose source account is {@code account}. */
+    public boolean isWorkspaceAllowed(@Nullable String account) {
+        return organizations.allows(account);
     }
 
     /**
@@ -92,12 +89,12 @@ public class WorkspaceScopeFilter {
     }
 
     /**
-     * Whether {@code workspace} may monitor this repository. The organization filter applies to the workspace's own
+     * Whether a workspace of {@code account} may monitor this repository. The organization filter applies to that
      * account for a repository inside it, which may be a nested group, and to the repository's first segment otherwise.
      */
-    public boolean mayMonitor(Workspace workspace, @Nullable IntegrationKind source, RepositoryToMonitor monitor) {
+    public boolean mayMonitor(@Nullable String account, @Nullable IntegrationKind source, RepositoryToMonitor monitor) {
         String nameWithOwner = monitor.getNameWithOwner();
-        return listsAllow(workspace.getAccountLogin(), nameWithOwner)
+        return listsAllow(account, nameWithOwner)
                 && !isExcluded(nameWithOwner, monitor.getNativeId(), source);
     }
 
@@ -109,7 +106,7 @@ public class WorkspaceScopeFilter {
         return organizations.allows(account) && listsAllow(account, nameWithOwner);
     }
 
-    private boolean listsAllow(String account, String nameWithOwner) {
+    private boolean listsAllow(@Nullable String account, String nameWithOwner) {
         return isInside(account, nameWithOwner)
                 ? isGroupRepositoryAllowed(account, nameWithOwner)
                 : isRepositoryAllowed(nameWithOwner);
@@ -134,12 +131,12 @@ public class WorkspaceScopeFilter {
     }
 
     /**
-     * Whether {@code workspace} may handle {@code nameWithOwner}, a repository its caller has already placed inside the
-     * workspace's own group. The organization filter applies to that group, so an allowed nested group is not judged by
+     * Whether a workspace of {@code group} may handle {@code nameWithOwner}, a repository its caller has already placed
+     * inside that group. The organization filter applies to that group, so an allowed nested group is not judged by
      * its root segment; the repository filter still has to name the repository exactly.
      */
-    public boolean isRepositoryAllowed(Workspace workspace, String nameWithOwner) {
-        return isGroupRepositoryAllowed(workspace.getAccountLogin(), nameWithOwner);
+    public boolean isGroupRepositoryAllowed(@Nullable String group, String nameWithOwner) {
+        return organizations.allows(group) && isListed(nameWithOwner);
     }
 
     /** What reported a repository that the workspace does not monitor yet. */
@@ -153,14 +150,11 @@ public class WorkspaceScopeFilter {
     /**
      * Whether a workspace starts to monitor {@code nameWithOwner}, a repository its caller has already placed inside the
      * group of {@code account}. A workspace that selected its repositories monitors only those it already monitors.
+     *
+     * @param selected whether the workspace follows only the repositories it selected
      */
-    public boolean startsMonitoring(ProviderAccount account, String nameWithOwner, Discovery discovery) {
-        return account.repositorySelection() != RepositorySelection.SELECTED
-                && (discovery == Discovery.SETUP || isGroupRepositoryAllowed(account.accountLogin(), nameWithOwner));
-    }
-
-    private boolean isGroupRepositoryAllowed(String group, String nameWithOwner) {
-        return organizations.allows(group) && isListed(nameWithOwner);
+    public boolean startsMonitoring(String account, boolean selected, String nameWithOwner, Discovery discovery) {
+        return !selected && (discovery == Discovery.SETUP || isGroupRepositoryAllowed(account, nameWithOwner));
     }
 
     private boolean isListed(String nameWithOwner) {

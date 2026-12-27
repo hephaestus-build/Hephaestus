@@ -59,6 +59,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -614,7 +615,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .deregisterGroupWebhookWithCredentials(
                         eq(DEFAULT_INSTANCE), eq("previous-test-token"), eq(42L), eq(99L), any());
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNativeId(12L);
         monitor.setNameWithOwner("my-group/test-project");
         repositoryToMonitorRepository.save(monitor);
@@ -820,7 +821,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                         config -> assertThat(config.gitlabGroupId()).isEqualTo(42L));
         assertThat(tokenOf(source)).isEqualTo(new BearerToken("glpat-test-token-12345", null));
         // A request that names no selection follows every project of the group.
-        assertThat(persisted.getRepositorySelection()).isEqualTo(RepositorySelection.ALL);
+        assertThat(WorkspaceTestFixtures.selectionOf(persisted.getId())).isEqualTo(RepositorySelection.ALL);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.id()))
                 .isEmpty();
         User instanceActor = userRepository

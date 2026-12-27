@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -47,6 +48,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     private final WorkspaceRoots workspaces;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceProviderAccounts providerAccounts;
+    private final WorkspaceSyncStates states;
     private final WorkspaceMirrorSources sources;
     private final RepositoryMonitorCommands monitorCommands;
     private final RepositoryRepository repositoryRepository;
@@ -61,6 +63,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             WorkspaceRoots workspaces,
             WorkspaceLocks workspaceLocks,
             WorkspaceProviderAccounts providerAccounts,
+            WorkspaceSyncStates states,
             WorkspaceOrganizationLookup organizations,
             WorkspaceMirrorSources sources,
             RepositoryMonitorCommands monitorCommands,
@@ -73,6 +76,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;
         this.providerAccounts = providerAccounts;
+        this.states = states;
         this.organizations = organizations;
         this.sources = sources;
         this.monitorCommands = monitorCommands;
@@ -207,7 +211,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
                 organization.getId(), organization.getProviderId()));
         // Another workspace whose team sync can still claim the team keeps its settings for it.
         unassignedTeams.stream()
-                .filter(team -> !UnclaimedTeamRetentionJob.awaitsATeamSync(team, teamRepository, providerAccounts))
+                .filter(team -> !UnclaimedTeamRetentionJob.awaitsATeamSync(team, teamRepository, states))
                 .forEach(teams::add);
         teamRepository.deleteAll(teams);
         organizationMembershipRepository.deleteByOrganizationId(organization.getId());

@@ -10,9 +10,10 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -32,7 +33,8 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
     private final WorkspaceScopeFilter scopeFilter;
     private final OrganizationService organizations;
     private final InstalledRepositories installed;
-    private final WorkspaceRoots workspaces;
+    private final WorkspaceSummaryQuery workspaces;
+    private final WorkspaceSyncStates states;
     private final RepositoryMonitorCommands commands;
 
     @Override
@@ -82,7 +84,8 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void followFirst(long workspaceId, boolean all, List<SelectedRepository> first) {
-        workspaces.selectRepositories(workspaceId, all ? RepositorySelection.ALL : RepositorySelection.SELECTED);
+        var _ = workspaces.findStateForUpdate(workspaceId).orElseThrow();
+        states.select(workspaceId, all ? RepositorySelection.ALL : RepositorySelection.SELECTED);
         first.forEach(repository -> commands.add(workspaceId, repository.nameWithOwner(), repository.nativeId()));
     }
 }

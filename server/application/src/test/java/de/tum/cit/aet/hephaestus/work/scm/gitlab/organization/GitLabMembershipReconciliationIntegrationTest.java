@@ -82,6 +82,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembers
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -142,6 +143,9 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private WorkspaceSyncStates syncStates;
+
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
 
@@ -375,7 +379,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 projectAdmission,
                 mock(GitLabProjectUsersClient.class));
         snapshots = new GitLabSelectionSnapshots(
-                workspaceLookup, providerAccounts, monitorPort, connectionLocks, sources, actorSelector);
+                workspaceLookup, providerAccounts, syncStates, monitorPort, connectionLocks, sources, actorSelector);
         // Its persistence context, as the container injects it.
         beanFactory.autowireBean(snapshots);
         projection = new GitLabSelectedMembershipProjection(
@@ -877,7 +881,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(project);
         monitor.setNativeId(7002L);
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitors.save(monitor);
         var reviewWorkspace = ReviewSettingsFixtures.replace(
                 reviewSettings,
@@ -946,7 +950,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(path);
         monitor.setNativeId(7001L);
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitors.save(monitor);
         answer("GetProjectMembers " + path, """
             {"data":{"project":{"id":"gid://gitlab/Project/7001","projectMembers":{"pageInfo":{"hasNextPage":false,
@@ -983,7 +987,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(path);
         monitor.setNativeId(7001L);
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitors.save(monitor);
         User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
         collaborators.save(new RepositoryCollaborator(project, tutor, RepositoryCollaborator.Permission.READ));
@@ -1780,8 +1784,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
 
         whileAnswering.put(key, () -> {
-            workspace.setRepositorySelection(RepositorySelection.ALL);
-            workspace = workspaces.save(workspace);
+            WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL);
         });
         answer(key, projectPage(7101L, false));
         assertThat(projection.project(workspace.getId()))
@@ -1799,8 +1802,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
         assertThat(workspaceRoleOf(STUDENT)).isEmpty();
 
-        workspace.setRepositorySelection(RepositorySelection.ALL);
-        workspace = workspaces.save(workspace);
+        WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL);
         assertThat(projection.project(workspace.getId()))
                 .isEqualTo(GitLabSelectedMembershipProjection.Outcome.NOT_SELECTED);
         answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30)));
@@ -1865,10 +1867,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             }
         }
 
-        assertThat(workspaces
-                        .findMonitorPolicy(workspaceId)
-                        .map(WorkspaceRepository.MonitorPolicy::getRepositorySelection))
-                .contains(RepositorySelection.SELECTED);
+        assertThat(WorkspaceTestFixtures.selectionOf(workspaceId)).isEqualTo(RepositorySelection.SELECTED);
         assertThat(workspaceRoleOf(student))
                 .as("a roster read before the selection committed grants nothing after it")
                 .isEmpty();
@@ -2179,7 +2178,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(path);
         monitor.setNativeId(nativeId);
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         return monitors.save(monitor);
     }
 
@@ -2192,8 +2191,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     /** The workspace follows only the projects it monitors, as an admin stores it. */
     private void selectProjectsOnly() {
-        workspace.setRepositorySelection(RepositorySelection.SELECTED);
-        workspace = workspaces.save(workspace);
+        WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.SELECTED);
     }
 
     private static PullRequest mergeRequest(User author, String baseBranch) {

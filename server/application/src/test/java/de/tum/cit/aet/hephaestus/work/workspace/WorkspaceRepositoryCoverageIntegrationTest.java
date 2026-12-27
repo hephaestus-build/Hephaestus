@@ -1202,15 +1202,16 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     private Workspace persistWorkspace(RepositorySelection selection) {
         var builder = WorkspaceTestFixtures.installationWorkspace(INSTALLATION_ID, "HephaestusTest")
-                .withRepositorySelection(selection)
                 .withSlug(
                         "ws-install-" + INSTALLATION_ID + "-" + selection.name().toLowerCase(Locale.ENGLISH));
         // the provider classification used by
         // WorkspaceRepositoryMonitorService.isGitHubAppWorkspace pulls from the
         // Connection registry, so the fixture must persist the GitHub App connection
         // alongside the Workspace.
-        return WorkspaceTestFixtures.persistInstallationWorkspace(
+        Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaceRepository, connectionRepository, builder, INSTALLATION_ID);
+        WorkspaceTestFixtures.selectRepositories(workspace, selection);
+        return workspace;
     }
 
     private void assertRenamedInPlace(
