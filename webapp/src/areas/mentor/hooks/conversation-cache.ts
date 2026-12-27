@@ -28,6 +28,7 @@ import type {
 	ProblemDetail,
 } from "@/api/types.gen";
 import { isRemovedEntry, turnRequestOf } from "@/areas/mentor/lib/conversation-entry";
+import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
 import {
@@ -609,7 +610,7 @@ export function applyRead(queryClient: QueryClient, workspaceSlug: string, at: D
 
 /** A shown Hephaestus answer, in the conversation or any thread, moves the conversation's newest answer. */
 function applyAnswer(queryClient: QueryClient, workspaceSlug: string, entry: ConversationEntry) {
-	if (entry.kind !== "ANSWER" || entry.deleted) {
+	if (!isModelAnswer(entry) || entry.deleted) {
 		return;
 	}
 	queryClient.setQueryData<Conversation>(

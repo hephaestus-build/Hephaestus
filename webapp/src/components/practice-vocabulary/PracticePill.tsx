@@ -50,7 +50,7 @@ export function PracticePill({ name, onOpen, group, className }: PracticePillPro
 }
 
 /**
- * A practice in a line of running text and in the weekly digest: the plain gray pill with the
+ * A practice in a line of running text: the plain gray pill with the
  * practice icon in the muted ink, as no group is known here, so every practice carries the same
  * level mark. A button when there is somewhere to open it, so the name is the control and a
  * keyboard reaches it.

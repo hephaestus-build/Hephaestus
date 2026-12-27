@@ -55,7 +55,7 @@ public class ConversationService {
 
     /**
      * The thread on {@code parentEntryId}, created on first use. A thread forks a main conversation at one of its
-     * messages: a question, an answer or a weekly digest. Threads do not nest.
+     * messages: a question or an answer. Threads do not nest.
      */
     @Transactional
     public Conversation openThread(long workspaceId, UUID parentEntryId) {
@@ -73,7 +73,11 @@ public class ConversationService {
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", mainId.toString()));
         ConversationEntry parent = entries.findByIdAndWorkspaceId(parentEntryId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationEntry", parentEntryId.toString()));
-        if (main.isThread() || !parent.getKind().isMessage() || parent.isRedacted()) {
+        if (main.isThread()
+                || !parent.getKind().isMessage()
+                || parent.isRedacted()
+                || (parent.getSurface() == ConversationEntry.Surface.SYSTEM
+                        && !entries.isShown(workspaceId, parentEntryId))) {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.NOT_A_THREAD_PARENT);
         }
         return conversations

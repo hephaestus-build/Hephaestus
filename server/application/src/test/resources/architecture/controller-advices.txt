@@ -3,14 +3,12 @@
 every controller <- PracticesControllerAdvice -2147483648, ReviewScopeControllerAdvice -2147483648, WebhookReceiverBusyAdvice -2147483648, WorkspaceControllerAdvice -2147483647, CredentialUnreadableProblemAdvice 2147483646, ItemCaptureProblemAdvice 2147483646, GlobalControllerAdvice 2147483647, ProblemRequestIdAdvice 2147483647
 AgentNextController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 AgentRunController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
-CheckInController <- CheckInControllerAdvice -2147483648
 CompositionController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 ConversationController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
 ConversationEntryController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
 ConversationLiveController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
 ConversationQuestionController <- ConversationConcurrentWriteAdvice -2147483648, ConversationControllerAdvice -2147483648
 ConversationTurnController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
-FirstAgreementController <- CheckInControllerAdvice -2147483648
 InstanceLlmSettingsController <- ModelControllerAdvice -2147483648
 LlmCallPoolAdminController <- ModelControllerAdvice -2147483648
 LlmConnectionAdminController <- ModelControllerAdvice -2147483648
