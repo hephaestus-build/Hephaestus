@@ -156,9 +156,10 @@ export const OnGitHub = meta.story({
 export const Closed = meta.story({
 	args: { state: ready([closedPublicFeedback], "RESOLVED") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Filed as/u)).toHaveTextContent(
-			/Filed as public issue #398 \(opens in a new tab\) · Closed as done$/u,
-		);
+		await expect(
+			canvas.getByRole("link", { name: "public issue #398 (opens in a new tab)" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/Filed as/u)).toHaveTextContent(/ · Closed as done$/u);
 	},
 });
 

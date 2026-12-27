@@ -13,12 +13,14 @@ const linkStyle =
 /** Use inside a custom new-tab target. InlineLink adds the icon and announcement for you. */
 export function OutboundMark() {
 	return (
-		<span className="shrink-0 whitespace-nowrap">
-			{/* A word joiner: without it, the icon can wrap to a line of its own. */}
-			<span aria-hidden>{"\u2060"}</span>
-			<ExternalLinkIcon className="ms-0.5 inline size-3 align-baseline" aria-hidden />
+		<>
+			{/* A word joiner: without it, the icon can wrap to a line of its own. Copied text omits it. */}
+			<span className="shrink-0 whitespace-nowrap select-none" aria-hidden>
+				{"\u2060"}
+				<ExternalLinkIcon className="ms-0.5 inline size-3 align-baseline" />
+			</span>
 			<span className="sr-only"> (opens in a new tab)</span>
-		</span>
+		</>
 	);
 }
 
