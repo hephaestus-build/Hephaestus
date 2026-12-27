@@ -832,6 +832,68 @@ void describe("ci-contract: draft tier", () => {
 		},
 	);
 
+	void test(
+		"only a stacked layer runs the light tier, and an integration branch is no layer",
+		{ skip: !bashRunsRunnerSteps() },
+		async () => {
+			const script = runScript(cicd, ["jobs", "detect-changes"], "Read the opt-in labels");
+			for (const [base, labels, releaseCandidate, light] of [
+				["main", [], "false", "false"],
+				["integration/practice-workflows", [], "false", "false"],
+				["integration", [], "false", "true"],
+				["feat/integration/layer", [], "false", "true"],
+				["feat/layer", [], "false", "true"],
+				["feat/layer", ["ci:full"], "false", "false"],
+				["feat/layer", [], "true", "false"],
+			] as const) {
+				const run = await runStep(`gh() { printf '%s' "$PULL_REQUEST"; }\n${script}`, {
+					PULL_REQUEST: JSON.stringify({
+						draft: false,
+						labels: labels.map((name) => ({ name })),
+						base: { ref: base },
+					}),
+					GITHUB_REPOSITORY: "hephaestus-build/Hephaestus",
+					PR_NUMBER: "1",
+					DEFAULT_BRANCH: "main",
+					RELEASE_CANDIDATE: releaseCandidate,
+				});
+				assert.equal(run.failed, false, run.diagnosis);
+				assert.equal(run.outputs.light, light, JSON.stringify([base, labels, releaseCandidate]));
+			}
+		},
+	);
+
+	void test("a run into an integration branch aliases no image of main", () => {
+		const alias = namedStep(
+			cicd,
+			["jobs", "detect-changes"],
+			"Resolve the commit unchanged images are aliased from",
+		).get("if");
+		const integration = "integration/practice-workflows";
+		// The base that the run read, and the one in the event: a re-run replays the event, and a read can fail.
+		for (const [event, read, inEvent, resolves] of [
+			["pull_request", "main", "main", "true"],
+			["pull_request", "feat/layer", "feat/layer", "true"],
+			["pull_request", "integration-notes", "integration-notes", "true"],
+			["pull_request", integration, integration, "false"],
+			["pull_request", integration, "feat/layer", "false"],
+			["pull_request", "main", integration, "true"],
+			["pull_request", "", integration, "false"],
+			["merge_group", "", "", "true"],
+			["push", "", "", "false"],
+		] as const) {
+			const context = {
+				github: { event_name: event, event: { pull_request: { base: { ref: inEvent } } } },
+				steps: { opt_in: { outputs: read === "" ? {} : { base: read } } },
+			};
+			assert.equal(
+				expandExpressions(`\${{ ${String(alias)} }}`, context),
+				resolves,
+				JSON.stringify([event, read, inEvent]),
+			);
+		}
+	});
+
 	// One draft decision: `draft-tier`, the fork clause in `full-integration` and the record step that the
 	// latency report reads must agree on every read, because outputs cannot read each other. A
 	// same-repository pull request runs the shards only for `ci:full`, a failed read or a release candidate.
