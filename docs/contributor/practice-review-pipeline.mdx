@@ -188,7 +188,7 @@ A running review, a person's requested review, and a newer event at the same ver
 
 The unmeasured practices of a replaced review get a withheld membership with the reason `REPLACED`.
 
-At claim, before the retry, budget, model and pool checks, `ReviewStartService.endBeforeStart` ends a queued event review that is provably obsolete:
+At claim, before the retry, budget, model and pool checks, `ReviewStart.endIfUnwanted` makes both checks. It ends a replaced review as above, and a queued event review that is provably obsolete:
 
 - **Out of scope.** The review scope no longer covers the work, or the person of each listed practice. Each practice gets `OUTSIDE_REVIEW_SCOPE`.
 - **Superseded.** A newer review of the item measured each listed practice or can still measure it. Each practice gets `REPLACED`.
@@ -198,6 +198,18 @@ A superseded review and its job end with `REPLACED`.
 An out-of-scope review and its job end with `STALE_ROLLOUT_REVISION`.
 Moved sources alone end nothing: the run captures the sources again.
 A started review, a person's requested review, a trial, a scheduled or backfill review, and a review in an inactive workspace are never ended here.
+
+An admin can hide each person whose work a queued review would read.
+If neither check ended the review, the claim then ends it (`ReviewStart.endForHiddenPeople`), and no attempt starts.
+Each practice gets `ROLE_UNAVAILABLE`, and the review ends `PARTIAL` with `READINESS_REFUSED`, as after a run.
+If the review was already cancelled, or its cancellation was requested, it keeps that stop, and only its job ends.
+A review with one other person, or with an assignment that names nobody, runs.
+
+`ReviewPermission` is the one rule that says whether a review may start and go on. The claim, each recheck at a boundary and each model call ask it.
+The claim first acts on an AI choice or a team AI rule that refuses the review.
+Otherwise, while the workspace is paused or closing, the claim puts the review back and spends no retry. A review that already runs ends.
+
+A composition that is claimed only to withhold calls no model. An AI choice or the team AI rule does not end its steps, so each open destination gets its recorded reason. Every other refusal ends it.
 
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.

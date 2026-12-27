@@ -1,4 +1,8 @@
-import { untilGatewayTakes } from "./gateway-connection.ts";
+import {
+	PROXY_REFUSAL_HEADER,
+	untilGatewayDecides,
+	untilGatewayTakes,
+} from "./gateway-connection.ts";
 import {
 	type Answer,
 	type ModelSettings,
@@ -134,7 +138,18 @@ export interface Client {
 	) => Promise<ToolAnswer>;
 	stop: (reason: Stop | "COMPLETE") => Promise<void>;
 	close: (stops: Map<Destination, Stop>) => Promise<Passing | null>;
-	model: (protocol: Protocol, body: string) => Promise<Answer>;
+	/**
+	 * Sends one model call. While the gateway is busy the call is sent again, until the composition's deadline.
+	 *
+	 * @param deadline in epoch milliseconds
+	 * @param sending called before each send, so that the caller can tell the call from the wait before it
+	 */
+	model: (
+		protocol: Protocol,
+		body: string,
+		deadline: number,
+		sending?: () => void,
+	) => Promise<Answer>;
 }
 
 export function compositionClient(gateway: Gateway): Client {
@@ -190,15 +205,22 @@ export function compositionClient(gateway: Gateway): Client {
 				? null
 				: (PASSING.find((cause) => cause === handedOn) ?? fail("hand-on cause"));
 		},
-		async model(protocol, body) {
+		async model(protocol, body, deadline, sending) {
 			let response: Response;
 			try {
-				response = await send(gateway.proxyUrl + PROTOCOL_PATHS[protocol], {
-					method: "POST",
-					headers,
-					body,
-					signal: gateway.signal,
-				});
+				response = await untilGatewayDecides(
+					async () => {
+						sending?.();
+						return send(gateway.proxyUrl + PROTOCOL_PATHS[protocol], {
+							method: "POST",
+							headers,
+							body,
+							signal: gateway.signal,
+						});
+					},
+					AbortSignal.any([patience, AbortSignal.timeout(Math.max(0, deadline - Date.now()))]),
+				);
+				gateway.signal?.throwIfAborted();
 			} catch (error) {
 				if (gateway.signal?.aborted === true) {
 					throw error;
@@ -207,7 +229,7 @@ export function compositionClient(gateway: Gateway): Client {
 				return { status: 503, body: "", refusal: null };
 			}
 			const text = await response.text().catch(() => "");
-			const refusal = response.headers.get("Hephaestus-Proxy-Refusal");
+			const refusal = response.headers.get(PROXY_REFUSAL_HEADER);
 			if (!(response.headers.get("content-type") ?? "").includes("text/event-stream")) {
 				return { status: response.status, body: text, refusal };
 			}

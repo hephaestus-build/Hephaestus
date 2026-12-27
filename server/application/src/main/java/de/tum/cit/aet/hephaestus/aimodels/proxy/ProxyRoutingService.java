@@ -121,8 +121,8 @@ class ProxyRoutingService {
     @Nullable
     Consumer<Runnable> sendFence(ProxyRouting routing) {
         var attempt = routing.ownedAttempt();
-        var fence = attempt == null ? null : owners.fence(attempt.source());
-        if (attempt == null || fence == null) return null;
+        if (attempt == null) return null;
+        var fence = owners.fence(attempt.source());
         return handoff -> {
             switch (fence.send(attempt, routing.target(), handoff)) {
                 case SENT -> {}
@@ -130,6 +130,15 @@ class ProxyRoutingService {
                 case ENDED -> throw new ModelRequestRefused(false);
             }
         };
+    }
+
+    /**
+     * Whether the fence of the attempt's owner decides by itself if the call may go. The proxy then asks no rule after its
+     * waits, and it asks for the reason only when the fence refused.
+     */
+    boolean decidesAtSend(ProxyRouting routing) {
+        var attempt = routing.ownedAttempt();
+        return attempt != null && owners.decidesAtSend(attempt.source());
     }
 
     /**

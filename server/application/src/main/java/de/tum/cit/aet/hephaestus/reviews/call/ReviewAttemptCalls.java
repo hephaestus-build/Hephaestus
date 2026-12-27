@@ -5,12 +5,15 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.GatewayAttempts;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -19,38 +22,77 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewJobCall;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.TeamAiRuleUnreadable;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The model calls of a review job's attempt. The frozen route is no permission: each call reads the team AI rule and
- * its members' choices again, and the choices of the people who wrote what the attempt captured.
+ * The model calls of a review job's attempt. The frozen route is no permission: each call asks {@link ReviewPermission}
+ * again, and reads the choices of the people who wrote what the attempt captured.
  */
 @Component
 @ConditionalOnServerRole
-@RequiredArgsConstructor
-class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCallBilling {
+class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCallBilling, AttemptCallFence {
+    private static final Logger log = LoggerFactory.getLogger(ReviewAttemptCalls.class);
+
+    /** How long one send may hold its rows and its connection before the request leaves. */
+    private static final Duration SEND_TIMEOUT = Duration.ofSeconds(2);
+
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
     private final ReviewSnapshotQuery reviews;
-    private final ReviewMemberAiPolicy members;
-    private final TeamAiReviewCheck teamAi;
+    private final ReviewPermission permission;
+    private final RunModelRoutes routes;
     private final ReviewJobLifecycleService lifecycle;
     private final AttemptCopyReceipts receipts;
     private final ReviewRunKind reviewRuns;
     private final TransactionTemplate transactions;
+    private final TransactionTemplate sends;
+
+    ReviewAttemptCalls(
+            ReviewJobRepository jobs,
+            AgentRuns runs,
+            ReviewSnapshotQuery reviews,
+            ReviewPermission permission,
+            RunModelRoutes routes,
+            ReviewJobLifecycleService lifecycle,
+            AttemptCopyReceipts receipts,
+            ReviewRunKind reviewRuns,
+            PlatformTransactionManager manager) {
+        this.jobs = jobs;
+        this.runs = runs;
+        this.reviews = reviews;
+        this.permission = permission;
+        this.routes = routes;
+        this.lifecycle = lifecycle;
+        this.receipts = receipts;
+        this.reviewRuns = reviewRuns;
+        this.transactions = new TransactionTemplate(manager);
+        this.sends = new TransactionTemplate(manager);
+        this.sends.setTimeout((int) SEND_TIMEOUT.toSeconds());
+    }
 
     @Override
     public CallSource source() {
@@ -102,14 +144,81 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     public @Nullable Refusal refusal(CallAttempt attempt, ModelTarget model) {
         var job = job(attempt).orElse(null);
         if (job == null) return Refusal.AI_CHOICE;
-        if (!teamAi.permits(attempt.workspaceId(), job.reviewId())) return Refusal.TEAM_AI_NOT_PERMITTED;
-        if (!members.allows(job, model)) return Refusal.AI_CHOICE;
+        var refused = switch (permission.ask(new AgentRunRef(job.runId(), job.workspaceId()))) {
+            case May(var models) -> serves(models, job, model) ? null : Refusal.AI_CHOICE;
+            // The dispatch recheck of the run ends it for a pause.
+            case Later _ -> null;
+            case Never never ->
+                switch (never.why()) {
+                    case TEAM_AI -> Refusal.TEAM_AI_NOT_PERMITTED;
+                    // The dispatch recheck ends the run with this cause.
+                    case NOT_SERVED -> null;
+                    case GONE, ERASED, UNATTRIBUTED, REQUESTER_LEFT, AI_CHOICE, HIDDEN -> Refusal.AI_CHOICE;
+                };
+        };
+        if (refused != null) return refused;
+        if (!writerRefusesAi(job)) return null;
+        return job.admitted() ? Refusal.INPUTS_GONE : Refusal.INPUTS_OUTDATED;
+    }
+
+    private boolean serves(Set<DataHandlingTier> models, ReviewJobCall job, ModelTarget model) {
+        return routes.kindOf(job.workspaceId(), model).filter(models::contains).isPresent();
+    }
+
+    private boolean writerRefusesAi(ReviewJobCall job) {
         // The results of a sealed review were read under the capture of the attempt that sealed it. A composition reads
         // that capture and captures nothing again.
         Integer sealed = job.admitted() ? job.admissionAttempt() : null;
-        if (!receipts.writerRefusesAi(job.id(), job.workspaceId(), sealed == null ? job.attempt() : sealed))
-            return null;
-        return sealed == null ? Refusal.INPUTS_OUTDATED : Refusal.INPUTS_GONE;
+        return receipts.writerRefusesAi(job.id(), job.workspaceId(), sealed == null ? job.attempt() : sealed);
+    }
+
+    /**
+     * Holds what the answer rests on until the request has left, so an erasure, a pause, and a leave or a new AI choice
+     * of a person whom the review is about come before the send and refuse it, or after it. It waits for none of these
+     * writers. Before it holds anything, it can wait for a write of the run's own row, such as a renewed lease.
+     */
+    @Override
+    public Sent send(CallAttempt attempt, ModelTarget model, Runnable send) {
+        UUID run = attempt.runId();
+        if (run == null) return Sent.ENDED;
+        var left = new AtomicBoolean();
+        try {
+            return sends.execute(status -> {
+                // First, because only this lock can wait: the send then waits while it holds nothing, and every read
+                // comes after the wait.
+                runs.requireCurrent(
+                        new AgentRunFence(run, attempt.workspaceId(), ReviewRunKind.epoch(attempt.number())));
+                switch (permission.askHeld(new AgentRunRef(run, attempt.workspaceId()))) {
+                    case Never _ -> {
+                        return Sent.ENDED;
+                    }
+                    case Later(var reason) -> {
+                        return reason == WaitReason.BUSY ? Sent.BUSY : Sent.ENDED;
+                    }
+                    case May(var models) -> {
+                        var job = job(attempt).orElse(null);
+                        if (job == null
+                                || !job.isHeldBy(run, attempt.number())
+                                || !serves(models, job, model)
+                                || writerRefusesAi(job)) return Sent.ENDED;
+                    }
+                }
+                left.set(true);
+                send.run();
+                return Sent.SENT;
+            });
+        } catch (StaleRunException ended) {
+            return Sent.ENDED;
+        } catch (DataAccessException | TransactionException | TeamAiRuleUnreadable unread) {
+            // The request may have left already, and a second one would be paid twice.
+            if (left.get()) throw unread;
+            // No answer, for example without a free connection or after the time limit: the call asks again.
+            log.warn(
+                    "A review's model call asks again, because its last check failed: runId={}, failure={}",
+                    run,
+                    unread.getClass().getSimpleName());
+            return Sent.BUSY;
+        }
     }
 
     /**

@@ -284,6 +284,11 @@ public class EvidenceReceipts {
         fence.holdForCapture();
     }
 
+    /** As {@link #holdCopyAdmission}, or false at once while an erasure holds the fence. */
+    public boolean tryHoldCopyAdmission() {
+        return fence.tryHoldForCapture();
+    }
+
     /**
      * The still-owning admitting attempt may finish from the capture it received. Incomplete copied-job lineage
      * prevents retaining or recovering its inputs, not this live writer. Its READY receipt must still be unique

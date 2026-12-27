@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { syncBuiltinESMExports } from "node:module";
+import { mock, test } from "node:test";
+// oxlint-disable-next-line no-restricted-imports -- the length of each wait is the behavior under test, and the mock takes none
+import timers from "node:timers/promises";
 
 import {
 	gatewayConnectionFailure,
+	untilGatewayDecides,
 	untilGatewayTakes,
 } from "../../../main/resources/agent/gateway-connection.ts";
 import { compositionClient } from "../../../main/resources/agent/review-composer-gateway.ts";
@@ -76,4 +80,38 @@ void test("a composition's call waits while its server restarts", async () => {
 	});
 	await client.stop("COMPLETE");
 	assert.equal(calls, 3);
+});
+
+/** What the proxy answers while another transaction holds what the call's permission reads. */
+function busy(cancelled: () => void = () => undefined): Response {
+	return new Response(new ReadableStream({ cancel: cancelled }), {
+		status: 503,
+		headers: { "Hephaestus-Proxy-Refusal": "CONTEXT_BUSY" },
+	});
+}
+
+void test("a busy gateway is asked again after growing waits, and each refused answer lets its connection go", async (t) => {
+	const waits: number[] = [];
+	const wait = mock.method(timers, "setTimeout", async (ms?: number) => {
+		waits.push(ms ?? 0);
+	});
+	syncBuiltinESMExports();
+	t.after(() => {
+		wait.mock.restore();
+		syncBuiltinESMExports();
+	});
+	let calls = 0;
+	let released = 0;
+	const answer = await untilGatewayDecides(async () => {
+		calls += 1;
+		return calls <= 6
+			? busy(() => {
+					released += 1;
+				})
+			: Response.json({});
+	}, new AbortController().signal);
+
+	assert.equal(answer.status, 200);
+	assert.deepEqual(waits, [1000, 2000, 4000, 8000, 15_000, 15_000]);
+	assert.equal(released, 6);
 });

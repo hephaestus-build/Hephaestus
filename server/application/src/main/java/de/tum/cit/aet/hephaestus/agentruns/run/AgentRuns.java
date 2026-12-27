@@ -702,7 +702,7 @@ public class AgentRuns {
     /** Why a claim could not start its run now. */
     @NamedInterface(name = "runs", propagate = false)
     public enum Deferral {
-        /** A lifecycle write holds the run's domain row. */
+        /** The domain cannot start the run for now: a write holds its row, its workspace is paused, or an answer changed. */
         LOCKED,
         /** The model's pool has no room for the run. */
         MODEL_POOL

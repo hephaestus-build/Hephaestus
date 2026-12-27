@@ -3,13 +3,14 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.WorkspaceRunHandler;
+import de.tum.cit.aet.hephaestus.agentruns.run.RunOwner;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -23,19 +24,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @NamedInterface(name = "jobs", propagate = false)
-public class ReviewRunKind implements WorkspaceRunHandler {
+public class ReviewRunKind implements RunOwner {
 
     /** How many attempts past the retry limit may withhold what an admitted review still has open. */
     static final int WITHHOLD_ATTEMPTS = 3;
@@ -84,8 +81,10 @@ public class ReviewRunKind implements WorkspaceRunHandler {
     private final ReviewStart reviewStart;
     private final ReviewFeedbackRepairs repairs;
     private final MeterRegistry meters;
+    private final Meter.MeterProvider<Counter> compositionUnconfirmed;
     private final ApplicationEventPublisher events;
     private final ReviewJobLifecycleService lifecycle;
+    private final ReviewPermission permission;
 
     ReviewRunKind(
             ReviewJobRepository jobs,
@@ -98,7 +97,8 @@ public class ReviewRunKind implements WorkspaceRunHandler {
             ReviewFeedbackRepairs repairs,
             MeterRegistry meters,
             ApplicationEventPublisher events,
-            ReviewJobLifecycleService lifecycle) {
+            ReviewJobLifecycleService lifecycle,
+            ReviewPermission permission) {
         this.jobs = jobs;
         this.runs = runs;
         this.capacity = capacity;
@@ -110,29 +110,31 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         this.meters = meters;
         this.events = events;
         this.lifecycle = lifecycle;
-        compositionUnconfirmed(AgentRunStopReason.ATTEMPTS_EXHAUSTED);
-        compositionUnconfirmed(AgentRunStopReason.DEADLINE);
+        this.permission = permission;
+        this.compositionUnconfirmed = Counter.builder(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED)
+                .description("Admitted reviews whose runs ended before they confirmed each destination")
+                .tag("outcome", "unrecorded")
+                .withRegistry(meters);
+        // Both series exist before the first loss, so an increase shows it.
+        compositionUnconfirmed.withTag("cause", "retries_exhausted");
+        compositionUnconfirmed.withTag("cause", "deadline");
     }
 
-    /**
-     * Only the people whose work the job reviews. Who started the review does not count: the workspace asked for it. For
-     * a private review the person who asked for it counts, and it stops when they leave. Empty for a private review
-     * whose requester an erasure removed, so it stops too.
-     */
+    /** A claim that composes nothing calls no model, so no rule about models ends it before it records the cause. */
     @Override
-    public Optional<Members.Work> work(AgentRunRef run) {
-        var rows = jobs.findReviewedPeople(run.id(), run.workspaceId());
-        if (rows.isEmpty()) return Optional.empty();
-        var review = rows.getFirst();
-        var people = rows.stream()
-                .map(ReviewJobRepository.ReviewedPerson::getAccountId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toUnmodifiableSet());
-        Members.Audience audience = review.getAudience() == ReviewAudience.TEAM
-                ? new Members.Team()
-                : people.isEmpty() ? new Members.Nobody() : new Members.People(people);
-        return Optional.of(
-                new Members.Work(run.workspaceId(), audience, ServingUse.STARTED_REVIEW, review.getRequestedAt()));
+    public Answer mayGo(AgentRunRef run) {
+        var answer = permission.ask(run).answer();
+        if (!(answer instanceof End)) return answer;
+        boolean onlyWithholds = runs.facts(run)
+                .filter(facts -> jobs.claimOnlyWithholds(run.id(), run.workspaceId(), facts.leaseEpoch()))
+                .isPresent();
+        return onlyWithholds ? permission.askToWithhold(run).answer() : answer;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Answer mayGoHeld(AgentRunRef run) {
+        return permission.askHeld(run).answer();
     }
 
     /** The claim epoch of a review attempt ({@link ReviewAttemptNumber}). */
@@ -217,7 +219,7 @@ public class ReviewRunKind implements WorkspaceRunHandler {
             jobs.transitionStatusOwnedBy(
                     job.getId(), ReviewJobStatus.FAILED, Instant.now(), LOST_AT_LIMIT, lost.runId(), job.getAttempt());
             log.info("Review attempt lost its lease at the retry limit, so the review fails: jobId={}", job.getId());
-            return new End();
+            return new AgentRunHandler.End();
         }
         jobs.requeueRunning(job.getId(), lost.runId(), job.getAttempt());
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
@@ -300,7 +302,8 @@ public class ReviewRunKind implements WorkspaceRunHandler {
                     RefusalOutcome.COMPOSITION_UNCONFIRMED);
             // Counted and logged once the reaper's take-back commits; a run that another replica took back rolls this
             // back.
-            var counter = compositionUnconfirmed(reason);
+            var counter = compositionUnconfirmed.withTag(
+                    "cause", reason == AgentRunStopReason.DEADLINE ? "deadline" : "retries_exhausted");
             UUID reviewId = job.getReviewId();
             UUID jobId = job.getId();
             TransactionCallbacks.afterCommit(() -> {
@@ -444,7 +447,8 @@ public class ReviewRunKind implements WorkspaceRunHandler {
     @Transactional(propagation = Propagation.MANDATORY)
     public LossOutcome continueOverdueComposition(AgentRunFence fence) {
         var job = jobs.lockByRun(fence.runId(), fence.workspaceId()).orElse(null);
-        if (job == null || !job.isHeldBy(fence) || !ResultAdmissionService.isAdmitted(job)) return new End();
+        if (job == null || !job.isHeldBy(fence) || !ResultAdmissionService.isAdmitted(job))
+            return new AgentRunHandler.End();
         var next = runs.continueOverdue(
                 fence, AgentRuns.backoff(spentAttempts(job) + 1), null, ReviewCompositionBasis.RETENTION);
         if (jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), next.id()) == 0)
@@ -468,14 +472,6 @@ public class ReviewRunKind implements WorkspaceRunHandler {
                     .log("A review's composition passed its deadline before it closed; another attempt continues it");
         });
         return new Continued(next);
-    }
-
-    private Counter compositionUnconfirmed(AgentRunStopReason reason) {
-        return Counter.builder(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED)
-                .description("Admitted reviews whose runs ended before they confirmed each destination")
-                .tag("cause", reason == AgentRunStopReason.DEADLINE ? "deadline" : "retries_exhausted")
-                .tag("outcome", "unrecorded")
-                .register(meters);
     }
 
     /** The work deadline shared by the model, composer and provider readback, before the driver's abort. */

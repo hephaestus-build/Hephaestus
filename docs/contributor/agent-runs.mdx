@@ -582,6 +582,7 @@ This section gives the mechanism for runs.
   Its folder resume also runs under the copy fence, which ending a review run takes.
   Both use `check`, and the route ends the run once they unwound. Elsewhere `require` ends the run at once.
 - The model proxy checks again with the boundary `MODEL_DISPATCH` just before each request leaves for the provider, after every wait for capacity or budget (`ProxyRoutingService.dispatchRefusal`).
+  A review's call is different. Its owner decides every rule again in the transaction of the send (`ReviewAttemptCalls.send`), so the proxy makes this check only to name the reason of a refusal.
   A refused call answers `409` with the refusal `AUTHORITY_CHANGED` and the text of an ended attempt, so each runner stops as it does for a lost lease.
   A capability probe and a report draft carry no workspace authority, and skip the check.
 - `AgentRunAuthority` skips only a report draft. An answer without a workspace carries an account stamp.
