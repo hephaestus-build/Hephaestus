@@ -159,7 +159,9 @@ export const Closed = meta.story({
 		await expect(
 			canvas.getByRole("link", { name: "public issue #398 (opens in a new tab)" }),
 		).toBeVisible();
-		await expect(canvas.getByText(/Filed as/u)).toHaveTextContent(/ · Closed as done$/u);
+		await expect(canvas.getByText(/Filed as/u)).toHaveTextContent(
+			/Filed as public issue #398.*· Closed as done$/u,
+		);
 	},
 });
 
