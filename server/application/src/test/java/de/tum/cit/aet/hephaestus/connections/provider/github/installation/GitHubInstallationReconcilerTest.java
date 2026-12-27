@@ -95,7 +95,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("\"2026-11-01T00:00:00Z\"");
 
         verify(binding).reportSuspension(5001L, true);
-        verify(binding, never()).reportListed(any(), any());
+        verify(binding, never()).report(any());
         verifyNoInteractions(accountWorkspaces);
     }
 
@@ -120,7 +120,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheNextInstallationWhenOneFails() {
-        when(binding.reportListed(any(), any()))
+        when(binding.report(any()))
                 .thenThrow(new IllegalStateException("fixture"))
                 .thenReturn(new Reported(false, 12L));
 
@@ -131,7 +131,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheInstallationsOfEveryPage() {
-        when(binding.reportListed(any(), any())).thenReturn(new Reported(false, 11L));
+        when(binding.report(any())).thenReturn(new Reported(false, 11L));
 
         start(github(installations(101), null));
 
@@ -149,14 +149,14 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     private List<Long> boundInstallations() {
         var bound = ArgumentCaptor.forClass(InstallationData.class);
-        verify(binding, atLeastOnce()).reportListed(bound.capture(), any());
+        verify(binding, atLeastOnce()).report(bound.capture());
         return bound.getAllValues().stream()
                 .map(InstallationData::installationId)
                 .toList();
     }
 
     private void reported(Reported reported) {
-        when(binding.reportListed(INSTALLATION, "selected")).thenReturn(reported);
+        when(binding.report(INSTALLATION)).thenReturn(reported);
     }
 
     /** The server start. GitHub lists one installation for each value of {@code suspended_at}. */

@@ -360,11 +360,11 @@ await test("selects the tooling tests for the bundled catalog and guidance they 
 	const globs = await filterGlobs("tooling");
 	const practices = "server/application/src/main/resources/practices/";
 	for (const [file, scopes] of [
-		[`${practices}guidance/a-practice/figures/a.svg`, ["agents", "server", "webapp"]],
+		[`${practices}group/a-practice/figures/a.svg`, ["agents", "server", "webapp"]],
 		// A guide is product voice: the webapp scope runs the prose gate on it.
-		[`${practices}guidance/a-practice/guide.md`, ["agents", "server", "webapp"]],
-		[`${practices}default-catalog.schema.json`, ["agents", "server"]],
-		[`${practices}default-catalog.json`, ["agents", "server", "webapp"]],
+		[`${practices}group/a-practice/guide.md`, ["agents", "server", "webapp"]],
+		[`${practices}group/a-practice/practice.md`, ["agents", "server", "webapp"]],
+		[`${practices}catalog.yaml`, ["agents", "server", "webapp"]],
 	] as const) {
 		assert.deepEqual(scopesFor([file]), scopes, file);
 		assert.ok(matchesAny(file, globs), `the tooling filter must select ${file}`);

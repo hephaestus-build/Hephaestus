@@ -233,7 +233,6 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
 
         var rows = source.buildPayload(1L, 2L).path("results");
         assertThat(rows.get(0).path("work").path("number").asInt()).isEqualTo(421);
-        assertThat(rows.get(0).path("work").path("title").asString()).isEqualTo("Add retry");
         assertThat(rows.get(0).path("work").path("url").asString()).isEqualTo("https://example.com/pr/421");
         assertThat(rows.get(1).has("work")).isFalse();
         assertThat(source.inspect(1, 2, named)
@@ -242,6 +241,61 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
                         .path("number")
                         .asInt())
                 .isEqualTo(421);
+    }
+
+    /** Work without a number is named by its kind. */
+    @Test
+    void shouldNameTheReviewedWorkByItsReferenceAndNotByItsTitleInOverviewAndDetail() {
+        var results = mock(ResultHistoryQuery.class);
+        var labels = mock(RegisteredItemLabels.class);
+        var pullRequest = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null);
+        var document = new ItemRef(1, 42, new ItemKind("docs.document"), 422L, null, null);
+        UUID numbered = UUID.randomUUID();
+        UUID unnumbered = UUID.randomUUID();
+        var first = entry(numbered, pullRequest);
+        var second = entry(unnumbered, document);
+        when(results.forDeveloper(eq(1L), eq(2L), any(), eq(91))).thenReturn(List.of(first, second));
+        when(results.find(1, numbered, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.of(first));
+        when(results.find(1, unnumbered, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.of(second));
+        var named = Map.of(
+                41L,
+                new ItemLabel(
+                        41,
+                        "!421",
+                        "Pair with Alex Example",
+                        "merge request",
+                        421,
+                        "org/repo",
+                        "https://example.com/mr/421",
+                        IntegrationKind.GITLAB),
+                42L,
+                new ItemLabel(
+                        42,
+                        "Notes for Alex Example",
+                        "Notes for Alex Example",
+                        "document",
+                        null,
+                        "Handbook",
+                        null,
+                        IntegrationKind.OUTLINE));
+        when(labels.modelLabels(eq(1L), any())).thenReturn(named);
+        var source = source(results, labels);
+
+        var overview = source.buildPayload(1L, 2L);
+        var numberedDetail = source.inspect(1, 2, numbered);
+        var unnumberedDetail = source.inspect(1, 2, unnumbered);
+
+        for (var read : List.of(overview, numberedDetail, unnumberedDetail))
+            assertThat(read.toString()).doesNotContain("Alex Example");
+        var json = new JsonMapper();
+        for (var work : List.of(overview.at("/results/0/work"), numberedDetail.at("/result/work")))
+            assertThat(work)
+                    .isEqualTo(json.readTree(
+                            "{\"title\":\"!421\",\"number\":421,\"url\":\"https://example.com/mr/421\"}"));
+        for (var work : List.of(overview.at("/results/1/work"), unnumberedDetail.at("/result/work")))
+            assertThat(work).isEqualTo(json.readTree("{\"title\":\"document\"}"));
     }
 
     @Test

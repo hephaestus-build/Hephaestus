@@ -19,11 +19,10 @@ class CatalogCriteriaCasesTest extends BaseUnitTest {
     @Test
     void shouldKeepEvaluationCasesBoundToShippedPractices() throws IOException {
         var mapper = JsonMapper.builder().build();
-        try (var catalogueStream = getClass().getResourceAsStream("/practices/default-catalog.json");
-                var casesStream = getClass().getResourceAsStream("/practices/criteria-cases.json")) {
-            assertThat(catalogueStream).isNotNull();
+        try (var casesStream = getClass().getResourceAsStream("/practices/criteria-cases.json")) {
+
             assertThat(casesStream).isNotNull();
-            var catalogue = mapper.readTree(Objects.requireNonNull(catalogueStream));
+            var catalogue = ShippedCatalogFixture.tree();
             Set<String> slugs = new HashSet<>();
             for (var group : catalogue.path("groups")) {
                 for (var practice : group.path("practices")) {
@@ -73,11 +72,9 @@ class CatalogCriteriaCasesTest extends BaseUnitTest {
     @Test
     void shouldGiveEachAutomatedIssueAndPullRequestPracticeACase() throws IOException {
         var mapper = JsonMapper.builder().build();
-        try (var catalogueStream = getClass().getResourceAsStream("/practices/default-catalog.json");
-                var casesStream = getClass().getResourceAsStream("/practices/criteria-cases.json")) {
+        try (var casesStream = getClass().getResourceAsStream("/practices/criteria-cases.json")) {
             Map<String, String> automated = new HashMap<>();
-            for (var group :
-                    mapper.readTree(Objects.requireNonNull(catalogueStream)).path("groups")) {
+            for (var group : ShippedCatalogFixture.tree().path("groups")) {
                 for (var practice : group.path("practices")) {
                     if (Set.of("scm.issue", "scm.pull_request")
                                     .contains(practice.path("kind").asString())

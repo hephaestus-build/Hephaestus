@@ -26,9 +26,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetri
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -235,21 +233,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     @Override
     @Transactional(readOnly = true)
     public boolean readersListingDue(Long scopeId, Long syncTargetId, Instant now, Duration renewAfter) {
-        return repositoryToMonitorRepository
-                .findById(syncTargetId)
-                .filter(rtm -> {
-                    Workspace workspace = rtm.getWorkspace();
-                    return workspace != null && scopeId.equals(workspace.getId());
-                })
-                .map(RepositoryToMonitor::getReaders)
-                .map(readers -> {
-                    Instant listedAt = readers.getReadersSyncedAt();
-                    return readers.getVisibilityClass() != VisibilityClass.RESTRICTED
-                            || readers.getProofState() != ProofState.PROVEN
-                            || listedAt == null
-                            || listedAt.isBefore(now.minus(renewAfter));
-                })
-                .orElse(false);
+        return repositoryToMonitorRepository.readersListingDue(scopeId, syncTargetId, now.minus(renewAfter));
     }
 
     @Override

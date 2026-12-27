@@ -37,18 +37,15 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding.Reported;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces.State;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -89,9 +86,6 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     private AccountWorkspaces accountWorkspaces;
 
     @Mock
-    private WorkspaceRoots workspaceRoots;
-
-    @Mock
     private StoredConnectionQuery connections;
 
     @Mock
@@ -125,13 +119,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                 uninstalls,
                 recorder,
                 new InstalledAccounts(
-                        accountWorkspaces,
-                        workspaceRoots,
-                        workspaces,
-                        provisioning,
-                        connections,
-                        namespaces,
-                        repositories));
+                        accountWorkspaces, workspaces, provisioning, connections, namespaces, repositories));
         lenient().when(accountWorkspaces.allows("acme")).thenReturn(true);
         lenient()
                 .when(accountWorkspaces.create(anyString(), any(), anyString(), any(), any()))
@@ -159,7 +147,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         var unnamed =
                 new InstallationData(INSTALLATION, ACCOUNT, null, GitHubAccountType.ORGANIZATION, null, List.of());
 
-        assertThat(binding.report(unnamed, null)).isEqualTo(new Reported(false, null));
+        assertThat(binding.report(unnamed)).isEqualTo(new Reported(false, null));
 
         verifyNoInteractions(gitHubInstallations, provisioning, repositories, connector, connections, workspaces);
     }
@@ -192,18 +180,10 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         var repository = new FirstRepository(9001L, "acme/hello", "hello", false, Instant.EPOCH);
         var installation = new InstallationData(INSTALLATION, ACCOUNT, "acme", accountType, null, List.of(repository));
 
-        assertThat(binding.report(installation, RepositorySelection.SELECTED))
-                .isEqualTo(new Reported(false, WORKSPACE));
+        assertThat(binding.report(installation)).isEqualTo(new Reported(false, WORKSPACE));
 
         var order = inOrder(
-                copies,
-                gitHubInstallations,
-                connections,
-                namespaces,
-                accountWorkspaces,
-                workspaceRoots,
-                provisioning,
-                repositories);
+                copies, gitHubInstallations, connections, namespaces, accountWorkspaces, provisioning, repositories);
         order.verify(copies).holdForCapture();
         order.verify(gitHubInstallations).hold(INSTALLATION, ACCOUNT, accountType);
         order.verify(connections).findInstallationWorkspaceId(INSTALLATION);
@@ -218,23 +198,9 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                         null,
                         organization ? null : new PersonIdentity(PROVIDER, Long.toString(ACCOUNT), null));
         order.verify(accountWorkspaces).renameAccount(WORKSPACE, "acme");
-        order.verify(workspaceRoots).selectRepositories(WORKSPACE, RepositorySelection.SELECTED);
         verifyBound(order.verify(provisioning));
         order.verify(repositories).follow(eq(INSTALLATION), any(), eq(WORKSPACE), eq(true), eq(List.of(repository)));
         order.verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, accountType, WORKSPACE);
-    }
-
-    @ParameterizedTest
-    @CsvSource(
-            nullValues = "none",
-            value = {"all, ALL", "Selected, SELECTED", "unknown, none", "none, none"})
-    void shouldTakeOverOnlyASelectionThatItKnowsFromTheListOfGitHub(
-            @Nullable String listed, @Nullable RepositorySelection stored) {
-        binding.reportListed(installation(GitHubAccountType.ORGANIZATION), listed);
-
-        if (stored == null) verify(workspaceRoots, never()).selectRepositories(anyLong(), any());
-        else verify(workspaceRoots).selectRepositories(WORKSPACE, stored);
-        verifyBound(verify(provisioning));
     }
 
     @Test
@@ -429,7 +395,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         var installation =
                 new InstallationData(INSTALLATION, null, "acme", GitHubAccountType.ORGANIZATION, null, List.of());
 
-        assertThat(binding.report(installation, null).workspaceId()).isNull();
+        assertThat(binding.report(installation).workspaceId()).isNull();
 
         assertNothingBound();
         assertNothingRecorded();
@@ -440,7 +406,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         lenient().when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
         lenient().when(gitHubInstallations.requiresApproval()).thenReturn(true);
 
-        assertThat(binding.adopt(installation(GitHubAccountType.ORGANIZATION), RepositorySelection.ALL, 4L))
+        assertThat(binding.adopt(installation(GitHubAccountType.ORGANIZATION), 4L))
                 .contains(WORKSPACE);
 
         verify(accountWorkspaces).create(eq("acme"), eq(AccountType.ORG), anyString(), eq(4L), any());
@@ -470,23 +436,14 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         Supplier<String> connection = mock();
         when(connection.get()).thenReturn("stored");
 
-        assertThat(binding.connect(
-                        new VerifiedInstallation(installation, RepositorySelection.ALL), WORKSPACE, connection))
+        assertThat(binding.connect(new VerifiedInstallation(installation), WORKSPACE, connection))
                 .isEqualTo("stored");
 
-        var order = inOrder(
-                gitHubInstallations,
-                workspaces,
-                connections,
-                accountWorkspaces,
-                workspaceRoots,
-                connection,
-                repositories);
+        var order = inOrder(gitHubInstallations, workspaces, connections, accountWorkspaces, connection, repositories);
         order.verify(gitHubInstallations).hold(INSTALLATION, ACCOUNT, GitHubAccountType.ORGANIZATION);
         order.verify(workspaces).findStateForUpdate(WORKSPACE);
         order.verify(connections).findAll(WORKSPACE, IntegrationKind.GITHUB);
         order.verify(accountWorkspaces).renameAccount(WORKSPACE, "acme");
-        order.verify(workspaceRoots).selectRepositories(WORKSPACE, RepositorySelection.ALL);
         order.verify(connection).get();
         order.verify(repositories).follow(eq(INSTALLATION), any(), eq(WORKSPACE), eq(false), eq(List.of()));
         order.verify(gitHubInstallations, times(recordable ? 1 : 0))
@@ -525,10 +482,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         Supplier<String> connection = mock();
         when(connection.get()).thenReturn("stored");
 
-        binding.connect(
-                new VerifiedInstallation(installation(GitHubAccountType.USER), RepositorySelection.ALL),
-                WORKSPACE,
-                connection);
+        binding.connect(new VerifiedInstallation(installation(GitHubAccountType.USER)), WORKSPACE, connection);
 
         var order = inOrder(connection, connector);
         order.verify(connection).get();
@@ -539,7 +493,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     void shouldLeaveNothingToThePurgeWhenTheReportDoesNotNameTheAccountById() {
         known("ACTIVE");
 
-        binding.report(new InstallationData(INSTALLATION, null, "acme", GitHubAccountType.USER, null, List.of()), null);
+        binding.report(new InstallationData(INSTALLATION, null, "acme", GitHubAccountType.USER, null, List.of()));
 
         verifyBound(verify(provisioning));
         verify(connector, never()).leaveLoginToPurge(anyLong());
@@ -570,17 +524,16 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         order.verify(gitHubInstallations).forgetUnadopted(INSTALLATION);
     }
 
-    /** The purge ended the connection. The organization is stored also when no workspace takes the selection. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldGiveTheReportedSelectionOnlyToTheWorkspaceThatUsesTheInstallation(boolean uses) {
-        known(uses ? "ACTIVE" : "PURGED");
-        if (uses) activeConnectionOf(INSTALLATION);
+    /** A bind also takes the workspace and then the organization, so two of them for one installation cannot deadlock. */
+    @Test
+    void shouldHoldTheWorkspaceBeforeWorkStoresTheReportedOrganization() {
+        known("ACTIVE");
 
-        binding.reportSelection(installation(GitHubAccountType.ORGANIZATION), "all");
+        binding.reportAccount(installation(GitHubAccountType.ORGANIZATION));
 
-        verify(workspaceRoots, times(uses ? 1 : 0)).selectRepositories(WORKSPACE, RepositorySelection.ALL);
-        verify(repositories).follow(eq(INSTALLATION), any(), isNull(), eq(false), eq(List.of()));
+        var order = inOrder(workspaces, repositories);
+        order.verify(workspaces).findStateForUpdate(WORKSPACE);
+        order.verify(repositories).follow(eq(INSTALLATION), any(), isNull(), eq(false), eq(List.of()));
     }
 
     @Test
@@ -615,7 +568,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     private Reported report(GitHubAccountType accountType) {
-        return binding.report(installation(accountType), RepositorySelection.SELECTED);
+        return binding.report(installation(accountType));
     }
 
     private static InstallationData installation(GitHubAccountType accountType) {

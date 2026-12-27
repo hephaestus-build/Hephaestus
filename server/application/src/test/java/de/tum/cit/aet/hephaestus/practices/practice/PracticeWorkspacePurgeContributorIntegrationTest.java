@@ -18,12 +18,11 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The purge deletes one workspace's practices, versions, groups and practice repository in the purge's transaction. A
- * practice names its current version, and the database checks that reference only at commit.
+ * The purge deletes one workspace's practices, versions and groups in the purge's transaction. A practice names its
+ * current version, and the database checks that reference only at commit.
  */
 class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final List<String> TABLES =
-            List.of("practice_version", "practice", "practice_group", "workspace_practice_repository");
+    private static final List<String> TABLES = List.of("practice_version", "practice", "practice_group");
 
     @Autowired
     PracticeWorkspacePurgeContributor purge;
@@ -87,7 +86,7 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
         assertThatThrownBy(() -> purge.deleteWorkspaceData(mine)).isInstanceOf(IllegalTransactionStateException.class);
     }
 
-    /** A grouped practice with two versions, a draft, and a practice repository. */
+    /** A grouped practice with two versions, and a draft. */
     private long catalog(String suffix) {
         var owner = persistUser("purge-owner-" + suffix);
         var created = createWorkspace("purge-" + suffix, "Purge", "purge-org-" + suffix, AccountType.ORG, owner);
@@ -119,10 +118,6 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
                 null,
                 PracticeState.DRAFT,
                 null));
-        jdbc.update(
-                "INSERT INTO workspace_practice_repository (workspace_id, repository_item_id, updated_at)"
-                        + " VALUES (?, 4242, now())",
-                workspace);
         return workspace;
     }
 

@@ -95,8 +95,9 @@ The command compares committed, staged, unstaged, untracked, and deleted paths w
 | Changed path                                                                                                                                                                                         | Task                                  |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `webapp/**`                                                                                                                                                                                          | `affected:webapp`                     |
-| `server/**` outside the agent and practice script resources                                                                                                                                          | `affected:server`                     |
-| `server/**/resources/{agent,practices/scripts}/**`, `docker/agents/**`, `figma-plugin/**`, `evals/**` | `affected:agents`                     |
+| `server/**` outside the agent and practice resources                                                                                                                                          | `affected:server`                     |
+| `server/**/resources/agent/**`, `docker/agents/**`, `figma-plugin/**`, `evals/**` | `affected:agents`                     |
+| `server/application/src/main/resources/practices/**` | `affected:agents`, `affected:server` and `affected:webapp` |
 | `docs/**`                                                                                                                                                                                            | `affected:docs`                       |
 | `docs/images/readme/**`                                                                                                                                                                              | `affected:docs` and `affected:webapp` |
 | `.changeset/*.md` except `README.md` | `affected:changesets`: release-note validation, Markdown lint and prose |

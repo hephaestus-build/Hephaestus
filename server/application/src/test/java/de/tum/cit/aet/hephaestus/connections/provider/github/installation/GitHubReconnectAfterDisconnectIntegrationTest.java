@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -599,11 +598,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         long next = newId();
         deliver(created(next, account));
         doReturn(new AppInstallation(
-                        next,
-                        account.type(),
-                        new AppInstallation.Account(account.id(), account.login(), null),
-                        "all",
-                        null))
+                        next, account.type(), new AppInstallation.Account(account.id(), account.login(), null), null))
                 .when(installationTokens)
                 .installation(next);
 
@@ -782,15 +777,13 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     /** Starts {@code other} while a person's connection holds the installation, and ends when both have finished. */
     private void connectWhile(Runnable other, Workspace workspace, long installation, GitHubAccount account)
             throws Exception {
-        var verified = new VerifiedInstallation(
-                new InstallationData(
-                        installation,
-                        account.id(),
-                        account.login(),
-                        GitHubAccountType.valueOf(account.type().toUpperCase(Locale.ROOT)),
-                        null,
-                        List.of()),
-                RepositorySelection.ALL);
+        var verified = new VerifiedInstallation(new InstallationData(
+                installation,
+                account.id(),
+                account.login(),
+                GitHubAccountType.valueOf(account.type().toUpperCase(Locale.ROOT)),
+                null,
+                List.of()));
         var thread = Executors.newSingleThreadExecutor();
         try {
             Future<?> waiting = Objects.requireNonNull(transactions.execute(status -> {
@@ -954,7 +947,6 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                         installation,
                         1L,
                         account.type(),
-                        "all",
                         Map.of(),
                         List.of(),
                         new GitHubAccountDTO(account.id(), account.login(), account.type(), "")),
@@ -973,7 +965,6 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                         installation,
                         account.type(),
                         new AppInstallation.Account(account.id(), account.login(), null),
-                        "all",
                         null))
                 .when(installationTokens)
                 .installation(installation);

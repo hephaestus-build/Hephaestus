@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.BasisRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.FeedbackRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewRow;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ProblemRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -133,7 +133,7 @@ final class ResearchDatasetAssembler {
         }
         Set<UUID> problemIds = rows.problems().stream()
                 .filter(problem -> resultIds.contains(problem.resultId()))
-                .map(ResearchRows.ProblemRow::id)
+                .map(ProblemRow::id)
                 .collect(Collectors.toSet());
         Map<UUID, List<BasisRow>> basisByFeedback =
                 rows.basis().stream().collect(Collectors.groupingBy(BasisRow::feedbackId));

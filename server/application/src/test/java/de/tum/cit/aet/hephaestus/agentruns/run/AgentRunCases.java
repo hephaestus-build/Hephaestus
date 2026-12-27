@@ -39,8 +39,7 @@ final class AgentRunCases {
     /** The kinds that a sandbox claims. */
     static final Set<AgentRunKind> SANDBOX = EnumSet.of(REVIEW, REVIEW_COMPOSE, TURN, DRAFT_REPORT);
 
-    /** Every kind but the retired one, which the rule leaves out. */
-    private static final Set<AgentRunKind> KINDS = EnumSet.complementOf(EnumSet.of(AgentRunKind.DIGEST));
+    private static final Set<AgentRunKind> KINDS = EnumSet.allOf(AgentRunKind.class);
 
     private static final Duration DELAY = Duration.ofSeconds(30);
     private static final Duration DEFERRAL = Duration.ofSeconds(5);

@@ -79,61 +79,83 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                 41L);
     }
 
-    /** A tombstoned mirror row: no body, kept so a conversation can say it was removed. */
-    private static ProjectedDocument tombstoned(String slug, long mirrorId) {
-        return new ProjectedDocument(
-                "Product",
-                slug,
-                "Removed page",
-                null,
-                true,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                List.of(),
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                mirrorId);
+    /** A deleted document: its row keeps the title and has no body. */
+    private static ProjectedDocument deleted(String slug, long mirrorId) {
+        return withoutBody(slug, "Removed page", true, mirrorId);
     }
 
-    /**
-     * #5795 N9: a document that was already tombstoned when the build read it carries no words, so it is no source. The
-     * bind then has nothing to refuse, and the turn is not failed by a removed page in its archive.
-     */
+    private static ProjectedDocument withoutBody(String slug, String title, boolean deleted, long mirrorId) {
+        return new ProjectedDocument(
+                "Product", slug, title, null, deleted, null, null, null, null, null, null, null, null, List.of(), false,
+                null, null, null, null, null, mirrorId);
+    }
+
+    /** #5795 N9: the file holds live documents, and each document in it is a source of the turn. */
     @Test
-    void shouldReportOnlyLiveDocumentsAsSources() {
+    void shouldGiveOnlyLiveDocumentsWhenNoDocumentMatchesTheQuestion() {
+        UUID question = UUID.randomUUID();
+        when(conversationMessages.textForMessage(WORKSPACE_ID, 7L, question))
+                .thenReturn(Optional.of("something niche"));
+        when(projection.searchDocuments(
+                        eq(WORKSPACE_ID), anyString(), eq(DocumentCaptureSource.MAX_CONVERSATION_DOCUMENTS + 1)))
+                .thenReturn(List.of());
+        var stored = new ArrayList<>(List.of(doc("Product", "roadmap", "Roadmap", "Q3 plans.")));
+        for (long id = 0; id < DocumentCaptureSource.MAX_CONVERSATION_DOCUMENTS; id++)
+            stored.add(deleted("removed-" + id, 90L + id));
+        when(projection.documentsForWorkspace(WORKSPACE_ID)).thenReturn(stored);
+        var sources = new ArrayList<String>();
+        Map<String, byte[]> files = new LinkedHashMap<>();
+
+        provider.contribute(request(question, sources), files);
+
+        JsonNode root = objectMapper.readTree(Objects.requireNonNull(files.get("inputs/context/outline_docs.json")));
+        assertThat(root.path("documents").findValuesAsString("title")).containsExactly("Roadmap");
+        assertThat(root.path("hasMore").asBoolean()).isFalse();
+        assertThat(sources).containsExactly("41 inputs/context/outline_docs.json");
+    }
+
+    @Test
+    void shouldWriteNoFileWhenEveryDocumentIsDeleted() {
+        when(projection.documentsForWorkspace(WORKSPACE_ID)).thenReturn(List.of(deleted("removed", 90L)));
+        var sources = new ArrayList<String>();
+        Map<String, byte[]> files = new LinkedHashMap<>();
+
+        provider.contribute(request(null, sources), files);
+
+        assertThat(files).isEmpty();
+        assertThat(sources).isEmpty();
+    }
+
+    @Test
+    void shouldGiveALiveDocumentWhoseBodyIsNotStored() {
         when(projection.documentsForWorkspace(WORKSPACE_ID))
-                .thenReturn(List.of(tombstoned("removed", 90L), doc("Product", "roadmap", "Roadmap", "Q3 plans.")));
-        var documents = new ArrayList<Long>();
+                .thenReturn(List.of(withoutBody("archive", "Archive", false, 45L)));
+        var sources = new ArrayList<String>();
+        Map<String, byte[]> files = new LinkedHashMap<>();
 
-        provider.contribute(
-                new ConversationContextRequest(
-                        WORKSPACE_ID,
-                        7L,
-                        UUID.randomUUID(),
-                        null,
-                        Access.FULL,
-                        new ConversationContextRequest.Sources() {
-                            @Override
-                            public void outlineDocument(long documentId, String file) {
-                                documents.add(documentId);
-                            }
+        provider.contribute(request(null, sources), files);
 
-                            @Override
-                            public void repository(long repositoryId, String file) {}
-                        }),
-                new LinkedHashMap<>());
+        JsonNode entry = objectMapper
+                .readTree(Objects.requireNonNull(files.get("inputs/context/outline_docs.json")))
+                .path("documents")
+                .path(0);
+        assertThat(entry.path("title").asString()).isEqualTo("Archive");
+        assertThat(entry.path("body").asString()).isEqualTo("(the body of this document is not stored)");
+        assertThat(sources).containsExactly("45 inputs/context/outline_docs.json");
+    }
 
-        assertThat(documents).containsExactly(41L);
+    /** A request that collects the documents that are named as sources, each with its file. */
+    private static ConversationContextRequest request(@Nullable UUID question, List<String> sources) {
+        return new ConversationContextRequest(
+                WORKSPACE_ID, 7L, UUID.randomUUID(), question, Access.FULL, new ConversationContextRequest.Sources() {
+                    @Override
+                    public void outlineDocument(long documentId, String file) {
+                        sources.add(documentId + " " + file);
+                    }
+
+                    @Override
+                    public void repository(long repositoryId, String file) {}
+                });
     }
 
     private static final Instant CREATED = Instant.parse("2025-11-01T08:00:00Z");
@@ -384,23 +406,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
 
         Map<String, byte[]> files = new LinkedHashMap<>();
         var documents = new ArrayList<String>();
-        provider.contribute(
-                new ConversationContextRequest(
-                        WORKSPACE_ID,
-                        7L,
-                        UUID.randomUUID(),
-                        null,
-                        Access.FULL,
-                        new ConversationContextRequest.Sources() {
-                            @Override
-                            public void outlineDocument(long documentId, String file) {
-                                documents.add(documentId + " " + file);
-                            }
-
-                            @Override
-                            public void repository(long repositoryId, String file) {}
-                        }),
-                files);
+        provider.contribute(request(null, documents), files);
 
         assertThat(documents)
                 .as("each emitted document is a source of the file that holds its words")
@@ -463,24 +469,5 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
         assertThat(root).hasSize(1);
         assertThat(root.get(0).get("slug").asString()).isEqualTo("deploy-guide");
         verify(projection, never()).documentsForWorkspace(anyLong());
-    }
-
-    @Test
-    void conversationPathFallsBackToRecencyWhenTheQueryMatchesNothing() {
-        UUID messageId = UUID.randomUUID();
-        ConversationContextRequest request = new ConversationContextRequest(
-                WORKSPACE_ID, 7L, UUID.randomUUID(), messageId, Access.FULL, ConversationContextRequest.Sources.NONE);
-        when(conversationMessages.textForMessage(WORKSPACE_ID, 7L, messageId))
-                .thenReturn(Optional.of("something niche"));
-        when(projection.searchDocuments(
-                        eq(WORKSPACE_ID), anyString(), eq(DocumentCaptureSource.MAX_CONVERSATION_DOCUMENTS + 1)))
-                .thenReturn(List.of());
-        when(projection.documentsForWorkspace(WORKSPACE_ID))
-                .thenReturn(List.of(doc("Engineering", "onboarding-guide", "Onboarding Guide", "Welcome.")));
-
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        provider.contribute(request, files);
-
-        assertThat(files.keySet()).containsExactly("inputs/context/outline_docs.json");
     }
 }

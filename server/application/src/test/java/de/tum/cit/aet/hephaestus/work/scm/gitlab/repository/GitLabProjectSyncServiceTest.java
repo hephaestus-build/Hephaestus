@@ -173,7 +173,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     void shouldSkipThePublicCheckWhenTheMonitorBelongsToAnotherInstance() {
         var other = GitLabAdmissionTestFixtures.connection(projectAdmission, 1L, 205L, "my-org");
         var read = new GitLabProjectAdmission.ProjectRead(other, 11L, 42L, 7L);
-        var credential = new Credential(other.connectionId(), 1L, 1L);
+        var credential = new Credential(other.connectionId(), 1L, 1L, 1L);
         var metadata = new ReadersRead(1L, 7L, 42L, other.providerId(), 1L, Instant.EPOCH, credential);
 
         service.recheckPublicAccess(read, metadata);
@@ -185,8 +185,8 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldRecheckPublicLossWithTheCurrentMonitorAndCredential(boolean rotated) {
         var read = new GitLabProjectAdmission.ProjectRead(originalConnection, 11L, 42L, 7L);
-        var credential = new Credential(originalConnection.connectionId(), 1L, 1L);
-        var current = rotated ? new Credential(originalConnection.connectionId(), 2L, 1L) : credential;
+        var credential = new Credential(originalConnection.connectionId(), 1L, 1L, 1L);
+        var current = rotated ? new Credential(originalConnection.connectionId(), 2L, 1L, 2L) : credential;
         var before = new ReadersRead(1L, 7L, 42L, TEST_PROVIDER_ID, 1L, Instant.EPOCH, credential);
         var after = new ReadersRead(1L, 7L, 42L, TEST_PROVIDER_ID, 2L, Instant.EPOCH, current);
         when(observations.isPublic(11L)).thenReturn(true);

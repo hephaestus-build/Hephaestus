@@ -19,7 +19,7 @@ public interface ResourceReaderRepository extends JpaRepository<ResourceReader, 
     /**
      * Applies one listing's answer to a monitor of this workspace: {@code LISTED} with every admitted reader, or the
      * reason of a stopped or impossible listing. A complete listing applies only through the workspace's current
-     * credential and only if no answer applied since the read began.
+     * access and only if no answer applied since the read began.
      *
      * @return whether the answer applied
      */
@@ -27,7 +27,8 @@ public interface ResourceReaderRepository extends JpaRepository<ResourceReader, 
             SELECT public.store_repository_readers(:workspaceId, CAST(:#{#read.credential()?.connectionId()} AS bigint),
                 CAST(:#{#read.credential()?.generation()} AS bigint), CAST(:#{#read.credential()?.lifecycleGeneration()} AS bigint),
                 :#{#read.providerId()}, :#{#read.repositoryNativeId()}, :#{#read.syncTargetId()}, :#{#read.generation()},
-                CAST(:#{#read.requestedAt()} AS timestamptz), :outcome, CAST(:readers AS bigint[]))
+                CAST(:#{#read.requestedAt()} AS timestamptz), :outcome, CAST(:readers AS bigint[]),
+                CAST(:#{#read.credential()?.accessGeneration()} AS bigint))
             """, nativeQuery = true)
     boolean storeReaders(
             @Param("workspaceId") long workspaceId,
@@ -65,9 +66,10 @@ public interface ResourceReaderRepository extends JpaRepository<ResourceReader, 
     @Query(value = """
             SELECT m.id
             FROM repository_to_monitor m
+            JOIN repository_proof proof ON proof.monitor_id = m.id
             JOIN resource_reader r ON r.repository_to_monitor_id = m.id AND r.workspace_id = m.workspace_id
             WHERE m.workspace_id = :workspaceId AND m.id IN (:monitors) AND m.unavailable_since IS NULL
-              AND m.visibility_class = 'RESTRICTED' AND m.proof_state = 'PROVEN'
+              AND proof.visibility_class = 'RESTRICTED' AND proof.proof_state = 'PROVEN'
               AND m.readers_synced_at > statement_timestamp() - make_interval(secs => :maxAgeSeconds)
               AND m.readers_synced_at <= statement_timestamp()
               AND r.provider_id = :providerId AND r.reader_native_id IN (:readers)

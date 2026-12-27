@@ -144,7 +144,6 @@ de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController is a controller
 de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController is a controller
 de.tum.cit.aet.hephaestus.operations.release.ReleaseAdminController is a controller
 de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController is a controller
-de.tum.cit.aet.hephaestus.work.contributors.ContributorController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamVersionController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionController is a controller
@@ -223,7 +222,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion is
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceVerifier is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckClient is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseHistory is a Spring bean

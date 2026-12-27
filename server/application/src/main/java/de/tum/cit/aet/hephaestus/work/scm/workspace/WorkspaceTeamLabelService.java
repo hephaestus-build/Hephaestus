@@ -16,9 +16,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @WorkspaceAgnostic(
@@ -56,22 +60,29 @@ public class WorkspaceTeamLabelService {
 
     // User/Team Queries
 
-    public List<UserTeamsDTO> getUsersWithTeams(String slug) {
-        Workspace workspace = requireWorkspace(slug);
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<UserTeamsDTO> getUsersWithTeams(WorkspaceContext workspaceContext) {
+        Workspace workspace = requireWorkspace(requireSlug(workspaceContext));
         log.debug("Retrieved users with teams: workspaceId={}", workspace.getId());
-        List<User> users = workspaceMembershipRepository.findHumanUsersWithTeamsByWorkspaceId(workspace.getId());
+        var current = workspaceMembershipRepository.currentMembers(workspace.getId(), null, null);
+        if (current.isEmpty()) return List.of();
+        // Stay below the PostgreSQL parameter limit even when Hibernate pads an IN list.
+        List<User> users = current.stream()
+                .map(ScmMemberRepository.Member::getUserId)
+                .gather(Gatherers.windowFixed(32_768))
+                .flatMap(ids -> workspaceMembershipRepository.withTeams(ids).stream())
+                .toList();
         Set<Long> hiddenTeamIds = workspaceTeamSettingsService.getHiddenTeamIds(workspace.getId());
-        Set<Long> hiddenMemberIds = workspaceMembershipRepository.findHiddenUserIdsByWorkspaceId(workspace.getId());
+        Set<Long> hiddenMemberIds = current.stream()
+                .filter(ScmMemberRepository.Member::getHidden)
+                .map(ScmMemberRepository.Member::getUserId)
+                .collect(Collectors.toSet());
         // User memberships span tenants; filter teams to this workspace independently of the roster.
         Predicate<Team> inScope = inScope(workspace);
         return users.stream()
                 .map(user -> UserTeamsDTO.fromUserWithScopeSettings(
                         user, hiddenTeamIds, hiddenMemberIds.contains(user.getId()), inScope))
                 .toList();
-    }
-
-    public List<UserTeamsDTO> getUsersWithTeams(WorkspaceContext workspaceContext) {
-        return getUsersWithTeams(requireSlug(workspaceContext));
     }
 
     // Label Management

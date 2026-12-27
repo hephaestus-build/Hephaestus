@@ -104,7 +104,7 @@ export const LongestNameInItsGroup = meta.story({
 });
 
 /**
- * In a line of running text and the weekly digest, `PracticeTextPill`: the plain gray pill with the
+ * In a line of running text, `PracticeTextPill`: the plain gray pill with the
  * practice icon in the muted ink, as no group is known there, the button itself when there is
  * somewhere to open it.
  */

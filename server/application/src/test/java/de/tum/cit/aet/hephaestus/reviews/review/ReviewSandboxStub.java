@@ -134,7 +134,17 @@ final class ReviewSandboxStub implements SandboxClaims {
         return extents.get(reviewId.toString());
     }
 
+    private record Unmet(String problem, String criterion) {}
+
+    private volatile @Nullable Unmet title;
+
+    /** The model finds {@code problem} in the title of the pull request, where the practice asks for {@code criterion}. */
+    void pointOutTitle(String problem, String criterion) {
+        title = new Unmet(problem, criterion);
+    }
+
     void prepare(Runnable betweenCaptureAndStart) {
+        title = null;
         calls.clear();
         beforeStart = betweenCaptureAndStart;
     }
@@ -340,7 +350,7 @@ final class ReviewSandboxStub implements SandboxClaims {
                     .put("itemVersion", inputs.path("scope").path("version").asString());
             var receipts = result.putArray("readReceipts");
             if (scan == null) {
-                result.set("candidate", met(manifest, workspace));
+                result.set("candidate", judge(manifest, workspace));
             } else {
                 var item = inputs.path("scope").path("item").path("path");
                 // The repository's own pair has no path: it cites the first file that its capture holds.
@@ -417,7 +427,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         return request;
     }
 
-    private ObjectNode met(JsonNode manifest, Map<String, byte[]> workspace) {
+    private ObjectNode judge(JsonNode manifest, Map<String, byte[]> workspace) {
         for (var text : manifest.path("citableTexts")) {
             String source = text.path("source").asString();
             if (!SNAPSHOT_ELEMENTS.contains(source)) continue;
@@ -438,6 +448,24 @@ final class ReviewSandboxStub implements SandboxClaims {
         String[] lines = new String(record, StandardCharsets.UTF_8).split("\n", -1);
         int line = 0;
         while (!lines[line].contains("\"title\"")) line++;
+        var unmet = title;
+        if (unmet != null) {
+            var candidate = candidate(unmet.problem(), "The title leaves the change unnamed.")
+                    .put("outcome", "NOT_MET");
+            var problem = candidate
+                    .putArray("problems")
+                    .addObject()
+                    .put("severity", "MAJOR")
+                    .put("summary", unmet.problem())
+                    .put("explanation", "The title does not say which part of the project changes.");
+            problem.putObject("basis")
+                    .put("type", "duty")
+                    .put("criterionQuote", unmet.criterion())
+                    .put("event", 0)
+                    .put("explanation", "The title does not name the change.");
+            cite(problem, "scm.pull-request.core", path, path, line + 1, lines[line]);
+            return candidate;
+        }
         var candidate = candidate(
                 "The pull request states what it changes",
                 "The pull request's title names the change, so a reader knows what it does.");

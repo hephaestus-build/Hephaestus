@@ -445,7 +445,8 @@ None of this signs a person in, links an account, or adds data to a delivery or 
 While the request runs, Hephaestus reads no document that still names the person. After that, it reads the document without the person.
 
 Before the request completes, erasure redacts the answers that read the person's documents, and the later answers built on them.
-An answer counts as a reader when Hephaestus opened the documents file that held the document, or ran a command.
+An answer counts as a reader when Hephaestus ran a command or opened one of two files.
+These are the documents file that held the document, and the review attempts file that held its title.
 An answer written before Hephaestus recorded the documents it read is redacted by the person's Outline instance and Outline workspace.
 
 Hephaestus also records which other work each answer could use.

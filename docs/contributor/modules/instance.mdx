@@ -48,15 +48,15 @@ No interface joins two of these parts. They are in one module because each of th
 | Interface | A case that needs it | On main |
 | --- | --- | --- |
 | Instance API | Anybody opens the page with the public numbers. An admin exports a dataset for a study. Ada reports a fault in Hephaestus. | **Yes** |
-| Reviews | Public Pages asks how many reviews ran in this half-year. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)). Reviews implements an interface of Instance |
-| Mentor Figures | Public Pages asks how many pieces of feedback arrived. A study needs the feedback of the people who agreed. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)) |
-| Results | A study needs the results of the people who agreed, in one period. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)) |
+| Reviews | Public Pages asks how many reviews ran in this half-year. | **Yes** |
+| Mentor Figures | Public Pages asks how many pieces of feedback arrived. A study needs the feedback of the people who agreed. | **Yes** |
+| Results | A study needs the results of the people who agreed, in one period. | **Yes**, with the name `ResearchResults` |
 | Practice Versions | If a practice is from the catalog, the dataset gives its name. If a workspace wrote it, the dataset does not. | **Yes** |
 | Work Items | The dataset says if a review was about a pull request, an issue or a document. It never has the text. | **Yes**. Instance asks Work for the item kinds |
 | Runs | A report needs a draft without names and secrets before it can be public. | **Changes** ([#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |
 | Messages | Ada's report becomes an issue in our repository at GitHub. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)) |
 | Notices | An issue could not be changed at GitHub, and the admins get a notice. | **Changes** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505)) |
-| Provider Calls | Somebody closes the issue at GitHub. Product Reports reads its state and tells Ada. | **Changes.** Delivery reads it today |
+| Provider Calls | Somebody closes the issue at GitHub. Product Reports reads its state and tells Ada. | **Yes** for the list of contributors. **Changes** for the state of a report: Delivery reads it today |
 | Followed Repositories | No workspace may follow the private repository for reports. | **Changes** ([#7512](https://github.com/hephaestus-build/Hephaestus/issues/7512)). Instance implements an interface of Work |
 
 ## Two cases, step by step
@@ -79,7 +79,6 @@ These steps describe the target.
 
 ## What still changes
 
-- Reviews and the Mentor implement interfaces of Instance. In the target Instance asks them ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)).
 - The settings of the installation go to the modules that obey them ([#7543](https://github.com/hephaestus-build/Hephaestus/issues/7543)).
 
 ## Next steps

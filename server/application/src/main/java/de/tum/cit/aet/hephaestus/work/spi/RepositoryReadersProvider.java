@@ -24,7 +24,16 @@ public interface RepositoryReadersProvider {
         List<Long> workspacesWithPublicProof(long providerId, long nativeId);
     }
 
-    record Credential(long connectionId, long generation, long lifecycleGeneration) {}
+    /**
+     * The credential of one read, and the number of the access that the connection had when the read began.
+     *
+     * @param accessGeneration null if the read did not ask for it. Such a read can end a proof but cannot give one
+     */
+    record Credential(
+            long connectionId,
+            long generation,
+            long lifecycleGeneration,
+            @Nullable Long accessGeneration) {}
 
     /** One provider read of a repository, begun for one monitor before it asked the provider. */
     record ReadersRead(
@@ -103,8 +112,8 @@ public interface RepositoryReadersProvider {
 
     /**
      * Records what a listing that began as {@code read} answered. A complete listing replaces the monitor's readers and
-     * proves them only if no other answer applied since the read began and the read's credential is still the
-     * workspace's current one. A stopped or impossible listing always applies to a monitor that still names the
+     * proves them only if no other answer applied since the read began and the read's access is still the workspace's
+     * current one. A stopped or impossible listing always applies to a monitor that still names the
      * repository.
      */
     void recordRepositoryReaders(ReadersRead read, ReaderListing listing);

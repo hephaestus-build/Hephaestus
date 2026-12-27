@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackSubmittedEvent;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackFilter;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackItemDTO;
@@ -10,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstrain
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -48,8 +46,7 @@ class FeedbackService {
     private final DestinationSettings destinations;
     private final ProductFeedbackFilingRepository filings;
     private final SilentModeQuery silentMode;
-    private final WorkspaceLocks workspaceLocks;
-    private final Removals removals;
+    private final ReportHolds holds;
 
     FeedbackService(
             ProductFeedbackRepository feedback,
@@ -62,8 +59,7 @@ class FeedbackService {
             DestinationSettings destinations,
             ProductFeedbackFilingRepository filings,
             SilentModeQuery silentMode,
-            WorkspaceLocks workspaceLocks,
-            Removals removals) {
+            ReportHolds holds) {
         this.feedback = feedback;
         this.refs = refs;
         this.clock = clock;
@@ -74,21 +70,13 @@ class FeedbackService {
         this.destinations = destinations;
         this.filings = filings;
         this.silentMode = silentMode;
-        this.workspaceLocks = workspaceLocks;
-        this.removals = removals;
+        this.holds = holds;
     }
 
-    /**
-     * Admits a report of an active account. A report from a workspace also needs that workspace active. Both stay held
-     * until the report commits: the workspace, if there is one, and then the account.
-     */
     @Transactional
     public FilingDTOs.FeedbackReceiptDTO add(
             FeedbackRequestDTO request, Long accountId, @Nullable Long workspaceId, boolean instanceAdmin) {
-        if (workspaceId != null && !workspaceLocks.holdActive(workspaceId))
-            throw new EntityNotFoundException("Workspace", workspaceId);
-        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account cannot send a report now.");
+        holds.holdSender(accountId, workspaceId);
         if (!instanceAdmin) {
             feedback.lockSubmission(accountId);
             if (feedback.countByAccountIdAndCreatedAtGreaterThanEqual(
@@ -142,6 +130,7 @@ class FeedbackService {
 
     @Transactional
     public FeedbackItemDTO triage(UUID id, boolean resolved, Long accountId) {
+        holds.holdAdminOf(id, accountId);
         ProductFeedback item =
                 feedback.findById(id).orElseThrow(() -> new EntityNotFoundException("Product feedback", id.toString()));
         // Reports that are filed, or on their way, are worked on in GitHub.

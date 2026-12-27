@@ -9,7 +9,7 @@ import tools.jackson.databind.JsonNode;
  *
  * @param text the message's own words, without the quotes in its link calls, or the text of a non-message entry
  * @param basisId the basis of the attempt that wrote the entry ({@link ConversationEntry#getBasisId}); {@code null} for a
- *     question or a digest
+ *     question
  */
 public record ConversationEntryDraft(
         ConversationEntry.Kind kind,

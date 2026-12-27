@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
@@ -405,12 +404,11 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     /** The {@code installation.created} webhook. */
     private void reported() {
-        binding.report(data(), RepositorySelection.ALL);
+        binding.report(data());
     }
 
     private void connected(ConnectAttempt attempt) {
-        callbacks.completeFirstConnection(
-                attempt, new VerifiedInstallation(data(), RepositorySelection.ALL).completed(configuredApp.appId()));
+        callbacks.completeFirstConnection(attempt, new VerifiedInstallation(data()).completed(configuredApp.appId()));
     }
 
     private InstallationData data() {
@@ -423,7 +421,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     private AppInstallation installation() {
         return new AppInstallation(
-                installationId, "Organization", new AppInstallation.Account(accountId, login, null), "all", null);
+                installationId, "Organization", new AppInstallation.Account(accountId, login, null), null);
     }
 
     private void declined() {
