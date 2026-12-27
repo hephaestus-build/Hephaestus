@@ -7189,7 +7189,7 @@ export const zCursorPageDtoTeamEntry = z.object({
 });
 
 /**
- * The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read
+ * The discussion of one team review, as a reader reads it. It names no person, and it is read
  * only through the content audience guard (ADR 0167 decision 3).
  */
 export const zTeamDiscussion = z.object({

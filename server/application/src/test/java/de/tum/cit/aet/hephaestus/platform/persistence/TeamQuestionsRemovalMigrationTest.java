@@ -22,13 +22,13 @@ class TeamQuestionsRemovalMigrationTest {
     private static final String CHANGELOG = "-refactor-remove-team-questions.xml";
 
     /**
-     * One team of workspace 979901. Account 979902 asked a question there and one in their own conversation; account
-     * 979903 asked nothing. The rows need no parents, because the replica role skips the foreign keys. The body of each
+     * One team of workspace 979901. Account 979902 asked a question there and one in their own conversation, account
+     * 979903 recorded a decision, and account 979904 did neither. The rows need no parents, because the replica role skips the foreign keys. The body of each
      * team message says what must happen to it.
      */
     private static final String EARLIER_ROWS = """
             SET session_replication_role = replica;
-            INSERT INTO account(id, display_name) VALUES (979902, 'A member'), (979903, 'Another member');
+            INSERT INTO account(id, display_name) VALUES (979902, 'A member'), (979903, 'Who decided'), (979904, 'Another member');
             INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, author_account_id, body, created_at)
             VALUES (pg_temp.key(1), 979901, pg_temp.key(90), pg_temp.key(91), 1, 'MEMBER', 979902, 'goes: question', now());
             INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, request_id, status, body, body_digest,
@@ -51,7 +51,7 @@ class TeamQuestionsRemovalMigrationTest {
             INSERT INTO team_decision(id, workspace_id, team_id, root_id, version_id, practice_id, problem_identity, state,
                 note, decided_by, decided_at)
             VALUES (pg_temp.key(10), 979901, pg_temp.key(90), pg_temp.key(10), gen_random_uuid(), 1, 'key:a', 'OPEN',
-                'We keep it', 979902, now());
+                'We keep it', 979903, now());
             INSERT INTO team_advice(id, workspace_id, team_id, practice_id, state, version, created_at)
             VALUES (pg_temp.key(11), 979901, pg_temp.key(90), 1, 'CURRENT', 0, now());
             INSERT INTO team_advice_revision(id, workspace_id, team_id, advice_id, number, text, review_id, cited_count,
@@ -88,14 +88,16 @@ class TeamQuestionsRemovalMigrationTest {
 
             INSERT INTO account_export(account_id, status, expires_at, payload)
             SELECT account_id, 'READY', now() + interval '1 day', convert_to('{}', 'UTF8')
-            FROM (VALUES (979902), (979903)) export(account_id);
+            FROM (VALUES (979902), (979903), (979904)) export(account_id);
             INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json, counts_json,
                 completed_json)
             VALUES (pg_temp.key(60), 'ERASING', now(), now() + interval '1 day', 0,
                 '{"team_advice_revision":{"rows":[]},"team_decision":{"rows":[]},"team_message":{"rows":[]},
                   "result":{"rows":[]}}',
                 '{"team_advice_revision":2,"team_decision":1,"team_message":4,"result":3}',
-                '{"team_decision":{"count":1},"result":{"count":3}}');
+                '{"team_decision":{"count":1},"result":{"count":3}}'),
+                (pg_temp.key(61), 'COMPLETE', now(), now() + interval '1 day', 0, NULL, '{"team_decision":1}',
+                '{"team_decision":{"count":1}}');
             """;
 
     @ParameterizedTest
@@ -130,14 +132,16 @@ class TeamQuestionsRemovalMigrationTest {
                 .containsExactly("TEAM REVIEW", "TEAM RESULT", "PERSONAL MESSAGE");
         assertThat(PracticeMigrationFixture.column(
                         database, "SELECT account_id || ' ' || status FROM account_export ORDER BY account_id"))
-                .as("only the finished export with the deleted question ends")
-                .containsExactly("979902 EXPIRED", "979903 READY");
+                .as("each finished export with a deleted question or decision ends")
+                .containsExactly("979902 EXPIRED", "979903 EXPIRED", "979904 READY");
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT state || ' ' || selections_json || ' ' || counts_json || ' ' || completed_json"
-                                + " FROM person_data_request"))
-                .as("an unfinished erasure goes on without the removed stores")
-                .containsExactly("ERASING {\"result\": {\"rows\": []}} {\"result\": 3} {\"result\": {\"count\": 3}}");
+                        "SELECT concat_ws(' ', state, selections_json, counts_json, completed_json)"
+                                + " FROM person_data_request ORDER BY id"))
+                .as("an unfinished erasure goes on without the removed stores, and a complete one keeps its receipt")
+                .containsExactly(
+                        "ERASING {\"result\": {\"rows\": []}} {\"result\": 3} {\"result\": {\"count\": 3}}",
+                        "COMPLETE {\"team_decision\":1} {\"team_decision\":{\"count\":1}}");
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
                     AND relname ~ '^(team_advice|team_decision)'

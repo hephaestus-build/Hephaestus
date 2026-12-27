@@ -56,10 +56,7 @@ public record ReplyShape(Path path, Rule rule) {
     public enum Rule {
         /** The reply does not parse as JSON. */
         NOT_JSON,
-        /**
-         * The object holds a key that the schema does not list. Reported before a missing key, except for the key that
-         * names the entry, a revisit's decision or a guidance change's practice, which is checked first.
-         */
+        /** The object holds a key that the schema does not list. Reported before a missing key. */
         UNKNOWN_KEY,
         /** The object lacks a key that the schema requires. */
         MISSING_KEY,
@@ -70,13 +67,7 @@ public record ReplyShape(Path path, Rule rule) {
          * text that is blank or cannot be stored.
          */
         WRONG_FORM,
-        /** A value that must be one of a fixed set is not one that the check knows. */
-        UNKNOWN_VALUE,
-        /** A count or a length is past its limit, or a number is past the long range. */
-        OUT_OF_RANGE,
-        /** A value that must be unique is given twice. */
-        DUPLICATE,
-        /** The value is present where the rest of the object does not allow it: parts on a conclusion that has none. */
-        NOT_ALLOWED
+        /** A count or a length is past its limit. */
+        OUT_OF_RANGE
     }
 }

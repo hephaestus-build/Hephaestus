@@ -386,9 +386,8 @@ public class MentorTeamAttempts {
      * <p>Lock order: the copy fence shared, the workspace row shared, each current member's write fence by account id,
      * the team's owner row, the reviews the outcome rests on by {@code id::text}, the request, the attempt, the team's
      * members and the team, then what the request kind takes, and the thread last. An answered seal post's kind takes,
-     * in this order: the source versions and then the source results shared in id order, the team redaction lock
-     * shared once before any guidance entry row, each entry row as the guidance writer takes it, the team feedback
-     * row, then the thread.
+     * in this order: the team feedback row, the source versions and then the source results shared in id order, then the
+     * thread.
      */
     @Transactional
     public CommitResult commit(TeamAttemptLease lease, Outcome outcome) {

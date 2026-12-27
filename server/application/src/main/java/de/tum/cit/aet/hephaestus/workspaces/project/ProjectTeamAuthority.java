@@ -47,12 +47,6 @@ public class ProjectTeamAuthority implements ProjectTeams {
         return holdMember(workspaceId, teamId, accountId).isPresent();
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<Instant> lockCurrentMemberSince(long workspaceId, UUID teamId, long accountId) {
-        return holdMember(workspaceId, teamId, accountId);
-    }
-
     private Optional<Instant> holdMember(long workspaceId, UUID teamId, long accountId) {
         // Three statements, in this order: a delete of the team waits at the first, or came before it.
         members.holdTeamKey(workspaceId, teamId);

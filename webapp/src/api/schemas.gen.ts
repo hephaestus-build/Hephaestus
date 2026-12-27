@@ -2754,7 +2754,7 @@ export const ConversationAnswerRefSchema = {
 export const ConversationAnswerRefKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GOAL", "WORK_ITEM", "OBSERVATION", "ADVICE", "PROBLEM", "DECISION", "MESSAGE"],
+	examples: ["GOAL", "WORK_ITEM", "OBSERVATION", "ADVICE", "PROBLEM", "MESSAGE"],
 } as const;
 
 export const ConversationAnswerUseSchema = {
@@ -22044,7 +22044,7 @@ export const TeamCitationSchema = {
 export const TeamDiscussionSchema = {
 	type: "object",
 	description:
-		"The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read\n only through the content audience guard (ADR 0167 decision 3).",
+		"The discussion of one team review, as a reader reads it. It names no person, and it is read\n only through the content audience guard (ADR 0167 decision 3).",
 	properties: {
 		entries: {
 			$ref: "#/components/schemas/CursorPageDTOTeamEntry",

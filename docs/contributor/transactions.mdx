@@ -452,7 +452,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedResultEraser.stop`).
   It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
 - A team post and a private answer about team work hold the submitted versions before the results.
-  Each hold takes shared locks in ID order, before the thread, guidance entry or conversation tree.
+  Each hold takes shared locks in ID order, before the thread or the conversation tree.
   `Results.holdForTeam` locks only results of the team, including the results of the problems that a post names.
   A second statement checks the locked results for incorrect marks and loss of text.
   An earlier result can still supply text after it ends.

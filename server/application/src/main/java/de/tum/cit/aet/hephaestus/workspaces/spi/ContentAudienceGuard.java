@@ -17,7 +17,6 @@ import java.util.UUID;
  * the account's status and the workspace's team mentoring setting at each call, so a caller adds no check of either.
  * It does not read the cited sources, which the caller checks at each read. A reader that finds no implementation
  * refuses.
- * The export of earlier messages uses their author, independent of the team mentoring setting.
  */
 public interface ContentAudienceGuard {
     /**

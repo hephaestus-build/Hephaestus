@@ -26,6 +26,17 @@ class TeamSealToolSchemaTest {
                 .isEqualTo(TeamSealReply.MAX_BODY);
     }
 
+    /** The instructions show the model one reply. A reply in that form passes the check. */
+    @Test
+    void shouldShowTheModelAReplyOfTheSameFields() {
+        var example = TeamSealHandler.SYSTEM
+                .lines()
+                .filter(line -> line.startsWith("{\"body\""))
+                .replace(", ...]", "]");
+        assertThat(new ObjectMapper().readTree(example).propertyNames())
+                .containsExactlyInAnyOrderElementsOf(TeamSealReply.FIELDS);
+    }
+
     private static void assertIds(JsonNode ids, int minItems) {
         assertThat(ids.get("type").asString()).isEqualTo("array");
         assertThat(ids.has("minItems") ? ids.get("minItems").asInt() : 0).isEqualTo(minItems);

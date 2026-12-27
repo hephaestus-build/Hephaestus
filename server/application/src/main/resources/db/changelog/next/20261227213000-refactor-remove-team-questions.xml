@@ -2,6 +2,7 @@
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798410000000-1" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="person_data_request" columnName="state"/>
             <columnExists tableName="person_data_request" columnName="selections_json"/>
             <columnExists tableName="person_data_request" columnName="counts_json"/>
             <columnExists tableName="person_data_request" columnName="completed_json"/>
@@ -20,20 +21,23 @@
             <tableExists tableName="team_advice_source"/>
             <tableExists tableName="team_advice_revision"/>
             <tableExists tableName="team_advice"/>
-            <tableExists tableName="team_decision"/>
+            <columnExists tableName="team_decision" columnName="decided_by"/>
+            <columnExists tableName="account_export" columnName="account_id"/>
+            <columnExists tableName="account_export" columnName="status"/>
+            <columnExists tableName="account_export" columnName="payload"/>
         </preConditions>
-        <comment>Delete the questions that members asked about a team review, the answers, the decisions of a team, the guidance for a team, and the team feedback that was written from one of them. Drop the tables of decisions and guidance. Each unfinished person-data request loses the names of the removed stores. Stopped upgrade only: a previous server still writes these tables.</comment>
+        <comment>Delete the questions that members asked about a team review, the answers, the decisions of a team, the guidance for a team, and the team feedback that was written from one of them. Drop the tables of decisions and guidance. Each unfinished person-data request loses the names of the removed stores. A completed request keeps the receipt of what it erased. Stopped upgrade only: a previous server still writes these tables.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 
 -- A request that loses these keys selects no other person, so the finished data exports stay.
 ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
 UPDATE public.person_data_request SET selections_json = (CAST(selections_json AS jsonb) - ARRAY['team_advice_revision', 'team_decision', 'team_message'])::text
-    WHERE selections_json IS NOT NULL AND jsonb_exists_any(CAST(selections_json AS jsonb), ARRAY['team_advice_revision', 'team_decision', 'team_message']);
+    WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND selections_json IS NOT NULL AND jsonb_exists_any(CAST(selections_json AS jsonb), ARRAY['team_advice_revision', 'team_decision', 'team_message']);
 UPDATE public.person_data_request SET counts_json = (CAST(counts_json AS jsonb) - ARRAY['team_advice_revision', 'team_decision', 'team_message'])::text
-    WHERE counts_json IS NOT NULL AND jsonb_exists_any(CAST(counts_json AS jsonb), ARRAY['team_advice_revision', 'team_decision', 'team_message']);
+    WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND counts_json IS NOT NULL AND jsonb_exists_any(CAST(counts_json AS jsonb), ARRAY['team_advice_revision', 'team_decision', 'team_message']);
 UPDATE public.person_data_request SET completed_json = (CAST(completed_json AS jsonb) - ARRAY['team_advice_revision', 'team_decision', 'team_message'])::text
-    WHERE completed_json IS NOT NULL AND jsonb_exists_any(CAST(completed_json AS jsonb), ARRAY['team_advice_revision', 'team_decision', 'team_message']);
+    WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND completed_json IS NOT NULL AND jsonb_exists_any(CAST(completed_json AS jsonb), ARRAY['team_advice_revision', 'team_decision', 'team_message']);
 ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
 
 -- The questions of members, with what their answers were written from. A review's own request names no account.
@@ -55,6 +59,9 @@ DELETE FROM public.team_message m
 
 DROP TRIGGER team_item_version_delete_redacts_team_advice ON public.team_item_version;
 DROP TRIGGER team_item_version_redacts_team_advice ON public.team_item_version;
+-- No trigger ends the finished exports that hold a decision.
+UPDATE public.account_export SET status = 'EXPIRED', payload = NULL
+    WHERE status = 'READY' AND account_id IN (SELECT decided_by FROM public.team_decision);
 DROP TABLE public.team_advice_decision_source;
 DROP TABLE public.team_advice_source;
 DROP TABLE public.team_advice_revision;
