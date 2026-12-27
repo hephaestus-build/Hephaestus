@@ -126,6 +126,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     /** Frozen so a re-synced repo reports a bit-identical "unchanged" updatedAt. */
     private static final Instant REPO_UPDATED_AT = Instant.parse("2026-07-01T00:00:00Z");
 
+    private static final Instant REPOSITORY_READ_AT = Instant.parse("2026-11-21T02:00:00Z");
+
     @Mock
     private ActivityLedgerRepair activityLedgerRepair;
 
@@ -254,7 +256,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncTargetProvider.beginReadersProof(
                         eq(SCOPE_ID), eq(SYNC_TARGET_ID), eq(NATIVE_ID), eq(PROVIDER_ID)))
-                .thenReturn(new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, Instant.EPOCH));
+                .thenReturn(new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, REPOSITORY_READ_AT));
         lenient()
                 .when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
@@ -845,18 +847,41 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotSkipTheNextJobWhenTheServerClockIsAhead() {
+        // The database starts the next job a minute after this read. The server is two minutes ahead.
+        Instant readAt = Instant.now().minusSeconds(120);
+        when(syncTargetProvider.beginReadersProof(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID))
+                .thenReturn(new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, readAt));
+
+        service.syncSyncTarget(recentlySynced()
+                .lastIssuesSyncedAt(null)
+                .lastPullRequestsSyncedAt(null)
+                .build());
+
+        var issues = ArgumentCaptor.forClass(Instant.class);
+        var pulls = ArgumentCaptor.forClass(Instant.class);
+        verify(syncTargetProvider).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.ISSUES), issues.capture());
+        verify(syncTargetProvider).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.PULL_REQUESTS), pulls.capture());
+        var completed = recentlySynced()
+                .lastIssuesSyncedAt(issues.getValue())
+                .lastPullRequestsSyncedAt(pulls.getValue())
+                .build();
+        assertThat(completed.readSince(readAt)).isTrue();
+        assertThat(completed.readSince(readAt.plusSeconds(60))).isFalse();
+    }
+
+    @Test
     void shouldOpenARecentWindowWhenAPassStopsAtThePageCap() {
         SyncTarget target = syncTarget(null, null);
         when(issueSyncService.syncForRepository(any(), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedError(25_000), "cursor-at-cap"));
-        Instant before = Instant.now();
 
         service.syncSyncTarget(target);
 
         var window = ArgumentCaptor.forClass(SyncTargetProvider.RecentWindow.class);
         verify(syncTargetProvider).updateRecentWindow(eq(SYNC_TARGET_ID), eq(SyncCursorKind.ISSUE), window.capture());
         assertThat(window.getValue().resumeCursor()).isEqualTo("cursor-at-cap");
-        assertThat(window.getValue().startedAt()).isBetween(before, Instant.now());
+        assertThat(window.getValue().startedAt()).isEqualTo(REPOSITORY_READ_AT);
         verify(syncTargetProvider, never()).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.ISSUES), any());
     }
 

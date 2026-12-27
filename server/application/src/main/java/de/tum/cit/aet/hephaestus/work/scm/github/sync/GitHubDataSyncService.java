@@ -364,7 +364,9 @@ public class GitHubDataSyncService {
             // reading its newest pages again. The backfill's issue_sync_cursor / pull_request_sync_cursor columns
             // page CREATED_AT and are a different list, so the window keeps its own cursor.
             // Comments are synced inline with issues, and review threads and comments with pull requests.
-            Instant passStart = Instant.now();
+            // The database dates both the job and this repository read. Comparing server clocks after a
+            // restart could skip a repository that the previous job read or repeat one that this job finished.
+            Instant passStart = readersRead.requestedAt();
             RecentSyncResult issuePass = issueSyncService.syncForRepository(
                     scopeId,
                     repositoryId,
