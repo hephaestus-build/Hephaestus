@@ -8,6 +8,7 @@ The migration makes each practice that a repository edited an ordinary practice.
 Its text, versions, feedback mode, position and observations stay as they are.
 A practice that nobody reviews because its folder was removed stays that way.
 The configuration history of the workspace gets one entry for each of these practices.
+The migration also deletes the stored settings and sync reports of each practice repository.
 
 Do not keep a server of the previous release running after the migration. It reads a column that the migration removed.
 

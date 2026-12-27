@@ -194,7 +194,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_setup",
             "review_setup_practice",
             "review_setup_team",
-            "workspace_practice_repository", // A repository item id and a directory.
             "review_scope_repository",
             "pull_request_closing_issue",
             "pull_request_requested_team",
