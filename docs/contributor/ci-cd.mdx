@@ -991,7 +991,6 @@ The required checks are job names, so a display name does not change them.
 | `platform-pins.yml` | PR touching platform pins or their validator | Verifies the installer checksum and the images that both upstream charts render |
 | `rescan-images.yml`                   | Daily, manual                                                                | Rescans main's published images against the release vulnerability policy and keeps one tracking issue in step with the findings. A second job rescans the supported release's images and reports drift on the vulnerability response issue|
 | `ci-diagnostics.yml`                  | Completed CI/CD runs                                                          | Reports exact-attempt job and step timings without changing the required CI verdict                                                                                                                                              |
-| `full-integration-fork.yml` | Completed CI/CD runs of fork pull requests | From the default branch: publishes the fork run's `Report full integration` conclusion as the `Full integration` status on its head commit. Never checks out or runs fork code |
 | `main-status.yml` | Completed runs of CI/CD on `main`, of each scheduled workflow, and of release and promotion. Manual | Keeps the one issue that says whether `main` is healthy. See [Main status](#main-status) |
 | `ci-profile.yml`                      | Weekly, manual                                                                | Reports advisory performance budgets and profiles server test tiers                                                                                                                                                              |
 | `delivery-metrics.yml`                | Weekly, manual                                                                | Reports lead time, deployment frequency, and change fail, recovery and rework proxies. See [Delivery Metrics](./delivery-metrics.mdx)                                                                                                 |
@@ -1260,35 +1259,6 @@ A draft pull request runs the [draft tier](#draft-tier) until it is marked ready
 Changes to workflows, build scripts, shard durations or browser tests do not select the full queue tier on a pull request.
 The merge group checks the complete selected queue tier before the change reaches `main`.
 Release evidence selection stays separate. A Version PR does not select the full queue tier unless it carries `ci:full`.
-
-### Full integration status
-
-`Report full integration` publishes the `Full integration` commit status for the head of a same-repository pull request, and for a merge group.
-No rule requires it, so it changes no merge.
-`detect-changes` publishes `full-integration`, which selects the numbered integration shards and the database tests.
-It is true for every event except a pull request.
-On a pull request outside the light tier, `ci:full`, a failed read and a release candidate make it true.
-A fork pull request outside the draft tier makes it true too.
-
-| Run | Status |
-| --- | --- |
-| Merge group | Success, because the merge group runs every shard under `CI Status Gate` |
-| Pull request without a server change | Success |
-| Server pull request for which `full-integration` is true | Success after the server tests pass, failure after they fail. A cancelled or skipped run publishes nothing |
-| Any other server pull request | Nothing |
-
-The job has another name than the status, because a ruleset also matches a required context against check runs.
-
-A fork's token cannot write statuses. So in a fork's run, the job runs only when it has a verdict, and it ends in that verdict.
-A fork's run has a verdict only when the run reads the default branch as the pull request's base.
-`full-integration-fork.yml` then runs from the default branch and publishes that job's conclusion on the run's head commit.
-It reads only that conclusion, for the run's latest attempt, and never checks out or runs fork code. No workflow uses `pull_request_target`.
-
-It publishes only while an open pull request from that fork branch into the default branch has that commit as its head. Another pull request can share the commit, and the verdict does not describe that other pull request's diff.
-A fork author who changes the base while the run reads the changed paths can choose the diff that decides the verdict. The merge group still runs every check, as it does for `CI Status Gate`.
-
-Enabling auto-merge does not start a run.
-A fork server pull request runs the numbered shards on each push. The merge group runs them on the merged result.
 
 ### Server suites on pull requests
 
@@ -2930,7 +2900,7 @@ The story tests and their accessibility checks in the two **Webapp stories** job
 
 Only a pull request's run posts the status, and it is not a required check, so it blocks no merge.
 A merge group's commit becomes a main commit.
-A main commit carries only the commit statuses that gate a merge: `All CI Passed` and `Full integration`.
+A main commit carries only the commit status that gates a merge: `All CI Passed`.
 
 A pull request from a fork gets no preview and no visual review, because it has no Chromatic token.
 A Dependabot or Renovate branch gets none either, because a bot's branch gets no credentialed upload.

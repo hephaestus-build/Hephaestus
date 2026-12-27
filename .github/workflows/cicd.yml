@@ -55,9 +55,6 @@ jobs:
       # Whether server suites run; the tier selects which. The package job reads it too, because the suites
       # run its classes.
       server-tests: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.unnamed_paths.outputs.found == 'true' }}
-      # Whether the diff changes the server suites' inputs, whatever the tier runs. A path that no quality leg names
-      # can be one, so the `Full integration` status never says "no server change" about it.
-      server-changed: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || steps.unnamed_paths.outputs.found == 'true' }}
       migrations-changed: ${{ steps.filter.outputs.migrations }}
       # A ready pull request's integration classes beside its changed Java files, and whether it changed
       # a repository (scripts/affected-integration-tests.ts). Empty and false for every other run.
@@ -73,7 +70,6 @@ jobs:
       # `later` when this run leaves the migration order against main to the ready run and the merge group.
       migration-order: ${{ steps.opt_in.outputs.migration-order }}
       # The pull request's base when the run read it. A re-run replays the event, whose base may be old.
-      pull-request-base: ${{ steps.opt_in.outputs.base }}
       tooling: ${{ steps.filter.outputs.tooling }}
       # False for a pull request whose only paths of that scope are added or edited pending changesets.
       tooling-tests: ${{ github.event_name != 'pull_request' || !steps.filter.outputs.tooling_count || steps.filter.outputs.tooling_count != steps.filter.outputs.pending-changesets_count }}
@@ -171,8 +167,7 @@ jobs:
       # the full tier. Release evidence selection is separate. Every merge group still runs the
       # queue tier: ci-cd.mdx § Two verification tiers.
       queue-tier: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.full != 'false') }}
-      # The numbered integration shards and the database tests, which the `Full integration` status
-      # reports on. The merge group runs them on the merged result, so a same-repository pull request
+      # The numbered integration shards and the database tests. The merge group runs them on the merged result, so a same-repository pull request
       # leaves them to it. `ci:full`, a failed label read or a release candidate selects them. A fork's
       # author cannot add `ci:full`, so a ready fork pull request runs them; its clause is the negation
       # of `draft-tier`. ci-cd.mdx § Server suites on pull requests.
@@ -2594,72 +2589,6 @@ jobs:
               description: description,
               context: 'All CI Passed'
             });
-
-  # The `Full integration` status: whether this commit passed the numbered integration shards. Only
-  # a run that ran them passes or fails it, and a run that did not posts nothing. The job has another
-  # name: a check run named like the status would satisfy a rule that requires it.
-  # ci-cd.mdx § Full integration status.
-  report-full-integration:
-    name: "Report full integration"
-    needs: [detect-changes, Test]
-    # A fork's token cannot write statuses, so a fork's job runs
-    # only when it has a verdict and ends in it; full-integration-fork.yml publishes that conclusion.
-    # A fork's verdict counts only against the default branch: one fork branch can head a pull request
-    # into each base, and full-integration-fork.yml finds the one into the default branch.
-    if: >-
-      always() && needs.detect-changes.result == 'success' && (github.event_name == 'merge_group' ||
-      (github.event_name == 'pull_request' &&
-      (github.event.pull_request.head.repo.full_name == github.repository ||
-      (needs.detect-changes.outputs.pull-request-base == github.event.repository.default_branch &&
-      (needs.detect-changes.outputs.server-changed != 'true' ||
-      (needs.detect-changes.outputs.full-integration == 'true' &&
-      (needs.Test.result == 'success' || needs.Test.result == 'failure')))))))
-    runs-on: ubuntu-slim
-    timeout-minutes: 15
-    permissions:
-      statuses: write
-    steps:
-      - name: Create commit status
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          SERVER_CHANGED: ${{ needs.detect-changes.outputs.server-changed }}
-          FULL_INTEGRATION: ${{ needs.detect-changes.outputs.full-integration }}
-          TESTS: ${{ needs.Test.result }}
-        with:
-          retries: 3
-          script: |
-            const sha = context.payload.pull_request?.head?.sha || context.sha;
-            const { SERVER_CHANGED, FULL_INTEGRATION, TESTS } = process.env;
-            const target_url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const passed = 'The server tests passed, every integration shard included';
-            const fork = context.payload.pull_request !== undefined &&
-              context.payload.pull_request.head.repo?.full_name !== `${context.repo.owner}/${context.repo.repo}`;
-            const post = async (state, description) => {
-              if (!fork) {
-                await github.rest.repos.createCommitStatus({
-                  ...context.repo,
-                  sha,
-                  state,
-                  description,
-                  target_url,
-                  context: 'Full integration',
-                });
-              } else if (state === 'success') {
-                core.notice(description);
-              } else {
-                // The fork's run ends in its failure, which full-integration-fork.yml publishes.
-                core.setFailed(description);
-              }
-            };
-            if (context.eventName === 'merge_group') {
-              await post('success', 'The merge group runs every integration shard');
-            } else if (SERVER_CHANGED !== 'true') {
-              await post('success', 'No server change');
-            } else if (FULL_INTEGRATION === 'true') {
-              if (TESTS === 'success') await post('success', passed);
-              else if (TESTS === 'failure') await post('failure', 'The server tests failed');
-              else core.info(`The server tests ended ${TESTS}, so this run has no verdict`);
-            }
 
   report-unsuccessful-merge-group:
     name: "Report unsuccessful merge group"
