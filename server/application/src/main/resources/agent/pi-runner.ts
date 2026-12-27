@@ -2352,7 +2352,10 @@ async function runReview(): Promise<void> {
 		return question;
 	}
 
-	/** A pass checks the first submission and, after an absence correction, the next submission only. */
+	/**
+	 * Until a first check answers, the next submission gets another first check. After an absence correction,
+	 * the runner checks one more submission, even if that check gets no answer.
+	 */
 	const checkedPractices = new Map<string, "check-again" | "done">();
 	const checkingPractices = new Set<string>();
 

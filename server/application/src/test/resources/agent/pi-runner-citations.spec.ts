@@ -850,7 +850,7 @@ for (const { reviewId, slug } of LIVE_METS) {
 	});
 }
 
-void test("a corrected result is not checked again, so a second refusal is left to staging", () => {
+void test("only an absence correction gets another check, so staging decides on a corrected Met for incomplete capture", () => {
 	const ended = teamOutcome(REFUSED_TWICE);
 
 	assert.equal(ended.checks.length, 1, "a pass has one correction");

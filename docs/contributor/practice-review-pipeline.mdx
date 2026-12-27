@@ -1341,7 +1341,7 @@ A correction spends none of the runner's refusal allowance.
 
 After `absence_not_searched`, `consulted_source_unread` or `absence_hits_unexplained`, the runner checks the next result once more.
 A question session keeps its single correction.
-For a final correction, each new refusal must have one of those three codes.
+For a final correction, each returned refusal must have one of those three codes.
 The result must be Not met and each problem must have the basis `introduced`.
 
 The session must remove the unsupported statement, including in `evidence.search`.
@@ -1357,8 +1357,9 @@ The server records a follow-up with `followUp: true`. An entry without that fiel
 The runner asks for a follow-up with `?followUp=true`.
 A follow-up cannot use a first correction, and a first check cannot use a follow-up.
 
-If the answer to a check is lost, the runner can check another result in the same pass.
+If the first check gets no answer after its retry, the runner checks the next submission as a first result.
 On a team's work, that check can use another grant, and a later pass can then find none left.
+If a follow-up gets no answer after its retry, the runner makes no more checks in that pass.
 
 It records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
 A repeat of the same check gets the same answer and uses no other grant.

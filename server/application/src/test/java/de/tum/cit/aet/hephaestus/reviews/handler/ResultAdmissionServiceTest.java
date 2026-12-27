@@ -886,7 +886,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         .check(identity(), problem("mixed basis", "introduced", "duty"), true)
                         .correctable())
                 .isFalse();
-        var met = checked("Met");
+        var met = problem("Met", "introduced");
         ((ObjectNode) met.results().getFirst().candidate()).put("outcome", "MET");
         assertThat(corrections.check(identity(), met, true).correctable()).isFalse();
         when(output.check(eq(job), any())).thenReturn(List.of(absence, other));
@@ -910,6 +910,28 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .isFalse();
         assertThat(grants.size()).isEqualTo(2);
         assertThat(grants.path(1).path("followUp").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldRequireAnEarlierAbsenceGrantForAFollowUp() {
+        recordCorrectionsOnTheJob();
+        reviewOf("scm.pull_request");
+        var absence = new ReviewOutputService.Refused(CandidateRefusal.ABSENCE_NOT_SEARCHED, "No check exists");
+        var quote = new ReviewOutputService.Refused(CandidateRefusal.QUOTE_UNVERIFIED, "The quote differs");
+        when(output.check(eq(job), any())).thenReturn(List.of(absence));
+        assertThat(corrections
+                        .check(identity(), problem("before", "introduced"), true)
+                        .correctable())
+                .isFalse();
+        when(output.check(eq(job), any())).thenReturn(List.of(quote));
+        assertThat(corrections.check(identity(), checked("first"), false).correctable())
+                .isTrue();
+        when(output.check(eq(job), any())).thenReturn(List.of(absence));
+        assertThat(corrections
+                        .check(identity(), problem("after", "introduced"), true)
+                        .correctable())
+                .isFalse();
+        verify(jobs).recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any());
     }
 
     @Test
