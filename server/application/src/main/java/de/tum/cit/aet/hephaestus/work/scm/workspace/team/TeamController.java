@@ -1,14 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.team;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,26 +30,16 @@ public class TeamController {
     private static final Logger log = LoggerFactory.getLogger(TeamController.class);
 
     private final TeamService teamService;
-    private final SyncedWorkspaces workspaces;
 
-    public TeamController(TeamService teamService, SyncedWorkspaces workspaces) {
+    public TeamController(TeamService teamService) {
         this.teamService = teamService;
-        this.workspaces = workspaces;
-    }
-
-    private SyncedWorkspace requireTeamWorkspace(WorkspaceContext context) {
-        return workspaces
-                .findTeam(context.id())
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", context.id()));
     }
 
     @GetMapping
     @Operation(summary = "List teams", description = "Returns all teams in the workspace organization")
     public ResponseEntity<List<TeamInfoDTO>> getAllTeams(WorkspaceContext workspaceContext) {
         log.debug("Listing teams: workspaceId={}", workspaceContext.id());
-        var workspace = requireTeamWorkspace(workspaceContext);
-        List<TeamInfoDTO> teams = teamService.getAllTeams(workspace);
-        return ResponseEntity.ok(teams);
+        return ResponseEntity.ok(teamService.getAllTeams(workspaceContext.id()));
     }
 
     /** Hidden teams are excluded from workspace activity filters. */
@@ -63,9 +50,8 @@ public class TeamController {
     public ResponseEntity<Void> updateTeamVisibility(
             WorkspaceContext workspaceContext, @PathVariable Long id, @Valid @RequestBody VisibilityUpdateDTO request) {
         log.info("Updating team visibility: teamId={}, workspaceId={}", id, workspaceContext.id());
-        var workspace = requireTeamWorkspace(workspaceContext);
 
-        if (!teamService.updateTeamVisibility(workspace.id(), id, request.hidden())) {
+        if (!teamService.updateTeamVisibility(workspaceContext.id(), id, request.hidden())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This workspace has no such team.");
         }
         return ResponseEntity.ok().build();
@@ -84,9 +70,8 @@ public class TeamController {
                 repositoryId,
                 teamId,
                 workspaceContext.id());
-        var workspace = requireTeamWorkspace(workspaceContext);
 
-        if (!teamService.updateRepositoryVisibility(workspace.id(), teamId, repositoryId, request.hidden())) {
+        if (!teamService.updateRepositoryVisibility(workspaceContext.id(), teamId, repositoryId, request.hidden())) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "This workspace has no such team, or the team has no such repository.");
         }

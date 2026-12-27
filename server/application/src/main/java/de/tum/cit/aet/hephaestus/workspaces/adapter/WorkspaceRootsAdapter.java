@@ -35,12 +35,16 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     @Transactional(readOnly = true)
     public Optional<Workspace> find(long workspaceId) {
+        return teamWorkspace(workspaceId);
+    }
+
+    private Optional<Workspace> teamWorkspace(long workspaceId) {
         return workspaces.findById(workspaceId).filter(workspace -> !workspace.isPersonal());
     }
 
     @Override
     public Optional<SyncedWorkspace> refreshTeam(long workspaceId) {
-        return find(workspaceId).map(workspace -> {
+        return teamWorkspace(workspaceId).map(workspace -> {
             Objects.requireNonNull(entityManager).refresh(workspace);
             return SyncedWorkspacesAdapter.synced(workspace);
         });

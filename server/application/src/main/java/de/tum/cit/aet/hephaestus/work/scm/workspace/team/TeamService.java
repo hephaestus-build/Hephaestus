@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.team;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TeamService {
 
     private final TeamRepository teamRepository;
+    private final SyncedWorkspaces workspaces;
     private final WorkspaceOrganizationLookup organizations;
     private final WorkspaceMirror mirror;
     private final WorkspaceTeamSettingsService workspaceTeamSettingsService;
@@ -32,12 +35,14 @@ public class TeamService {
 
     public TeamService(
             TeamRepository teamRepository,
+            SyncedWorkspaces workspaces,
             WorkspaceOrganizationLookup organizations,
             WorkspaceMirror mirror,
             WorkspaceTeamSettingsService workspaceTeamSettingsService,
             ScmMemberRepository workspaceMembershipService,
             RepositoryRepository repositoryRepository) {
         this.teamRepository = teamRepository;
+        this.workspaces = workspaces;
         this.organizations = organizations;
         this.mirror = mirror;
         this.workspaceTeamSettingsService = workspaceTeamSettingsService;
@@ -45,8 +50,15 @@ public class TeamService {
         this.repositoryRepository = repositoryRepository;
     }
 
+    private SyncedWorkspace requireTeamWorkspace(long workspaceId) {
+        return workspaces
+                .findTeam(workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
+    }
+
     @Transactional(readOnly = true)
-    public List<TeamInfoDTO> getAllTeams(SyncedWorkspace workspace) {
+    public List<TeamInfoDTO> getAllTeams(long workspaceId) {
+        var workspace = requireTeamWorkspace(workspaceId);
         Organization organization =
                 organizations.find(workspace.organizationId()).orElse(null);
         if (organization == null) {
@@ -55,7 +67,6 @@ public class TeamService {
         long organizationId = Objects.requireNonNull(organization.getId());
         long providerId = organization.getProviderId();
 
-        Long workspaceId = workspace.id();
         Set<Long> hiddenTeamIds = workspaceTeamSettingsService.getHiddenTeamIds(workspaceId);
         Set<Long> hiddenRepoIds = workspaceTeamSettingsService.getHiddenRepositoryIds(workspaceId);
         Set<Long> hiddenMemberIds = workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId);
@@ -95,6 +106,7 @@ public class TeamService {
 
     @Transactional
     public boolean updateTeamVisibility(long workspaceId, Long teamId, Boolean hidden) {
+        requireTeamWorkspace(workspaceId);
         return workspaceTeamSettingsService
                 .updateTeamVisibility(workspaceId, teamId, Boolean.TRUE.equals(hidden))
                 .isPresent();
@@ -103,6 +115,7 @@ public class TeamService {
     @Transactional
     public boolean updateRepositoryVisibility(
             long workspaceId, Long teamId, Long repositoryId, Boolean hiddenFromContributions) {
+        requireTeamWorkspace(workspaceId);
         if (hiddenFromContributions == null) {
             throw new IllegalArgumentException("hiddenFromContributions must not be null");
         }
