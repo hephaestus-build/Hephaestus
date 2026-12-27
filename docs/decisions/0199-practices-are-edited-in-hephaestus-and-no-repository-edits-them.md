@@ -54,3 +54,11 @@ Teams ask to review practice changes in pull requests, and an MCP client does no
 
 - [Martin Fowler, Yagni](https://martinfowler.com/bliki/Yagni.html): a feature has a "cost of carry", because its code makes the software "harder to modify and debug". Option 2 pays that cost with each new action on a practice.
 - [Grafana, Provision Grafana](https://grafana.com/docs/grafana/latest/administration/provisioning/): a dashboard from files is either read-only in the web app, or the next change of the files overwrites the edit. A second place to edit has one of these two costs, so options 2 and 3 do not avoid both.
+
+## Update — 2026-12-27: the same release drops the table of the stored settings
+
+The release that ends the use of the table also drops it, with its rows. This changes decision 5.
+That release already stops every role for its upgrade, so no server of the previous release runs on the new schema.
+Nothing reads the rows, and the entry of decision 3 records which practices a repository edited.
+To get the rows back, an operator restores the database backup from before the upgrade.
+`PracticesLiveInHephaestusMigrationTest` and `PracticeWorkspacePurgeContributorIntegrationTest` no longer check a stored setting.

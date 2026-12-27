@@ -1,3 +1,4 @@
+import { globSync } from "node:fs";
 // This harness validates pinned evidence and script input without making model calls.
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -23,11 +24,29 @@ import { guardScriptImports } from "./lib/core/script-imports.ts";
 import { stagePracticeScripts } from "./stage.ts";
 
 guardScriptImports();
-
-const SCRIPTS_DIR = path.resolve(
+const practiceRoot = path.resolve(
 	import.meta.dirname,
-	"../../../server/application/src/main/resources/practices/scripts",
+	"../../../server/application/src/main/resources/practices",
 );
+const scripts = new Map(
+	globSync(["*/*/script.ts", "scripts/*.ts"], { cwd: practiceRoot }).map(
+		(file) =>
+			[
+				path.basename(file) === "script.ts"
+					? path.basename(path.dirname(file))
+					: path.basename(file, ".ts"),
+				path.join(practiceRoot, file),
+			] as const,
+	),
+);
+export const scriptSlugs = [...scripts.keys()].toSorted();
+export function scriptPath(slug: string) {
+	const file = scripts.get(slug);
+	if (file === undefined) {
+		throw new Error(`Missing practice script: ${slug}`);
+	}
+	return file;
+}
 
 const ADMITTED_AT = "2026-01-01T00:00:00Z";
 
@@ -214,7 +233,7 @@ async function load(
 	root: string;
 }> {
 	const { root, practices } = await stagePracticeScripts(
-		{ [slug]: script ?? (await readFile(path.join(SCRIPTS_DIR, `${slug}.ts`), "utf8")) },
+		{ [slug]: script ?? (await readFile(scriptPath(slug), "utf8")) },
 		{},
 	);
 	const mod: unknown = await import(path.join(practices, `${slug}.ts`));
@@ -239,7 +258,7 @@ async function load(
 /** What a bundled program's file exports, for a test of a helper that it holds. */
 export async function bundledExports<T>(slug: string): Promise<T> {
 	const { root, practices } = await stagePracticeScripts(
-		{ [slug]: await readFile(path.join(SCRIPTS_DIR, `${slug}.ts`), "utf8") },
+		{ [slug]: await readFile(scriptPath(slug), "utf8") },
 		{},
 	);
 	try {

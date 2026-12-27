@@ -32,9 +32,8 @@ import { parseJson } from "./lib/json.ts";
 
 const CHART = "deploy/chart/hephaestus/values.schema.json";
 const ALERTS = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
-const CATALOG_SCHEMA =
-	"server/application/src/main/resources/practices/default-catalog.schema.json";
-const CATALOG = "server/application/src/main/resources/practices/default-catalog.json";
+const API_SPEC = "server/openapi.yaml";
+const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
 const ENTRY = "docker/agents/practice-scripts/lib/api.ts";
 const SCM = "docker/agents/practice-scripts/kits/scm/api.ts";
@@ -51,6 +50,16 @@ const chart = (worker: object) =>
 	JSON.stringify({
 		type: "object",
 		properties: { worker: { type: "object", properties: worker } },
+	});
+
+const spec = (properties: object, clause: object) =>
+	JSON.stringify({
+		components: {
+			schemas: {
+				PracticeDefinition: { type: "object", properties },
+				AppliesWhen: { type: "object", properties: clause },
+			},
+		},
 	});
 
 const RELEASE = new Map([
@@ -71,8 +80,14 @@ const RELEASE = new Map([
 `,
 	],
 	[
-		CATALOG_SCHEMA,
-		JSON.stringify({ type: "object", properties: { $defs: {}, groups: { type: "array" } } }),
+		API_SPEC,
+		spec(
+			{
+				criteria: { type: "string" },
+				appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
+			},
+			{ diffContains: {}, merged: {} },
+		),
 	],
 	[
 		CATALOG,
@@ -200,10 +215,27 @@ for (const [name, head, expected] of [
 	[
 		"a narrowed definition field",
 		after(
-			CATALOG_SCHEMA,
-			JSON.stringify({ type: "object", properties: { $defs: {}, groups: { type: "object" } } }),
+			API_SPEC,
+			spec(
+				{
+					criteria: { type: "array" },
+					appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
+				},
+				{ diffContains: {}, merged: {} },
+			),
 		),
-		/definition schema narrowed groups: type array is gone/u,
+		/practice definition narrowed criteria: type string is gone/u,
+	],
+	[
+		"a lost condition behind a reference",
+		after(
+			API_SPEC,
+			spec(
+				{ criteria: { type: "string" }, appliesWhen: { $ref: "#/components/schemas/AppliesWhen" } },
+				{ merged: {} },
+			),
+		),
+		/practice definition lost appliesWhen\.diffContains/u,
 	],
 	[
 		"a lost alert",
@@ -217,11 +249,6 @@ for (const [name, head, expected] of [
 			`groups:\n  - name: hephaestus\n    rules:\n      - alert: QueueStalled\n        expr: max(review_queue_oldest_age_seconds) > 3600\n`,
 		),
 		/lost metric agent_run_oldest_due_age_seconds/u,
-	],
-	[
-		"a lost definition field",
-		after(CATALOG_SCHEMA, JSON.stringify({ type: "object", properties: {} })),
-		/definition schema lost groups/u,
 	],
 	[
 		"a lost practice slug",
@@ -610,26 +637,6 @@ void test("a whole-module export and a default count as exports", () => {
 		[...exportedNames('export * from "./a.ts";\nexport const enum E {}\nexport default 1;\n')],
 		["E", 'export * from "./a.ts"', "default"],
 	);
-});
-
-const nestedReads = (reads: object) =>
-	JSON.stringify({
-		type: "object",
-		properties: {
-			definition: {
-				type: "object",
-				$defs: { practiceReads: { type: "object", properties: reads } },
-				properties: { reads: { $ref: "#/$defs/practiceReads" } },
-			},
-		},
-	});
-
-void test("a removed field behind a nested definition counts as lost", () => {
-	const base = after(CATALOG_SCHEMA, nestedReads({ contract: {}, sources: {} }));
-	const head = after(CATALOG_SCHEMA, nestedReads({ contract: {} }));
-	assert.deepEqual(findings(base, head, ROUTES), [
-		"The practice definition schema lost definition.reads.sources",
-	]);
 });
 
 const limitedChart = (maximum: number | undefined, listMaximum: number) =>

@@ -4,7 +4,8 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020.js";
-import { asArray, asRecord, asString, at, isRecord, parseJson, readJsonFile } from "./lib/json.ts";
+import { asRecord, asString, at, isRecord, parseJson, readJsonFile } from "./lib/json.ts";
+import { shippedPractices } from "./lib/shipped-practices.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const contractsRoot = path.join(root, "server/application/src/main/resources/contracts/source-use");
@@ -90,17 +91,6 @@ for (const version of contractVersions) {
 	}
 }
 
-const defaultCatalogSchemaPath = path.join(
-	root,
-	"server/application/src/main/resources/practices/default-catalog.schema.json",
-);
-const defaultCatalogSchema = await readSchema(
-	defaultCatalogSchemaPath,
-	"practices/default-catalog.schema.json",
-);
-validateSchemaDocumentation(defaultCatalogSchema, "practices/default-catalog.schema.json");
-ajv.addSchema(defaultCatalogSchema);
-
 const validate = (id: string, value: unknown, label: string): void => {
 	if (!ajv.validate(id, value)) {
 		throw new Error(`${label} violates ${id}: ${ajv.errorsText(ajv.errors)}`);
@@ -182,46 +172,7 @@ for (const version of contractVersions) {
 	validateReviewedBySchema(version);
 }
 
-const PRACTICE_CATALOG = "practices/default-catalog.json";
-const practiceCatalogPath = path.join(
-	root,
-	"server/application/src/main/resources",
-	PRACTICE_CATALOG,
-);
-const parsedPracticeCatalog = await readJsonFile(practiceCatalogPath);
-validate(
-	asString(defaultCatalogSchema.$id, "default-catalog.schema.json $id"),
-	parsedPracticeCatalog,
-	PRACTICE_CATALOG,
-);
-
-/** A bundled practice, as far as the script/practice pairing below is concerned. */
-interface BundledPractice {
-	readonly slug: string;
-	readonly scriptResource: string | undefined;
-}
-
-const bundledPractices = (value: unknown, label: string): BundledPractice[] =>
-	asArray(asRecord(value, label).groups, `${label} groups`).flatMap((group, groupIndex) => {
-		const groupLabel = `${label} groups[${groupIndex}]`;
-		return asArray(asRecord(group, groupLabel).practices, `${groupLabel} practices`).map(
-			(practice, index) => {
-				const entry = `${groupLabel} practices[${index}]`;
-				const record = asRecord(practice, entry);
-				const script = record.scriptResource;
-				return {
-					slug: asString(record.slug, `${entry}.slug`),
-					scriptResource:
-						script === undefined || script === null
-							? undefined
-							: asString(script, `${entry}.scriptResource`),
-				};
-			},
-		);
-	});
-
-const practices = bundledPractices(parsedPracticeCatalog, PRACTICE_CATALOG);
-
+const practices = shippedPractices.groups.flatMap((group) => group.practices);
 /**
  * Practices that left the bundled catalog. A workspace from before 1.0 can still hold a copy of such a script in its
  * database, so the script tests keep running each one against the current toolkit.
@@ -244,48 +195,17 @@ const RETIRED_PRACTICES = [
 	"triages-the-issue-with-labels-and-ownership",
 ];
 
-const practiceScriptResourcePrefix = "practices/scripts/";
-const practiceScriptFiles = await readdir(
+const retired = await readdir(
 	path.join(root, "server/application/src/main/resources/practices/scripts"),
 );
-const practiceScripts = new Set(
-	practiceScriptFiles
-		.filter((file) => file.endsWith(".ts"))
-		.map((file) => practiceScriptResourcePrefix + file),
-);
-const referencedPracticeScripts = new Set<string>();
-for (const practice of practices) {
-	if (practice.scriptResource === undefined) {
-		continue;
-	}
-	// The loader checks the script exists. Nothing checks it belongs to the practice that names it,
-	// and a script named after a slug is the only thing that keeps the pair findable from either side.
-	const expected = `${practiceScriptResourcePrefix}${practice.slug}.ts`;
-	if (practice.scriptResource !== expected) {
-		throw new Error(
-			`default-catalog.json practice '${practice.slug}' must name its practice script '${expected}'`,
-		);
-	}
-	if (!practiceScripts.has(expected)) {
-		throw new Error(
-			`default-catalog.json practice '${practice.slug}' names a missing practice script`,
-		);
-	}
-	referencedPracticeScripts.add(expected);
+if (
+	retired.toSorted().join(",") !==
+	RETIRED_PRACTICES.map((slug) => `${slug}.ts`)
+		.toSorted()
+		.join(",")
+) {
+	throw new Error("The retired practice scripts differ from their list.");
 }
-for (const slug of RETIRED_PRACTICES) {
-	const script = `${practiceScriptResourcePrefix}${slug}.ts`;
-	if (!practiceScripts.has(script) || referencedPracticeScripts.has(script)) {
-		throw new Error(`'${slug}' is listed as a retired practice, but its script is gone or bundled`);
-	}
-	referencedPracticeScripts.add(script);
-}
-for (const script of practiceScripts) {
-	if (!referencedPracticeScripts.has(script)) {
-		throw new Error(`practice script '${script}' has no bundled practice`);
-	}
-}
-
 console.log(
-	`Source-use contracts: ${contractVersions.length} version(s) validated (${contractVersions.join(", ")}); ${practices.length} bundled practices satisfy their schema.`,
+	`Source-use contracts: ${contractVersions.length} version(s) validated (${contractVersions.join(", ")}); ${practices.length} bundled practices.`,
 );

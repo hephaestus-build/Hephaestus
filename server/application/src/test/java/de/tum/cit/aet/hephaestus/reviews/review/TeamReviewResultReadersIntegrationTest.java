@@ -5,11 +5,9 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
-import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
-import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCounts;
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
@@ -26,15 +24,16 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.hibernate.SessionFactory;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,10 +77,13 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     private WebTestClient http;
 
     @Autowired
-    private List<UsageCounts> figures;
+    private Reviews reviews;
 
     @Autowired
-    private List<ResearchDatasetSource> researchSources;
+    private MentorFigures mentor;
+
+    @Autowired
+    private ResearchResults researchResults;
 
     @Autowired
     private AccountRepository accounts;
@@ -575,6 +577,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                         data.onOtherWork(scm).item()),
                 ResultOutcome.NOT_MET,
                 at);
+        rows.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
 
         var ordinary = countsWith(person, at);
         assertThat(ordinary.keySet()).isEqualTo(none.keySet());
@@ -596,12 +599,15 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
     /** What each reader that counts or lists results holds of the person's reviews. */
     private Map<String, Object> countsWith(long person, Instant at) {
-        var period = LocalDateTime.parse("2025-04-01T00:00:00");
-        var window = new ResearchWindow(ws, List.of(person), at.minusSeconds(600), at.plusSeconds(600));
-        var research = ResearchRows.NONE;
-        for (var source : researchSources.stream()
-                .sorted(Comparator.comparing(ResearchDatasetSource::phase))
-                .toList()) research = source.read(window, research);
+        var period = LocalDate.of(2025, 4, 1);
+        var from = at.minusSeconds(600);
+        var to = at.plusSeconds(600);
+        var found = researchResults.read(ws, Set.of(person), from, to, 100).orElseThrow();
+        var feedback = mentor.forResearch(ws, Set.of(person), from, to, 100).orElseThrow();
+        var reviewIds = Stream.concat(
+                        found.results().stream().map(ResearchResults.ResultRow::reviewId),
+                        feedback.feedback().stream().map(MentorFigures.FeedbackRow::reviewId))
+                .collect(Collectors.toSet());
         var token = "mock-jwt-member-" + person;
         return Map.of(
                 "standing and trend",
@@ -617,14 +623,21 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 "activity of the workspace",
                 results.developersSince(ws, Instant.EPOCH).contains(person),
                 "public figures",
-                figures.stream()
-                        .flatMap(owner -> owner.count(period, period).stream())
+                reviews.usage(period, period).stream()
                         .filter(count -> count.total() > 0)
-                        .collect(Collectors.toMap(UsageCount::figure, UsageCount::total)),
+                        .collect(Collectors.toMap(Reviews.Usage::figure, Reviews.Usage::total)),
+                "public figure of feedback",
+                mentor.delivered(period, period).stream()
+                        .mapToLong(MentorFigures.Delivered::total)
+                        .sum(),
                 "research results",
-                research.results().stream().map(ResearchRows.ResultRow::id).toList(),
+                found.results().stream().map(ResearchResults.ResultRow::id).toList(),
+                "research feedback",
+                feedback.feedback().stream().map(MentorFigures.FeedbackRow::id).toList(),
                 "research reviews",
-                research.reviews().stream().map(ResearchRows.ReviewRow::id).toList());
+                reviews.forResearch(ws, reviewIds).reviews().stream()
+                        .map(Reviews.ReviewRow::id)
+                        .toList());
     }
 
     /** The ids of a page, because its other values can change between two reads. */

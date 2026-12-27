@@ -3,11 +3,10 @@ package de.tum.cit.aet.hephaestus.practices.version;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
-import java.io.InputStream;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -19,11 +18,8 @@ class PracticeIdentitiesTest extends BaseUnitTest {
 
     @Test
     void shouldGiveEveryBundledPracticeADomainQualifiedPortableKey() throws IOException {
-        var identities = new PracticeIdentities();
-        JsonNode catalog;
-        try (InputStream input = new ClassPathResource(PracticeIdentities.CATALOG).getInputStream()) {
-            catalog = MAPPER.readTree(input);
-        }
+        var identities = new PracticeIdentities(ShippedCatalogFixture.LOADER);
+        var catalog = ShippedCatalogFixture.tree();
         for (JsonNode group : catalog.path("groups")) {
             for (JsonNode practice : group.path("practices")) {
                 String slug = practice.path("slug").asString();

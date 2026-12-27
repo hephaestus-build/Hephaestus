@@ -1,8 +1,8 @@
 name: CI / Retarget
 
 # A layer of a stack runs the light tier while its base is another pull request's branch. When the
-# layer below merges and this pull request is retargeted to the default branch, no push may follow,
-# so the CI/CD run of its head is run again. `Detect changes` reads the base from the pull request,
+# layer below merges and this pull request is retargeted to the default branch or to an `integration/`
+# branch, no push may follow, so its head's CI/CD run is run again. `Detect changes` reads the base from the pull request,
 # not from the event, so the new attempt runs the full tier: ci-cd.mdx § Light tier for stacked layers.
 # A push can also follow the retarget within seconds. Its own run then covers the new head, and a
 # re-run of the old head would join CI/CD's concurrency group and cancel it, so the job re-reads the
@@ -28,7 +28,8 @@ jobs:
     # A fork's token cannot re-run a workflow; a push to the fork runs the full tier.
     if: >-
       github.event.changes.base != null &&
-      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      (github.event.pull_request.base.ref == github.event.repository.default_branch ||
+      startsWith(github.event.pull_request.base.ref, 'integration/')) &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-slim
     timeout-minutes: 15

@@ -1,5 +1,5 @@
 /**
- * The curated style of the bundled practice guidance under `practices/guidance/`. The server already
+ * The curated style of the bundled practice guidance under `practices/`. The server already
  * refuses unsafe markup, a missing file, and a file outside the practice's own folder. It accepts any
  * safe picture and any guide, and it never sees a file that nothing references. These checks cover
  * that gap. `docs/contributor/practice-visuals.mdx` is the style guide that they enforce.
@@ -12,12 +12,12 @@ import { fileURLToPath } from "node:url";
 
 import { fromMarkdown } from "mdast-util-from-markdown";
 
-import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
+import { shippedPractices } from "./lib/shipped-practices.ts";
 
 const RESOURCES = fileURLToPath(
 	new URL("../server/application/src/main/resources/", import.meta.url),
 );
-const GUIDANCE = "practices/guidance/";
+const GUIDANCE = "practices/";
 
 // The classes the webapp maps to theme tokens (`PRACTICE_SVG_THEME` in `PracticeVisual.tsx`).
 const THEME_CLASSES = new Set([
@@ -194,42 +194,24 @@ const bundledFiles = readdirSync(path.join(RESOURCES, GUIDANCE), {
 	recursive: true,
 	withFileTypes: true,
 })
-	.filter((entry) => entry.isFile())
+	.filter((entry) => entry.isFile() && (entry.name === "guide.md" || entry.name.endsWith(".svg")))
 	.map((entry) =>
 		path.relative(RESOURCES, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
 	);
 
-const bundledPractices = asArray(
-	asRecord(parseJson(read("practices/default-catalog.json")), "catalog").groups,
-	"groups",
-)
-	.flatMap((group) => asArray(asRecord(group, "group").practices, "practices"))
-	.map((entry) => {
-		const practice = asRecord(entry, "practice");
-		const slug = asString(practice.slug, "practice slug");
-		const visual =
-			practice.visualResource === undefined
-				? undefined
-				: asRecord(practice.visualResource, `${slug} visual resource`);
-		return {
-			slug,
-			visual:
-				visual === undefined
-					? undefined
-					: { file: asString(visual.file, slug), alt: asString(visual.alt, slug) },
-			guide:
-				practice.guideResource === undefined
-					? undefined
-					: asString(practice.guideResource, `${slug} guide resource`),
-		};
-	});
-
-await test("every file under practices/guidance/ belongs to a practice", () => {
+const bundledPractices = shippedPractices.groups.flatMap((group) =>
+	group.practices.map(({ slug, visualResource, guideResource }) => ({
+		slug,
+		visual: visualResource,
+		guide: guideResource,
+	})),
+);
+await test("every file under practices/ belongs to a practice", () => {
 	assert.ok(bundledFiles.length > 0, `${GUIDANCE} has files`);
 	assert.deepEqual(
 		unreferenced(bundledFiles, bundledPractices, read),
 		[],
-		"reference each file from default-catalog.json or a guide, or delete it",
+		"reference each file from practice.md or a guide, or delete it",
 	);
 });
 

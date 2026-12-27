@@ -105,7 +105,8 @@ public final class RuntimeReviewTestData {
         job.setWorkspaceId(1);
         job.setRunId(UUID.randomUUID());
         job.setInput(new ReviewJobInput(2, List.of(new ReviewAssignmentId(REVIEW, 31, 2))));
-        job.setConfigSnapshot(new JsonMapper().createObjectNode());
+        // As a claim that asked the model pool leaves it.
+        job.setConfigSnapshot(new JsonMapper().createObjectNode().put("reviewSessionLimit", 1));
         job.prePersist();
         return RuntimeJobTestData.attempt(job, 0);
     }

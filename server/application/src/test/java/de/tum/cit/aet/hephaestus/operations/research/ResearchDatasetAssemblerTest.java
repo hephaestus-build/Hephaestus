@@ -4,23 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.ResearchQuestion;
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.DecisionRow;
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.ResponseRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetAssembler.ReviewDisclosure;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetAssembler.ReviewEvent;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.BasisRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.DecisionRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.FeedbackRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ItemRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ProblemRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResponseRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewRow;
+import de.tum.cit.aet.hephaestus.operations.research.ResearchRows.ItemRow;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchVersion;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ProblemRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
@@ -254,7 +253,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         PARTICIPANT,
                                         "NOT_MET",
                                         "MAJOR",
-                                        (short) 0,
+                                        0,
                                         true,
                                         legacyItemVersionRecorded,
                                         false,
@@ -271,7 +270,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         PARTICIPANT,
                                         "MET",
                                         null,
-                                        (short) 1,
+                                        1,
                                         false,
                                         true,
                                         true,
@@ -289,7 +288,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         SECOND,
                                         "NOT_MET",
                                         "MINOR",
-                                        (short) 1,
+                                        1,
                                         false,
                                         false,
                                         false,
@@ -306,7 +305,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         PARTICIPANT,
                                         "MET",
                                         null,
-                                        (short) 1,
+                                        1,
                                         false,
                                         true,
                                         true,
@@ -323,7 +322,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         OUTSIDER,
                                         "NOT_MET",
                                         "MINOR",
-                                        (short) 1,
+                                        1,
                                         false,
                                         true,
                                         false,

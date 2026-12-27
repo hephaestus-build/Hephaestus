@@ -158,7 +158,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                             "..delivery.notification..",
                             "de.tum.cit.aet.hephaestus.accounts",
                             "..mentor.memory..",
-                            "..work.contributors..")
+                            "..operations.contributors..")
                     .because("Vendor-neutral SCM domain must be isolated - use domain events for cross-cutting"
                             + " concerns");
             rule.check(classes);
