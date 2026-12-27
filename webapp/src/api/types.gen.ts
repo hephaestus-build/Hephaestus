@@ -6593,7 +6593,10 @@ export type PracticeScriptRun = {
 	attempt: number;
 	durationMs: null | number;
 	error: string | null;
-	finishedAt: Date;
+	/**
+	 * When the practice finished. Absent in the review of a person's own work.
+	 */
+	finishedAt: Date | null;
 	jobId: string;
 	/**
 	 * Why a run that stopped as OFF_FORMAT has no result, when the runner's counts or the built-in's contract prove it. Absent otherwise; then the stop reason stands alone.

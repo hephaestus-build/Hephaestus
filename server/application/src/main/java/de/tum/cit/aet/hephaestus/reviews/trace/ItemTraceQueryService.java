@@ -115,8 +115,7 @@ public class ItemTraceQueryService {
                             review == null ? null : refs.get(review.getId()),
                             review == null ? null : review.getAudience(),
                             assigned,
-                            // The refusal of an observation is a part of what a review found.
-                            review == null || review.getAudience() == ReviewAudience.PERSONAL
+                            review == null
                                     ? null
                                     : refusals.getOrDefault(review.getId(), Map.of())
                                             .get(p.id()),

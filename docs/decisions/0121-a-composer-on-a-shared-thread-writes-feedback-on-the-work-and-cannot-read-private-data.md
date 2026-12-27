@@ -7,6 +7,8 @@
 
 **Amended by:** The [amendment of 2026-12-26](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-26-a-team-and-a-person-get-feedback-from-different-writers) removes the handoff in decision 1.
 
+**Amended:** 2026-12-27: the checks of decision 7 for required problems, statements and Markdown were never connected, and they are removed. The destination rules and the checks at the send stay.
+
 **Amended by:** [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) for the cutover steps, and its [amendment of 2026-12-14](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-14-the-mentor-is-the-only-producer) for the practice-page copy of decision 11 and for issue reviews. [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) for shared Slack channels.
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) decisions 2, 11 and 12. [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work and its update of 2026-11-09 on the review run kinds.
@@ -340,3 +342,10 @@ A command was one more way to correct a comment, beside the mark and the disagre
 - The withdrawals and the restorations in `feedback_decision` stay, and withdrawn feedback stays hidden. A send that runs during the upgrade ends as before.
 - The upgrade ends each open command in `card_command` with the state `ENDED`. The rows stay for the person's export, and nothing writes the table.
 - **Retry removal** replaces **Retry withdrawal**. It tries again to take back comments on an incorrect observation, or on feedback that an earlier release withdrew. It says nothing of a removal that the person asked for.
+
+## Update — 2026-12-27: model calls for private feedback
+
+The [update to ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-12-27-model-calls-for-each-person-in-a-review) changes the call limit in decision 13 of that ADR.
+Each person has separate private sessions, so private feedback uses only that person's results.
+In each attempt, the review on the work and the first person's private sessions share 12 model calls.
+Each further person's private sessions share 8 model calls.

@@ -125,9 +125,10 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
             "deleteAllInBatch",
             "deleteAllByIdInBatch",
             "flush");
-    // FeedbackAudience.SHOWN names the one audience that every reader may see, and a blanked literal would accept any
-    // other. So each query gets this name for it before its literals are blanked.
+    // The fragments of FeedbackAudience name the audiences that a reader may see. A blanked literal would accept any
+    // other, so each query gets these names for them before its literals are blanked.
     private static final String OPEN_FEEDBACK = "feedback_audience_open";
+    private static final String READABLE_FEEDBACK = "feedback_audience_readable";
     // Normalized as the annotation SQL is: its string literals are blanked, so 'TEAM' reads as ''. That is why
     // TeamAudience.REVIEW_Q and its siblings are not here: blanked, they would accept a filter on any audience. The
     // others carry the alias team_audience_review, which nothing else uses, and name the alias of the row they guard:
@@ -137,7 +138,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
     private static final List<String> FEEDBACK_FRAGMENTS = Stream.concat(
                     normalized(TeamAudience.FEEDBACK, TeamAudience.FEEDBACK_READABLE, TeamAudience.JPQL_FEEDBACK)
                             .stream(),
-                    Stream.of(OPEN_FEEDBACK))
+                    Stream.of(OPEN_FEEDBACK, READABLE_FEEDBACK))
             .toList();
 
     @Test
@@ -454,7 +455,8 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
     }
 
     private static String sqlOf(String query) {
-        return SourceSql.normalized(query.replace(FeedbackAudience.SHOWN, OPEN_FEEDBACK));
+        return SourceSql.normalized(query.replace(FeedbackAudience.SHOWN, OPEN_FEEDBACK)
+                .replace(FeedbackAudience.READABLE, READABLE_FEEDBACK));
     }
 
     private static List<String> normalized(String... fragments) {

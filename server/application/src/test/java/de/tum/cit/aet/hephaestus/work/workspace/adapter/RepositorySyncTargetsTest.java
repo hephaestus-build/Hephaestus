@@ -294,7 +294,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         WorkspaceRepositoryExclusion exclusion = () ->
                 Optional.of(new ExcludedRepository(IntegrationKind.GITHUB, "https://github.com", "org-9/repo", null));
         var scope = scope(syncOnly(Set.of(), List.of(exclusion)));
-        var workspace = new SyncedWorkspace(9, "workspace-9", "Workspace 9", "org-9", null, true);
+        var workspace = new SyncedWorkspace(9, "workspace-9", "Workspace 9", "org-9", null, true, false);
         when(sources.findActive(9))
                 .thenReturn(Optional.of(GITLAB))
                 .thenReturn(Optional.of(gitHubToken(1L, "https://github.com")))

@@ -156,7 +156,7 @@ class GitLabReadbackLiveTest {
                 new GitLabNotesApi(guard),
                 guard,
                 ScmFeedbackFixtures.resolver(),
-                new GitLabDiffVersionReader(calls),
+                new GitLabDiffVersionReader(),
                 formatter);
     }
 }

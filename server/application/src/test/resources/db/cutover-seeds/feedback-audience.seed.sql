@@ -35,12 +35,17 @@ SELECT written.* FROM (VALUES (1, 1, 'OPEN', NULL),
         'composition', '{}'::jsonb, 'created_at', now(), 'copied_identities_recorded', false,
         'audience', audience, 'audience_team_id', team, 'reviewed_item_id', 985300 + review)) written;
 DO $$
+DECLARE
+    has_facts boolean := EXISTS (SELECT FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'text_source' AND column_name = 'review_audience');
 BEGIN
-    EXECUTE format('INSERT INTO %I (id, workspace_id, feedback_id, result_id, person_account_id, ordinal) VALUES
-        (gen_random_uuid(), 985300, ''00000000-0000-0000-0000-000000985334'',
-         ''00000000-0000-0000-0000-000000985322'', 985300, 0),
-        (gen_random_uuid(), 985300, ''00000000-0000-0000-0000-000000985335'',
-         ''00000000-0000-0000-0000-000000985323'', 985300, 0)',
-        CASE WHEN to_regclass('public.text_source') IS NULL THEN 'feedback_basis' ELSE 'text_source' END);
+    EXECUTE format('INSERT INTO %I (id, workspace_id, feedback_id, result_id, person_account_id, ordinal %s)
+        SELECT gen_random_uuid(), 985300, CAST(''00000000-0000-0000-0000-00000098533'' || n + 2 AS uuid), s.id, 985300, 0 %s
+        FROM generate_series(2, 3) n
+        JOIN result s ON s.id = CAST(''00000000-0000-0000-0000-00000098532'' || n AS uuid)
+        JOIN review r ON r.id = s.review_id',
+        CASE WHEN to_regclass('public.text_source') IS NULL THEN 'feedback_basis' ELSE 'text_source' END,
+        CASE WHEN has_facts THEN ', practice_id, review_id, review_audience' END,
+        CASE WHEN has_facts THEN ', s.practice_id, s.review_id, r.audience' END);
 END $$;
 RESET session_replication_role;

@@ -23,8 +23,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * cycle, so triggering enrichment again would be redundant.
  *
  * <p>It runs with no transaction, because enrichment asks GitHub. The service writes each commit in its own
- * short transaction. A lost enrichment is repaired by the next sync, which enriches every commit without
- * contributor rows.
+ * short transaction. The next sync retries unfinished commits.
  */
 @Slf4j
 @RequiredArgsConstructor

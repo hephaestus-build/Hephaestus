@@ -78,12 +78,6 @@ de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier -> de.tum.
 # Work has no interface with work.scm.domain.capture.RepositoryTreeContentSource yet.
 de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier -> de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource x1
 
-# Work has no interface with work.scm.domain.capture.ScmDiffVersionSource yet.
-de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiffVersionReader -> de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource x1
-
-# Work has no interface with work.scm.domain.capture.ScmDiffVersionSource$Version yet.
-de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiffVersionReader -> de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource$Version x8
-
 # Work has no interface with work.scm.domain.common.ProcessingContext yet.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext x4
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext x5
@@ -130,7 +124,7 @@ de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEvent
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO x10
 
 # Work has no interface with work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO$GitHubCommentDTO yet.
-de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO$GitHubCommentDTO x8
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO$GitHubCommentDTO x7
 
 # Work has no interface with work.scm.github.repository.dto.GitHubRepositoryRefDTO yet.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO x1

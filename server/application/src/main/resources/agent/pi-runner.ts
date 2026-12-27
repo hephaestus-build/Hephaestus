@@ -135,7 +135,6 @@ import {
 	verificationFailure,
 } from "./pi-result-tools.ts";
 import { type BriefSource, buildBrief } from "./pi-review-brief.ts";
-import { isTeamWork, type ReviewPassesTrace } from "./pi-review-passes.ts";
 import {
 	type Work,
 	callBudgetText,
@@ -461,16 +460,29 @@ const QUESTION_CORRECTION_ASKS: Readonly<Record<string, string>> = {
 		"The capture did not read the content that the refusal names, so do not say that the work lacks something which that content could hold. Claim only what the cited lines show; or answer open, and name that content in nextStep.",
 };
 
-function correctionText(refusals: ResultCheck["refusals"], briefOnly: boolean): string {
+const ABSENCE_REASONS = new Set([
+	"absence_not_searched",
+	"consulted_source_unread",
+	"absence_hits_unexplained",
+]);
+
+function correctionText(
+	refusals: ResultCheck["refusals"],
+	briefOnly: boolean,
+	last: boolean,
+): string {
 	const askOf = briefOnly ? QUESTION_CORRECTION_ASKS : CORRECTION_ASKS;
 	const named = refusals.map((refusal) => `\`${refusal.reason}\`: ${refusal.message}`).join("; ");
+	if (last) {
+		return `admission would withhold this result — ${named}. This is the last correction. Submit the same problem with the same cited lines and the same next step. Remove the refused sentence wherever it occurs, including in evidence.search. Do not replace it with another statement about what the repository has or lacks. If the cited lines do not support the problem without that sentence, submit COULD_NOT_DETERMINE.`;
+	}
 	const asks = [...new Set(refusals.map((refusal) => askOf[refusal.reason]))]
 		.filter((ask) => ask !== undefined)
 		.join(" ");
 	if (briefOnly) {
 		return `admission would withhold the result of this answer — ${named}. ${asks}`;
 	}
-	return `admission would withhold this result — ${named}. ${asks} This is the one correction: submit the corrected result now. If admission refuses the result that this practice keeps, the practice is withheld.`;
+	return `admission would withhold this result — ${named}. ${asks} Submit the corrected result now. If admission refuses the result that this practice keeps, the practice is withheld.`;
 }
 
 function incompleteCoverageText(coverage: Coverage, reads: SessionReads, scan: boolean): string {
@@ -1025,6 +1037,11 @@ async function runReview(): Promise<void> {
 		[...partialSourceKinds].filter((kind) => !unreadOnlySourceKinds.has(kind)),
 	);
 	const capturedTexts = citableTextIndex(folderIndex);
+	const recordPaths = new Map(
+		capturedTexts
+			.filter((text) => sourceFileSources.get(text.stagedPath) === text.source)
+			.map((text) => [text.stagedPath, text.path]),
+	);
 	const availableSourceKindValues = [...availableSourceKinds].toSorted();
 	const practiceIndex = readPracticeIndex();
 	/** A practice's position in the practice index: what a diagnostic names it by. */
@@ -1088,11 +1105,8 @@ async function runReview(): Promise<void> {
 		open?: OpenSession[];
 		/** Each correction that a practice's sessions had, in order, as the admission refusal codes that it answered. */
 		corrections?: Record<string, string[][]>;
-		/** Each practice of a team's work: the outcome of each pass, and which one was kept. */
-		reviewPasses: ReviewPassesTrace[];
 	} = {
 		practiceSources: {},
-		reviewPasses: [],
 		attempts: [],
 		turns: [],
 		usageTotals,
@@ -1110,10 +1124,6 @@ async function runReview(): Promise<void> {
 
 	const assignedInputs = new Map<string, PracticeInputs>();
 	const assignmentReceipts = new Map<string, readonly ReadReceipt[]>();
-	/** The transcript of each closed session of a team review, by its path, until the run ends. */
-	const heldTranscripts = new Map<string, Buffer>();
-	/** Why a closed session's transcript is still on the disk, by its practice. */
-	const exposedTranscripts = new Map<string, Error>();
 	const runtimeNonResults: { practiceSlug: string; reason: string }[] = [];
 	/** The answers to each practice's questions; a trial keeps them beside its result. */
 	const questionAnswers = new Map<string, StoredAnswer[]>();
@@ -1242,36 +1252,17 @@ async function runReview(): Promise<void> {
 			};
 		});
 	}
-	function reviewedInPasses(slug: string | null | undefined): boolean {
-		const inputs = slug == null ? undefined : assignedInputs.get(slug);
-		return inputs !== undefined && isTeamWork(inputs.kind);
-	}
-	/**
-	 * Until the practice or the run ends, the file leaves out what a team review's refusals and corrections say: they
-	 * quote the result of a pass or tell its outcome, and a later pass has a shell in the same workspace.
-	 */
-	function persistRunnerDebug(runEnded = false) {
-		const withheld = (slug: string | undefined) =>
-			!runEnded && slug !== undefined && !executions.has(slug) && reviewedInPasses(slug);
-		const turns = runnerDebug.turns
-			.toSorted((a, b) =>
-				a.practiceSlug !== undefined && b.practiceSlug !== undefined
-					? compareSlugs(a.practiceSlug, b.practiceSlug)
-					: 0,
-			)
-			.map((turn) =>
-				withheld(turn.practiceSlug) ? { ...turn, refusalReasons: [], toolErrorReasons: [] } : turn,
-			);
-		const corrections =
-			runnerDebug.corrections &&
-			Object.fromEntries(
-				Object.entries(runnerDebug.corrections).filter(([slug]) => !withheld(slug)),
-			);
+	function persistRunnerDebug() {
+		const turns = runnerDebug.turns.toSorted((a, b) =>
+			a.practiceSlug !== undefined && b.practiceSlug !== undefined
+				? compareSlugs(a.practiceSlug, b.practiceSlug)
+				: 0,
+		);
 		// Rewritten while sessions run, and a stopped sandbox uploads what is there: a whole file or the last one.
 		const temporaryPath = `${RUNNER_DEBUG_PATH}.tmp`;
 		writeFileSync(
 			temporaryPath,
-			JSON.stringify({ ...runnerDebug, turns, corrections, open: openSessions() }, null, 2),
+			JSON.stringify({ ...runnerDebug, turns, open: openSessions() }, null, 2),
 		);
 		renameSync(temporaryPath, RUNNER_DEBUG_PATH);
 	}
@@ -1322,68 +1313,25 @@ async function runReview(): Promise<void> {
 	// out/ is the sandbox's own claim, so the runner writes every file in it last, from memory, and
 	// removes whatever else a session left there.
 	function finalizeOutput(): void {
-		try {
-			const written = new Set<string>();
-			const persist = (path: string, write: () => unknown) => {
-				if (write() !== false) {
-					written.add(path);
-				}
-			};
-			persist(REVIEW_STATE_PATH, persistReviewState);
-			persist(RESULT_PATH, maybeWriteResultFile);
-			persist(USAGE_PATH, persistUsage);
-			persist(RUNNER_DEBUG_PATH, () => persistRunnerDebug(true));
-			if (practiceCoverageLedger !== null) {
-				persist(PRACTICE_COVERAGE_PATH, persistPracticeCoverage);
+		const written = new Set<string>();
+		const persist = (path: string, write: () => unknown) => {
+			if (write() !== false) {
+				written.add(path);
 			}
-			persist(PRACTICE_SCRIPT_REPORT_PATH, persistExecutionReport);
-			for (const entry of readdirSync(OUTPUT)) {
-				const path = `${OUTPUT}/${entry}`;
-				if (!written.has(path)) {
-					rmSync(path, { recursive: true, force: true });
-				}
-			}
-		} finally {
-			// A run whose output fails needs its traces most.
-			returnTranscripts();
+		};
+		persist(REVIEW_STATE_PATH, persistReviewState);
+		persist(RESULT_PATH, maybeWriteResultFile);
+		persist(USAGE_PATH, persistUsage);
+		persist(RUNNER_DEBUG_PATH, persistRunnerDebug);
+		if (practiceCoverageLedger !== null) {
+			persist(PRACTICE_COVERAGE_PATH, persistPracticeCoverage);
 		}
-	}
-
-	/** The run's traces are taken from these files. The run's own end does not depend on them. */
-	function returnTranscripts(): void {
-		for (const [file, transcript] of heldTranscripts) {
-			try {
-				mkdirSync(nodePath.dirname(file), { recursive: true });
-				// A session's shell can leave a link at this path, which the write must not follow.
-				writeFileSync(file, transcript, { flag: "wx" });
-			} catch (error) {
-				diagnose("output.failed", { error: errorKind(error) });
+		persist(PRACTICE_SCRIPT_REPORT_PATH, persistExecutionReport);
+		for (const entry of readdirSync(OUTPUT)) {
+			const path = `${OUTPUT}/${entry}`;
+			if (!written.has(path)) {
+				rmSync(path, { recursive: true, force: true });
 			}
-		}
-		heldTranscripts.clear();
-	}
-
-	/**
-	 * Takes a closed session's transcript off the disk when its practice is reviewed in passes: a later pass has a shell
-	 * in the same workspace, and must not find what an earlier one decided. `finalizeOutput` writes it back. If it cannot
-	 * be taken, no later pass starts.
-	 */
-	function holdTranscript(session: AgentSession): void {
-		const slug = sessionState().activePractice;
-		const file = session.sessionManager.getSessionFile();
-		if (slug === null || !reviewedInPasses(slug) || file === undefined) {
-			return;
-		}
-		try {
-			const transcript = readFileSync(file);
-			rmSync(file);
-			heldTranscripts.set(file, transcript);
-		} catch (error) {
-			// The SDK creates the file with the first message, so a session that never got one has none.
-			if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-				return;
-			}
-			exposedTranscripts.set(slug, error instanceof Error ? error : new Error(String(error)));
 		}
 	}
 
@@ -2127,16 +2075,6 @@ async function runReview(): Promise<void> {
 		}
 	}
 
-	function forgetRefusals(slug: string): void {
-		refusals.delete(slug);
-		blockedPractices.delete(slug);
-		hostCheckFailures.delete(slug);
-		checkedPractices.delete(slug);
-		for (const asked of [slug, `${slug}:untied`, `${slug}:hits`]) {
-			askedAboutCheckout.delete(asked);
-		}
-	}
-
 	// Identical refused submissions retain their answer within a turn.
 
 	const IDENTICAL_REFUSAL_ABORT = 2;
@@ -2339,21 +2277,23 @@ async function runReview(): Promise<void> {
 		return question;
 	}
 
-	/** The practices whose kept result admission answered a check for: each pass gets at most one correction. */
-	const checkedPractices = new Set<string>();
-	/** The practices whose check is in flight, so a second submission does not check again meanwhile. */
+	/**
+	 * Until a first check answers, the next submission gets another first check. After an absence correction,
+	 * the runner checks one more submission, even if that check gets no answer.
+	 */
+	const checkedPractices = new Map<string, "check-again" | "done">();
 	const checkingPractices = new Set<string>();
 
-	/**
-	 * Before a practice keeps its first result, admission checks it read-only. When it would refuse the result for a
-	 * reason that a correction can answer, the session gets that one correction, with the codes and the facts the
-	 * refusal names. A practice counts as checked only once admission answered. The corrected result is not checked
-	 * again: staging admits or withholds it. A check that fails leaves the result to staging, as before.
-	 */
+	/** The server grants corrections. A failed check leaves the submitted result to staging. */
 	async function correctionFor(slug: string, candidate: Candidate): Promise<string | null> {
 		const assigned = assignedInputs.get(slug);
-		if (checkedPractices.has(slug) || checkingPractices.has(slug) || assigned === undefined) {
+		const state = checkedPractices.get(slug);
+		if (state === "done" || checkingPractices.has(slug) || assigned === undefined) {
 			return null;
+		}
+		const second = state === "check-again";
+		if (second) {
+			checkedPractices.set(slug, "done");
 		}
 		checkingPractices.add(slug);
 		let check: ResultCheck;
@@ -2377,7 +2317,7 @@ async function runReview(): Promise<void> {
 					nonResults: [],
 				},
 				async (body, signal) =>
-					fetch(`${LLM_PROXY_URL}/check-result`, {
+					fetch(`${LLM_PROXY_URL}/check-result${second ? "?followUp=true" : ""}`, {
 						method: "POST",
 						signal,
 						headers: {
@@ -2396,17 +2336,21 @@ async function runReview(): Promise<void> {
 		} finally {
 			checkingPractices.delete(slug);
 		}
-		checkedPractices.add(slug);
+		checkedPractices.set(slug, "done");
 		if (!check.correctable || check.refusals.length === 0) {
 			return null;
 		}
 		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
+		const briefOnly = questionsOf(slug) !== undefined;
+		if (!second && !briefOnly && codes.some((code) => ABSENCE_REASONS.has(code))) {
+			checkedPractices.set(slug, "check-again");
+		}
 		runnerDebug.corrections = {
 			...runnerDebug.corrections,
 			[slug]: [...(runnerDebug.corrections?.[slug] ?? []), codes],
 		};
 		diagnose("practice.corrected_once", { practice: practiceAt(slug), refused: codes.length });
-		return correctionText(check.refusals, questionsOf(slug) !== undefined);
+		return correctionText(check.refusals, briefOnly, second);
 	}
 
 	function persistRecordedNotes(): void {
@@ -2764,6 +2708,7 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			treeSourceFile: `${taskEnvelope.paths.repositoryRoot}/.git/HEAD`,
 			contextDir: existsSync(INPUT_PATHS.contextRoot) ? INPUT_PATHS.contextRoot : null,
 			contextReference: taskEnvelope.paths.contextRoot,
+			records: { root: CWD, paths: recordPaths },
 			change,
 			sourceKindOf: (sourcePath) => sourceFileSources.get(sourcePath),
 			derivedKindOf: (sourcePath) => derivedFileSources.get(sourcePath),
@@ -3737,7 +3682,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			opened.session.abortCompaction();
 			try {
 				await stopBeforeSwitching(opened.session);
-				holdTranscript(opened.session);
 			} finally {
 				opened.unsubscribe();
 				if (sessionState().activeSession === opened.session) {
@@ -3831,7 +3775,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				skippedPractices,
 				practiceSources: runnerDebug.practiceSources,
 				questionAnswers,
-				reviewPasses: runnerDebug.reviewPasses,
 			},
 			persistence: {
 				persistReviewState,
@@ -3848,14 +3791,12 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				owedPractices,
 				sessionFacts,
 				countRefusal,
-				forgetRefusals,
 			},
 			sessions: {
 				sessionState,
 				openSession,
 				closeSession,
 				settleSession,
-				exposedTranscripts,
 				stopFailure: { error: null },
 			},
 		};

@@ -7,11 +7,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Optional;
 import java.util.UUID;
@@ -152,7 +151,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
 
     @Test
     void formatsSummaryMarkerBodyMetadataAndSettingsLink() {
-        ItemRef item = item();
+        CommentTarget.Item item = item();
         ScmCommentFormatter formatter = formatter("https://hephaestus.example.com");
 
         String result = formatter.footer(item).summary(ScmFeedbackFixtures.summary("Test body content", null));
@@ -207,7 +206,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
 
     @Test
     void linksAnIssueCommentToTheIssue() {
-        ItemRef item = new ItemRef(1L, 7L, new ItemKind("scm.issue"), 99L, null, null);
+        CommentTarget.Item item = new CommentTarget.Item(1L, 7L, "scm.issue");
         String result =
                 formatter("https://hephaestus.example").footer(item).summary(ScmFeedbackFixtures.summary("Body", null));
 
@@ -275,8 +274,8 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         assertThat(ScmCommentFormatter.carries("Words.", "")).isFalse();
     }
 
-    private static ItemRef item() {
-        return new ItemRef(1L, 42L, new ItemKind("scm.pull_request"), 99L, null, null);
+    private static CommentTarget.Item item() {
+        return new CommentTarget.Item(1L, 42L, "scm.pull_request");
     }
 
     private static WorkspaceSummaryQuery teamWorkspace() {

@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -46,6 +47,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -110,8 +112,9 @@ class FeedbackAdmissionReasonsTest {
     private final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
     private final PreviousPracticePageFeedback previous = mock(PreviousPracticePageFeedback.class);
     private final ReviewContextResults readContext = mock(ReviewContextResults.class);
+    private final FeedbackReviews supportReviews = mock(FeedbackReviews.class);
     private final PracticePageSupportReader support =
-            new PracticePageSupportReader(previous, practices, queries, readContext);
+            new PracticePageSupportReader(previous, practices, queries, readContext, supportReviews);
     private final FeedbackCompositionContextService composition = new FeedbackCompositionContextService(
             reviews,
             results,
@@ -142,7 +145,9 @@ class FeedbackAdmissionReasonsTest {
     void setup() {
         when(readContext.readAsContext(anyLong(), any(), any())).thenAnswer(call -> call.getArgument(2));
         when(reviews.find(1, reviewId)).thenReturn(Optional.of(snapshot));
-        when(queries.reviewOrigins(1, List.of(reviewId))).thenReturn(List.of(ReviewOrigin.EVENT));
+        when(supportReviews.sendFacts(1, List.of(reviewId)))
+                .thenReturn(List.of(
+                        new FeedbackReviews.SendFacts(reviewId, ReviewStatus.COMPLETE, ReviewOrigin.EVENT, 0, now)));
         when(gate.mode(current)).thenReturn(FeedbackMode.AUTOMATIC);
         var version = PracticeContractFixtures.version(8, 1, "Focused tests", "AUTHOR");
         when(practices.versions(1, Set.of(8L))).thenReturn(Map.of(8L, version));
@@ -191,7 +196,7 @@ class FeedbackAdmissionReasonsTest {
         var developerless = resultBuilder(current).developerId(null).build();
         var admission = composition.conversationDecision(snapshot, developerless);
         assertThat(admission.decision()).isEqualTo(ConversationDecision.UNATTRIBUTABLE_SUBJECT);
-        assertThat(admission.stopReason()).isEqualTo(FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE);
+        assertThat(admission.stopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
     }
 
     @Test

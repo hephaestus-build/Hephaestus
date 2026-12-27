@@ -59,7 +59,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +73,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -109,7 +112,11 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     }
 
     private ReviewAssignmentSnapshot assignment() {
-        var item = new ItemRef(1, 2, KIND, 20L, null, null);
+        return assignment(KIND);
+    }
+
+    private ReviewAssignmentSnapshot assignment(ItemKind kind) {
+        var item = new ItemRef(1, 2, kind, 20L, null, null);
         var practice = RuntimeReviewTestData.assignment(null, null).practice();
         return new ReviewAssignmentSnapshot(
                 new ReviewAssignmentId(UUID.randomUUID(), 31, 2),
@@ -629,6 +636,41 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         assertThatThrownBy(() ->
                         verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate(), captured(false)))
                 .isInstanceOf(CandidateEvidenceVerifier.Unverified.class);
+    }
+
+    /** The runner checks these same citations before and after normalization in pi-captured-records.spec.ts. */
+    @ParameterizedTest
+    @ValueSource(strings = {"board", "document", "thread"})
+    void shouldVerifyTheQuoteFromTheStagedRecordAtItsLogicalPath(String name) throws Exception {
+        try (var capture = Objects.requireNonNull(
+                        getClass().getResourceAsStream("/agent/" + name + "-coverage-capture.json"));
+                var citations =
+                        Objects.requireNonNull(getClass().getResourceAsStream("/agent/script-record-citations.json"))) {
+            var fixture = MAPPER.readTree(capture);
+            var expected = MAPPER.readTree(citations).path(name);
+            var staged = expected.path("sourcePath").asString();
+            var text = fixture.path("contents").path(staged).asString();
+            when(files.readText(staged, digest(text))).thenReturn(Optional.of(text));
+            var raw = (ObjectNode) MAPPER.readTree("""
+                {"outcome":"MET","summary":"The record contains text","explanation":"The first line contains the quoted text.",
+                "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+                """);
+            raw.putArray("citations").add(expected);
+            var clock = Clock.fixed(Instant.parse("2026-12-27T00:00:00Z"), ZoneOffset.UTC);
+            var verifier = new CandidateEvidenceVerifier(new ClasspathSourceCatalogRegistry(MAPPER, clock), List.of());
+            var kind = new ItemKind(fixture.path("manifest").path("itemKind").asString());
+            var verified = verifier.verifyCandidate(
+                    files,
+                    assignment(kind),
+                    ReviewKind.ITEM,
+                    CandidateParser.parse(raw),
+                    CapturedEvidence.of(fixture, MAPPER));
+            var citation = verified.citations().getFirst();
+            assertThat(citation.sourcePath()).isEqualTo(staged);
+            assertThat(citation.path()).isEqualTo(expected.path("path").asString());
+            assertThat(Objects.requireNonNull(citation.verification()).itemSha256())
+                    .isEqualTo(digest(text));
+        }
     }
 
     @Test

@@ -65,7 +65,7 @@ The full matrix of run kind, target and client comes from the run descriptors, a
 | Private check | The person's own draft | None | None: a private check outcome | The outcome has one reader, the owner |
 | Research task | Read-only archives of items that the person can read | None | None: a report | No allowed actions |
 | Conversation agent | Messages, quoted work, results | The account's own, filtered by the [route](#routes) | Entries, tasks, personal records | No write on the work. A shared place changes only by a typed command. |
-| Composer on a work place | Captured work, its own provider thread | None | The copy on the work, and replies in Automatic mode | Scoped reads, the composer's guardrails, the action outbox, isolation tests |
+| Composer on a work place | Captured work, its own provider thread | None | The copy on the work, and replies in Automatic mode | Scoped reads, the action outbox, isolation tests |
 | Composer on a channel thread | Other people's Slack messages | None | One answer in that Slack thread | One person per batch. Its only tool answers in that thread. |
 
 ## Who works with the conversation core
@@ -126,7 +126,6 @@ The [product vocabulary](./practice-feedback-language.mdx) defines the copy on t
 The composer writes it. It runs on the work place of the pull request or merge request, and it reads only scoped projections of that place.
 A scoped projection binds the workspace, the audience, the place kind and the place together in SQL, so no private row is in its reach.
 
-- **The composer's guardrails.** Each composer tool call passes the destination rules, observation reference validation, the required Critical and Major problems, and Markdown sanitization. The commit runs them again.
 - **Staged results.** `publish_package`, `edit_own` and `reply_on_work` return a staged draft. The commit admits it.
 - **The action outbox.** The commit inserts one effect on the target's ordering key. The first-write transaction checks the create predicate and marks the write started. Then the outbox writes with its marker and reads the provider back.
 - **One delivery key.** The `delivery_key` comes from source facts. Replay, readback and restore use the same key, so a write happens once.
@@ -152,7 +151,7 @@ stateDiagram-v2
     state "No write started" as Open {
         PENDING --> READY : composer commit [Automatic, before deadline_at]
     }
-    PENDING --> WITHHELD : deadline_at passes, or second refusal
+    PENDING --> WITHHELD : deadline_at passes
     READY --> WITHHELD : deadline_at passes [Automatic]
     Open --> WITHHELD : item merged or closed / ITEM_CLOSED
     Open --> REPLACED : newer version sealed
@@ -178,7 +177,6 @@ A stored copy in `AWAITING_APPROVAL` or `REJECTED` stays as history, and nothing
 `WORK_COPY_OFF` is the stop reason when the feedback mode would post on the work and **Post on the work** is off.
 The gate first checks whether an admin stopped the practice, which reports `PRACTICE_STOPPED`.
 It checks the mode before the switch, so a practice in Off reports `FEEDBACK_OFF`, and a practice in On request reports `FEEDBACK_ON_REQUEST`.
-A second refusal of the composer's guardrails withholds with the refusal reason.
 A merge, a close or a newer version acts on each of the two states in "No write started". A write that started ends that state.
 
 Before the provider call, the first-write transaction checks the create predicate again. It marks the action and each of its native parts started (ADR 0151 decision 2).

@@ -44,7 +44,8 @@ final class Borders {
 
     /**
      * The uses of each module that must go, by line. A use of a higher module always does. A use of a lower one does when
-     * that module is closed, except of its contract and of its annotations, which declare a web endpoint or a role.
+     * that module is closed, except of its contract, of the classes that it publishes by name, and of its annotations, which declare a web
+     * endpoint or a role.
      */
     static Map<String, Map<String, Set<Use>>> refused(
             Collection<Use> uses, TargetModules modules, Set<String> annotations) {
@@ -56,6 +57,7 @@ final class Borders {
             if (modules.isBelow(other, module)
                     && (!modules.closed().contains(other)
                             || isContract(use.used())
+                            || modules.isPublished(use.used())
                             || annotations.contains(use.used()))) continue;
             String name = use.used().substring(use.used().lastIndexOf('.') + 1);
             refused.computeIfAbsent(module, key -> new TreeMap<>())

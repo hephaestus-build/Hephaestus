@@ -8,7 +8,12 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -120,6 +125,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     FeedbackErasure lineages;
 
     private boolean readbackUnavailable;
+    private boolean missingFromListing;
     private boolean movedByProvider;
 
     /** Whether the provider limits the reads of the notes, but not those of the summary. */
@@ -448,8 +454,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Test
-    void shouldRefreshUnavailableReadbackOnceWithoutAnotherProviderWrite() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefreshUnavailableReadbackOnceWithoutAnotherProviderWrite(boolean deleted) {
         prepare(false);
         readbackUnavailable = true;
         var transport = transport(false);
@@ -457,6 +464,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(repairs.status(workspace.getId(), reviewId).copies())
                 .singleElement()
                 .satisfies(copy -> assertThat(copy.status()).isEqualTo(CopyReadback.Status.UNAVAILABLE));
+        assertThat(children().getFirst().getSeen()).isEqualTo("PRESENT");
+        if (deleted) provider.physical.clear();
         readbackUnavailable = false;
         assertThat(repairs.readback(workspace.getId(), reviewId, feedbackId).state())
                 .isEqualTo(FeedbackRepairStatus.State.WAITING);
@@ -468,9 +477,33 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(repairs.readbackStatus(workspace.getId(), reviewId, feedbackId)
                         .copies())
                 .singleElement()
-                .satisfies(copy -> assertThat(copy.status()).isEqualTo(CopyReadback.Status.FOUND));
+                .satisfies(copy -> assertThat(copy.status())
+                        .isEqualTo(deleted ? CopyReadback.Status.GONE : CopyReadback.Status.FOUND));
+        assertThat(children().getFirst().getSeen()).isEqualTo("PRESENT");
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.updates).isZero();
+    }
+
+    @Test
+    void shouldRemoveANewCommentMissingFromTheFirstListing() {
+        prepare(false);
+        var transport = transport(false);
+        long ws = workspace.getId();
+        missingFromListing = true;
+        transport.sender().send(ws, feedbackId);
+
+        var copy = children().getFirst();
+        assertThat(repairs.status(ws, reviewId).copies())
+                .singleElement()
+                .satisfies(snapshot -> assertThat(snapshot.status()).isEqualTo(CopyReadback.Status.GONE));
+        assertThat(copy.getSeen()).isEqualTo("PRESENT");
+        assertThat(provider.physical).containsKey(copy.getId());
+
+        missingFromListing = false;
+        askToRemove(feedbackId);
+        transport.sender().send(ws, feedbackId);
+        assertThat(provider.deleted).containsExactly(copy.getId());
+        assertThat(provider.physical).isEmpty();
     }
 
     @Test
@@ -1625,7 +1658,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 Objects.requireNonNull(posted.getPath()),
                 Objects.requireNonNull(posted.getStartLine()) - 1,
                 posted.getEndLine(),
-                posted.getSide());
+                CommentSides.forComment(posted.getSide()));
 
         transport.sender().send(workspace.getId(), revision);
 
@@ -1753,7 +1786,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                         if (humanEdited) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.HUMAN_EDITED);
                         UUID external = UUID.fromString(copy.externalRef());
                         String body = provider.physical.get(external);
-                        if (body == null) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
+                        if (missingFromListing || body == null)
+                            return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
                         if (provider.otherAccount && authorRead)
                             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT);
                         if (!copy.writeMarker().equals(provider.markers.get(external)))
@@ -1806,5 +1840,117 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 mock(SilentModeQuery.class),
                 Clock.systemUTC());
         return new Transport(sender(sender), readback);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishAnEditWhenItsCommentDisappears(boolean started) {
+        prepare(false);
+        var transport = transport(false);
+        long ws = workspace.getId();
+        transport.sender().send(ws, feedbackId);
+        UUID revision = edit("lost-comment");
+        if (started) {
+            provider.updateFailure = Failure.AFTER_CREATE;
+            transport.sender().send(ws, revision);
+            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, revision)
+                            .getFirst()
+                            .getState())
+                    .isEqualTo(FeedbackCopyState.WRITE_STARTED);
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE comment_placement SET readback='TRANSIENT',last_error='Lost reply',stop_reason='DELIVERY_UNCONFIRMED' WHERE owner_id=?",
+                            revision);
+            ActionTestSupport.due(jdbc, executionLane(revision));
+            provider.updateFailure = Failure.NONE;
+        }
+
+        deletedOnWork(children().getFirst());
+        if (started) {
+            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, revision)
+                            .getFirst())
+                    .extracting(
+                            FeedbackCopy::getState,
+                            FeedbackCopy::getSeen,
+                            FeedbackCopy::getReadback,
+                            FeedbackCopy::getLastError,
+                            FeedbackCopy::getStopReason)
+                    .containsExactly(
+                            FeedbackCopyState.WRITE_STARTED,
+                            "GONE",
+                            FeedbackCopyReadback.TRANSIENT,
+                            "Lost reply",
+                            FeedbackStopReason.DELIVERY_UNCONFIRMED);
+        }
+        transport.sender().send(ws, revision);
+
+        var copy = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, revision)
+                .getFirst();
+        if (started) assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        else assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(sends.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        refuseRetry(revision);
+        assertThat(provider.updates).isEqualTo(started ? 1 : 0);
+        assertThat(provider.physical).isEmpty();
+    }
+
+    @Test
+    void shouldExplainWhyTheCommentCannotBeEdited() {
+        prepare(false);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        deletedOnWork(children().getFirst());
+        assertThatThrownBy(() -> edit("missing-comment")).hasMessageContaining("The comment is no longer on the work.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheReceiptOfADeletedComment(boolean eraseAccount) {
+        developerId = anotherMember("departing-author", "879" + workspace.getId());
+        prepareDelivery();
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        var original = children().getFirst();
+        String url = Objects.requireNonNull(original.getExternalUrl());
+        deletedOnWork(original);
+        assertThat(commentsToRemove()).containsExactly(url);
+
+        if (eraseAccount) {
+            assertThatThrownBy(() -> context.getBean(AccountPurger.class).purge(developerId))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Account erasure has not completed");
+            UUID request = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",
+                    UUID.class,
+                    Long.toString(developerId)));
+            var erasure = context.getBean(PersonDataService.class);
+            var stopped = erasure.get(request);
+            assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+            assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+            assertThat(stopped.externalDeliveries())
+                    .containsExactly(new PersonDataContributor.ExternalDelivery(workspace.getId(), url));
+            assertThat(children()).extracting(FeedbackCopy::getId).containsExactly(original.getId());
+
+            long admin =
+                    Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
+            erasure.requestErasure(request, admin, true, false);
+            erasure.run(request);
+            assertThat(erasure.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+            assertThat(context.getBean(AccountRepository.class)
+                            .findById(developerId)
+                            .orElseThrow()
+                            .getStatus())
+                    .isEqualTo(Account.Status.DELETED);
+        } else {
+            retentionService.purgeWorkspace(workspace.getId(), tomorrow());
+            assertThat(feedback.findById(feedbackId)).isEmpty();
+        }
+        assertThat(children()).isEmpty();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT copy_id FROM comment_placement WHERE workspace_id=? AND copy_id=?",
+                                UUID.class,
+                                workspace.getId(),
+                                original.getId()))
+                .isEmpty();
     }
 }

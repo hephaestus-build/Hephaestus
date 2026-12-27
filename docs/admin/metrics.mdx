@@ -127,8 +127,9 @@ histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_buc
 ```
 
 `stage-result` runs once for each practice, and `admit-results` runs once at the end of the sandbox.
-`check-result` runs when a review session submits its first result, and once more when that check gets no answer.
-For a team's work, each [pass](../contributor/practice-review-pipeline.mdx#passes-over-a-teams-work) over a practice has its own check.
+`check-result` runs when a review session submits its first result.
+After a correction for an unsupported absence claim, it also runs for the next result, except in question sessions.
+The runner repeats either check once if it gets no answer.
 
 ## Discussion reads before capture
 
@@ -244,7 +245,6 @@ The servers count each change into a settled state, when the change commits.
 | --- | --- | --- | --- |
 | `practice_feedback_send_attempts` | Gauge | none | Most attempts of a feedback send that has not ended |
 | `practice_feedback_send_readback_limit` | Gauge | none | Attempts at which a send whose copies stay unresolved ends `UNCERTAIN` |
-| `practice_copy_guardrail_checks_total` | Counter | `outcome`: `passed`, `destination`, `reference`, `required_problem`, `markdown` | Each guardrail check of a copy on the work, by the guardrail that refused it |
 | `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. `withheld` with `not_written` is feedback that Hephaestus could not write, so nothing is stored. For `on_work`, this count needs a decision that a comment could not be written. A request that ends before that decision does not count there. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason. A count with `not_written` has no log line |
 | `practice_review_first_delivery_seconds` | Histogram | `trigger` | From the occasion of a review to its first posted copy |
 | `practice_feedback_mark_restore_waiting` | Gauge | none | Feedback whose mark was removed while its work was unavailable and still waits for the recovery sweep. NaN when the count cannot be read. |
@@ -1120,6 +1120,14 @@ Each server replica counts its own failed reads.
 | `practice_work_lookup_failures_total` | Counter | `part` | Reads that failed inside an answer that succeeded. `workspace`: a workspace could not be asked about the work. `trace`: the work was found, and the review status could not be read. `feedback`: the trace of a review was read, and its feedback could not be read. |
 
 `HephaestusWorkLookupFailing` reads this counter.
+
+## Sync jobs that wait
+
+`integration_sync_oldest_waiting_seconds` is a gauge. It shows for how long the oldest sync job that a server can take has waited. It is 0 if none waits.
+Each server measures it every minute, so read the maximum. Today it covers the Outline syncs.
+
+A sync of a paused workspace, or of a connection that its provider suspends, does not count.
+`HephaestusSyncWaiting` reads this gauge.
 
 ## Review stream metrics
 

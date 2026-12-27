@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -13,12 +11,16 @@ import org.jspecify.annotations.Nullable;
  * @param place where the work is at the provider. Null when the workspace cannot reach it now, so no write can start
  */
 public record CommentTarget(
-        ItemRef item,
+        Item item,
         WorkspaceConnectionRef integration,
-        ItemVersion version,
+        Version version,
         @Nullable Long commandCommentId,
         @Nullable Place place) {
-    public CommentTarget(ItemRef item, WorkspaceConnectionRef integration, ItemVersion version) {
+    public record Item(long workspaceId, long itemId, String kind) {}
+
+    public record Version(String value, @Nullable String baseVersion) {}
+
+    public CommentTarget(Item item, WorkspaceConnectionRef integration, Version version) {
         this(item, integration, version, null, null);
     }
 

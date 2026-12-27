@@ -1944,7 +1944,7 @@ paths:
   /internal/llm/check-result:
     post:
       description: |-
-        Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing. The
+        Checks one result before staging. A follow-up can only use a grant for an unsupported absence claim. The
          runner keeps its result when a check fails, so a failed check is no error of the attempt.
       parameters:
         - description: The run that the sandbox holds
@@ -1961,6 +1961,12 @@ paths:
           schema:
             type: string
             pattern: ^[1-9][0-9]{0,8}$
+        - in: query
+          name: followUp
+          required: false
+          schema:
+            type: boolean
+            default: false
       requestBody:
         content:
           application/json:
@@ -2033,7 +2039,7 @@ paths:
               schema:
                 type: integer
                 format: int32
-      summary: Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing.
+      summary: Checks one result before staging.
       x-body-limit-bytes: 4194304
       x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
   /internal/llm/responses:
@@ -2754,6 +2760,10 @@ components:
     CloseRequest:
       type: object
       properties:
+        sessionStops:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/CompositionStop"
         stops:
           type: object
           additionalProperties:
@@ -3245,6 +3255,8 @@ components:
           description: "whether this attempt is the review's last: a passing cause then withholds instead of handing on"
         session:
           $ref: "#/components/schemas/Session"
+        sessionId:
+          type: string
         unavailable:
           $ref: "#/components/schemas/CompositionStop"
       required:
@@ -3258,6 +3270,11 @@ components:
           description: the destinations whose sessions the composition already ended
           items:
             $ref: "#/components/schemas/FeedbackDestination"
+        finishedSessions:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
       required:
         - finished
     OmissionReason:
@@ -3681,8 +3698,9 @@ components:
       type: object
       description: |-
         What a read-only check of one submitted result found that a correction can answer. A check stores no result and
-         withholds nothing. <code>correctable</code> is true when the attempt grants this candidate a correction, or did before:
-         the runner gives the session one correction, and the staged result then goes through admission again.
+         withholds nothing. <code>correctable</code> is true when the attempt grants this candidate a correction, or did before.
+         A follow-up is the last correction of an unsupported absence claim about an introduced problem.
+         Staging checks the result again.
       properties:
         correctable:
           type: boolean
@@ -3905,6 +3923,8 @@ components:
         publicationContext:
           type: string
           description: the public history the review was rendered on; the loop sends it with each tool call
+        scope:
+          type: string
         system:
           type: string
         tools:
@@ -4083,6 +4103,14 @@ components:
         publicationContext:
           type: string
           description: the session's public history, as the session gave it
+        scope:
+          type: string
+          maxLength: 64
+          minLength: 0
+        sessionId:
+          type: string
+          maxLength: 64
+          minLength: 0
       required:
         - arguments
         - callId
