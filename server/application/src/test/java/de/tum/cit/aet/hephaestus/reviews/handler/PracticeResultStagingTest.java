@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
@@ -79,8 +78,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
             new PracticeCatalogInjector(mapper),
             mock(ReviewJobRepository.class),
             ResultAdmissionServiceTest.legacyProducer(mock(ApplicationEventPublisher.class)),
-            steps,
-            mock(PracticeWorkflows.class));
+            steps);
 
     /** The pinned practice asks two questions, so a stage request can carry answers to them. */
     private static final ReviewAssignmentSnapshot ASKING = RuntimeReviewTestData.asking(

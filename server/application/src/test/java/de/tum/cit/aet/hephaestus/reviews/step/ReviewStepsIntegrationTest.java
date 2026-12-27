@@ -131,11 +131,15 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     /** The package that the practice of the review names. */
     private PinnedWorkflow practice;
 
+    /** The version of that practice which names the package. */
+    private long practiceVersion;
+
     @BeforeEach
     void setUp() {
         scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());
-        practice = packaged(scenario);
+        practiceVersion = version(scenario, "steps", "export {};\n");
+        practice = pinned(workspace, practiceVersion);
         review = running(scenario);
         copy(review, "COMPLETE");
     }
@@ -303,7 +307,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         var mine = review;
         var other = data.inAnotherWorkspace(scenario);
         long otherWorkspace = Objects.requireNonNull(other.workspace().getId());
-        practice = packaged(other);
+        practice = pinned(otherWorkspace, version(other, "steps", "export {};\n"));
         review = running(other);
         copy(review, "COMPLETE");
 
@@ -339,13 +343,13 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(checked("other" + round("another-practice"))).isFalse();
         assertThat(checked("list")).as("a step of no practice").isFalse();
         assertThat(checked("read" + round(PRACTICE))).as("no agent step").isFalse();
-        var mine = practice;
-        practice = new PinnedWorkflow(
-                PRACTICE,
-                new PinnedWorkflow.Workflow(
-                        practice.workflow().id(), "steps", 2, "Steps", "c".repeat(64), true, List.of(), Map.of()));
-        assertThat(checked(judge)).as("another package").isFalse();
-        practice = mine;
+        long another = version(scenario, "other-steps", "export const other = 1;\n");
+        assertThat(query.checked(job(), root() + "/" + judge, another))
+                .as("another package")
+                .isFalse();
+        assertThat(query.checked(job(), root() + "/" + judge, 0))
+                .as("a version without a package")
+                .isFalse();
 
         copy(review, "COMPLETE");
         assertThat(checked(judge)).as("another copy").isFalse();
@@ -357,7 +361,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     }
 
     private boolean checked(String path) {
-        return query.checked(job(), root() + "/" + path, practice);
+        return query.checked(job(), root() + "/" + path, practiceVersion);
     }
 
     /** A success whose contents are gone is no empty output, and it is no error of the database. */
@@ -570,8 +574,13 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 admissions.pending(of, Instant.now(), of.account().getId()));
     }
 
-    /** Lets the practice of the scenario name a package with the steps of these tests. */
-    private PinnedWorkflow packaged(ReviewIntegrationData.Scenario of) {
+    private PinnedWorkflow pinned(long workspaceId, long versionId) {
+        return Objects.requireNonNull(
+                workflows.pinned(workspaceId, Set.of(versionId)).get(versionId));
+    }
+
+    /** A new version of the scenario's practice that names a package with the steps of these tests. */
+    private long version(ReviewIntegrationData.Scenario of, String key, String program) {
         long id = Objects.requireNonNull(of.workspace().getId());
         var definition = DefinitionTestFixtures.definition();
         var names = Stream.of("read", "judge", "list", "other", "open", "next", "missing", "check");
@@ -594,11 +603,9 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                                 List.of("review-agent"),
                                 "reads",
                                 definition.reads()))));
-        long workflow =
-                packages.save(id, "steps", Map.of("workflow.json", manifest, "workflow.ts", "export {};\n"), null);
+        long workflow = packages.save(id, key, Map.of("workflow.json", manifest, "workflow.ts", program), null);
         var version = versions.appendWithWorkflow(of.practice(), definition, new WorkflowPin(workflow, PRACTICE), null);
-        long versionId = Objects.requireNonNull(version.getId());
-        return Objects.requireNonNull(workflows.pinned(id, Set.of(versionId)).get(versionId));
+        return Objects.requireNonNull(version.getId());
     }
 
     /** Opens the run of the package for the claim that holds the job now. */

@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Row;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
@@ -36,6 +37,7 @@ public class ReviewStepQuery {
 
     private final ReviewStepRepository steps;
     private final OwnerScope owners;
+    private final PracticeWorkflows workflows;
     private final JsonMapper json;
 
     /** Every try of every step, in the order in which they began, without their contents. */
@@ -49,12 +51,16 @@ public class ReviewStepQuery {
     }
 
     /**
-     * Whether an agent step of this package checked this practice of it and ended well for the job, on the copy of the
-     * work that the job has now.
+     * Whether an agent step of the practice's package checked the practice and ended well for the job, on the copy of
+     * the work that the job has now. A practice version without a package has no such step.
      */
-    public boolean checked(ReviewJob job, String path, PinnedWorkflow practice) {
+    public boolean checked(ReviewJob job, String path, long practiceVersionId) {
+        var practice = workflows
+                .pinned(job.getWorkspaceId(), Set.of(practiceVersionId))
+                .get(practiceVersionId);
         UUID copy = job.getEvidenceCopyId();
-        if (copy == null
+        if (practice == null
+                || copy == null
                 || ReviewStepPath.parse(path)
                         .filter(parsed -> parsed.isRoundOf(practice.practiceKey()))
                         .isEmpty()) return false;
