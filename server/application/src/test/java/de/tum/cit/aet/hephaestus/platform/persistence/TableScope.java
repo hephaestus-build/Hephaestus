@@ -136,6 +136,7 @@ enum TableScope {
                         "mentoring_plan",
                         "mentoring_plan_person",
                         "mentoring_plan_version",
+                        "notice",
                         "oauth_state_nonce",
                         "outline_collection",
                         "outline_document",

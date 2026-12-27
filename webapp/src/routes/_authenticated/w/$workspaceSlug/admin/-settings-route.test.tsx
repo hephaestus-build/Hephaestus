@@ -113,6 +113,29 @@ function recordShowAgain() {
 }
 
 describe("workspace settings route", () => {
+	it("links an open notice to the integrations of this workspace", async () => {
+		server.use(
+			http.get("*/workspaces/acme/notices", () =>
+				HttpResponse.json([
+					{
+						tool: "GITHUB",
+						cause: "PROVIDER_SUSPENDED",
+						action: "RESTORE_AT_PROVIDER",
+						openedAt: "2026-01-02T03:04:05Z",
+					},
+				]),
+			),
+		);
+		renderSettingsRoute(true);
+
+		const link = await screen.findByRole(
+			"link",
+			{ name: "The app is suspended in GitHub" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(link.getAttribute("href")).toBe("/w/acme/admin/integrations/scm");
+	});
+
 	it("says practice reviews are on from the workspace list and offers no feature switches", async () => {
 		let policyReads = 0;
 		server.use(

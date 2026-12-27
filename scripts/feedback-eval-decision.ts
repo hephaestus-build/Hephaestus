@@ -7,7 +7,7 @@
  * `<dir>` holds `base-r<k>.json` and `candidate-r<k>.json` from scripts/feedback-eval/ichnaea-compose.ts. `--changed`
  * lists the paths that differ between the arms' commits, one on each line.
  */
-import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -83,7 +83,7 @@ export interface DecisionOutcome {
 	verdict: DecisionVerdict | null;
 }
 
-/** One line of at most `limit` characters, so a value cannot add an output line or a check title of any length. */
+/** One line of at most `limit` characters, so a long or multi-line value cannot break the summary. */
 function oneLine(text: string, limit: number): string {
 	return text
 		.replaceAll(/[\p{Cc}\p{Cf}\s]+/gu, " ")
@@ -91,7 +91,7 @@ function oneLine(text: string, limit: number): string {
 		.slice(0, limit);
 }
 
-/** The causes that the suite expects today, in the words of the check title and the job summary. */
+/** The causes that the suite expects today, in the words of the summary. */
 export const EXPECTED_CAUSES = {
 	placeholderMargins:
 		"margins not registered. A placeholder margin gives estimates and no verdict until its owner registers it.",
@@ -188,7 +188,7 @@ export function ichnaeaBuild(): { build: string; source: string } {
 }
 
 /**
- * The job summary: Ichnaea's report, after one line that says so when the suite expects the result today, the line
+ * The summary: Ichnaea's report, after one line that says so when the suite expects the result today, the line
  * that says what the decision can detect, and the line that names the Ichnaea that decided.
  */
 export function jobSummary(
@@ -202,14 +202,6 @@ export function jobSummary(
 			: "";
 	const decidedWith = `**Decided with** Ichnaea build \`${ichnaea.build.slice(0, 8)}\` (source \`${ichnaea.source.slice(0, 8)}\`). The noise plan behind the lines above was decided with Ichnaea \`${NOISE_PLAN_ICHNAEA}\`.`;
 	return `${expected}${READINESS_CARD}\n\n${decidedWith}\n\n${report}`;
-}
-
-/** The step output that the `report` job maps to the check run: one `name=value` line each. */
-export function verdictOutput(outcome: DecisionOutcome): string {
-	const { verdict } = outcome;
-	return verdict === null
-		? ""
-		: `verdict=${verdict.verdict}\nregressed=${verdict.regressed.join(", ")}\nreason=${verdict.reason}\nscope=${verdict.scope}\n`;
 }
 
 /**
@@ -373,16 +365,9 @@ if (import.meta.main) {
 		run: values.run ?? `run-${Date.now()}`,
 		...(values.now === undefined ? {} : { now: values.now }),
 	});
-	const summaryFile = process.env.GITHUB_STEP_SUMMARY ?? "";
-	if (summaryFile !== "" && outcome.summary !== null) {
-		appendFileSync(summaryFile, outcome.summary);
+	if (outcome.summary !== null) {
+		process.stdout.write(outcome.summary);
 	}
-	// The check run's colour follows this verdict and never the exit status below: the CI policy decides only
-	// whether the job fails.
-	const outputFile = process.env.GITHUB_OUTPUT ?? "";
-	if (outputFile !== "") {
-		appendFileSync(outputFile, verdictOutput(outcome));
-	}
-	// The step fails on an error (2) or a decision the suite's CI policy blocks (1).
+	// Fails on an error (2) or a decision the suite's CI policy blocks (1).
 	process.exitCode = outcome.codes.find((code) => code !== 0) ?? 0;
 }

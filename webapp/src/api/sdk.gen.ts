@@ -359,6 +359,7 @@ export { listTeamReviewResults } from "./sdk/listTeamReviewResults.gen.js";
 export { listTeamReviews } from "./sdk/listTeamReviews.gen.js";
 export { listTeamVersions } from "./sdk/listTeamVersions.gen.js";
 export { listWorkspaceConfigAuditEvents } from "./sdk/listWorkspaceConfigAuditEvents.gen.js";
+export { listWorkspaceNotices } from "./sdk/listWorkspaceNotices.gen.js";
 export { listWorkspaces } from "./sdk/listWorkspaces.gen.js";
 export { logout } from "./sdk/logout.gen.js";
 export { logoutClientSession } from "./sdk/logoutClientSession.gen.js";

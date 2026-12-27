@@ -438,19 +438,11 @@ const versionOutput = `steps.${idOf(pnpmPin)}.outputs.version`;
 if (pnpmPin.if !== frozenOnly) {
 	throw new Error("setup-toolchain must read the pnpm pin only when it installs pnpm");
 }
-// Git Bash gives Windows an MSYS $HOME that the Windows PATH cannot resolve, so the destination has
-// to be resolved the way pnpm/setup and actions/cache resolve it.
-if (!String(pnpmPin.run).includes("dest=$(node ")) {
-	throw new Error("setup-toolchain must resolve the pnpm destination the way the runner expands ~");
-}
 const destOutput = `\${{ steps.${idOf(pnpmPin)}.outputs.dest }}`;
 const pnpmCache = setupStep(usesAction("actions/cache/restore"));
 const cacheHit = `steps.${idOf(pnpmCache)}.outputs.cache-hit`;
 if (
-	!isDeepStrictEqual(String(withOf(pnpmCache).path).trim().split(/\s+/u).toSorted(), [
-		"~/setup-pnpm/pnpm",
-		"~/setup-pnpm/pnpm.exe",
-	]) ||
+	withOf(pnpmCache).path !== "~/setup-pnpm/pnpm" ||
 	"restore-keys" in withOf(pnpmCache) ||
 	!["runner.os", "runner.arch", versionOutput].every((part) =>
 		String(withOf(pnpmCache).key).includes(part),

@@ -32,6 +32,9 @@
             "platform::web",
             "work::evidence",
             "work::items",
+            "workspaces::authorization",
+            "workspaces::context",
+            "workspaces::events",
             "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked

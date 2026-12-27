@@ -10,6 +10,10 @@ public final class ConnectionLifecycleEvent {
     /** Only the first checks of a connection need to distinguish its activation from a recovery. */
     public record Activated(long connectionId, long workspaceId, IntegrationKind kind) {}
 
+    /** The last owner erased the data that the workspace kept after the connection ended. */
+    @NamedInterface(name = "connection", propagate = false)
+    public record DataErased(long connectionId, long workspaceId) {}
+
     /** A replacement ends the old connection but keeps access to the work of the tool. */
     @NamedInterface(name = "connection", propagate = false)
     public record Deactivated(
