@@ -43,6 +43,11 @@ The table names the other end of each interface on the frame.
 | Notices | `delivery.notification` | Choose the recipients and prepare email. People can change their email preferences. |
 | Tool Writer | `delivery.scm`, `SlackMessageAdapter`, `EmailAdapter` | Make the provider call or send the email. Check what the provider recorded when the answer is uncertain. |
 
+The Tool Writer uses the interfaces and receipts in `delivery.spi`.
+The adapters in `delivery.adapter` send replies to review commands and handle data export and erasure.
+The Mentor owns the responses in `delivery.review.dto` that tell the browser extension which feedback reached the work.
+
+Instance publishes the report events. Delivery declares their types in `delivery.notification.reports`.
 Notices sends only email. There is no list of undelivered messages for admins.
 See [Outbox](./outbox.mdx) for the order of writes and recovery after a crash or restore.
 See [Transactions](./transactions.mdx) for the locks that protect a write.
@@ -61,7 +66,7 @@ The contract in `delivery.contract` has three types. A caller uses `Messages` to
 `Message` describes a message. The owner implements `MessageOwner` so Delivery can ask about the destination and report the result.
 
 Other modules also use these packages outside the contract.
-Some types in the Java package `delivery` belong to the Mentor. The [module map](./modules/index.mdx) explains how the build assigns a type to a module.
+The [module map](./modules/index.mdx) explains how the build assigns a type to a module.
 
 | Package outside the contract | Module | What it uses |
 | --- | --- | --- |
