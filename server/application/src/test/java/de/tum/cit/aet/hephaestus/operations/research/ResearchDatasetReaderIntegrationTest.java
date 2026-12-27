@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -221,9 +221,8 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
             assertThat(limit).isEqualTo(200_000);
             return Optional.empty();
         };
+        // It answers empty by itself.
         var tooMuchFeedback = mock(MentorFigures.class);
-        when(tooMuchFeedback.forResearch(anyLong(), any(), any(), any(), eq(100_000)))
-                .thenReturn(Optional.empty());
 
         for (var reader :
                 List.of(reader(tooManyResults, mentor, workItems), reader(results, tooMuchFeedback, workItems))) {
@@ -234,6 +233,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
                                 .isEqualTo("The window holds too many records. Choose a shorter window.");
                     });
         }
+        verify(tooMuchFeedback).forResearch(anyLong(), any(), any(), any(), eq(100_000));
     }
 
     @Test

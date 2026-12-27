@@ -23,8 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Reviews and the Mentor each count in one statement of their own under READ COMMITTED, so the two can see different
  * states. A period is closed for 14 days before it is counted, and no rule compares a figure of one owner with a figure of
- * the other. One snapshot for both would start before the wait for the release lock: a second replica would then not see
- * the periods that the first one stored.
+ * the other. The floor uses the workspaces and people of Reviews also for the figure of the Mentor. One snapshot for
+ * both would start before the wait for the release lock: a second replica would then not see the periods that the first
+ * one stored.
  */
 @ConditionalOnServerRole
 @Component

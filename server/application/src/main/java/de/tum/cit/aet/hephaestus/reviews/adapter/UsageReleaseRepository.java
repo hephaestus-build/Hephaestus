@@ -12,8 +12,8 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * The counts of reviews and results for the public usage page. The trial and the team filter of every figure live on the
- * review, so one query counts them.
+ * The counts of reviews and results for the public usage page. The trial and the team filter of each of these figures live
+ * on the review, so one query counts them.
  */
 interface UsageReleaseRepository extends Repository<Review, UUID> {
 

@@ -53,7 +53,7 @@ public interface Reviews {
             Instant orderedAt,
             @Nullable Instant completedAt) {}
 
-    /** {@code reason} is the code that a person on staff may see, or null. */
+    /** {@code reason} is the reason without a private cause, or null. */
     record ReviewPracticeRow(
             UUID reviewId,
             long practiceId,

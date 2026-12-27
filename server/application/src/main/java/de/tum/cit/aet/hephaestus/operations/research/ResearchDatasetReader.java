@@ -67,7 +67,7 @@ class ResearchDatasetReader {
                 .orElseThrow(ResearchDatasetReader::tooMany);
         var feedback = mentor.forResearch(workspaceId, grants.keySet(), from, to, FEEDBACK_LIMIT)
                 .orElseThrow(ResearchDatasetReader::tooMany);
-        // A review enters through these rows only, so none of a team review does.
+        // A review enters through these rows only, so no team review and no private review does.
         var reviewed = reviews.forResearch(
                 workspaceId,
                 Stream.concat(

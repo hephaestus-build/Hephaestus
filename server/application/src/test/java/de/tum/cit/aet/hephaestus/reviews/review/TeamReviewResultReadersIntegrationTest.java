@@ -577,6 +577,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                         data.onOtherWork(scm).item()),
                 ResultOutcome.NOT_MET,
                 at);
+        rows.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
 
         var ordinary = countsWith(person, at);
         assertThat(ordinary.keySet()).isEqualTo(none.keySet());
@@ -625,8 +626,14 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 reviews.usage(period, period).stream()
                         .filter(count -> count.total() > 0)
                         .collect(Collectors.toMap(Reviews.Usage::figure, Reviews.Usage::total)),
+                "public figure of feedback",
+                mentor.delivered(period, period).stream()
+                        .mapToLong(MentorFigures.Delivered::total)
+                        .sum(),
                 "research results",
                 found.results().stream().map(ResearchResults.ResultRow::id).toList(),
+                "research feedback",
+                feedback.feedback().stream().map(MentorFigures.FeedbackRow::id).toList(),
                 "research reviews",
                 reviews.forResearch(ws, reviewIds).reviews().stream()
                         .map(Reviews.ReviewRow::id)
