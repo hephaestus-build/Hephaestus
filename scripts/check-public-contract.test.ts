@@ -81,10 +81,13 @@ const RELEASE = new Map([
 	],
 	[
 		API_SPEC,
-		spec({
-			criteria: { type: "string" },
-			appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
-		}),
+		spec(
+			{
+				criteria: { type: "string" },
+				appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
+			},
+			{ diffContains: {}, merged: {} },
+		),
 	],
 	[
 		CATALOG,
@@ -213,10 +216,13 @@ for (const [name, head, expected] of [
 		"a narrowed definition field",
 		after(
 			API_SPEC,
-			spec({
-				criteria: { type: "array" },
-				appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
-			}),
+			spec(
+				{
+					criteria: { type: "array" },
+					appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
+				},
+				{ diffContains: {}, merged: {} },
+			),
 		),
 		/practice definition narrowed criteria: type string is gone/u,
 	],
