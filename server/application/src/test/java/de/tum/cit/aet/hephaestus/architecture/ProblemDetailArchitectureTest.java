@@ -10,6 +10,7 @@ import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
+import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -46,11 +47,22 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
         });
 
         // AgentGatewayDescriptionConfiguration gives the sandbox gateway its own API description.
-        var writes = classes.stream()
+        var accesses = classes.stream()
                 .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
-                .filter(call -> Set.of("setProperty", "setProperties")
+                .filter(call -> Set.of("setProperty", "setProperties", "getProperties")
                         .contains(call.getTarget().getName()))
                 .filter(call -> call.getTargetOwner().isAssignableTo(ProblemDetail.class))
+                .toList();
+        assertThat(accesses.stream().filter(call -> call.getTarget().getName().equals("getProperties")))
+                .as("Read the extensions through ProblemResponse.extensions, never through the live map")
+                .singleElement()
+                .satisfies(call -> {
+                    assertThat(call.getOriginOwner().isEquivalentTo(ProblemResponse.class))
+                            .isTrue();
+                    assertThat(call.getOrigin().getName()).isEqualTo("extensions");
+                });
+        var writes = accesses.stream()
+                .filter(call -> !call.getTarget().getName().equals("getProperties"))
                 .filter(call -> !sandboxOnly(call.getOriginOwner()))
                 .toList();
         var sources = writes.stream()
@@ -127,15 +139,7 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
                         });
                         count++;
                     }
-                    case "setProperties" -> {
-                        // A direct copy of another problem introduces no members.
-                        var source = trees.getElement(new TreePath(getCurrentPath(), args.getFirst()));
-                        if (source == null
-                                || !source.getSimpleName().contentEquals("getProperties")
-                                || !onProblem(source))
-                            throw new AssertionError("Use setProperty for new members: " + call);
-                        count++;
-                    }
+                    case "setProperties" -> throw new AssertionError("Use setProperty for new members: " + call);
                     default -> {}
                 }
             }
