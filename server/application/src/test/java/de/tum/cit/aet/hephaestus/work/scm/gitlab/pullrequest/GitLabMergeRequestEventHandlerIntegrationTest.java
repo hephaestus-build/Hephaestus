@@ -23,12 +23,14 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -51,6 +53,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
@@ -225,6 +229,164 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         databaseTestUtils.cleanDatabase();
         eventListener.clear();
         setupTestData();
+    }
+
+    @Autowired
+    private GitLabIssueProcessor issueProcessor;
+
+    private OpeningAssertions openings() {
+        return new OpeningAssertions(jdbcTemplate, savedWorkspace.getId(), savedRepo.getId());
+    }
+
+    private ObjectNode fixture(String name) throws IOException {
+        return (ObjectNode) objectMapper.readTree(
+                new ClassPathResource("gitlab/" + name + ".json").getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private void note(boolean pull, String state, Instant created) throws IOException {
+        ObjectNode payload = fixture(pull ? "note.mergerequest.create" : "note.issue.create");
+        ((ObjectNode) payload.get(pull ? "merge_request" : "issue"))
+                .put("state", state)
+                .put("created_at", created.toString())
+                .put("updated_at", created.plusSeconds(5).toString());
+        var event = objectMapper.treeToValue(payload, GitLabNoteEventDTO.class);
+        var context =
+                ProcessingContext.forWebhook(savedWorkspace.getId(), savedRepo, "create", IdentityProviderType.GITLAB);
+        transactionTemplate.executeWithoutResult(status -> {
+            var parent = Objects.requireNonNull(issueCommentProcessor.resolveParent(event, context));
+            assertThat(issueCommentProcessor.processNote(event, parent, context))
+                    .isNotNull();
+        });
+    }
+
+    private void openWork(boolean pull, Instant created) throws IOException {
+        ObjectNode payload = fixture(pull ? "merge_request.update" : "issue.open");
+        ((ObjectNode) payload.get("object_attributes"))
+                .put("action", "open")
+                .put("created_at", created.toString())
+                .put("updated_at", created.toString());
+        if (pull) receive(objectMapper.treeToValue(payload, GitLabMergeRequestEventDTO.class));
+        else
+            issueProcessor.process(
+                    objectMapper.treeToValue(payload, GitLabIssueEventDTO.class),
+                    ProcessingContext.forWebhook(
+                            savedWorkspace.getId(), savedRepo, "open", IdentityProviderType.GITLAB));
+    }
+
+    @Test
+    void shouldReviewTheOpeningAfterANoteAndThenThePush() throws Exception {
+        Instant created = Instant.now().minusSeconds(60);
+        note(true, "opened", created);
+        openings().assertOpenings(true, 0);
+        openWork(true, created);
+        PullRequest work = pullRequestRepository
+                .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
+                .orElseThrow();
+        assertThat(work.getHeadRefOid()).isEqualTo(MR2_HEAD);
+        String base = "b".repeat(40);
+        transactionTemplate.executeWithoutResult(status -> assertThat(mergeRequestReadiness.fillMissingDiffBase(
+                        savedRepo.getId(),
+                        MR2_IID,
+                        NATIVE_MR2_ID,
+                        Issue.State.OPEN,
+                        Objects.requireNonNull(work.getUpdatedAt()),
+                        new GitLabMergeRequestReadinessReader.DiffRefs(MR2_HEAD, base, "main"),
+                        ProcessingContext.forSync(savedWorkspace.getId(), savedRepo, IdentityProviderType.GITLAB)))
+                .isTrue());
+        openings().assertReviewable("scm.pull_request.opened");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT item_version FROM item_event WHERE workspace_id = ? AND name = 'scm.pull_request.opened'",
+                        String.class,
+                        savedWorkspace.getId()))
+                .isEqualTo(ScmVersion.pullRequest(base, MR2_HEAD, work.getTitle(), work.getBody())
+                        .value());
+        receive(edited("merge_request.update", attrs -> {
+            attrs.put("oldrev", MR2_HEAD)
+                    .put("updated_at", Instant.now().toString())
+                    .put("created_at", created.toString());
+            ((ObjectNode) attrs.get("last_commit")).put("id", NEXT_HEAD);
+        }));
+        openings().assertReviewable("scm.pull_request.synchronized");
+        openWork(true, created);
+        openings().assertOpenings(true, 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldIgnoreAnOpeningAfterANoteOnClosedWork(boolean pull) throws Exception {
+        Instant created = Instant.now().minusSeconds(60);
+        note(pull, "closed", created);
+        openWork(pull, created);
+        openings().assertOpenings(pull, 0);
+    }
+
+    @Test
+    void shouldIgnoreAnOpeningAfterANoteOnMergedWork() throws Exception {
+        Instant created = Instant.now().minusSeconds(60);
+        note(true, "merged", created);
+        openWork(true, created);
+        openings().assertOpenings(true, 0);
+    }
+
+    @Test
+    void shouldWithholdAnOldOpeningAfterANote() throws Exception {
+        Instant created = Instant.now().minusSeconds(86400);
+        note(true, "opened", created);
+        openWork(true, created);
+        openings().assertLate();
+    }
+
+    private void syncWork(boolean pull, Instant created) {
+        var context = ProcessingContext.forSync(savedWorkspace.getId(), savedRepo, IdentityProviderType.GITLAB);
+        if (pull) mergeRequestProcessor.processFromSync(syncedMergeRequest(false, "mergeable", null, null), context);
+        else
+            issueProcessor.processFromSync(
+                    new GitLabIssueProcessor.SyncIssueData(
+                            "gid://gitlab/Issue/422296",
+                            "5",
+                            "Issue",
+                            null,
+                            "opened",
+                            false,
+                            savedRepo.getHtmlUrl() + "/-/issues/5",
+                            created.toString(),
+                            created.plusSeconds(10).toString(),
+                            null,
+                            "gid://gitlab/User/" + NATIVE_AUTHOR_ID,
+                            FIXTURE_AUTHOR_LOGIN,
+                            FIXTURE_AUTHOR_LOGIN,
+                            null,
+                            null,
+                            false,
+                            0,
+                            null,
+                            null,
+                            null,
+                            "Issue",
+                            null),
+                    context);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"COS", "CSO", "OCS", "OSC", "SCO", "SOC"})
+    void shouldRecordOneOpeningInEachOrder(String order) throws Exception {
+        Instant created = Instant.parse("2026-01-31T18:00:00Z");
+        for (boolean pull : new boolean[] {true, false}) {
+            boolean opened = !order.startsWith("C");
+            for (int i = 0; i < order.length(); i++) {
+                char delivery = order.charAt(i);
+                switch (delivery) {
+                    case 'C' -> note(pull, "opened", created);
+                    case 'O' -> openWork(pull, created);
+                    case 'S' -> syncWork(pull, created);
+                    default -> throw new AssertionError(delivery);
+                }
+                opened |= delivery == 'O';
+                openings().assertOpenings(pull, opened ? 1 : 0);
+            }
+            openWork(pull, created);
+            openings().assertOpenings(pull, 1);
+        }
     }
 
     @Nested
