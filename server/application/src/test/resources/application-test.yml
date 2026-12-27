@@ -78,6 +78,8 @@ hephaestus:
         enabled: false
     conversation-loop:
         secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    consent:
+        research-organization: AET
     auth:
         passkeys:
             rp-id: localhost
