@@ -32,6 +32,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +93,20 @@ class TurnCallLedgerTest extends BaseUnitTest {
                 mock(PersonalCallChecks.class),
                 transactions);
         lenient().when(recorder.open(any())).thenReturn(UUID.randomUUID());
+    }
+
+    /** A turn ends on the pause and has no retry to save. A row would say that it called its model. */
+    @Test
+    void shouldWriteNoRowForAPausedCallOfATurn() {
+        List<LlmUsageRecorder.OpenCall> rows = new ArrayList<>();
+        lenient().when(recorder.open(any())).thenAnswer(open -> {
+            rows.add(open.getArgument(0));
+            return UUID.randomUUID();
+        });
+
+        ledger.recordPaused(routing(admission(LlmPriceJson.write(PRICE))), "model-1", null);
+
+        assertThat(rows).isEmpty();
     }
 
     private LlmUsageRecorder.OpenCall openWith(JsonNode admission) {

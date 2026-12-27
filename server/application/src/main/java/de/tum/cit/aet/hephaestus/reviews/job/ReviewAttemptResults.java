@@ -186,8 +186,9 @@ public class ReviewAttemptResults {
                 return null;
             }
         } else {
-            // The server was unreachable, or the provider answered every call with an error. A bounded retry keeps
-            // staged practices and makes no claim about the reviewed work. Past the cap, the attempt ends here.
+            // The server was unreachable, the provider answered every call with an error, or our own capacity lease
+            // ended. A bounded retry keeps staged practices and makes no claim about the reviewed work. Past the cap,
+            // the attempt ends here.
             RequeueCause unreachable = unreachableReason(result.exitCode());
             if (unreachable != null && requeueForAnotherAttempt(job, fence, unreachable)) {
                 log.warn(

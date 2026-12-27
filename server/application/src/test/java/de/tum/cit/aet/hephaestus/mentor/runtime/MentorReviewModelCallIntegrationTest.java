@@ -684,8 +684,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A provider that accepts no connection bills nothing: the request waits, and none of its calls keeps a cost bound
-     * that the workspace's monthly budget would count. After three failures the connection pauses, so the later claim
-     * makes no call at all.
+     * that the workspace's monthly budget would count. After three failures the connection pauses, so the later claim's
+     * call never leaves. Its row still names the provider when the request reaches its deadline.
      */
     @Test
     void shouldHoldNoBudgetWhileTheProviderCannotBeReached() throws Exception {
@@ -699,11 +699,19 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             assertThat(control()).isZero();
         }
 
-        assertThat(calls(id(attempt()))).hasSize(MentorAttempt.MAX_CLAIMS).allSatisfy(call -> {
+        var waiting = attempt();
+        assertThat(calls(id(waiting))).hasSize(MentorAttempt.MAX_CLAIMS + 1).allSatisfy(call -> {
             assertThat(call).containsEntry("call_state", "ENDED").containsEntry("pricing_state", "PRICED");
             assertThat((BigDecimal) call.get("cost_usd")).isZero();
         });
         assertThat(providerFailures()).isEqualTo(MentorAttempt.MAX_CLAIMS + 1);
+
+        owner.update(
+                "UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE id = ?",
+                waiting.get("request_id"));
+        owner.update("UPDATE mentor_attempt SET deadline = now() - interval '1 second' WHERE id = ?", id(waiting));
+        assertThat(control()).isOne();
+        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
     }
 
     /**

@@ -2020,13 +2020,12 @@ The same groups apply to a practice-page call that ran without a work call:
   A team's second call is different: if its first call gave an accepted reply, the team mentor posts that reply.
   After the last claim lapses, or at the deadline, the control pass ends the request.
   It reads the last call of that claim from the ledger (`RunModelUsage.latestMentorAttemptOutage`).
-  The request ends with `PROVIDER_UNAVAILABLE` for HTTP 408, 429 or 5xx, a failed connection or a stalled response.
+  The request ends with `PROVIDER_UNAVAILABLE` for HTTP 408, 429 or 5xx, a failed connection, a stalled response or a paused connection.
   A local deadline can end a call after a long wait for capacity.
-  That deadline, an interruption and a capacity pause give no evidence of a provider outage.
+  That deadline, an interruption and the end of our own capacity lease give no evidence of a provider outage.
   In those cases the request ends with `ATTEMPTS_EXHAUSTED`.
   The same applies to an empty answer and a claim without a call.
-  A paused connection opens no ledger row.
-  A claim that met only the pause counts as a claim without a call.
+  A call that the pause of the connection refused has a ledger row at no cost.
 
 An answer that the provider stopped at the call's output limit is no reply, even with a tool call in it (`Answer.Cut`).
 A reasoning model can spend the whole limit on its reasoning, so the same call would be cut again.
