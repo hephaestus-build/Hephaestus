@@ -195,6 +195,7 @@ Add it when a transaction takes it together with a lock that is.
 | 24 | The row of the review settings (`ReviewSettings`), after the workspace | `FOR UPDATE` | An admin changes the review scope or generated paths. `ReviewSettingsService.update` locks the workspace row `FOR UPDATE` first. |
 | 25 | The key of a person's daily limit of reports (`ProductFeedbackRepository.lockSubmission`), after the workspace, if the report has one, and the write fence of the person | Exclusive | A report from **Send feedback**, unless an instance admin sends it (`FeedbackService.add`) |
 | 26 | The row of the GitHub destinations of reports (`ProductFeedbackDestination`), as the last lock of its transaction | Exclusive | The admission of a draft (`ProxyCallLedger.draftCall`) takes the filing, the run, the installation budget, the model and then this row. The end of a filing (`FilingService.ended`) takes the filing and then this row. An admin who changes the destinations (`DestinationService.update`), the refresh of the list of open public issues, and the erasure of that admin take only this row of the two. |
+| 27 | Workspace notices (`notice`) | Lock existing rows by tool and cause after the workspace (5) and its connections in ID order (7). | After commit, a listener reads the current reports with the same locks as the hourly check. A purge holds the workspace exclusively. |
 
 Before the erasure steps start, the preparation cancels active review jobs.
 It settles each selected job that still needs settlement in a separate transaction.

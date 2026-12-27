@@ -61,6 +61,18 @@ final class ConnectionProblems {
         return new ConnectionProblem(type, action(type, facts.credential()), since, projectIds);
     }
 
+    static List<ConnectionProblemQuery.Report> announced(
+            CredentialUse credential, Map<ConnectionProblemType, ReportedProblem> reported) {
+        var reports = new ArrayList<ConnectionProblemQuery.Report>();
+        reported.forEach((type, problem) -> {
+            if (problem.announced()) {
+                reports.add(new ConnectionProblemQuery.Report(
+                        type, action(type, credential), problem.revision(), problem.since()));
+            }
+        });
+        return List.copyOf(reports);
+    }
+
     /** The only mapping from a problem and the way a connection signs in to what ends the problem. */
     static ConnectionProblemAction action(ConnectionProblemType type, CredentialUse credential) {
         return switch (type) {

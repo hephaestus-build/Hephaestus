@@ -1,7 +1,11 @@
 package de.tum.cit.aet.hephaestus.delivery.notices;
 
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
@@ -13,6 +17,30 @@ interface NoticeRepository extends Repository<Notice, Notice.Key> {
         ORDER BY n.closedAt DESC NULLS FIRST, n.openedAt DESC, n.tool, n.cause
         """)
     List<WorkspaceNoticeDTO> list(long workspaceId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT n FROM Notice n WHERE n.workspaceId = :workspaceId ORDER BY n.tool, n.cause")
+    List<Notice> hold(long workspaceId);
+
+    // Two listeners can hold the same source rows for share and see the same missing notice.
+    @Modifying
+    @NativeQuery("""
+        INSERT INTO notice (workspace_id, tool, cause, action, connection_id, revision, opened_at)
+        VALUES (:workspaceId, :tool, :cause, :action, :connectionId, :revision, :openedAt)
+        ON CONFLICT (workspace_id, tool, cause) DO NOTHING
+        """)
+    void open(
+            long workspaceId,
+            String tool,
+            String cause,
+            String action,
+            long connectionId,
+            long revision,
+            Instant openedAt);
+
+    @Modifying
+    @Query("DELETE FROM Notice n WHERE n.workspaceId = :workspaceId AND n.connectionId = :connectionId")
+    void forget(long workspaceId, long connectionId);
 
     @Modifying
     @Query("DELETE FROM Notice n WHERE n.workspaceId = :workspaceId")

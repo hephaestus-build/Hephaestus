@@ -49,4 +49,26 @@ class Notice {
 
     @Column(name = "closed_at")
     private @Nullable Instant closedAt;
+
+    Key key() {
+        return new Key(workspaceId, tool, cause);
+    }
+
+    long connectionId() {
+        return connectionId;
+    }
+
+    void recover(Instant now) {
+        if (closedAt == null) closedAt = now;
+    }
+
+    void report(long source, long version, ConnectionProblemAction repair, Instant since) {
+        if (connectionId != source || revision != version || closedAt != null) {
+            connectionId = source;
+            revision = version;
+            openedAt = since;
+            closedAt = null;
+        }
+        action = repair;
+    }
 }

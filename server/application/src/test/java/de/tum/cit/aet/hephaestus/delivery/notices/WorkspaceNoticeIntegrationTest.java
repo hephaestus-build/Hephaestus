@@ -1,0 +1,293 @@
+package de.tum.cit.aet.hephaestus.delivery.notices;
+
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.CREDENTIAL_REFUSED;
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.PROVIDER_SUSPENDED;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+
+class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionProblemService problems;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private WorkspaceLifecycleService workspaces;
+
+    @Autowired
+    private WorkspaceNotices notices;
+
+    @Autowired
+    private ConnectionNotices updates;
+
+    @Autowired
+    private NoticeUpdates listener;
+
+    @Autowired
+    private NoticeRepository rows;
+
+    @Autowired
+    private AgentActions actions;
+
+    @Autowired
+    private SqlRequestTrace requests;
+
+    @Autowired
+    private QueryPlans plans;
+
+    @Autowired
+    private WebTestClient http;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    private Workspace workspace;
+    private Connection slack;
+
+    @BeforeEach
+    void setUp() {
+        workspace = createWorkspace("notice-team", "Team", "team", AccountType.ORG, persistUser("owner"));
+        slack = connectSlack("T1");
+    }
+
+    @Test
+    void shouldShowOnlyTheProblemOfThisWorkspaceWhenManyPrivateMessagesWait() {
+        var admin = persistUser("notice-admin");
+        ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
+        var other = createWorkspace("notice-other", "Other", "other", AccountType.ORG, admin);
+        String token = "mock-jwt-member-" + accountId(admin);
+        for (int i = 0; i < 12; i++) {
+            String key = UUID.randomUUID().toString();
+            actions.enqueue(ActionRequest.keyedByIdempotency(
+                    ActionKind.SLACK_NOTICE,
+                    workspace.getId(),
+                    key,
+                    key,
+                    JsonNodeFactory.instance
+                            .objectNode()
+                            .put("text", "My private question")
+                            .put("name", "Taylor Example"),
+                    new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()))));
+            report(slack, CREDENTIAL_REFUSED, false);
+        }
+
+        var one = requests.measure(
+                http,
+                client -> get(client, workspace, token)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(JsonNode.class)
+                        .value(body -> {
+                            assertThat(body.size()).isOne();
+                            var row = body.get(0);
+                            assertThat(row.propertyNames())
+                                    .containsExactlyInAnyOrder("tool", "cause", "action", "openedAt");
+                            assertThat(row.get("tool").asString()).isEqualTo("SLACK");
+                            assertThat(row.get("cause").asString()).isEqualTo("CREDENTIAL_REFUSED");
+                            assertThat(body.toString())
+                                    .doesNotContain("My private question", "Taylor Example", "notice-admin");
+                        }));
+        get(http, other, token).expectStatus().isOk().expectBody().json("[]");
+
+        report(slack, CREDENTIAL_REFUSED, true);
+        assertThat(list())
+                .singleElement()
+                .satisfies(row -> assertThat(row.closedAt()).isNotNull());
+        report(slack, PROVIDER_SUSPENDED, false);
+        var two = requests.measure(
+                http,
+                client -> get(client, workspace, token)
+                        .expectStatus()
+                        .isOk()
+                        .expectBodyList(WorkspaceNoticeDTO.class)
+                        .value(rows -> assertThat(rows)
+                                .extracting(WorkspaceNoticeDTO::cause)
+                                .containsExactly(PROVIDER_SUSPENDED, CREDENTIAL_REFUSED)));
+        assertThat(two.statements()).isEqualTo(one.statements());
+        var reads =
+                two.sql().stream().filter(sql -> sql.contains("from notice ")).toList();
+        assertThat(reads).hasSize(1);
+        assertThat(plans.fullScans(reads)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseMembersAndHideTheWorkspaceFromAnAdminOfAnotherOne() {
+        var member = persistUser("notice-member");
+        ensureMembership(workspace, member, WorkspaceRole.MEMBER);
+        var outsider = persistUser("notice-outsider");
+        createWorkspace("notice-outside", "Other", "outside", AccountType.ORG, outsider);
+        report(slack, CREDENTIAL_REFUSED, false);
+
+        get(http, workspace, "mock-jwt-member-" + accountId(member))
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        get(http, workspace, "mock-jwt-member-" + accountId(outsider))
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldRepairBothDirectionsAfterAnOldServerWroteAndIgnoreLateEvents() {
+        problems.reportUnconfirmedWebhooks(slack.fencingToken(), workspace.getId(), Set.of(), false);
+        updates.refresh(workspace.getId());
+        assertThat(list()).isEmpty();
+        report(slack, CREDENTIAL_REFUSED, false);
+        var opened = list().getFirst();
+        var old = new ConnectionProblemChangedEvent(
+                slack.getId(),
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                CREDENTIAL_REFUSED,
+                false,
+                1,
+                opened.openedAt());
+        transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
+        assertThat(list()).isEmpty();
+        updates.refresh(workspace.getId());
+        assertThat(list()).containsExactly(opened);
+        report(slack, CREDENTIAL_REFUSED, true);
+        // The old server ended the problem, but left the notice open.
+        transactions.executeWithoutResult(tx -> {
+            notices.deleteBoundRows(workspace.getId());
+            rows.open(
+                    workspace.getId(),
+                    opened.tool().name(),
+                    opened.cause().name(),
+                    opened.action().name(),
+                    slack.getId(),
+                    1,
+                    opened.openedAt());
+        });
+        assertThat(list()).containsExactly(opened);
+        updates.refresh(workspace.getId());
+        var closed = list().getFirst();
+        assertThat(closed.closedAt()).isNotNull();
+        listener.onProblem(old);
+        listener.onProblem(old);
+        assertThat(list()).containsExactly(closed);
+        report(slack, CREDENTIAL_REFUSED, false);
+        assertThat(list())
+                .singleElement()
+                .satisfies(row -> assertThat(row.closedAt()).isNull());
+    }
+
+    @Test
+    void shouldKeepTheProviderRemovalUntilReconnectAndIgnoreTheOldConnectionThereafter() {
+        var removal = new ProviderUninstalls.Report("APP_UNINSTALLED", "removed", "Slack removed the app");
+        lifecycle.recordRefusedCredential(
+                workspace.getId(), slack.fencingToken(), removal, Instant.now().plus(Duration.ofDays(7)));
+        problems.reportEnded(slack.getId(), workspace.getId());
+        assertThat(list()).hasSize(1);
+        var replacement = connectSlack("T2");
+        updates.refresh(workspace.getId());
+        assertThat(list()).isEmpty();
+        problems.reportEnded(slack.getId(), workspace.getId());
+        assertThat(list()).isEmpty();
+        report(replacement, CREDENTIAL_REFUSED, false);
+        var current = list().getFirst();
+        report(slack, CREDENTIAL_REFUSED, true);
+        assertThat(list()).containsExactly(current);
+        ConnectionFixtures.end(lifecycle, replacement);
+        assertThat(list()).isEmpty();
+    }
+
+    @Test
+    void shouldUpdateBothToolsWhenTwoConnectionsReportAtTheSameTime() {
+        var gitlab = new Connection(
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.com", 42L, null));
+        ConnectionFixtures.reachState(gitlab, ConnectionState.ACTIVE);
+        var stored = connections.save(gitlab);
+        meetings.meet(
+                Tx.stopping(
+                        () -> {
+                            report(slack, CREDENTIAL_REFUSED, false);
+                            return true;
+                        },
+                        "SELECT id FROM connection WHERE id ="),
+                Tx.running(() -> {
+                    report(stored, PROVIDER_SUSPENDED, false);
+                    return true;
+                }));
+        assertThat(list())
+                .extracting(WorkspaceNoticeDTO::cause)
+                .containsExactlyInAnyOrder(CREDENTIAL_REFUSED, PROVIDER_SUSPENDED);
+    }
+
+    @Test
+    void shouldDropOpenAndClosedNoticesOnPurgeAndIgnoreLaterRepair() {
+        report(slack, PROVIDER_SUSPENDED, false);
+        report(slack, PROVIDER_SUSPENDED, true);
+        report(slack, CREDENTIAL_REFUSED, false);
+        assertThat(list()).hasSize(2);
+        workspaces.purgeWorkspace(workspace.getWorkspaceSlug());
+        updates.refresh(workspace.getId());
+        assertThat(list()).isEmpty();
+    }
+
+    private Connection connectSlack(String team) {
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, team, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        return connections.save(connection);
+    }
+
+    private void report(Connection source, ConnectionProblemType cause, boolean recovered) {
+        problems.report(source.getId(), workspace.getId(), cause, recovered);
+    }
+
+    private List<WorkspaceNoticeDTO> list() {
+        return notices.list(workspace.getId());
+    }
+
+    private static WebTestClient.ResponseSpec get(WebTestClient client, Workspace target, String token) {
+        return client.get()
+                .uri("/workspaces/{workspaceSlug}/notices", target.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange();
+    }
+}
