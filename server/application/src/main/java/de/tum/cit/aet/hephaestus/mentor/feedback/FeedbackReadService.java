@@ -170,8 +170,8 @@ public class FeedbackReadService {
         var content = teamContent.read(workspaceId);
         var readable = reviews.requireReadable(workspaceId, reviewId, readerAccountId, content);
         var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, readable);
-        // A piece of this review that rests on the result of a team that the reader may not read
-        // or of a review whose submitted version ended is not shown either.
+        // Private feedback of this review is not shown. A team's feedback is shown only to the team, and only until the
+        // submitted version of its review, or of the review of a source, ends.
         var shown = rows.isEmpty()
                 ? Set.<UUID>of()
                 : Set.copyOf(feedback.findReadableIds(

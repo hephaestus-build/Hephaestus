@@ -105,6 +105,12 @@ class SourceFactsMigrationTest {
             // A writer that does not know the columns, as the previous release.
             writeAgain(database);
             assertThat(column(database, WRONG)).isEmpty();
+            assertThatThrownBy(() -> execute(database, """
+                    UPDATE text_source SET feedback_id = '00000000-0000-0000-0000-000000985331'
+                    WHERE id = '00000000-0000-0000-0000-000000985340'
+                    """))
+                    .as("a source moves to feedback that others may read")
+                    .hasStackTraceContaining("feedback rests only on results that its readers may read");
 
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
             writeAgain(database);
