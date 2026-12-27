@@ -200,8 +200,9 @@ export async function teamWorkspace(
 }
 
 /**
- * The messages of one kind that the workspace has, in every state. A comment on the work also names its operation. `tried` says that a try has ended. A
- * message that waits after its write began stays EXECUTING, and only its next time tells it from a running try.
+ * The messages of one kind that the workspace has, in every state. A comment on the work also names its operation.
+ * `tried` says that a try has ended. A message that waits after its write began stays EXECUTING, and only its next time
+ * tells it from a running try.
  */
 export async function sendsOf(
 	workspace: Pick<TeamWorkspace, "id">,

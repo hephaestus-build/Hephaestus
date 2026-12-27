@@ -9,7 +9,8 @@ It writes in the new column `operation` what each message does.
 
 The migration Job does this by itself. You run no SQL.
 It makes no call to GitHub or GitLab, and it sends and deletes no message.
-A message that waits goes on after the start of the new release.
+A message that waits goes on after the start of the new release, with one exception.
+A new comment that a review sends must start within two hours after the end of the review. If these two hours end while the server is stopped, Hephaestus withholds the comment.
 
 | Earlier `kind` | New `kind` | `operation` |
 | --- | --- | --- |
@@ -27,6 +28,8 @@ It does not know the new kind, and the database refuses its new comments.
 - `action_backlog`
 - `action_oldest_due_seconds`
 - `action_oldest_open_seconds`
+
+The log field `action.kind` also has the new value.
 
 `HephaestusOutboxFailing` counts failed posts, edits and removals together. Thus it can fire earlier than before.
 `HephaestusOutboxStalled`, `HephaestusOutboxUncertain` and `HephaestusOutboxWaitingLong` give one alert for the three. Their thresholds stay the same.
