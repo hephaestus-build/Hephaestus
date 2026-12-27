@@ -783,6 +783,7 @@ The receipt in `person_evidence_copy` names the copy.
 One transaction stores the files, the digest of their list and the job's current copy (`EvidenceCaptures.finishCapture`).
 That transaction needs the lease of the attempt, so an attempt that lost its lease publishes no copy.
 If one file is missing or changed, the copy does not count.
+
 A capture that fails names its attempt in `abortedAttempt`, unless an erasure ended the receipt first.
 Such a receipt still names the people, and it vouches for no attempt.
 If the server dies during a capture, the receipt stays `CAPTURING`.
