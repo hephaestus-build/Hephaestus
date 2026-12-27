@@ -6,7 +6,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { OPERATIONS, type Input, type Operation } from "./api-description.ts";
+import { OPERATIONS, requestFor, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
 import { join } from "./state.ts";
@@ -81,6 +81,27 @@ const ask = async (pairs: readonly Pair[], who: ReturnType<typeof actorOf>) => {
 	};
 };
 
+type Workspace = Awaited<ReturnType<typeof everyRecordWithClient>>;
+
+const deletions = [
+	`DELETE ${HERE}/llm/models/{id} path id`,
+	`DELETE ${HERE}/mcp-grants/{grantId} path grantId`,
+	`DELETE ${HERE}/practices/review-schedules/{scheduleId} path scheduleId`,
+].map((key) => {
+	const target = inputs.get(key);
+	assert.ok(target, key);
+	return target;
+});
+
+async function deleteOwnRecords(home: Workspace) {
+	await Promise.all(
+		deletions.map(async ({ operation, input }) => {
+			const request = requestFor(operation, (one) => valueOf(home.values, operation, one), input);
+			await home.people.owner.json(operation.method, request.at, request.body, request.headers);
+		}),
+	);
+}
+
 void test("workspaces cannot see each other", async (t) => {
 	// The test asks nothing about such an input. `vp run gate:promise-inputs` says so sooner.
 	assert.deepEqual(unnamedInputs(inAWorkspace), []);
@@ -104,7 +125,6 @@ void test("workspaces cannot see each other", async (t) => {
 		assert.deepEqual(hidden, []);
 	});
 
-	type Workspace = typeof own;
 	const findsNothingOf = async (foreign: Workspace, home: Workspace) => {
 		const unknownThings = unknownFor(foreign.values);
 		const things = [...inputs.values()].filter(({ kind }) => kind !== "workspace");
@@ -165,5 +185,9 @@ void test("workspaces cannot see each other", async (t) => {
 		await other.people.owner.json("GET", own.place);
 		await other.people.developer.json("GET", own.place);
 		await findsNothingOf(own, other);
+	});
+
+	await t.test("each owner can delete the same records at home", async () => {
+		await Promise.all([deleteOwnRecords(own), deleteOwnRecords(other)]);
 	});
 });
