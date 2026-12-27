@@ -213,7 +213,12 @@ class Run {
 			}
 			next = await this.#next();
 		}
-		const spent = new Map<string, number>();
+		await this.#composePrivate(next);
+	}
+
+	async #composePrivate(initial: Next | null): Promise<void> {
+		let next = initial;
+		const spent = new Map<string | undefined, { calls: number; passing: Stop | null }>();
 		let first: string | undefined;
 		while (next?.session) {
 			const { session } = next;
@@ -222,21 +227,25 @@ class Run {
 			if (this.#finished.has(destination) || this.#sessionStops.has(key)) {
 				throw new Error("The composer received a finished session.");
 			}
-			if (scope !== undefined) {
-				first ??= scope;
-				this.#limit = scope === first ? MAX_COMPOSITION_CALLS : ADDITIONAL_PERSON_CALLS;
-				this.#calls = spent.get(scope) ?? (scope === first ? this.#calls : 0);
-			}
+			first ??= scope;
+			const prior = spent.get(scope);
+			this.#limit = scope === first ? MAX_COMPOSITION_CALLS : ADDITIONAL_PERSON_CALLS;
+			this.#calls = prior?.calls ?? (scope === first ? this.#calls : 0);
 			this.#stop = null;
-			if (this.#calls < this.#limit && !this.#expired()) {
-				await this.#composePrivateDestination(session);
+			if (!this.#expired()) {
+				if (this.#calls < this.#limit) {
+					await this.#composePrivateDestination(session);
+				} else {
+					// Only this person's earlier session can have spent their allowance on a passing failure.
+					this.#stop = prior?.passing ?? "STEP_LIMIT";
+				}
 			}
 			const ended = this.#ended();
+			spent.set(scope, { calls: this.#calls, passing: PASSING.has(ended) ? ended : null });
 			if (scope === undefined) {
 				this.#finished.add(destination);
 				this.#stops.set(destination, ended);
 			} else {
-				spent.set(scope, this.#calls);
 				this.#sessionStops.set(key, ended);
 			}
 			if (

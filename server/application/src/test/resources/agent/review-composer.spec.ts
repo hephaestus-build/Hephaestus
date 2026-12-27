@@ -451,3 +451,50 @@ void test("a keyless private session from an older server stays keyless", async 
 		stops: { PRACTICE_PAGE: "CONTEXT_WINDOW", CONVERSATION: "CONTEXT_WINDOW" },
 	});
 });
+
+for (const scope of [undefined, "c".repeat(64)]) {
+	void test(`a provider failure that spends the allowance keeps both ${scope === undefined ? "keyless" : "scoped"} sessions open`, async () => {
+		const destinations = ["PRACTICE_PAGE", "CONVERSATION"];
+		let calls = 0;
+		let close: unknown;
+		const outcome = await composeReview({
+			compositionUrl: "http://gateway/composition",
+			proxyUrl: "http://gateway/llm",
+			headers: {},
+			retryPauseMs: 0,
+			fetch: async (input, init) => {
+				const request = new Request(input, init);
+				if (request.url.endsWith("/next")) {
+					const destination = destinations.shift();
+					if (destination === undefined) {
+						return new Response(null, { status: 204 });
+					}
+					return json({
+						session: { ...session, destination, scope },
+						sessionId: scope === undefined ? undefined : String(destinations.length).repeat(64),
+						deadline: new Date(Date.now() + 60_000).toISOString(),
+						lastAttempt: false,
+					});
+				}
+				if (request.url.endsWith("/chat/completions")) {
+					calls += 1;
+					return new Response(null, { status: 503 });
+				}
+				close = await request.json();
+				return json({ handedOn: "PROVIDER" });
+			},
+		});
+		assert.equal(calls, 12);
+		assert.deepEqual(outcome, { leaseLost: false, handedOn: "PROVIDER", failure: null });
+		if (scope === undefined) {
+			assert.deepEqual(close, { stops: { PRACTICE_PAGE: "PROVIDER", CONVERSATION: "PROVIDER" } });
+		} else {
+			assert.partialDeepStrictEqual(close, {
+				sessionStops: {
+					[`${scope}/PRACTICE_PAGE`]: "PROVIDER",
+					[`${scope}/CONVERSATION`]: "PROVIDER",
+				},
+			});
+		}
+	});
+}
