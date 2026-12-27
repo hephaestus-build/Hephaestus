@@ -155,6 +155,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
     @Test
     void shouldResolveByNodeIdWhenTheFirstCommentChanged() throws Exception {
         GitHubPullRequestReviewThreadEventDTO event = loadPayload("pull_request_review_thread.resolved");
+        event.thread().comments().add(null);
 
         // Create the PR that the thread belongs to
         createTestPullRequest(

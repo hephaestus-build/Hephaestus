@@ -132,7 +132,7 @@ public class GitHubPullRequestReviewThreadProcessor {
             GitHubPullRequestReviewThreadEventDTO.GitHubThreadDTO event,
             ProcessingContext context) {
         long providerId = Objects.requireNonNull(context.providerId());
-        var ids = event.comments().stream().map(comment -> comment.id()).toList();
+        var ids = event.comments().stream().filter(Objects::nonNull).map(comment -> comment.id()).filter(Objects::nonNull).toList();
         var threadId = threadRepository
                 .findNativeIdByNodeOrComments(providerId, pullRequestId, event.nodeId(), ids, ids.getFirst())
                 .orElse(null);
