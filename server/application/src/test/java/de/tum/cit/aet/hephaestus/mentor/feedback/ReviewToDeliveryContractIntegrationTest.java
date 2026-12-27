@@ -233,6 +233,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -1510,6 +1511,47 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     AND audience='PERSON' AND account_id=?
                     """, String.class, review.workspaceId(), review.reviewId(), review.developerId()))
                     .isEqualTo("SILENT/NO_FEEDBACK");
+        });
+    }
+
+    @Test
+    void shouldCloseOnlyTheAnsweredPersonsFeedbackWithoutASession() {
+        twoPeople(List.of(), (earlier, review, assignee, pair) -> {
+            var author = pair.stream()
+                    .filter(row -> "The export loses the failure cause".equals(row.summary()))
+                    .findFirst()
+                    .orElseThrow();
+            UUID prior = earlierFeedback(
+                    review, author.resultId(), author.problems().getFirst().id());
+            answer(review, prior, FeedbackResolution.DISAGREE, Instant.now().minusSeconds(1));
+            review.inputs().close();
+            var sealed = jobs.findById(review.identity().jobId()).orElseThrow();
+            composeRun(sealed);
+            var job = claimCompositionAgain(sealed);
+            try (var restored = continuation.restore(job)) {
+                assertThat(restored.retained()).isNotNull();
+                var sessions = sessions();
+                var stops = new HashMap<String, CompositionStop>();
+                var finished = Set.of(FeedbackDestination.ON_WORK);
+                for (int i = 0; i < 2; i++) {
+                    var session =
+                            (CompositionSessions.Session) sessions.next(job, identity(job), finished, stops.keySet())
+                                    .orElseThrow();
+                    assertThat(session.input()).contains("The recovery plan lacks a retry check");
+                    stops.put(
+                            Objects.requireNonNull(session.scope()) + "/" + session.destination(),
+                            CompositionStop.STEP_LIMIT);
+                }
+                assertThat(sessions.next(job, identity(job), finished, stops.keySet()))
+                        .isEmpty();
+                assertThat(closing().close(job, identity(job), Map.of(), stops)).isNull();
+                assertThat(privateRows(review, review.developerId()))
+                        .extracting(Feedback::getStopReason)
+                        .containsExactly(FeedbackStopReason.NOTHING_NEW, FeedbackStopReason.NOTHING_NEW);
+                assertThat(privateRows(review, assignee))
+                        .extracting(Feedback::getStopReason)
+                        .containsExactly(FeedbackStopReason.STEP_LIMIT, FeedbackStopReason.STEP_LIMIT);
+            }
         });
     }
 

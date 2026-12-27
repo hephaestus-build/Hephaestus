@@ -261,9 +261,13 @@ class Run {
 			}
 			next = await this.#next();
 		}
+		// After a normal end, the server already knows why it offered no further session.
+		if (next === null) {
+			return;
+		}
 		for (const destination of ["PRACTICE_PAGE", "CONVERSATION"] as const) {
 			if (!this.#stops.has(destination)) {
-				this.#stops.set(destination, next?.unavailable ?? this.#ended());
+				this.#stops.set(destination, next.unavailable ?? this.#ended());
 			}
 		}
 	}

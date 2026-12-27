@@ -144,14 +144,18 @@ public class CompositionClosing {
             var own = new LinkedHashMap<FeedbackDestination, CompositionStop>();
             for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
                 var cause = sessions.get(scope + "/" + destination);
-                if (cause == null) {
-                    var shared = stops.getOrDefault(destination, CompositionStop.UNEXPECTED);
-                    cause = switch (shared) {
-                        case NO_AI, BUDGET, INPUTS_GONE, INPUTS_ERASED, DEADLINE -> shared;
-                        default -> CompositionStop.UNEXPECTED;
-                    };
+                if (cause != null) {
+                    own.put(destination, cause);
+                    continue;
                 }
-                own.put(destination, cause);
+                // Only an early end to the loop can stop sessions the server never offered.
+                var shared = stops.get(destination);
+                if (shared != null
+                        && (shared.passing()
+                                || shared == CompositionStop.NO_AI
+                                || shared == CompositionStop.BUDGET
+                                || shared == CompositionStop.INPUTS_GONE
+                                || shared == CompositionStop.INPUTS_ERASED)) own.put(destination, shared);
             }
             closePlan(job, identity, scope, own, attempt);
         }
@@ -214,6 +218,9 @@ public class CompositionClosing {
                 continue;
             }
             if (owed.isEmpty() && pending.isEmpty()) continue;
+            // The read that next skipped may have recovered. Retry only if the server still owes a session.
+            if (plan.scope() != null && !stops.containsKey(destination) && !owed.isEmpty())
+                cause = CompositionStop.UNEXPECTED;
             var stop = owed.isEmpty()
                     ? new Stop(CompositionStop.NO_DECISION, FeedbackStopReason.NOTHING_NEW)
                     : owed.getFirst().routingUnavailable()

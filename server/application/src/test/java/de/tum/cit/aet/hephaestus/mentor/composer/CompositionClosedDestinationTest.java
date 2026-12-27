@@ -121,6 +121,36 @@ class CompositionClosedDestinationTest {
     }
 
     @Test
+    void shouldCloseAnAnsweredConversationWithoutStartingASession() throws Exception {
+        var server = allPending("COMPLETE", Set.of(CopyCapability.CONVERSATION), true);
+
+        var outcome = ComposerReplay.node(server, request -> new ModelAnswer(503, new byte[0], null), false);
+
+        assertThat(outcome.calls().isEmpty()).isTrue();
+        assertThat(outcome.handedOn()).isNull();
+        assertWithheld(server, Set.of(FeedbackDestination.CONVERSATION), FeedbackStopReason.NOTHING_NEW);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRetryASkippedPrivateReadWithoutASessionStop(boolean recovered) throws Exception {
+        var server = allPending("COMPLETE", Set.of(CopyCapability.CONVERSATION), true);
+        var reads = server.compositionAdmissions;
+        var scope = "a".repeat(64);
+        var readable = reads.beforeAnswers(server.job);
+        var failed = withoutPrivateRead(server, new IllegalStateException("The earlier feedback cannot be read"));
+        when(reads.privateScopes(server.job)).thenReturn(List.of(scope));
+        when(reads.privateProgress(server.job, scope)).thenReturn(PrivateFeedbackProgress.NONE);
+        when(reads.privateAdmission(server.job, scope, false)).thenReturn(failed, recovered ? readable : failed);
+
+        assertThat(server.sessions().next(server.job, identity(server), Set.of(FeedbackDestination.ON_WORK)))
+                .isEmpty();
+        assertThat(server.closing().close(server.job, identity(server), Map.of()))
+                .isEqualTo(recovered ? CompositionStop.UNEXPECTED : CompositionStop.ROUTING_UNAVAILABLE);
+        assertThat(server.accepted).isEmpty();
+    }
+
+    @Test
     void shouldRecordARefusedCloseWhenTheCumulativeReviewChecksAreFull() throws Exception {
         var server = allPending();
         refuse(server, CloseRefusal.CHECKS_FULL);

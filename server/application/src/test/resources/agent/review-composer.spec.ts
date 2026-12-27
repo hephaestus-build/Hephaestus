@@ -420,7 +420,8 @@ for (const failure of [true, false]) {
 			finishedSessions: scopes.map((scope) => `${scope}/CONVERSATION`),
 		});
 		assert.partialDeepStrictEqual(tools.at(-1), { scope: scopes[1], sessionId: "1".repeat(64) });
-		assert.partialDeepStrictEqual(close, {
+		assert.deepEqual(close, {
+			stops: {},
 			sessionStops: {
 				[`${scopes[0]}/CONVERSATION`]: failure ? "PROVIDER" : "STEP_LIMIT",
 				[`${scopes[1]}/CONVERSATION`]: "STEP_LIMIT",
@@ -448,7 +449,7 @@ void test("a keyless private session from an older server stays keyless", async 
 		return json({ handedOn: null });
 	});
 	assert.deepEqual(close, {
-		stops: { PRACTICE_PAGE: "CONTEXT_WINDOW", CONVERSATION: "CONTEXT_WINDOW" },
+		stops: { CONVERSATION: "CONTEXT_WINDOW" },
 	});
 });
 
