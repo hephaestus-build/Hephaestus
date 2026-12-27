@@ -1,9 +1,9 @@
 import { type ComponentProps, useLayoutEffect, useRef } from "react";
 
 import type { PracticeGuide, PracticeVisual } from "@/api/types.gen";
-import { FileInput, FileInputTrigger } from "@/components/ui/file-input";
+import { Button } from "@/components/ui/button";
 
-import { readSvgFile, wrongSvgType } from "./practice-guidance-draft";
+import { readSvgFile } from "./practice-guidance-draft";
 
 /** Read one practice picture into the current draft. The editor displays errors beside its action. */
 export function SvgFileInput({
@@ -12,12 +12,13 @@ export function SvgFileInput({
 	onRead,
 	onError,
 	...trigger
-}: Pick<ComponentProps<typeof FileInputTrigger>, "children" | "aria-describedby" | "disabled"> & {
+}: Pick<ComponentProps<typeof Button>, "children" | "aria-describedby" | "disabled"> & {
 	/** A new draft supersedes a pending upload. */
 	draft: PracticeGuide | PracticeVisual;
 	onRead: (svg: string, name: string) => void;
 	onError: (message: string | undefined) => void;
 }) {
+	const picker = useRef<HTMLInputElement>(null);
 	const pending = useRef<ReturnType<typeof readSvgFile> | undefined>(undefined);
 	const currentDraft = useRef<typeof draft | undefined>(draft);
 	useLayoutEffect(() => {
@@ -44,23 +45,32 @@ export function SvgFileInput({
 	}
 
 	return (
-		<FileInput
-			accept={[".svg", "image/svg+xml"]}
-			value={[]}
-			disabled={disabled}
-			onReject={([rejection]) => {
-				if (rejection) {
-					pending.current = undefined;
-					onError(wrongSvgType(rejection.file));
-				}
-			}}
-			onValueChange={([file]) => {
-				if (file) {
-					void read(file);
-				}
-			}}
-		>
-			<FileInputTrigger {...trigger} />
-		</FileInput>
+		<>
+			{/* `ui/file-input` would load its drop zone and file list with this form, which shows neither. */}
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				disabled={disabled}
+				onClick={() => picker.current?.click()}
+				{...trigger}
+			/>
+			<input
+				ref={picker}
+				type="file"
+				accept=".svg,image/svg+xml"
+				aria-label="SVG file"
+				className="hidden"
+				disabled={disabled}
+				onChange={(event) => {
+					const file = event.target.files?.[0];
+					// Cleared so choosing the same file again still reports a change.
+					event.target.value = "";
+					if (file) {
+						void read(file);
+					}
+				}}
+			/>
+		</>
 	);
 }

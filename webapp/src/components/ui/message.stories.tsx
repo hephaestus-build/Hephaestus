@@ -63,8 +63,12 @@ export const LongMessage = meta.story({
 		const article = canvas.getByRole("article", { name: "Alice Developer" });
 		const author = within(article).getByText("Alice Developer");
 		const content = within(article).getByText(message);
-		const photo = await within(article).findByAltText("");
-		const avatar = photo.getBoundingClientRect();
+		// The frame, not the photo: UI SDK keeps the photo at 1 px until it has loaded.
+		const frame = article.querySelector('[data-slot="message-avatar"]');
+		if (frame === null) {
+			throw new Error("The message has no avatar.");
+		}
+		const avatar = frame.getBoundingClientRect();
 		const name = author.getBoundingClientRect();
 		await expect(
 			Math.abs(name.top + name.height / 2 - avatar.top - avatar.height / 2),

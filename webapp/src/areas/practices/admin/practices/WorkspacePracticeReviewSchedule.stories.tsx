@@ -114,6 +114,20 @@ export const Running = meta.story({
 	},
 });
 
+/** While a change saves, no action of the row starts another one. */
+export const SavingAChange = meta.story({
+	args: { schedules: [schedule()], pending: true },
+	play: async ({ canvas }) => {
+		for (const name of [
+			"Pause checking pull or merge requests",
+			"Edit the recurring check on pull or merge requests",
+			"Delete the recurring check on pull or merge requests",
+		]) {
+			await expect(canvas.getByRole("button", { name })).toBeDisabled();
+		}
+	},
+});
+
 /** Deleting cannot be undone, so it asks first and names the check. */
 export const DeleteAsksFirst = meta.story({
 	args: { schedules: [schedule()] },

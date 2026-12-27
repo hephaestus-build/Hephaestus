@@ -101,7 +101,11 @@ function Table({
 				aria-label={label}
 				aria-labelledby={labelledBy}
 				data-slot="table"
-				className={cn("w-full caption-bottom text-sm", className)}
+				// The cells read their side padding from here, so one class on a cell replaces it at every width.
+				className={cn(
+					"w-full caption-bottom text-sm [--cell-inset:--spacing(2)] sm:[--cell-inset:--spacing(3)]",
+					className,
+				)}
 				{...props}
 			/>
 		</div>
@@ -198,7 +202,7 @@ function TableHead({
 		<th
 			data-slot="table-head"
 			className={cn(
-				"h-10 px-2 text-start align-middle font-medium whitespace-nowrap text-muted-foreground sm:px-3 [&:has([role=checkbox])]:pe-0",
+				"h-10 px-(--cell-inset) text-start align-middle font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pe-0",
 				numeric === true && "tabular-nums",
 				variant === "body" && "h-auto py-2.5 align-top whitespace-normal text-foreground",
 				className,
@@ -214,7 +218,7 @@ function TableCell({ className, numeric, ...props }: ComponentProps<"td"> & Nume
 		<td
 			data-slot="table-cell"
 			className={cn(
-				"px-2 py-2.5 align-middle whitespace-nowrap sm:px-3 [&:has([role=checkbox])]:pe-0",
+				"px-(--cell-inset) py-2.5 align-middle whitespace-nowrap [&:has([role=checkbox])]:pe-0",
 				numeric === true && "tabular-nums",
 				className,
 			)}
@@ -228,7 +232,7 @@ function TableCaption({ className, ...props }: ComponentProps<"caption">) {
 	return (
 		<caption
 			data-slot="table-caption"
-			className={cn("px-2 py-2.5 text-start text-xs text-muted-foreground sm:px-3", className)}
+			className={cn("px-(--cell-inset) py-2.5 text-start text-xs text-muted-foreground", className)}
 			{...props}
 		/>
 	);

@@ -140,6 +140,7 @@ See [Apple's layout guidance](https://developer.apple.com/design/human-interface
 - Use `shadow-lg` for a floating menu, popover or toast. A centered dialog has a scrim. In dark mode, lift the surface color as well.
 
 `gate:components` checks text, status badges, chart marks, the control edge and the focus ring on the page, a card and a popover in both color modes.
+It also checks `foreground`, `muted-foreground` and `highlight` on the gray fills and on the tint of the step where a reader started.
 
 ### Large headings
 

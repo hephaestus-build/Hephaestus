@@ -129,6 +129,11 @@ export const RowDetail = meta.story({
 		await expect(detail.getByRole("region", { name: "Event details" })).toHaveFocus();
 		await userEvent.tab();
 		await expect(detail.getByRole("button", { name: "Copy raw data" })).toHaveFocus();
+		// Keyboard focus opened the hint of the button. Escape closes the top layer first, then the sheet.
+		await expect(await screen.findByRole("tooltip")).toHaveTextContent("Copy raw data");
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(screen.queryByRole("tooltip")).toBeNull());
+		await expect(sheet).toBeVisible();
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => {
 			await expect(screen.queryByRole("dialog", { name: "Instance role changed" })).toBeNull();

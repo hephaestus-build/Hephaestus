@@ -1,4 +1,4 @@
-/** The SDK hides the native input from the accessibility tree. Only the trigger has a name. */
+/** The native input is hidden, so no query by role finds it. */
 export function filePicker(canvas: HTMLElement) {
 	const input = canvas.querySelector('input[type="file"]');
 	if (!(input instanceof HTMLInputElement)) {

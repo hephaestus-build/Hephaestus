@@ -23,7 +23,8 @@ import type * as React from "react";
 import { cn } from "cn";
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
 import { buttonVariants } from "@/components/ui/button";
-import { entryControl, highlightedItem } from "@/components/ui/part-class";
+import { entryControl } from "@/components/ui/entry-class";
+import { highlightedItem } from "@/components/ui/part-class";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };

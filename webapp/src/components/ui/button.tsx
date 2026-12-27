@@ -20,8 +20,10 @@ const OUTLINE_REST = "border-button-outline-edge bg-button-outline shadow-xs act
 const FILLED_FOCUS =
 	"focus-visible:border-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background";
 
+// A table cell sizes its column from the smallest width of its content. A label that may break
+// anywhere has a smallest width of one character, so in a cell the label stays on one line.
 const buttonVariants = cva(
-	"group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium wrap-anywhere whitespace-normal transition-[color,background-color,border-color,text-decoration-color,box-shadow,scale] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive motion-safe:active:scale-[0.97] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	"group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium wrap-anywhere whitespace-normal transition-[color,background-color,border-color,text-decoration-color,box-shadow,scale] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:pointer-events-none disabled:opacity-50 in-[td,th]:whitespace-nowrap aria-invalid:border-destructive motion-safe:active:scale-[0.97] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 	{
 		variants: {
 			variant: {
@@ -41,7 +43,7 @@ const buttonVariants = cva(
 					"border-destructive/30 bg-button-outline text-destructive hover:bg-badge-destructive",
 				"warning-outline":
 					"border-warning/30 bg-button-outline text-warning hover:bg-badge-warning",
-				link: "text-primary underline-offset-4 hover:underline",
+				link: "text-highlight underline-offset-4 hover:underline",
 			},
 			size: {
 				default:
@@ -52,7 +54,7 @@ const buttonVariants = cva(
 				// A button that sits inside a sentence: no height, no padding box, and the type size inherited
 				// from the prose around it. `text-[length:inherit]` and not `text-inherit` — that one sets
 				// the *colour*, and since it wins the merge against a variant it repaints `variant="link"`
-				// from `text-primary` to the surrounding grey.
+				// from `text-highlight` to the surrounding grey.
 				inline: "h-auto gap-1 rounded-sm p-0 text-[length:inherit] font-normal",
 				icon: "size-9",
 				"icon-xs":

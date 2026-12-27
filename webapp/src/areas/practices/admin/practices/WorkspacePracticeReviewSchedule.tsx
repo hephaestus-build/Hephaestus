@@ -307,7 +307,7 @@ function ScheduleRow({
 					{schedule.enabled ? "Pause" : "Resume"}{" "}
 					<span className="sr-only">checking {kindNoun}</span>
 				</Button>
-				<CollapsibleTrigger render={<Button variant="outline" size="sm" />}>
+				<CollapsibleTrigger render={<Button variant="outline" size="sm" disabled={pending} />}>
 					Edit <span className="sr-only">the recurring check on {kindNoun}</span>
 				</CollapsibleTrigger>
 				<Button variant="ghost" size="sm" disabled={pending} onClick={() => setDeleting(schedule)}>

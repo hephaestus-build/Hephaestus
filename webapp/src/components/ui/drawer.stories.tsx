@@ -319,3 +319,36 @@ export const NamedBody = meta.story({
 		);
 	},
 });
+
+/** A region that brings its own padding gets exactly that padding, also on a wide screen. */
+export const RegionsWithTheirOwnPadding = meta.story({
+	render: (args) => (
+		<Drawer {...args}>
+			<DrawerTrigger render={<Button />}>Open conversation</DrawerTrigger>
+			<DrawerContent>
+				<DrawerHeader className="px-4 py-2">
+					<DrawerTitle>Conversation</DrawerTitle>
+				</DrawerHeader>
+				<DrawerBody className="p-0">The messages reach both edges.</DrawerBody>
+				<DrawerFooter>
+					<DrawerClose render={<Button />}>Done</DrawerClose>
+				</DrawerFooter>
+			</DrawerContent>
+		</Drawer>
+	),
+	globals: { viewport: { value: "desktop" } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Open conversation" }));
+		const panel = await screen.findByRole("dialog", { name: "Conversation" });
+		const padding = (slot: string) => {
+			const region = panel.querySelector(`[data-slot="${slot}"]`);
+			if (region === null) {
+				throw new Error(`The drawer has no ${slot}.`);
+			}
+			return getComputedStyle(region).padding;
+		};
+		await expect(padding("drawer-header")).toBe("8px 16px");
+		await expect(padding("drawer-body")).toBe("0px");
+		await expect(padding("drawer-footer")).toBe("16px 24px");
+	},
+});

@@ -38,10 +38,6 @@ export function svgProblem(svg: string): "not-svg" | "too-large" | undefined {
 	return new TextEncoder().encode(svg).byteLength > MAX_SVG_BYTES ? "too-large" : undefined;
 }
 
-export function wrongSvgType(file: File) {
-	return `“${file.name}” is not an SVG file. Choose an SVG file.`;
-}
-
 /**
  * The markup of an uploaded file, or why it cannot be used. The size is checked before the file is
  * read, so a large file of any kind is never read whole.
@@ -58,7 +54,9 @@ export async function readSvgFile(file: File): Promise<{ svg: string } | { probl
 	} catch {
 		return { problem: `We could not read “${file.name}”. Choose the file again.` };
 	}
-	return svgProblem(svg) === "not-svg" ? { problem: wrongSvgType(file) } : { svg };
+	return svgProblem(svg) === "not-svg"
+		? { problem: `“${file.name}” is not an SVG file. Choose an SVG file.` }
+		: { svg };
 }
 
 /** A figure name read off the uploaded file's name, made unique with a -2, -3 suffix. */

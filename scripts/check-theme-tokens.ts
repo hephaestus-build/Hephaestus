@@ -3,7 +3,8 @@
  * app and the extension share the file, so a token that fails here fails on every surface that uses it.
  *
  * Text pairs need 4.5:1 (WCAG 2.2 SC 1.4.3): each `--X` with its `--X-foreground`, and each text tone
- * on the grounds it sits on and, for a status, on the badge that it tints. The ring, its halo, chart
+ * on the grounds it sits on and, for a status, on the badge that it tints. The words of a page also need
+ * it on each gray fill and on the tint of the step that a reader started from. The ring, its halo, chart
  * marks and the edge of a control need 3:1 against those grounds (SC 1.4.11). The ratio is WCAG's relative
  * luminance, from the OKLCH values through linear sRGB, clipped to the sRGB gamut as a browser draws
  * it. Tints are measured over their grounds.
@@ -37,6 +38,11 @@ const TINT_TEXT = {
 	"destructive-pressed": ["destructive"],
 	"destructive-pressed-hover": ["destructive"],
 } as const;
+/** Text tones on an opaque fill: a chip, a code block, a hovered row or a sidebar item. */
+const FILL_TONES = ["foreground", "muted-foreground", "highlight"] as const;
+const FILLS = ["secondary", "muted", "accent", "sidebar", "sidebar-accent"] as const;
+/** The step that a reader started from (`hereFrame` in `LineageStep.tsx`) has this tint as a class, not a token. */
+const HERE_TINT = "color-mix(in oklab, var(--primary) 5%, transparent)";
 const TINT_SURFACES = Object.entries(TINT_TEXT).flatMap(([tint, tones]) =>
 	GROUNDS.map((ground) => ({ tint, ground, tones })),
 );
@@ -209,6 +215,9 @@ export function measure(css: string): Measurement {
 				...GRAPHICS.map((mark): [string, string, number] => [mark, ground, NON_TEXT]),
 			);
 		}
+		for (const fill of FILLS) {
+			wanted.push(...FILL_TONES.map((tone): [string, string, number] => [tone, fill, TEXT]));
+		}
 		for (const [foreground, ground, minimum] of wanted) {
 			const front = resolve(tokens, foreground);
 			const back = resolve(tokens, ground);
@@ -241,6 +250,13 @@ export function measure(css: string): Measurement {
 			const surface = tintLuminance(tokens, themeTokens.get(tint) ?? "", ground);
 			for (const foreground of tones) {
 				const pair = { foreground, ground: `${tint} over ${ground}`, minimum: TEXT };
+				add(pair, luminanceOf(foreground), surface);
+			}
+		}
+		for (const ground of GROUNDS) {
+			const surface = tintLuminance(tokens, HERE_TINT, ground);
+			for (const foreground of FILL_TONES) {
+				const pair = { foreground, ground: `the started-here tint over ${ground}`, minimum: TEXT };
 				add(pair, luminanceOf(foreground), surface);
 			}
 		}

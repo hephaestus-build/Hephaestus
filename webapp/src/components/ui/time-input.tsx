@@ -1,7 +1,8 @@
 import { TimeInput as TimeInputPrimitive } from "@ui-sdk/react/time-input";
 import type { ComponentProps } from "react";
 
-import { partClass, segmentedEntry } from "@/components/ui/part-class";
+import { segmentedEntry } from "@/components/ui/entry-class";
+import { partClass } from "@/components/ui/part-class";
 
 /**
  * A time of day that a person types one part at a time, kept as a 24-hour string such as `14:30`.

@@ -148,7 +148,7 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
 		<p
 			data-slot="item-description"
 			className={cn(
-				"text-start text-sm leading-normal font-normal wrap-anywhere text-muted-foreground group-data-[size=xs]/item:text-xs [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+				"text-start text-sm leading-normal font-normal wrap-anywhere text-muted-foreground group-data-[size=xs]/item:text-xs [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-highlight",
 				className,
 			)}
 			{...props}

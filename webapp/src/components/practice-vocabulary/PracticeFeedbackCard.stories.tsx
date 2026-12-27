@@ -366,7 +366,10 @@ export const TwoOfThreeClean = meta.story({
 		if (!box) {
 			throw new Error("Expected the timeline's box.");
 		}
-		await expect(list.getBoundingClientRect().width).toBeGreaterThanOrEqual(box.clientWidth - 8);
+		// Both widths unrounded: `clientWidth` rounds a fraction of a pixel up, past the list that fills it.
+		await expect(list.getBoundingClientRect().width).toBeCloseTo(
+			box.getBoundingClientRect().width - 8,
+		);
 		const places = [...list.querySelectorAll<HTMLElement>(":scope > *")];
 		await expect(places.findIndex((place) => Object.hasOwn(place.dataset, "feedbackCreated"))).toBe(
 			3,

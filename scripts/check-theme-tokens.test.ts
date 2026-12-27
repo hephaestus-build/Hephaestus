@@ -25,6 +25,10 @@ const GROUNDS = `
 	--popover: oklch(1 0 0);
 	--accent: oklch(1 0 0);
 	--muted: oklch(1 0 0);
+	--secondary: oklch(1 0 0);
+	--sidebar: oklch(1 0 0);
+	--sidebar-accent: oklch(1 0 0);
+	--primary: oklch(0.3 0 0);
 	--foreground: oklch(0.2 0 0);
 	--muted-foreground: oklch(0.4 0 0);
 	--destructive: oklch(0.3 0 0);
@@ -76,6 +80,9 @@ void test("dark values override light ones, through var() references", () => {
 			"highlight-wash over background",
 			"highlight-wash over card",
 			"highlight-wash over popover",
+			"the started-here tint over background",
+			"the started-here tint over card",
+			"the started-here tint over popover",
 		],
 	);
 	assert.ok(failing.every((pair) => !(pair.theme === "light" && pair.foreground === "highlight")));
@@ -101,6 +108,29 @@ void test("the focus halo needs 3:1 against each ground", () => {
 	assert.deepEqual(
 		failing.map(({ theme, foreground, ground, minimum }) => [theme, foreground, ground, minimum]),
 		["background", "card", "popover"].map((ground) => ["dark", "focus-halo", ground, 3]),
+	);
+});
+
+void test("words need 4.5:1 on each gray fill and on the started-here tint", () => {
+	const fills = measure(
+		css(GROUNDS, "\t--secondary: oklch(0.4 0 0);\n\t--sidebar-accent: oklch(0.4 0 0);"),
+	);
+	assert.deepEqual(
+		fills.failing.map(({ theme, foreground, ground }) => [theme, foreground, ground]),
+		["secondary", "sidebar-accent"].flatMap((ground) =>
+			["foreground", "muted-foreground", "highlight"].map((tone) => ["dark", tone, ground]),
+		),
+	);
+	// 4.56:1 on white, so only the tint takes it below the minimum.
+	const tinted = measure(css(GROUNDS, "\t--highlight: oklch(0.565 0 0);"));
+	assert.deepEqual(
+		tinted.failing
+			.filter(({ ground }) => !ground.startsWith("highlight-wash"))
+			.map(({ foreground, ground }) => [foreground, ground]),
+		["background", "card", "popover"].map((ground) => [
+			"highlight",
+			`the started-here tint over ${ground}`,
+		]),
 	);
 });
 

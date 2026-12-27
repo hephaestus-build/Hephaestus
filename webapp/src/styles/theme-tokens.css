@@ -82,7 +82,7 @@
 	--brand: oklch(0.67 0.21 40);
 	--brand-foreground: oklch(0.17 0 0);
 	/* Ember for words and small icons, deep enough to read on white and on its own wash. */
-	--highlight: oklch(0.56 0.19 36);
+	--highlight: oklch(0.55 0.187 36);
 	--highlight-foreground: oklch(0.99 0 0);
 	/* The one warm surface of a page, and the words or the row that Hephaestus points at. */
 	--warm: oklch(0.96 0.029 52);

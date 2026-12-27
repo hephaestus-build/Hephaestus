@@ -5,7 +5,7 @@ import {
 import type * as React from "react";
 
 import { cn } from "cn";
-import { entryControl } from "@/components/ui/part-class";
+import { entryControl } from "@/components/ui/entry-class";
 
 const TYPED_DECIMALS = { maximumFractionDigits: 20 } satisfies Intl.NumberFormatOptions;
 

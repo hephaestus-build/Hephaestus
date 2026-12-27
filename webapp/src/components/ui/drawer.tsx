@@ -147,6 +147,8 @@ function DrawerContent({
 						"data-[side=bottom]:pt-3 data-[side=left]:pr-3 data-[side=right]:pl-3 data-[side=top]:pb-3",
 					"data-[side=bottom]:mx-auto data-[side=bottom]:max-h-[calc(100dvh-2rem)] data-[side=bottom]:w-full data-[side=bottom]:max-w-2xl data-[side=bottom]:rounded-t-xl data-[side=bottom]:border-t data-[side=top]:mx-auto data-[side=top]:max-h-[calc(100dvh-2rem)] data-[side=top]:w-full data-[side=top]:max-w-2xl data-[side=top]:rounded-b-xl data-[side=top]:border-b data-[side=bottom]:sm:w-[calc(100%-1rem)] data-[side=top]:sm:w-[calc(100%-1rem)]",
 					"data-[side=left]:h-dvh data-[side=right]:h-dvh sm:my-2 sm:rounded-2xl sm:border data-[side=left]:sm:ml-2 data-[side=left]:sm:h-[calc(100dvh-1rem)] data-[side=right]:sm:mr-2 data-[side=right]:sm:h-[calc(100dvh-1rem)]",
+					// The regions read their padding from here, so one class on a region replaces it at every width.
+					"[--drawer-inset:--spacing(4)] [--drawer-top:--spacing(4)] sm:[--drawer-inset:--spacing(6)] sm:[--drawer-top:--spacing(5)]",
 					drawerContentVariants({ size }),
 					className,
 				)}
@@ -176,7 +178,10 @@ function DrawerHeader({ className, ...props }: ComponentProps<"div">) {
 		// `shrink-0`: `DrawerBody` is `flex-1` off a zero basis, so the header is what would be squashed.
 		<div
 			data-slot="drawer-header"
-			className={cn("flex shrink-0 flex-col gap-1 px-4 pt-4 pb-4 sm:px-6 sm:pt-5", className)}
+			className={cn(
+				"flex shrink-0 flex-col gap-1 px-(--drawer-inset) pt-(--drawer-top) pb-4",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -198,7 +203,7 @@ function DrawerBody({ className, tabIndex = 0, ...props }: ComponentProps<"div">
 			role={named ? "region" : undefined}
 			aria-labelledby={named ? titleId : undefined}
 			className={cn(
-				"min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-4 group-data-[driver=scroll-snap]/drawer:overscroll-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6 sm:pb-6",
+				"min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-(--drawer-inset) pt-1 pb-(--drawer-inset) group-data-[driver=scroll-snap]/drawer:overscroll-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 				className,
 			)}
 			// A form disables every control while it submits, and then nothing in here is focusable —
@@ -210,7 +215,7 @@ function DrawerBody({ className, tabIndex = 0, ...props }: ComponentProps<"div">
 }
 
 const drawerFooterVariants = cva(
-	"mt-auto flex shrink-0 flex-col-reverse gap-2 border-t px-4 py-4 sm:flex-row sm:justify-end sm:px-6",
+	"mt-auto flex shrink-0 flex-col-reverse gap-2 border-t px-(--drawer-inset) py-4 sm:flex-row sm:justify-end",
 	{
 		variants: {
 			// `band`: a gray ground, for a footer whose one action leads off the drawer and must be seen.

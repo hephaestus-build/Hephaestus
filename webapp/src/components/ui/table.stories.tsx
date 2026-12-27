@@ -3,7 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { expectNoPageOverflow } from "@/stories/reflow";
+import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { RepositoryTable } from "@/stories/RepositoryTable";
 
 import {
@@ -93,6 +93,82 @@ export const Compact = meta.story({
 				</TableBody>
 			</>
 		),
+	},
+});
+
+/** On a narrow screen the table scrolls sideways, and each button keeps its label on one line. */
+export const ButtonsInCells = meta.story({
+	args: {
+		"aria-label": "Connections",
+		children: (
+			<>
+				<TableHeader>
+					<TableRow variant="static">
+						<TableHead scope="col">Connection</TableHead>
+						<TableHead scope="col">Last change</TableHead>
+						<TableHead scope="col">Actions</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					<TableRow>
+						<TableHead scope="row" variant="body">
+							Shared language models
+						</TableHead>
+						<TableCell>
+							<Button variant="ghost" size="sm">
+								View details
+							</Button>
+						</TableCell>
+						<TableCell>
+							<div className="flex justify-end gap-1">
+								<Button variant="outline" size="sm">
+									Manage models
+								</Button>
+								<Button variant="outline" size="sm">
+									Appoint owner
+								</Button>
+							</div>
+						</TableCell>
+					</TableRow>
+				</TableBody>
+			</>
+		),
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		for (const button of canvas.getAllByRole("button")) {
+			const label = document.createRange();
+			label.selectNodeContents(button);
+			await expect(label.getClientRects()).toHaveLength(1);
+		}
+		await expectTablesScrollInPlace(document, { expectOverflow: true });
+		await expectNoPageOverflow();
+	},
+});
+
+/** A cell that brings its own padding gets exactly that padding, also on a wide screen. */
+export const CellWithItsOwnPadding = meta.story({
+	args: {
+		"aria-label": "Review counts",
+		children: (
+			<TableBody>
+				<TableRow variant="static">
+					<TableCell>Pull requests</TableCell>
+					<TableCell className="px-0">12</TableCell>
+					<TableCell className="p-0">4</TableCell>
+				</TableRow>
+			</TableBody>
+		),
+	},
+	globals: { viewport: { value: "desktop" } },
+	play: async ({ canvas }) => {
+		const sides = (name: string) => {
+			const { paddingLeft, paddingRight } = getComputedStyle(canvas.getByRole("cell", { name }));
+			return [paddingLeft, paddingRight];
+		};
+		await expect(sides("Pull requests")).toStrictEqual(["12px", "12px"]);
+		await expect(sides("12")).toStrictEqual(["0px", "0px"]);
+		await expect(sides("4")).toStrictEqual(["0px", "0px"]);
 	},
 });
 

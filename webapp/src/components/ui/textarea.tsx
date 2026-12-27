@@ -2,7 +2,7 @@ import { Textarea as TextareaPrimitive } from "@ui-sdk/react/textarea";
 import type * as React from "react";
 
 import { cn } from "cn";
-import { entryControl } from "@/components/ui/part-class";
+import { entryControl } from "@/components/ui/entry-class";
 
 type TextareaProps = Omit<React.ComponentProps<typeof TextareaPrimitive>, "className"> & {
 	className?: string;
