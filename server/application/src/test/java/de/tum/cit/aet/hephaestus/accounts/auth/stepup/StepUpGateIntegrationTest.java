@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
@@ -285,7 +284,6 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName("User view step-up");
         workspace.setAccountLogin("support");
         workspace.setAccountType(AccountType.USER);
-        workspace.setRepositorySelection(RepositorySelection.ALL);
         WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
 
         webTestClient
@@ -816,7 +814,6 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName(slug);
         workspace.setAccountLogin(slug);
         workspace.setAccountType(AccountType.ORG);
-        workspace.setRepositorySelection(RepositorySelection.ALL);
         return WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
     }
 

@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.ResourceReaderRepository;
@@ -47,6 +49,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
@@ -92,7 +95,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     void setUp() {
         provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources);
         lenient()
-                .when(workspaceScopeFilter.mayMonitor(any(Workspace.class), any(), any(RepositoryToMonitor.class)))
+                .when(workspaceScopeFilter.mayMonitor(anyString(), any(), any(RepositoryToMonitor.class)))
                 .thenReturn(true);
         lenient()
                 .when(repositoryToMonitorRepository.findByWorkspaceId(anyLong()))
@@ -102,6 +105,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     private WorkspaceSyncTargetProvider scope(WorkspaceScopeFilter filter) {
         return new WorkspaceSyncTargetProvider(
                 new SyncedWorkspacesAdapter(workspaceRepository),
+                mock(WorkspaceSyncStates.class),
                 repositoryToMonitorRepository,
                 mock(ResourceReaderRepository.class),
                 mock(Removals.class),
@@ -142,7 +146,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         monitor.setNativeId(id);
         monitor.setId(id * 10);
         monitor.setNameWithOwner("org-" + id + "/repo");
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         return monitor;
     }
 
@@ -194,7 +198,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     void shouldReturnHealthyGitLabSessionsWhenAnotherWorkspaceCredentialIsUnreadable() {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM))
                 .thenReturn(List.of(workspace(5), workspace(9), workspace(12)));
-        when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
+        when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
         when(sources.findActive(anyLong())).thenReturn(Optional.of(GITLAB));
         when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
         when(sources.hasToken(9, IntegrationKind.GITLAB)).thenReturn(true);
@@ -214,7 +218,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     void shouldReturnHealthyGitHubSessionsWhenAnotherWorkspaceCredentialIsUnreadable() {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM))
                 .thenReturn(List.of(workspace(5), workspace(9), workspace(12)));
-        when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
+        when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
         when(sources.findActive(anyLong())).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
         when(sources.hasToken(5, IntegrationKind.GITHUB)).thenThrow(unreadable(IntegrationKind.GITHUB));
         when(sources.hasToken(9, IntegrationKind.GITHUB)).thenReturn(true);
@@ -238,7 +242,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     void shouldPauseAGitHubScopeWhenItsConnectionCannotSync(ConnectionProblemType problem, String reason) {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(5), workspace(9)));
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace(5)));
-        when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
+        when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
         when(sources.findActive(5)).thenReturn(Optional.of(gitHubApp(1L, 4242L, problem)));
         when(sources.findActive(9)).thenReturn(Optional.of(gitHubToken(2L, "https://github.com")));
         when(sources.hasToken(9, IntegrationKind.GITHUB)).thenReturn(true);
@@ -290,7 +294,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         WorkspaceRepositoryExclusion exclusion = () ->
                 Optional.of(new ExcludedRepository(IntegrationKind.GITHUB, "https://github.com", "org-9/repo", null));
         var scope = scope(syncOnly(Set.of(), List.of(exclusion)));
-        Workspace workspace = workspace(9);
+        var workspace = new SyncedWorkspace(9, "workspace-9", "Workspace 9", "org-9", null, true);
         when(sources.findActive(9))
                 .thenReturn(Optional.of(GITLAB))
                 .thenReturn(Optional.of(gitHubToken(1L, "https://github.com")))
@@ -306,7 +310,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     @Test
     void shouldReturnOwnSessionWhenAnotherWorkspaceCredentialIsUnreadable() {
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(workspace(9)));
-        when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
+        when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
         when(sources.findActive(9)).thenReturn(Optional.of(GITLAB));
         when(sources.hasToken(9, IntegrationKind.GITLAB)).thenReturn(true);
         lenient().when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
@@ -327,7 +331,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     @Test
     void shouldThrowUnreadableCredentialWhenOwnSessionIsRequested() {
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace(5)));
-        when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
+        when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
         when(sources.findActive(5)).thenReturn(Optional.of(GITLAB));
         when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
 
@@ -339,14 +343,13 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     void shouldReturnNoSessionWithoutReadingCredentialsWhenScopeIsNotEligible() {
         Workspace suspended = workspace(2);
         suspended.suspend();
-        Workspace filtered = workspace(4);
         when(workspaceRepository.findById(1L)).thenReturn(Optional.empty());
         when(workspaceRepository.findById(2L)).thenReturn(Optional.of(suspended));
         when(workspaceRepository.findById(3L)).thenReturn(Optional.of(workspace(3)));
-        when(workspaceRepository.findById(4L)).thenReturn(Optional.of(filtered));
+        when(workspaceRepository.findById(4L)).thenReturn(Optional.of(workspace(4)));
         when(sources.findActive(3)).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
         when(sources.findActive(4)).thenReturn(Optional.of(GITLAB));
-        when(workspaceScopeFilter.isWorkspaceAllowed(filtered)).thenReturn(false);
+        when(workspaceScopeFilter.isWorkspaceAllowed("org-4")).thenReturn(false);
 
         assertThat(provider.getSyncSession(1L, IntegrationKind.GITLAB)).isEmpty();
         assertThat(provider.getSyncSession(2L, IntegrationKind.GITLAB)).isEmpty();

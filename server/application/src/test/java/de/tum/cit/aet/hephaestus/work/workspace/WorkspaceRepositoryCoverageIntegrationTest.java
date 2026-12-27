@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -55,7 +56,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -1202,15 +1202,16 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     private Workspace persistWorkspace(RepositorySelection selection) {
         var builder = WorkspaceTestFixtures.installationWorkspace(INSTALLATION_ID, "HephaestusTest")
-                .withRepositorySelection(selection)
                 .withSlug(
                         "ws-install-" + INSTALLATION_ID + "-" + selection.name().toLowerCase(Locale.ENGLISH));
         // the provider classification used by
         // WorkspaceRepositoryMonitorService.isGitHubAppWorkspace pulls from the
         // Connection registry, so the fixture must persist the GitHub App connection
         // alongside the Workspace.
-        return WorkspaceTestFixtures.persistInstallationWorkspace(
+        Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaceRepository, connectionRepository, builder, INSTALLATION_ID);
+        WorkspaceTestFixtures.selectRepositories(workspace, selection);
+        return workspace;
     }
 
     private void assertRenamedInPlace(

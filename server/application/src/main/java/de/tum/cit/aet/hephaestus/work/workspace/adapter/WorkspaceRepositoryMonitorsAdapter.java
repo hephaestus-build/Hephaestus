@@ -124,9 +124,8 @@ public class WorkspaceRepositoryMonitorsAdapter
         var monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(nameWithOwner);
         monitor.setNativeId(nativeId);
-        var workspace =
-                workspaces.find(workspaceId).orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-        monitor.setWorkspace(workspace);
+        if (workspaces.find(workspaceId).isEmpty()) throw new EntityNotFoundException("Workspace", workspaceId);
+        monitor.setWorkspaceId(workspaceId);
         return monitors.saveAndFlush(monitor);
     }
 

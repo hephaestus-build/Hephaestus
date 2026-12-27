@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 public interface ReviewAssignmentStore {
     /** The longest withholding detail, in characters, that {@link #withhold} and {@link #fail} store. */
@@ -27,9 +28,16 @@ public interface ReviewAssignmentStore {
      * Records what capture decided. In a requested item review, a ready practice whose current result read the same
      * sources keeps that result instead of running.
      *
+     * @param copyId the copy of the work that the ready practices are checked on; null when nothing was captured
      * @return the practices that reuse a result and must not run
      */
-    Set<Long> capture(long workspaceId, UUID reviewId, UUID jobId, int attempt, List<ReviewCaptureDecision> decisions);
+    Set<Long> capture(
+            long workspaceId,
+            UUID reviewId,
+            UUID jobId,
+            int attempt,
+            @Nullable UUID copyId,
+            List<ReviewCaptureDecision> decisions);
 
     /** The practices of this job that keep an earlier result: they do not run, and no later attempt runs them. */
     Set<Long> reusedPractices(long workspaceId, UUID reviewId, UUID jobId);

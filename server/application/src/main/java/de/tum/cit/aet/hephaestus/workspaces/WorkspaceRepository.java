@@ -159,20 +159,12 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     Optional<Workspace> findByOrganizationIdForUpdate(@Param("organizationId") Long organizationId);
 
     /**
-     * The workspace's group and repository selection as stored. A scalar projection, so it is read
+     * The login of the workspace's source account as stored. A scalar projection, so it is read
      * from the database even when this transaction already manages a Workspace loaded before a lock
      * was taken.
      */
-    @Query("SELECT w.accountLogin AS accountLogin, w.repositorySelection AS repositorySelection"
-            + " FROM Workspace w WHERE w.id = :id")
-    Optional<MonitorPolicy> findMonitorPolicy(@Param("id") Long id);
-
-    interface MonitorPolicy {
-        String getAccountLogin();
-
-        @Nullable
-        RepositorySelection getRepositorySelection();
-    }
+    @Query("SELECT w.accountLogin FROM Workspace w WHERE w.id = :id")
+    Optional<String> findAccountLogin(@Param("id") Long id);
 
     @Query(
             "SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")

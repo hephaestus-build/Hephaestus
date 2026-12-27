@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -37,7 +39,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -429,7 +430,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         RepositoryToMonitor repository = new RepositoryToMonitor();
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/demo-repo");
-        repository.setWorkspace(workspaceAlpha);
+        repository.setWorkspaceId(workspaceAlpha.getId());
         repositoryToMonitorRepository.save(repository);
 
         String[] alphaRepositories = webTestClient
@@ -625,7 +626,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         RepositoryToMonitor repository = new RepositoryToMonitor();
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/test-repo");
-        repository.setWorkspace(workspace);
+        repository.setWorkspaceId(workspace.getId());
         repositoryToMonitorRepository.save(repository);
 
         ProblemDetail problem = webTestClient
@@ -699,7 +700,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isEqualTo("SELECTED");
 
         Workspace narrowed = workspaceRepository.findById(workspace.getId()).orElseThrow();
-        assertThat(narrowed.getRepositorySelection()).isEqualTo(RepositorySelection.SELECTED);
+        assertThat(WorkspaceTestFixtures.selectionOf(narrowed.getId())).isEqualTo(RepositorySelection.SELECTED);
 
         RepositoryToMonitor kept =
                 repositoryToMonitorRepository.findById(monitor.getId()).orElseThrow();
@@ -751,8 +752,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBody()
                 .jsonPath("$.repositorySelection")
                 .isEqualTo("ALL");
-        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getRepositorySelection())
-                .isEqualTo(RepositorySelection.ALL);
+        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.ALL);
         assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNameWithOwner(
                         workspace.getId(), "selection-audit/kept-project"))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(7301L));
@@ -855,11 +855,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .expectStatus()
                     .isEqualTo(expected)
                     .expectBody(Void.class);
-            assertThat(workspaceRepository
-                            .findById(refused.getId())
-                            .orElseThrow()
-                            .getRepositorySelection())
-                    .isEqualTo(RepositorySelection.ALL);
+            assertThat(WorkspaceTestFixtures.selectionOf(refused.getId())).isEqualTo(RepositorySelection.ALL);
             assertThat(selectionChanges(refused)).isEmpty();
         }
 
@@ -875,11 +871,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBody()
                 .jsonPath("$.repositorySelection")
                 .isEqualTo("SELECTED");
-        assertThat(workspaceRepository
-                        .findById(administered.getId())
-                        .orElseThrow()
-                        .getRepositorySelection())
-                .isEqualTo(RepositorySelection.SELECTED);
+        assertThat(WorkspaceTestFixtures.selectionOf(administered.getId())).isEqualTo(RepositorySelection.SELECTED);
         assertThat(selectionChanges(administered))
                 .extracting(ConfigAuditRows.Row::actorAccountId)
                 .containsExactly(accountId(mentor));
@@ -926,11 +918,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
             assertThat(problem).isNotNull();
             assertThat(problem.getDetail()).contains("no active GitLab connection");
-            assertThat(workspaceRepository
-                            .findById(refused.getId())
-                            .orElseThrow()
-                            .getRepositorySelection())
-                    .isNotEqualTo(RepositorySelection.SELECTED);
+            assertThat(WorkspaceTestFixtures.selectionOf(refused.getId())).isNotEqualTo(RepositorySelection.SELECTED);
         }
     }
 
@@ -952,8 +940,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .expectBody(Void.class);
         }
 
-        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getRepositorySelection())
-                .isEqualTo(RepositorySelection.ALL);
+        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.ALL);
         assertThat(selectionChanges(workspace)).isEmpty();
     }
 
@@ -1183,12 +1170,12 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         User owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Selection " + slug, slug, AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
-        workspace.setRepositorySelection(RepositorySelection.ALL);
+        WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL);
 
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(slug + "/kept-project");
         monitor.setNativeId(projectNativeId);
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         repositoryToMonitorRepository.save(monitor);
         workspaceRepository.save(workspace);
 

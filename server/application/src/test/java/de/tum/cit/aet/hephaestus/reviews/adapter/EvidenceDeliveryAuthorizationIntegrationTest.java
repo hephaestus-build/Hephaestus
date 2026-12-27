@@ -87,7 +87,8 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                         candidate.coverage(),
                         candidate.problems()),
                 Instant.now(),
-                CapturedTextProbe.NONE);
+                CapturedTextProbe.NONE,
+                null);
         var stored = results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
                 .orElseThrow();
         when(access.permitsAll(eq(stored.getWorkspaceId()), eq(List.of(stored.facts())), any()))
@@ -136,7 +137,8 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                         new HostCoverage(true, List.of(), 0, 0, 0, List.of()),
                         List.of()),
                 Instant.now(),
-                CapturedTextProbe.NONE);
+                CapturedTextProbe.NONE,
+                null);
         var stored = results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
                 .orElseThrow();
         when(access.permitsAll(eq(stored.getWorkspaceId()), anyCollection(), any()))
@@ -163,7 +165,8 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                 pending.review(),
                 admissions.candidate(pending, ResultOutcome.NOT_MET),
                 Instant.now(),
-                CapturedTextProbe.NONE);
+                CapturedTextProbe.NONE,
+                null);
         var stored = results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
                 .orElseThrow();
         when(access.permitsAll(eq(stored.getWorkspaceId()), anyCollection(), any()))

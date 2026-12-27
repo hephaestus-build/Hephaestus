@@ -369,7 +369,7 @@ The claim applies the rule again while it holds the pool's row lock, so two serv
 A retry uses the time it became ready again in the band and workspace order.
 If a first measurement ranks ahead in that order, a retry with open practices leaves one slot for it, even when the first measurement has no sandbox yet.
 It records the pool and the session limit on the job. The session limit stays fixed for the attempt even if more slots open.
-A wide review with a small limit can use more than one attempt. Each new attempt captures its inputs again.
+A wide review with a small limit can use more than one attempt. A new attempt goes on with the captured copy, or captures its inputs again ([the rule](./practice-review-pipeline.mdx#a-copy-for-each-capture)).
 During a rolling upgrade, a previous server can prepare a new claim with the previous limit calculation.
 The live proxy permit limit still applies to every model call.
 A run that the rule refuses at its claim waits five seconds with the hold `MODEL_POOL`. It spends no retry and keeps its ready time.
@@ -490,7 +490,8 @@ For a practice review, the review runner retries the cut call up to 5 times.
 When two sessions in a row end with their calls unanswered, the review starts no new session.
 The attempt then ends early.
 If no call of the attempt was answered, the review runs again after the backoff of its attempt number, and it spends no retry (`ProviderOutages`).
-A rate limit from the provider counts the same.
+A rate limit from the provider and the pause of the connection count the same.
+The end of our own capacity lease (`capacity_lease_ended`) is no provider outage, so an attempt without an answer spends a retry if this is its last recorded failure.
 `hephaestus.agent.capacity.model-outage-window` bounds these attempts from the submission of the review.
 A composition that such an outage stopped continues on a fresh run, with a fresh work deadline. The same window bounds it.
 Only a hand-on for a provider failure can be such an outage: the composer loop echoes the cause that the server closed the attempt with (`/end` `cause`).
@@ -752,7 +753,7 @@ A review's `REVIEW` run is measured in the review's own sandbox (`ReviewSandboxR
 
 1. The dispatch requests the sandbox of the due run's subject, `review:<id>`.
 2. The sandbox pulls the run. Its claim starts the job in the lease's transaction (`ReviewJobClaimService.claimLeased`), with the same checks as before.
-3. The first request of the run prepares the attempt (`ReviewAttemptPreparation`): it captures the work, records its provenance and marks the execution started. The attempt's inputs are held until the run ends (`ReviewAttemptCustody`).
+3. The first request of the run prepares the attempt (`ReviewAttemptPreparation`): it captures the work or takes over the job's captured copy, records its provenance and marks the execution started. The attempt's inputs are held until the run ends (`ReviewAttemptCustody`).
 4. The driver's `REVIEW` kind (`agent/review-measure.ts`) downloads the workspace from `…/runs/{runId}/runtime/workspace` and runs the image's review programs in one container. Its model and review calls carry the sandbox token and the run's claim.
    The kind first empties `/workspace`. Thus, a requeued attempt that the same sandbox pulls starts from its own captured workspace, not from the files that an earlier attempt left in `/workspace`.
 5. The runner's result arrives at `…/runs/{runId}/runtime/result`, with the runner's exit. `ReviewAttemptResults` then ends the attempt, requeues it, or hands an admitted review on to its `REVIEW_COMPOSE` run (`ReviewRunKind.continueToCompose`), which the same sandbox pulls next.

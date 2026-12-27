@@ -217,7 +217,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(testRepository.getNativeId());
         monitor.setNameWithOwner(testRepository.getNameWithOwner());
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         repositoryToMonitorRepository.save(monitor);
     }
 

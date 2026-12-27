@@ -86,6 +86,7 @@ erDiagram
         UUID lineage_setup_id
         VARCHAR(64) item_kind "NOT NULL"
         TEXT item_path
+        UUID evidence_copy_id
     }
 
     ResultMark {
@@ -138,15 +139,14 @@ erDiagram
 
     ReviewAttemptInput {
         UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
         UUID job_id FK,UK "NOT NULL"
-        INTEGER attempt UK "NOT NULL"
-        UUID run_id UK "NOT NULL"
         VARCHAR(1024) path UK "NOT NULL"
         VARCHAR(64) sha256 "NOT NULL"
         VARCHAR(9) permissions "NOT NULL"
         BYTEA content "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
+        UUID copy_id FK,UK "NOT NULL"
     }
 
     ReviewBatch {
@@ -214,6 +214,7 @@ erDiagram
         JSONB staged_payload
         VARCHAR(64) item_kind "NOT NULL"
         TEXT item_path
+        UUID evidence_copy_id
     }
 
     ReviewItemCopiedIdentity {
@@ -262,6 +263,7 @@ erDiagram
         VARCHAR(20) measured_status
         TEXT measured_error
         INTEGER attempt "NOT NULL"
+        UUID evidence_copy_id
     }
 
     ReviewJobScriptRun {
@@ -375,6 +377,7 @@ erDiagram
     Account ||--o{ Review : reviewed
     ReviewSetup ||--o{ Review : reviewed
     Workspace ||--o{ Review : reviewed
+    PersonEvidenceCopy ||--o{ ReviewAttemptInput : reviewed
     ReviewJob ||--o{ ReviewAttemptInput : reviewed
     Workspace ||--o{ ReviewAttemptInput : reviewed
     Account ||--o{ ReviewBatch : confirmed_by_account_id

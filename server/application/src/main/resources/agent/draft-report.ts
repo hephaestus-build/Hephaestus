@@ -142,7 +142,8 @@ function refusedDraft(error: string | undefined): RunOutcome {
 	if (
 		error?.includes("draft_unavailable:") === true ||
 		error?.includes("upstream_stalled:") === true ||
-		error?.includes("upstream_paused:") === true
+		error?.includes("upstream_paused:") === true ||
+		error?.includes("capacity_lease_ended:") === true
 	) {
 		return { leaseLost: false, outcome: "handed_on", cause: "model_unavailable" };
 	}

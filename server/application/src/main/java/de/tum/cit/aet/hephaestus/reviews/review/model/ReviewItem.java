@@ -100,6 +100,13 @@ public class ReviewItem {
     @Column(name = "staged_attempt")
     private @Nullable Integer stagedAttempt;
 
+    /**
+     * The copy of the work that this membership is checked on, by its receipt; null until a capture found the practice
+     * ready. A later attempt that captures the work again changes it only for the practices that it still runs.
+     */
+    @Column(name = "evidence_copy_id")
+    private @Nullable UUID evidenceCopyId;
+
     /** The attempt holds a candidate result for this membership until admission decides. */
     public void stage() {
         moveTo(ReviewItemState.STAGED);

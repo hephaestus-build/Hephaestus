@@ -207,6 +207,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "provider_event_step", // Event ids and step names contain no person data.
             "repository_to_monitor",
             "stopped_repository", // Numbers of repositories and the receipts of their stops. It names no person.
+            "workspace_sync_state", // The selection of repositories and the times of syncs. It names no person.
             "attempt_public_key",
             "workspace_model_assignment",
             "workspace_llm_connection",

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.reviews.context.CopyContents;
+import de.tum.cit.aet.hephaestus.reviews.context.KeptCopy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import java.util.ArrayList;
@@ -47,6 +49,15 @@ public class EvidenceReceipts {
      */
     static final String WRITERS = "writers";
 
+    /** What the copy holds ({@link CopyContents}); a receipt without it vouches for no recorded file. */
+    static final String COPY = "copy";
+
+    /**
+     * Names the attempt of a capture that published nothing, in place of {@code attempt}. Every question about an
+     * attempt's receipt reads {@code attempt}, so none of them takes this receipt for the attempt's own.
+     */
+    static final String ABORTED_ATTEMPT = "abortedAttempt";
+
     private final FabricLayout layout;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -81,24 +92,40 @@ public class EvidenceReceipts {
     Dependencies dependencies(JdbcOperations controls, long workspaceId, Collection<UUID> sources) {
         if (sources.isEmpty())
             return new Dependencies(true, List.of(), List.of(), List.of(), new DependencyCounts(0, 0, 0, 0, 0));
-        return dependencies(sources, receipts(controls, workspaceId, sources));
+        return dependencies(sources, receipts(controls, workspaceId, sources), null);
     }
 
     private List<SourceReceipt> receipts(JdbcOperations controls, long workspaceId, Collection<UUID> sources) {
         return controls.query(
                 """
-                SELECT job_id,state,payload::text FROM person_evidence_copy
+                SELECT job_id,state,payload::text,id FROM person_evidence_copy
                 WHERE workspace_id=? AND job_id=ANY(?)
                 """,
                 (rs, row) -> new SourceReceipt(
                         Objects.requireNonNull(rs.getObject(1, UUID.class)),
                         Objects.requireNonNull(rs.getString(2)),
-                        mapper.readTree(Objects.requireNonNull(rs.getString(3)))),
+                        mapper.readTree(Objects.requireNonNull(rs.getString(3))),
+                        Objects.requireNonNull(rs.getObject(4, UUID.class))),
                 workspaceId,
                 new SqlArrayValue("uuid", sources.toArray()));
     }
 
-    Dependencies dependencies(Collection<UUID> sources, List<SourceReceipt> receipts) {
+    /**
+     * A receipt that is still {@code CAPTURING} published no copy, so no result rests on it: its server died, or it
+     * captures now. It counts only for a job without another receipt, which stays incomplete, and for {@code capturing}.
+     *
+     * @param capturing the copy whose capture asks, or null when none does
+     */
+    Dependencies dependencies(Collection<UUID> sources, List<SourceReceipt> found, @Nullable UUID capturing) {
+        var ended = found.stream()
+                .filter(receipt -> !receipt.state().equals("CAPTURING"))
+                .map(SourceReceipt::jobId)
+                .collect(Collectors.toSet());
+        var receipts = found.stream()
+                .filter(receipt -> !receipt.state().equals("CAPTURING")
+                        || !ended.contains(receipt.jobId())
+                        || receipt.id().equals(capturing))
+                .toList();
         var covered = receipts.stream().map(SourceReceipt::jobId).collect(Collectors.toSet());
         boolean complete = covered.containsAll(sources)
                 && receipts.stream()
@@ -127,11 +154,16 @@ public class EvidenceReceipts {
         return new Dependencies(complete, identities, repositories, sourceJobIds, counts);
     }
 
-    /** Keeps known privacy controls even when retained copy authority is incomplete. */
-    public HistoryCustody custody(long workspaceId, List<UUID> producingJobs) {
+    /**
+     * Keeps known privacy controls even when retained copy authority is incomplete.
+     *
+     * @param capturing the copy whose capture asks, or null when none does
+     */
+    public HistoryCustody custody(long workspaceId, List<UUID> producingJobs, @Nullable UUID capturing) {
         if (producingJobs.isEmpty()) return new HistoryCustody(false, false, List.of(), List.of(), List.of());
         try (var admission = fence.capture()) {
-            var retained = dependencies(admission.jdbc(), workspaceId, producingJobs);
+            var retained =
+                    dependencies(producingJobs, receipts(admission.jdbc(), workspaceId, producingJobs), capturing);
             var identities = identities(retained);
             return custody(producingJobs, retained, identities, isSuppressed(identities, admission.jdbc()));
         }
@@ -150,7 +182,7 @@ public class EvidenceReceipts {
             Map<UUID, Dependencies> retained = new LinkedHashMap<>();
             Map<UUID, List<PersonCopyIdentity>> identities = new HashMap<>();
             for (var job : jobs) {
-                var dependencies = dependencies(List.of(job), receipts.getOrDefault(job, List.of()));
+                var dependencies = dependencies(List.of(job), receipts.getOrDefault(job, List.of()), null);
                 retained.put(job, dependencies);
                 identities.put(job, identities(dependencies));
             }
@@ -193,7 +225,7 @@ public class EvidenceReceipts {
                 List.copyOf(sourceJobIds));
     }
 
-    record SourceReceipt(UUID jobId, String state, JsonNode payload) {}
+    record SourceReceipt(UUID jobId, String state, JsonNode payload, UUID id) {}
 
     /** Closed custody refusal, distinct from a temporarily unavailable source or database transport failure. */
     @NamedInterface(name = "evidence", propagate = false)
@@ -251,22 +283,58 @@ public class EvidenceReceipts {
 
     /**
      * Holds copy admission until the caller's READ_COMMITTED transaction commits, then answers whether the original
-     * receipt still vouches for inputs read from its attempt's folder: READY, COMPLETE, that attempt's, and naming no
-     * person erased since. Called before the caller takes any work or job lock, as erasure orders them. Bytes read
-     * before an erasure began are kept only if this answers true, and an erasure that begins after waits for the
-     * commit and then finds the job through this receipt. The fence's own hold requires that transaction.
+     * receipt still vouches for inputs read from the attempt's folder: READY, COMPLETE, held by that attempt or a later
+     * one, and naming no person erased since. Called before the caller takes any work or job lock, as erasure orders
+     * them. Bytes read before an erasure began are kept only if this answers true, and an erasure that begins after
+     * waits for the commit and then finds the job through this receipt. The fence's own hold requires that transaction.
      */
     public boolean holdVouchingReceipt(UUID copyId, UUID jobId, long workspaceId, int attempt) {
         holdCopyAdmission();
         return vouchingReceipt(jdbc, copyId, jobId, workspaceId, attempt) != null;
     }
 
-    /** Whether this attempt began copying, even if its server died before publishing the receipt. */
+    /**
+     * The current copy of the job, which a later attempt may take over: published, naming no person erased since, and
+     * indexing every person whom its copied rows may name. A copy whose lineage is incomplete serves only the attempt
+     * that captured it.
+     */
+    public Optional<KeptCopy> currentCopy(ReviewJob job) {
+        return jdbc
+                .query(
+                        """
+                        SELECT c.id, c.payload::text,
+                          ARRAY(SELECT DISTINCT i.practice_id FROM review_item i WHERE i.workspace_id=j.workspace_id
+                            AND i.review_id=j.review_id AND i.job_id=j.id AND i.evidence_copy_id=c.id) AS practices
+                        FROM review_job j JOIN person_evidence_copy c
+                          ON c.id=j.evidence_copy_id AND c.workspace_id=j.workspace_id AND c.job_id=j.id
+                        WHERE j.id=? AND j.workspace_id=? AND c.state='READY'
+                          AND c.payload->>'dependencies'=? AND c.payload->'copy' IS NOT NULL
+                        """,
+                        (rs, row) -> {
+                            var payload = mapper.readTree(Objects.requireNonNull(rs.getString(2)));
+                            var identities = List.of(
+                                    mapper.convertValue(payload.path("identities"), PersonCopyIdentity[].class));
+                            if (isSuppressed(identities, jdbc)) return Optional.<KeptCopy>empty();
+                            return Optional.of(new KeptCopy(
+                                    Objects.requireNonNull(rs.getObject(1, UUID.class)),
+                                    mapper.treeToValue(payload.path(COPY), CopyContents.class),
+                                    List.of(mapper.convertValue(writers(payload), PersonCopyIdentity[].class)),
+                                    Set.of((Long[]) rs.getArray(3).getArray())));
+                        },
+                        job.getId(),
+                        job.getWorkspaceId(),
+                        COMPLETE)
+                .stream()
+                .flatMap(Optional::stream)
+                .findFirst();
+    }
+
+    /** Whether this attempt began copying, even if it published nothing or its server died before it did. */
     public boolean hasAttemptCapture(ReviewJob job) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 """
                 SELECT EXISTS (SELECT 1 FROM person_evidence_copy
-                WHERE job_id=? AND workspace_id=? AND payload->>'attempt'=?)
+                WHERE job_id=? AND workspace_id=? AND COALESCE(payload->>'attempt',payload->>'abortedAttempt')=?)
                 """, Boolean.class, job.getId(), job.getWorkspaceId(), Integer.toString(job.getAttempt())));
     }
 
@@ -370,7 +438,7 @@ public class EvidenceReceipts {
     }
 
     /**
-     * What the original receipt says about its attempt's retained inputs, from the same reads that
+     * What the original receipt says about the inputs that {@code attempt} retained from it, from the same reads that
      * {@link #vouchesForOriginalCopy} makes. Retention marks the receipts of deleted jobs erased too, so a marked
      * receipt without its job is gone, not erased.
      */
@@ -378,7 +446,7 @@ public class EvidenceReceipts {
         var rows = jdbc.query(
                 """
                 SELECT c.state, c.payload::text,
-                  c.state='READY' AND c.payload->>'attempt'=? AND c.payload->>'dependencies'=?,
+                  c.state='READY' AND CAST(c.payload->>'attempt' AS integer)>=? AND c.payload->>'dependencies'=?,
                   EXISTS(SELECT 1 FROM review_job j WHERE j.id=c.job_id AND j.workspace_id=c.workspace_id)
                 FROM person_evidence_copy c
                 WHERE c.id=CAST(? AS uuid) AND c.job_id=? AND c.workspace_id=?
@@ -388,7 +456,7 @@ public class EvidenceReceipts {
                         mapper.readTree(Objects.requireNonNull(rs.getString(2))),
                         rs.getBoolean(3),
                         rs.getBoolean(4)),
-                Integer.toString(attempt),
+                attempt,
                 COMPLETE,
                 copyId.toString(),
                 jobId,
@@ -403,20 +471,24 @@ public class EvidenceReceipts {
 
     private record ReceiptState(String state, JsonNode payload, boolean vouchable, boolean jobKept) {}
 
-    /** The original receipt's payload, only while it still vouches for its attempt's retained inputs. */
+    /**
+     * The original receipt's payload, only while it still vouches for the inputs that {@code attempt} retained from it. A
+     * later attempt of the job can have taken the copy over since ({@link EvidenceCaptures#adoptCopy}), and the receipt
+     * then names that one.
+     */
     @Nullable
     JsonNode vouchingReceipt(JdbcOperations controls, UUID copyId, UUID jobId, long workspaceId, int attempt) {
         var payloads = controls.query(
                 """
                 SELECT payload::text FROM person_evidence_copy
                 WHERE id=CAST(? AS uuid) AND job_id=? AND workspace_id=? AND state='READY'
-                  AND payload->>'attempt'=? AND payload->>'dependencies'=?
+                  AND CAST(payload->>'attempt' AS integer)>=? AND payload->>'dependencies'=?
                 """,
                 (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))),
                 copyId.toString(),
                 jobId,
                 workspaceId,
-                Integer.toString(attempt),
+                attempt,
                 COMPLETE);
         if (payloads.size() != 1) return null;
         JsonNode original = payloads.getFirst();
