@@ -354,7 +354,9 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
     @Test
     void shouldPreferTheThreadWithTheReplyWhenAnEmptyCopyHasTheSameNodeId() throws Exception {
         var deletion = loadPayload("pull_request_review_comment.deleted");
-        createTestPullRequest(required(deletion.pullRequest().getDatabaseId()), deletion.pullRequest().number());
+        createTestPullRequest(
+                required(deletion.pullRequest().getDatabaseId()),
+                deletion.pullRequest().number());
         long replyId = deletion.comment().id() + 1;
         var copy = new PullRequestReviewThread();
         copy.setNativeId(replyId);
@@ -366,7 +368,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         var stored = storeRootAndReply();
         assertThat(required(copy.getId())).isLessThan(stored.threadId());
         handle(handler, deletion);
-        transactions.executeWithoutResult(status -> threadRepository.completeNodeId(stored.threadId(), "PRRT_original"));
+        transactions.executeWithoutResult(
+                status -> threadRepository.completeNodeId(stored.threadId(), "PRRT_original"));
 
         syncReply(replyId);
 
@@ -407,7 +410,9 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
     private StoredThread persistThreadWithRootAndReply() throws IOException {
         var event = loadPayload("pull_request_review_comment.created");
-        createTestPullRequest(required(event.pullRequest().getDatabaseId()), event.pullRequest().number());
+        createTestPullRequest(
+                required(event.pullRequest().getDatabaseId()),
+                event.pullRequest().number());
         return storeRootAndReply();
     }
 

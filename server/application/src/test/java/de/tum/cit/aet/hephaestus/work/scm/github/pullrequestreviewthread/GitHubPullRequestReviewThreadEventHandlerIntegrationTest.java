@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
+import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -397,7 +397,10 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                         assertThat(stored.getNodeId()).isEqualTo(event.thread().nodeId()));
         assertThat(threadRepository.findById(copy.getId()).orElseThrow().getState())
                 .isEqualTo(PullRequestReviewThread.State.UNRESOLVED);
-        assertThat(states.resolved(required(workspace.getId()), List.of(required(item.getId())), List.of(event.thread().nodeId())))
+        assertThat(states.resolved(
+                        required(workspace.getId()),
+                        List.of(required(item.getId())),
+                        List.of(event.thread().nodeId())))
                 .containsEntry(event.thread().nodeId(), true);
         assertThat(publications.stream(ReviewThreadChangedEvent.class, ReviewThreadChangedEvent::itemId, item.getId()))
                 .singleElement()
