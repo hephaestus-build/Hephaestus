@@ -166,17 +166,24 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveNoRefusalOfAnObservationOfAPersonalReview(@Autowired JdbcTemplate jdbc) {
+    void shouldHideTheReasonOfAPersonalRefusalFromStaffAndKeepTheMembersTrace(@Autowired JdbcTemplate jdbc) {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        String item = "/practices/items/" + result.getItemId();
+        String own = item + "/own-trace?reviewId=" + result.getReviewId();
+        String before = body(own);
         refuseObservationOfASecondPractice(result, jdbc);
 
-        get("/practices/items/" + result.getItemId() + "/trace")
+        assertThat(body(own)).isEqualTo(before);
+        assertThat(body(item + "/trace")).doesNotContain("quote_unverified");
+        get(item + "/trace")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.practices.length()")
                 .isEqualTo(2)
-                .jsonPath("$.practices[*].withheldReasons[*]")
+                .jsonPath("$.practices[*].withheldReasons[*].reason")
+                .isEqualTo("RESULT_WITHHELD")
+                .jsonPath("$.practices[?(@.results != null)]")
                 .isEmpty();
         get("/practices/reviews/" + result.getReviewId())
                 .expectStatus()
