@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCal
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -46,7 +47,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -487,7 +487,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         try {
             request.run();
             return HttpStatus.OK;
-        } catch (AccessDeniedException refused) {
+        } catch (AccessForbiddenException refused) {
             return HttpStatus.FORBIDDEN;
         } catch (EntityNotFoundException refused) {
             return HttpStatus.NOT_FOUND;
