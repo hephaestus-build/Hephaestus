@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
@@ -117,10 +118,24 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         boolean busy;
 
         Server(Consumer<SyncExecutionHandle> body) {
-            this(body, requests);
+            this(body, requests, null);
         }
 
         Server(Consumer<SyncExecutionHandle> body, SyncRequests admission) {
+            this(body, admission, null);
+        }
+
+        Server(Consumer<SyncExecutionHandle> body, @Nullable Consumer<SyncExecutionHandle> github) {
+            this(body, requests, github);
+        }
+
+        Server(
+                Consumer<SyncExecutionHandle> body,
+                SyncRequests admission,
+                @Nullable Consumer<SyncExecutionHandle> github) {
+            List<IntegrationSyncRunner> runners = new ArrayList<>();
+            runners.add(new Runner(this, IntegrationKind.OUTLINE, body));
+            if (github != null) runners.add(new Runner(this, IntegrationKind.GITHUB, github));
             var executor = new TaskExecutorAdapter(task -> {
                 if (busy) throw new TaskRejectedException("busy");
                 task.run();
@@ -133,7 +148,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     admission,
                     transactions,
                     executor,
-                    List.of(new Runner(this, body)),
+                    runners,
                     meters);
         }
 
@@ -144,12 +159,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    private record Runner(Server server, Consumer<SyncExecutionHandle> body) implements IntegrationSyncRunner {
-        @Override
-        public IntegrationKind kind() {
-            return IntegrationKind.OUTLINE;
-        }
-
+    private record Runner(Server server, IntegrationKind kind, Consumer<SyncExecutionHandle> body)
+            implements IntegrationSyncRunner {
         @Override
         public Optional<String> schedule() {
             return Optional.of("0 0 3 * * *");
@@ -232,6 +243,59 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 interval,
                 interval,
                 workspace.getId());
+    }
+
+    @Test
+    void shouldRunOutlineWhileTwoGitHubJobsHoldTheirPlacesAndTheThirdWaits() {
+        var first = githubRequest(1);
+        var second = githubRequest(2);
+        var third = githubRequest(3);
+        requests.request(first, null);
+        requests.request(second, null);
+
+        // The inline executor enters the second job before the first can return. Take the snapshot inside Outline,
+        // while both GitHub jobs still hold their claims.
+        List<SyncJobStatus> duringOutline = new ArrayList<>();
+        var server = new Server[1];
+        server[0] = new Server(
+                handle -> {
+                    duringOutline.add(statusOf(first));
+                    duringOutline.add(statusOf(second));
+                    duringOutline.add(statusOf(third));
+                },
+                handle -> {
+                    if (duringOutline.isEmpty()) server[0].runs.request(request(SyncJobTrigger.MANUAL), null);
+                });
+
+        server[0].runs.request(third, null);
+
+        assertThat(duringOutline).containsExactly(SyncJobStatus.RUNNING, SyncJobStatus.RUNNING, SyncJobStatus.PENDING);
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+        assertThat(statusOf(third)).isEqualTo(SyncJobStatus.SUCCEEDED);
+    }
+
+    private SyncJobRequest githubRequest(int index) {
+        String name = "sync-github-" + index;
+        var owner = persistUser(name);
+        var scope = createWorkspace(name, name, name, AccountType.ORG, owner);
+        var github = new Connection(scope.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L + index, null));
+        ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
+        github = connectionRepository.saveAndFlush(github);
+        return new SyncJobRequest(
+                scope.getId(),
+                github.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.MANUAL,
+                null);
+    }
+
+    private SyncJobStatus statusOf(SyncJobRequest request) {
+        return jobRows.findByConnectionIdAndWorkspaceId(
+                        request.connectionId(), request.workspaceId(), Pageable.unpaged())
+                .getContent()
+                .getFirst()
+                .getStatus();
     }
 
     @Test

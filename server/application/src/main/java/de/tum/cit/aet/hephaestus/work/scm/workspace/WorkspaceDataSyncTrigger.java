@@ -6,8 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
  * Trigger initial / full / on-demand data sync for a workspace.
  *
  * <p>Lets the start of a workspace and a change of its repository monitors drive vendor-specific sync without importing
- * the vendor's sync service directly. One impl per SCM kind; the caller picks the impl by looking up the active
- * connection kind.
+ * the vendor's sync service directly. Only tools whose jobs do not continue on another server need a trigger.
  *
  * <p>Implementations are expected to be idempotent and reentrant — a caller may invoke them multiple times.
  */
@@ -18,9 +17,7 @@ public interface WorkspaceDataSyncTrigger {
     /**
      * Runs a full sync for every repository monitored by the given workspace.
      *
-     * <p>For GitHub this means: organization + teams + per-repo (labels, milestones, issues,
-     * PRs, comments) + workspace relationships (issue types, dependencies, sub-issues).
-     * For GitLab: initialization, then the scope sync that every GitLab sync runs, as an
+     * <p>For GitLab: initialization, then the scope sync that every GitLab sync runs, as an
      * {@code INITIAL} sync; the GitLab implementation states when it skips the scope sync and what an
      * {@code INITIAL} sync leaves out. The exact scope is the implementation's contract.
      */

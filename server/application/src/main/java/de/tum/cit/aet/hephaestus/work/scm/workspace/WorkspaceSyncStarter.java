@@ -7,6 +7,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSyncStart;
@@ -16,6 +21,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /** Hands the start of a workspace to the sync of the tool that it is connected to. */
@@ -26,7 +32,11 @@ class WorkspaceSyncStarter implements WorkspaceSyncStart {
     private final ActiveConnections sources;
     private final Map<IntegrationKind, WorkspaceDataSyncTrigger> triggers;
 
-    WorkspaceSyncStarter(ActiveConnections sources, List<WorkspaceDataSyncTrigger> triggers) {
+    private final ObjectProvider<SyncRuns> runs;
+
+    WorkspaceSyncStarter(
+            ActiveConnections sources, List<WorkspaceDataSyncTrigger> triggers, ObjectProvider<SyncRuns> runs) {
+        this.runs = runs;
         this.sources = sources;
         this.triggers = triggers.stream()
                 .collect(Collectors.toUnmodifiableMap(WorkspaceDataSyncTrigger::kind, Function.identity()));
@@ -34,7 +44,9 @@ class WorkspaceSyncStarter implements WorkspaceSyncStart {
 
     @Override
     public boolean hasSource(long workspaceId) {
+        // The server start enumerates only tools that still need a start. A resume calls start directly.
         return sources.findActive(workspaceId)
+                .filter(source -> triggers.containsKey(source.kind()))
                 .filter(source -> !source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
                 .isPresent();
     }
@@ -58,10 +70,7 @@ class WorkspaceSyncStarter implements WorkspaceSyncStart {
             if (!hasNeededToken(workspace.id(), source)) return;
             var trigger = triggers.get(source.kind());
             if (trigger == null) {
-                log.debug(
-                        "Skipped sync: reason=noTriggerForKind, workspaceId={}, kind={}",
-                        workspace.id(),
-                        source.kind());
+                if (fullSync) resume(workspace.id(), source);
                 return;
             }
             trigger.syncOnStartup(workspace.id(), fullSync);
@@ -74,6 +83,29 @@ class WorkspaceSyncStarter implements WorkspaceSyncStart {
                     e);
         } finally {
             WorkspaceContextHolder.clearContext();
+        }
+    }
+
+    private void resume(long workspaceId, ActiveConnection source) {
+        var stored = runs.getIfAvailable();
+        if (stored == null
+                || !stored.continues(source.kind())
+                || source.has(ConnectionProblemType.PROVIDER_SUSPENDED)) {
+            return;
+        }
+        try {
+            stored.request(
+                    new SyncJobRequest(
+                            workspaceId,
+                            source.connectionId(),
+                            source.kind(),
+                            SyncJobType.RECONCILIATION,
+                            SyncJobTrigger.LIFECYCLE,
+                            null),
+                    null);
+        } catch (SyncJobConflictException waiting) {
+            // A job that paused with its workspace continues in its own row.
+            log.debug("Sync already requested on resume: workspaceId={}", workspaceId);
         }
     }
 

@@ -1061,7 +1061,10 @@ public class GitHubHistoricalBackfillService {
                 discussionReads.record(list.pullRequestId(), SyncResult.completedWithWarnings(0));
             }
         }
-        discussionReads.settle(pullRequestRepository);
+        sourceWrites.write(grant, () -> {
+            discussionReads.settle(pullRequestRepository);
+            return null;
+        });
 
         // Normalize min/max if no items were processed
         if (totalPRsSynced == 0) {

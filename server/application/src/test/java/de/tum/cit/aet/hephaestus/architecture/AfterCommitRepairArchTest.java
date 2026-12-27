@@ -50,7 +50,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     "workspaces.WorkspaceActivationService.onResumed",
                     new Repair(
                             RepairKind.RECONCILE,
-                            "A start that is lost or skipped costs freshness. The scheduled sync reads the work again, and the next server start compares the repositories.",
+                            "A start that is lost or skipped costs freshness. The scheduled sync compares the repositories and reads the work again.",
                             "workspaces.WorkspaceActivationService.activateWorkspaces",
                             false)),
             Map.entry(
@@ -138,12 +138,19 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "connections.connection.ConnectionUpkeep.checkMissing",
                             true)),
             Map.entry(
+                    "work.sync.SyncRuns.onSourceAdded",
+                    new Repair(
+                            RepairKind.POLL,
+                            "SyncRuns checks for sources that still wait on each tick.",
+                            "work.sync.SyncRuns.tick",
+                            true)),
+            Map.entry(
                     "work.scm.github.commit.CommitEnrichmentEventListener.onCommitCreated",
                     new Repair(
                             RepairKind.POLL,
-                            "GitHubDataSyncScheduler runs each scope's GitHubScopeSync, whose GitHubDataSyncService enrichment selects commits"
+                            "SyncRuns starts the GitHubScopeSync of each workspace, whose GitHubDataSyncService enrichment selects commits"
                                     + " with pending or failed metadata reads.",
-                            "work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
+                            "work.sync.SyncRuns.tick",
                             true)));
 
     @Test

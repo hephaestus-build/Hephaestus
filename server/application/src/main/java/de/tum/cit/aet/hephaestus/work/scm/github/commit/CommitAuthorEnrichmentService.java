@@ -234,13 +234,17 @@ public class CommitAuthorEnrichmentService {
         // Must publish regardless of which phase did the work — a Phase-2-only enrichment
         // would otherwise silently fail to trigger the activity backfill.
         if (total > 0 && scopeId != null && repository != null) {
-            eventPublisher.publishEvent(new ScmDomainEvent.CommitAuthorsReconciled(
+            var reconciled = new ScmDomainEvent.CommitAuthorsReconciled(
                     repositoryId,
                     EventContext.forSync(
                             scopeId,
                             Objects.requireNonNull(RepositoryRef.from(repository)),
                             IdentityProviderType.GITHUB,
-                            clock.instant())));
+                            clock.instant()));
+            sourceWrites.writeLocal(() -> {
+                eventPublisher.publishEvent(reconciled);
+                return null;
+            });
         }
 
         log.info(
@@ -324,7 +328,8 @@ public class CommitAuthorEnrichmentService {
         for (String email : unresolvedAuthorEmails) {
             Long userId = authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB);
             if (userId != null) {
-                int updated = commitRepository.bulkUpdateAuthorIdFromStoredEmail(email, repositoryId, userId);
+                int updated = sourceWrites.writeLocal(
+                        () -> commitRepository.bulkUpdateAuthorIdFromStoredEmail(email, repositoryId, userId));
                 enriched += updated;
                 log.debug("Enriched {} commits author by email: userId={}, repoId={}", updated, userId, repositoryId);
             }
@@ -333,7 +338,8 @@ public class CommitAuthorEnrichmentService {
         for (String email : unresolvedCommitterEmails) {
             Long userId = authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB);
             if (userId != null) {
-                int updated = commitRepository.bulkUpdateCommitterIdFromStoredEmail(email, repositoryId, userId);
+                int updated = sourceWrites.writeLocal(
+                        () -> commitRepository.bulkUpdateCommitterIdFromStoredEmail(email, repositoryId, userId));
                 enriched += updated;
                 log.debug(
                         "Enriched {} commits committer by email: userId={}, repoId={}", updated, userId, repositoryId);

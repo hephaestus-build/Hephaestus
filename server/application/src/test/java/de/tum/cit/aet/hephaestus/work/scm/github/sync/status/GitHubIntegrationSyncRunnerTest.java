@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.BackfillPageObserver;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -43,7 +43,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 1L;
 
     @Mock
-    private GitHubDataSyncTrigger firstRead;
+    private GitHubDataSyncService dataSync;
 
     @Mock
     private GitHubScopeSync scopeSync;
@@ -69,7 +69,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
                 15,
                 new BackfillProperties(true, 50, 100, 60),
                 new FilterProperties(Set.of(), Set.of()));
-        runner = new GitHubIntegrationSyncRunner(firstRead, scopeSync, syncTargetProvider, backfillService, properties);
+        runner = new GitHubIntegrationSyncRunner(dataSync, scopeSync, syncTargetProvider, backfillService, properties);
         ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", 1L);
     }
 
@@ -98,9 +98,26 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         @Test
         void shouldDiscoverTheInstallationOnTheFirstRead() {
             runner.reconcile(ref, handle, SyncJobType.INITIAL);
-            verify(firstRead).syncNewConnection(WORKSPACE_ID, handle);
-            verifyNoInteractions(scopeSync);
+            verify(scopeSync).syncNewConnection(WORKSPACE_ID, handle);
         }
+    }
+
+    @Test
+    void shouldReadOnlyRepositoriesStillWaitingWhenTheJobStarts() {
+        var removed = pendingTarget(1, "acme/removed");
+        var added = pendingTarget(2, "acme/new");
+        when(syncTargetProvider.waitingRepositories(WORKSPACE_ID, ref.connectionId(), ref.kind()))
+                .thenReturn(List.of(removed))
+                .thenReturn(List.of(added));
+        when(dataSync.syncAddedTarget(added)).thenReturn(true);
+
+        assertThat(runner.schedule()).contains("0 0 3 * * *");
+        assertThat(runner.sourcesWait(WORKSPACE_ID, ref.connectionId())).isTrue();
+        runner.readWaiting(ref, handle);
+
+        verify(dataSync).syncAddedTarget(added);
+        verify(dataSync, never()).syncAddedTarget(removed);
+        verifyNoInteractions(scopeSync);
     }
 
     @Nested
@@ -116,7 +133,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
                     new BackfillProperties(false, 50, 100, 60),
                     new FilterProperties(Set.of(), Set.of()));
             GitHubIntegrationSyncRunner runnerWithCycleDisabled = new GitHubIntegrationSyncRunner(
-                    firstRead, scopeSync, syncTargetProvider, backfillService, cycleDisabled);
+                    dataSync, scopeSync, syncTargetProvider, backfillService, cycleDisabled);
 
             // hephaestus.sync.backfill.enabled gates the scheduled cycle, not the capability —
             // GitHubHistoricalBackfillService#runBackfillBatch deliberately ignores it, so an

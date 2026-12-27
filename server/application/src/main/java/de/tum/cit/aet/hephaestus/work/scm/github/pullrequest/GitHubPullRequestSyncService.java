@@ -595,7 +595,10 @@ public class GitHubPullRequestSyncService {
             }
         }
 
-        discussionReads.settle(pullRequestRepository);
+        sourceWrites.write(grant, () -> {
+            discussionReads.settle(pullRequestRepository);
+            return null;
+        });
         SyncResult.Status finalStatus = abortReason != null ? abortReason : discussionReads.status();
 
         log.info(

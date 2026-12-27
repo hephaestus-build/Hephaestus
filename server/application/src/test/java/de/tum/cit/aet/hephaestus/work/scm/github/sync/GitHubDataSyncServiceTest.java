@@ -824,10 +824,10 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme"))
                 .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
 
-        service.syncAllRepositories(SCOPE_ID);
+        service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
         verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(any(), any());
 
-        service.syncAllRepositories(SCOPE_ID);
+        service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
         verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(SCOPE_ID), any());
     }
 

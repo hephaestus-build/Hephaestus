@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueComment
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -305,7 +306,7 @@ public class GitHubIssueSyncService {
 
                 // Reset retry counter after successful page
                 retryAttempt = 0;
-            } catch (InstallationNotFoundException | ConnectionEndedException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
                 // Re-throw to abort the entire sync operation
                 throw e;
             } catch (Exception e) {

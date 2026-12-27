@@ -75,19 +75,20 @@ public class SpringAsyncConfig implements AsyncConfigurer {
     /** Long-running provider reconciliations must not queue behind or starve ordinary async work. */
     @Bean(name = "syncJobExecutor")
     public AsyncTaskExecutor syncJobExecutor() {
-        return syncExecutor("sync-job-");
+        return syncExecutor("sync-job-", 4);
     }
 
     /** The jobs that continue after a restart. Their scheduled reads must not refuse a manual sync of another tool. */
     @Bean(name = "syncRunExecutor")
     public AsyncTaskExecutor syncRunExecutor() {
-        return syncExecutor("sync-run-");
+        // SyncRuns admits two runs for each of GitHub, GitLab, Slack and Outline.
+        return syncExecutor("sync-run-", 8);
     }
 
-    private static AsyncTaskExecutor syncExecutor(String threadNamePrefix) {
+    private static AsyncTaskExecutor syncExecutor(String threadNamePrefix, int threads) {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(4);
-        executor.setMaxPoolSize(4);
+        executor.setCorePoolSize(threads);
+        executor.setMaxPoolSize(threads);
         executor.setQueueCapacity(0);
         executor.setThreadNamePrefix(threadNamePrefix);
         executor.setTaskDecorator(new ContextPropagatingTaskDecorator());

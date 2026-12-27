@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -37,6 +38,9 @@ import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -57,6 +61,10 @@ public class SyncRuns {
     /** A source that waits after a job is read again after this time, so that the jobs do not follow each other. */
     private static final Duration REST = Duration.ofMinutes(5);
 
+    // A long read must leave room for another workspace and for the other tools. Two runs each keep GitHub and
+    // GitLab together at four, or up to eight database connections. The executor has room for all four tools.
+    private static final int RUNS_PER_TOOL = 2;
+
     private static final Logger log = LoggerFactory.getLogger(SyncRuns.class);
 
     private final SyncJobService jobs;
@@ -67,6 +75,7 @@ public class SyncRuns {
     private final TransactionTemplate transactions;
     private final AsyncTaskExecutor executor;
     private final Map<IntegrationKind, IntegrationSyncRunner> runners = new EnumMap<>(IntegrationKind.class);
+    private final Map<IntegrationKind, Semaphore> slots = new EnumMap<>(IntegrationKind.class);
     private final AtomicLong oldestWaitingSeconds = new AtomicLong();
 
     public SyncRuns(
@@ -89,6 +98,7 @@ public class SyncRuns {
         for (var runner : runners) {
             runner.schedule().ifPresent(cron -> {
                 this.runners.put(runner.kind(), runner);
+                slots.put(runner.kind(), new Semaphore(RUNS_PER_TOOL));
                 // An invalid schedule stops the start, as Spring does for a scheduled method.
                 if (!Scheduled.CRON_DISABLED.equals(cron)) CronExpression.parse(cron);
             });
@@ -115,8 +125,17 @@ public class SyncRuns {
     /** As {@link SyncRequests#request}, and a free thread takes the job at once. */
     public Optional<SyncJob> request(SyncJobRequest request, @Nullable ConnectionAccessRestoredEvent event) {
         var job = requests.request(request, event);
-        wake();
+        job.ifPresent(created -> wake(created.getKind()));
         return job;
+    }
+
+    /** A repository can be added inside a transaction, before the next worker can see it. */
+    public record SourceAdded(long workspaceId, long connectionId, IntegrationKind kind) {}
+
+    @TransactionalEventListener(fallbackExecution = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void onSourceAdded(SourceAdded event) {
+        if (continues(event.kind())) sourceAdded(event.workspaceId(), event.connectionId(), event.kind());
     }
 
     /**
@@ -153,7 +172,7 @@ public class SyncRuns {
                 .mapToLong(SyncRunRepository.Waiting::getWaitedSeconds)
                 .max()
                 .orElse(0));
-        wake();
+        runners.keySet().forEach(this::wake);
     }
 
     private void takeFromLostServers() {
@@ -221,28 +240,33 @@ public class SyncRuns {
                 workspaceId, connectionId, kind, SyncJobType.RECONCILIATION, SyncJobTrigger.SYSTEM, null);
     }
 
-    private void wake() {
+    private void wake(IntegrationKind kind) {
+        Semaphore available = slots.get(kind);
+        if (available == null || !available.tryAcquire()) return;
         try {
             executor.execute(() -> {
                 try {
-                    work();
+                    work(kind);
                 } catch (RuntimeException e) {
                     log.warn("Sync jobs not taken until the next tick: {}", e.toString());
+                } finally {
+                    available.release();
                 }
             });
         } catch (TaskRejectedException busy) {
+            available.release();
             // Each thread that works here looks for the next job when it ends one, and the tick covers the others.
         }
     }
 
-    private void work() {
+    private void work(IntegrationKind kind) {
         // The thread can carry the log context of the request that woke it, which is of another workspace.
         MDC.clear();
         while (jobs.isRunning()) {
-            Claim claim = claimNext();
+            Claim claim = claimNext(kind);
             if (claim == null) return;
             // Another thread takes the next job while this one runs.
-            wake();
+            wake(kind);
             SyncJob job = claim.started().job();
             jobs.runClaimed(claim.started(), handle -> read(claim, handle));
             connections.findActive(Set.of(job.getKind())).stream()
@@ -254,13 +278,14 @@ public class SyncRuns {
     private void read(Claim claim, SyncExecutionHandle handle) {
         SyncJob job = claim.started().job();
         var runner = runner(job.getKind());
+        requests.recheckUnavailableRepositories(job);
         if (job.getType() == SyncJobType.BACKFILL) runner.backfill(claim.source(), handle);
         else if (job.getTrigger() == SyncJobTrigger.SYSTEM) runner.readWaiting(claim.source(), handle);
         else runner.reconcile(claim.source(), handle, job.getType());
     }
 
-    private @Nullable Claim claimNext() {
-        for (var waiting : rows.findWaiting(kinds())) {
+    private @Nullable Claim claimNext(IntegrationKind kind) {
+        for (var waiting : rows.findWaiting(List.of(kind.name()))) {
             // This server can still end the body of a job that it lost.
             if (jobs.runsHere(waiting.getId())) continue;
             try {

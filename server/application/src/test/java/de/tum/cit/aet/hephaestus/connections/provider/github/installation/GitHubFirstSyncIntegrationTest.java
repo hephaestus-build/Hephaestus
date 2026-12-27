@@ -34,8 +34,14 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing.InstallationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDeletionSweepService;
+import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -76,6 +82,14 @@ import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 /** Every way to a source connection starts exactly one sync of the workspace. */
+@MockitoBean(
+        types = {
+            GitHubHeadCheckRunsReread.class,
+            GitHubIssueDependencySyncService.class,
+            GitHubIssueTypeSyncService.class,
+            GitHubSubIssueSyncService.class,
+            GitHubTeamSyncService.class
+        })
 class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String INITIAL = "INITIAL";
@@ -101,6 +115,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @MockitoBean
     private GitHubDataSyncService dataSync;
+
+    @MockitoBean
+    private GitHubDeletionSweepService deletionSweep;
 
     @MockitoBean
     private GitLabInitializationService gitLabInitialization;
@@ -291,9 +308,13 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL);
         assertThat(monitored()).containsExactly(login + "/app");
 
+        doReturn(new GitHubDeletionSweepService.SweepOutcome(0, 0, false, 0))
+                .when(deletionSweep)
+                .sweepScope(eq(connected()), any());
         lifecycle.resumeWorkspace(slug);
 
         assertJobs(connected(), INITIAL, "RECONCILIATION");
+        verify(deletionSweep).sweepScope(eq(connected()), any());
         assertThat(monitored()).containsExactly(login + "/website");
     }
 
@@ -324,13 +345,13 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldReconcileOnceWhenTheServerStartsWithAnActiveConnection() throws Exception {
+    void shouldNotStartAnotherSyncWhenTheServerStartsWithAnActiveConnection() throws Exception {
         event("created", false);
         assertJobs(connected(), INITIAL);
 
         startServer();
 
-        assertJobs(connected(), INITIAL, "RECONCILIATION");
+        assertJobs(connected(), INITIAL);
     }
 
     /** GitHub ended the suspension while no server ran. The end of the pause has its own sync, so the start adds none. */

@@ -356,7 +356,10 @@ public class GitHubCollaboratorSyncService {
                     repository.getReadersGeneration());
         } catch (InstallationNotFoundException e) {
             // Re-throw to abort the entire sync operation
-            observations.readersUnlisted(repositoryId);
+            sourceWrites.write(grant, () -> {
+                observations.readersUnlisted(repositoryId);
+                return null;
+            });
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);

@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -10,11 +13,16 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -22,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -42,7 +51,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         starter = new WorkspaceSyncStarter(
-                sources, List.of(trigger(IntegrationKind.GITHUB), trigger(IntegrationKind.GITLAB)));
+                sources, List.of(trigger(IntegrationKind.GITHUB), trigger(IntegrationKind.GITLAB)), mock());
     }
 
     private WorkspaceDataSyncTrigger trigger(IntegrationKind kind) {
@@ -70,6 +79,31 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
         };
     }
 
+    @Test
+    void shouldLeaveAStoredJobToItsServerAndAskForAReadOnResume() {
+        var runs = mock(SyncRuns.class);
+        var beans = new StaticListableBeanFactory(Map.of("runs", runs));
+        var stored = new WorkspaceSyncStarter(sources, List.of(), beans.getBeanProvider(SyncRuns.class));
+        var app = gitHubApp(1L, 7L);
+        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(app));
+        assertThat(stored.hasSource(WORKSPACE)).isFalse();
+        verifyNoInteractions(runs);
+
+        when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
+        stored.start(CONTEXT, true);
+
+        verify(runs)
+                .request(
+                        new SyncJobRequest(
+                                WORKSPACE,
+                                app.connectionId(),
+                                IntegrationKind.GITHUB,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.LIFECYCLE,
+                                null),
+                        null);
+    }
+
     /** An app installation has no stored token to read. A second context would warn about a leak that is none. */
     @Test
     void shouldStartAnAppInstallationWithoutAStoredToken(CapturedOutput output) {
@@ -87,7 +121,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
         when(sources.findActive(WORKSPACE))
                 .thenThrow(new IllegalStateException("two active source connections"))
                 .thenReturn(Optional.of(gitHubApp(1L, 7L)));
-        var failing = new WorkspaceSyncStarter(sources, List.of(failingTrigger()));
+        var failing = new WorkspaceSyncStarter(sources, List.of(failingTrigger()), mock());
 
         failing.start(CONTEXT, true);
         failing.start(CONTEXT, true);
