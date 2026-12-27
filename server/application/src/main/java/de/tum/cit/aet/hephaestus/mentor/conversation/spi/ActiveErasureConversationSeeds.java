@@ -1,4 +1,6 @@
-package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
+package de.tum.cit.aet.hephaestus.mentor.conversation.spi;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationRedactionSeed;
 
 /**
  * What the remaining steps of the active person erasures will redact in one account's conversations: every request in

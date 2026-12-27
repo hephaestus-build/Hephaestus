@@ -19,7 +19,6 @@ public class JdbcPersonDataStore implements PersonDataCatalog.Store {
     private final List<String> columns;
     private final List<String> keys;
     private final String redaction;
-    private final int order;
 
     public JdbcPersonDataStore(
             NamedParameterJdbcTemplate jdbc,
@@ -29,8 +28,7 @@ public class JdbcPersonDataStore implements PersonDataCatalog.Store {
             String predicate,
             String columns,
             String keys,
-            String redaction,
-            int order) {
+            String redaction) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.store = store;
@@ -39,17 +37,11 @@ public class JdbcPersonDataStore implements PersonDataCatalog.Store {
         this.columns = List.of(columns.split(","));
         this.keys = List.of(keys.split(","));
         this.redaction = redaction;
-        this.order = order;
     }
 
     @Override
     public String store() {
         return store;
-    }
-
-    @Override
-    public int getOrder() {
-        return order;
     }
 
     private String quotedTable() {

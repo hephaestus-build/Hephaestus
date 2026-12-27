@@ -8,8 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
@@ -134,9 +134,12 @@ class PersonDataServiceTest extends BaseUnitTest {
 
         var identity = new PersonIdentity(7L, "42", null);
         var approved = withoutAdministrator(new PersonScope(null, List.of(identity), List.of()));
-        var store = mock(PersonDataContributor.class);
-        when(store.store()).thenReturn("profile");
-        when(registry.stores()).thenReturn(List.of(store));
+        var module = mock(DataOwner.class);
+        when(module.erase(ArgumentMatchers.any())).thenReturn(new DataOwner.Done(0));
+        when(registry.names()).thenReturn(Set.of("profile"));
+        when(registry.stores())
+                .thenReturn(List.of(new PersonDataRegistry.Store(
+                        "profile", module, new DataOwner.Policy(true, false, false, false))));
         when(jdbc.queryForObject(anyString(), eq(Timestamp.class))).thenReturn(Timestamp.from(Instant.EPOCH));
 
         var unexpected = LoggedEvents.during(

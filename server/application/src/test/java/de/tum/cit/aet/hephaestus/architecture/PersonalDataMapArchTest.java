@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -48,9 +48,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private PersonDataRegistry registry;
 
     @Autowired
     private List<PersonDataCatalog> catalogs;
@@ -333,7 +330,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         required.remove("personal_goal");
         // The copy store exports and deletes both rows together. A second store would freeze a second selection.
         assertThat(required).contains("comment_placement", "feedback_copy");
-        assertThat(registry.stores()).anySatisfy(store -> {
+        assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
             assertThat(store.store()).isEqualTo("feedback_copy");
             assertThat(jdbcStore(store, 3).map(jdbc -> jdbc.getClass().getSimpleName()))
                     .contains("ExternalFeedbackPersonDataStore");
@@ -341,7 +338,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         required.remove("comment_placement");
         // The resolution store exports the pair. Its erase step also deletes the message.
         assertThat(required).contains("thread_message", "feedback_thread_resolution");
-        assertThat(registry.stores()).anySatisfy(store -> {
+        assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
             assertThat(store.store()).isEqualTo("feedback_thread_resolution_actor");
             assertThat(jdbcStore(store, 3).map(jdbc -> storeField(jdbc, "table")))
                     .contains("thread_actor_receipt");
@@ -354,7 +351,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                 .as("Register a contributor for each personal table (docs/contributor/database-migration.mdx)")
                 .containsAll(required);
         // By store id or by the table that a store erases: a store can carry another id than its table.
-        assertThat(withoutRuntimeStore(required, registry.stores()))
+        assertThat(withoutRuntimeStore(required, TestDataOwner.contributors(catalogs)))
                 .as("Register an erasure store for each declared table (docs/contributor/database-migration.mdx)")
                 .isEmpty();
     }
@@ -363,7 +360,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private Set<String> cataloguedTables() throws IOException {
         var declared = PersonalDataInventoryArchTest.storeOwners().keySet();
         var tables = new TreeSet<>(declared);
-        for (var store : registry.stores()) {
+        for (var store : TestDataOwner.contributors(catalogs)) {
             if (declared.contains(store.store()))
                 jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
         }
@@ -401,7 +398,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      */
     @Test
     void everyPersonColumnOfACataloguedTableHasAnErasureAction() throws IOException {
-        var reached = erasedColumns(registry.stores(), catalogs);
+        var reached = erasedColumns(TestDataOwner.contributors(catalogs), catalogs);
         var unerased = unerasedColumns(personColumns(), cataloguedTables(), reached);
         assertThat(unerased)
                 .as("person columns that no registered erasure reaches: erase them in a store, or state why")
@@ -647,8 +644,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                 predicate,
                 "id",
                 "id",
-                redaction,
-                0);
+                redaction);
     }
 
     /** The JDBC store that a contributor is, or that it delegates to, such as a store that a wrapper fences. */

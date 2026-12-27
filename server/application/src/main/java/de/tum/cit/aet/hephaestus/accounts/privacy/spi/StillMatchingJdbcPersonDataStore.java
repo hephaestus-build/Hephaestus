@@ -18,9 +18,8 @@ public final class StillMatchingJdbcPersonDataStore extends JdbcPersonDataStore 
             String predicate,
             String columns,
             String keys,
-            String redaction,
-            int order) {
-        this(jdbc, mapper, store, table, predicate, columns, keys, redaction, order, false);
+            String redaction) {
+        this(jdbc, mapper, store, table, predicate, columns, keys, redaction, false);
     }
 
     /**
@@ -36,9 +35,8 @@ public final class StillMatchingJdbcPersonDataStore extends JdbcPersonDataStore 
             String columns,
             String keys,
             String redaction,
-            int order,
             boolean reapplyOnRetry) {
-        super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+        super(jdbc, mapper, store, table, predicate, columns, keys, redaction);
         if (reapplyOnRetry && redaction.isEmpty())
             throw new IllegalArgumentException("Only a redaction can run again: a delete would change its count");
         this.reapplyOnRetry = reapplyOnRetry;

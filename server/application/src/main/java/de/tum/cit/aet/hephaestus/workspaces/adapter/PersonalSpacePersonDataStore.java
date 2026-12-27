@@ -15,9 +15,6 @@ import tools.jackson.databind.ObjectMapper;
  * its own stores. Erasure ends the space with everything in it, as the erasure of the account does.
  */
 final class PersonalSpacePersonDataStore implements PersonDataCatalog.Store {
-    /** After the stores whose rows may live inside the space, and before the account store. */
-    static final int ORDER = 990;
-
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PersonalSpaceErasureAdapter spaces;
@@ -69,10 +66,5 @@ final class PersonalSpacePersonDataStore implements PersonDataCatalog.Store {
         if (selection.rows().isEmpty() || frozenScope.accountId() == null) return 0;
         spaces.eraseAccount(frozenScope.accountId());
         return selection.rows().size();
-    }
-
-    @Override
-    public int getOrder() {
-        return ORDER;
     }
 }

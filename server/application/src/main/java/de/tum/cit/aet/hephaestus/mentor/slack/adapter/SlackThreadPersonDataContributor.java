@@ -30,11 +30,6 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
     }
 
     @Override
-    public int getOrder() {
-        return -50;
-    }
-
-    @Override
     public PersonDataSelection select(PersonScope person) {
         // The key is the thread alone. The participation to remove is the scope's account, so a thread that an earlier
         // pass already left selects with the same key when a resumed erasure selects again (#5258).

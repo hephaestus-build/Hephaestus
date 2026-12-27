@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -26,8 +26,18 @@ final class ReviewsDataOwner implements DataOwner {
     }
 
     @Override
-    public Set<String> stores() {
-        return local.names();
+    public Map<String, Policy> stores() {
+        return local.policies();
+    }
+
+    @Override
+    public Found find(Search search) {
+        return local.find(search);
+    }
+
+    @Override
+    public Result erase(Removal removal) {
+        return local.erase(removal);
     }
 
     @Override

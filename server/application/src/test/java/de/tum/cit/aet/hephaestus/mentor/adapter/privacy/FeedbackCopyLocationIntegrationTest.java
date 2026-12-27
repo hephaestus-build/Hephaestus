@@ -9,10 +9,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
@@ -502,7 +503,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private Map<String, Long> eraseInOrder(Map<String, PersonDataSelection> frozen, PersonScope person) {
         var erased = new HashMap<String, Long>();
         practices.contributors().stream()
-                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                .sorted(Comparator.comparingInt(store -> TestDataOwner.position(store.store())))
                 .forEach(store -> erased.put(
                         store.store(),
                         asPerson(

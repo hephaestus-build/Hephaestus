@@ -38,13 +38,12 @@ public class CapturedWorkPersonDataCatalog implements PersonDataCatalog.WorkStor
     public List<PersonDataContributor> contributors() {
         return List.of(new Held(
                 "captured_version",
-                "id,workspace_id,work_id,sequence_number,title,content,content_sha256,captured_at,expires_at",
-                -230));
+                "id,workspace_id,work_id,sequence_number,title,content,content_sha256,captured_at,expires_at"));
     }
 
     private final class Held extends LiveJdbcPersonDataStore implements HoldsWorkspaceRows {
-        Held(String table, String columns, int order) {
-            super(jdbc, mapper, table, table, "t.account_id=:account", columns, "id,workspace_id", "", order);
+        Held(String table, String columns) {
+            super(jdbc, mapper, table, table, "t.account_id=:account", columns, "id,workspace_id", "");
         }
 
         @Override

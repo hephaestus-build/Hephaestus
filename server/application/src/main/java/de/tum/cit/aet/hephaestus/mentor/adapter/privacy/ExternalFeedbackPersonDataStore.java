@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationRedactionSeed;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -50,9 +51,8 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
             String table,
             String feedbackId,
             String personsFeedback,
-            String columns,
-            int order) {
-        super(jdbc, mapper, bindings, store, table, feedbackId, personsFeedback, columns, order);
+            String columns) {
+        super(jdbc, mapper, bindings, store, table, feedbackId, personsFeedback, columns);
         this.jdbc = jdbc;
         this.custody = custody;
         this.answers = answers;

@@ -48,11 +48,6 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
     }
 
     @Override
-    public int getOrder() {
-        return 195;
-    }
-
-    @Override
     public PersonDataSelection select(PersonScope person) {
         return new PersonDataSelection(people.stream()
                 .flatMap(provider -> provider.logins(person.userIds()).stream())

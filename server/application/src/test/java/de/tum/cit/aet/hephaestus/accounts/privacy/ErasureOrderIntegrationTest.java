@@ -3,11 +3,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,19 +22,18 @@ class ErasureOrderIntegrationTest extends BaseIntegrationTest {
     private PersonDataRegistry registry;
 
     @Autowired
-    private List<DataOwner> owners;
-
-    @Autowired
     private List<AccountErasureContributor> accountReferences;
 
     @Test
     void shouldEraseTheStoresOfTheModulesInTheRecordedOrder() throws IOException {
-        var ownerOf = new HashMap<String, DataOwner.Owner>();
-        for (var owner : owners) for (var store : owner.stores()) ownerOf.put(store, owner.owner());
-
         assertThat(registry.stores())
-                .extracting(store -> ownerOf.get(store.store()) + " " + store.store())
+                .extracting(store -> store.owner().owner() + " " + store.store())
                 .containsExactlyElementsOf(recorded("erasure-order.txt"));
+        // A copied identity authorizes reads of the review item until every practice store has finished.
+        assertThat(registry.stores())
+                .filteredOn(store -> store.owner().owner() == Owner.PRACTICES)
+                .extracting(PersonDataRegistry.Store::store)
+                .endsWith("review_item_copied_identity");
     }
 
     @Test

@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.Productfeedb
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosurePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -20,8 +20,18 @@ final class InstanceDataOwner implements DataOwner {
     }
 
     @Override
-    public Set<String> stores() {
-        return local.names();
+    public Map<String, Policy> stores() {
+        return local.policies();
+    }
+
+    @Override
+    public Found find(Search search) {
+        return local.find(search);
+    }
+
+    @Override
+    public Result erase(Removal removal) {
+        return local.erase(removal);
     }
 
     @Override

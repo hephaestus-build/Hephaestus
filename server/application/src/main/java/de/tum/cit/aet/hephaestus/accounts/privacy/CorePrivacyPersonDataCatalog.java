@@ -91,8 +91,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "split_part(t.id,':',2)='acct' AND split_part(t.id,':',3)=CAST(:account AS text)",
                         "id,expires_at",
                         "id",
-                        "",
-                        900),
+                        ""),
                 new PersonDataStoreAdministrationContributor(jdbc, mapper),
                 new JdbcPersonDataStore(
                         jdbc,
@@ -120,8 +119,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         """,
                         "entry_id,kind,recorded_at",
                         "entry_id",
-                        "",
-                        800) {
+                        "") {
                     @Override
                     public PersonDataSelection select(PersonScope scope) {
                         return selectUsing(journalBindings(scope));
@@ -164,8 +162,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "id,account_id",
                         "id",
-                        "",
-                        910),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -174,8 +171,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "id,account_id,purpose,expires_at",
                         "id",
-                        "",
-                        910),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -184,8 +180,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "account_id",
                         "hash",
-                        "",
-                        910),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -194,8 +189,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "account_id,flag,enabled_at",
                         "account_id,flag",
-                        "",
-                        900),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -204,8 +198,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "account_id",
                         "account_id",
-                        "",
-                        900),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -214,8 +207,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "id,account_id,provider_id,provider_user_key,provider_team_id,identifier,linked_at,linked_via,last_login_at,disabled_at",
                         "id",
-                        "",
-                        900),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -224,8 +216,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "jti,account_id,issued_at,expires_at,revoked_at,revoked_reason,user_agent,ip_inet",
                         "jti",
-                        "",
-                        900),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -234,8 +225,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "id,account_id,client_kind,client_id,device_label,session_expires_at,auth_time,created_at,rotated_at,revoked_at,revoked_reason",
                         "id",
-                        "",
-                        910),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -244,8 +234,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "account_id,client_kind,client_id,redirect_uri,session_expires_at,auth_time,expires_at,consumed_at,created_at",
                         "code_hash",
-                        "",
-                        910),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -255,8 +244,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "id,workspace_id,account_id,client_id,client_name,redirect_uri,resource,scopes,status,created_at,"
                                 + "approved_at,ended_at,passkey_verified_at,passkey_credential_id,last_used_at",
                         "id",
-                        "",
-                        910),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -265,8 +253,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "id,account_id,status,requested_at,completed_at,expires_at",
                         "id",
-                        "",
-                        900) {
+                        "") {
                     @Override
                     protected String eraseStatement(String where) {
                         // See "Account export locks" in docs/contributor/transactions.mdx.
@@ -285,8 +272,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "id,account_id,purpose,granted,occurred_at,mechanism,notice_version,research_organization",
                         "id",
-                        "account_id=NULL",
-                        900),
+                        "account_id=NULL"),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -302,8 +288,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                                 + " NULL ELSE acting_account_id END,viewed_actor_id=CASE WHEN"
                                 + " viewed_account_id=:account OR viewed_actor_id=ANY(:users) THEN NULL"
                                 + " ELSE viewed_actor_id END,viewed_account_id=CASE WHEN"
-                                + " viewed_account_id=:account THEN NULL ELSE viewed_account_id END",
-                        850) {
+                                + " viewed_account_id=:account THEN NULL ELSE viewed_account_id END") {
                     // The address and browser of an event belong to whoever made the request: an admin who blocked
                     // the person, or a viewer of their page. A person export shows them only for the person's own
                     // requests.
@@ -333,8 +318,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.actor_account_id = :account",
                         "id,occurred_at,workspace_id,entity_type,entity_id,action,changed_keys",
                         "id",
-                        "actor_account_id=NULL,old_value=NULL,new_value=NULL",
-                        850),
+                        "actor_account_id=NULL,old_value=NULL,new_value=NULL"),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -343,8 +327,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.acting_account_id = :account",
                         "id,occurred_at,workspace_id,entity_type,entity_id,action,changed_keys",
                         "id",
-                        "acting_account_id=NULL,old_value=NULL,new_value=NULL",
-                        850),
+                        "acting_account_id=NULL,old_value=NULL,new_value=NULL"),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -355,8 +338,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                                 + " u::text FROM unnest(:users) u))",
                         "id,occurred_at,workspace_id,entity_type,entity_id,action,changed_keys,old_value,new_value",
                         "id",
-                        "entity_id='ERASED'",
-                        850),
+                        "entity_id='ERASED'"),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -370,8 +352,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                                 + " (t.serialized_event::jsonb) #>> '{change,actorAccountId}' = CAST(:account AS text)",
                         "id,event_type,publication_date,completion_date,status",
                         "id",
-                        "",
-                        -250) {
+                        "") {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                         var bindings = parameters(frozenScope, mapper);
@@ -407,8 +388,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "scope_json=CASE WHEN state IN ('ERASING','FAILED') THEN scope_json"
                                 + " END,selections_json=CASE WHEN state IN ('ERASING','FAILED') THEN"
-                                + " selections_json END",
-                        1100),
+                                + " selections_json END"),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -417,8 +397,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.administrator_account_id=:account",
                         "id,administrator_account_id,state,created_at,expires_at,completed_at",
                         "id,administrator_account_id",
-                        "administrator_account_id=NULL,version=version+1",
-                        950),
+                        "administrator_account_id=NULL,version=version+1"),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -430,8 +409,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                                 + " AND COALESCE(i.\"teamId\",'')=t.provider_team_id)",
                         "id,provider_id,provider_user_key,provider_team_id,kind",
                         "id",
-                        "",
-                        0) {
+                        "") {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                         return 0;

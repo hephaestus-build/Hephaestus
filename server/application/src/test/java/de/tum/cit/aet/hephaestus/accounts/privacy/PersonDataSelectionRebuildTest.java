@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -47,7 +47,6 @@ class PersonDataSelectionRebuildTest {
         var frozenScope = new PersonScope(1L, List.of(identity), List.of(10L), List.of(), List.of(100L), List.of());
         when(scopes.resolve(1L, List.of()))
                 .thenReturn(new PersonScope(1L, List.of(identity), List.of(11L), List.of(), List.of(101L), List.of()));
-        // Each store mock is stubbed before the registry's stubbing starts.
         var stores = List.of(store("grew"), store("same"));
         when(registry.stores()).thenReturn(stores);
         when(registry.select(any())).thenReturn(Map.of("grew", selection("b"), "same", selection("a")));
@@ -125,7 +124,6 @@ class PersonDataSelectionRebuildTest {
     void shouldKeepTheReceiptOfALiveStoreWhoseSelectionGrew() {
         var frozenScope = new PersonScope(1L, List.of(), List.of(), List.of(), List.of(), List.of());
         when(scopes.resolve(1L, List.of())).thenReturn(frozenScope);
-        // Each store mock is stubbed before the registry's stubbing starts.
         var stores = List.of(store("live", false));
         when(registry.stores()).thenReturn(stores);
         when(registry.select(any())).thenReturn(Map.of("live", selection("b")));
@@ -274,7 +272,6 @@ class PersonDataSelectionRebuildTest {
             String completed, PersonDataSelection frozen, PersonDataSelection current) {
         var frozenScope = new PersonScope(1L, List.of(), List.of(), List.of(), List.of(), List.of());
         when(scopes.resolve(1L, List.of())).thenReturn(frozenScope);
-        // The store mock is stubbed before the registry's stubbing starts.
         var stores = List.of(store(SlackReplyDeletion.STORE, false));
         when(registry.stores()).thenReturn(stores);
         when(registry.select(any())).thenReturn(Map.of(SlackReplyDeletion.STORE, current));
@@ -292,15 +289,13 @@ class PersonDataSelectionRebuildTest {
                 .toList());
     }
 
-    private static PersonDataContributor store(String name) {
+    private static PersonDataRegistry.Store store(String name) {
         return store(name, true);
     }
 
-    private static PersonDataContributor store(String name, boolean fixed) {
-        var store = mock(PersonDataContributor.class);
-        when(store.store()).thenReturn(name);
-        when(store.selectionMustStayUnchanged()).thenReturn(fixed);
-        return store;
+    private static PersonDataRegistry.Store store(String name, boolean stable) {
+        return new PersonDataRegistry.Store(
+                name, mock(DataOwner.class), new DataOwner.Policy(stable, false, false, false));
     }
 
     private static PersonDataSelection selection(String... ids) {

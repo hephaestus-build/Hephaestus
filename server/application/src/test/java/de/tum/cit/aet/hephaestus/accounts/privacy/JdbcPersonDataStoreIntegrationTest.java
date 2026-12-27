@@ -50,8 +50,7 @@ class JdbcPersonDataStoreIntegrationTest extends BaseIntegrationTest {
                     "t.owner_id = ANY(:users)",
                     "id,occurred_at,body",
                     "id,occurred_at",
-                    "",
-                    0);
+                    "");
             var scope = new PersonScope(
                     null, List.of(), LongStream.rangeClosed(1, 70000).boxed().toList());
             plain.execute("SET LOCAL TIME ZONE 'UTC'");
@@ -88,8 +87,7 @@ class JdbcPersonDataStoreIntegrationTest extends BaseIntegrationTest {
                     "t.subject_id=:account OR t.actor_id=:account",
                     "id,subject_id,actor_id",
                     "id",
-                    "subject_id=CASE WHEN subject_id=:account THEN NULL ELSE subject_id END,actor_id=CASE WHEN actor_id=:account THEN NULL ELSE actor_id END",
-                    0);
+                    "subject_id=CASE WHEN subject_id=:account THEN NULL ELSE subject_id END,actor_id=CASE WHEN actor_id=:account THEN NULL ELSE actor_id END");
             var scope = new PersonScope(42L, List.of(), List.of());
             var selected = store.select(scope);
             plain.execute("INSERT INTO person_data_key_test VALUES (3,42,84)");
@@ -123,8 +121,7 @@ class JdbcPersonDataStoreIntegrationTest extends BaseIntegrationTest {
                     "t.owner_id = ANY(:users)",
                     "id,owner_id,body",
                     "id,owner_id",
-                    "owner_id=NULL",
-                    0);
+                    "owner_id=NULL");
             var selectedScope = new PersonScope(null, List.of(), List.of(42L));
             var selected = store.select(selectedScope);
             assertThat(selected.rows()).hasSize(1);

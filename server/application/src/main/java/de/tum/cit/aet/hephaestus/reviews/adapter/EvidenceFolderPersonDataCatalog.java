@@ -130,18 +130,11 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                         "t.account_id=:account",
                         "id,workspace_id,capture_id",
                         "id,workspace_id",
-                        "",
-                        // Before the captures: their deletion cascades to the files, which no receipt would count.
-                        -303),
+                        ""),
                 new PersonDataCatalog.Store() {
                     @Override
                     public String store() {
                         return "person_evidence_copy";
-                    }
-
-                    @Override
-                    public int getOrder() {
-                        return -300;
                     }
 
                     @Override
@@ -177,11 +170,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                     @Override
                     public String store() {
                         return "review_attempt_input";
-                    }
-
-                    @Override
-                    public int getOrder() {
-                        return -299;
                     }
 
                     // The captured work of the open jobs whose copies name the person: the same copies, as rows of a
@@ -234,11 +222,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                     @Override
                     public String store() {
                         return "review_step";
-                    }
-
-                    @Override
-                    public int getOrder() {
-                        return -298;
                     }
 
                     @Override
@@ -306,8 +289,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                     "t.account_id=:account",
                     "id,workspace_id,item_id,item_version,captured_at,expires_at,digest,note,note_edited_at",
                     "id,workspace_id",
-                    "",
-                    -302);
+                    "");
         }
 
         @Override

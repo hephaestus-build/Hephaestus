@@ -63,9 +63,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStore
         implements PersonConversationRedactionSeeds {
-    /** After every other step, including the steps that erase the sources the context folder reads. */
-    static final int ORDER = Integer.MAX_VALUE;
-
     private static final String PERSON_WORKSPACES = """
             SELECT workspace_id FROM slack_thread WHERE id = ANY(:conversations)
             UNION SELECT workspace_id FROM review_job WHERE id = ANY(:derivedJobs)
@@ -138,8 +135,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 "FALSE",
                 "workspace_id",
                 "workspace_id",
-                "",
-                ORDER);
+                "");
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.redaction = redaction;

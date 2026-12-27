@@ -78,10 +78,4 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         return selection.rows().size();
     }
-
-    /** Before {@code feedback_copy} (-210) and {@code conversation_entry} (-110), whose rows name the replies. */
-    @Override
-    public int getOrder() {
-        return -211;
-    }
 }

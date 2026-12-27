@@ -11,10 +11,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
@@ -125,7 +126,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
     private AccountExportWriter writer;
 
     @Autowired
-    private PersonDataRegistry personData;
+    private List<PersonDataCatalog> personDataCatalogs;
 
     private long seq;
 
@@ -175,7 +176,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         long next = readyExport(owner);
         assertThat(payload(next, owner)).doesNotContain(KEPT, ERASED);
         assertThat(conversations.messages(owner)).isEmpty();
-        var store = personData.stores().stream()
+        var store = TestDataOwner.contributors(personDataCatalogs).stream()
                 .filter(candidate -> candidate.store().equals("conversation_entry"))
                 .findFirst()
                 .orElseThrow();
@@ -337,7 +338,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         // A heap scan visits the higher ID first.
         HeapOrder.store("account_export", List.of(second, first));
 
-        var store = personData.stores().stream()
+        var store = TestDataOwner.contributors(personDataCatalogs).stream()
                 .filter(candidate -> candidate.store().equals("account_export"))
                 .findFirst()
                 .orElseThrow();

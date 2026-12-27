@@ -99,8 +99,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "t.job_id IN (" + SELECTED_JOBS + ")",
                         "job_id,workspace_id,admission_attempt,admission_digest,basis_digest,basis_version,copy_id,expires_at",
                         "job_id,workspace_id",
-                        "",
-                        -82),
+                        ""),
                 new PersonalAnswerStore(),
                 new ComposerTranscriptStore(),
                 new AgentJobStore(),
@@ -118,8 +117,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                                 + " (SELECT p.id FROM product_feedback p WHERE p.account_id=:account)))",
                         "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,run_id,lease_epoch,action_id,settle_after,call_state,model_kind,practice_id,review_step_id,payer_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,ended_at,occurred_at,usage_provenance",
                         "source_id,workspace_id",
-                        "review_id=NULL, review_step_id=NULL, payer_account_id=NULL",
-                        -85),
+                        "review_id=NULL, review_step_id=NULL, payer_account_id=NULL"),
                 // Another admin can change the settings while the erasure runs, and then they name that admin.
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
@@ -130,20 +128,12 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "id,allowed_egress_hosts,allow_workspace_connections,updated_at,updated_by_account_id",
                         "id",
                         "updated_by_account_id=NULL",
-                        400,
                         true));
     }
 
     private class JobDataStore extends JdbcPersonDataStore {
-        JobDataStore(
-                String store,
-                String table,
-                String predicate,
-                String columns,
-                String keys,
-                String redaction,
-                int order) {
-            super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+        JobDataStore(String store, String table, String predicate, String columns, String keys, String redaction) {
+            super(jdbc, mapper, store, table, predicate, columns, keys, redaction);
         }
 
         @Override
@@ -162,8 +152,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     "t.account_id=:account",
                     "kind,state,created_at,started_at,ended_at",
                     "id,account_id",
-                    "",
-                    399);
+                    "");
         }
 
         @Override
@@ -199,8 +188,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                             + " WHERE run.id IS NOT NULL AND j.id IN (" + SELECTED_JOBS + "))",
                     "id",
                     "id,workspace_id",
-                    "",
-                    -81);
+                    "");
         }
 
         @Override
@@ -227,8 +215,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     "t.id IN (" + SELECTED_JOBS + ")",
                     "id,workspace_id,review_id,status,submitted_at,started_at,completed_at,processing_status",
                     "id,workspace_id",
-                    "",
-                    -80);
+                    "");
         }
 
         /**
@@ -348,15 +335,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
          */
         private final String call;
 
-        LedgerStore(
-                String store,
-                String table,
-                String predicate,
-                String columns,
-                String keys,
-                String redaction,
-                int order) {
-            super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+        LedgerStore(String store, String table, String predicate, String columns, String keys, String redaction) {
+            super(jdbc, mapper, store, table, predicate, columns, keys, redaction);
             this.predicate = predicate;
             this.call = Arrays.stream(columns.split(","))
                     .filter(column -> !column.equals("payer_account_id"))

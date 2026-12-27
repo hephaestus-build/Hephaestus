@@ -38,8 +38,7 @@ public class SilentModePersonDataCatalog implements PersonDataCatalog, AccountEr
                 CHANGED_BY_PERSON,
                 "id,engaged,reason,changed_at,changed_by_account_id",
                 "id",
-                REDACTION,
-                800));
+                REDACTION));
     }
 
     @Override

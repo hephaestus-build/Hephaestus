@@ -5,8 +5,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
@@ -99,7 +100,7 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
                 copies, replies, places, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.selectionMustStayUnchanged()).isFalse();
-        assertThat(store.getOrder()).isLessThan(-210);
+        assertThat(TestDataOwner.position(store.store())).isLessThan(TestDataOwner.position("feedback_copy"));
         assertThat(store.store()).isEqualTo(SlackReplyDeletion.STORE);
     }
 }

@@ -75,9 +75,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
                         "(" + OWNED + ") OR (" + ROLE_REFERENCE + ")",
                         "id,subject_account_id,workspace_id,kind,operation,state,wanted,seen,payload,native_recipient,readback_ref,stop_reason,created_at,ended_at",
                         "id",
-                        "",
-                        // The place decides no lock order, because each store erases in a transaction of its own.
-                        398) {
+                        "") {
                     @Override
                     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
                         return super.export(selection, frozenScope).stream()
@@ -101,7 +99,6 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
                         "id,workspace_id,item_id,thread_ref,actor,provider",
                         "id,workspace_id",
                         "actor=NULL",
-                        -216,
                         true));
     }
 

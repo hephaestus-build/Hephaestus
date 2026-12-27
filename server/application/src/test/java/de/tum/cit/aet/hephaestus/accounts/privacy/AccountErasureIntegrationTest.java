@@ -19,9 +19,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -248,6 +249,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     private PersonDataRegistry registry;
 
     @Autowired
+    private List<PersonDataCatalog> catalogs;
+
+    @Autowired
     private PersonIdentityResolver resolver;
 
     @Autowired
@@ -374,7 +378,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDetachPersonalCallsAndDeleteAttemptsBeforeTheirRunsAndTheAccount() {
         assertThat(registry.stores())
-                .extracting(PersonDataContributor::store)
+                .extracting(PersonDataRegistry.Store::store)
                 .containsSubsequence("llm_usage_event", "mentor_attempt", "agent_run", "account");
     }
 
@@ -384,7 +388,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldEraseFeedbackDecisionsNoEarlierThanTheirFeedback() {
-        var order = registry.stores().stream().map(PersonDataContributor::store).toList();
+        var order =
+                registry.stores().stream().map(PersonDataRegistry.Store::store).toList();
         assertThat(order.indexOf("feedback")).isNotNegative();
         assertThat(order.indexOf("feedback_decision")).isGreaterThan(order.indexOf("feedback"));
     }
@@ -440,7 +445,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
         // The service asks for journal proof after each committed step. Stop just before the feedback step.
         var stores =
-                registry.stores().stream().map(PersonDataContributor::store).toList();
+                registry.stores().stream().map(PersonDataRegistry.Store::store).toList();
         String previousStore = stores.get(stores.indexOf("feedback") - 1);
         var paused = pauseAfterStore(requestId, previousStore);
         assertThat(PersonDataReceiptCounts.of(mapper, paused.getCompletedJson()))
@@ -1596,7 +1601,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID requestId = previewErasure();
         eraseAndComplete(requestId);
         var first = namespace(connection);
-        var store = registry.stores().stream()
+        var store = TestDataOwner.contributors(catalogs).stream()
                 .filter(candidate -> candidate.store().equals("installation_account"))
                 .findFirst()
                 .orElseThrow();
@@ -1940,7 +1945,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         assertThat(preview.externalDeliveries())
-                .contains(new PersonDataContributor.ExternalDelivery(
+                .contains(new ExternalDelivery(
                         fixture.workspaceId(), "https://privacy-gitlab.example.com/team/repo/-/merge_requests/19"));
         assertThatThrownBy(() ->
                         personData.requestErasure(preview.request().getId(), fixture.administratorId(), false, false))
@@ -1974,8 +1979,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
         var listed = personData.get(request);
         assertThat(listed.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(listed.externalDeliveries())
-                .contains(new PersonDataContributor.ExternalDelivery(fixture.workspaceId(), "note-late"));
+        assertThat(listed.externalDeliveries()).contains(new ExternalDelivery(fixture.workspaceId(), "note-late"));
         personData.requestErasure(request, fixture.administratorId(), true, false);
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
     }
@@ -2007,8 +2011,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(stopped.request().getCompletedJson())
                 .as("no store has a receipt")
                 .isEqualTo("{}");
-        assertThat(stopped.externalDeliveries())
-                .contains(new PersonDataContributor.ExternalDelivery(fixture.workspaceId(), "note-late"));
+        assertThat(stopped.externalDeliveries()).contains(new ExternalDelivery(fixture.workspaceId(), "note-late"));
 
         personData.requestErasure(request, fixture.administratorId(), true, false);
         personData.run(request);
@@ -2189,7 +2192,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .as("the record ends with the selection that reads it")
                 .isNull();
         assertThat(stopped.externalDeliveries())
-                .containsExactly(new PersonDataContributor.ExternalDelivery(fixture.workspaceId(), "note-19"));
+                .containsExactly(new ExternalDelivery(fixture.workspaceId(), "note-19"));
     }
 
     /** A posted copy of the fixture's feedback, whose record committed after the preview and the admission. */
@@ -2940,7 +2943,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var otherSelection = asJob(otherId, () -> registry.select(otherPrimaryScope));
         Map<String, Object> otherRows = asJob(otherId, () -> {
             Map<String, Object> rows = new TreeMap<>();
-            for (var contributor : registry.stores())
+            for (var contributor : TestDataOwner.contributors(catalogs))
                 rows.put(
                         contributor.store(),
                         PersonDataBundles.records(
@@ -3060,13 +3063,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         assertThat(export.path("stores").propertyNames())
                 .containsExactlyElementsOf(registry.stores().stream()
-                        .map(PersonDataContributor::store)
+                        .map(PersonDataRegistry.Store::store)
                         .toList());
         // Before the runner the download serialized each store's projection directly, including empty arrays.
         // Compare every field and the order of the rows against that projection on the populated inventory.
         transactions.executeWithoutResult(status -> {
             var request = personData.previewRecords(requestId);
-            for (var store : registry.stores()) {
+            for (var store : TestDataOwner.contributors(catalogs)) {
                 var keys = Objects.requireNonNull(request.selections().get(store.store()));
                 var expected = PersonDataBundles.records(store, keys, request.scope());
                 assertThat(export.path("stores").path(store.store()).toString())
@@ -3473,7 +3476,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                             .getText())
                     .isEqualTo("Other reply to erased feedback");
         }
-        for (var contributor : registry.stores()) {
+        for (var contributor : TestDataOwner.contributors(catalogs)) {
             // Only the Hephaestus messages that copied the erased person's feedback change in another conversation.
             assertThat(withoutErasedCopies(
                             contributor.store(),
@@ -4225,7 +4228,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 first.path("operation_id").asString(),
                 "workspace_id",
                 first.path("workspace_id").asString()));
-        var store = registry.stores().stream()
+        var store = TestDataOwner.contributors(catalogs).stream()
                 .filter(candidate -> candidate.store().equals("card_command"))
                 .findFirst()
                 .orElseThrow();
@@ -4263,7 +4266,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 first.path("id").asString(),
                 "workspace_id",
                 first.path("workspace_id").asString()));
-        var store = registry.stores().stream()
+        var store = TestDataOwner.contributors(catalogs).stream()
                 .filter(candidate -> candidate.store().equals("feedback_thread_resolution"))
                 .findFirst()
                 .orElseThrow();

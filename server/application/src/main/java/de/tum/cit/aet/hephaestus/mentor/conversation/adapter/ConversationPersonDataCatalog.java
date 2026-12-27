@@ -67,7 +67,6 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorSt
                         "t.kind IN ('USER','ANSWER') AND t.conversation_id IN (" + OWN_CONVERSATIONS + ")",
                         "id,conversation_id,seq,kind,surface,text,vote,slack_ts,slack_post_team_id,"
                                 + "slack_post_channel_id,created_at,edited_at,redacted_at",
-                        -110,
                         actions),
                 new JdbcPersonDataStore(
                         jdbc,
@@ -78,8 +77,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorSt
                         "id,conversation_id,surface,status,attempt,page_context,with_file,created_at,started_at,"
                                 + "finished_at",
                         "id",
-                        "",
-                        -100),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -89,8 +87,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorSt
                         "id,workspace_id,account_id,parent_conversation_id,parent_entry_id,slack_team_id,slack_user_id,"
                                 + "slack_channel_id,created_at,last_activity_at,last_read_at",
                         "id",
-                        "",
-                        -90),
+                        ""),
                 // A support share holds no text: ids, times and a digest. An account stays as a tombstone, so its
                 // foreign keys never cascade. Both stores are live, so an erasure reads the rows again, and the
                 // preview's keys still decide what an export of the request shows.
@@ -103,8 +100,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorSt
                         "id,recipient_account_id,workspace_id,turn_id,text_digest,created_at,expires_at,revoked_at,"
                                 + "read_count,last_read_at",
                         "id",
-                        "",
-                        990),
+                        ""),
                 // A share that another person addressed to the person names its sharer: the export shows only when.
                 // A share to oneself is the person's own, in the store above.
                 new LiveJdbcPersonDataStore(
@@ -115,7 +111,6 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorSt
                         "t.recipient_account_id = :account AND t.account_id <> :account",
                         "id,created_at,expires_at",
                         "id",
-                        "",
-                        995));
+                        ""));
     }
 }

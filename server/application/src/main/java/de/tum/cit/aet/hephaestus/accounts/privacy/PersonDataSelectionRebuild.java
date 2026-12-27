@@ -90,7 +90,7 @@ final class PersonDataSelectionRebuild {
             var receipt = receipts.get(store.store());
             List<PersonDataSelection.RowKey> unerased = List.of();
             long erasedBefore = 0;
-            if (store.selectionMustStayUnchanged()
+            if (store.policy().stable()
                     && (receipt != null || !before.unerased().isEmpty())) {
                 var erased = new HashSet<>(before.rows());
                 if (receipt == null) erased.removeAll(before.unerased());

@@ -12,10 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -108,8 +105,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                         "t.id = ANY(:users)",
                         "id,avatar_url",
                         "id",
-                        "avatar_url=NULL",
-                        0) {
+                        "avatar_url=NULL") {
                     @Override
                     public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
                         preparationCalls.incrementAndGet();
@@ -123,15 +119,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                 };
         var profile =
                 new JdbcPersonDataStore(
-                        namedJdbc,
-                        mapper,
-                        "profile_step",
-                        "user",
-                        "t.id = ANY(:users)",
-                        "id,name",
-                        "id",
-                        "name=NULL",
-                        1) {
+                        namedJdbc, mapper, "profile_step", "user", "t.id = ANY(:users)", "id,name", "id", "name=NULL") {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                         secondCalls.incrementAndGet();
@@ -141,7 +129,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                         return count;
                     }
                 };
-        var registry = new PersonDataRegistry(List.of(new TransactionProofCatalog(List.of(preferences, profile))));
+        var registry = TestDataOwner.registry(preferences, profile);
         var service = new PersonDataService(
                 new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
                 registry,
@@ -238,7 +226,4 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
     private @Nullable String profileName(Long userId) {
         return jdbc.queryForObject("SELECT name FROM \"user\" WHERE id=?", String.class, userId);
     }
-
-    @PersonDataStores({"preferences_step", "profile_step"})
-    private record TransactionProofCatalog(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 }

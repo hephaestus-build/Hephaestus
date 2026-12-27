@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import java.util.List;
-import org.springframework.core.Ordered;
 
 /**
  * Selection and erasure use stable row keys. An erasure uses the original frozen scope for redaction.
@@ -12,7 +11,7 @@ import org.springframework.core.Ordered;
  * person-data copy fence, a lock's holder can wait for that fence, and PostgreSQL sees no cycle between them. A lock
  * timeout ends the pass without a failure, and a later pass continues from the step.
  */
-public interface PersonDataContributor extends Ordered {
+public interface PersonDataContributor {
     String store();
 
     PersonDataSelection select(PersonScope person);
@@ -39,11 +38,4 @@ public interface PersonDataContributor extends Ordered {
     default List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
         return List.of();
     }
-
-    @Override
-    default int getOrder() {
-        return 0;
-    }
-
-    record ExternalDelivery(long workspaceId, String locator) {}
 }

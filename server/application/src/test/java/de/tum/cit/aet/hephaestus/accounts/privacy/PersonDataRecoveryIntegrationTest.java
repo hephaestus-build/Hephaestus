@@ -19,16 +19,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -759,7 +758,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(waitingForAdministrator(events)).isEqualTo(1);
         assertThat(growing.get(stopped.request()).externalDeliveries())
                 .as("the request lists the copy for the administrator's confirmation")
-                .extracting(PersonDataContributor.ExternalDelivery::locator)
+                .extracting(ExternalDelivery::locator)
                 .containsExactly("https://chat.example.test/copy/1");
 
         recover(noFacts(), growing);
@@ -956,10 +955,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String locator = "slack:T0RECOVERY/C0REPLIES/1700000000.000100?question=" + UUID.randomUUID();
         var store = new GrowingStore();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(store, replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service = advisedService(TestDataOwner.registry(store, replies), List.of(), (kind, refs) -> {});
         store.add("before admission", null);
         var stopped = stoppedErasure(service, "FAILED", "STORE_ERASURE_FAILED");
         replies.add(workspace, locator);
@@ -1021,10 +1017,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(workspace("recovery-admitted-replies").getId());
         String locator = "slack:T0RECOVERY/C0ADMITTED/1700000000.000200?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service =
+                advisedService(TestDataOwner.registry(new GrowingStore(), replies), List.of(), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -1063,10 +1057,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(workspace("recovery-identity-replies").getId());
         String locator = "slack:T0RECOVERY/C0IDENTITY/1700000000.000300?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service =
+                advisedService(TestDataOwner.registry(new GrowingStore(), replies), List.of(), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -1118,10 +1110,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(workspace("recovery-identity-added").getId());
         String locator = "slack:T0RECOVERY/C0ADDED/1700000000.000500?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service =
+                advisedService(TestDataOwner.registry(new GrowingStore(), replies), List.of(), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -1178,10 +1168,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String accountReply = "slack:T0RECOVERY/C0SCOPE/1700000000.000600?question=" + UUID.randomUUID();
         String addedReply = "slack:T0RECOVERY/C0SCOPE/1700000000.000700?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service =
+                advisedService(TestDataOwner.registry(new GrowingStore(), replies), List.of(), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -1254,10 +1242,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String retained = "slack:T0RECOVERY/C0RETAINED/1700000000.000800?question=" + UUID.randomUUID();
         String settledReply = "slack:T0RECOVERY/C0RETAINED/1700000000.000900?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service =
+                advisedService(TestDataOwner.registry(new GrowingStore(), replies), List.of(), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -1323,9 +1309,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String locator = "slack:T0RECOVERY/C0SETTLED/1700000000.000400?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
         var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                beans.getBean(PrivacyJournal.class));
+                TestDataOwner.registry(new GrowingStore(), replies), List.of(), beans.getBean(PrivacyJournal.class));
         replies.add(workspace, locator);
         var stopped = stoppedErasure(service, "ERASING", null);
         service.run(stopped.request());
@@ -1351,7 +1335,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordNoSettledFactForAnErasureWithoutReplies() {
         var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), new FrozenReplies())))),
+                TestDataOwner.registry(new GrowingStore(), new FrozenReplies()),
                 List.of(),
                 beans.getBean(PrivacyJournal.class));
         var stopped = stoppedErasure(service, "ERASING", null);
@@ -1397,15 +1381,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         "t.id=:account",
                         "id",
                         "id",
-                        "display_name='erased'",
-                        0) {
+                        "display_name='erased'") {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope person) {
                         throw new IllegalStateException("store still unavailable");
                     }
                 };
-        var failingService = advisedService(
-                new PersonDataRegistry(List.of(new RecoveryStores(List.of(failing)))), List.of(), (kind, refs) -> {});
+        var failingService = advisedService(TestDataOwner.registry(failing), List.of(), (kind, refs) -> {});
         UUID request = failingService
                 .preview(administratorId, personId, List.of())
                 .request()
@@ -1499,15 +1481,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long person = account("Erasure interrupted at " + failingStore);
         var failures = new AtomicInteger(1);
         var named = beans.getBean(NamedParameterJdbcTemplate.class);
-        var accountStore =
-                restartStore(named, "recovery_restart_account", "status='DELETED'", 0, failingStore, failures);
-        var laterStore =
-                restartStore(named, "recovery_restart_later", "display_name='erased'", 1, failingStore, failures);
+        var accountStore = restartStore(named, "recovery_restart_account", "status='DELETED'", failingStore, failures);
+        var laterStore = restartStore(named, "recovery_restart_later", "display_name='erased'", failingStore, failures);
         var journal = new RecordingPrivacyJournal();
-        var restartService = advisedService(
-                new PersonDataRegistry(List.of(new RestartStores(List.of(accountStore, laterStore)))),
-                List.of(),
-                journal);
+        var restartService = advisedService(TestDataOwner.registry(accountStore, laterStore), List.of(), journal);
         String manifest = """
                 {"version":6,"restorePoint":"%s","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
@@ -1545,10 +1522,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             NamedParameterJdbcTemplate named,
             String name,
             String redaction,
-            int order,
             String failingStore,
             AtomicInteger failures) {
-        return new JdbcPersonDataStore(named, mapper, name, "account", "t.id=:account", "id", "id", redaction, order) {
+        return new JdbcPersonDataStore(named, mapper, name, "account", "t.id=:account", "id", "id", redaction) {
             @Override
             public long erase(PersonDataSelection selection, PersonScope person) {
                 if (name.equals(failingStore) && failures.getAndDecrement() > 0)
@@ -2259,15 +2235,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         "t.id=:account",
                         "id",
                         "id",
-                        "display_name='erased'",
-                        0) {
+                        "display_name='erased'") {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope person) {
                         throw new IllegalStateException("private-display-name-canary");
                     }
                 };
-        var advisedService = advisedService(
-                new PersonDataRegistry(List.of(new RecoveryStores(List.of(failing)))), List.of(), (kind, refs) -> {});
+        var advisedService = advisedService(TestDataOwner.registry(failing), List.of(), (kind, refs) -> {});
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
@@ -2327,9 +2301,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         return PersonDataService.class.cast(initialized);
     }
 
-    @PersonDataStores({"recovery_growing_store", SlackReplyDeletion.STORE})
-    private record ReplyStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
-
     /** The reply store: one row for each of Hephaestus's replies that the erasure deletes, added after admission. */
     private static final class FrozenReplies implements PersonDataCatalog.Store {
         private final List<ScopedReply> rows = new CopyOnWriteArrayList<>();
@@ -2384,15 +2355,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             erased.addAll(selection.rows());
             return selection.rows().size();
         }
-
-        @Override
-        public int getOrder() {
-            return 1;
-        }
     }
-
-    @PersonDataStores({"recovery_growing_store"})
-    private record GrowingStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
     /**
      * A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. While a test
@@ -2463,8 +2426,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     private record StoppedErasure(UUID request, long administrator, long person, long provider, String subject) {}
 
     private PersonDataService growingService(GrowingStore store) {
-        return advisedService(
-                new PersonDataRegistry(List.of(new GrowingStores(List.of(store)))), List.of(), (kind, refs) -> {});
+        return advisedService(TestDataOwner.registry(store), List.of(), (kind, refs) -> {});
     }
 
     private StoppedErasure stoppedErasure(PersonDataService stopping, String state, @Nullable String failureCode) {
@@ -2534,12 +2496,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         if (holdsIdentity) assertThat(holder.getFirst()).isEqualTo(stopped.request());
         else assertThat(holder.getFirst()).isNull();
     }
-
-    @PersonDataStores({"recovery_failing_store"})
-    private record RecoveryStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
-
-    @PersonDataStores({"recovery_restart_account", "recovery_restart_later"})
-    private record RestartStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
     /** A version 6 manifest whose facts erase the given people, written as the journal writes their references. */
     private String personFacts(long administratorId, String... refs) {

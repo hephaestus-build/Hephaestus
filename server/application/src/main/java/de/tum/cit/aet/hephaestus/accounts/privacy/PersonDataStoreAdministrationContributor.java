@@ -29,11 +29,6 @@ final class PersonDataStoreAdministrationContributor implements PersonDataCatalo
     }
 
     @Override
-    public int getOrder() {
-        return 950;
-    }
-
-    @Override
     public PersonDataSelection select(PersonScope person) {
         return new PersonDataSelection(jdbc.query(
                 """

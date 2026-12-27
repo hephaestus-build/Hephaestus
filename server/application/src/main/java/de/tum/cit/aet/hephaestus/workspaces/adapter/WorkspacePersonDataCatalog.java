@@ -41,8 +41,7 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
                         "FALSE",
                         "workspace_id,enabled,required_connection_ids,revision",
                         "workspace_id",
-                        "",
-                        0),
+                        ""),
                 new PersonalSpacePersonDataStore(jdbc, mapper, personalSpaces));
     }
 
@@ -63,8 +62,7 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
                     OF_THE_PERSON,
                     "workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,get_started_hidden_at,public_activity_seen,joined_at,left_at,last_left_at,never_joined",
                     "workspace_id,account_id",
-                    "",
-                    550);
+                    "");
         }
 
         @Override

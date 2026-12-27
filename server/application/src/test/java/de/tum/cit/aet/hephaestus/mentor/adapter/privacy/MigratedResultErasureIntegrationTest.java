@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -296,7 +298,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         var frozen = select(person);
 
         assertThat(feedbackCopies().externalDeliveries(Objects.requireNonNull(frozen.get("feedback_copy"))))
-                .containsExactly(new PersonDataContributor.ExternalDelivery(migrated.getWorkspaceId(), POSTED_COMMENT));
+                .containsExactly(new ExternalDelivery(migrated.getWorkspaceId(), POSTED_COMMENT));
 
         eraseInOrder(frozen, person);
 
@@ -802,7 +804,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     private List<PersonDataContributor> inOrder() {
         return practices.contributors().stream()
-                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                .sorted(Comparator.comparingInt(store -> TestDataOwner.position(store.store())))
                 .toList();
     }
 

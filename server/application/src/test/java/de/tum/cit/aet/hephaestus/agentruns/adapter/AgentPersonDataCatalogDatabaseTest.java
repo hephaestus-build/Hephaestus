@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
@@ -270,7 +271,8 @@ class AgentPersonDataCatalogDatabaseTest {
         var transactions = new TransactionTemplate(
                 new DataSourceTransactionManager(Objects.requireNonNull(plain.getDataSource())));
         transactions.executeWithoutResult(transaction -> frozen.stream()
-                .sorted(Comparator.comparingInt(entry -> entry.store().getOrder()))
+                .sorted(Comparator.comparingInt(
+                        entry -> TestDataOwner.position(entry.store().store())))
                 .forEach(entry -> entry.store().erase(entry.selection(), person)));
         assertThat(plain.queryForList("SELECT id FROM review_job WHERE id=?", UUID.class, job))
                 .isEmpty();

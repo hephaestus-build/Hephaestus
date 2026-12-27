@@ -58,8 +58,7 @@ class ThreadMessageMigrationTest {
                 "t.workspace_id=984100 AND t.actor='42'",
                 "id,workspace_id,item_id,thread_ref,actor,provider",
                 "id,workspace_id",
-                "actor=NULL",
-                -216);
+                "actor=NULL");
         var frozen = old.select(scope);
         var before = PersonDataBundles.records(old, frozen, scope);
         assertThat(before).hasSize(1);
