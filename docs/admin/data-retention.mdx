@@ -73,6 +73,8 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 | Work-place copy of a pull or merge request review | Two hours after the review's seal, or earlier when the review's inputs expire | None | The same job |
 | Evidence-copy receipts | As long as their review job row. A pending sandbox cleanup identity stays until sandbox deletion succeeds. | `hephaestus.agent.row-retention` | The same job. Person erasure and workspace purge clear the identities earlier, and each server retries physical removal until it succeeds. |
 | Recorded files of a running attempt, for a server that rebuilds its folder | While the attempt runs | None | A server reconcile pass every 30 seconds. Person erasure and workspace purge delete them at once. |
+| Contents of the steps of a review: loop keys, outputs and errors | 14 days after the job ends. They go at once when the review loses its access or its source. Without a complete receipt of the copy, they go in the first pass after the end. | `hephaestus.agent.payload-retention` | A server job every 6 hours. Person erasure deletes the steps at once. |
+| Steps of a review, without their contents | As long as their review job row | `hephaestus.agent.row-retention` | The same job |
 | Evidence of an item event | Replaced by a marker 30 days after it is recorded | `hephaestus.item-event-ledger.retain-for` | A server job every 15 minutes |
 | Item events that nothing references | 30 days after their decision | `hephaestus.item-event-ledger.retain-for` | The same job |
 | Item events that stay pending | They expire after 7 days. The expired row goes 30 days later. | `ITEM_EVENT_LEDGER_PENDING_LAPSE_AFTER`, `hephaestus.item-event-ledger.retain-for` | The same job |

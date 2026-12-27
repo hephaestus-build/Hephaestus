@@ -818,11 +818,14 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("attempt") int attempt,
             @Param("nextRunId") UUID nextRunId);
 
+    /** The caller bound the workspace: the steps show no row without it. */
     @Query("SELECT DISTINCT j.reviewId FROM ReviewJob j"
             + " WHERE j.workspaceId = :workspaceId AND j.reviewId IN :reviewIds AND (j.output IS NOT NULL"
             + " OR j.outcome IS NOT NULL OR j.measuredStatus IS NOT NULL"
             + " OR EXISTS (SELECT 1 FROM ReviewCompositionBasis b"
-            + " WHERE b.workspaceId = j.workspaceId AND b.jobId = j.id))")
+            + " WHERE b.workspaceId = j.workspaceId AND b.jobId = j.id)"
+            + " OR EXISTS (SELECT 1 FROM ReviewStep s"
+            + " WHERE s.workspaceId = j.workspaceId AND s.jobId = j.id AND s.content IS NOT NULL))")
     List<UUID> findReviewsHoldingOutput(
             @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
@@ -840,6 +843,24 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                     + " AND processing_status IN ('DONE','FAILED')",
             nativeQuery = true)
     int clearSettledOutputs(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    /**
+     * Deletes the contents of the steps of these reviews, and leaves the steps. A job that can still go on keeps them.
+     *
+     * @return the steps cleared
+     */
+    @Query(value = "SELECT public.clear_review_steps(:workspaceId, CAST(:reviewIds AS uuid[]))", nativeQuery = true)
+    long clearSteps(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    /**
+     * Deletes the contents of the steps of jobs that ended before {@code cutoff}, and of ended jobs whose copy of the
+     * work has no complete receipt.
+     *
+     * @return the steps cleared
+     */
+    @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")
+    @Query(value = "SELECT public.expire_review_steps(:cutoff, :batchSize)", nativeQuery = true)
+    long expireSteps(@Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
 
     @Query("SELECT COUNT(r) > 0 FROM Review r"
             + " WHERE r.workspaceId = :workspaceId AND r.id = :reviewId AND r.cancelRequested = true")
