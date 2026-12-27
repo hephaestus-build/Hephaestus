@@ -126,12 +126,8 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
         // Checks, linked work and the repository tree are context.
         var sources = new HashSet<>(ScmDiscussionSource.PULL_REQUEST);
         sources.add(PullRequestContentSource.DIFF);
-        return new ItemEvidence("contracts/items/scm/pull_request.schema.json", PullRequestContentSource.CORE, sources);
-    }
-
-    @Override
-    public Map<SourceKind, String> ordinaryGaps() {
-        return ORDINARY_GAPS;
+        return new ItemEvidence(
+                "contracts/items/scm/pull_request.schema.json", PullRequestContentSource.CORE, sources, ORDINARY_GAPS);
     }
 
     @Override

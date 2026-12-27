@@ -133,9 +133,9 @@ public class DefaultReviewExecutionHandler {
         }
         // Every practice's inputs carry the item's record, so a capture reads its source even when no open practice
         // declares it, as on a retry whose remaining practices read only the code.
-        var descriptor = items.descriptorFor(item.kind())
-                .orElseThrow(() -> new IllegalStateException("The captured item kind has no descriptor"));
-        var itemEvidence = descriptor.evidence();
+        var itemEvidence = items.descriptorFor(item.kind())
+                .orElseThrow(() -> new IllegalStateException("The captured item kind has no descriptor"))
+                .evidence();
         var recordSource = itemEvidence.recordSource();
         var required = pinned.stream()
                 .flatMap(a -> practiceSources(a, level, item, recordSource).stream())
@@ -243,7 +243,7 @@ public class DefaultReviewExecutionHandler {
                                             .map(SourceKind::value)
                                             .sorted()
                                             .toList(),
-                                    descriptor.ordinaryGaps(),
+                                    itemEvidence.ordinaryGaps(),
                                     manifest)));
                 }
                 var reused = record(job, review.id(), copy, captureDecisions);

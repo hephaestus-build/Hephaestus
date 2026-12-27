@@ -70,12 +70,11 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     @Override
     public ItemEvidence evidence() {
         // The thread record holds the opening message and its replies.
-        return ItemEvidence.record("contracts/items/chat.thread.schema.json", RECORD_SOURCE);
-    }
-
-    @Override
-    public Map<SourceKind, String> ordinaryGaps() {
-        return Map.of(RECORD_SOURCE, THREAD_NOT_STORED_WHOLE);
+        return new ItemEvidence(
+                "contracts/items/chat.thread.schema.json",
+                RECORD_SOURCE,
+                Set.of(),
+                Map.of(RECORD_SOURCE, THREAD_NOT_STORED_WHOLE));
     }
 
     @Override

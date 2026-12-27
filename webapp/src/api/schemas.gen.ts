@@ -15972,7 +15972,7 @@ export const ResultDetailSchema = {
 		notRead: {
 			type: ["string", "null"],
 			description:
-				"What Hephaestus did not read of the sources that the observation rests on, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
 		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
@@ -19037,7 +19037,7 @@ export const ReviewResultSchema = {
 		notRead: {
 			type: ["string", "null"],
 			description:
-				"What Hephaestus did not read of the sources that the observation rests on, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
 		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
@@ -19253,7 +19253,7 @@ export const ReviewResultDetailSchema = {
 		notRead: {
 			type: ["string", "null"],
 			description:
-				"What Hephaestus did not read of the sources that the observation rests on, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
 		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
@@ -23327,7 +23327,7 @@ export const TrialOutcomeSchema = {
 		notRead: {
 			type: "string",
 			description:
-				"What Hephaestus did not read of the sources that the outcome rests on, as text to show. Null when it knows of nothing that it left out.",
+				"What Hephaestus did not read of the work and of the other sources that the outcome names, as text to show. Absent when it knows of nothing that it left out.",
 		},
 		outcome: {
 			$ref: "#/components/schemas/ResultOutcome",

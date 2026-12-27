@@ -117,6 +117,7 @@ class NotReadLineTest extends BaseUnitTest {
                 .filter(descriptor -> descriptor.kind().value().equals(item))
                 .findFirst()
                 .orElseThrow()
+                .evidence()
                 .ordinaryGaps()
                 .get(new SourceKind(kind));
 

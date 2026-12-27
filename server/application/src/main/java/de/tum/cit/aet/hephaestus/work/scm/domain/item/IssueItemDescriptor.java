@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -83,12 +82,10 @@ public class IssueItemDescriptor implements ItemDescriptor {
     @Override
     public ItemEvidence evidence() {
         return new ItemEvidence(
-                "contracts/items/scm/issue.schema.json", IssueContentSource.CORE, Set.of(IssueContentSource.COMMENTS));
-    }
-
-    @Override
-    public Map<SourceKind, String> ordinaryGaps() {
-        return Map.of(IssueContentSource.COMMENTS, ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE);
+                "contracts/items/scm/issue.schema.json",
+                IssueContentSource.CORE,
+                Set.of(IssueContentSource.COMMENTS),
+                Map.of(IssueContentSource.COMMENTS, ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE));
     }
 
     @Override
