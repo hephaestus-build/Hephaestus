@@ -53,6 +53,8 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(second.getName()).isEqualTo("New display name");
         assertThat(second.getReviewDigest()).isNotEqualTo(first.getReviewDigest());
         assertThat(second.getComparabilityClass()).isNotEqualTo(first.getComparabilityClass());
+        assertThat(first.getMeaningKey()).isEqualTo(first.getId());
+        assertThat(second.getMeaningKey()).isEqualTo(second.getId());
         assertThat(versions.definitionOf(first)).isEqualTo(definition);
         assertThat(presenter.viewCurrent(practice).changed()).containsExactly(PracticeDefinitionField.NAME);
         assertThat(presenter.viewCurrent(practice).reviewChanged()).isTrue();
@@ -93,6 +95,8 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
         var appended = versions.append(practice, edited, null);
         assertThat(appended.getReviewDigest()).isEqualTo(original.getReviewDigest());
         assertThat(appended.getId()).isNotEqualTo(original.getId());
+        assertThat(appended.getMeaningKey()).isEqualTo(original.getMeaningKey());
+        assertThat(presenter.viewCurrent(practice).reviewChanged()).isFalse();
         assertThat(presenter.viewCurrent(practice).changed())
                 .containsExactly(
                         PracticeDefinitionField.REVIEW_ON,

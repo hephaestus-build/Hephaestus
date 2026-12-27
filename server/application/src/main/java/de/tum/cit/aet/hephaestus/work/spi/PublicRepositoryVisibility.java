@@ -10,7 +10,8 @@ import org.springframework.util.Assert;
  * that freshness rule (ADR 0093 decision 13, ADR 0125 decision 7). The public activity pages and the scan export read it.
  * A proof of a private repository's readers has the same bound.
  * A repository that turned private stops counting at once when a sync or a provider event records it, and otherwise once
- * its confirmation ages out. Native SQL names the monitor {@code m} and binds {@code :visibilityMaxAgeSeconds} to
+ * its confirmation ages out. A confirmation also stops counting when the access that it was made with changes, which
+ * the view {@code repository_proof} decides. Native SQL names the monitor {@code m} and binds {@code :visibilityMaxAgeSeconds} to
  * {@link #maxAgeSeconds()}.
  */
 @Component
@@ -21,6 +22,7 @@ public class PublicRepositoryVisibility {
           AND m.repository_visibility_confirmed_at = m.public_observation_at
           AND m.repository_visibility_confirmed_at > statement_timestamp() - make_interval(secs => :visibilityMaxAgeSeconds)
           AND m.repository_visibility_confirmed_at <= statement_timestamp()
+          AND EXISTS (SELECT 1 FROM repository_proof proof WHERE proof.monitor_id = m.id AND proof.is_current)
         """;
 
     private final double maxAgeSeconds;

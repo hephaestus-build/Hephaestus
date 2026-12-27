@@ -31,8 +31,8 @@ class GuardTriggerTimingDatabaseTest {
                     "workspace.trg_reserve_workspace_slug",
                     "fires for a changed slug only, and a changed key column takes the stronger lock anyway"),
             Map.entry(
-                    "repository_to_monitor.repository_proof_keeps_attention",
-                    "sets the failed proof on NEW when a late answer would replace the connection problem"),
+                    "connection.connection_counts_repository_access",
+                    "counts a change of the access by setting NEW.repository_access_generation"),
             Map.entry(
                     "membership.membership_join_ends_never_joined",
                     "clears the mark of a contributor who joins by setting NEW.never_joined"),

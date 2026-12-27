@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798332659123-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="practice_version" columnName="review_digest"/>
+        </preConditions>
+        <comment>Give each version of a practice the key of what it expects. The versions of one practice with one stored review digest expect the same, so they get the lowest of their ids. The column has refused a version without a digest since the 1.0.0 baseline, and such a version would get its own id. Thus, each result is as current as before. The key is a value without a foreign key, because the version that it names can go. The guard refuses each change of a version, so it stops for this one statement. Digests and comparability classes stay. A second run gives the same keys.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.practice_version ADD COLUMN IF NOT EXISTS meaning_key bigint;
+            ALTER TABLE public.practice_version DISABLE TRIGGER practice_version_immutable;
+            UPDATE public.practice_version v SET meaning_key = COALESCE((SELECT min(same.id) FROM public.practice_version same
+                WHERE same.workspace_id = v.workspace_id AND same.practice_id = v.practice_id
+                    AND same.review_digest = v.review_digest), v.id);
+            ALTER TABLE public.practice_version ENABLE TRIGGER practice_version_immutable;
+            ALTER TABLE public.practice_version ALTER COLUMN meaning_key SET NOT NULL;
+        </sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+                ALTER TABLE public.practice_version DROP COLUMN IF EXISTS meaning_key</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798332659123-2" author="hephaestus">
+        <comment>A new version takes the key of the earlier versions of its practice with its review digest. If there are none, its own id starts a new key. The trigger computes the digest, because PostgreSQL fills a generated column only after it. It replaces a key that a statement gives. So no writer can keep a key while the digest changes, also when a definition only loses a field. A writer that must do that needs a change of this trigger first.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+CREATE OR REPLACE FUNCTION public.set_practice_version_meaning_key() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+ digest varchar(96) := public.practice_review_digest(NEW.definition);
+BEGIN
+ NEW.meaning_key := COALESCE((SELECT min(v.meaning_key) FROM public.practice_version v
+   WHERE v.workspace_id = NEW.workspace_id AND v.practice_id = NEW.practice_id AND v.review_digest = digest), NEW.id);
+ RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS practice_version_meaning_key ON public.practice_version;
+CREATE TRIGGER practice_version_meaning_key BEFORE INSERT ON public.practice_version
+    FOR EACH ROW EXECUTE FUNCTION public.set_practice_version_meaning_key();
+]]></sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+                DROP TRIGGER IF EXISTS practice_version_meaning_key ON public.practice_version;
+                DROP FUNCTION IF EXISTS public.set_practice_version_meaning_key()</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

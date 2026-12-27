@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -43,10 +42,9 @@ public class ReuseCandidateQuery {
 
     Optional<ReusableResult> find(long workspaceId, ReviewAssignmentId id) {
         var assignment = assignments.find(workspaceId, id).orElseThrow();
-        // A result of another version that asks for the same review is as good as one of this version.
-        var alike = reviewDigests
-                .reviewKeys(workspaceId, Set.of(id.practiceId()))
-                .alike(Set.of(assignment.practice().practiceVersionId()));
+        // Only a version with the same check can answer in place of a new check. The same meaning is not enough.
+        var alike =
+                reviewDigests.withSameDigest(workspaceId, assignment.practice().practiceVersionId());
         var candidate = results.findReuseCandidate(
                 workspaceId,
                 id.reviewId(),

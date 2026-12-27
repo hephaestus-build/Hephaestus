@@ -1,0 +1,52 @@
+package de.tum.cit.aet.hephaestus.work.workspace;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Deletes the stored readers of repositories in the transaction that ends the access which proved them. It decides about
+ * no access: a proof of an earlier access already does not count in {@code repository_proof}. It is the first
+ * listener, because the others lock reviews and sandboxes, and a transaction that ends a public proof locks the monitor
+ * before them.
+ */
+@Component
+@RequiredArgsConstructor
+class RepositoryProofCleanup {
+    private final RepositoryToMonitorRepository monitors;
+
+    @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onProblemChanged(ConnectionProblemChangedEvent event) {
+        if (event.problem().stopsSync()) settle(event.workspaceId(), event.kind());
+    }
+
+    /** Also published for a new credential of an active connection. */
+    @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onAccessRestored(ConnectionAccessRestoredEvent event) {
+        settle(event.workspaceId(), event.kind());
+    }
+
+    @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onDeactivated(ConnectionLifecycleEvent.Deactivated event) {
+        settle(event.workspaceId(), event.kind());
+    }
+
+    private void settle(long workspaceId, IntegrationKind kind) {
+        if (kind.family() == IntegrationFamily.SCM) monitors.settleProofs(workspaceId);
+    }
+}

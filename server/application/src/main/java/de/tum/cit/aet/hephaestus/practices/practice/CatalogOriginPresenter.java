@@ -69,7 +69,7 @@ public class CatalogOriginPresenter {
                     : new PracticeVersionRepository.PreviousDefinition(
                             Objects.requireNonNull(version.getId()),
                             previous.getDefinition(),
-                            previous.getReviewDigest());
+                            previous.getMeaningKey());
             history.add(versions.view(version, comparison, createdBy(version, creators)));
             previous = version;
         }

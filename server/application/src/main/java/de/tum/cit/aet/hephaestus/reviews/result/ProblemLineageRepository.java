@@ -24,9 +24,9 @@ public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, 
 
         /**
          * Whether a result of the same practice, item and developer that is newer than the cited problem's own result
-         * was measured another way than that result: with a version that asks for another review, with another model
-         * method, or it ended as it was written. Lineage compares only within one measurement, so the chain from the cited problem breaks there,
-         * and no row proves anything about now.
+         * was measured another way than that result: with a version of another meaning key, with another model
+         * method, or it ended as it was written. Lineage compares only within one measurement, so the chain from the
+         * cited problem breaks there, and no row proves anything about now.
          */
         boolean getUnchained();
     }

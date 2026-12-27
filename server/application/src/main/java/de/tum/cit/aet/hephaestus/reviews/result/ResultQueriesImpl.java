@@ -63,7 +63,8 @@ public class ResultQueriesImpl implements ResultQueries {
     private static final String CURRENTNESS = "CASE WHEN r.evidence_version=" + EvidenceVersion.MIGRATED
             + " THEN 'UNVERIFIABLE' WHEN r.ended_at IS NOT NULL THEN 'STALE' WHEN r.practice_version_id IS NULL OR NOT ("
             + Result.CAPTURED_PROOF_SQL
-            + ") THEN 'UNVERIFIABLE' WHEN " + ReviewPracticeFilters.CURRENT_DIGEST + " THEN 'CURRENT' ELSE 'STALE' END";
+            + ") THEN 'UNVERIFIABLE' WHEN " + ReviewPracticeFilters.CURRENT_MEANING
+            + " THEN 'CURRENT' ELSE 'STALE' END";
 
     @Override
     public Page<Result> list(

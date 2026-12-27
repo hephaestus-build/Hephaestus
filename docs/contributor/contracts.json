@@ -39,6 +39,15 @@
 		},
 		{
 			"module": "Practices",
+			"contract": "PracticeMeanings",
+			"kind": "call",
+			"calls": [
+				"keys(workspaceId: long, practiceIds: Set<Long>): MeaningKeys",
+				"withCurrentMeaning(workspaceId: long, versionIds: Set<Long>): Set<Long>"
+			]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeTrials",
 			"kind": "port",
 			"calls": [
@@ -80,10 +89,7 @@
 			"module": "Practices",
 			"contract": "ReviewDigests",
 			"kind": "call",
-			"calls": [
-				"reviewKeys(workspaceId: long, practiceIds: Set<Long>): PracticeReviewKeys",
-				"withCurrentDigest(workspaceId: long, versionIds: Set<Long>): Set<Long>"
-			]
+			"calls": ["withSameDigest(workspaceId: long, versionId: long): Set<Long>"]
 		},
 		{
 			"module": "Reviews",
@@ -246,7 +252,7 @@
 				"example: String?",
 				"limits: List<String>",
 				"lineNotes: boolean",
-				"reviewDigest: String",
+				"meaningKey: long",
 				"requiredState: Map<String, List<String>>?"
 			]
 		},
@@ -277,6 +283,11 @@
 		},
 		{
 			"module": "Practices",
+			"value": "MeaningKeys",
+			"parts": ["keyOfVersion: Map<Long, Long>"]
+		},
+		{
+			"module": "Practices",
 			"value": "PracticeLevel",
 			"parts": ["ITEM", "MEMBER"]
 		},
@@ -284,11 +295,6 @@
 			"module": "Practices",
 			"value": "PracticeLocks.HeldPractice",
 			"parts": ["slug: String", "kind: String"]
-		},
-		{
-			"module": "Practices",
-			"value": "PracticeReviewKeys",
-			"parts": ["keyOfVersion: Map<Long, Long>"]
 		},
 		{
 			"module": "Practices",
@@ -339,7 +345,7 @@
 				"practiceSlug: String",
 				"number: int",
 				"title: String?",
-				"reviewDigest: String",
+				"meaningKey: long",
 				"about: String?",
 				"whyItMatters: String?",
 				"whatGoodLooksLike: String?",

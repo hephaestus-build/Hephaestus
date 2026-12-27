@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -322,7 +323,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             monitored.setPrivate(false);
             repositoryRepository.save(monitored);
             jdbc.update(
-                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now() WHERE workspace_id=?",
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace.getId());
             jdbc.update("INSERT INTO public_activity_policy (id, allowed, version) VALUES (1,true,0)"
                     + " ON CONFLICT (id) DO UPDATE SET allowed=true");
@@ -725,7 +727,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             other.setPrivate(false);
             repositoryRepository.save(other);
             jdbc.update(
-                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now() WHERE workspace_id=?",
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace.getId());
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY, other);
@@ -1588,7 +1591,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             monitor.setNameWithOwner(unmonitored.getNameWithOwner());
             repositoryToMonitorRepository.save(monitor);
             jdbc.update(
-                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now() WHERE workspace_id=?",
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace.getId());
             record(guest, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             record(elsewhere, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY, unmonitored);
@@ -2147,8 +2151,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             ConnectionFixtures.connect(connectionLifecycle, connection);
             jdbc.update(
                     "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = statement_timestamp(),"
-                            + " public_observation_at = statement_timestamp()"
-                            + " WHERE workspace_id = ?",
+                            + " public_observation_at = statement_timestamp(), "
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id = ?",
                     workspace.getId());
         }
 
@@ -2408,7 +2412,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             repositoryRepository.save(monitored);
             jdbc.update(
                     "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(),"
-                            + " public_observation_at = now() WHERE id = ?",
+                            + " public_observation_at = now(), " + WITH_CURRENT_ACCESS + " WHERE id = ?",
                     monitorId(monitored));
             record(owner, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -994L, DAY, monitored);
             Long shown =

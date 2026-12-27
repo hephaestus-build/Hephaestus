@@ -99,6 +99,17 @@ Known-field presence distinguishes an unknown historical role from explicit Abou
 Java and TypeScript do not maintain separate canonical digest implementations.
 Reuse requires the same review digest and the frozen model-slot method. It does not require the same practice version.
 
+### Meaning key
+
+`practice_version.meaning_key` says which versions of one practice expect the same.
+It decides if a result is current, if work was already reviewed, and which problems, standings and scans are compared.
+The review digest does not decide these. It decides if an earlier result can be used in place of a new check.
+
+The database gives a new version the key of the earlier versions of its practice with the same review digest.
+If there are none, the ID of the new version starts a new key.
+The key is a value. It stays when the version that it names is deleted.
+A version never changes its key.
+
 ## Reading a practice from another module
 
 The Mentor and the research export use `Practices` in `practices.contract`.
@@ -124,9 +135,10 @@ A list that shows practices keeps this order and does not sort again.
 The usage report counts reviewed work across workspaces in one query.
 It reads only `workspace_id`, `id` and `kind` from `practice`.
 
-`ReviewDigests` compares versions by their review digest.
-`withCurrentDigest` keeps the versions that have the review digest of the current version of their practice.
-`reviewKeys` groups the versions of a practice that ask for the same review. A query can compare these keys without a read of `practice_version`.
+`PracticeMeanings` compares versions by their [meaning key](#meaning-key).
+`withCurrentMeaning` keeps the versions that expect the same as the current version of their practice.
+`keys` gives the key of each version of a practice. A query can compare these keys without a read of `practice_version`.
+`ReviewDigests` gives the versions with the same review digest. Only the reuse of a result asks it.
 
 `PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
 

@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
@@ -59,6 +60,9 @@ public class MeetingTransactions implements BeanPostProcessor {
      */
     public record Outcome<A, B>(boolean secondWaited, A first, B second) {}
 
+    /** What each of the three returned, and whether the second waited for the first. */
+    public record OutcomeOfThree<A, B, C>(boolean secondWaited, A first, B second, C third) {}
+
     /** Meets the two twice, once with each of them first. {@code fresh} makes the rows before each time. */
     public void meetInBothOrders(Runnable fresh, Tx<?> one, Tx<?> other) {
         fresh.run();
@@ -74,35 +78,82 @@ public class MeetingTransactions implements BeanPostProcessor {
         CompletableFuture<B> met = new CompletableFuture<>();
         boolean waited;
         try {
-            one.start(first.work(), ran);
-            Awaitility.await().atMost(PATIENCE).until(() -> one.stopped() || ran.isDone());
-            if (!one.stopped()) throw one.neverStopped(ran);
-            two.start(second.work(), met);
-            Awaitility.await().atMost(PATIENCE).until(() -> two.stopped() || met.isDone() || waits(two, one));
-            waited = !two.stopped() && !met.isDone();
-            if (second.stopAfter() != null && !two.stopped() && !waited) throw two.neverStopped(met);
+            startFirst(one, first, ran);
+            waited = startNext(two, second, met, one);
         } catch (Throwable failure) {
-            try {
-                finish(one, two);
-            } catch (AssertionError hanging) {
-                failure.addSuppressed(hanging);
-            }
+            letGoAfter(failure, one, two);
             throw failure;
         }
         finish(one, two);
-        one.failOnDeadlock();
-        two.failOnDeadlock();
         return new Outcome<>(waited, ran.join(), met.join());
     }
 
-    /** Lets both go on and waits for them, so neither still holds a lock when the next test starts. */
-    private static void finish(Side one, Side two) {
-        one.goOn();
-        two.goOn();
-        boolean firstEnded = one.ended();
-        boolean secondEnded = two.ended();
-        if (!firstEnded || !secondEnded)
-            throw new AssertionError("The " + (firstEnded ? "second" : "first") + " transaction does not end");
+    /**
+     * Also starts a third when the second has stopped, waits, or has ended. The first goes on when the third has come
+     * as far. Use it for a circle in which each of three waits for the next one.
+     */
+    public <A, B, C> OutcomeOfThree<A, B, C> meet(Tx<A> first, Tx<B> second, Tx<C> third) {
+        var one = new Side("first", first.stopAfter());
+        var two = new Side("second", second.stopAfter());
+        var three = new Side("third", third.stopAfter());
+        CompletableFuture<A> ran = new CompletableFuture<>();
+        CompletableFuture<B> met = new CompletableFuture<>();
+        CompletableFuture<C> joined = new CompletableFuture<>();
+        boolean waited;
+        try {
+            startFirst(one, first, ran);
+            waited = startNext(two, second, met, one);
+            startNext(three, third, joined, one, two);
+        } catch (Throwable failure) {
+            letGoAfter(failure, one, two, three);
+            throw failure;
+        }
+        finish(one, two, three);
+        return new OutcomeOfThree<>(waited, ran.join(), met.join(), joined.join());
+    }
+
+    private static <T> void startFirst(Side side, Tx<T> tx, CompletableFuture<T> result) {
+        side.start(tx.work(), result);
+        Awaitility.await().atMost(PATIENCE).until(() -> side.stopped() || result.isDone());
+        if (!side.stopped()) throw side.neverStopped(result);
+    }
+
+    /** Whether it waits for one of the earlier ones. */
+    private <T> boolean startNext(Side side, Tx<T> tx, CompletableFuture<T> result, Side... earlier) {
+        side.start(tx.work(), result);
+        Awaitility.await()
+                .atMost(PATIENCE)
+                .until(() -> side.stopped()
+                        || result.isDone()
+                        || Stream.of(earlier).anyMatch(holder -> waits(side, holder)));
+        boolean waited = !side.stopped() && !result.isDone();
+        if (tx.stopAfter() != null && !side.stopped() && !waited) throw side.neverStopped(result);
+        return waited;
+    }
+
+    private static void letGoAfter(Throwable failure, Side... sides) {
+        try {
+            letGo(sides);
+        } catch (AssertionError hanging) {
+            failure.addSuppressed(hanging);
+        }
+    }
+
+    private static void finish(Side... sides) {
+        letGo(sides);
+        for (Side side : sides) side.failOnDeadlock();
+    }
+
+    /** Lets all go on and waits for them, so none still holds a lock when the next test starts. */
+    private static void letGo(Side... sides) {
+        for (Side side : sides) side.goOn();
+        // Waits for each of them, also after one that does not end.
+        var hanging = Stream.of(sides)
+                .filter(side -> !side.ended())
+                .map(side -> side.name)
+                .toList();
+        if (!hanging.isEmpty())
+            throw new AssertionError("The " + String.join(" and the ", hanging) + " transaction does not end");
     }
 
     private boolean waits(Side waiting, Side holder) {
@@ -192,7 +243,7 @@ public class MeetingTransactions implements BeanPostProcessor {
 
         void failOnDeadlock() {
             if (deadlocked != null)
-                throw new AssertionError("The two transactions stop each other: they take the same locks in opposite"
+                throw new AssertionError("The transactions stop each other: they take the same locks in opposite"
                         + " orders. PostgreSQL ended the " + name + " one at: " + deadlocked);
         }
     }

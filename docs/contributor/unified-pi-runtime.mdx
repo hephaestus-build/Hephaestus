@@ -294,6 +294,8 @@ A Slack reply quotes nothing of an unavailable link, and does not count it as sh
 
 Prepared conversation feedback is `READY` feedback with the destination `CONVERSATION`.
 `prepared_conversation_feedback.json` lists at most three pieces for the conversation of the turn.
+It lists and counts only pieces that pass the delivery policy now, with the check that `show_feedback` makes.
+The read records no answer.
 The system prompt tells Hephaestus to raise at most one piece in each turn.
 The code sets no limit for each turn.
 
