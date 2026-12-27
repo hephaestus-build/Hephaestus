@@ -108,16 +108,7 @@ public class FeedbackProviderReadback {
             var locked =
                     feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElse(null);
             if (locked == null || locked.getDeveloperId() != row.getDeveloperId()) return;
-            var gone = retained.stream()
-                    .filter(snapshot -> snapshot.status() == CopyReadback.Status.GONE)
-                    .map(CopyReadback::copyId)
-                    .toList();
-            var deleted = requested.stream()
-                    .filter(request -> gone.contains(request.copyId()))
-                    .map(CopyReadRequest::externalRef)
-                    .toList();
             if (!actions.holds(owner)) return;
-            copies.removed(workspaceId, List.of(feedbackId), deleted);
             var state = (ObjectNode) locked.getComposition().deepCopy();
             // A thread that Hephaestus resolved from problem lineage is resolved by no person.
             var resolvedByHephaestus = copies.findResolvedByHephaestus(

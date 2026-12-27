@@ -123,6 +123,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     FeedbackErasure lineages;
 
     private boolean readbackUnavailable;
+    private boolean missingFromListing;
     private boolean movedByProvider;
 
     /** Whether the provider limits the reads of the notes, but not those of the summary. */
@@ -476,9 +477,31 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .singleElement()
                 .satisfies(copy -> assertThat(copy.status())
                         .isEqualTo(deleted ? CopyReadback.Status.GONE : CopyReadback.Status.FOUND));
-        assertThat(children().getFirst().getSeen()).isEqualTo(deleted ? "GONE" : "PRESENT");
+        assertThat(children().getFirst().getSeen()).isEqualTo("PRESENT");
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.updates).isZero();
+    }
+
+    @Test
+    void shouldRemoveANewCommentMissingFromTheFirstListing() {
+        prepare(false);
+        var transport = transport(false);
+        long ws = workspace.getId();
+        missingFromListing = true;
+        transport.sender().send(ws, feedbackId);
+
+        var copy = children().getFirst();
+        assertThat(repairs.status(ws, reviewId).copies())
+                .singleElement()
+                .satisfies(snapshot -> assertThat(snapshot.status()).isEqualTo(CopyReadback.Status.GONE));
+        assertThat(copy.getSeen()).isEqualTo("PRESENT");
+        assertThat(provider.physical).containsKey(copy.getId());
+
+        missingFromListing = false;
+        askToRemove(feedbackId);
+        transport.sender().send(ws, feedbackId);
+        assertThat(provider.deleted).containsExactly(copy.getId());
+        assertThat(provider.physical).isEmpty();
     }
 
     @Test
@@ -1761,7 +1784,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                         if (humanEdited) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.HUMAN_EDITED);
                         UUID external = UUID.fromString(copy.externalRef());
                         String body = provider.physical.get(external);
-                        if (body == null) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
+                        if (missingFromListing || body == null)
+                            return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
                         if (provider.otherAccount && authorRead)
                             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT);
                         if (!copy.writeMarker().equals(provider.markers.get(external)))

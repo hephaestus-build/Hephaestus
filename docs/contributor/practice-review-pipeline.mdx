@@ -2472,7 +2472,9 @@ So the card compares the highest generation of the replaced copies.
 
 Withdrawals and restores are decisions that an earlier release stored. Nothing records a new one.
 
-When the provider confirms a deletion, that comment no longer counts as posted on the card.
+A GitHub deletion event or the GitLab reconciliation marks a deleted comment as gone.
+The card then stops counting it as posted.
+A listing can omit a new comment, so a missing comment in the readback alone does not change the card.
 The card shows `REMOVED` when the last comment is gone and no other copy can still reach the work.
 This also applies to withdrawn feedback.
 
