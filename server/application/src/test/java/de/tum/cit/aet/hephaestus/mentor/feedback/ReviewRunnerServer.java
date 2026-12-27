@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.NodeScript;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -30,7 +31,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.MethodParameter;
@@ -136,29 +136,14 @@ final class ReviewRunnerServer implements AutoCloseable {
      * Runs the review runner in {@code workspace} until it ends.
      *
      * @param sessions what the model's session of each practice does, by the slug of the practice
-     * @return the exit code of the runner
      */
-    int run(Path workspace, Map<String, ?> sessions) throws IOException, InterruptedException {
-        String url = "http://127.0.0.1:" + server.getAddress().getPort();
-        var process = new ProcessBuilder(
-                        "node",
-                        DRIVER.toString(),
-                        workspace.toString(),
-                        url,
-                        Objects.requireNonNull(attempt.runId()).toString())
-                .redirectError(ProcessBuilder.Redirect.INHERIT)
-                .redirectOutput(ProcessBuilder.Redirect.INHERIT)
-                .start();
-        try (var input = process.getOutputStream()) {
-            input.write(mapper.writeValueAsBytes(sessions));
-        }
-        try {
-            if (!process.waitFor(2, TimeUnit.MINUTES))
-                throw new IllegalStateException("The review runner did not finish within two minutes");
-            return process.exitValue();
-        } finally {
-            process.destroyForcibly();
-        }
+    NodeScript.Ended run(Path workspace, Map<String, ?> sessions) throws IOException, InterruptedException {
+        return NodeScript.run(
+                DRIVER,
+                mapper.writeValueAsBytes(sessions),
+                workspace.toString(),
+                "http://127.0.0.1:" + server.getAddress().getPort(),
+                Objects.requireNonNull(attempt.runId()).toString());
     }
 
     @Override

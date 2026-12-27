@@ -1255,12 +1255,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 for (var file : staged.entrySet()) stageInto(workspace, file.getKey(), file.getValue());
 
                 try (var server = new ReviewRunnerServer(context, identity)) {
-                    assertThat(server.run(
-                                    workspace,
-                                    Map.of(
-                                            first.getSlug(), session("The export handler drops the failure cause"),
-                                            second.getSlug(), session("The export handler hides why it failed"))))
-                            .as("exit of the runner")
+                    var ended = server.run(
+                            workspace,
+                            Map.of(
+                                    first.getSlug(), session("The export handler drops the failure cause"),
+                                    second.getSlug(), session("The export handler hides why it failed")));
+                    assertThat(ended.exitCode())
+                            .as(() -> "exit of the runner: " + ended.errors())
                             .isZero();
                 }
 
