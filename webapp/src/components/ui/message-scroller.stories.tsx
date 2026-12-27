@@ -668,3 +668,53 @@ export const DarkMode = meta.story({
 	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });
+
+/** A list that mounts in a hidden box, as a story or a panel can before it shows. */
+function ShownLater() {
+	const [shown, setShown] = useState(false);
+	return (
+		<div className="flex h-full flex-col">
+			<MessageScrollerProvider anchorPeek={PEEK}>
+				<div className="flex gap-2">
+					<JumpToRow />
+					<Button variant="outline" onClick={() => setShown(true)}>
+						Show
+					</Button>
+				</div>
+				<div className={cn("min-h-0 flex-1", !shown && "hidden")}>
+					<MessageScroller>
+						<MessageScrollerViewport aria-label="Messages">
+							<Rows rows={rowsOf(30)} />
+						</MessageScrollerViewport>
+					</MessageScroller>
+				</div>
+			</MessageScrollerProvider>
+		</div>
+	);
+}
+
+/** A view without height has nothing to measure, so the list opens when the view gets one. */
+export const OpensWhenItIsShown = meta.story({
+	render: () => <ShownLater />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Show" }));
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		const anchor = canvas.getByText("Message m 24");
+		await waitFor(async () => {
+			await expect(Math.round(offsetOf(anchor, viewport))).toBe(PEEK);
+		});
+	},
+});
+
+/** A jump asked while the view is hidden waits for the view, as it waits for its row. */
+export const ScrollsToAMessageOnceItIsShown = meta.story({
+	render: () => <ShownLater />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Go to 10" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show" }));
+		const viewport = canvas.getByRole("region", { name: "Messages" });
+		const row = canvas.getByText("Message m 10");
+		await viewHeldStill(viewport);
+		await expect(Math.abs(offsetOf(row, viewport))).toBeLessThan(2);
+	},
+});
