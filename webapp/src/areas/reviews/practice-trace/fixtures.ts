@@ -363,6 +363,7 @@ export const ownItemTrace: OwnItemTrace = {
 		},
 	],
 	results: ownResults,
+	live: { cursor: "cursor", status: readyReview.status, stopping: false, practices: [] },
 };
 
 export function tracedItem(itemId: string) {

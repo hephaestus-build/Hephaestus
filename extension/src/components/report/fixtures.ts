@@ -35,6 +35,7 @@ export const OWN_TRACE: OwnItemTrace = {
 		},
 	],
 	results: [],
+	live: { cursor: "cursor", status: "COMPLETE", stopping: false, practices: [] },
 };
 
 export const READY: ReadyContext = {

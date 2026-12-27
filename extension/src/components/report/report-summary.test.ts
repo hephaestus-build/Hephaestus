@@ -30,6 +30,7 @@ function trace(review: Partial<OwnItemTrace["review"]>): OwnItemTrace {
 		},
 		events: [],
 		results: [],
+		live: { cursor: "cursor", status: review.status ?? "COMPLETE", stopping: false, practices: [] },
 	};
 }
 

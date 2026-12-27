@@ -70,6 +70,7 @@ function ownTrace(itemId: string): OwnItemTrace {
 			},
 		],
 		results: [],
+		live: { cursor: "cursor", status: "COMPLETE", stopping: false, practices: [] },
 	};
 }
 

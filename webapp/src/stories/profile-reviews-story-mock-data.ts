@@ -106,6 +106,7 @@ export const openProfileReviewDetail: ProfileReviewDetail = {
 			{ name: "Review requested", displayName: "Activity recorded", occurredAt: daysBefore(2) },
 		],
 		results: openProfileReview.results,
+		live: { cursor: "cursor", status: openReview.status, stopping: false, practices: [] },
 	},
 };
 

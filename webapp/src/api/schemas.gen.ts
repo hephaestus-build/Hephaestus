@@ -10872,6 +10872,9 @@ export const OwnItemTraceSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
+		live: {
+			$ref: "#/components/schemas/ReviewLive",
+		},
 		results: {
 			type: "array",
 			items: {
@@ -10882,7 +10885,7 @@ export const OwnItemTraceSchema = {
 			$ref: "#/components/schemas/ReviewRef",
 		},
 	},
-	required: ["events", "item", "results", "review"],
+	required: ["events", "item", "live", "results", "review"],
 } as const;
 
 export const OwnMentoringPlanSchema = {
@@ -17089,6 +17092,9 @@ export const ReviewDetailSchema = {
 		kind: {
 			$ref: "#/components/schemas/ReviewKind",
 		},
+		live: {
+			$ref: "#/components/schemas/ReviewLive",
+		},
 		model: {
 			type: ["string", "null"],
 		},
@@ -17211,6 +17217,7 @@ export const ReviewDetailSchema = {
 		"itemVersion",
 		"jobCount",
 		"kind",
+		"live",
 		"model",
 		"orderedAt",
 		"origin",
@@ -17973,6 +17980,73 @@ export const ReviewListSortSchema = {
 	enum: ["NEWEST", "OLDEST"],
 } as const;
 
+export const ReviewLiveSchema = {
+	type: "object",
+	description:
+		"What a page shows of a review while it runs, for this reader only. To follow it, open the event stream at the address of this read followed by /events, with cursor in the after parameter. Each changed event says to read again. A client without a stream repeats this read. Feedback that is written after the review ended does not change this part, so read again to find it.",
+	properties: {
+		cursor: {
+			type: "string",
+			description:
+				"Names this state for this reader. A client compares it and reads nothing from it",
+		},
+		practices: {
+			type: "array",
+			description:
+				"The practices that the reader may see. A person sees those that review their own work",
+			items: {
+				$ref: "#/components/schemas/ReviewLivePractice",
+			},
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewStatus",
+		},
+		stopReason: {
+			$ref: "#/components/schemas/ReviewStopReason",
+			description:
+				"Why the review stopped. Absent while it is open, after a complete review, and for a reader who sees only the status",
+		},
+		stopping: {
+			type: "boolean",
+			description: "Someone asked to cancel the review, and it has not ended yet",
+		},
+	},
+	required: ["cursor", "practices", "status", "stopping"],
+} as const;
+
+export const ReviewLivePracticeSchema = {
+	type: "object",
+	description: "Where one practice stands in a review, as far as the reader may see it.",
+	properties: {
+		finished: {
+			type: "integer",
+			format: "int32",
+			description: "How many of the listed items are finished. Absent where listed is absent",
+		},
+		listed: {
+			type: "integer",
+			format: "int32",
+			description:
+				"How many items the practice checks. Absent where the reader does not see the count",
+		},
+		name: {
+			type: "string",
+			description: "The practice's name in the version that the review uses",
+		},
+		reason: {
+			type: "string",
+			description: "Why the practice was withheld or failed",
+		},
+		slug: {
+			type: "string",
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewPracticeStatus",
+		},
+	},
+	required: ["name", "slug", "status"],
+} as const;
+
 export const ReviewMethodSchema = {
 	type: "object",
 	properties: {
@@ -18327,7 +18401,8 @@ export const ReviewPracticeCountsSchema = {
 
 export const ReviewPracticeStatusSchema = {
 	type: "string",
-	enum: ["QUEUED", "READY", "RUNNING", "DONE", "WITHHELD", "FAILED"],
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["QUEUED", "READY", "RUNNING", "DONE", "WITHHELD", "FAILED"],
 } as const;
 
 export const ReviewProblemSchema = {

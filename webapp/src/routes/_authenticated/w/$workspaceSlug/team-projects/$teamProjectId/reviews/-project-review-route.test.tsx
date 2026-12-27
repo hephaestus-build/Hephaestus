@@ -110,6 +110,7 @@ function summary(
 function detail(review: Wire<ReviewSummary>): Wire<ReviewDetail> {
 	return {
 		...review,
+		live: { cursor: "cursor", status: review.status, stopping: false, practices: [] },
 		generatedPaths: null,
 		runtime: null,
 		usage: {

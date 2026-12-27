@@ -5812,6 +5812,7 @@ export type OwnItemEvent = {
 export type OwnItemTrace = {
 	events: Array<OwnItemEvent>;
 	item: ItemRef;
+	live: ReviewLive;
 	results: Array<ResultList>;
 	review: ReviewRef;
 };
@@ -8252,6 +8253,7 @@ export type ReviewDetail = {
 	itemVersion: string | null;
 	jobCount: number;
 	kind: ReviewKind;
+	live: ReviewLive;
 	model: string | null;
 	orderedAt: string;
 	origin: ReviewOrigin;
@@ -8515,6 +8517,53 @@ export type ReviewListOrder = "NEWEST" | "OLDEST";
 
 export type ReviewListSort = "NEWEST" | "OLDEST";
 
+/**
+ * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream at the address of this read followed by /events, with cursor in the after parameter. Each changed event says to read again. A client without a stream repeats this read. Feedback that is written after the review ended does not change this part, so read again to find it.
+ */
+export type ReviewLive = {
+	/**
+	 * Names this state for this reader. A client compares it and reads nothing from it
+	 */
+	cursor: string;
+	/**
+	 * The practices that the reader may see. A person sees those that review their own work
+	 */
+	practices: Array<ReviewLivePractice>;
+	status: ReviewStatus;
+	/**
+	 * Why the review stopped. Absent while it is open, after a complete review, and for a reader who sees only the status
+	 */
+	stopReason?: ReviewStopReason;
+	/**
+	 * Someone asked to cancel the review, and it has not ended yet
+	 */
+	stopping: boolean;
+};
+
+/**
+ * Where one practice stands in a review, as far as the reader may see it.
+ */
+export type ReviewLivePractice = {
+	/**
+	 * How many of the listed items are finished. Absent where listed is absent
+	 */
+	finished?: number;
+	/**
+	 * How many items the practice checks. Absent where the reader does not see the count
+	 */
+	listed?: number;
+	/**
+	 * The practice's name in the version that the review uses
+	 */
+	name: string;
+	/**
+	 * Why the practice was withheld or failed
+	 */
+	reason?: string;
+	slug: string;
+	status: ReviewPracticeStatus;
+};
+
 export type ReviewMethod = {
 	epoch: number;
 	modelDigest: string;
@@ -8624,7 +8673,10 @@ export type ReviewPracticeCounts = {
 	resultsMarkedIncorrect: null | number;
 };
 
-export type ReviewPracticeStatus = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WITHHELD" | "FAILED";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ReviewPracticeStatus = string;
 
 export type ReviewProblem = {
 	acceptedAt: string | null;

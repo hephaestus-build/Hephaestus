@@ -5609,14 +5609,30 @@ export const zReviewPracticeCounts = z.object({
 		.nullable(),
 });
 
-export const zReviewPracticeStatus = z.enum([
-	"QUEUED",
-	"READY",
-	"RUNNING",
-	"DONE",
-	"WITHHELD",
-	"FAILED",
-]);
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zReviewPracticeStatus = z.string();
+
+/**
+ * Where one practice stands in a review, as far as the reader may see it.
+ */
+export const zReviewLivePractice = z.object({
+	finished: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	listed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	name: z.string(),
+	reason: z.string().optional(),
+	slug: z.string(),
+	status: zReviewPracticeStatus,
+});
 
 export const zReviewQueueState = z.enum(["WAITING", "HELD", "RUNNING"]);
 
@@ -5920,6 +5936,17 @@ export const zReviewStatusCounts = z.object({
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zReviewStopReason = z.string();
+
+/**
+ * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream at the address of this read followed by /events, with cursor in the after parameter. Each changed event says to read again. A client without a stream repeats this read. Feedback that is written after the review ended does not change this part, so read again to find it.
+ */
+export const zReviewLive = z.object({
+	cursor: z.string(),
+	practices: z.array(zReviewLivePractice),
+	status: zReviewStatus,
+	stopReason: zReviewStopReason.optional(),
+	stopping: z.boolean(),
+});
 
 /**
  * The totals of the four staff Practice reviews lists in the selected scope
@@ -7892,6 +7919,7 @@ export const zOffsetPageDtoResultList = z.object({
 export const zOwnItemTrace = z.object({
 	events: z.array(zOwnItemEvent),
 	item: zItemRef,
+	live: zReviewLive,
 	results: z.array(zResultList),
 	review: zReviewRef,
 });
@@ -8549,6 +8577,7 @@ export const zReviewDetail = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	kind: zReviewKind,
+	live: zReviewLive,
 	model: z.string().nullable(),
 	orderedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	origin: zReviewOrigin,
