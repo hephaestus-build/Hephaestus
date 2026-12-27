@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
+import de.tum.cit.aet.hephaestus.reviews.context.CopyContents;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
@@ -73,6 +74,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.eclipse.jgit.api.Git;
@@ -167,10 +169,10 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         doAnswer(invocation -> {
                     Map<String, Path> paths = invocation.getArgument(3);
                     for (var entry : paths.entrySet()) frozen.put(entry.getKey(), Files.readAllBytes(entry.getValue()));
-                    return null;
+                    return "d".repeat(64);
                 })
                 .when(inputs)
-                .record(any(), anyLong(), anyInt(), anyMap());
+                .record(anyLong(), any(), any(), anyMap(), any());
         when(inputs.list(any()))
                 .thenAnswer(_ -> frozen.entrySet().stream()
                         .map(entry -> new AttemptInputs.RecordedFile(
@@ -203,11 +205,13 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                     }
                     default -> Answers.RETURNS_DEFAULTS.answer(invocation);
                 });
-        var captures = mock(
-                EvidenceCaptures.class,
-                invocation -> invocation.getMethod().getName().equals("finishCapture")
-                        ? (AutoCloseable) () -> {}
-                        : Answers.RETURNS_DEFAULTS.answer(invocation));
+        var captures = mock(EvidenceCaptures.class, invocation -> {
+            if (!invocation.getMethod().getName().equals("finishCapture"))
+                return Answers.RETURNS_DEFAULTS.answer(invocation);
+            Function<UUID, CopyContents> record = invocation.getArgument(1);
+            var _ = record.apply(UUID.randomUUID());
+            return (AutoCloseable) () -> {};
+        });
         return new JobEvidenceFiles(
                 new FabricLayout(root.resolve(replica).toString()),
                 jobs,

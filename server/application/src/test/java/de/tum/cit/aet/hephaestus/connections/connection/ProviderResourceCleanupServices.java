@@ -108,6 +108,7 @@ public final class ProviderResourceCleanupServices {
                 beans.getBean(ConnectionService.class),
                 resources,
                 registrations,
+                beans.getBean(ConnectionWebhooks.class),
                 beans.getBean(WorkspaceProviderAccounts.class),
                 beans.getBean(WorkspaceSummaryQuery.class),
                 beans.getBean(ConnectedRepositories.class),

@@ -62,6 +62,13 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     List<UUID> resultIds(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
 
     @Modifying
+    @Query(value = """
+        DELETE FROM review_attempt_input i WHERE i.workspace_id=:ws AND EXISTS(SELECT 1 FROM review_item m
+         WHERE m.job_id=i.job_id AND m.workspace_id=i.workspace_id AND m.item_id=ANY(CAST(:itemIds AS bigint[])))
+        """, nativeQuery = true)
+    int deleteCapturedWork(long ws, Long[] itemIds);
+
+    @Modifying
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
     int deleteResults(long ws, UUID[] ids);
 

@@ -1502,8 +1502,6 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(connection.isDue(setup)).isFalse();
 
             monitor(7L);
-            // After a restart, no server remembers what GitLab refused.
-            connection.restart();
             assertThat(connection.isDue(setup)).isTrue();
             connection.check(setup);
 

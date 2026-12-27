@@ -32,6 +32,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,7 +75,7 @@ class TurnCallLedgerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var transactions = mock(PlatformTransactionManager.class);
-        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        lenient().when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         ledger = new ProxyCallLedger(
                 mock(LlmAdmissionService.class),
                 mock(ProductFeedbackDraftCalls.class),
@@ -93,6 +95,20 @@ class TurnCallLedgerTest extends BaseUnitTest {
         lenient().when(recorder.open(any())).thenReturn(UUID.randomUUID());
     }
 
+    /** A turn ends on the pause and has no retry to save. A row would say that it called its model. */
+    @Test
+    void shouldWriteNoRowForAPausedCallOfATurn() {
+        List<LlmUsageRecorder.OpenCall> rows = new ArrayList<>();
+        lenient().when(recorder.open(any())).thenAnswer(open -> {
+            rows.add(open.getArgument(0));
+            return UUID.randomUUID();
+        });
+
+        ledger.recordPaused(routing(admission(LlmPriceJson.write(PRICE))), "model-1", null);
+
+        assertThat(rows).isEmpty();
+    }
+
     private LlmUsageRecorder.OpenCall openWith(JsonNode admission) {
         ledger.open(routing(admission), new ProxyCallLedger.Bound(80, null), "model-1", null);
         var opened = ArgumentCaptor.forClass(LlmUsageRecorder.OpenCall.class);
@@ -102,7 +118,8 @@ class TurnCallLedgerTest extends BaseUnitTest {
 
     /** A turn on the workspace's own provider, with the given admission. */
     private ProxyRouting routing(JsonNode admission) {
-        when(turns.find(WORKSPACE_ID, turnId))
+        lenient()
+                .when(turns.find(WORKSPACE_ID, turnId))
                 .thenReturn(Optional.of(new ConversationTurnAccess.TurnState(
                         turnId,
                         UUID.randomUUID(),

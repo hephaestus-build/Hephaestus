@@ -135,6 +135,8 @@ The workspace, the owner, the practices, the choice of repositories and the conn
 - **Limits.** The adapter remembers when a provider told it to wait, and makes no call under that limit before then, for at most one day. Each server learns the limits on its own, and a restart forgets them.
 - **Events.** The inbox repeats the handling of an event. [Webhook delivery and retry order](./ingest-durability.mdx) has the rules.
 - **Webhooks.** Connection records a webhook before the adapter creates it. If the answer of the provider is lost, a later check finds the webhook and removes it.
+- **Renewed tokens.** Connection stores the time of a renewal before the request, and removes it when the result is known. A check that finds a time waits until the provider can no longer work on that request. It then only looks at the token, and a later check can renew it. `TokenRenewal.Rule` of the adapter says how long that is.
+- **Webhooks without an answer.** The connection stores the number of tries and the time of the next one, so another server goes on with them. They end with the connection.
 - **Refused credentials.** The adapter reports them through Access Changes. Connection shows the problem to the admin.
 - **Removals.** The cleanup repeats a removal. 24 hours after a disconnect, Hephaestus can delete the credential that the removal needs. Then an instance admin [finishes the removal](/admin/instance-admin#provider-resource-cleanup).
 
