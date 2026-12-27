@@ -396,7 +396,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             GHPullRequestReviewComment firstComment) {
         Long providerId = pullRequest.requireRepository().getProviderId();
         return threadRepository
-                .findGitHubThreadNativeId(providerId, pullRequest.getId(), threadDto.nodeId(), commentIds, firstId)
+                .findNativeIdByNodeOrComments(providerId, pullRequest.getId(), threadDto.nodeId(), commentIds, firstId)
                 .flatMap(id -> threadRepository.findByNativeIdAndProviderId(id, providerId))
                 .map(thread -> completeNodeId(thread, threadDto.nodeId()))
                 .orElseGet(() -> {

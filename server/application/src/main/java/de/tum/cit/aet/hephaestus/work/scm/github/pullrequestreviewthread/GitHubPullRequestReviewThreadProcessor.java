@@ -134,7 +134,7 @@ public class GitHubPullRequestReviewThreadProcessor {
         long providerId = Objects.requireNonNull(context.providerId());
         var ids = event.comments().stream().map(comment -> comment.id()).toList();
         var threadId = threadRepository
-                .findGitHubThreadNativeId(providerId, pullRequestId, event.nodeId(), ids, ids.getFirst())
+                .findNativeIdByNodeOrComments(providerId, pullRequestId, event.nodeId(), ids, ids.getFirst())
                 .orElse(null);
         if (threadId == null) return Optional.empty();
         threadRepository.lockByNativeIdAndProviderId(threadId, providerId);

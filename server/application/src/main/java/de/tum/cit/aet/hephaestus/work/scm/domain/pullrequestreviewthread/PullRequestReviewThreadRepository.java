@@ -49,7 +49,7 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
                           WHEN t.nodeId = :nodeId THEN 2 ELSE 3 END, t.id
             LIMIT 1
             """)
-    Optional<Long> findGitHubThreadNativeId(
+    Optional<Long> findNativeIdByNodeOrComments(
             @Param("providerId") long providerId,
             @Param("pullRequestId") long pullRequestId,
             @Param("nodeId") @Nullable String nodeId,
