@@ -524,6 +524,9 @@ export type AuthEventEventType =
 	| "PROVIDER_RESOURCE_RELEASE"
 	| "PRACTICE_REPOSITORY_CHANGE"
 	| "WORKSPACE_LLM_CONNECTION_CHANGE"
+	| "WORKSPACE_TOKEN_REPLACEMENT"
+	| "WORKSPACE_TOKEN_CONNECTION"
+	| "WORKSPACE_CREATION_WITH_TOKEN"
 	| "LLM_CONNECTION_CREATED"
 	| "LLM_CONNECTION_UPDATED"
 	| "LLM_CONNECTION_DELETED"
@@ -19548,7 +19551,7 @@ export type CreateWorkspaceErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * Only an instance admin may create a workspace here, the account has no link to the provider, or the provider is not enabled
+	 * Only an instance admin may create a workspace here, the account has no link to the provider, or the provider is not enabled, or the account needs a recent sign-in
 	 */
 	403: ProblemDetail;
 	/**
@@ -22169,7 +22172,7 @@ export type CreateConnectionErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * The account is not an admin of this workspace
+	 * The account is not an admin of this workspace or needs a recent sign-in to connect with a token
 	 */
 	403: ProblemDetail;
 	/**
@@ -22673,7 +22676,7 @@ export type ReplaceConnectionTokenErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * The account is not an admin of this workspace
+	 * The account is not an admin of this workspace or needs a recent sign-in
 	 */
 	403: ProblemDetail;
 	/**
