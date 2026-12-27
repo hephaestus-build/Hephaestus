@@ -128,7 +128,8 @@ export interface AnswerUseProps {
 	used: ConversationAnswerUse;
 	/** When the answer was written, to the second. */
 	answeredAt: Date;
-	/** The answer's words; their opening and close tell this disclosure apart from the others on the page. */
+	seq: number;
+	inThread: boolean;
 	text: string;
 }
 
@@ -136,9 +137,14 @@ export interface AnswerUseProps {
  * What Hephaestus used for one answer (ADR 0157 decision 8), closed until the person opens it. The server derives it
  * from rows; nothing here is model text. It never claims to be complete: every answer also read the conversation.
  */
-export function AnswerUse({ used, answeredAt, text }: AnswerUseProps) {
+export function AnswerUse({ used, answeredAt, text, seq, inThread }: AnswerUseProps) {
 	return (
-		<AnswerUseDisclosure answeredAt={answeredAt} text={text}>
+		<AnswerUseDisclosure
+			seq={seq}
+			scope={inThread ? "thread" : "conversation"}
+			answeredAt={answeredAt}
+			text={text}
+		>
 			{used.refs.length > 0 && <Sources refs={used.refs} />}
 			{used.cited && (
 				<UseGroup

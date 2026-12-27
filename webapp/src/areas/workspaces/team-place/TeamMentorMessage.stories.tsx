@@ -30,7 +30,9 @@ export const Default = meta.story({
 			canvas.getByRole("link", { name: "Students × Define in version 1" }),
 		).toHaveAttribute("href", "#version-1");
 		const lastCitation = canvas.getByRole("link", { name: "Students × Ideate in version 1" });
-		const used = canvas.getByRole("button", { name: /^What Hephaestus used/u });
+		const used = canvas.getByRole("button", {
+			name: /^What Hephaestus used \(team discussion message 3,/u,
+		});
 		await expect(precedes(lastCitation, used)).toBe(true);
 	},
 });

@@ -163,7 +163,10 @@ export function teamDiscussionEntry(entry: TeamEntry): TeamEntryData | undefined
 	if (mentor === undefined || member !== undefined) {
 		return undefined;
 	}
-	return { kind: "MENTOR", message: { id, createdAt, kind: entry.kind, ...mentor } };
+	return {
+		kind: "MENTOR",
+		message: { id, seq: entry.seq, createdAt, kind: entry.kind, ...mentor },
+	};
 }
 
 /** How often the discussion reads again while a question waits for Hephaestus's answer. */

@@ -9,6 +9,8 @@ const meta = preview.meta({
 	component: AnswerUse,
 	parameters: { layout: "padded" },
 	args: {
+		seq: 2,
+		inThread: false,
 		answeredAt: minutesBefore(5),
 		text: "Your last pull request states how to verify it, but the retry has no test.",
 		used: {
@@ -35,7 +37,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const trigger = canvas.getByRole("button", {
-			name: /^What Hephaestus used \(Hephaestus, .+: Your last pull request states how to verify it, but the retry has no test\.\)$/u,
+			name: /^What Hephaestus used \(conversation message 2, .+: Your last pull request states how to verify it, but the retry has no test\.\)$/u,
 		});
 		await expect(canvas.queryByText("Observations of your work")).toBeNull();
 		await userEvent.click(trigger);

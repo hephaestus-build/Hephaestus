@@ -48,7 +48,12 @@ export function TeamMentorMessage({ message, anchorLink, children }: TeamMentorM
 					<TeamCitations citations={message.citations} anchorLink={anchorLink} />
 					{children}
 					{/* Last, so the message's own evidence and options read before the list of what it used. */}
-					<TeamAnswerUse used={message.answerUse} answeredAt={message.createdAt} text={text} />
+					<TeamAnswerUse
+						seq={message.seq}
+						used={message.answerUse}
+						answeredAt={message.createdAt}
+						text={text}
+					/>
 				</>
 			) : (
 				<p className="text-sm text-muted-foreground italic">

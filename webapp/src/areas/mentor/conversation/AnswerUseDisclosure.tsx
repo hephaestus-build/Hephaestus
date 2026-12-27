@@ -4,11 +4,8 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { formatDateTime } from "@/lib/dates";
+import { formatNumber } from "@/lib/numbers";
 
-/**
- * The answer's words, shortened to its opening and its close, so that each disclosure on the page has its own
- * accessible name: two answers that start alike usually end differently.
- */
 function excerpt(text: string): string {
 	const words = text.replaceAll(/\s+/gu, " ").trim();
 	if (words.length <= 96) {
@@ -20,7 +17,9 @@ function excerpt(text: string): string {
 export interface AnswerUseDisclosureProps {
 	/** When the answer was written, to the second. */
 	answeredAt: Date;
-	/** The answer's words; their opening and close tell this disclosure apart from the others on the page. */
+	/** Message numbers start again in each thread. */
+	scope: "conversation" | "thread" | "team discussion";
+	seq: number;
 	text: string;
 	/** The groups of what the answer used, from rows. */
 	children: ReactNode;
@@ -30,11 +29,19 @@ export interface AnswerUseDisclosureProps {
  * The closed "What Hephaestus used" disclosure under an answer (ADR 0157 decision 8). Each kind of conversation fills
  * it from its own rows, so the private and the team conversation show one control.
  */
-export function AnswerUseDisclosure({ answeredAt, text, children }: AnswerUseDisclosureProps) {
+export function AnswerUseDisclosure({
+	scope,
+	seq,
+	answeredAt,
+	text,
+	children,
+}: AnswerUseDisclosureProps) {
+	const words = excerpt(text);
+	const subject = `${scope} message ${formatNumber(seq)}, ${formatDateTime(answeredAt)}`;
 	return (
 		<Collapsible>
 			<CollapsibleTrigger
-				aria-label={`What Hephaestus used (Hephaestus, ${formatDateTime(answeredAt)}: ${excerpt(text)})`}
+				aria-label={`What Hephaestus used (${subject}${words ? `: ${words}` : ""})`}
 				render={
 					<Button variant="ghost" size="xs" className="group -ml-2 w-fit text-muted-foreground" />
 				}

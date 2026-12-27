@@ -30,7 +30,7 @@ type ShownMessage = Pick<
 	ConversationEntry,
 	"kind" | "surface" | "text" | "createdAt" | "editedAt" | "deleted" | "links"
 > &
-	Partial<Pick<ConversationEntry, "used">>;
+	(Pick<ConversationEntry, "seq" | "parentEntryId" | "used"> | { used?: never });
 
 /** Marks a message written in Slack, so the reader knows where the conversation happened. */
 function SurfaceMarker({ surface }: Pick<ConversationEntry, "surface">) {
@@ -240,7 +240,13 @@ export function ConversationMessage({
 						),
 					)}
 				{!message.deleted && !streaming && message.used !== undefined && (
-					<AnswerUse used={message.used} answeredAt={message.createdAt} text={message.text} />
+					<AnswerUse
+						seq={message.seq}
+						inThread={message.parentEntryId !== undefined}
+						used={message.used}
+						answeredAt={message.createdAt}
+						text={message.text}
+					/>
 				)}
 				{children}
 				{rendersContent(actions) && <MessageFooter>{actions}</MessageFooter>}
