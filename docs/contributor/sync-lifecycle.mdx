@@ -111,9 +111,9 @@ If GitHub reports no account for a person, the sync can use their email address 
   The sync leaves these commits and completed commits alone.
 
 A push or a sync reads pending commits before failed commits.
-Older commits start with `NULL` and keep the previous selection rule.
-The sync reads them only if they have no contributor row.
-It skips a commit with an erased author and a known parent count.
+Older commits start with `NULL`.
+The sync reads them only if they have no contributor row and no parent count.
+A known parent count shows that an earlier sync read the commit.
 After the first read, the stored state controls retries.
 
 ### A sync reads all commits of a GitHub pull request
