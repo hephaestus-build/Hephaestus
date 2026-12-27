@@ -279,6 +279,8 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                         .succeedsWithin(Duration.ofSeconds(30));
             });
         }
+        // No lock protects the lineage any more, only the change that still waits for its answer.
+        retention.purgeWorkspace(workspace, days(now, 5));
 
         assertThat(exists("feedback", original)).isTrue();
         assertThat(exists("feedback", edit)).isTrue();
