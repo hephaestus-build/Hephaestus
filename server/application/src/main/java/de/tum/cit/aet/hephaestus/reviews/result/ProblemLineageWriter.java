@@ -35,8 +35,8 @@ import org.springframework.stereotype.Component;
  * L12). Identity, comparability and the proof of absence are the scan comparison's: a problem matches by its key or its
  * first citation, and No longer present needs a judged result of a changed version, unmarked and with
  * trusted coverage. An item review adds one condition, because its problems can cite any path and the model chooses
- * their keys: every text that the previous problem quoted must be gone from the newer capture. A renamed key or a
- * problem the model left out is then never mistaken for a repair. A row reads its identity from its problem. Rows
+ * their keys: every text that the previous problem quoted must be gone from the newer capture. A renamed key, or a
+ * problem that this or another model left out, is then never mistaken for a repair. A row reads its identity from its problem. Rows
  * written publish {@link ProblemLineageRecorded}, so the threads of the item's feedback follow them after the commit.
  */
 @Component

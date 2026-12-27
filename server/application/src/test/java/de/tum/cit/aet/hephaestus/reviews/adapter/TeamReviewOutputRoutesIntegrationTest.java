@@ -611,6 +611,19 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertNotComparable(comparison);
     }
 
+    @Test
+    void shouldCompareReviewsOfTwoMethodsWhenARowLinksTheirResults() {
+        pair(secondReview, second, "JUDGED");
+        otherModel(secondReview);
+
+        var comparison = compare(a, secondReview);
+
+        assertThat(comparison.path("comparison").asString()).isEqualTo("COMPARABLE");
+        assertThat(comparison.path("problems"))
+                .singleElement()
+                .satisfies(change -> assertThat(change.path("state").asString()).isEqualTo("UNCHANGED"));
+    }
+
     /** Measures the review with a method that asks for no model. */
     private void otherModel(UUID review) {
         assertThat(jdbc.update("""

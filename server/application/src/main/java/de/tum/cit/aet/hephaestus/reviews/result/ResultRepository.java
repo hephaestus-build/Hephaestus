@@ -446,14 +446,13 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("at") Instant at);
 
     /**
-     * The result that a newer item review's result compares its problems with: the newest earlier result of the same
-     * practice, item, developer and lineage, of a version that expects the same ({@code alikeVersionIds}, from
-     * {@code MeaningKeys}), measured with the same model method. It needs no currentness: a push ends the earlier
-     * claim, and the comparison is about that version. A result that a newer one outranked was never the previous
-     * decision, and a result with an active incorrect mark is no basis. A comparison never crosses a team boundary, as
-     * reuse does not (ADR 0167 decision 3).
+     * The earlier results that result {@code :resultId} can compare its problems with: of the same practice, item,
+     * developer and lineage, and of a version that expects the same ({@code alikeVersionIds}, from {@code MeaningKeys}).
+     * It needs no currentness: a push ends the earlier claim, and the comparison is about that version. A result that a
+     * newer one outranked was never the previous decision, and a result with an active incorrect mark is no basis. A
+     * comparison never crosses a team boundary, as reuse does not (ADR 0167 decision 3).
      */
-    @Query(value = """
+    String EARLIER_COMPARABLE = """
         SELECT r.* FROM result r
         JOIN result n ON n.id = :resultId AND n.workspace_id = r.workspace_id
         JOIN review_practice prior_method ON prior_method.review_id = r.review_id
@@ -472,14 +471,30 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           AND (prior_review.ordered_at < requested_review.ordered_at
             OR (prior_review.ordered_at = requested_review.ordered_at AND r.recorded_at < n.recorded_at))
           AND prior_method.method IS NOT NULL
-          AND prior_method.method->>'modelDigest' = requested_method.method->>'modelDigest'
-          AND prior_method.method->>'epoch' = requested_method.method->>'epoch'
           AND NOT EXISTS (SELECT 1 FROM result_mark m WHERE m.result_id = r.id
             AND m.workspace_id = r.workspace_id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)
-        ORDER BY prior_review.ordered_at DESC, r.recorded_at DESC, r.id DESC
-        LIMIT 1
-        """, nativeQuery = true)
+        """;
+
+    String NEWEST_COMPARABLE = " ORDER BY prior_review.ordered_at DESC, r.recorded_at DESC, r.id DESC LIMIT 1";
+
+    /** The result that the seal compares a new result with: the newest earlier one, whatever model or engine measured it. */
+    @Query(value = EARLIER_COMPARABLE + NEWEST_COMPARABLE, nativeQuery = true)
     Optional<Result> findPreviousComparable(
+            @Param("workspaceId") long workspaceId,
+            @Param("resultId") UUID resultId,
+            @Param("alikeVersionIds") Collection<Long> alikeVersionIds);
+
+    /**
+     * The result that a stored result was compared with. Between two model methods only a lineage row says that the seal
+     * compared them. Without one, nobody knows if their problems match, so they do not read as compared.
+     */
+    @Query(value = EARLIER_COMPARABLE + """
+          AND ((prior_method.method->>'modelDigest' = requested_method.method->>'modelDigest'
+              AND prior_method.method->>'epoch' = requested_method.method->>'epoch')
+            OR EXISTS (SELECT 1 FROM problem_lineage l WHERE l.workspace_id = r.workspace_id
+              AND l.result_id = n.id AND l.prior_result_id = r.id))
+        """ + NEWEST_COMPARABLE, nativeQuery = true)
+    Optional<Result> findRecordedComparable(
             @Param("workspaceId") long workspaceId,
             @Param("resultId") UUID resultId,
             @Param("alikeVersionIds") Collection<Long> alikeVersionIds);

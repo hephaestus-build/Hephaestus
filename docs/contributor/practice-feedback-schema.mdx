@@ -92,8 +92,10 @@ Neither INCORRECT nor ACCEPTED changes `ended_at`.
 Each mark requires a reason and has a remove-mark reverse action.
 
 `problem_lineage` records how each problem of an item review's result compares with the previous comparable result.
-The previous comparable result is the newest earlier result of the same practice version, item and developer.
-It has the same model method, and it is not outranked or marked incorrect.
+The previous comparable result is the newest earlier result of the same practice, item and developer.
+Its version has the same [meaning key](./practice-catalog.mdx#meaning-key), and it is not outranked or marked incorrect.
+It can have another model method.
+Earlier releases compared no results of two methods and wrote no rows for them. These results stay not compared.
 
 A row names the newer result, the previous result and the problem on each side.
 New has no previous problem, and No longer present (`ABSENT`) has no newer problem.

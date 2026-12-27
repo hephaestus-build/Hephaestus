@@ -105,6 +105,40 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
                 .isEqualTo(new ReviewChangeDTO(guided.id(), ReviewDifference.SAME, ReviewDifference.CHANGED));
     }
 
+    /** A scan does not check that the quoted text is gone, so a model that finds less proves nothing repaired. */
+    @Test
+    void shouldMatchProblemsAcrossModelsAndReadNoneAsAbsent() throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
+        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
+        sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the file is for"));
+        var first = closed(upstream, setup);
+        assertThat(jdbc.update("""
+                        UPDATE review_practice SET method = method || jsonb_build_object('models', '[]'::jsonb,
+                          'modelDigest', review_model_digest('[]'::jsonb)) WHERE review_id = ?
+                        """, first.id())).isOne();
+        push(
+                upstream,
+                Map.of("src/Main.java", "class Main {}\n// more\n", "src/Util.java", "class Util {}\n// more\n"));
+        sandbox.judgeFiles((slug, path) ->
+                path.equals("src/Main.java") ? Judgement.notMet("Name what the file is for") : Judgement.met());
+
+        var second = closed(upstream, setup);
+
+        assertThat(problems(second, false)).singleElement().satisfies(problem -> {
+            assertThat(problem.item().path()).isEqualTo("src/Main.java");
+            assertThat(problem.baselineState()).isEqualTo(ProblemBaselineState.UNCHANGED);
+        });
+        var report = mapper.readTree(
+                jdbc.queryForObject("SELECT report::text FROM review WHERE id = ?", String.class, second.id()));
+        assertThat(report.path("problemChanges").path("absent").asInt()).isZero();
+        assertThat(report.path("practices"))
+                .singleElement()
+                .satisfies(practice ->
+                        assertThat(practice.path("comparison").asString()).isEqualTo("METHOD_CHANGED"));
+        assertThat(summary(second, accountId(upstream.admin())).change())
+                .isEqualTo(new ReviewChangeDTO(first.id(), ReviewDifference.CHANGED, ReviewDifference.CHANGED));
+    }
+
     @Test
     void shouldClosePartialWithNotReviewedPairsWhenTheBudgetStopsAfterTheFirstFile() throws Exception {
         var cut = budgetCut();

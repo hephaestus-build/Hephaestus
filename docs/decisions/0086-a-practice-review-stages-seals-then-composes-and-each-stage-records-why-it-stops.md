@@ -589,3 +589,27 @@ The review records both outcomes. An internal review starts no delivery.
 
 `ProblemLineageIdentityMigrationTest` and `ProblemIdentityMigrationTest` were removed with the upgrade floor of 1.0.0-rc.26.
 They covered only the conversion of rows from before their change sets. No other decision or confirmation changes.
+
+## Update — 2026-12-27: problems are compared across model methods
+
+This update changes the updates of 2026-11-21. Lineage no longer requires the same model method.
+A new model, a new engine or a check without a model does not change what a problem is.
+
+- The previous comparable result can have another model method. The practice must still expect the same.
+- The proof of No longer present does not change. A model that only finds nothing closes no thread.
+- A newer result with another method breaks the chain from the cited problem, unless a lineage row links it.
+  That row must compare it with the result of the cited problem or with a newer one.
+- Earlier releases wrote no such rows. So a problem with stored results of two methods still has no standing.
+  Hephaestus does not calculate old results again.
+- A newer result without problems can have no row, because there is nothing to compare.
+  After a change of the method, the problem then has no standing.
+  A team page also shows two such reviews as not comparable when neither has a problem. Hephaestus does not guess.
+- Reuse of a result still requires the same method.
+
+Enforced by:
+
+- `ResultAdmissionIntegrationTest#shouldKeepProblemHistoryAcrossMethods`
+- `ResultAdmissionIntegrationTest#shouldNotRecordAProblemNoLongerPresentWithoutCompleteProofAcrossMethods`
+- `ResultAdmissionIntegrationTest#shouldReadNoStandingFromStoredResultsOfTwoMethodsThatNoRowLinks`
+- `FeedbackThreadResolutionIntegrationTest#shouldResolveAndReopenAThreadAcrossModels`
+- `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWithoutCompleteProof`

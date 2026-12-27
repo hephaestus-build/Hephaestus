@@ -637,6 +637,23 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     private static final CapturedTextProbe GONE = cited -> CapturedTextProbe.Presence.GONE;
 
+    /** The candidate of a review that did not read the work whole. */
+    private static ResultCandidate readInPart(ResultCandidate c) {
+        return new ResultCandidate(
+                c.practiceId(),
+                c.practiceVersionId(),
+                c.itemId(),
+                c.itemVersion(),
+                c.developerId(),
+                c.outcome(),
+                c.summary(),
+                c.explanation(),
+                c.evidence(),
+                c.example(),
+                incomplete((HostCoverage) c.coverage()),
+                c.problems());
+    }
+
     private static HostCoverage incomplete(HostCoverage host) {
         return new HostCoverage(
                 false, host.omitted(), host.reads(), host.truncatedReads(), host.failedReads(), host.receipts());
@@ -687,6 +704,86 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(standings.findStanding(workspaceId, cited))
                 .singleElement()
                 .satisfies(standing -> assertThat(standing.getUnchained()).isTrue());
+    }
+
+    @ParameterizedTest
+    @EnumSource(OtherMethod.class)
+    void shouldKeepProblemHistoryAcrossMethods(OtherMethod method) {
+        long workspaceId = scenario.workspace().getId();
+        var first = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var cited = List.of(problemOf(first));
+
+        var again =
+                sealedWith(method, "v2", 30, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+        assertThat(lineage.findByWorkspaceIdAndResultId(workspaceId, again))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getComparison()).isEqualTo(ProblemBaselineState.UNCHANGED);
+                    assertThat(row.getPriorResultId()).isEqualTo(first);
+                });
+        assertStanding(cited, again, "UNCHANGED", false);
+
+        var gone = sealedWith(method, "v3", 20, ResultOutcome.MET, UnaryOperator.identity(), GONE);
+        assertThat(lineageOf(gone)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.ABSENT, 1L));
+        assertStanding(cited, gone, "ABSENT", false);
+
+        var back = sealed("v4", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertStanding(cited, back, "NEW", false);
+    }
+
+    /** Another model that finds nothing repairs nothing: the proof is the one that the same model needs. */
+    @ParameterizedTest
+    @EnumSource(OtherMethod.class)
+    void shouldNotRecordAProblemNoLongerPresentWithoutCompleteProofAcrossMethods(OtherMethod method) {
+        sealed("a1", 60, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertThat(lineageOf(sealedWith(
+                        method,
+                        "a2",
+                        55,
+                        ResultOutcome.MET,
+                        UnaryOperator.identity(),
+                        quoted -> CapturedTextProbe.Presence.PRESENT)))
+                .as("the quoted text is still there")
+                .isEmpty();
+        sealed("b1", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertThat(lineageOf(sealedWith(
+                        method, "b2", 45, ResultOutcome.MET, UnaryOperator.identity(), CapturedTextProbe.NONE)))
+                .as("the capture cannot say whether the quoted text is there")
+                .isEmpty();
+        var unread = sealed("c1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertThat(lineageOf(sealedWith(
+                        method, "c2", 35, ResultOutcome.MET, ResultAdmissionIntegrationTest::readInPart, GONE)))
+                .as("the quoted text is gone, but the review did not read the work whole")
+                .isEmpty();
+        assertThat(standings.findStanding(scenario.workspace().getId(), List.of(problemOf(unread))))
+                .as("no result says how the problem stands now")
+                .noneMatch(standing -> !standing.getUnchained());
+        practiceVersions.append(
+                scenario.practice(),
+                DefinitionTestFixtures.withCriteria(
+                        practiceVersions.definitionOf(scenario.practice().getCurrentVersion()),
+                        "Show the expected result."),
+                scenarioAccountId);
+        sealed("d1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        practiceVersions.append(
+                scenario.practice(),
+                DefinitionTestFixtures.withCriteria(
+                        practiceVersions.definitionOf(scenario.practice().getCurrentVersion()),
+                        "Show the expected result and its unit."),
+                scenarioAccountId);
+        assertThat(lineageOf(sealedWith(method, "d2", 25, ResultOutcome.MET, UnaryOperator.identity(), GONE)))
+                .as("the practice expects something else now")
+                .isEmpty();
+    }
+
+    private void assertStanding(List<UUID> problem, UUID result, String comparison, boolean unchained) {
+        assertThat(standings.findStanding(scenario.workspace().getId(), problem))
+                .singleElement()
+                .satisfies(standing -> {
+                    assertThat(standing.getResultId()).isEqualTo(result);
+                    assertThat(standing.getComparison()).isEqualTo(comparison);
+                    assertThat(standing.getUnchained()).isEqualTo(unchained);
+                });
     }
 
     /**
@@ -835,24 +932,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(lineageOf(sealed("d1", 25, ResultOutcome.MET, GONE))).isEmpty();
         // A review that did not read the work whole.
         sealed("e1", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealed(
-                        "e2",
-                        15,
-                        ResultOutcome.MET,
-                        c -> new ResultCandidate(
-                                c.practiceId(),
-                                c.practiceVersionId(),
-                                c.itemId(),
-                                c.itemVersion(),
-                                c.developerId(),
-                                c.outcome(),
-                                c.summary(),
-                                c.explanation(),
-                                c.evidence(),
-                                c.example(),
-                                incomplete((HostCoverage) c.coverage()),
-                                c.problems()),
-                        GONE)))
+        assertThat(lineageOf(sealed("e2", 15, ResultOutcome.MET, ResultAdmissionIntegrationTest::readInPart, GONE)))
                 .isEmpty();
         // A person accepted the earlier result: a marked result proves no repair.
         var accepted = sealed("f1", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);

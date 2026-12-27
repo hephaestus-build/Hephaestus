@@ -23,10 +23,10 @@ public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, 
         UUID getResultId();
 
         /**
-         * Whether a result of the same practice, item and developer that is newer than the cited problem's own result
-         * was measured another way than that result: with a version of another meaning key, with another model
-         * method, or it ended as it was written. Lineage compares only within one measurement, so the chain from the
-         * cited problem breaks there, and no row proves anything about now.
+         * Whether the chain from the cited problem to now is broken, so that no row proves anything about now. It
+         * breaks at a result of the same practice, item and developer that is newer than the cited problem's own result
+         * when that newer result has a version of another meaning key, ended as it was written, or was measured with
+         * another model method and no row compares it with the cited problem's result or a newer one.
          */
         boolean getUnchained();
     }
