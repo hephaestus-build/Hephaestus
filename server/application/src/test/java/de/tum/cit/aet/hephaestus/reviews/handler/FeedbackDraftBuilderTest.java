@@ -253,6 +253,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         Set.of(),
                         List.of(),
                         Map.of()))
+                .hasMessage("A composed feedback text breaks the text policy: MENTION in page.body")
                 .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
                     assertThat(refused.field()).isEqualTo("page.body");
                     assertThat(refused.correction())
@@ -416,13 +417,11 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
         assertThat(FeedbackDraftBuilder.build(
                         job, request.apply("Keep the failure cause."), admitted, Set.of(resultId), List.of(), anchors))
                 .hasSize(1);
+        // The policy reads the text that is stored: without the white space at its start, and a title on one line.
+        boolean oneLine = field.equals("title") || field.equals("nextStep");
+        String mention = (oneLine ? "Keep the cause.\n\n" : "") + "    Ask @octocat about the cause.";
         assertThatThrownBy(() -> FeedbackDraftBuilder.build(
-                        job,
-                        request.apply("Ask @octocat about the cause."),
-                        admitted,
-                        Set.of(resultId),
-                        List.of(),
-                        anchors))
+                        job, request.apply(mention), admitted, Set.of(resultId), List.of(), anchors))
                 .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
                     assertThat(refused.destination()).isEqualTo(destination);
                     assertThat(refused.rule()).isEqualTo("MENTION");
