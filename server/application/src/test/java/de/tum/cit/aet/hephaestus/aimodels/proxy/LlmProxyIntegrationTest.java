@@ -1986,7 +1986,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(calls(job))
                 .singleElement()
-                .satisfies(call -> assertThat(call.state()).isEqualTo("ENDED"));
+                .satisfies(call -> assertThat(call.state()).isEqualTo("SETTLED"));
     }
 
     private Map<String, @Nullable Object> instanceBalance() {
