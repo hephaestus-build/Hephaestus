@@ -17,7 +17,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
+import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
@@ -100,10 +102,15 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
             this.trees = trees;
         }
 
+        private static boolean onProblem(Element method) {
+            return method.getEnclosingElement() instanceof TypeElement owner
+                    && owner.getQualifiedName().contentEquals(ProblemDetail.class.getName());
+        }
+
         @Override
         public @Nullable Void visitMethodInvocation(MethodInvocationTree call, @Nullable Void unused) {
             var method = trees.getElement(getCurrentPath());
-            if (method != null && method.getEnclosingElement().toString().equals(ProblemDetail.class.getName())) {
+            if (method != null && onProblem(method)) {
                 var args = call.getArguments();
                 switch (method.getSimpleName().toString()) {
                     case "setProperty" -> {
@@ -125,14 +132,14 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
                         var source = trees.getElement(new TreePath(getCurrentPath(), args.getFirst()));
                         if (source == null
                                 || !source.getSimpleName().contentEquals("getProperties")
-                                || !source.getEnclosingElement().toString().equals(ProblemDetail.class.getName()))
+                                || !onProblem(source))
                             throw new AssertionError("Use setProperty for new members: " + call);
                         count++;
                     }
                     default -> {}
                 }
             }
-            return super.visitMethodInvocation(call, unused);
+            return super.visitMethodInvocation(call, null);
         }
     }
 
