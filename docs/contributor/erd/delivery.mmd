@@ -72,6 +72,17 @@ erDiagram
         TIMESTAMPTZ posted_at
     }
 
+    Notice {
+        BIGINT workspace_id PK
+        VARCHAR(48) tool PK
+        VARCHAR(48) cause PK
+        VARCHAR(48) action "NOT NULL"
+        TIMESTAMPTZ closed_at
+        BIGINT connection_id "NOT NULL"
+        TIMESTAMPTZ opened_at "NOT NULL"
+        BIGINT revision "NOT NULL"
+    }
+
     NotificationSubscription {
         UUID id PK
         BIGINT account_id FK,UK "NOT NULL"

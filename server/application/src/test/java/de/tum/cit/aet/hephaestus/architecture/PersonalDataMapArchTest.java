@@ -71,6 +71,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * nothing links them to one.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
+            // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
+            "notice",
             // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
             // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
             // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.

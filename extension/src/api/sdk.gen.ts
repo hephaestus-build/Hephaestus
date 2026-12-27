@@ -1025,6 +1025,9 @@ import type {
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
+	ListWorkspaceNoticesData,
+	ListWorkspaceNoticesErrors,
+	ListWorkspaceNoticesResponses,
 	ListWorkspacesData,
 	ListWorkspacesErrors,
 	ListWorkspacesResponses,
@@ -9309,6 +9312,28 @@ export const assignModel = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * List workspace notices, with open problems first
+ */
+export const listWorkspaceNotices = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkspaceNoticesData, ThrowOnError>,
+): RequestResult<ListWorkspaceNoticesResponses, ListWorkspaceNoticesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListWorkspaceNoticesResponses,
+		ListWorkspaceNoticesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/notices",
+		...options,
 	});
 
 /**

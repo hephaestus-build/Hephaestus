@@ -138,6 +138,8 @@ tags:
   name: Workspace LLM
 - description: What an admin still has to set up in a workspace
   name: Workspace Setup
+- description: Problems that need a workspace admin
+  name: Workspace notices
 - name: account-public-activity
 - name: catalog-admin
 - name: failed-event
@@ -15644,6 +15646,55 @@ paths:
       summary: Assign a model to one purpose
       tags:
       - Model assignments
+  /workspaces/{workspaceSlug}/notices:
+    get:
+      operationId: listWorkspaceNotices
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceNotice"
+          description: The latest notice for each tool and cause
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List workspace notices, with open problems first"
+      tags:
+      - Workspace notices
   /workspaces/{workspaceSlug}/onboarding/me:
     get:
       operationId: getMemberOnboarding
@@ -45791,6 +45842,28 @@ components:
       - publicActivityAnswered
       - role
       - roleSource
+    WorkspaceNotice:
+      type: object
+      description: "A problem for the admins of the workspace, open until Hephaestus\
+        \ sees the recovery"
+      properties:
+        action:
+          $ref: "#/components/schemas/ConnectionProblemAction"
+        cause:
+          $ref: "#/components/schemas/ConnectionProblemType"
+        closedAt:
+          type: string
+          format: date-time
+        openedAt:
+          type: string
+          format: date-time
+        tool:
+          $ref: "#/components/schemas/IntegrationKind"
+      required:
+      - action
+      - cause
+      - openedAt
+      - tool
     WorkspaceOnboarding:
       type: object
       description: |-

@@ -12218,6 +12218,17 @@ export type WorkspaceMembership = {
 };
 
 /**
+ * A problem for the admins of the workspace, open until Hephaestus sees the recovery
+ */
+export type WorkspaceNotice = {
+	action: ConnectionProblemAction;
+	cause: ConnectionProblemType;
+	closedAt?: Date;
+	openedAt: Date;
+	tool: IntegrationKind;
+};
+
+/**
  * One member's view of setup in one workspace. <code>aiChoice</code> is the account's answer, the same in
  * every workspace; <code>aiOptions</code> says what this workspace has set up under each answer, which is
  * what differs between workspaces. <code>conversationRefusal</code> is this member's own answer from Hephaestus's admission.
@@ -25364,6 +25375,50 @@ export type AssignModelResponses = {
 };
 
 export type AssignModelResponse = AssignModelResponses[keyof AssignModelResponses];
+
+export type ListWorkspaceNoticesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/notices";
+};
+
+export type ListWorkspaceNoticesErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkspaceNoticesError =
+	ListWorkspaceNoticesErrors[keyof ListWorkspaceNoticesErrors];
+
+export type ListWorkspaceNoticesResponses = {
+	/**
+	 * The latest notice for each tool and cause
+	 */
+	200: Array<WorkspaceNotice>;
+};
+
+export type ListWorkspaceNoticesResponse =
+	ListWorkspaceNoticesResponses[keyof ListWorkspaceNoticesResponses];
 
 export type GetMemberOnboardingData = {
 	body?: never;

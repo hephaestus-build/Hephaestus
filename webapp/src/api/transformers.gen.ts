@@ -188,6 +188,7 @@ import type {
 	ListTeamReviewsResponse,
 	ListTeamVersionsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
+	ListWorkspaceNoticesResponse,
 	ListWorkspacesResponse,
 	MakeMyProductFeedbackPrivateResponse,
 	MarkConversationReadResponse,
@@ -2505,6 +2506,21 @@ export const setOwnMilestoneResponseTransformer = async (
 	data: any,
 ): Promise<SetOwnMilestoneResponse> => {
 	data = ownMentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+const workspaceNoticeSchemaResponseTransformer = (data: any) => {
+	if (data.closedAt) {
+		data.closedAt = new Date(data.closedAt);
+	}
+	data.openedAt = new Date(data.openedAt);
+	return data;
+};
+
+export const listWorkspaceNoticesResponseTransformer = async (
+	data: any,
+): Promise<ListWorkspaceNoticesResponse> => {
+	data = data.map((item: any) => workspaceNoticeSchemaResponseTransformer(item));
 	return data;
 };
 

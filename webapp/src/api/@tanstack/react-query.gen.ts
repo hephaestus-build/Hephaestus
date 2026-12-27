@@ -1069,6 +1069,10 @@ export {
 	listWorkspaceConfigAuditEventsOptions,
 	listWorkspaceConfigAuditEventsQueryKey,
 } from "./react-query/listWorkspaceConfigAuditEvents.gen.js";
+export {
+	listWorkspaceNoticesOptions,
+	listWorkspaceNoticesQueryKey,
+} from "./react-query/listWorkspaceNotices.gen.js";
 export { listWorkspacesOptions, listWorkspacesQueryKey } from "./react-query/listWorkspaces.gen.js";
 export { logoutMutation } from "./react-query/logout.gen.js";
 export { logoutClientSessionMutation } from "./react-query/logoutClientSession.gen.js";
