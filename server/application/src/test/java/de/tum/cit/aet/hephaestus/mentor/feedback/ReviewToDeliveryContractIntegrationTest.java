@@ -1302,8 +1302,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var scenario = work.reviewed();
             acceptsQuestions(scenario.workspace());
             mayHaveMentor(earlier);
-            long assignee =
-                    Objects.requireNonNull(data.member(earlier.workspaceId()).getId());
+            var member = data.member(earlier.workspaceId());
+            linkGitHubUser(
+                    member,
+                    work.provider(),
+                    "assignee",
+                    ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE));
+            long assignee = Objects.requireNonNull(member.getId());
             mayHaveMentor(earlier.workspaceId(), assignee);
             var practice = assigneePractice(earlier);
             // The first pull request supplies the second occurrence each card needs.
@@ -1770,7 +1775,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                         other.readReceipts())),
                         List.of(),
                         null));
-        assertThat(response.admitted()).hasSize(2);
+        assertThat(response.admitted())
+                .as("Expected both practices to be admitted. Withheld practices: %s", response.withheld())
+                .hasSize(2);
         return response.admitted();
     }
 
@@ -5847,12 +5854,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         long authorNativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        User author = users.save(TestUserFactory.createUser(authorNativeId, "author-" + authorNativeId, provider));
-        var identity = new Identity();
-        identity.setAccount(scenario.account());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setProviderUserKey(Long.toString(authorNativeId));
-        identities.saveAndFlush(identity);
+        User author = linkGitHubUser(scenario.account(), provider, "author", authorNativeId);
         long installation = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         // A token connection: the provider reads its stored token instead of minting one from GitHub.
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
@@ -5882,6 +5884,16 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         parent.setCreatedAt(now);
         parent = items.saveAndFlush(parent);
         return claimPull(scenario, repository, parent, author, authorNativeId, provider, 17, alsoCopied, withCheckout);
+    }
+
+    private User linkGitHubUser(Account account, IdentityProvider provider, String role, long nativeId) {
+        var user = users.save(TestUserFactory.createUser(nativeId, role + "-" + nativeId, provider));
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey(Long.toString(nativeId));
+        identities.saveAndFlush(identity);
+        return user;
     }
 
     private ClaimedReview claimPull(
