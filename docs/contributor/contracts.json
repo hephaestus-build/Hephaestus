@@ -53,6 +53,7 @@
 			"calls": [
 				"attribute(workspaceId: long, id: UUID, resolved: boolean, actor: String?): Messages.Threads.Attribution",
 				"current(workspaceId: long, id: UUID, generation: int): boolean",
+				"erase(workspaceId: long, ids: List<UUID>): void",
 				"holdAll(workspaceId: long, ids: List<UUID>): void",
 				"want(workspaceId: long, id: UUID, accountId: long, resolve: boolean, stopped: boolean): Messages.Threads.Change",
 				"withdrawUnstarted(workspaceId: long, id: UUID): boolean"

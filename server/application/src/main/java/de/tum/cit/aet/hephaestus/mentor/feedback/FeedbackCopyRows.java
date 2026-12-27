@@ -33,11 +33,20 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
  """, nativeQuery = true)
     List<UUID> commentsToDelete(long workspaceId, UUID[] ids, boolean copiesOnly);
 
+    /** The threads that go with the copies, of every kind, that {@link #eraseCopies} or {@link #eraseTexts} deletes. */
+    @Query(value = """
+ SELECT t.id FROM feedback_thread_resolution t WHERE t.workspace_id=:workspaceId
+ AND t.copy_id IN (SELECT c.id FROM feedback_copy c WHERE c.workspace_id=:workspaceId
+ AND ((:copiesOnly AND c.id=ANY(CAST(:ids AS uuid[]))) OR (NOT :copiesOnly AND c.feedback_id=ANY(CAST(:ids AS uuid[])))))
+ ORDER BY t.id FOR UPDATE OF t
+ """, nativeQuery = true)
+    List<UUID> threadsOfCopies(long workspaceId, UUID[] ids, boolean copiesOnly);
+
     @Query(value = """
  SELECT id FROM feedback_thread_resolution WHERE workspace_id=:workspaceId
- AND (id=ANY(CAST(:ids AS uuid[])) OR copy_id=ANY(CAST(:copyIds AS uuid[]))) ORDER BY id FOR UPDATE
+ AND id=ANY(CAST(:ids AS uuid[])) ORDER BY id FOR UPDATE
  """, nativeQuery = true)
-    List<UUID> threadsToDelete(long workspaceId, UUID[] ids, UUID[] copyIds);
+    List<UUID> threadsToDelete(long workspaceId, UUID[] ids);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(

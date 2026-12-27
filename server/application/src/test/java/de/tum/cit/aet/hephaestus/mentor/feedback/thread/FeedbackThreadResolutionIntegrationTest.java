@@ -431,7 +431,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                     var request = transactions.execute(status -> erasure.admitAccountErasure(developer));
                     return Objects.requireNonNull(request);
                 },
-                "SELECT status FROM account WHERE id=? FOR NO KEY UPDATE");
+                "SELECT id FROM account WHERE id=ANY(?) ORDER BY id FOR NO KEY UPDATE");
         var write = Tx.stopping(() -> run(pending), "FROM account WHERE id=? FOR SHARE");
         var outcome = erasureFirst
                 ? meetings.meet(remove, Tx.running(write.work()))

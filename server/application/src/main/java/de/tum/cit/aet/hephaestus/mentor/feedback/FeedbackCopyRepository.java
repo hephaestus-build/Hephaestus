@@ -89,13 +89,13 @@ public class FeedbackCopyRepository {
         UUID[] ids = selected.toArray(UUID[]::new);
         var comments = rows.commentsToDelete(workspaceId, ids, copiesOnly).toArray(UUID[]::new);
         placements.erase(workspaceId, comments);
-        threads.erase(workspaceId, rows.threadsToDelete(workspaceId, new UUID[0], comments));
+        threads.erase(workspaceId, rows.threadsOfCopies(workspaceId, ids, copiesOnly));
         return copiesOnly ? rows.eraseCopies(workspaceId, ids) : rows.eraseTexts(workspaceId, ids);
     }
 
     /** The caller deletes the thread decisions in the same transaction. A decision that is gone has no message. */
     public void eraseThreadMessages(long workspaceId, Collection<UUID> threadIds) {
-        threads.erase(workspaceId, rows.threadsToDelete(workspaceId, threadIds.toArray(UUID[]::new), new UUID[0]));
+        threads.erase(workspaceId, rows.threadsToDelete(workspaceId, threadIds.toArray(UUID[]::new)));
     }
 
     public void saveAll(List<FeedbackCopy> copies) {
