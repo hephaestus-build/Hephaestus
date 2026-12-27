@@ -1343,7 +1343,10 @@ export const zFeedbackOfResultsState = z.enum([
  */
 export const zFeedbackResolution = z.string();
 
-export const zFeedbackSendAction = z.enum(["POST", "EDIT", "READBACK", "RETRACT"]);
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zFeedbackSendAction = z.string();
 
 export const zFeedbackSendState = z.enum(["PENDING", "SENDING", "UNCERTAIN", "DONE"]);
 
@@ -4987,6 +4990,7 @@ export const zRestoreSend = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.uuid(),
 	kind: zActionKind,
+	operation: zFeedbackSendAction.optional(),
 	outcome: zRestoreOutcome,
 	reason: z.string().optional(),
 	workspaceSlug: z.string().optional(),

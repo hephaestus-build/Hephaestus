@@ -351,10 +351,10 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
         withdraw();
 
         assertThat(jdbc.queryForObject(
-                        "SELECT kind FROM agent_action WHERE lane_key = ? ORDER BY id DESC LIMIT 1",
+                        "SELECT operation FROM agent_action WHERE lane_key = ? ORDER BY id DESC LIMIT 1",
                         String.class,
                         lane()))
-                .isEqualTo("RETRACT_FEEDBACK");
+                .isEqualTo("RETRACT");
         assertThat(newestExpiry()).isNull();
     }
 

@@ -2973,7 +2973,10 @@ export type FeedbackSend = {
 	updatedAt: Date;
 };
 
-export type FeedbackSendAction = "POST" | "EDIT" | "READBACK" | "RETRACT";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type FeedbackSendAction = string;
 
 export type FeedbackSendState = "PENDING" | "SENDING" | "UNCERTAIN" | "DONE";
 
@@ -7860,6 +7863,10 @@ export type RestoreSend = {
 	createdAt: Date;
 	id: string;
 	kind: ActionKind;
+	/**
+	 * What a send of the kind WORK_COMMENT does. The other kinds have none.
+	 */
+	operation?: FeedbackSendAction;
 	outcome: RestoreOutcome;
 	/**
 	 * Why the check ended, such as checks-stopped. Free text: show it, do not match on it.
