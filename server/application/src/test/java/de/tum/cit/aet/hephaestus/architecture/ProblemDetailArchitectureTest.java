@@ -1,0 +1,158 @@
+package de.tum.cit.aet.hephaestus.architecture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.sun.source.tree.LiteralTree;
+import com.sun.source.tree.MethodInvocationTree;
+import com.sun.source.util.JavacTask;
+import com.sun.source.util.TreePath;
+import com.sun.source.util.TreePathScanner;
+import com.sun.source.util.Trees;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import javax.lang.model.element.ElementKind;
+import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeMirror;
+import javax.tools.ToolProvider;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.ProblemDetail;
+import org.yaml.snakeyaml.Yaml;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
+    private static final Set<String> STANDARD = Set.of("type", "title", "status", "detail", "instance");
+
+    @Test
+    void shouldDescribeExactlyTheExtensionsThatPublicProblemsCarry() throws IOException {
+        Object yaml = new Yaml().load(Files.readString(Path.of("..", "openapi.yaml")));
+        JsonNode api = JsonMapper.shared().valueToTree(yaml);
+        Map<String, String> published = new HashMap<>();
+        api.at("/components/schemas/ProblemDetail/properties").properties().forEach(entry -> {
+            if (!STANDARD.contains(entry.getKey())) published.put(entry.getKey(), shape(entry.getValue()));
+        });
+
+        // AgentGatewayDescriptionConfiguration gives the sandbox gateway its own API description.
+        var writes = classes.stream()
+                .filter(type -> !type.getPackageName().equals(SandboxRoute.class.getPackageName()))
+                .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
+                .filter(call -> call.getTargetOwner().isAssignableTo(ProblemDetail.class))
+                .filter(call -> Set.of("setProperty", "setProperties")
+                        .contains(call.getTarget().getName()))
+                .toList();
+        var sources = writes.stream()
+                .map(call -> Path.of(
+                        "src/main/java",
+                        call.getOriginOwner().getPackageName().replace('.', '/'),
+                        call.getSourceCodeLocation().getSourceFileName()))
+                .distinct()
+                .toList();
+        // Bytecode identifies every setter, including method references. javac resolves constants and the type
+        // before conversion to Object. Only the setter expressions need attribution (Lombok does not run here).
+        var compiler = ToolProvider.getSystemJavaCompiler();
+        try (var files = compiler.getStandardFileManager(null, null, null)) {
+            var task = (JavacTask) compiler.getTask(
+                    null,
+                    files,
+                    diagnostic -> {},
+                    List.of("-proc:none"),
+                    null,
+                    files.getJavaFileObjectsFromPaths(sources));
+            var units = task.parse();
+            task.analyze();
+            var scanner = new Writes(Trees.instance(task));
+            units.forEach(unit -> scanner.scan(unit, null));
+            assertThat(scanner.count)
+                    .as("Use direct ProblemDetail setters with constant keys: %s", writes)
+                    .isEqualTo(writes.size());
+            assertThat(published).containsExactlyInAnyOrderEntriesOf(scanner.members);
+        }
+    }
+
+    private static final class Writes extends TreePathScanner<@Nullable Void, @Nullable Void> {
+        private final Trees trees;
+        private final Map<String, String> members = new HashMap<>();
+        private int count;
+
+        Writes(Trees trees) {
+            this.trees = trees;
+        }
+
+        @Override
+        public @Nullable Void visitMethodInvocation(MethodInvocationTree call, @Nullable Void unused) {
+            var method = trees.getElement(getCurrentPath());
+            if (method != null && method.getEnclosingElement().toString().equals(ProblemDetail.class.getName())) {
+                var args = call.getArguments();
+                switch (method.getSimpleName().toString()) {
+                    case "setProperty" -> {
+                        var key = args.getFirst();
+                        var element = trees.getElement(new TreePath(getCurrentPath(), key));
+                        Object name = key instanceof LiteralTree literal
+                                ? literal.getValue()
+                                : element instanceof VariableElement variable ? variable.getConstantValue() : null;
+                        if (!(name instanceof String field)) throw new AssertionError("Use a constant key: " + call);
+                        String type = shape(trees.getTypeMirror(new TreePath(getCurrentPath(), args.getLast())));
+                        members.merge(field, type, (first, next) -> {
+                            assertThat(next).as(field).isEqualTo(first);
+                            return first;
+                        });
+                        count++;
+                    }
+                    case "setProperties" -> {
+                        // A direct copy of another problem introduces no members.
+                        var source = trees.getElement(new TreePath(getCurrentPath(), args.getFirst()));
+                        if (source == null
+                                || !source.getSimpleName().contentEquals("getProperties")
+                                || !source.getEnclosingElement().toString().equals(ProblemDetail.class.getName()))
+                            throw new AssertionError("Use setProperty for new members: " + call);
+                        count++;
+                    }
+                    default -> {}
+                }
+            }
+            return super.visitMethodInvocation(call, unused);
+        }
+    }
+
+    private static String shape(TypeMirror type) {
+        if (type instanceof DeclaredType declared) {
+            if (declared.asElement().getKind() == ElementKind.ENUM) return "string";
+            var args = declared.getTypeArguments();
+            return switch (declared.asElement().toString()) {
+                case "java.lang.String" -> "string";
+                case "java.lang.Long" -> "integer:int64";
+                case "java.lang.Integer" -> "integer:int32";
+                case "java.util.UUID" -> "string:uuid";
+                case "java.time.Instant" -> "string:date-time";
+                case "java.util.List" -> "array:" + shape(args.getFirst());
+                case "java.util.Map" -> "object:" + shape(args.getLast());
+                default ->
+                    "#/components/schemas/"
+                            + declared.asElement().getSimpleName().toString().replaceFirst("DTO$", "");
+            };
+        }
+        return switch (type.getKind()) {
+            case LONG -> "integer:int64";
+            case INT -> "integer:int32";
+            default -> throw new AssertionError("Unknown problem member type: " + type);
+        };
+    }
+
+    private static String shape(JsonNode schema) {
+        if (schema.has("$ref")) return schema.path("$ref").asString();
+        String type = schema.path("type").asString();
+        return switch (type) {
+            case "array" -> "array:" + shape(schema.path("items"));
+            case "object" -> "object:" + shape(schema.path("additionalProperties"));
+            default -> schema.has("format") ? type + ":" + schema.path("format").asString() : type;
+        };
+    }
+}

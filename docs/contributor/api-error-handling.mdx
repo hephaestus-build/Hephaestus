@@ -20,7 +20,7 @@ A problem has the RFC 9457 members `type`, `title`, `status` and `detail`.
   It is an identifier, so it is the same in every build. Other docs links of the server follow the docs of the running build (`DocsSite`).
 - A problem without a distinct kind keeps `type: about:blank`. Its status is then its kind.
 - Use `label.code` to select display text when a problem has a `label`. Its `text` is the fallback.
-- Other members carry named data, such as `maxAgeSeconds`, `errors` or `withholdingReason`.
+- Other members carry named data, such as `maxAgeSeconds`, `errors` or `withheldReason`.
   Do not add a second code member such as `code`, `reason`, `kind`, `reasonCode` or `error`.
 - Build a typed problem with `ProblemType.X.problem(status, title, detail)`.
   For a `ResponseStatusException`, set `getBody().setType(ProblemType.X.uri())`.
@@ -38,6 +38,10 @@ A problem has the RFC 9457 members `type`, `title`, `status` and `detail`.
   Spring leaves out `type` for `about:blank`, so `type` is optional.
 - The `ProblemType` schema lists `about:blank` and every `ProblemType` URI, from the enum.
   It is an open enum (ADR 0103), because a minor release can add a type.
+- To add a member, call `ProblemDetail.setProperty` with a constant key.
+  Add the same name and type to `OpenAPIConfiguration.declareProblemExtensions`.
+  `ProblemDetailArchitectureTest` compares the public fields with the generated schema.
+  The sandbox gateway has a separate API description.
 - A module that owns the codes of a member adds the member with its own `OpenApiCustomizer`.
   `CallbackErrorSchema` adds `callbackError`. Thus `OpenAPIConfiguration` does not use a type of Connections.
 - Each 4xx or 5xx response that an operation lists is `application/problem+json` with `ProblemDetail`.

@@ -417,9 +417,7 @@ public class OpenAPIConfiguration {
         for (String id : List.of("reviewId", "activeReviewId")) {
             members.put(id, new StringSchema().format("uuid"));
         }
-        members.put(
-                "reason",
-                new StringSchema().description("Why the request failed, such as ITEM_UNAVAILABLE"));
+        members.put("reason", new StringSchema().description("Why the request failed, such as ITEM_UNAVAILABLE"));
         members.put(
                 "refusal",
                 new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
