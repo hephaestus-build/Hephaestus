@@ -20,6 +20,12 @@ public record SlackRefusal(String error) {
 
     /** Records the refusal, and ends the action. */
     public ActionResult end(ActionAttempt attempt) {
+        recordFor(attempt);
+        return new ActionResult.Failed(ActionStopReason.REJECTED);
+    }
+
+    /** Records the refusal of an action that settles in its own way. */
+    public void recordFor(ActionAttempt attempt) {
         log.atWarn()
                 .addKeyValue("event.name", "slack.write.refused")
                 .addKeyValue("action.id", attempt.id())
@@ -27,6 +33,5 @@ public record SlackRefusal(String error) {
                 .addKeyValue("workspace.id", attempt.workspaceId())
                 .addKeyValue("slack.error", error)
                 .log("Slack refused a write");
-        return new ActionResult.Failed(ActionStopReason.REJECTED);
     }
 }

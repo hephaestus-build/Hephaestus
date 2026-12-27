@@ -239,7 +239,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     /** Only an HTTP 429 names a wait. Slack also refuses for a time in the body of an HTTP 200 answer. */
     @ParameterizedTest
-    @CsvSource({"ratelimited,12345,PT13S", "ratelimited,-1,PT2S", "rate_limited,-1,PT2S", "team_added_to_org,-1,PT2S"})
+    @CsvSource({"ratelimited,12345,PT13S", "ratelimited,-1,PT1M", "rate_limited,-1,PT1M", "team_added_to_org,-1,PT1M"})
     void shouldPostAfterTheWaitAndSpendTheAttemptWhenSlackTakesNoPostForNow(
             String code, long retryAfterMillis, Duration wait) {
         var adapter = ready();
@@ -559,15 +559,25 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.ABSENT));
     }
 
+    /** The last failure is an ended connection, which Slack did not answer. */
     @ParameterizedTest
-    @CsvSource({"cant_delete_message, CANT_DELETE_MESSAGE", "missing_scope, MISSING_SCOPE", "a_code_slack_added, OTHER"
+    @CsvSource({
+        "cant_delete_message, CANT_DELETE_MESSAGE, cant_delete_message",
+        "a_code_slack_added, OTHER, a_code_slack_added",
+        "Not allowed: D1, OTHER, other",
+        "no_active_slack_connection, OTHER,"
     })
-    void shouldRecordWhySlackRefusedTheDelete(String slackError, String code) {
+    void shouldRecordWhySlackRefusedTheDelete(String slackError, String code, @Nullable String recorded) {
         var adapter = connected();
         retraction(RetractReason.ERASURE, RECENT);
         failsAfterAdmission(new SlackSendException(7L, "D1", slackError));
 
-        assertKept(adapter.execute(attempt(false)), code);
+        try (var logs = new LogCapture(SlackRefusal.class)) {
+            assertKept(adapter.execute(attempt(false)), code);
+            assertThat(logs.events("slack.write.refused"))
+                    .extracting(record -> record.get("slack.error"))
+                    .isEqualTo(recorded == null ? List.of() : List.of(recorded));
+        }
     }
 
     @ParameterizedTest
@@ -949,7 +959,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
         when(bound.readPost(KEY, 3)).thenThrow(new SlackSendException(7L, "D1", code));
 
-        Duration delay = Duration.ofSeconds(2);
+        Duration delay = Duration.ofMinutes(1);
         assertThat(adapter.execute(attempt(writeStarted)))
                 .isEqualTo(writeStarted ? new ActionResult.Reread(delay) : new ActionResult.Retry(delay));
         verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());

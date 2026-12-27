@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 final class MentorSlackWire {
     static final Duration RETRY_DELAY = Duration.ofSeconds(2);
+    private static final Duration LIMIT_WAIT = Duration.ofMinutes(1);
     static final int READBACK_PAGES = 3;
     private static final int PROOF_TIMEOUT_SECONDS = 2;
 
@@ -75,7 +76,7 @@ final class MentorSlackWire {
 
     /** A history that Slack did not give proves nothing: read it again while Slack may still give it, else give up. */
     ActionResult unreadable(ActionAttempt attempt, Instant deadline, SlackSendException failure) {
-        Duration delay = failure.retryAfter(RETRY_DELAY);
+        Duration delay = waitAfter(failure);
         if (!passes(failure) || !canWait(deadline, delay)) return unconfirmed();
         return attempt.writeStarted() ? new ActionResult.Reread(delay) : new ActionResult.Retry(delay);
     }
@@ -83,6 +84,13 @@ final class MentorSlackWire {
     /** Whether a failed Slack call can pass with time. */
     static boolean passes(SlackSendException failure) {
         return failure.isRefusedForNow() || failure.isOutcomeUnknown();
+    }
+
+    /** The time that Slack names. If it names none, a limit needs a minute, and any other failure the usual delay. */
+    static Duration waitAfter(SlackSendException failure) {
+        return failure.isRefusedForNow() && failure.retryAfterMillis() == SlackSendException.NO_WAIT_NAMED
+                ? LIMIT_WAIT
+                : failure.retryAfter(RETRY_DELAY);
     }
 
     boolean canWait(Instant deadline, Duration delay) {

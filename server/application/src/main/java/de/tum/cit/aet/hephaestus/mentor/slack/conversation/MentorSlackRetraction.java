@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
@@ -33,7 +34,7 @@ final class MentorSlackRetraction {
     private static final Duration DELETED_QUESTION_AGE_LIMIT = Duration.ofHours(24);
     // Slack's free plan hides a message after 90 days, from its history and its answers, and still keeps it.
     private static final Duration ABSENCE_PROVABLE = Duration.ofDays(89);
-    // A retraction waits for its original to settle or for a limit of Slack, for up to days, and nobody waits for it.
+    // A retraction waits for its original to settle, for up to days, and nobody waits for it.
     private static final Duration RETRACT_WAIT = Duration.ofMinutes(1);
     private static final Duration SILENCED_WAIT = Duration.ofMinutes(5);
 
@@ -229,9 +230,7 @@ final class MentorSlackRetraction {
             }
             // Slack did nothing, so the wait spends no attempt: an erasure may wait out many of them.
             if (failure.isRefusedForNow()) {
-                Duration after = failure.retryAfterMillis() == SlackSendException.NO_WAIT_NAMED
-                        ? RETRACT_WAIT
-                        : failure.retryAfter(MentorSlackWire.RETRY_DELAY);
+                Duration after = MentorSlackWire.waitAfter(failure);
                 return wire.canWait(deadline, after)
                         ? new ActionResult.NotWritten(after)
                         : new ActionResult.Cancelled(ActionStopReason.EXPIRED);
@@ -246,6 +245,8 @@ final class MentorSlackRetraction {
                         ? new ActionResult.Reread(MentorSlackWire.RETRY_DELAY)
                         : new ActionResult.Retry(MentorSlackWire.RETRY_DELAY);
             }
+            // An ended connection is no answer of Slack.
+            if (!failure.isNotConnected()) new SlackRefusal(code).recordFor(fence.attempt);
             return kept(DeleteRefusal.of(code));
         }
     }

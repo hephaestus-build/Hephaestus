@@ -403,7 +403,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
             }
             if (failure.isRefusedForNow()) {
-                Duration after = failure.retryAfter(MentorSlackWire.RETRY_DELAY);
+                Duration after = MentorSlackWire.waitAfter(failure);
                 if (!wire.canWait(deadline, after)) {
                     return new ActionResult.Cancelled(ActionStopReason.EXPIRED);
                 }
