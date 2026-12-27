@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -29,6 +30,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
@@ -36,6 +39,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
@@ -52,6 +56,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
@@ -248,6 +253,42 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 gate,
                 silentMode,
                 Clock.systemUTC()));
+    }
+
+    /** An editor whose reader finds a summary only while the provider's copy carries the requested marker. */
+    protected FeedbackOwnCopyEditor markerEditor() {
+        var reader = mock(FeedbackCopyReader.class);
+        when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
+        when(reader.read(eq(target), anyList())).thenAnswer(call -> {
+            List<CopyReadRequest> requests = call.getArgument(1);
+            return requests.stream()
+                    .map(request -> {
+                        UUID ref = UUID.fromString(request.externalRef());
+                        String body = provider.physical.get(ref);
+                        if (body == null) return CopyReadback.refused(request.copyId(), CopyReadback.Status.GONE);
+                        if (!request.writeMarker().equals(provider.markers.get(ref)))
+                            return CopyReadback.refused(request.copyId(), CopyReadback.Status.NOT_OWNED);
+                        return new CopyReadback(
+                                request.copyId(),
+                                CopyReadback.Status.FOUND,
+                                body,
+                                body,
+                                request.anchor(),
+                                false,
+                                false);
+                    })
+                    .toList();
+        });
+        return new FeedbackOwnCopyEditor(
+                copies,
+                feedback,
+                List.of(reader),
+                List.of(provider),
+                List.of(provider),
+                transactions,
+                visibility,
+                FeedbackTargetResolverMocks.unmoved(),
+                Clock.systemUTC());
     }
 
     protected Sender sender(FeedbackSendService service) {

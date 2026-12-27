@@ -57,6 +57,10 @@ public class FeedbackThreadResolutionService {
             steps.stop(workspaceId, ask, FeedbackThreadStopReason.UNSUPPORTED);
             return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
         }
+        if (!plan.resolved() && !writer.reopensThreads()) {
+            steps.stop(workspaceId, ask, FeedbackThreadStopReason.WITHDRAWN);
+            return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        }
         String actor = writer.actor(target);
         if (actor == null) return new ActionResult.Retry(ACTOR_UNKNOWN);
         var refused = steps.begin(
