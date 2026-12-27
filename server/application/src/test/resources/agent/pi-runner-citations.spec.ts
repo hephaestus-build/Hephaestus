@@ -239,6 +239,54 @@ const AT_AN_OLDER_COMMIT = cites({
 	commit: OLDER,
 });
 
+const remark = "I found no check elsewhere.";
+const introduced = {
+	summary: "The call skips authentication",
+	explanation: "The added line calls insecure().",
+	nextStep: "Call checked() here.",
+	severity: "MAJOR",
+	citations: [
+		{
+			sourcePath: "work/change/diff.patch",
+			path: "src/Auth.java",
+			startLine: 5,
+			quote: "+ insecure();",
+		},
+	],
+	basis: { type: "introduced", head: 0, explanation: "The change adds the call." },
+};
+const clean = {
+	outcome: "NOT_MET",
+	summary: introduced.summary,
+	explanation: introduced.explanation,
+	citations: [],
+	evidence: {},
+	problems: [introduced],
+};
+const revised = { ...clean, explanation: `${clean.explanation} ${remark}` };
+function absenceCorrection(slug: string, followUp: SessionScript["followUp"], last?: typeof clean) {
+	citing.push({
+		slug,
+		session: {
+			submits: [
+				{ ...clean, explanation: "I found no guard elsewhere." },
+				revised,
+				...(last === undefined ? [] : [last]),
+			],
+			checkRefusals: [{ reason: "absence_not_searched", message: remark }],
+			followUp,
+		},
+	});
+	return { slug, twice: followUp === true, expected: last ?? revised };
+}
+const corrected = absenceCorrection("kept-problem", true, clean);
+const refusedAgain = absenceCorrection("still-unsupported", true, {
+	...revised,
+	explanation: "I found no other guard.",
+});
+const failedCheck = absenceCorrection("failed-check", "failed");
+const noGrant = absenceCorrection("no-grant", false);
+
 stagePractices(cwd, citing);
 writeIn(cwd, "repos/primary/.git/HEAD", HEAD);
 writeIn(
@@ -802,7 +850,7 @@ for (const { reviewId, slug } of LIVE_METS) {
 	});
 }
 
-void test("a corrected result is not checked again, so a second refusal is left to staging", () => {
+void test("only an absence correction gets another check, so staging decides on a corrected Met for incomplete capture", () => {
 	const ended = teamOutcome(REFUSED_TWICE);
 
 	assert.equal(ended.checks.length, 1, "a pass has one correction");
@@ -918,5 +966,49 @@ for (const { reason, asks, message, slug } of ABSENCES) {
 			assert.match(ended.said, ask);
 		}
 		assert.deepEqual(ended.corrections, inEachPass([reason]));
+	});
+}
+
+for (const { slug, twice, expected } of [corrected, refusedAgain, failedCheck, noGrant]) {
+	void test(`an absence correction checks the revision once: ${slug}`, () => {
+		const { said, results } = outcomeOf(slug);
+		const checks = capturedLines(cwd, "checked").filter((check) => {
+			const entries = field(field(check, "body"), "results");
+			return Array.isArray(entries) && field(entries[0], "practiceSlug") === slug;
+		});
+		assert.equal(checks.length, 2, said);
+		assert.deepEqual(
+			checks.map((check) => field(check, "followUp")),
+			[false, true],
+		);
+		const codes = ["absence_not_searched"];
+		assert.deepEqual(
+			field(field(readJsonFile(cwd, "out/runner-debug.json"), "corrections"), slug),
+			twice ? [codes, codes] : [codes],
+		);
+		assert.doesNotMatch(said, /This is the one correction/u);
+		if (twice) {
+			assert.ok(said.includes(remark));
+			assert.match(said, /same problem with the same cited lines and the same next step/u);
+			assert.match(said, /including in evidence.search.*COULD_NOT_DETERMINE/u);
+		} else {
+			assert.doesNotMatch(said, /last correction/u);
+		}
+		// Staging still decides whether to withhold the submitted result when the claim remains.
+		assert.partialDeepStrictEqual(results, [
+			{
+				candidate: {
+					outcome: "NOT_MET",
+					explanation: expected.explanation,
+					problems: [
+						{
+							summary: introduced.summary,
+							nextStep: introduced.nextStep,
+							citations: [{ startLine: 10 }],
+						},
+					],
+				},
+			},
+		]);
 	});
 }

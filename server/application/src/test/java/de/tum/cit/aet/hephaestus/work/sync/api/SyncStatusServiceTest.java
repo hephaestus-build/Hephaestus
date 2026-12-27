@@ -12,6 +12,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
@@ -77,6 +79,9 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     @Mock
     private SyncJobService syncJobService;
+
+    @Mock
+    private SyncRuns syncRuns;
 
     @Mock
     private SyncJobRepository syncJobRepository;
@@ -122,6 +127,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         service = new SyncStatusService(
                 syncConnections,
                 syncJobService,
+                syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
@@ -359,6 +365,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         SyncStatusService noProviders = new SyncStatusService(
                 syncConnections,
                 syncJobService,
+                syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
@@ -417,6 +424,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         SyncStatusService noRunners = new SyncStatusService(
                 syncConnections,
                 syncJobService,
+                syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
@@ -444,6 +452,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         SyncStatusService noRunners = new SyncStatusService(
                 syncConnections,
                 syncJobService,
+                syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
@@ -528,7 +537,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStartASystemSyncOfWhatTheWebhooksMissed() {
+    void shouldReadWhatTheWebhooksMissed() {
         var event = new ConnectionAccessRestoredEvent(
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, false, Instant.now());
         var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class));
@@ -544,7 +553,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                                 CONNECTION_ID,
                                 IntegrationKind.GITHUB,
                                 SyncJobType.RECONCILIATION,
-                                SyncJobTrigger.SYSTEM,
+                                SyncJobTrigger.LIFECYCLE,
                                 null),
                         event);
         verify(syncJobService).executeBody(eq(started), any());
@@ -627,6 +636,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         var syncs = new SyncStatusService(
                 syncConnections,
                 syncJobService,
+                syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
@@ -640,7 +650,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldUseAnInitialReadForOutline() {
+    void shouldOnlyAskForAReadThatASyncJobContinues() {
         var event = new ConnectionAccessRestoredEvent(
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.OUTLINE, 1, true, Instant.now());
         var outline = mock(IntegrationSyncRunner.class);
@@ -651,26 +661,19 @@ class SyncStatusServiceTest extends BaseUnitTest {
         var syncs = new SyncStatusService(
                 syncConnections,
                 syncJobService,
+                syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
                 List.of(),
                 List.of(outline),
                 syncTargetProvider);
-        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class));
-        when(syncJobService.beginJob(any(), eq(event))).thenReturn(Optional.of(started));
-        doAnswer(call -> {
-                    Consumer<SyncJobHandle> body = call.getArgument(1);
-                    body.accept(started.handle());
-                    return true;
-                })
-                .when(syncJobService)
-                .executeBody(eq(started), any());
+        when(syncRuns.continues(IntegrationKind.OUTLINE)).thenReturn(true);
 
         new ConnectionSync(syncs).on(event);
 
-        verify(syncJobService)
-                .beginJob(
+        verify(syncRuns)
+                .request(
                         new SyncJobRequest(
                                 WORKSPACE_ID,
                                 CONNECTION_ID,
@@ -679,7 +682,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                                 SyncJobTrigger.LIFECYCLE,
                                 null),
                         event);
-        verify(outline).reconcile(source.toRef(), started.handle(), SyncJobType.INITIAL);
+        verifyNoInteractions(syncJobService);
     }
 
     @Test

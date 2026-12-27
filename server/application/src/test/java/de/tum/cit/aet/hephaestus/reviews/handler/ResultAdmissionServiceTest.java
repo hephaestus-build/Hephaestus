@@ -813,8 +813,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "they cross [12:8] lines 8-9")));
 
         assertThat(Stream.of("first", "first", "second", "second", "first", "third", "fourth", "third", "second")
-                        .map(summary ->
-                                corrections.check(identity(), checked(summary)).correctable()))
+                        .map(summary -> corrections
+                                .check(identity(), checked(summary), false)
+                                .correctable()))
                 .containsExactly(true, true, true, true, true, true, false, true, true);
 
         verify(jobs, times(3)).recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any());
@@ -833,10 +834,10 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         new ReviewOutputService.Refused(
                                 CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, "team.work.elements left out HIDDEN")));
 
-        var first = corrections.check(identity(), request);
+        var first = corrections.check(identity(), request, false);
         // The runner lost the first answer to a timeout and asks again with the same candidate.
-        var repeat = corrections.check(identity(), request);
-        var another = corrections.check(identity(), other);
+        var repeat = corrections.check(identity(), request, false);
+        var another = corrections.check(identity(), other, false);
 
         assertThat(first.correctable()).isTrue();
         assertThat(first.refusals())
@@ -860,11 +861,115 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         verify(jobs, never()).saveAndFlush(any());
     }
 
+    private AdmissionRequestDTO problem(String summary, String... bases) {
+        var request = checked(summary);
+        var candidate = (ObjectNode) request.results().getFirst().candidate();
+        candidate.put("outcome", "NOT_MET");
+        var problems = candidate.putArray("problems");
+        for (String basis : bases) problems.addObject().putObject("basis").put("type", basis);
+        return request;
+    }
+
+    @Test
+    void shouldGrantOneFollowUpOnlyForIntroducedProblemsWithOnlyAbsenceRefusals() {
+        recordCorrectionsOnTheJob();
+        reviewOf("scm.pull_request");
+        var absence = new ReviewOutputService.Refused(CandidateRefusal.ABSENCE_NOT_SEARCHED, "No check exists");
+        var other = new ReviewOutputService.Refused(CandidateRefusal.QUOTE_UNVERIFIED, "The quote differs");
+        when(output.check(eq(job), any())).thenReturn(List.of(absence));
+        assertThat(corrections.check(identity(), checked("first"), false).correctable())
+                .isTrue();
+        var grants = Objects.requireNonNull(job.getCapture()).path(ResultCorrections.CORRECTIONS);
+        // Earlier captures have no followUp field.
+        assertThat(grants.path(0).has("followUp")).isFalse();
+        assertThat(corrections
+                        .check(identity(), problem("mixed basis", "introduced", "duty"), true)
+                        .correctable())
+                .isFalse();
+        var met = problem("Met", "introduced");
+        ((ObjectNode) met.results().getFirst().candidate()).put("outcome", "MET");
+        assertThat(corrections.check(identity(), met, true).correctable()).isFalse();
+        when(output.check(eq(job), any())).thenReturn(List.of(absence, other));
+        assertThat(corrections
+                        .check(identity(), problem("mixed refusal", "introduced"), true)
+                        .correctable())
+                .isFalse();
+        when(output.check(eq(job), any())).thenReturn(List.of(other));
+        assertThat(corrections
+                        .check(identity(), problem("quote", "introduced"), true)
+                        .correctable())
+                .isFalse();
+        when(output.check(eq(job), any())).thenReturn(List.of(absence));
+        var revised = problem("revised", "introduced");
+        var answer = corrections.check(identity(), revised, true);
+        assertThat(answer.correctable()).isTrue();
+        assertThat(corrections.check(identity(), revised, true)).isEqualTo(answer);
+        assertThat(corrections
+                        .check(identity(), problem("third", "introduced"), true)
+                        .correctable())
+                .isFalse();
+        assertThat(grants.size()).isEqualTo(2);
+        assertThat(grants.path(1).path("followUp").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldRequireAnEarlierAbsenceGrantForAFollowUp() {
+        recordCorrectionsOnTheJob();
+        reviewOf("scm.pull_request");
+        var absence = new ReviewOutputService.Refused(CandidateRefusal.ABSENCE_NOT_SEARCHED, "No check exists");
+        var quote = new ReviewOutputService.Refused(CandidateRefusal.QUOTE_UNVERIFIED, "The quote differs");
+        when(output.check(eq(job), any())).thenReturn(List.of(absence));
+        assertThat(corrections
+                        .check(identity(), problem("before", "introduced"), true)
+                        .correctable())
+                .isFalse();
+        when(output.check(eq(job), any())).thenReturn(List.of(quote));
+        assertThat(corrections.check(identity(), checked("first"), false).correctable())
+                .isTrue();
+        when(output.check(eq(job), any())).thenReturn(List.of(absence));
+        assertThat(corrections
+                        .check(identity(), problem("after", "introduced"), true)
+                        .correctable())
+                .isFalse();
+        verify(jobs).recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any());
+    }
+
+    @Test
+    void shouldKeepAllThreeFirstGrantsAfterAFollowUpOnTeamWork() {
+        recordCorrectionsOnTheJob();
+        reviewOf("team.board");
+        when(output.check(eq(job), any()))
+                .thenReturn(List.of(new ReviewOutputService.Refused(
+                        CandidateRefusal.CONSULTED_SOURCE_UNREAD, "The search is missing")));
+        assertThat(corrections.check(identity(), checked("first"), false).correctable())
+                .isTrue();
+        when(output.check(eq(job), any()))
+                .thenReturn(List.of(new ReviewOutputService.Refused(
+                        CandidateRefusal.ABSENCE_HITS_UNEXPLAINED, "The search found hits")));
+        assertThat(corrections.check(identity(), problem("duty", "duty"), true).correctable())
+                .isFalse();
+        assertThat(corrections
+                        .check(identity(), problem("second", "introduced"), false)
+                        .correctable())
+                .isTrue();
+        assertThat(corrections
+                        .check(identity(), problem("revised", "introduced"), true)
+                        .correctable())
+                .isTrue();
+        assertThat(corrections.check(identity(), checked("third"), false).correctable())
+                .isTrue();
+        assertThat(corrections.check(identity(), checked("fourth"), false).correctable())
+                .isFalse();
+        var grants = Objects.requireNonNull(job.getCapture()).path(ResultCorrections.CORRECTIONS);
+        assertThat(grants.path(1).has("followUp")).isFalse();
+        assertThat(grants.path(2).path("followUp").asBoolean()).isTrue();
+    }
+
     @Test
     void shouldRecordNoCorrectionWhenTheCheckFindsNothingToCorrect() {
         when(output.check(eq(job), any())).thenReturn(List.of());
 
-        var check = corrections.check(identity(), checked("The Borrow button has a visible text label"));
+        var check = corrections.check(identity(), checked("The Borrow button has a visible text label"), false);
 
         assertThat(check.correctable()).isFalse();
         assertThat(check.refusals()).isEmpty();

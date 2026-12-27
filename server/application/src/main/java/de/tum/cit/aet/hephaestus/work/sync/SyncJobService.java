@@ -7,17 +7,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
-import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -31,7 +31,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
@@ -50,15 +49,14 @@ public class SyncJobService implements SmartLifecycle {
 
     private static final int RETENTION_LIMIT = 50;
 
-    private static final int ERROR_SUMMARY_MAX_LENGTH = 2000;
-
     private static final Set<SyncJobType> FORWARD_SYNC_TYPES = Set.of(SyncJobType.INITIAL, SyncJobType.RECONCILIATION);
 
     private final SyncJobRepository syncJobRepository;
     private final SyncConnections syncConnections;
-    private final WorkspaceSummaryQuery workspaceQueries;
+    private final SyncRequests requests;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
+    private final SyncJobOutcomes outcomes;
 
     /**
      * Handles of the jobs whose bodies are executing in THIS JVM, by job id. Registration is what
@@ -76,15 +74,6 @@ public class SyncJobService implements SmartLifecycle {
     private final AtomicBoolean running = new AtomicBoolean(true);
 
     /**
-     * Outcomes that the database refused to record, such as while a migration held the table past the lock timeout.
-     * The heartbeat records them again, so a PENDING job that never ran frees its connection's slot within a minute,
-     * not at the abandonment threshold.
-     */
-    private final Map<Long, Unsettled> unsettled = new ConcurrentHashMap<>();
-
-    private record Unsettled(SyncJobStatus status, @Nullable String summary, SyncJobHandle handle) {}
-
-    /**
      * Source of "now" handed to every {@link SyncJobHandle} for its write-throttle window. Held here
      * rather than injected as a Spring bean because this service loads in every runtime role and the
      * {@code Clock} bean is server-role-scoped; tests use the package-private constructor to advance a
@@ -97,14 +86,16 @@ public class SyncJobService implements SmartLifecycle {
     @Autowired
     public SyncJobService(
             SyncJobRepository syncJobRepository,
+            SyncRunRepository syncRunRepository,
             SyncConnections syncConnections,
-            WorkspaceSummaryQuery workspaceQueries,
+            SyncRequests requests,
             ApplicationEventPublisher eventPublisher,
             TransactionTemplate transactionTemplate) {
         this(
                 syncJobRepository,
+                syncRunRepository,
                 syncConnections,
-                workspaceQueries,
+                requests,
                 eventPublisher,
                 transactionTemplate,
                 Clock.systemUTC());
@@ -112,100 +103,43 @@ public class SyncJobService implements SmartLifecycle {
 
     SyncJobService(
             SyncJobRepository syncJobRepository,
+            SyncRunRepository syncRunRepository,
             SyncConnections syncConnections,
-            WorkspaceSummaryQuery workspaceQueries,
+            SyncRequests requests,
             ApplicationEventPublisher eventPublisher,
             TransactionTemplate transactionTemplate,
             Clock clock) {
         this.syncJobRepository = syncJobRepository;
         this.syncConnections = syncConnections;
-        this.workspaceQueries = workspaceQueries;
+        this.requests = requests;
         this.eventPublisher = eventPublisher;
         this.transactionTemplate = transactionTemplate;
+        this.outcomes = new SyncJobOutcomes(syncJobRepository, syncRunRepository, eventPublisher, transactionTemplate);
         this.clock = clock;
     }
 
     public record Started(SyncJob job, SyncJobHandle handle) {}
 
-    /** Creates a PENDING job after reaping a stale predecessor and enforcing the active-job guard. */
+    /**
+     * Creates a PENDING job that the caller runs at once, after reaping a stale predecessor. {@link SyncRuns} starts the
+     * jobs of a tool that names its schedule.
+     */
     public Started beginJob(SyncJobRequest request) {
         return beginJob(request, null).orElseThrow();
     }
 
     /** Compare a repeated or late fact under the same locks that admit the job. */
     public Optional<Started> beginJob(SyncJobRequest request, @Nullable ConnectionAccessRestoredEvent event) {
-        long workspaceId = request.workspaceId();
-        long connectionId = request.connectionId();
         // Before the reap reads the job table, which a migration may hold: the refusal does not wait for it.
         if (!Boolean.TRUE.equals(transactionTemplate.execute(status -> syncJobRepository.maintenanceBarrierLifted())))
             throw new MaintenanceInProgressException();
-        reapAbandonedForConnection(workspaceId, connectionId);
+        transactionTemplate.executeWithoutResult(status -> reapAbandoned(syncJobRepository.findAbandonedForConnection(
+                request.workspaceId(), request.connectionId(), ABANDON_THRESHOLD.toSeconds())));
+        return requests.request(request, event).map(job -> new Started(job, handleOf(job)));
+    }
 
-        SyncJob job;
-        try {
-            job = transactionTemplate.execute(status -> {
-                // The PENDING row reserves the connection's one active slot, so none is reserved during a migration.
-                if (!syncJobRepository.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
-                var workspace = workspaceQueries
-                        .findStateForUpdate(workspaceId)
-                        .orElseThrow(() -> new EntityNotFoundException("Workspace", String.valueOf(workspaceId)));
-                if (!workspace.active()) {
-                    throw new SyncStateConflictException(
-                            "Cannot start sync for workspace " + workspaceId + " in status " + workspace.status());
-                }
-                var connection = syncConnections
-                        .holdForSync(workspaceId, connectionId)
-                        .orElseThrow(() -> new EntityNotFoundException("Connection", connectionId));
-                if (connection.state() != ConnectionState.ACTIVE) {
-                    throw new SyncStateConflictException(
-                            "Cannot start sync for connection " + connectionId + " in state " + connection.state());
-                }
-                if (event != null
-                        && (event.generation() != connection.generation()
-                                || event.kind() != connection.kind()
-                                || event.readAfter() == null
-                                || syncJobRepository.hasReadSince(
-                                        workspaceId,
-                                        connectionId,
-                                        request.type(),
-                                        event.readAfter(),
-                                        SyncJobStatus.SUCCESSFUL))) return null;
-                if (syncConnections.providerSuspended(workspaceId, connectionId)) {
-                    throw new SyncStateConflictException(
-                            "Cannot start sync for connection " + connectionId + " while its provider suspends it");
-                }
-                Optional<SyncJob> active =
-                        syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
-                                workspaceId, connectionId, SyncJobStatus.ACTIVE);
-                if (active.isPresent()) {
-                    throw new SyncJobConflictException(active.get());
-                }
-                SyncJob created = syncJobRepository.saveAndFlush(new SyncJob(
-                        workspaceId,
-                        connectionId,
-                        connection.kind(),
-                        request.type(),
-                        request.trigger(),
-                        request.triggeredByAccountId()));
-                // Must be published in-transaction for the AFTER_COMMIT listener.
-                publish(workspaceId, connectionId, created.getKind(), SyncStateChangedEvent.Scope.JOB);
-                return created;
-            });
-        } catch (DataIntegrityViolationException e) {
-            // Re-read the partial-index race winner in a fresh transaction; the insert transaction aborted.
-            Optional<SyncJob> raced = Optional.ofNullable(transactionTemplate.execute(status ->
-                            syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
-                                    workspaceId, connectionId, SyncJobStatus.ACTIVE)))
-                    .orElseGet(Optional::empty);
-            if (raced.isPresent()) {
-                throw new SyncJobConflictException(raced.get(), e);
-            }
-            throw e;
-        }
-
-        if (job == null) return Optional.empty();
-        SyncJobHandle handle = new SyncJobHandle(job.getId(), this::persistProgress, clock);
-        return Optional.of(new Started(job, handle));
+    SyncJobHandle handleOf(SyncJob job) {
+        return new SyncJobHandle(job.getId(), this::persistProgress, clock);
     }
 
     /**
@@ -217,7 +151,8 @@ public class SyncJobService implements SmartLifecycle {
      * was finishing — from any replica, or from {@link #stop()} — because its work is done and its
      * watermarks are advanced, and calling that "cancelled" would hide a real success from
      * {@code lastSuccessfulJob}. A body that throws is FAILED with the real reason, even mid-shutdown:
-     * a vendor error that happens to land during a deploy is a vendor error.
+     * a vendor error that happens to land during a deploy is a vendor error. A job that continues ({@link #runClaimed})
+     * goes back to wait instead.
      *
      * <p>The one case this method decides itself is a body that never ran at all: if shutdown began
      * before the body was invoked, nothing was attempted, so CANCELLED is the honest record and there
@@ -233,45 +168,79 @@ public class SyncJobService implements SmartLifecycle {
     public boolean executeBody(Started started, Consumer<? super SyncJobHandle> body) {
         long jobId = started.job().getId();
         SyncJobHandle handle = started.handle();
-        boolean registered = false;
         try {
             MarkRunningResult start;
             try {
-                start = markRunning(jobId);
+                start = markRunning(started);
             } catch (DataAccessException | TransactionException e) {
                 // The claim could not be written, as while a migration holds the table or no database connection is
                 // free: nothing was attempted.
                 log.warn("Sync job {} could not start: {}", jobId, e.getClass().getName());
-                settle(jobId, SyncJobStatus.CANCELLED, DATABASE_BUSY, handle);
+                outcomes.settle(jobId, SyncJobStatus.CANCELLED, DATABASE_BUSY, handle);
                 return false;
             }
             if (start.barred()) {
                 // A database migration ran, so nothing was attempted: the honest record is CANCELLED, as at shutdown.
-                settle(jobId, SyncJobStatus.CANCELLED, MIGRATION_RAN, handle);
+                outcomes.settle(jobId, SyncJobStatus.CANCELLED, MIGRATION_RAN, handle);
                 return false;
             }
             if (!start.started()) {
-                return false;
+                // Somebody cancelled the job before it ran, so it does not start again.
+                return start.cancelRequested();
             }
-            // Register only once the job is RUNNING, so a rejected dispatch cannot keep a PENDING
-            // lease alive and the reaper's local-ownership skip only covers bodies that really started.
-            activeHandles.put(jobId, handle);
-            registered = true;
             handle.refreshCancellation(start.cancelRequested());
-            if (!running.get()) {
-                // Shutdown began before the body ran. Nothing was attempted, so this runner can
-                // honestly report CANCELLED itself — no interrupt, no outcome written by a canceller.
-                handle.refreshCancellation(true);
-                settle(jobId, SyncJobStatus.CANCELLED, null, handle);
-                return false;
-            }
+            SyncJobStatus outcome = runHeld(started, body, false);
+            // A stop of the server can end a sync early, and that one starts again. A failure or an admin's cancel does
+            // not.
+            return outcome != null && (SyncJobStatus.SUCCESSFUL.contains(outcome) || running.get());
+        } finally {
+            pruneRetention(started.job().getWorkspaceId(), started.job().getConnectionId());
+        }
+    }
+
+    /**
+     * Runs the body of a job that {@link SyncRuns} claimed. The outcome is recorded as in {@link #executeBody}, except
+     * that the job goes back to wait if the server stops it or its workspace paused.
+     */
+    void runClaimed(Started claimed, Consumer<? super SyncJobHandle> body) {
+        try {
+            runHeld(claimed, body, true);
+        } finally {
+            pruneRetention(claimed.job().getWorkspaceId(), claimed.job().getConnectionId());
+        }
+    }
+
+    /** Also true for a job that ended here and whose outcome is not stored yet. */
+    boolean runsHere(long jobId) {
+        return activeHandles.containsKey(jobId) || outcomes.isUnsettled(jobId);
+    }
+
+    /** @return the outcome of the body, or null if this server lost the job */
+    private @Nullable SyncJobStatus runHeld(
+            Started started, Consumer<? super SyncJobHandle> body, boolean waitsToContinue) {
+        long jobId = started.job().getId();
+        SyncJobHandle handle = started.handle();
+        // Register only once the job is RUNNING, so a rejected dispatch cannot keep a PENDING
+        // lease alive and the reaper's local-ownership skip only covers bodies that really started.
+        activeHandles.put(jobId, handle);
+        try {
             SyncJobStatus outcome;
             @Nullable String summary = null;
             try {
-                body.accept(handle);
+                if (running.get()) {
+                    SyncRunFence.run(jobId, Objects.requireNonNull(handle.hold()), () -> body.accept(handle));
+                } else {
+                    // Shutdown began before the body ran. Nothing was attempted, so this runner can
+                    // honestly report CANCELLED itself — no interrupt, no outcome written by a canceller.
+                    handle.refreshCancellation(true);
+                    handle.reportCancelled();
+                }
                 outcome = handle.cancelledReported()
                         ? SyncJobStatus.CANCELLED
                         : handle.warningsReported() ? SyncJobStatus.SUCCEEDED_WITH_WARNINGS : SyncJobStatus.SUCCEEDED;
+            } catch (SyncRunLostException lost) {
+                log.info("Sync job {} stops here, because another server can continue it", jobId);
+                return null;
             } catch (Exception e) {
                 if (handle.cancelledReported()) {
                     log.info(
@@ -282,25 +251,34 @@ public class SyncJobService implements SmartLifecycle {
                 } else {
                     log.warn("Sync job {} failed: {}", jobId, e.getClass().getName(), e);
                     outcome = SyncJobStatus.FAILED;
-                    summary = truncate(summarize(e));
+                    summary = SyncJobOutcomes.summarize(e);
                 }
             }
             // The runner's outcome, kept apart from the write that records it: a refused write is retried, never
             // turned into a failure of the sync.
-            settle(jobId, outcome, summary, handle);
-            // A stop of the server can end a sync early, and that one starts again. A failure or an admin's cancel does
-            // not.
-            return SyncJobStatus.SUCCESSFUL.contains(outcome) || running.get();
-        } finally {
-            if (registered) {
-                activeHandles.remove(jobId);
+            if (waitsToContinue && canContinue(outcome, started.job())) {
+                outcomes.release(started);
+            } else {
+                outcomes.settle(jobId, outcome, summary, handle);
             }
-            pruneRetention(started.job().getWorkspaceId(), started.job().getConnectionId());
+            return outcome;
+        } finally {
+            activeHandles.remove(jobId);
         }
     }
 
+    /**
+     * Whether a stop of the server or a pause of the workspace ended the body early. A stop interrupts the thread, so
+     * the body can throw. A paused workspace refuses each page, so the runner ends with a warning or an error that is
+     * none. A real error comes back on the next run.
+     */
+    private boolean canContinue(SyncJobStatus outcome, SyncJob job) {
+        if (!running.get() && !SyncJobStatus.SUCCESSFUL.contains(outcome)) return true;
+        return outcome != SyncJobStatus.SUCCEEDED && !requests.isWorkspaceActive(job.getWorkspaceId());
+    }
+
     public void failStarted(Started started, String reason) {
-        completeJob(started.job().getId(), SyncJobStatus.FAILED, truncate(reason), started.handle());
+        outcomes.end(started.job().getId(), SyncJobStatus.FAILED, reason, started.handle());
     }
 
     public void run(SyncJobRequest request, Consumer<? super SyncJobHandle> body) {
@@ -336,9 +314,9 @@ public class SyncJobService implements SmartLifecycle {
                 throw new SyncStateConflictException("Cannot cancel sync job " + jobId
                         + ". It already has the terminal status " + job.getStatus() + ".");
             }
-            // Targeted flag-only UPDATE (not a full-row save): a full save would write back this stale
+            // Targeted UPDATE (not a full-row save): a full save would write back this stale
             // snapshot's status column and could resurrect a job that the executor just completed.
-            if (syncJobRepository.markCancelRequested(jobId, SyncJobStatus.ACTIVE) == 0) {
+            if (syncJobRepository.markCancelRequested(jobId) == 0) {
                 throw new SyncStateConflictException(
                         "Cannot cancel sync job " + jobId + ". It completed at the same time.");
             }
@@ -385,28 +363,23 @@ public class SyncJobService implements SmartLifecycle {
     @Scheduled(fixedDelay = 60, initialDelay = 60, timeUnit = TimeUnit.SECONDS)
     @WorkspaceAgnostic("Refreshes only leases registered in this JVM; job ids are globally unique")
     public void refreshLeases() {
-        unsettled.forEach((jobId, outcome) -> {
-            try {
-                completeJob(jobId, outcome.status(), outcome.summary(), outcome.handle());
-                unsettled.remove(jobId);
-            } catch (DataAccessException | TransactionException e) {
-                log.warn(
-                        "Sync job {} outcome still not recorded: {}",
-                        jobId,
-                        e.getClass().getName());
-            }
-        });
+        outcomes.retryUnsettled();
         if (activeHandles.isEmpty()) {
             return;
         }
         List<Long> ids = List.copyOf(activeHandles.keySet());
+        List<UUID> holds = activeHandles.values().stream()
+                .map(SyncJobHandle::hold)
+                .filter(Objects::nonNull)
+                .toList();
         try {
             transactionTemplate.executeWithoutResult(status -> {
-                syncJobRepository.touchHeartbeat(ids);
+                syncJobRepository.touchHeartbeat(holds);
                 for (SyncJobRepository.CancelFlagProjection projection : syncJobRepository.findCancelFlags(ids)) {
                     SyncJobHandle handle = activeHandles.get(projection.getId());
                     if (handle != null) {
-                        handle.refreshCancellation(projection.isCancelRequested());
+                        boolean lost = !Objects.equals(projection.getHeldBy(), handle.hold());
+                        handle.refreshCancellation(lost || projection.isCancelRequested());
                     }
                 }
             });
@@ -422,17 +395,14 @@ public class SyncJobService implements SmartLifecycle {
     /**
      * Full cross-workspace sweep, called by {@link SyncJobZombieSweeper} on startup and hourly.
      *
+     * @param kinds the tools whose jobs do not continue
      * @return number of jobs reaped
      */
-    public int reapAbandonedJobs() {
+    public int reapAbandonedJobs(Set<IntegrationKind> kinds) {
+        var names = kinds.stream().map(Enum::name).toList();
         Integer reaped = transactionTemplate.execute(
-                status -> reapAbandoned(syncJobRepository.findAbandoned(ABANDON_THRESHOLD.toSeconds())));
+                status -> reapAbandoned(syncJobRepository.findAbandoned(names, ABANDON_THRESHOLD.toSeconds())));
         return reaped == null ? 0 : reaped;
-    }
-
-    private void reapAbandonedForConnection(long workspaceId, long connectionId) {
-        transactionTemplate.executeWithoutResult(status -> reapAbandoned(syncJobRepository.findAbandonedForConnection(
-                workspaceId, connectionId, ABANDON_THRESHOLD.toSeconds())));
     }
 
     private int reapAbandoned(List<SyncJob> stale) {
@@ -487,15 +457,16 @@ public class SyncJobService implements SmartLifecycle {
      * anyone. Consequences, accepted deliberately:
      *
      * <ul>
-     *   <li>A runner that notices the flag aborts cooperatively and writes its own CANCELLED row.
+     *   <li>A runner that notices the flag aborts cooperatively and writes its own CANCELLED row, or puts a job that
+     *       continues back to wait.
      *   <li>A runner the JVM exits from under leaves its row RUNNING. That row is honest — the work
      *       stopped in an unknown place — and {@link SyncJobZombieSweeper}'s startup sweep reaps it
-     *       once the lease expires. Faking CANCELLED here would claim a clean abort we never observed,
-     *       and could stamp CANCELLED over a sync that had already finished successfully.
+     *       once the lease expires, or {@link SyncRuns} continues it. Faking CANCELLED here would claim a clean
+     *       abort we never observed, and could stamp CANCELLED over a sync that had already finished successfully.
      * </ul>
      *
      * <p>This returns without draining {@link #activeHandles}. The executor that runs a body owns its
-     * drain: {@code syncJobExecutor} for manual jobs, at a lower lifecycle phase, and the task
+     * drain: {@code syncJobExecutor} and {@code syncRunExecutor}, at a lower lifecycle phase, and the task
      * scheduler's termination wait for scheduled jobs and the workspace syncs they wait for
      * ({@code ServerSchedulingConfig}).
      */
@@ -545,14 +516,16 @@ public class SyncJobService implements SmartLifecycle {
     /** {@code barred}: the job is still PENDING because a database migration runs ({@link SyncJobRepository#markRunning}). */
     private record MarkRunningResult(boolean started, boolean cancelRequested, boolean barred) {}
 
-    private MarkRunningResult markRunning(long jobId) {
+    private MarkRunningResult markRunning(Started started) {
+        long jobId = started.job().getId();
+        UUID hold = UUID.randomUUID();
         MarkRunningResult result = transactionTemplate.execute(status -> {
-            if (syncJobRepository.markRunning(jobId) == 0) {
-                boolean pending = syncJobRepository
+            if (syncJobRepository.markRunning(jobId, hold) == 0) {
+                return syncJobRepository
                         .findById(jobId)
-                        .map(job -> job.getStatus() == SyncJobStatus.PENDING)
-                        .orElse(false);
-                return new MarkRunningResult(false, false, pending);
+                        .map(job -> new MarkRunningResult(
+                                false, job.isCancelRequested(), job.getStatus() == SyncJobStatus.PENDING))
+                        .orElse(new MarkRunningResult(false, false, false));
             }
             boolean cancelRequested = syncJobRepository.findCancelFlags(List.of(jobId)).stream()
                     .findFirst()
@@ -560,68 +533,22 @@ public class SyncJobService implements SmartLifecycle {
                     .orElse(false);
             return new MarkRunningResult(true, cancelRequested, false);
         });
-        return result == null ? new MarkRunningResult(false, false, false) : result;
-    }
-
-    /** {@link #completeJob}, and when the database refuses the write, a retry at the next heartbeat. */
-    private void settle(long jobId, SyncJobStatus status, @Nullable String summary, SyncJobHandle handle) {
-        try {
-            completeJob(jobId, status, summary, handle);
-        } catch (DataAccessException | TransactionException e) {
-            unsettled.put(jobId, new Unsettled(status, summary, handle));
-            log.warn(
-                    "Sync job {} outcome not recorded, retried at the next heartbeat: {}",
-                    jobId,
-                    e.getClass().getName());
-        }
-    }
-
-    /**
-     * Writes {@code status} as the job's terminal outcome, compare-and-set against the ACTIVE statuses
-     * so a late writer can never overwrite a row that already finished.
-     *
-     * <p>Deliberately does <em>not</em> consult {@code cancel_requested}: per {@link #executeBody}'s one
-     * rule, the caller has already folded the runner's own {@link SyncJobHandle#reportCancelled()} into
-     * {@code status}, and a cancel request that the runner never honored must not rewrite the outcome
-     * it did report.
-     */
-    private void completeJob(long jobId, SyncJobStatus status, @Nullable String errorSummary, SyncJobHandle handle) {
-        transactionTemplate.executeWithoutResult(txStatus -> {
-            int updated = syncJobRepository.completeActiveJob(
-                    jobId,
-                    status,
-                    errorSummary,
-                    handle.currentItemsProcessed(),
-                    handle.currentItemsTotal(),
-                    handle.terminalProgressDetail(status),
-                    SyncJobStatus.ACTIVE);
-            if (updated == 0) {
-                log.warn("Sync job {} was no longer active at completion (attempted {})", jobId, status);
-                return;
-            }
-            SyncJob job = syncJobRepository.findById(jobId).orElse(null);
-            if (job == null) {
-                return;
-            }
-            publish(job.getWorkspaceId(), job.getConnectionId(), job.getKind(), SyncStateChangedEvent.Scope.JOB);
-            publish(job.getWorkspaceId(), job.getConnectionId(), job.getKind(), SyncStateChangedEvent.Scope.RESOURCES);
-        });
+        if (result == null) return new MarkRunningResult(false, false, false);
+        if (result.started()) started.handle().claimed(hold, null);
+        return result;
     }
 
     private void persistProgress(
             long jobId,
+            UUID hold,
             @Nullable Integer itemsProcessed,
             @Nullable Integer itemsTotal,
             Map<String, Object> progressDetail) {
-        transactionTemplate.executeWithoutResult(status -> syncJobRepository
-                .findById(jobId)
+        transactionTemplate.executeWithoutResult(status -> Optional.of(jobId)
+                .filter(id ->
+                        syncJobRepository.recordProgress(id, hold, itemsProcessed, itemsTotal, progressDetail) == 1)
+                .flatMap(syncJobRepository::findById)
                 .ifPresent(job -> {
-                    job.setItemsProcessed(itemsProcessed);
-                    job.setItemsTotal(itemsTotal);
-                    if (!progressDetail.isEmpty()) {
-                        job.setProgress(progressDetail);
-                    }
-                    syncJobRepository.save(job);
                     publish(
                             job.getWorkspaceId(),
                             job.getConnectionId(),
@@ -681,21 +608,5 @@ public class SyncJobService implements SmartLifecycle {
 
     private void publish(long workspaceId, long connectionId, IntegrationKind kind, SyncStateChangedEvent.Scope scope) {
         eventPublisher.publishEvent(new SyncStateChangedEvent(workspaceId, connectionId, kind, scope));
-    }
-
-    /**
-     * Builds the {@code error_summary} value. The message is vendor-controlled and this string is
-     * persisted, then rendered to admins and echoed into logs — so it goes through
-     * {@link LoggingUtils#sanitizeForLog} to strip control characters and ANSI escapes rather than
-     * trusting the vendor not to embed them.
-     */
-    private static String summarize(Exception e) {
-        String message = e.getMessage();
-        return (e.getClass().getSimpleName()
-                + (message == null || message.isBlank() ? "" : ": " + LoggingUtils.sanitizeForLog(message)));
-    }
-
-    private static String truncate(String s) {
-        return s.length() <= ERROR_SUMMARY_MAX_LENGTH ? s : s.substring(0, ERROR_SUMMARY_MAX_LENGTH);
     }
 }

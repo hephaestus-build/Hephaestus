@@ -1944,7 +1944,7 @@ paths:
   /internal/llm/check-result:
     post:
       description: |-
-        Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing. The
+        Checks one result before staging. A follow-up can only use a grant for an unsupported absence claim. The
          runner keeps its result when a check fails, so a failed check is no error of the attempt.
       parameters:
         - description: The run that the sandbox holds
@@ -1961,6 +1961,12 @@ paths:
           schema:
             type: string
             pattern: ^[1-9][0-9]{0,8}$
+        - in: query
+          name: followUp
+          required: false
+          schema:
+            type: boolean
+            default: false
       requestBody:
         content:
           application/json:
@@ -2033,7 +2039,7 @@ paths:
               schema:
                 type: integer
                 format: int32
-      summary: Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing.
+      summary: Checks one result before staging.
       x-body-limit-bytes: 4194304
       x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
   /internal/llm/responses:
@@ -3692,8 +3698,9 @@ components:
       type: object
       description: |-
         What a read-only check of one submitted result found that a correction can answer. A check stores no result and
-         withholds nothing. <code>correctable</code> is true when the attempt grants this candidate a correction, or did before:
-         the runner gives the session one correction, and the staged result then goes through admission again.
+         withholds nothing. <code>correctable</code> is true when the attempt grants this candidate a correction, or did before.
+         A follow-up is the last correction of an unsupported absence claim about an introduced problem.
+         Staging checks the result again.
       properties:
         correctable:
           type: boolean

@@ -6,8 +6,11 @@ public enum SyncJobTrigger {
     SCHEDULED,
     /** Workspace admin clicked "Sync now" / "Backfill" in the UI. */
     MANUAL,
-    /** Connection lifecycle transition (e.g. activation) drove the sync via {@code WorkspaceDataSyncTrigger}. */
+    /** The access of a connection began or came back after a gap. */
     LIFECYCLE,
-    /** Internal system trigger not attributable to a user (e.g. startup catch-up). */
+    /**
+     * Hephaestus asked for the sources that wait: one was added, or an earlier job did not finish it. Such a job reads
+     * only these, so it never counts as a read of the whole connection.
+     */
     SYSTEM,
 }
