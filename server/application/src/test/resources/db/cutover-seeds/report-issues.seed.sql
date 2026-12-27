@@ -68,12 +68,16 @@ BEGIN
         CROSS JOIN LATERAL jsonb_populate_record(NULL::agent_action, jsonb_build_object(
             'id', gen_random_uuid(), 'kind', 'FILE_ISSUE', 'state', issue.state, 'stop_reason', issue.reason,
             'lane_key', issue.lane, 'idempotency_key', issue.key, 'delivery_key', 'v0:' || issue.key,
-            'payload', issue.payload::jsonb, 'readback_ref', issue.place, 'subject_account_id', issue.account,
+            'payload', issue.payload::jsonb, 'subject_account_id', issue.account,
+            'readback_ref', CASE WHEN issue.place::jsonb ->> 'number' IN ('11','12','22','16','17','18','28','29','31')
+                  AND EXISTS (SELECT 1 FROM product_feedback_filing
+                               WHERE feedback_id = '00000000-0000-4000-8000-000000983201' AND state = 'HANDED_OVER')
+                THEN (issue.place::jsonb || '{"confirmed":true}'::jsonb)::text ELSE issue.place END,
             'ended_at', issue.ended, 'announced_at', CASE WHEN issue.wanted = 'GONE' THEN issue.ended END,
             'attempts', CASE WHEN issue.state = 'ADMITTED' THEN 0 ELSE 1 END, 'max_attempts', 5, 'checks', 0,
             'lease_epoch', CASE WHEN issue.state = 'ADMITTED' THEN 0 ELSE 1 END,
             'leased_until', CASE WHEN issue.state = 'EXECUTING' THEN now() + interval '1 year' END,
-            'write_started_at', CASE WHEN issue.state = 'EXECUTING' THEN '2026-02-01T10:00:00Z' END,
+            'write_started_at', CASE WHEN issue.state = 'EXECUTING' OR issue.place::jsonb ->> 'number' = '22' THEN '2026-02-01T10:00:00Z' END,
             'next_attempt_at', now() + interval '1 year', 'created_at', '2026-01-05T10:00:00Z', 'updated_at', now(),
             'wanted', issue.wanted, 'wanted_revision', 1, 'seen', issue.seen)) AS action;
         RETURN;

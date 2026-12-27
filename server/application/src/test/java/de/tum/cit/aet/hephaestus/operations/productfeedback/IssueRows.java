@@ -28,6 +28,13 @@ record IssueRows(JdbcTemplate jdbc, IssueActions actions, ReportIssues reports, 
                 """);
     }
 
+    /** GitHub did not confirm the refusal comment on the private issue. No public issue was attempted. */
+    void unclearComment(UUID report, String key, long account) {
+        insert(report, key, null, account, """
+                'UNCERTAIN', NULL, now(), 'WRITE_UNCONFIRMED', now(), 'UNKNOWN', NULL, NULL
+                """);
+    }
+
     private UUID insert(UUID report, String key, @Nullable String place, @Nullable Long account, String endAndRestore) {
         UUID id = TimeOrderedIds.next();
         jdbc.update("""

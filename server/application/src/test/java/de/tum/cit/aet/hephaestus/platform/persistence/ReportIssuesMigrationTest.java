@@ -317,11 +317,11 @@ class ReportIssuesMigrationTest {
     }
 
     /**
-     * The conversion seed runs on each release an upgrade can start from: the starting schema (v1.0.0-rc.31), a later release
-     * before this change set, and a release that already has it.
+     * The conversion seed runs on each release an upgrade can start from: the starting schema (v1.0.0-rc.31), a release on
+     * each side of the conversion to one action per issue, and a release that already stores confirmed places.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"baseline", "before", "after"})
+    @ValueSource(strings = {"baseline", "before", "actions", "after"})
     void shouldGiveEachSeededIssueItsAction(String release) throws Exception {
         String name = name();
         var database = PostgreSQLTestContainer.createDatabase(name);
@@ -335,6 +335,7 @@ class ReportIssuesMigrationTest {
                 }
             }
             case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+            case "actions" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", "-refactor-report-issue-state.xml");
             default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         }
         PracticeMigrationFixture.execute(owner, file("report-issues.seed.sql"));
@@ -367,6 +368,7 @@ class ReportIssuesMigrationTest {
 
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         PracticeMigrationFixture.execute(owner, file("report-issues.expect.sql"));
+        assertThat(lifecycleTrigger(owner)).containsExactly("O");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT concat_ws(' ', state, count(*), count(issue_open))
                   FROM product_feedback_filing f JOIN product_feedback p ON f.feedback_id = p.id

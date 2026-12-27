@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -775,6 +776,30 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertMovedTo(report, 88);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepThePublicLinkWhenGitHubRefusesOrLimitsTheFirstMove(boolean refused) {
+        Account reporter = account(Account.AppRole.USER);
+        long account = Objects.requireNonNull(reporter.getId());
+        UUID report = makePrivateSetUp(reporter);
+        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
+                .thenThrow(
+                        refused
+                                ? new ProductFeedbackIssues.Refused("no")
+                                : new ProductFeedbackIssues.Limited(
+                                        "limited",
+                                        new ProviderReply.ThrottleException(
+                                                Instant.now().plusSeconds(600))));
+
+        assertThatThrownBy(() -> myReports.makePrivate(account, report)).isInstanceOf(ResponseStatusException.class);
+
+        verify(updates).transfer(publicIssue(77), PRIVATE_REPOSITORY);
+        var shown = myReports.mine(account, false).getFirst();
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
+        assertThat(shown.issueUrl()).isEqualTo(publicIssue(77).url());
+        if (refused) assertThat(shown.canMakePrivate()).isTrue();
+    }
+
     @Test
     void shouldFinishAMoveThatSilentModeHeldOnceItEnds() {
         Account reporter = account(Account.AppRole.USER);
@@ -788,6 +813,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                         ResponseStatusException.class,
                         held -> assertThat(held.getReason()).contains("Silent mode is on"));
         assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+
+        var held =
+                myReports.mine(Objects.requireNonNull(reporter.getId()), false).getFirst();
+        assertThat(held.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
+        assertThat(held.issueUrl()).isEqualTo(publicIssue(77).url());
 
         setSilentMode(false);
         ActionTestSupport.drain(executor, jdbc);

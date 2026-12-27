@@ -721,6 +721,37 @@ class ProductFeedbackRestoreCheckTest {
 
     // The removal of an erased report's issue
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldResolveTheRecordedRepositoryOfAHandedOverReport(boolean hasRepositoryId) {
+        var filing = reported(FilingRoute.PRIVATE, PRIVATE);
+        if (!hasRepositoryId) filing.setRepositoryId(null);
+        filing.setInstallationId(null);
+        when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE)).thenReturn(Optional.of(PRIVATE_ISSUE));
+
+        erase(filing);
+
+        var row = removalOf(firstKey());
+        assertThat(removalCheck(row)).isEqualTo(foundAt(at(PRIVATE, PRIVATE_ISSUE)));
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+        scrubbed(PRIVATE, PRIVATE_ISSUE);
+    }
+
+    @Test
+    void shouldCheckTheKnownRepositoryIdWhenOnlyTheInstallationIdIsMissing() {
+        var filing = reported(FilingRoute.PUBLIC, PUBLIC);
+        filing.setInstallationId(null);
+        when(issues.repository(PUBLIC.fullName())).thenReturn(Optional.of(NAME_TAKEN));
+
+        erase(filing);
+
+        var row = removalOf(firstKey());
+        assertThat(removalCheck(row)).isEqualTo(new CheckResult.Unknown());
+        assertThat(scrub(row)).isInstanceOf(ActionResult.Retry.class);
+        verify(issues, never()).findByMarker(any(), anyString(), any());
+        verifyNoInteractions(updates);
+    }
+
     @Test
     void shouldScrubTheAlreadyMovedIssueOnTheFirstAttempt() {
         var row = removal(at(PUBLIC, ISSUE));

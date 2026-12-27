@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.IssueActions;
@@ -158,6 +159,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @Autowired
     private ReportIssues reportIssues;
+
+    @Autowired
+    private FileIssueQueue fileIssues;
 
     @Autowired
     private FileIssueAdapter fileAdapter;
@@ -950,6 +954,29 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
+    void shouldWithdrawPermissionWhenTheReporterReachesTheDailyPublicLimit() {
+        UUID id = report();
+        heldForPublic(id);
+        jdbc.update("""
+                WITH earlier AS (
+                    INSERT INTO product_feedback (id, account_id, kind, message, created_at, submission_minute)
+                    SELECT gen_random_uuid(), ?, 'BUG', 'Earlier report', now(), now() - n * interval '1 minute'
+                      FROM generate_series(1, ?) n RETURNING id
+                )
+                INSERT INTO product_feedback_filing (feedback_id, state, route, allow_public, risk_latch, attempt,
+                        next_attempt_at, input_tokens, output_tokens, created_at, updated_at, file_disclosed, first_attempt_at)
+                SELECT id, 'HANDED_OVER', 'PUBLIC', true, false, 1, now(), 0, 0, now(), now(), true, now() FROM earlier
+                """, reporterOf(id), FilingService.PUBLIC_PER_ACCOUNT_DAILY);
+
+        fileWhatIsDue(id);
+
+        var rerouted = filings.findById(id).orElseThrow();
+        assertThat(rerouted.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(rerouted.getReason()).isEqualTo(FilingReason.OPTED_OUT);
+        assertThat(rerouted.isAllowPublic()).isFalse();
+    }
+
+    @Test
     void shouldRequireTheDraftAtThePublicWrite() {
         UUID id = report();
         heldForPublic(id);
@@ -1577,7 +1604,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     void shouldAllowOnlyWithdrawalWhenARestoreHoldsAPublicationWithoutAPlace() {
         UUID id = publishable();
         long reporter = reporterOf(id);
-        rows.heldByRestore(id, ReportIssues.key(IssueRenderer.promotionMarker(id, "I_92")), null, reporter);
+        UUID action =
+                rows.heldByRestore(id, ReportIssues.key(IssueRenderer.promotionMarker(id, "I_92")), null, reporter);
 
         var shown = reports.mine(reporter, false).getFirst();
         assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
@@ -1587,6 +1615,27 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(withdrawn.allowPublic()).isFalse();
         assertThat(withdrawn.canAllowPublic()).isFalse();
         assertThatThrownBy(() -> reports.allowPublic(reporter, id, true)).isInstanceOf(ResponseStatusException.class);
+
+        jdbc.update("""
+                UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', seen = 'UNKNOWN',
+                       restore_outcome = 'UNPROVEN', payload = NULL, ended_at = now() WHERE id = ?
+                """, action);
+        var stopped = reports.mine(reporter, false).getFirst();
+        assertThat(stopped.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
+        assertThat(stopped.canAllowPublic()).isFalse();
+        assertThat(adminItem(id).visibility()).isEqualTo(stopped.visibility());
+        assertThatThrownBy(() -> reports.allowPublic(reporter, id, true)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void shouldKeepTheReportPrivateWhenGitHubDidNotConfirmTheRefusalComment() {
+        UUID id = publishable();
+        long reporter = reporterOf(id);
+        rows.unclearComment(id, ReportIssues.key(IssueRenderer.promotionMarker(id, "I_92")), reporter);
+
+        assertThat(reports.mine(reporter, false).getFirst().visibility())
+                .isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
+        assertThat(adminItem(id).visibility()).isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
     }
 
     @Test
@@ -1840,6 +1889,27 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
             assertThat(admin.visibility()).isEqualTo(own.visibility());
             assertThat(admin.issueUrl()).isEqualTo(own.issueUrl());
             assertThat(admin.issueNumber()).isEqualTo(own.issueNumber());
+            var done = reportIssues.currentAction(published).orElseThrow();
+            assertThat(done.state()).isEqualTo(ActionState.DONE);
+            assertThat(fileIssues.move(
+                            done.key(),
+                            new FileIssueAdapter.Move(published, PRIVATE_REPOSITORY, Instant.now()),
+                            983200L,
+                            done.createdAt()))
+                    .isPresent();
+            assertThat(reportIssues.currentAction(published).orElseThrow().state())
+                    .isEqualTo(ActionState.ADMITTED);
+            assertPublicIssueOnBothPages(published, 22);
+            assertPublicIssueOnBothPages(UUID.fromString(prefix + "08"), 28);
+            assertPublicIssueOnBothPages(UUID.fromString(prefix + "09"), 29);
+            UUID unclear = UUID.fromString(prefix + "10");
+            var moved = mine.stream()
+                    .filter(item -> item.id().equals(unclear))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(moved.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
+            assertThat(moved.issueUrl()).isNull();
+            assertThat(adminItem(unclear).visibility()).isEqualTo(moved.visibility());
             var privateReport = mine.stream()
                     .filter(item -> item.id().equals(closed))
                     .findFirst()
@@ -1859,6 +1929,18 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
             assertThat(adminItem(filing).state()).isEqualTo(waiting.state());
             assertThat(adminItem(filing).visibility()).isEqualTo(waiting.visibility());
         });
+    }
+
+    private void assertPublicIssueOnBothPages(UUID id, long number) {
+        var mine = reports.mine(983200, false).stream()
+                .filter(item -> item.id().equals(id))
+                .findFirst()
+                .orElseThrow();
+        assertThat(mine.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
+        assertThat(mine.issueUrl()).isEqualTo("https://github.com/upgrade/public/issues/" + number);
+        var admin = adminItem(id);
+        assertThat(admin.visibility()).isEqualTo(mine.visibility());
+        assertThat(admin.issueUrl()).isEqualTo(mine.issueUrl());
     }
 
     @Test

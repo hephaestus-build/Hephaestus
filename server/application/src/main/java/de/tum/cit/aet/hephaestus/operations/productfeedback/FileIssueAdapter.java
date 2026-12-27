@@ -198,9 +198,9 @@ class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
     }
 
     private ActionResult move(ActionAttempt attempt, Move move) {
+        var place = Objects.requireNonNull(reports.place(attempt.readbackRef()), "A moved issue has a place");
         boolean fenced = false;
         try {
-            var place = Objects.requireNonNull(reports.place(attempt.readbackRef()), "A moved issue has a place");
             if (!place.publicIssue()) return done(place);
             // An earlier attempt or an earlier request may have moved it: the issue keeps its marker in the private
             // repository. A move of one issue cannot make a second one, so it is sent again when the read finds none.
@@ -211,7 +211,13 @@ class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
             fenced = true;
             return done(IssuePlace.in(move.to(), place.since()).at(updates.transfer(place.issue(), move.to())));
         } catch (RuntimeException failed) {
-            return afterFailure(attempt, fenced, failed);
+            var result = afterFailure(attempt, fenced, failed);
+            // A refusal proves only that this attempt did not move the issue. An earlier write can still have moved it.
+            if (fenced
+                    && !attempt.writeStarted()
+                    && (result instanceof ActionResult.Failed || result instanceof ActionResult.NotWritten)
+                    && !reports.keep(attempt, place)) return new ActionResult.Abandoned();
+            return result;
         }
     }
 

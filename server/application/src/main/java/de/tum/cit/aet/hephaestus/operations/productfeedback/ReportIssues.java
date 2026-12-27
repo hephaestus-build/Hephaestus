@@ -117,7 +117,8 @@ public class ReportIssues {
         for (IssueAction action : actions.of(reports)) {
             if (action.wanted() != Wanted.PRESENT) continue;
             var place = place(action.place());
-            boolean possible = action.mayExist() && action.reason() != ActionStopReason.ABSENT;
+            boolean possible = action.reason() == ActionStopReason.RESTORE_UNPROVEN
+                    || (action.mayExist() && action.reason() != ActionStopReason.ABSENT);
             if (!possible && (place == null || place.number() == null)) continue;
             if (place != null && !place.publicIssue() && place.number() == null) continue;
             boolean confirmed = !possible

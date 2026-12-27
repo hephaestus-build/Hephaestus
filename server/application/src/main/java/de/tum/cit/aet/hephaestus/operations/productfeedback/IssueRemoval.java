@@ -74,7 +74,7 @@ class IssueRemoval {
         try {
             var search = new Search(report, attempt.id(), ReportIssues.marker(attempt.idempotencyKey()));
             var place = Objects.requireNonNull(reports.place(attempt.readbackRef()), "A removal has a place");
-            if (place.repositoryId() == null) {
+            if (place.repositoryId() == null || place.installationId() == null) {
                 var reached = reach(place).orElse(null);
                 if (reached == null) {
                     // Without the repository, no read can prove the issue absent, so the removal waits. At its end, an
@@ -183,7 +183,7 @@ class IssueRemoval {
     CheckResult check(ActionCheck check, UUID report) {
         var search = new Search(report, check.id(), ReportIssues.marker(check.idempotencyKey()));
         var place = Objects.requireNonNull(reports.place(check.readbackRef()), "A removal has a place");
-        if (place.repositoryId() == null) {
+        if (place.repositoryId() == null || place.installationId() == null) {
             var reached = reach(place).orElse(null);
             // An unreachable repository proves nothing.
             if (reached == null) return new CheckResult.Unknown();
@@ -281,12 +281,13 @@ class IssueRemoval {
         }
     }
 
-    /** The repository of a place that has only its name. The name of the private destination must still lead there. */
+    /** A known repository ID must still match when the installation ID is missing. */
     private Optional<ProductFeedbackIssues.Repository> reach(IssuePlace place) {
         var destination = destinations.current();
-        return place.repository().equalsIgnoreCase(destination.getPrivateRepository())
+        var reached = place.repository().equalsIgnoreCase(destination.getPrivateRepository())
                 ? destination.reachPrivateRepository(issues)
                 : issues.repository(place.repository());
+        return reached.filter(repository -> place.repositoryId() == null || place.repositoryId() == repository.id());
     }
 
     /** A removal that ended leaves a step, unless a complete search showed that nothing is left for it. */

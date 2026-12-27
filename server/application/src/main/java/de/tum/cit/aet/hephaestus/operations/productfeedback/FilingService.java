@@ -419,6 +419,7 @@ class FilingService {
             ProductFeedbackDestination destination,
             FilingReason reason,
             Instant now) {
+        if (reason == FilingReason.OPTED_OUT) filing.setAllowPublic(false);
         if (destination.getPrivateRepository() == null) {
             keepForAdmins(filing, report, reason, now);
             return;

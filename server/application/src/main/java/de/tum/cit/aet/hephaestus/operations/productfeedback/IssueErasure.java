@@ -84,9 +84,7 @@ public class IssueErasure {
      * also checks the private repository for the same marker.
      */
     private @Nullable IssuePlace firstIssue(ProductFeedbackFiling filing, @Nullable Instant created) {
-        if (filing.getRepositoryId() != null
-                && filing.getInstallationId() != null
-                && filing.getRepository() != null
+        if (filing.getRepository() != null
                 && (filing.getState() == FilingState.HANDED_OVER
                         || (filing.getState() == FilingState.STOPPED && filing.getFirstAttemptAt() != null)))
             return placeOf(filing, created);

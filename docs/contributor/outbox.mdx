@@ -591,7 +591,9 @@ Then the move replaces that wish on the same action (`ReportIssues.replace`), in
 An attempt that can make an issue records the repository in the transaction that starts its write.
 A GitHub response that shows the issue sets `confirmed` in the place.
 A timeout on a comment or close of the private issue leaves the public issue confirmed.
-A move clears the mark in the transaction that starts the transfer. Until GitHub confirms the move, only the admin sees the last known link.
+A move clears the mark in the transaction that starts the transfer.
+If the attempt wrote nothing and no earlier write is in doubt, the action restores the previous place.
+While the result is unclear, only the admin sees the last known link.
 Two actions can have a write without a place: one whose write is the comment that refuses a `/publish`, and one that a restored backup holds from before its first write.
 The issue that a report has now is the last action, by id, that wants an issue and has a number (`ReportIssues.current`).
 

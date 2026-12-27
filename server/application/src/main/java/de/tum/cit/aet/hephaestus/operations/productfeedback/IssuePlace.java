@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * @param repositoryId null while only the repository's name is known. A removal then resolves the ids
  * @param number null while no answer of GitHub showed the issue
  * @param publicIssue true when the issue is in a public repository, so its removal moves it to the private one first
- * @param confirmed GitHub showed the issue here and no move has started since. Older places have no mark.
+ * @param confirmed GitHub showed the issue here and no move has started since. An unclear move leaves no mark.
  * @param since the earliest time the issue can have been created. A read by the marker starts there
  */
 record IssuePlace(
