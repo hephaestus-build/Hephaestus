@@ -139,7 +139,6 @@ function reviewDetailOf(reviewId: string): ProfileReviewDetail | undefined {
 				review: listed.review,
 				events: [],
 				results: listed.results,
-				live: { cursor: "cursor", status: listed.review.status, stopping: false, practices: [] },
 			},
 		}
 	);
@@ -477,13 +476,7 @@ describe("practice profile route", () => {
 					review,
 					results: [],
 					feedback: [],
-					trace: {
-						item,
-						review,
-						events: [],
-						results: [],
-						live: { cursor: "cursor", status: review.status, stopping: false, practices: [] },
-					},
+					trace: { item, review, events: [], results: [] },
 					practiceOutcomes: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
 				} satisfies ProfileReviewDetail),
 			),

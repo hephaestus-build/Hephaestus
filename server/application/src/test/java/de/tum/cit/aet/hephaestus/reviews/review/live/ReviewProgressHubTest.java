@@ -31,6 +31,7 @@ class ReviewProgressHubTest extends BaseUnitTest {
     private static final Duration WAIT = Duration.ofSeconds(5);
     private static final UUID REVIEW = UUID.randomUUID();
     private static final long ACCOUNT = 7;
+    private static final int STREAMS_PER_SERVER = ReviewProgressHub.STREAMS_PER_ACCOUNT + 1;
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ReviewLiveQueryService live = mock(ReviewLiveQueryService.class);
@@ -38,10 +39,11 @@ class ReviewProgressHubTest extends BaseUnitTest {
     private volatile @Nullable String cursor = "a";
     private volatile Runnable duringRead = () -> {};
     private RecordedStream last = new RecordedStream();
-    private final ReviewProgressHub hub = new ReviewProgressHub(live, meters, Duration.ofMillis(100), () -> {
-        last = new RecordedStream();
-        return last;
-    });
+    private final ReviewProgressHub hub =
+            new ReviewProgressHub(live, meters, STREAMS_PER_SERVER, Duration.ofMillis(100), () -> {
+                last = new RecordedStream();
+                return last;
+            });
 
     ReviewProgressHubTest() {
         when(live.check(any(), any())).thenAnswer(call -> {
@@ -139,22 +141,20 @@ class ReviewProgressHubTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLimitTheStreamsOfOneAccountAndGiveAPlaceBackWhenOneEnds() {
+    void shouldLimitTheStreamsOfOneAccountAndOfTheServerAndGiveAPlaceBackWhenOneEnds() {
         var first = open(ACCOUNT, null);
         for (int i = 1; i < ReviewProgressHub.STREAMS_PER_ACCOUNT; i++) open(ACCOUNT, null);
 
-        assertThatThrownBy(() -> open(ACCOUNT, null))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+        assertTooMany(ACCOUNT);
         open(ACCOUNT + 1, null);
+        assertTooMany(ACCOUNT + 2);
 
         first.failSends();
         cursor = "b";
         hub.wake(REVIEW);
         await().atMost(WAIT).untilAsserted(() -> assertThat(first.completed()).isTrue());
         open(ACCOUNT, null);
-        assertThat(count(PracticeMetrics.REVIEW_STREAM_REQUESTS, "limited")).isOne();
+        assertThat(count(PracticeMetrics.REVIEW_STREAM_REQUESTS, "limited")).isEqualTo(2);
     }
 
     @Test
@@ -169,6 +169,13 @@ class ReviewProgressHubTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
+    private void assertTooMany(long account) {
+        assertThatThrownBy(() -> open(account, null))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
     }
 
     private RecordedStream open(long account, @Nullable String after) {

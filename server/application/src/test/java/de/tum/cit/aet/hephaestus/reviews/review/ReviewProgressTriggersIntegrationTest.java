@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -14,9 +17,11 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +39,9 @@ class ReviewProgressTriggersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewStagedPayloadRepository staged;
+
+    @Autowired
+    private PracticesPersonDataCatalog personData;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -168,6 +176,38 @@ class ReviewProgressTriggersIntegrationTest extends BaseIntegrationTest {
         clean(1000);
 
         assertThat(unexpired(review.getId())).isZero();
+    }
+
+    /** The erasure of a person deletes items without a result too, and a cancellation closes the same items. */
+    @Test
+    void shouldEraseTheItemsOfAReviewThatIsCancelledMeanwhile() throws Exception {
+        var store = personData.contributors().stream()
+                .filter(step -> step.store().equals("review_item"))
+                .findFirst()
+                .orElseThrow();
+        var listed = new PersonDataSelection(jdbc.query(
+                "SELECT workspace_id, review_id, practice_id, item_id FROM review_item"
+                        + " WHERE review_id=? AND result_id IS NULL",
+                (row, number) -> new PersonDataSelection.RowKey(Map.of(
+                        "workspace_id", row.getString(1),
+                        "review_id", row.getString(2),
+                        "practice_id", row.getString(3),
+                        "item_id", row.getString(4))),
+                review.getId()));
+        assertThat(listed.rows()).hasSize(2);
+        var cancellation = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.update("UPDATE review SET cancel_requested=true WHERE id=?", review.getId()),
+                () -> jdbc.update(
+                        "UPDATE review_item SET state='WITHHELD', reason='CANCELLED' WHERE review_id=?",
+                        review.getId()));
+
+        var erasure = CompletableFuture.supplyAsync(() ->
+                transactions.execute(tx -> store.erase(listed, new PersonScope(person, List.of(), List.of()))));
+        cancellation.commitAfter(erasure);
+
+        assertThat(erasure.get(20, TimeUnit.SECONDS)).isEqualTo(2);
     }
 
     private int clean(int limit) {

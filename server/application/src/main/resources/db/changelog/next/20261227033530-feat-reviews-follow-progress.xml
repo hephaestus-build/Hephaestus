@@ -4,7 +4,9 @@
         <comment>Each change that a page can show of a running review raises the review's revision and wakes the servers, in the transaction of the change.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
-LOCK TABLE public.review, public.review_practice, public.review_item IN SHARE ROW EXCLUSIVE MODE;
+-- EXCLUSIVE also refuses a new FOR UPDATE: a server of the last release that holds a review and waits for one of these
+-- tables would otherwise deadlock with the foreign key check of the insert below. A plain read goes on.
+LOCK TABLE public.review, public.review_practice, public.review_item IN EXCLUSIVE MODE;
 
 CREATE TABLE public.review_progress (
  review_id uuid NOT NULL,

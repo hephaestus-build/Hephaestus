@@ -44,7 +44,6 @@ function ready(status: ReviewRef["status"] | undefined): ReadyContext {
 						},
 						events: [],
 						results: [],
-						live: { cursor: "cursor", status, stopping: false, practices: [] },
 					},
 		links: { trace: "https://hephaestus.example.test/w/team/feedback/1" },
 		pageUrl: "https://gitlab.example.test/team/app/-/merge_requests/1",

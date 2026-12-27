@@ -2,13 +2,16 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.facts;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -16,7 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -55,7 +57,6 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     private final ResultPresentation presentation = mock(ResultPresentation.class);
     private final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
     private final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
-    private final ReviewLiveQueryService live = mock(ReviewLiveQueryService.class);
     private final OwnItemTraceQueryService service = new OwnItemTraceQueryService(
             query,
             reviews,
@@ -65,7 +66,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
             developer,
             authorization,
             new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())),
-            live);
+            mock(ReviewLiveQueryService.class));
 
     @ParameterizedTest
     @CsvSource({
@@ -132,6 +133,16 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseAnotherDevelopersEventReview() {
+        givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(result(DEVELOPER + 1, ITEM)));
+        when(authorization.permitsAll(WORKSPACE, List.of(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(Set.of());
+
+        assertThatThrownBy(() -> service.own(WORKSPACE, ITEM, reviewId)).isInstanceOf(EntityNotFoundException.class);
+        verifyNoInteractions(views, presentation);
+    }
+
+    @Test
     void shouldKeepAnOwnRequestedReviewReadableWithoutExposingEventsWhenItHasNoVisibleResult() {
         var review = givenReview("scm.pull_request", ReviewOrigin.REQUEST, DEVELOPER, List.of());
         when(authorization.permitsAll(WORKSPACE, List.of(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
@@ -143,6 +154,16 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
         assertThat(response.path("review").path("origin").asString()).isEqualTo("REQUEST");
         assertThat(response.path("events").size()).isZero();
         assertThat(response.path("results").size()).isZero();
+    }
+
+    @Test
+    void shouldRefuseAnotherDevelopersRequestedReviewWithoutVisibleResults() {
+        givenReview("scm.pull_request", ReviewOrigin.REQUEST, DEVELOPER + 1, List.of());
+        when(authorization.permitsAll(WORKSPACE, List.of(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(Set.of());
+
+        assertThatThrownBy(() -> service.own(WORKSPACE, ITEM, reviewId)).isInstanceOf(EntityNotFoundException.class);
+        verifyNoInteractions(views, presentation);
     }
 
     private ReviewRefDTO givenReview(String kind, ReviewOrigin origin, long requester, List<Result> rows) {
@@ -157,8 +178,6 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
                 .build();
         when(query.requireItem(WORKSPACE, ITEM)).thenReturn(item);
         when(reviews.require(WORKSPACE, reviewId)).thenReturn(review);
-        when(live.require(any()))
-                .thenReturn(new ReviewLiveDTO("cursor", ReviewStatus.COMPLETE, false, null, List.of()));
         when(developer.currentDeveloperIdElseThrow()).thenReturn(DEVELOPER);
         when(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(WORKSPACE, reviewId))
                 .thenReturn(rows);

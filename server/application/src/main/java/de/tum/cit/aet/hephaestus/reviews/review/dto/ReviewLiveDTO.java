@@ -9,8 +9,11 @@ import org.jspecify.annotations.Nullable;
 
 @Schema(
         description = "What a page shows of a review while it runs, for this reader only. To follow it, open the event"
-                + " stream at the address of this read followed by /events, with cursor in the after parameter. Each"
-                + " changed event says to read again. A client without a stream repeats this read. Feedback that is"
+                + " stream beside the read, with cursor in the after parameter:"
+                + " /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events,"
+                + " /workspaces/{workspaceSlug}/reviews/{reviewId}/events or"
+                + " /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}. Each"
+                + " changed event says to read again. A client without a stream repeats the read. Feedback that is"
                 + " written after the review ended does not change this part, so read again to find it.")
 public record ReviewLiveDTO(
         @Schema(description = "Names this state for this reader. A client compares it and reads nothing from it")

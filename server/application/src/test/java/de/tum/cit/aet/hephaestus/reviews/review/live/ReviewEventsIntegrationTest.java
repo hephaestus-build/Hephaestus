@@ -84,6 +84,7 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
     private final ConcurrentLinkedQueue<RecordedStream> onSibling = new ConcurrentLinkedQueue<>();
     private ReviewProgressHub siblingHub;
     private ReviewProgressNotifications sibling;
+    private List<@Nullable Integer> listenersBefore;
     private Scenario scenario;
     private long ws;
     private long admin;
@@ -129,16 +130,16 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
                 second,
                 review.getId(),
                 practiceOfSecond);
-        siblingHub = new ReviewProgressHub(live, new SimpleMeterRegistry(), Duration.ofMillis(50), () -> {
+        siblingHub = new ReviewProgressHub(live, new SimpleMeterRegistry(), 100, Duration.ofMillis(50), () -> {
             var stream = new RecordedStream();
             onSibling.add(stream);
             return stream;
         });
         sibling = new ReviewProgressNotifications(siblingHub, database, new SimpleMeterRegistry());
-        var others = listeners();
+        listenersBefore = listeners();
         sibling.startListening();
         await().atMost(WAIT)
-                .untilAsserted(() -> assertThat(listeners()).anyMatch(listener -> !others.contains(listener)));
+                .untilAsserted(() -> assertThat(listeners()).anyMatch(listener -> !listenersBefore.contains(listener)));
     }
 
     /** The sessions that listen for the changes of a review, also those of other tests' contexts. */
@@ -329,6 +330,35 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
                     .hasSize(20)
                     .allSatisfy(stream -> assertThat(stream.changed()).hasSize(1));
         });
+    }
+
+    @Test
+    void shouldCheckTheStreamsOfEveryReviewWhenOneStatementChangedMany() {
+        loseTheAccessToTwoReviewsWithoutAWake();
+
+        jdbc.queryForList("SELECT pg_notify('review_progress','*')");
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(onSibling).allMatch(RecordedStream::completed));
+    }
+
+    /** PostgreSQL keeps no notification for a listener that is away. */
+    @Test
+    void shouldCheckTheStreamsOfEveryReviewWhenTheListenerIsBack() {
+        loseTheAccessToTwoReviewsWithoutAWake();
+
+        for (var listener : listeners())
+            if (!listenersBefore.contains(listener)) jdbc.queryForList("SELECT pg_terminate_backend(?)", listener);
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(onSibling).allMatch(RecordedStream::completed));
+    }
+
+    /** The practice of both reviews goes to feedback mode Off. No trigger reports that, and the sibling has no heartbeat. */
+    private void loseTheAccessToTwoReviewsWithoutAWake() {
+        var other = data.continuingReview(data.onOtherWork(scenario), second, 0, 1);
+        siblingHub.subscribe(reader(Route.OWN, first), null);
+        siblingHub.subscribe(new Reader(Route.OWN, ws, other.getId(), other.getItemId(), second), null);
+        assertThat(onSibling).hasSize(2).noneMatch(RecordedStream::completed);
+        jdbc.update("UPDATE practice SET feedback_mode='OFF' WHERE id=?", practiceOfFirst);
     }
 
     @ParameterizedTest

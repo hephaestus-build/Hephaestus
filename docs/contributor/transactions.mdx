@@ -461,6 +461,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - A transaction takes the row of `review_progress` only while it holds the row of that review.
   The triggers of `review`, `review_practice` and `review_item` take it when a page would show the change, so a writer of such a change locks the review first.
   An update of many reviews takes their rows in review ID order.
+  The erasure step that deletes review items locks the reviews of all of them in ID order before the first delete (`ScanReportReferencePersonDataStore`).
   The cleanup of staged payloads skips a review that another transaction holds (`ReviewStagedPayloadRepository.discardUnusable`).
 - The step that clears the text of migrated results locks the results in ID order before their problems and marks (`PracticesPersonDataCatalog`).
   The writer of a mark also locks the result before the mark.

@@ -55,7 +55,7 @@ public class ReviewProgressHub implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(ReviewProgressHub.class);
 
     static final int STREAMS_PER_ACCOUNT = 10;
-    static final int STREAMS_PER_SERVER = 2_000;
+    private static final int STREAMS_PER_SERVER = 2_000;
 
     /** The pooled connections that the checks of all streams use at once. */
     private static final int CHECKS_AT_ONCE = 2;
@@ -65,6 +65,7 @@ public class ReviewProgressHub implements SmartLifecycle {
     private static final Duration COALESCE_WINDOW = Duration.ofSeconds(1);
 
     private final ReviewLiveQueryService live;
+    private final int streamsPerServer;
     private final Duration coalesceWindow;
     private final Supplier<SseEmitter> emitters;
     private final Counter opened;
@@ -90,12 +91,17 @@ public class ReviewProgressHub implements SmartLifecycle {
 
     @Autowired
     public ReviewProgressHub(ReviewLiveQueryService live, MeterRegistry meters) {
-        this(live, meters, COALESCE_WINDOW, () -> new SseEmitter(STREAM_TIMEOUT.toMillis()));
+        this(live, meters, STREAMS_PER_SERVER, COALESCE_WINDOW, () -> new SseEmitter(STREAM_TIMEOUT.toMillis()));
     }
 
     ReviewProgressHub(
-            ReviewLiveQueryService live, MeterRegistry meters, Duration coalesceWindow, Supplier<SseEmitter> emitters) {
+            ReviewLiveQueryService live,
+            MeterRegistry meters,
+            int streamsPerServer,
+            Duration coalesceWindow,
+            Supplier<SseEmitter> emitters) {
         this.live = live;
+        this.streamsPerServer = streamsPerServer;
         this.coalesceWindow = coalesceWindow;
         this.emitters = emitters;
         this.opened = requests(meters, "opened");
@@ -153,7 +159,7 @@ public class ReviewProgressHub implements SmartLifecycle {
             }
             long account = stream.reader.accountId();
             int own = perAccount.getOrDefault(account, 0);
-            if (own >= STREAMS_PER_ACCOUNT || openStreams() >= STREAMS_PER_SERVER) {
+            if (own >= STREAMS_PER_ACCOUNT || openStreams() >= streamsPerServer) {
                 limited.increment();
                 throw new ResponseStatusException(
                         HttpStatus.TOO_MANY_REQUESTS,
