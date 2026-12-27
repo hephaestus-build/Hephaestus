@@ -203,7 +203,7 @@ function Discussion({
 			return (
 				<div className="flex flex-col gap-6">
 					{state.entries.length === 0 ? (
-						<p className="text-sm text-muted-foreground">No messages in this review yet.</p>
+						<p className="text-sm text-muted-foreground">No messages in this review.</p>
 					) : (
 						// A div list, as the settings lists are: Safari drops the role of a marker-less native list.
 						<div role="list" className="flex flex-col gap-4">

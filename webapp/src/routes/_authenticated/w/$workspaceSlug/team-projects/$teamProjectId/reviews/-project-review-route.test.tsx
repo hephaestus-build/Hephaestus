@@ -730,7 +730,7 @@ describe("the review's discussion", () => {
 
 		page.discussion.answer = ok({ entries: { content: [] } });
 		await reread(queryClient, KEYS.discussion);
-		await within(region).findByText("No messages in this review yet.");
+		await within(region).findByText("No messages in this review.");
 		expect(within(region).queryByRole("alert")).toBeNull();
 		expect(within(region).queryByRole("textbox", { name: "Your question" })).toBeNull();
 	});

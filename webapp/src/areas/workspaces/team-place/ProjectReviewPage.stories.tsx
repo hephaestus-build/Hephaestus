@@ -175,7 +175,7 @@ export const DiscussionEmpty = meta.story({
 	args: { state: { ...READY, discussion: { status: "ready", entries: [] } } },
 	play: async ({ canvas }) => {
 		const discussion = canvas.getByRole("region", { name: "Discussion" });
-		await expect(discussion).toHaveTextContent("No messages in this review yet.");
+		await expect(discussion).toHaveTextContent("No messages in this review.");
 		await expect(within(discussion).queryByRole("listitem")).toBeNull();
 	},
 });

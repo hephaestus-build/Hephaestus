@@ -12,7 +12,7 @@ The migration deletes this data of every team in every workspace:
 
 It also ends each finished data export of a person who asked a team question. That person can request a new export.
 A person who wants to keep their own team questions can download a data export before the window.
-That export does not hold the team decisions that the person recorded. Those are only in the answer to an access request, so finish each open access request before the window.
+That export does not hold the team decisions that the person recorded. Those are only in the answer to an access request, which the person downloads. Before the window, deliver each open access request and ask the person to download it.
 Team reviews, their results and the other feedback on them stay. So do the reviews and conversations of each person.
 
 A server of the previous release still reads and writes this data, so none can run beside the new release.

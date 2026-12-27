@@ -30,10 +30,10 @@ import tools.jackson.databind.ObjectMapper;
  * generation lock by then, that delivery decides the export, and the failed one leaves its publication open.
  *
  * <p>An erasure can remove what the export holds: an answer in the account's conversations that used another person's
- * data, or feedback to the account that was derived from it. So the worker reads the conversation and the received feedback only at publication, under the owner's export
- * fence, and the database expires the owner's ready exports when such a source is removed or edited ({@code
- * person_row_sweep('EXPORT_SOURCES_CHANGED', …)}). The change shares the same fence, so either the worker reads after
- * the change commits, or the change expires what the worker published.
+ * data, or feedback to the account that was derived from it. So the worker reads the conversation and the received
+ * feedback only at publication, under the owner's export fence, and the database expires the owner's ready exports when
+ * such a source is removed or edited ({@code person_row_sweep('EXPORT_SOURCES_CHANGED', …)}). The change shares the
+ * same fence, so either the worker reads after the change commits, or the change expires what the worker published.
  */
 @ConditionalOnServerRole
 @Component
