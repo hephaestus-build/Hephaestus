@@ -84,7 +84,7 @@ export default definePracticeScript({
 		const pattern = plainPattern([...names], 280);
 		if (pattern !== "") {
 			directions.push(
-				"To claim that no test elsewhere in the repository exercises the changed code, search the whole checkout with the grep tool, not a shell command, using the next direction's pattern, and name these symbols in the claim and in lookedFor.",
+				"To claim that no test elsewhere in the repository exercises the changed code, search the whole checkout with the grep tool, not a shell command, using the next direction's pattern.",
 				pattern,
 			);
 		}

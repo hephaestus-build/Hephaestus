@@ -13,7 +13,7 @@ issue-points-to-relevant-context 2 actionable-issue-authoring 3 scm.issue softwa
 leaves-useful-specific-review-comments 3 constructive-code-review 0 scm.pull_request_review software-engineering/leaves-useful-specific-review-comments 483f67707ce4d7fc2958cb11213af82ebb3e54d11fa7998324f016911eca004c
 reviews-respectfully-asks-rather-than-demands 3 constructive-code-review 1 scm.pull_request_review software-engineering/reviews-respectfully-asks-rather-than-demands b943e8b55c016b8756b6a9aa09ef40bf298c35c36571f77de022879cfad9f1e8
 reviews-substantively-with-understanding 3 constructive-code-review 2 scm.pull_request_review software-engineering/reviews-substantively-with-understanding 6a4ebc778521a22df7bcae310a9f93f03e7407c8fc00123cfccf41ed8c9f16eb
-ships-tests-with-the-change 4 testing-discipline 0 scm.pull_request software-engineering/ships-tests-with-the-change 8aece9a721cfdf0f845029f8d1094f0843b5ac4e261050496df0769009973b7c
+ships-tests-with-the-change 4 testing-discipline 0 scm.pull_request software-engineering/ships-tests-with-the-change bf2d777e35f08c20bd48e9a0cc8db77e2a59ce40843a5741241fd78b6e5016b1
 keeps-the-test-suite-honest 4 testing-discipline 1 scm.pull_request software-engineering/keeps-the-test-suite-honest cb5862c6db0c498244ff9f2f195b12f3a3dc059938060c56c76fa5d148264350
 removes-duplication-instead-of-copy-pasting 5 code-craftsmanship 0 scm.pull_request software-engineering/removes-duplication-instead-of-copy-pasting c4d27bee821eb8d580ff3ad229bf6256793bf61a2697073991c5a9688c7c2c0d
 keeps-functions-small-and-single-purpose 5 code-craftsmanship 1 scm.pull_request software-engineering/keeps-functions-small-and-single-purpose 2bdb55ed8d93aba6ee6dcf01fda65f6d8106957f64cd6ee3c5c2bf270484bd02
@@ -26,7 +26,7 @@ validates-and-escapes-untrusted-input 7 secure-by-default-changes 0 scm.pull_req
 avoids-insecure-defaults-and-over-broad-permissions 7 secure-by-default-changes 1 scm.pull_request software-engineering/avoids-insecure-defaults-and-over-broad-permissions e507fcfdcb952bcc4b57008533996da09afc5401b20e614958e8aeeb18963c7c
 changes-dependencies-deliberately 7 secure-by-default-changes 2 scm.pull_request software-engineering/changes-dependencies-deliberately 5471301483716c8ad20078f5ffd8a92b21b87bb33266ece1e9455ef48a84dca8
 records-significant-decisions-with-rationale 8 decisions-and-documentation 0 scm.pull_request software-engineering/records-significant-decisions-with-rationale 99c15d81bbacf5c0096a49f6cbb0f4c0eea447dcd5620317db0bb2ffe3926334
-documents-public-api-and-behaviour-changes 8 decisions-and-documentation 1 scm.pull_request software-engineering/documents-public-api-and-behaviour-changes b06e54eac61034e27ee38b5251fe496e7c059b01e96f29b7b5e0c18918518872
+documents-public-api-and-behaviour-changes 8 decisions-and-documentation 1 scm.pull_request software-engineering/documents-public-api-and-behaviour-changes 54ec27fb73a007b1375ced2465b7fc0c74596ba4529752d42ef48070b71a610d
 change-keeps-linked-docs-consistent 8 decisions-and-documentation 2 scm.pull_request software-engineering/change-keeps-linked-docs-consistent ba117ae85692f46081c63a4f2d71c333edfdfcfedc1f6ad93ac2cf729366722a
 published-decisions-name-the-alternatives 8 decisions-and-documentation 3 docs.document software-engineering/published-decisions-name-the-alternatives cb01d8f1564783c5cbedfbf490998c02b10a3600c4f753d38356dbbb885ea64e
 commits-are-atomic-and-cohesive 9 delivery-and-version-control-discipline 0 scm.pull_request software-engineering/commits-are-atomic-and-cohesive 112685d0e4bcf983c100c8ce6fce464071e639eb60a007205f3404f34aa283cc
