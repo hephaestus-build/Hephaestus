@@ -42,8 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final PracticeDefinition DEFINITION = DefinitionTestFixtures.definition();
     private static final ItemKind KIND = new ItemKind("scm.pull_request");
-    private static final String READS =
-            "{\"contract\":\"3.2.0\",\"sources\":[{\"source\":\"scm.pull-request.core\",\"need\":\"REQUIRED\"}]}";
+    private static final String READS = DefinitionTestFixtures.WORKFLOW_READS;
 
     @Autowired
     PracticeVersionService versions;
@@ -198,6 +197,21 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         versions.propose(adopted, DefinitionTestFixtures.withCriteria(large, "Name the issue."), null))
                 .hasMessageContaining("within 768 KiB");
         assertThat(versions.appendFromCatalog(adopted, large, null).getNumber()).isEqualTo(2);
+
+        // A proposal from before the limit can be proposed again and put in use.
+        long proposal = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition, tried, identity_key,
+                    comparability_class)
+                SELECT workspace_id, practice_id, 3, jsonb_set(definition, '{criteria}', '"Name the issue."'), true,
+                    identity_key, comparability_class
+                FROM practice_version WHERE practice_id = ? AND number = 2 RETURNING id
+                """, Long.class, adopted.getId()));
+        var before = DefinitionTestFixtures.withCriteria(large, "Name the issue.");
+        assertThat(id(versions.propose(adopted, before, null))).isEqualTo(proposal);
+        assertThat(versions.append(adopted, before, null).getNumber()).isEqualTo(4);
+        assertThatThrownBy(() -> versions.append(
+                        adopted, DefinitionTestFixtures.withCriteria(large, "Name the linked issue."), null))
+                .hasMessageContaining("within 768 KiB");
     }
 
     @Test
@@ -253,7 +267,11 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> named(practice, workflow, "missing")).hasMessageContaining("package names");
         assertThatThrownBy(() -> named(
                         practice,
-                        packages.save(workspace, "issues", files("Read once.", "scm.issue", READS), null),
+                        packages.save(
+                                workspace,
+                                "issues",
+                                DefinitionTestFixtures.workflowFiles("Read once.", "scm.issue", READS),
+                                null),
                         "names-issue"))
                 .hasMessageContaining("another item kind");
         assertThatThrownBy(() -> named(
@@ -261,7 +279,8 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         packages.save(
                                 workspace,
                                 "optional",
-                                files("Read once.", "scm.pull_request", READS.replace("REQUIRED", "OPTIONAL")),
+                                DefinitionTestFixtures.workflowFiles(
+                                        "Read once.", "scm.pull_request", READS.replace("REQUIRED", "OPTIONAL")),
                                 null),
                         "names-issue"))
                 .hasMessageContaining("same read sources");
@@ -359,20 +378,6 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private static Map<String, String> files(String prompt) {
-        return files(prompt, "scm.pull_request", READS);
-    }
-
-    private static Map<String, String> files(String prompt, String kind, String reads) {
-        var part = "{\"itemKind\":\"" + kind + "\",\"modelPurposes\":%s,\"reads\":" + reads + "}";
-        return Map.of(
-                "workflow.json",
-                "{\"format\":\"hephaestus.workflow/1\",\"name\":\"Hand-off\",\"runsTogether\":true,"
-                        + "\"steps\":[{\"name\":\"read-linked-issue\",\"label\":\"Reading the linked issue\"}],"
-                        + "\"practices\":{\"names-issue\":" + part.formatted("[\"check\"]") + ",\"verify\":"
-                        + part.formatted("[]") + "}}",
-                "workflow.ts",
-                "export {};\n",
-                "prompts/check.md",
-                prompt);
+        return DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request", READS);
     }
 }

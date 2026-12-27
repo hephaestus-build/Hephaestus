@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -654,6 +655,29 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.problems[0].file")
                 .isEqualTo("practice.md");
+        assertThat(draftSlugs()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseToSaveAFolderWithAWorkflowPackage() {
+        var folder = new HashMap<>(folder("Explain why the change is needed."));
+        folder.computeIfPresent(
+                "practice.md",
+                (path, text) ->
+                        text.replaceFirst("\nname: ", "\nworkflow: {key: hand-off, practice: names-issue}\nname: "));
+        DefinitionTestFixtures.workflowFiles("Read once.", "scm.pull_request", DefinitionTestFixtures.WORKFLOW_READS)
+                .forEach((path, text) -> folder.put("workflow/" + path, text));
+        http.put()
+                .uri(root() + "/practice-drafts/packaged")
+                .headers(h -> h.setBearerAuth(token()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("files", folder))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.problems[0].message")
+                .isEqualTo("Remove the workflow package. A folder with a package can be checked, but not saved.");
         assertThat(draftSlugs()).isEmpty();
     }
 

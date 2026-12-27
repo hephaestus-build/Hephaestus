@@ -5,7 +5,10 @@ import org.jspecify.annotations.Nullable;
 /** What a version changes in the one that it is compared with. The most important change counts. */
 public enum PracticeChange {
     NONE,
-    /** The guide, the line notes or when a review starts. It takes effect at once and needs no test. */
+    /**
+     * What people read beside the result (what good looks like, going well, the visual and the guide), the line notes
+     * or when a review starts. It takes effect at once and needs no test.
+     */
     BESIDE_THE_CHECK,
     /** Only who reviews. It takes effect at once, and the same reviewer again undoes it. */
     REVIEWER,

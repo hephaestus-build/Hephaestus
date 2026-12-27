@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -161,19 +162,18 @@ public class PracticeVersionService {
         pins.validateKeepingPin(locked.getKind(), definition);
         var workflow = locked.getCurrentVersion().getWorkflow();
         workflows.requireFit(locked.getCurrentVersion().getWorkspaceId(), locked.getKind(), definition, workflow);
-        requireSavable(locked, definition, workflow);
         var known = versions
                 .findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
                         locked.getWorkspace().getId(), locked.getId())
                 .stream()
-                .filter(version ->
-                        Objects.equals(version.getWorkflow(), workflow) && pins.same(definitionOf(version), definition))
+                .filter(version -> holds(version, definition, workflow))
                 .findFirst();
         if (known.isPresent()) {
             var proposal = known.orElseThrow();
             versions.bringBackProposal(proposal.getWorkspaceId(), Objects.requireNonNull(proposal.getId()));
             return proposal;
         }
+        requireSavable(locked, definition, workflow);
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);
@@ -189,12 +189,27 @@ public class PracticeVersionService {
                 workflow));
     }
 
+    /** A version from before the limit can be used and saved again, so only a text that the practice lacks is refused. */
     private void requireSavable(Practice practice, PracticeDefinition definition, @Nullable WorkflowPin workflow) {
-        files.requireSavable(
+        long workspaceId = practice.getCurrentVersion().getWorkspaceId();
+        var refusal = files.refusal(
                 new CatalogPracticeDocument(practice.getKind(), null, definition),
-                workflow == null
-                        ? Map.of()
-                        : workflows.files(practice.getCurrentVersion().getWorkspaceId(), workflow.workflowVersionId()));
+                workflow == null ? Map.of() : workflows.files(workspaceId, workflow.workflowVersionId()));
+        if (refusal == null) return;
+        long practiceId = Objects.requireNonNull(practice.getId());
+        boolean isHeld = Stream.concat(
+                        versions
+                                .findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(workspaceId, practiceId)
+                                .stream(),
+                        versions
+                                .findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(workspaceId, practiceId)
+                                .stream())
+                .anyMatch(version -> holds(version, definition, workflow));
+        if (!isHeld) throw refusal;
+    }
+
+    private boolean holds(PracticeVersion version, PracticeDefinition definition, @Nullable WorkflowPin workflow) {
+        return Objects.equals(version.getWorkflow(), workflow) && pins.same(definitionOf(version), definition);
     }
 
     /**

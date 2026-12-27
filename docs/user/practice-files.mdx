@@ -21,6 +21,7 @@ An MCP client gets the same files with the tool `export_practice` ([Connect MCP 
 The MCP tool `check_practice_files` checks a folder without saving it, and calls no model.
 It returns each problem with its file, line and column.
 The check applies the same rules as a save in the practice editor.
+It also reads a workflow package. A folder with a workflow package can be checked, but not saved yet.
 
 ## Try a practice folder
 
@@ -99,12 +100,12 @@ The folder name is the practice's slug: lowercase letters and digits, with singl
 | `workflow/` | The workflow package that checks the practice: `workflow.json`, `workflow.ts`, `lib/<name>.ts` and `prompts/<name>.md`. A folder with a package has no `script.ts`. | No |
 
 A folder holds no other files.
-The whole folder is at most 768 KiB. No single file has a smaller limit of its own, except the drawings.
-This is the only limit for a practice as a whole, so a practice that you can save, you can also download and check again.
+The whole folder is at most 768 KiB. Some parts also have a limit of their own: 50,000 characters for the criteria, 100,000 for `script.ts` and 12,000 for `guide.md`.
+768 KiB is the only limit for a practice as a whole, so a practice that you can save, you can also download and check again.
 Hephaestus counts the files as it writes them in a download, which can be a little more than in your folder.
 If the practice is too large, the answer names its size and its largest files.
 The files hold no control characters except tabs and line ends.
-[Practice visual rules](./practice-visual-rules.mdx) lists what a visual, a guide and a figure can contain.
+[Practice visual rules](./practice-visual-rules.mdx) lists what a visual, a guide and a figure can contain, and the limits of the drawings.
 
 ## The front matter
 

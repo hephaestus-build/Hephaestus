@@ -52,8 +52,8 @@ public class PracticeFiles {
 
     static final String WORKFLOW = "workflow/";
     private static final Set<String> WORKFLOW_KEYS = Set.of("key", "practice");
-    /** A move to another group saves no version, so the longest group and keys always count. */
-    private static final String LONGEST_KEY = "k".repeat(DefinitionSlugs.MAX_LENGTH);
+    /** A move to another group saves no version, so the longest group and keys always count. YAML quotes digits. */
+    private static final String LONGEST_KEY = "1".repeat(DefinitionSlugs.MAX_LENGTH);
 
     private static final Pattern FIGURE = PracticeGuidanceRules.FIGURE_SOURCE;
     private static final Set<String> KEYS = Set.of(
@@ -71,6 +71,18 @@ public class PracticeFiles {
             "questions",
             "workflow",
             "guidance");
+    private static final Map<String, String> FIELD_LABELS = Map.of(
+            "name", "Name",
+            "criteria", "Criteria",
+            "appliesWhen", "Applies when",
+            "reviewedBy", "Reviewed by",
+            "questions", "the questions",
+            "whyItMatters", "Why it matters",
+            "whatGoodLooksLike", "What good looks like",
+            "goingWell", "Going well",
+            "visual", "the description of the visual");
+    private static final Map<String, String> FILE_LABELS =
+            Map.of(GUIDE, "the guide", VISUAL, "the visual", SCRIPT, "the script");
     private static final String UNKNOWN_FIELD = "Unknown field: ";
     private static final Set<String> REQUIRED_KEYS =
             Set.of("format", "name", "kind", "reviewOn", "about", "reads", "reviewedBy");
@@ -175,8 +187,15 @@ public class PracticeFiles {
      * @param packaged the files of its workflow package; empty without one
      */
     public void requireSavable(CatalogPracticeDocument document, Map<String, String> packaged) {
+        var refusal = refusal(document, packaged);
+        if (refusal != null) throw refusal;
+    }
+
+    /** What {@link #requireSavable} throws, or null for a practice that can be saved. */
+    @Nullable
+    InvalidInputException refusal(CatalogPracticeDocument document, Map<String, String> packaged) {
         var problem = unsavable(document, packaged);
-        if (problem != null) throw new InvalidInputException(problem.message());
+        return problem == null ? null : new InvalidInputException(problem.message());
     }
 
     private @Nullable PracticeFileProblemDTO unsavable(CatalogPracticeDocument document, Map<String, String> packaged) {
@@ -186,28 +205,39 @@ public class PracticeFiles {
                 packaged.isEmpty() ? null : new FolderWorkflow(LONGEST_KEY, LONGEST_KEY, packaged));
         long total = folder.values().stream().mapToLong(PracticeFiles::bytes).sum();
         if (total > MAX_BYTES) return tooLarge(folder, total);
-        var rest = json.<ObjectNode>valueToTree(definition);
-        rest.remove("script");
-        if (rest.get("guidance") instanceof ObjectNode guidance) {
+        // YAML writes such a character of the front matter as an escape, so the text of practice.md does not show it.
+        var fields = json.<ObjectNode>valueToTree(definition);
+        fields.remove("script");
+        if (fields.remove("guidance") instanceof ObjectNode guidance) {
             guidance.remove("guide");
             if (guidance.get("visual") instanceof ObjectNode visual) visual.remove("svg");
+            fields.setAll(guidance);
         }
-        // YAML writes such a character of the front matter as an escape, so the text of practice.md does not show it.
-        var texts = new TreeMap<>(folder);
-        texts.put(PRACTICE, strings(rest));
-        return texts.entrySet().stream()
-                .filter(file -> !WorkflowFiles.storable(file.getValue().replace('\r', '\n')))
-                .map(file -> problem(
-                        file.getKey(),
-                        PracticeFileProblemDTO.FILE_INVALID,
-                        "Remove the control characters and the invalid Unicode characters from " + file.getKey() + "."))
-                .findFirst()
-                .orElse(null);
+        for (var field : fields.properties())
+            if (!isStorable(strings(field.getValue())))
+                return controlCharacters(PRACTICE, FIELD_LABELS.getOrDefault(field.getKey(), field.getKey()));
+        for (var file : folder.entrySet())
+            if (!file.getKey().equals(PRACTICE) && !isStorable(file.getValue()))
+                return controlCharacters(file.getKey(), FILE_LABELS.getOrDefault(file.getKey(), file.getKey()));
+        return null;
     }
 
+    private static boolean isStorable(String text) {
+        return WorkflowFiles.storable(text.replace('\r', '\n'));
+    }
+
+    /** The practice editor shows fields and no files, so the message names the place as the editor does. */
+    private static PracticeFileProblemDTO controlCharacters(String file, String place) {
+        return problem(
+                file,
+                PracticeFileProblemDTO.FILE_INVALID,
+                "Remove the control characters and the invalid Unicode characters from " + place + ".");
+    }
+
+    /** The separator keeps two halves of a character in two texts apart. */
     private static String strings(JsonNode node) {
         if (node.isString()) return node.asString();
-        return node.valueStream().map(PracticeFiles::strings).collect(Collectors.joining());
+        return node.valueStream().map(PracticeFiles::strings).collect(Collectors.joining("\n"));
     }
 
     private static long bytes(String text) {
@@ -245,23 +275,21 @@ public class PracticeFiles {
         var normalized = new HashMap<String, String>();
         for (var file : files.entrySet()) {
             var path = file.getKey();
-            total += bytes(file.getValue());
+            var text = file.getValue().replace("\r\n", "\n");
+            normalized.put(path, text);
+            total += bytes(text);
             if (!isKnown(path))
                 problems.add(problem(
                         path,
                         PracticeFileProblemDTO.UNKNOWN_FILE,
                         "A practice folder holds only " + PRACTICE + ", " + GUIDE + ", " + VISUAL + ", " + SCRIPT
                                 + ", figures/<name>.svg and the files of a workflow package in " + WORKFLOW + "."));
-            else normalized.put(path, file.getValue().replace("\r\n", "\n"));
         }
-        if (total > MAX_BYTES) problems.add(tooLarge(files, total));
+        if (total > MAX_BYTES) problems.add(tooLarge(normalized, total));
         var source = normalized.get(PRACTICE);
         if (source == null) {
-            if (!files.containsKey(PRACTICE))
-                problems.add(problem(
-                        PRACTICE,
-                        PracticeFileProblemDTO.PRACTICE_MISSING,
-                        "A practice folder needs " + PRACTICE + "."));
+            problems.add(problem(
+                    PRACTICE, PracticeFileProblemDTO.PRACTICE_MISSING, "A practice folder needs " + PRACTICE + "."));
             return new Read(problems);
         }
         if (!problems.isEmpty()) return new Read(problems);

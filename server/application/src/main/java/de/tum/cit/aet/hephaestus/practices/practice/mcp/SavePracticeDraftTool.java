@@ -43,7 +43,7 @@ class SavePracticeDraftTool implements McpTool {
              "properties": {
                "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "The folder name, which is the practice slug"},
                "files": {"type": "object", "minProperties": 1, "maxProperties": 72,
-                         "description": "File contents by path in the folder: practice.md, and optionally guide.md, visual.svg, script.ts, figures/<name>.svg and the workflow package in workflow/",
+                         "description": "File contents by path in the folder: practice.md, and optionally guide.md, visual.svg, script.ts and figures/<name>.svg. A folder with a workflow package in workflow/ can be checked, but not saved yet",
                          "additionalProperties": {"type": "string", "maxLength": 786432}}}}
             """;
 

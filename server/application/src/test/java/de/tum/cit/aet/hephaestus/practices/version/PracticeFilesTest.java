@@ -396,7 +396,36 @@ class PracticeFilesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseControlCharactersAndNameTheFile() {
+    void shouldCountTheFolderAsItIsSavedAndNotItsWindowsLineEnds() {
+        var document = catalog.catalog().practices().getFirst().definition();
+        var folder = files.write(document, largest(document, "x\n"));
+        var windows = new HashMap<>(folder);
+        windows.replaceAll((path, text) -> text.replace("\n", "\r\n"));
+
+        assertThat(windows.values().stream().mapToLong(PracticeFilesTest::bytes).sum())
+                .isGreaterThan(PracticeFiles.MAX_BYTES);
+        assertThat(files.read("a-practice", windows)).isEqualTo(files.read("a-practice", folder));
+    }
+
+    /** YAML writes a key of only digits in quotes, so it is longer than each other key. */
+    @Test
+    void shouldLeaveRoomForTheLongestGroupAndKeysWithTheirQuotes() {
+        var document = catalog.catalog().practices().getFirst().definition();
+        var digits = "1".repeat(64);
+        var moved = new CatalogPracticeDocument(document.kind(), digits, document.definition());
+        long rest = files.write(moved, new FolderWorkflow(digits, digits, PACKAGE)).values().stream()
+                .mapToLong(PracticeFilesTest::bytes)
+                .sum();
+        var full = new HashMap<>(PACKAGE);
+        full.merge("workflow.ts", "x".repeat((int) (PracticeFiles.MAX_BYTES - rest)), String::concat);
+        files.requireSavable(document, full);
+
+        full.merge("workflow.ts", "x", String::concat);
+        assertThatThrownBy(() -> files.requireSavable(document, full)).hasMessageContaining("within 768 KiB");
+    }
+
+    @Test
+    void shouldRefuseControlCharactersAndNameThePlace() {
         var document = catalog.catalog().practices().getFirst().definition();
         var allowed = json.<ObjectNode>valueToTree(document.definition());
         allowed.put("criteria", "One\ttwo\r\nthree");
@@ -406,9 +435,21 @@ class PracticeFilesTest extends BaseUnitTest {
         criteria.put("criteria", "One\u0001");
         var reason = json.<ObjectNode>valueToTree(document.definition());
         ((ObjectNode) reason.get("guidance")).put("whyItMatters", "One\u0001");
-        for (var tree : List.of(criteria, reason))
-            assertThatThrownBy(() -> files.requireSavable(with(document, tree), Map.of()))
-                    .hasMessage("Remove the control characters and the invalid Unicode characters from practice.md.");
+        assertThatThrownBy(() -> files.requireSavable(with(document, criteria), Map.of()))
+                .hasMessage("Remove the control characters and the invalid Unicode characters from Criteria.");
+        assertThatThrownBy(() -> files.requireSavable(with(document, reason), Map.of()))
+                .hasMessage("Remove the control characters and the invalid Unicode characters from Why it matters.");
+        // Two halves of one character are no character when each is in a text of its own.
+        var halves = json.<ObjectNode>valueToTree(document.definition());
+        halves.putObject("appliesWhen")
+                .put("otherwise", "Not for this work.")
+                .putArray("anyOf")
+                .addObject()
+                .putArray("changedPath")
+                .add("\ud83d")
+                .add("\ude00");
+        assertThatThrownBy(() -> files.requireSavable(with(document, halves), Map.of()))
+                .hasMessageContaining("from Applies when.");
         assertThatThrownBy(() -> files.requireSavable(document, Map.of("workflow.ts", "\u001b")))
                 .hasMessageContaining("from workflow/workflow.ts.");
 
