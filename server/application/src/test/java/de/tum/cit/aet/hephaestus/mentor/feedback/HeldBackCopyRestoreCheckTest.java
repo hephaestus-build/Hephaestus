@@ -93,7 +93,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(liveSends())
                 .singleElement()
-                .satisfies(id -> assertThat(action(id)).containsEntry("kind", "RETRACT_FEEDBACK"));
+                .satisfies(id -> assertThat(action(id)).containsEntry("operation", "RETRACT"));
     }
 
     /** A mark was removed after the backup, so a later send of the same feedback posted the note. */
@@ -127,7 +127,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(liveSends())
                 .singleElement()
-                .satisfies(id -> assertThat(action(id)).containsEntry("kind", "RETRACT_FEEDBACK"));
+                .satisfies(id -> assertThat(action(id)).containsEntry("operation", "RETRACT"));
     }
 
     /** A later send posted all copies. The edit of the found comments takes only the copies that this send plans. */
@@ -148,7 +148,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
                         FeedbackCopyState.PLANNED);
         assertThat(liveSends())
                 .singleElement()
-                .satisfies(id -> assertThat(action(id)).containsEntry("kind", "EDIT_FEEDBACK"));
+                .satisfies(id -> assertThat(action(id)).containsEntry("operation", "EDIT"));
 
         assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
         due();
@@ -157,8 +157,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         // The mark still stands, so the end of the edit takes the recorded note back.
         assertThat(liveSends())
                 .singleElement()
-                .satisfies(id ->
-                        assertThat(action(id)).containsEntry("kind", ownNote ? "RETRACT_FEEDBACK" : "EDIT_FEEDBACK"));
+                .satisfies(id -> assertThat(action(id)).containsEntry("operation", ownNote ? "RETRACT" : "EDIT"));
     }
 
     /** The adoption keeps the found comment for the edit. The end of the edit takes it back instead. */
@@ -182,7 +181,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         assertThat(children().get(1).getExternalRef()).startsWith("ref-").endsWith("-line-1");
         assertThat(liveSends())
                 .singleElement()
-                .satisfies(id -> assertThat(action(id)).containsEntry("kind", "RETRACT_FEEDBACK"));
+                .satisfies(id -> assertThat(action(id)).containsEntry("operation", "RETRACT"));
     }
 
     /** A mark is about the words of this feedback, and the key shows that the comment has other words. */
@@ -198,7 +197,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
 
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
         assertThat(liveSends())
-                .allSatisfy(id -> assertThat(action(id).get("kind")).isNotEqualTo("RETRACT_FEEDBACK"));
+                .allSatisfy(id -> assertThat(action(id).get("operation")).isNotEqualTo("RETRACT"));
     }
 
     /** Feedback that was never delivered ends as withheld or replaced here. The recorded comment makes it delivered. */
@@ -224,7 +223,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         assertThat(current().getDeliveredAt()).isNotNull();
         assertThat(liveSends())
                 .singleElement()
-                .satisfies(id -> assertThat(action(id)).containsEntry("kind", "RETRACT_FEEDBACK"));
+                .satisfies(id -> assertThat(action(id)).containsEntry("operation", "RETRACT"));
     }
 
     /** A lost edit left its own marker in the comment, so only the reference shows whose comment it is. */
@@ -242,7 +241,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
 
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
         assertThat(liveSends())
-                .allSatisfy(id -> assertThat(action(id).get("kind")).isNotEqualTo("RETRACT_FEEDBACK"));
+                .allSatisfy(id -> assertThat(action(id).get("operation")).isNotEqualTo("RETRACT"));
     }
 
     @Test

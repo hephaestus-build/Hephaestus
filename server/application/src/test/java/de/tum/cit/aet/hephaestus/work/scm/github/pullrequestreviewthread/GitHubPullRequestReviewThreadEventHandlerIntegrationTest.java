@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
+import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -69,6 +71,9 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
 
     @Autowired
     private ItemRepository items;
+
+    @Autowired
+    private MirroredThreadStateQuery states;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -148,22 +153,17 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
     }
 
     @Test
-    void shouldHandleResolvedEvent() throws Exception {
+    void shouldResolveByNodeIdWhenTheFirstCommentChanged() throws Exception {
         GitHubPullRequestReviewThreadEventDTO event = loadPayload("pull_request_review_thread.resolved");
+        event.thread().comments().add(null);
 
         // Create the PR that the thread belongs to
         createTestPullRequest(
                 required(event.pullRequest().getDatabaseId()),
                 event.pullRequest().number());
 
-        // The thread ID is derived from the first comment's ID in the webhook payload.
-        // This matches how threads are stored during sync (first comment's databaseId = thread ID).
-        Long threadId = required(event.thread().getFirstCommentId());
-        assertThat(threadId).isEqualTo(2494208170L); // First comment ID from fixture
-
-        // Create the thread in UNRESOLVED state first
         PullRequestReviewThread thread = new PullRequestReviewThread();
-        thread.setNativeId(threadId);
+        thread.setNativeId(required(event.thread().getFirstCommentId()) - 1);
         thread.setNodeId(event.thread().nodeId());
         thread.setPullRequest(testPullRequest);
         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
@@ -369,7 +369,19 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
     @Test
     void shouldRecordTheNodeIdAndAnnounceTheChangeWhenAThreadStoredWithoutOneIsResolved() throws Exception {
         GitHubPullRequestReviewThreadEventDTO event = loadPayload("pull_request_review_thread.resolved");
-        PullRequestReviewThread thread = unresolvedThreadFor(event);
+        var copy = unresolvedThreadFor(event);
+        copy.setNodeId(event.thread().nodeId());
+        threadRepository.saveAndFlush(copy);
+        long replyId = required(event.thread().getFirstCommentId());
+        var thread = new PullRequestReviewThread();
+        thread.setNativeId(replyId - 1);
+        thread.setProviderId(copy.getProviderId());
+        thread.setPullRequest(testPullRequest);
+        threadRepository.saveAndFlush(thread);
+        jdbc.update("""
+                INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,thread_id,line,original_line)
+                VALUES (?,?,?,?,1,1)
+                """, replyId, copy.getProviderId(), testPullRequest.getId(), thread.getId());
         Item item = new Item();
         item.setWorkspaceId(required(workspace.getId()));
         item.setKind(ScmItemEvents.PULL_REQUEST);
@@ -383,6 +395,13 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 .get()
                 .satisfies(stored ->
                         assertThat(stored.getNodeId()).isEqualTo(event.thread().nodeId()));
+        assertThat(threadRepository.findById(copy.getId()).orElseThrow().getState())
+                .isEqualTo(PullRequestReviewThread.State.UNRESOLVED);
+        assertThat(states.resolved(
+                        required(workspace.getId()),
+                        List.of(required(item.getId())),
+                        List.of(event.thread().nodeId())))
+                .containsEntry(event.thread().nodeId(), true);
         assertThat(publications.stream(ReviewThreadChangedEvent.class, ReviewThreadChangedEvent::itemId, item.getId()))
                 .singleElement()
                 .satisfies(changed -> {

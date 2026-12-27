@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
@@ -22,7 +22,7 @@ const target = { connectionId: 7, etag: '"3"' };
 
 const meta = preview.meta({
 	component: DisconnectDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		target,

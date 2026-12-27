@@ -32,7 +32,7 @@ export const SPAN_ICONS: Record<TraceSpanKind, LucideIcon> = {
  * no frame at all: the ordinary case takes no room and no colour.
  */
 const FRAME: Record<BadgeVariant, string> = {
-	default: "border-primary/40 bg-primary/5",
+	default: "border-foreground/40 bg-foreground/5",
 	secondary: "border-border bg-muted/40",
 	destructive: "border-destructive/40 bg-destructive/5",
 	outline: "border-border bg-muted/40",

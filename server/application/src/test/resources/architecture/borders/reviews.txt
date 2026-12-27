@@ -51,4 +51,3 @@ Practices ScanDefinition x3
 Practices UncapturableReads x2
 Practices UnofferedItemCapabilities x2
 Practices practice reads x1
-Work item_event reads x1

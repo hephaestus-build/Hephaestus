@@ -1,6 +1,6 @@
 import { checkPattern } from "@ui-sdk/core/testing";
 import type { ComponentProps } from "react";
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -113,4 +113,52 @@ export const NoSelection = meta.story({
 });
 
 /** The selected tab remains distinct in dark mode. */
-export const DarkMode = meta.story({ globals: { theme: "dark" } });
+export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
+
+/** Long labels grow the row instead of clipping the focused tab. */
+export const LongLabels = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	render: (args) => (
+		<Tabs {...args}>
+			<TabsList aria-label="Workspace settings">
+				<TabsTrigger value="sync">Repository synchronization</TabsTrigger>
+				<TabsTrigger value="updates">Notification preferences</TabsTrigger>
+			</TabsList>
+			<TabsContent value="sync">Choose repositories to sync.</TabsContent>
+			<TabsContent value="updates">Choose when to receive updates.</TabsContent>
+		</Tabs>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.tab();
+		await userEvent.keyboard("{ArrowRight}");
+		const selected = canvas.getByRole("tab", { name: "Notification preferences", selected: true });
+		await expect(selected).toHaveFocus();
+		await expect(selected.scrollWidth).toBeLessThanOrEqual(selected.clientWidth + 1);
+		await expectNoPageOverflow();
+	},
+});
+
+/** The marker tracks the selected tab in a right-to-left list with unequal labels. */
+export const RightToLeft = meta.story({
+	render: (args) => (
+		<div dir="rtl">
+			<ReviewTabs {...args} variant="line" />
+		</div>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const list = canvas.getByRole("tablist");
+		const files = canvas.getByRole("tab", { name: "Files" });
+		await userEvent.click(files);
+		await expect(files).toHaveAttribute("aria-selected", "true");
+		await waitFor(async () => {
+			const marker = list.querySelector("[data-slot=tabs-indicator]");
+			const bounds = files.getBoundingClientRect();
+			const box = marker?.getBoundingClientRect();
+			await expect(Math.abs((box?.left ?? -1) - bounds.left)).toBeLessThan(1);
+			await expect(Math.abs((box?.width ?? -1) - bounds.width)).toBeLessThan(1);
+		});
+	},
+});

@@ -4932,6 +4932,42 @@ tests:
         alertname: HephaestusConversationModelWaitLong
         exp_alerts: []
 
+  - name: an unfinished review wake outlives the retry interval
+    interval: 1m
+    input_series:
+      - series: 'practice_review_wake_age_seconds{job="hephaestus"}'
+        values: "0+60x40"
+    alert_rule_test:
+      - eval_time: 34m
+        alertname: HephaestusReviewOccasionStalled
+        exp_alerts: []
+      - eval_time: 36m
+        alertname: HephaestusReviewOccasionStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: An event or its source has waited over 30 minutes for a review check
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: failures to check pending review occasions
+    interval: 1m
+    input_series:
+      - series: 'practice_review_occasion_failures_total{job="hephaestus"}'
+        values: "0+1x10"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusReviewOccasionCheckFailed
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HephaestusReviewOccasionCheckFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The server could not check pending review occasions more than five times in ten minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: review calls that wait over two minutes fire after 15 minutes
     interval: 1m
     input_series:
@@ -5952,6 +5988,50 @@ tests:
               summary: Sync notification delivery is failing; clients fall back to REST polling
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a lost review listener fires beside healthy checks
+    interval: 1m
+    input_series:
+      - series: 'practice_review_stream_wakes_total{job="hephaestus",outcome="failed"}'
+        values: "0 0 1 1 1 1 1 1 1 1 1"
+      - series: 'practice_review_stream_wakes_total{job="hephaestus",outcome="received"}'
+        values: "0+10x10"
+      - series: 'practice_review_stream_events_total{job="hephaestus",outcome="check_failed"}'
+        values: "0x10"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusReviewStreamsFailing
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HephaestusReviewStreamsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Open review pages show changes up to 20 seconds late
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a failed check of a review stream fires beside a healthy listener
+    interval: 1m
+    input_series:
+      - series: 'practice_review_stream_wakes_total{job="hephaestus",outcome="failed"}'
+        values: "0x10"
+      - series: 'practice_review_stream_events_total{job="hephaestus",outcome="check_failed"}'
+        values: "0 0 1 1 1 1 1 1 1 1 1"
+      - series: 'practice_review_stream_events_total{job="hephaestus",outcome="access_ended"}'
+        values: "0+10x10"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusReviewStreamsFailing
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HephaestusReviewStreamsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Open review pages show changes up to 20 seconds late
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: connections above 90 % of the usable slots fire for 15 minutes per PostgreSQL instance, a busy one below it and a short peak do not
     interval: 1m
     input_series:
@@ -5964,9 +6044,9 @@ tests:
         values: "100x40"
       - series: 'pg_settings_superuser_reserved_connections{job="postgresql",instance="exporter-a:9187",namespace="busy"}'
         values: "3x40"
-      # below: the client total of the small profile at a rolling-update peak, 103 of 117 usable slots (sizing.mdx).
+      # below: the client total of the small profile at a rolling-update peak, 105 of 117 usable slots (sizing.mdx).
       - series: 'pg_stat_database_numbackends{job="postgresql",instance="exporter-a:9187",namespace="below",datid="16384",datname="hephaestus"}'
-        values: "103x40"
+        values: "105x40"
       - series: 'pg_settings_max_connections{job="postgresql",instance="exporter-a:9187",namespace="below"}'
         values: "120x40"
       - series: 'pg_settings_superuser_reserved_connections{job="postgresql",instance="exporter-a:9187",namespace="below"}'

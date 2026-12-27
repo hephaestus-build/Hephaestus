@@ -81,9 +81,7 @@ export function ReviewCard({
 			}
 			tailContinues={tailContinues}
 		>
-			{/* The feedback card's edge and faint shadow, so each observation card
-			    stands off the page as a feedback card does. */}
-			<div className="min-w-0 overflow-hidden rounded-xl border bg-background shadow-sm">
+			<div className="min-w-0 overflow-hidden rounded-xl border bg-background">
 				{!merged && <ReviewedItem item={review.review.item} tone="head" />}
 				<ul className="divide-y">
 					{visibleResults.map((result) => (

@@ -5,12 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-/**
- * A key that the reader can press. The app shows it where a control has a keyboard shortcut, such
- * as the sidebar toggle's tooltip. Inside a tooltip the key takes the tooltip's inverted colours.
- */
 const meta = preview.meta({
 	component: Kbd,
+	subcomponents: { KbdGroup },
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { children: "⌘B" },
@@ -20,15 +17,6 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("⌘B").tagName).toBe("KBD");
-	},
-});
-
-/** A key with no label still keeps its square, so an icon-only key does not collapse. */
-export const Empty = meta.story({
-	args: { children: undefined },
-	play: async ({ canvasElement }) => {
-		const key = canvasElement.querySelector("[data-slot=kbd]");
-		await expect(key?.getBoundingClientRect().width).toBeGreaterThan(0);
 	},
 });
 
@@ -45,6 +33,23 @@ export const Group = meta.story({
 		await expect(canvas.getByText("Ctrl").closest("[data-slot=kbd-group]")).toBe(
 			canvas.getByText("B").closest("[data-slot=kbd-group]"),
 		);
+	},
+});
+
+/** Two presses in a row say “then”, so nobody holds both keys. A lone letter keeps a square cap. */
+export const Sequence = meta.story({
+	args: { children: "G" },
+	render: (args) => (
+		<dl className="flex items-center gap-6 text-sm">
+			<dt>Go to Activity</dt>
+			<dd className="flex items-center gap-1 text-xs text-muted-foreground">
+				<Kbd {...args} /> then <Kbd>A</Kbd>
+			</dd>
+		</dl>
+	),
+	play: async ({ canvas }) => {
+		const { width, height } = canvas.getByText("G").getBoundingClientRect();
+		await expect(width).toBeCloseTo(height, 0);
 	},
 });
 
@@ -71,4 +76,10 @@ export const InTooltip = meta.story({
 			await expect(key).toBeVisible();
 		});
 	},
+});
+
+export const DarkMode = meta.story({
+	...Group.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

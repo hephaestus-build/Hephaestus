@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.IssueActions.IssueAction;
 import de.tum.cit.aet.hephaestus.delivery.action.IssueRemovals;
 import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
@@ -76,10 +77,12 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -90,6 +93,8 @@ import tools.jackson.databind.ObjectMapper;
  * An erased report's GitHub issues: Hephaestus scrubs what it can, then hands the rest to a maintainer with an email and
  * a Needs action entry that stays until an admin confirms the step. Only the GitHub transport is controlled.
  */
+@Import(CapturingMailTestConfiguration.class)
+@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
 class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
     private static final ProductFeedbackIssues.Repository PRIVATE_REPOSITORY =
             new ProductFeedbackIssues.Repository(41, "", "acme/feedback-private", 7, true);

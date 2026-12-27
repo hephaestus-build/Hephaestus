@@ -4,6 +4,7 @@ import { type ComponentProps, type ReactElement, type ReactNode, useId } from "r
 
 import { cn } from "cn";
 import { FOCUS_RING } from "@/components/common/focus";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { rendersContent } from "@/lib/react-node";
 
 import { useSectionOpen } from "./section-folds";
@@ -87,7 +88,7 @@ export function Section({
 	const [open, setOpen] = fold === undefined ? stored : [fold.open, fold.onOpenChange];
 	const fixed = foldKey === undefined && fold === undefined;
 
-	return (
+	const section = (
 		<section
 			id={id}
 			aria-labelledby={`${base}-title`}
@@ -104,26 +105,18 @@ export function Section({
 							{fixed ? (
 								title
 							) : (
-								// The heading keeps its level; the button inside it folds what the section holds.
-								<button
-									type="button"
-									aria-expanded={open}
-									aria-controls={`${base}-content`}
-									onClick={() => setOpen(!open)}
+								<CollapsibleTrigger
 									className={cn(
-										"inline-flex items-center gap-1.5 rounded-sm text-left",
+										"group/fold inline-flex items-center gap-1.5 rounded-sm text-start",
 										FOCUS_RING,
 									)}
 								>
 									{title}
 									<ChevronRight
 										aria-hidden
-										className={cn(
-											"size-4 shrink-0 text-muted-foreground transition-transform",
-											open && "rotate-90",
-										)}
+										className="size-4 shrink-0 text-muted-foreground transition-transform group-data-open/fold:rotate-90 motion-reduce:transition-none"
 									/>
-								</button>
+								</CollapsibleTrigger>
 							)}
 						</Heading>
 						{info}
@@ -139,10 +132,11 @@ export function Section({
 			{fixed ? (
 				children
 			) : (
-				<div id={`${base}-content`} hidden={!open} className="space-y-3">
+				<CollapsibleContent keepMounted className="space-y-3">
 					{children}
-				</div>
+				</CollapsibleContent>
 			)}
 		</section>
 	);
+	return fixed ? section : <Collapsible open={open} onOpenChange={setOpen} render={section} />;
 }

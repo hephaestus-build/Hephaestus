@@ -18176,7 +18176,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OwnItemTrace"
+                $ref: "#/components/schemas/FollowedItemTrace"
           description: OK
         "4XX":
           content:
@@ -24514,10 +24514,8 @@ components:
       examples:
       - EMAIL
       - FILE_ISSUE
-      - DELIVER_FEEDBACK
+      - WORK_COMMENT
       - REVIEW_COMMAND_REPLY
-      - EDIT_FEEDBACK
-      - RETRACT_FEEDBACK
       - RESOLVE_FEEDBACK_THREAD
       - SLACK_POST
       - SLACK_NOTICE
@@ -29339,7 +29337,9 @@ components:
       - updatedAt
     FeedbackSendAction:
       type: string
-      enum:
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
       - POST
       - EDIT
       - READBACK
@@ -29552,6 +29552,31 @@ components:
       required:
       - noticeVersion
       - termsAccepted
+    FollowedItemTrace:
+      type: object
+      description: "The trace of a review of your work, with the progress that the\
+        \ stream beside this read follows"
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnItemEvent"
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        live:
+          $ref: "#/components/schemas/ReviewLive"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResultList"
+        review:
+          $ref: "#/components/schemas/ReviewRef"
+      required:
+      - events
+      - item
+      - live
+      - results
+      - review
     FoundBy:
       type: string
       enum:
@@ -31185,6 +31210,11 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ReviewRequestReason"
           - type: "null"
+        retryAt:
+          type:
+          - string
+          - "null"
+          format: date-time
         reviewId:
           type:
           - string
@@ -35782,8 +35812,6 @@ components:
         activeReviewId:
           type: string
           format: uuid
-        by:
-          type: string
         callbackError:
           type: string
           description: "Extensible enum: a client accepts a value that the examples\
@@ -35817,9 +35845,6 @@ components:
           - not_confirmed
           - other_account
           - installation_unusable
-        connectionId:
-          type: integer
-          format: int64
         currentVersion:
           type: string
         currentVersionId:
@@ -35835,14 +35860,12 @@ components:
             items:
               type: string
           description: Validation messages for each field that needs a change
-        field:
-          type: string
         instance:
           type: string
           format: uri-reference
-        jobId:
-          type: integer
-          format: int64
+        keepUntil:
+          type: string
+          format: date-time
         label:
           $ref: "#/components/schemas/Label"
         maxAgeSeconds:
@@ -35850,7 +35873,7 @@ components:
           format: int64
         minPeople:
           type: integer
-          format: int64
+          format: int32
         problems:
           type: array
           description: "Why a practice folder cannot become a practice: each problem\
@@ -35859,7 +35882,7 @@ components:
             $ref: "#/components/schemas/PracticeFileProblem"
         reason:
           type: string
-          description: "Which refusal of a team submission this is, such as ITEM_UNAVAILABLE"
+          description: "Why the request failed, such as ITEM_UNAVAILABLE"
         refusal:
           type: string
           description: "Why the indexer refused the submitted document, such as TOO_LARGE"
@@ -35875,8 +35898,6 @@ components:
           format: uuid
         slackError:
           type: string
-        state:
-          type: string
         status:
           type: integer
           format: int32
@@ -35888,16 +35909,16 @@ components:
           type: string
         type:
           $ref: "#/components/schemas/ProblemType"
+        versionsEndedNow:
+          type: integer
+          format: int64
+        versionsShortened:
+          type: integer
+          format: int64
         what:
           type: string
-        withholdingReason:
+        withheldReason:
           type: string
-        workspaceByteBudget:
-          type: integer
-          format: int64
-        workspaceBytes:
-          type: integer
-          format: int64
       required:
       - status
       - title
@@ -37737,6 +37758,10 @@ components:
           format: uuid
         kind:
           $ref: "#/components/schemas/ActionKind"
+        operation:
+          $ref: "#/components/schemas/FeedbackSendAction"
+          description: What a send of the kind WORK_COMMENT does. The other kinds
+            have none.
         outcome:
           $ref: "#/components/schemas/RestoreOutcome"
         reason:
@@ -38754,6 +38779,8 @@ components:
           format: int32
         kind:
           $ref: "#/components/schemas/ReviewKind"
+        live:
+          $ref: "#/components/schemas/ReviewLive"
         model:
           type:
           - string
@@ -38829,6 +38856,7 @@ components:
       - itemVersion
       - jobCount
       - kind
+      - live
       - model
       - orderedAt
       - origin
@@ -39435,6 +39463,70 @@ components:
       enum:
       - NEWEST
       - OLDEST
+    ReviewLive:
+      type: object
+      description: "What a page shows of a review while it runs, for this reader only.\
+        \ To follow it, open the event stream beside the read, with cursor in the\
+        \ after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events,\
+        \ /workspaces/{workspaceSlug}/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}.\
+        \ Each changed event says to read again. A client without a stream repeats\
+        \ the read. Feedback that is written after the review ended does not change\
+        \ this part, so read again to find it."
+      properties:
+        cursor:
+          type: string
+          description: Names this state for this reader. A client compares it and
+            reads nothing from it
+        practices:
+          type: array
+          description: The practices that the reader may see. A person sees those
+            that review their own work
+          items:
+            $ref: "#/components/schemas/ReviewLivePractice"
+        status:
+          $ref: "#/components/schemas/ReviewStatus"
+        stopReason:
+          $ref: "#/components/schemas/ReviewStopReason"
+          description: "Why the review stopped, for a reader who sees all its practices.\
+            \ Absent while it is open and after a complete review. A person reads\
+            \ the reason of each of their own practices"
+        stopping:
+          type: boolean
+          description: "Someone asked to cancel the review, and it has not ended yet"
+      required:
+      - cursor
+      - practices
+      - status
+      - stopping
+    ReviewLivePractice:
+      type: object
+      description: "Where one practice stands in a review, as far as the reader may\
+        \ see it."
+      properties:
+        finished:
+          type: integer
+          format: int32
+          description: How many of the listed items are finished. Absent where listed
+            is absent
+        listed:
+          type: integer
+          format: int32
+          description: How many items the practice checks. Absent where the reader
+            does not see the count
+        name:
+          type: string
+          description: The practice's name in the version that the review uses
+        reason:
+          type: string
+          description: Why the practice was withheld or failed
+        slug:
+          type: string
+        status:
+          $ref: "#/components/schemas/ReviewPracticeStatus"
+      required:
+      - name
+      - slug
+      - status
     ReviewMethod:
       type: object
       properties:
@@ -40202,6 +40294,7 @@ components:
       - CONSENT_WITHHELD
       - COMMIT_AUTHOR_UNKNOWN
       - COMMITS_UNREADABLE
+      - SOURCE_UNAVAILABLE
       - QUIET_WINDOW
       - REVIEW_IN_PROGRESS
       - ALREADY_CURRENT

@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -141,7 +144,7 @@ public class InstalledAccounts {
     }
 
     private Optional<Long> organizationId(InstalledAccount account) {
-        return account.type() == AccountType.ORG && account.id() != null
+        return account.type() == InstalledAccount.Type.ORGANIZATION && account.id() != null
                 ? repositories.organizationId(account.providerId(), account.id())
                 : Optional.empty();
     }
@@ -160,15 +163,26 @@ public class InstalledAccounts {
             throw new IllegalArgumentException(
                     "Cannot create workspace from installation " + installation.id() + " without accountLogin.");
         }
-        PersonIdentity person = account.type() == AccountType.USER && account.id() != null
+        PersonIdentity person = account.type() == InstalledAccount.Type.USER && account.id() != null
                 ? new PersonIdentity(account.providerId(), Long.toString(account.id()), null)
                 : null;
         long workspaceId = accountWorkspaces.create(
-                login, account.type(), "install-" + installation.id() + "-" + login, ownerAccountId, person);
+                login,
+                accountType(account.type()),
+                "install-" + installation.id() + "-" + login,
+                ownerAccountId,
+                person);
         log.info(
                 "Created workspace from installation: workspaceId={}, installationId={}",
                 workspaceId,
                 installation.id());
         return workspaceId;
+    }
+
+    private static AccountType accountType(InstalledAccount.Type type) {
+        return switch (type) {
+            case ORGANIZATION -> AccountType.ORG;
+            case USER -> AccountType.USER;
+        };
     }
 }

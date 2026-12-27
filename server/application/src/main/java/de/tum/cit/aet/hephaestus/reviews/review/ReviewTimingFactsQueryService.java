@@ -7,7 +7,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFact;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
+import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Duration;
@@ -32,6 +34,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     private static final int PAGE_SIZE = 1000;
     private final ReviewTimingRepository repository;
     private final WorkItems work;
+    private final WorkEvents history;
     private final TeamContentReader teamContent;
     private final ItemMergeTimeQuery mergeTimes;
     private final PublicReviewTimes publicTimes;
@@ -132,8 +135,10 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
             var eventIds = page.stream()
                     .map(ReviewTimingRepository.TimelineRow::getEventId)
                     .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-            var events = work.eventTimes(workspaceId, eventIds);
+                    .distinct()
+                    .toList();
+            var events = history.events(workspaceId, eventIds).stream()
+                    .collect(Collectors.toMap(WorkEvents.Recorded::id, event -> event));
             var rows = new ArrayList<Row>();
             for (var entry : page) {
                 var item = items.get(entry.getItemId());
@@ -165,7 +170,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     private static Row row(
             ItemRef item,
             ReviewTimingRepository.TimelineRow row,
-            WorkItems.@Nullable EventTime candidate,
+            WorkEvents.@Nullable Recorded candidate,
             @Nullable Instant publicCompletedAt) {
         var completed = row.getCompletedAt();
         var origin = ReviewOrigin.valueOf(row.getOrigin());
@@ -178,7 +183,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                         row.getId(),
                         origin,
                         row.getCreatedAt(),
-                        event == null ? null : event.occurredAt(),
+                        event == null ? null : changedAtTheTool(event),
                         completed,
                         publicCompletedAt,
                         row.getFirstPostedAt(),
@@ -188,6 +193,14 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                                 && (row.getStatus().equals("COMPLETE")
                                         || row.getStatus().equals("PARTIAL")),
                         event != null && event.merge()));
+    }
+
+    /** Only a webhook or a sync supplies the time of a change at the tool. */
+    private static @Nullable Instant changedAtTheTool(WorkEvents.Recorded event) {
+        return switch (FoundBy.valueOf(event.foundBy())) {
+            case WEBHOOK, SYNC -> event.occurredAt();
+            default -> null;
+        };
     }
 
     private static @Nullable Double asked(ReviewTimingFact fact) {

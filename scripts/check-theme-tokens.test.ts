@@ -3,9 +3,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
-import { contrast, measure } from "./check-theme-tokens.ts";
+import { contrast, measure, staleEmailColors } from "./check-theme-tokens.ts";
 
 const TINTS = `
+	--badge-destructive: color-mix(in oklab, var(--destructive) 20%, transparent);
+	--badge-success: color-mix(in oklab, var(--success) 20%, transparent);
+	--badge-warning: color-mix(in oklab, var(--warning) 20%, transparent);
 	--focus-halo: color-mix(in oklab, var(--ring) 90%, transparent);
 	--highlight-wash: color-mix(in oklab, var(--highlight) 5%, transparent);
 	--success-wash: color-mix(in oklab, var(--success) 10%, transparent);
@@ -21,6 +24,11 @@ const GROUNDS = `
 	--card: oklch(1 0 0);
 	--popover: oklch(1 0 0);
 	--accent: oklch(1 0 0);
+	--muted: oklch(1 0 0);
+	--secondary: oklch(1 0 0);
+	--sidebar: oklch(1 0 0);
+	--sidebar-accent: oklch(1 0 0);
+	--primary: oklch(0.3 0 0);
 	--foreground: oklch(0.2 0 0);
 	--muted-foreground: oklch(0.4 0 0);
 	--destructive: oklch(0.3 0 0);
@@ -30,6 +38,11 @@ const GROUNDS = `
 	--ring: oklch(0.5 0 0);
 	--input: oklch(0.9 0 0);
 	--control-edge: oklch(0.5 0 0);
+	--chart-1: oklch(0.6 0 0);
+	--chart-2: oklch(0.6 0 0);
+	--chart-3: oklch(0.6 0 0);
+	--chart-4: oklch(0.6 0 0);
+	--chart-5: oklch(0.6 0 0);
 `;
 
 void test("contrast matches WCAG for black and white", () => {
@@ -67,6 +80,9 @@ void test("dark values override light ones, through var() references", () => {
 			"highlight-wash over background",
 			"highlight-wash over card",
 			"highlight-wash over popover",
+			"the started-here tint over background",
+			"the started-here tint over card",
+			"the started-here tint over popover",
 		],
 	);
 	assert.ok(failing.every((pair) => !(pair.theme === "light" && pair.foreground === "highlight")));
@@ -95,11 +111,65 @@ void test("the focus halo needs 3:1 against each ground", () => {
 	);
 });
 
+void test("words need 4.5:1 on each gray fill and on the started-here tint", () => {
+	const fills = measure(
+		css(GROUNDS, "\t--secondary: oklch(0.4 0 0);\n\t--sidebar-accent: oklch(0.4 0 0);"),
+	);
+	assert.deepEqual(
+		fills.failing.map(({ theme, foreground, ground }) => [theme, foreground, ground]),
+		["secondary", "sidebar-accent"].flatMap((ground) =>
+			["foreground", "muted-foreground", "highlight"].map((tone) => ["dark", tone, ground]),
+		),
+	);
+	// 4.56:1 on white, so only the tint takes it below the minimum.
+	const tinted = measure(css(GROUNDS, "\t--highlight: oklch(0.565 0 0);"));
+	assert.deepEqual(
+		tinted.failing
+			.filter(({ ground }) => !ground.startsWith("highlight-wash"))
+			.map(({ foreground, ground }) => [foreground, ground]),
+		["background", "card", "popover"].map((ground) => [
+			"highlight",
+			`the started-here tint over ${ground}`,
+		]),
+	);
+});
+
+void test("filled buttons keep readable text at rest and on hover", () => {
+	const { failing } = measure(
+		css(`${GROUNDS}
+ --primary: oklch(0.2 0 0);
+ --primary-foreground: oklch(1 0 0);
+ --primary-hover: oklch(0.92 0 0);
+ --destructive-foreground: oklch(1 0 0);
+ --destructive-fill: var(--primary-hover);
+ --destructive-hover: oklch(0.7 0 0);`),
+	);
+	assert.deepEqual(
+		failing.map((pair) => pair.ground),
+		[
+			"primary-hover",
+			"destructive-fill",
+			"destructive-hover",
+			"primary-hover",
+			"destructive-fill",
+			"destructive-hover",
+		],
+	);
+});
+
+void test("chart marks need 3:1 against each surface", () => {
+	const { failing } = measure(css(GROUNDS, "\t--chart-4: var(--card);"));
+	assert.deepEqual(
+		failing.map(({ theme, foreground, ground, minimum }) => [theme, foreground, ground, minimum]),
+		["background", "card", "popover"].map((ground) => ["dark", "chart-4", ground, 3]),
+	);
+});
+
 void test("a status needs 4.5:1 on its own badge", () => {
 	const { failing } = measure(css(GROUNDS, "\t--warning: oklch(0.55 0 0);"));
 	assert.deepEqual(
 		failing.map(({ theme, foreground, ground }) => [theme, foreground, ground]),
-		["background", "card", "popover"].map((ground) => [
+		["background", "card", "popover", "accent", "muted"].map((ground) => [
 			"dark",
 			"warning",
 			`its badge over ${ground}`,
@@ -162,4 +232,13 @@ void test("the repository's tokens meet the contrast requirements", async () => 
 	const { pairs, failing, unmeasured } = measure(tokens);
 	assert.ok(pairs.length > 0);
 	assert.deepEqual({ failing, unmeasured }, { failing: [], unmeasured: [] });
+});
+
+const emailWith = (style: string) => `<p style="${style}">&#160;<a href="#add">x</a></p>`;
+
+void test("an email color that is not a light token value is stale", () => {
+	const tokens = css(GROUNDS);
+	assert.deepEqual(staleEmailColors(tokens, emailWith("color: #161616; margin: 0;")), []);
+	assert.deepEqual(staleEmailColors(tokens, emailWith("color:#120E0C")), ["#120e0c"]);
+	assert.deepEqual(staleEmailColors(tokens, emailWith("border: #000 solid 1px")), ["#000"]);
 });

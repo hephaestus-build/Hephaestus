@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureOperation;
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -401,10 +402,10 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         boolean inserted;
         try {
             inserted = jdbc.update("""
-                INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts, attempts,
+                INSERT INTO agent_action (id, kind, operation, lane_key, idempotency_key, delivery_key, state, payload, max_attempts, attempts,
                   lease_epoch, leased_until, write_started_at, next_attempt_at, created_at, updated_at, wanted, seen)
-                VALUES (?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'EXECUTING', '{}', 3, 1, 1, now() - interval '1 second', now(), now(), now(), now(), 'PRESENT', 'UNKNOWN')
-                """, id, kind.name(), key, key) == 1;
+                VALUES (?, ?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'EXECUTING', '{}', 3, 1, 1, now() - interval '1 second', now(), now(), now(), now(), 'PRESENT', 'UNKNOWN')
+                """, id, kind.name(), operationName(kind), key, key) == 1;
         } catch (DataAccessException refused) {
             assertThat(sqlState(refused)).isEqualTo("23514");
             inserted = false;
@@ -1560,11 +1561,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(ActionKind.class)
     void shouldRefuseInDatabaseANewRevisionThatNoLookCanMakeSafe(ActionKind kind) {
-        boolean ownRecords = Set.of(
-                        ActionKind.DELIVER_FEEDBACK,
-                        ActionKind.EDIT_FEEDBACK,
-                        ActionKind.RETRACT_FEEDBACK,
-                        ActionKind.RESOLVE_FEEDBACK_THREAD)
+        boolean ownRecords = Set.of(ActionKind.WORK_COMMENT, ActionKind.RESOLVE_FEEDBACK_THREAD)
                 .contains(kind);
         String again =
                 "UPDATE agent_action SET state = 'ADMITTED', wanted_revision = wanted_revision + %d, attempts = 0,"
@@ -1778,6 +1775,11 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         return ended;
     }
 
+    private static @Nullable String operationName(ActionKind kind) {
+        var operation = fixtureOperation(kind);
+        return operation == null ? null : operation.name();
+    }
+
     /** An action of the kind whose first attempt lost its lease, in its own lane, with or without a started write. */
     private UUID lostLease(ActionKind kind, @Nullable Instant expires, boolean writeStarted, int maxAttempts) {
         String key = "lost:" + UUID.randomUUID();
@@ -1788,7 +1790,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                                 key,
                                 key,
                                 JsonNodeFactory.instance.objectNode().put("n", 1),
-                                new ActionRequest.Options(null, maxAttempts, expires, null, fixtureScope(kind))),
+                                new ActionRequest.Options(
+                                        null, maxAttempts, expires, null, fixtureScope(kind), fixtureOperation(kind))),
                         LEASE)
                 .orElseThrow();
         if (writeStarted)
@@ -1848,7 +1851,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 expires,
                 null,
                 RestoreScope.NotNeeded.INSTANCE,
-                Wanted.GONE);
+                Wanted.GONE,
+                null);
     }
 
     private static ActionRequest fileIssue(String key, int maxAttempts) {

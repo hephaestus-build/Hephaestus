@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import storybookPreview from "#.storybook/preview";
+import storybookPreview, { modalDocs } from "#.storybook/preview";
 
 import {
 	definitionOf,
@@ -59,7 +59,7 @@ const ready = (over: Partial<ReadyState> = {}): ReadyState => ({
  */
 const meta = storybookPreview.meta({
 	component: WorkspacePracticeAdoptionPanel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		state: ready(),

@@ -46,6 +46,12 @@ public class ResultProofMapper {
                 problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(result.getWorkspaceId(), result.getId()));
     }
 
+    List<EvidenceCitation> citations(Problem problem) {
+        return json.convertValue(
+                problem.getCitations(),
+                json.getTypeFactory().constructCollectionType(List.class, EvidenceCitation.class));
+    }
+
     private AdmittedResultSnapshot snapshot(Result result, List<Problem> storedChildren) {
         if (!result.isAdmissibleProof())
             throw new IllegalArgumentException("Archived or redacted proof cannot be admitted.");
@@ -55,9 +61,7 @@ public class ResultProofMapper {
                 .map(p -> {
                     if (p.getBasis() == null)
                         throw new IllegalArgumentException("The problem has no verifiable basis.");
-                    List<EvidenceCitation> citations = json.convertValue(
-                            p.getCitations(),
-                            json.getTypeFactory().constructCollectionType(List.class, EvidenceCitation.class));
+                    List<EvidenceCitation> citations = citations(p);
                     return new AdmittedProblemSnapshot(
                             p.getId(),
                             new ProblemCandidate(

@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { AppointOwnerDialog, type OwnerCandidate } from "./AppointOwnerDialog";
 
@@ -10,7 +10,7 @@ const candidates: OwnerCandidate[] = [
 
 const meta = preview.meta({
 	component: AppointOwnerDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		workspace: { workspaceSlug: "lab", displayName: "Lab" },

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -21,6 +22,7 @@ import tools.jackson.databind.JsonNode;
  * @param nativeRecipient the addressed provider identity, retained for native-identity erasure
  * @param restoreScope the scope declared by the kind, used by all admission paths
  * @param wanted whether the effect puts something at the provider or removes it
+ * @param operation what a {@link ActionKind#WORK_COMMENT} does; NULL for every other kind
  */
 public record ActionRequest(
         ActionKind kind,
@@ -34,7 +36,8 @@ public record ActionRequest(
         @Nullable Instant expiresAt,
         @Nullable PersonIdentity nativeRecipient,
         RestoreScope restoreScope,
-        Wanted wanted) {
+        Wanted wanted,
+        @Nullable FeedbackSendAction operation) {
 
     /** An effect that shall be there. {@link #removing} gives the one that takes it away. */
     public ActionRequest(
@@ -61,7 +64,8 @@ public record ActionRequest(
                 expiresAt,
                 nativeRecipient,
                 restoreScope,
-                Wanted.PRESENT);
+                Wanted.PRESENT,
+                null);
     }
 
     public ActionRequest {
@@ -72,7 +76,9 @@ public record ActionRequest(
         if (deliveryKey.isBlank()) throw new IllegalArgumentException("An action needs a delivery key");
         if (wanted == Wanted.NOT_SENT) throw new IllegalArgumentException("A request wants something at the provider");
         if (maxAttempts < 1) throw new IllegalArgumentException("An action needs at least one attempt");
-        var scopeRule = kind.restoreScopeRule(wanted);
+        if ((kind == ActionKind.WORK_COMMENT) != (operation != null))
+            throw new IllegalArgumentException("Exactly a comment on the work has an operation");
+        var scopeRule = kind.restoreScopeRule(wanted, operation);
         if (!scopeRule.accepts(restoreScope))
             throw new IllegalArgumentException(kind + " actions require restore scope " + scopeRule);
     }
@@ -91,7 +97,8 @@ public record ActionRequest(
                 expiresAt,
                 nativeRecipient,
                 restoreScope,
-                Wanted.GONE);
+                Wanted.GONE,
+                operation);
     }
 
     @Nullable
@@ -119,12 +126,11 @@ public record ActionRequest(
         String prefix = switch (kind) {
             case REVIEW_COMMAND_REPLY -> "reply";
             case EMAIL -> "email";
-            case DELIVER_FEEDBACK, EDIT_FEEDBACK -> "work";
+            case WORK_COMMENT -> options.operation() == FeedbackSendAction.RETRACT ? "retract" : "work";
             case SLACK_POST -> "slack";
             case SLACK_NOTICE -> "notify";
             case MENTOR_EFFECT, FILE_ISSUE, RESOLVE_FEEDBACK_THREAD -> "task";
             case SLACK_JOIN, SLACK_CONSENT -> "channel";
-            case RETRACT_FEEDBACK -> "retract";
         };
         return new ActionRequest(
                 kind,
@@ -137,7 +143,9 @@ public record ActionRequest(
                 options.maxAttempts(),
                 options.expiresAt(),
                 options.nativeRecipient(),
-                options.restoreScope());
+                options.restoreScope(),
+                Wanted.PRESENT,
+                options.operation());
     }
 
     public record Options(
@@ -145,5 +153,17 @@ public record ActionRequest(
             int maxAttempts,
             @Nullable Instant expiresAt,
             @Nullable PersonIdentity nativeRecipient,
-            RestoreScope restoreScope) {}
+            RestoreScope restoreScope,
+            @Nullable FeedbackSendAction operation) {
+
+        /** The options of an action that is no comment on the work. */
+        public Options(
+                @Nullable Long subjectAccountId,
+                int maxAttempts,
+                @Nullable Instant expiresAt,
+                @Nullable PersonIdentity nativeRecipient,
+                RestoreScope restoreScope) {
+            this(subjectAccountId, maxAttempts, expiresAt, nativeRecipient, restoreScope, null);
+        }
+    }
 }

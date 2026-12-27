@@ -234,7 +234,7 @@ function GoalForm({
 								{ value: NOWHERE, label: "No workspace" },
 							]}
 							value={place}
-							onValueChange={setChosenPlace}
+							onValueChange={(next) => setChosenPlace(next ?? undefined)}
 							disabled={pending !== undefined}
 						>
 							<SelectTrigger className="w-full sm:w-72">

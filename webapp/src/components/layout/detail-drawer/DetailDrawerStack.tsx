@@ -6,6 +6,8 @@ import { type DetailStackEntry, detailStackKey } from "./detail-stack";
 import { useArrived } from "./use-arrived";
 
 export interface DetailDrawerLevel {
+	/** Return to an earlier level through the same dismissal as Back. */
+	closeTo: (depth: number) => void;
 	depth: number;
 	/** Whether a level is covering another, which is what decides "back" against "close". */
 	nested: boolean;
@@ -136,27 +138,25 @@ function DetailDrawerLevelView<TKind extends string>({
 	children,
 }: DetailDrawerLevelViewProps<TKind>) {
 	const entry = stack[depth];
-	const arrived = useArrived();
+	const { arrived, mounted } = useArrived();
 	// URL state can mount every level together. The parent takes native initial focus before its
 	// child opens, so the child has a return target even when no control opened it.
 	const [entered, setEntered] = useState(false);
-	// UI SDK reports an exit complete even when its drawer unmounts mid-exit, as a level swapped out
-	// while it closes does. That report must not close the level that replaced it. It arrives a
-	// microtask after the drawer's ref detaches, which can be before passive cleanups run, so only a
-	// layout cleanup is early enough.
-	const mounted = useRef(true);
-	useLayoutEffect(() => {
-		mounted.current = true;
-		return () => {
-			mounted.current = false;
-		};
-	}, []);
 	if (!entry) {
 		return null;
 	}
 
 	const child = stack[depth + 1];
-	const guarded = guardedKinds?.includes(entry.kind) ?? false;
+	// A jump to a breadcrumb can cross a guarded editor even when the front panel is read-only.
+	function closeTo(target: number, cancel?: () => void) {
+		if (guardedKinds && stack.slice(target).some(({ kind }) => guardedKinds.includes(kind))) {
+			// Keep the draft mounted until the router accepts the navigation.
+			cancel?.();
+			onClose(target);
+		} else {
+			setClosingDepth(target);
+		}
+	}
 	return (
 		<Drawer
 			// UI SDK shuts a parent's children anyway; this keeps the React tree in step.
@@ -176,15 +176,7 @@ function DetailDrawerLevelView<TKind extends string>({
 				// own controls all just close it. What protects a draft is the prompt
 				// `useUnsavedChanges` raises on the navigation, not a gesture this refuses.
 				const target = details.reason === "outside-press" ? pressedDepth(details.event) : depth;
-				if (guarded) {
-					// The navigation decides, and the prompt can keep the level open for as long as the
-					// reader takes. So the drawer refuses its own close: the level leaves when the
-					// navigation removes it from the stack.
-					details.cancel();
-					onClose(target);
-					return;
-				}
-				setClosingDepth(target);
+				closeTo(target, () => details.cancel());
 			}}
 			onOpenChangeComplete={(next) => {
 				if (next) {
@@ -199,11 +191,15 @@ function DetailDrawerLevelView<TKind extends string>({
 			<DrawerContent
 				size="detail"
 				finalFocus={finalFocus}
-				dimWhenNested={false}
-				covered={child !== undefined && (closingDepth === null || depth + 1 < closingDepth)}
+				style={{ "--levels-above": stack.length - depth - 1 }}
+				data-covered={
+					child !== undefined && (closingDepth === null || depth + 1 < closingDepth)
+						? ""
+						: undefined
+				}
 				data-detail-depth={depth}
 			>
-				{children(entry, { depth, nested: depth > 0 })}
+				{children(entry, { depth, nested: depth > 0, closeTo })}
 				{footer?.(entry)}
 				{child && (
 					<DetailDrawerLevelView

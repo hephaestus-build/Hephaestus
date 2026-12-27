@@ -40,7 +40,14 @@ export const Default = meta.story({
 export const DevelopmentSignIn = meta.story({
 	args: { options: { status: "ready", options: { ...OPTIONS, options: [], devSignIn: true } } },
 	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.type(canvas.getByLabelText("User name"), "e2e");
+		const name = canvas.getByLabelText("User name");
+		const sample = document.createElement("span");
+		sample.style.color = "var(--control-edge)";
+		name.after(sample);
+		const edge = getComputedStyle(sample).color;
+		sample.remove();
+		await expect(getComputedStyle(name).borderTopColor).toBe(edge);
+		await userEvent.type(name, "e2e");
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Instance admin" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Sign in as developer" }));
 		await expect(args.onDevSignIn).toHaveBeenCalledWith("e2e", true);

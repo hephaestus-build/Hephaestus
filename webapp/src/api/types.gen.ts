@@ -2974,7 +2974,10 @@ export type FeedbackSend = {
 	updatedAt: Date;
 };
 
-export type FeedbackSendAction = "POST" | "EDIT" | "READBACK" | "RETRACT";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type FeedbackSendAction = string;
 
 export type FeedbackSendState = "PENDING" | "SENDING" | "UNCERTAIN" | "DONE";
 
@@ -3120,6 +3123,17 @@ export type FirstLoginConsent = {
 	 */
 	researchOrganization?: string;
 	termsAccepted: boolean;
+};
+
+/**
+ * The trace of a review of your work, with the progress that the stream beside this read follows
+ */
+export type FollowedItemTrace = {
+	events: Array<OwnItemEvent>;
+	item: ItemRef;
+	live: ReviewLive;
+	results: Array<ResultList>;
+	review: ReviewRef;
 };
 
 export type FoundBy = "WEBHOOK" | "SYNC" | "REQUEST" | "BACKFILL" | "SCHEDULE";
@@ -4120,6 +4134,7 @@ export type ItemEvent = {
 	name: string;
 	occurredAt: Date;
 	reason: ReviewRequestReason | null;
+	retryAt?: Date | null;
 	reviewId: string | null;
 	state: ItemEventState;
 };
@@ -6810,12 +6825,10 @@ export type ProblemChanges = {
 
 export type ProblemDetail = {
 	activeReviewId?: string;
-	by?: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
 	 */
 	callbackError?: string;
-	connectionId?: number;
 	currentVersion?: string;
 	currentVersionId?: string;
 	declaredTier?: string;
@@ -6826,9 +6839,8 @@ export type ProblemDetail = {
 	errors?: {
 		[key: string]: Array<string>;
 	};
-	field?: string;
 	instance?: string;
-	jobId?: number;
+	keepUntil?: Date;
 	label?: Label;
 	maxAgeSeconds?: number;
 	minPeople?: number;
@@ -6837,7 +6849,7 @@ export type ProblemDetail = {
 	 */
 	problems?: Array<PracticeFileProblem>;
 	/**
-	 * Which refusal of a team submission this is, such as ITEM_UNAVAILABLE
+	 * Why the request failed, such as ITEM_UNAVAILABLE
 	 */
 	reason?: string;
 	/**
@@ -6851,16 +6863,15 @@ export type ProblemDetail = {
 	retryAfterSeconds?: number;
 	reviewId?: string;
 	slackError?: string;
-	state?: string;
 	status: number;
 	stop?: string;
 	supportedRef?: string;
 	title: string;
 	type?: ProblemType;
+	versionsEndedNow?: number;
+	versionsShortened?: number;
 	what?: string;
-	withholdingReason?: string;
-	workspaceByteBudget?: number;
-	workspaceBytes?: number;
+	withheldReason?: string;
 };
 
 export type ProblemSummary = {
@@ -7868,6 +7879,10 @@ export type RestoreSend = {
 	createdAt: Date;
 	id: string;
 	kind: ActionKind;
+	/**
+	 * What a send of the kind WORK_COMMENT does. The other kinds have none.
+	 */
+	operation?: FeedbackSendAction;
 	outcome: RestoreOutcome;
 	/**
 	 * Why the check ended, such as checks-stopped. Free text: show it, do not match on it.
@@ -8256,6 +8271,7 @@ export type ReviewDetail = {
 	itemVersion: string | null;
 	jobCount: number;
 	kind: ReviewKind;
+	live: ReviewLive;
 	model: string | null;
 	orderedAt: Date;
 	origin: ReviewOrigin;
@@ -8518,6 +8534,53 @@ export type ReviewLineageNode = {
 export type ReviewListOrder = "NEWEST" | "OLDEST";
 
 export type ReviewListSort = "NEWEST" | "OLDEST";
+
+/**
+ * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream beside the read, with cursor in the after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events, /workspaces/{workspaceSlug}/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}. Each changed event says to read again. A client without a stream repeats the read. Feedback that is written after the review ended does not change this part, so read again to find it.
+ */
+export type ReviewLive = {
+	/**
+	 * Names this state for this reader. A client compares it and reads nothing from it
+	 */
+	cursor: string;
+	/**
+	 * The practices that the reader may see. A person sees those that review their own work
+	 */
+	practices: Array<ReviewLivePractice>;
+	status: ReviewStatus;
+	/**
+	 * Why the review stopped, for a reader who sees all its practices. Absent while it is open and after a complete review. A person reads the reason of each of their own practices
+	 */
+	stopReason?: ReviewStopReason;
+	/**
+	 * Someone asked to cancel the review, and it has not ended yet
+	 */
+	stopping: boolean;
+};
+
+/**
+ * Where one practice stands in a review, as far as the reader may see it.
+ */
+export type ReviewLivePractice = {
+	/**
+	 * How many of the listed items are finished. Absent where listed is absent
+	 */
+	finished?: number;
+	/**
+	 * How many items the practice checks. Absent where the reader does not see the count
+	 */
+	listed?: number;
+	/**
+	 * The practice's name in the version that the review uses
+	 */
+	name: string;
+	/**
+	 * Why the practice was withheld or failed
+	 */
+	reason?: string;
+	slug: string;
+	status: ReviewPracticeStatus;
+};
 
 export type ReviewMethod = {
 	epoch: number;
@@ -27437,7 +27500,7 @@ export type GetOwnItemTraceResponses = {
 	/**
 	 * OK
 	 */
-	200: OwnItemTrace;
+	200: FollowedItemTrace;
 };
 
 export type GetOwnItemTraceResponse = GetOwnItemTraceResponses[keyof GetOwnItemTraceResponses];

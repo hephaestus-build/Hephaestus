@@ -1,5 +1,5 @@
 import { Trash2Icon, UploadIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { cn } from "cn";
 import type { PracticeVisual as PracticeVisualValue } from "@/api/types.gen";
@@ -21,8 +21,8 @@ import {
 	MAX_SVG_SIZE,
 	MAX_VISUAL_ALT_LENGTH,
 	NO_VISUAL,
-	readSvgFile,
 } from "./practice-guidance-draft";
+import { SvgFileInput } from "./SvgFileInput";
 
 export interface PracticeVisualEditorProps {
 	/** The visual being written. An empty `svg` means the practice has no visual. */
@@ -45,19 +45,10 @@ export function PracticeVisualEditor({
 	svgError,
 	altError,
 }: PracticeVisualEditorProps) {
-	const fileInput = useRef<HTMLInputElement>(null);
 	const [uploadError, setUploadError] = useState<string>();
+	// Keys the file input, so the author's own change to the markup drops a file that is still being read.
+	const [rewrites, setRewrites] = useState(0);
 	const present = hasVisual(value);
-
-	const upload = async (file: File) => {
-		const read = await readSvgFile(file);
-		if ("problem" in read) {
-			setUploadError(read.problem);
-			return;
-		}
-		setUploadError(undefined);
-		onChange({ ...value, svg: read.svg });
-	};
 
 	return (
 		<FieldSet>
@@ -68,16 +59,15 @@ export function PracticeVisualEditor({
 			</FieldDescription>
 
 			<div className="flex flex-wrap items-center gap-2">
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
+				<SvgFileInput
+					key={rewrites}
+					onRead={(svg) => onChange({ ...value, svg })}
+					onError={setUploadError}
 					aria-describedby={hasText(uploadError) ? "practice-visual-upload-error" : undefined}
-					onClick={() => fileInput.current?.click()}
 				>
 					<UploadIcon data-icon="inline-start" aria-hidden />
 					Upload SVG
-				</Button>
+				</SvgFileInput>
 				{present && (
 					<Button
 						type="button"
@@ -86,6 +76,7 @@ export function PracticeVisualEditor({
 						aria-label="Remove visual"
 						onClick={() => {
 							setUploadError(undefined);
+							setRewrites((count) => count + 1);
 							onChange(NO_VISUAL);
 						}}
 					>
@@ -93,21 +84,6 @@ export function PracticeVisualEditor({
 						Remove
 					</Button>
 				)}
-				<input
-					ref={fileInput}
-					type="file"
-					accept=".svg,image/svg+xml"
-					aria-label="SVG file for the visual"
-					className="hidden"
-					onChange={(event) => {
-						const file = event.target.files?.[0];
-						// Cleared so choosing the same file again still reports a change.
-						event.target.value = "";
-						if (file) {
-							void upload(file);
-						}
-					}}
-				/>
 			</div>
 			{hasText(uploadError) && (
 				<div
@@ -124,7 +100,10 @@ export function PracticeVisualEditor({
 				<Textarea
 					id="practice-visual-svg"
 					value={value.svg}
-					onChange={(event) => onChange({ ...value, svg: event.target.value })}
+					onChange={(event) => {
+						setRewrites((count) => count + 1);
+						onChange({ ...value, svg: event.target.value });
+					}}
 					placeholder='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320">…</svg>'
 					className={cn("max-h-48", present ? "min-h-24" : "min-h-12")}
 					spellCheck={false}

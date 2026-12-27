@@ -140,6 +140,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         t.setPath(path);
         t.setLine(line);
         t.setResolvedBy(resolvedBy);
+        t.setComments(Set.of(comment("reviewer", "Check this line.")));
         return t;
     }
 
@@ -352,6 +353,19 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
             assertThat(new String(quoted, StandardCharsets.UTF_8)).isEqualTo(words);
             assertThat(text.path("sha256").asString()).isEqualTo(ProvenanceDigest.sha256Hex(quoted));
         });
+    }
+
+    @Test
+    void shouldOmitAnOpenThreadWhenAllItsCommentsWereDeleted() throws Exception {
+        var empty = thread(PullRequestReviewThread.State.UNRESOLVED, "README.md", 1, null);
+        empty.setComments(Set.of());
+        stubThreads(List.of(empty));
+
+        var captured = provider.capture(request(metadataWithPr()), provider.sourceKinds());
+
+        assertThat(objectMapper.readTree(captured.files().get(FILE_KEY)).get("threads"))
+                .isEmpty();
+        assertThat(captured.contentStates()).containsEntry(ReviewThreadContentSource.KIND, SourceContentState.EMPTY);
     }
 
     @Test

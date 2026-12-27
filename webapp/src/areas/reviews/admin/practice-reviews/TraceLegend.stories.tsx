@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -26,6 +26,7 @@ function LegendInToolbar(props: TraceLegendProps) {
 }
 
 const meta = preview.meta({
+	parameters: { docs: modalDocs },
 	component: TraceLegend,
 	tags: ["autodocs"],
 	decorators: [

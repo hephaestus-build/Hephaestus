@@ -1343,7 +1343,10 @@ export const zFeedbackOfResultsState = z.enum([
  */
 export const zFeedbackResolution = z.string();
 
-export const zFeedbackSendAction = z.enum(["POST", "EDIT", "READBACK", "RETRACT"]);
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zFeedbackSendAction = z.string();
 
 export const zFeedbackSendState = z.enum(["PENDING", "SENDING", "UNCERTAIN", "DONE"]);
 
@@ -3934,20 +3937,21 @@ export const zProblemType = z.string();
 
 export const zProblemDetail = z.object({
 	activeReviewId: z.uuid().optional(),
-	by: z.string().optional(),
 	callbackError: z.string().optional(),
-	connectionId: z.int().optional(),
 	currentVersion: z.string().optional(),
 	currentVersionId: z.string().optional(),
 	declaredTier: z.string().optional(),
 	detail: z.string().optional(),
 	errors: z.record(z.string(), z.array(z.string())).optional(),
-	field: z.string().optional(),
 	instance: z.string().optional(),
-	jobId: z.int().optional(),
+	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	label: zLabel.optional(),
 	maxAgeSeconds: z.int().optional(),
-	minPeople: z.int().optional(),
+	minPeople: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	problems: z.array(zPracticeFileProblem).optional(),
 	reason: z.string().optional(),
 	refusal: z.string().optional(),
@@ -3958,7 +3962,6 @@ export const zProblemDetail = z.object({
 	retryAfterSeconds: z.int().optional(),
 	reviewId: z.uuid().optional(),
 	slackError: z.string().optional(),
-	state: z.string().optional(),
 	status: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -3967,10 +3970,10 @@ export const zProblemDetail = z.object({
 	supportedRef: z.string().optional(),
 	title: z.string(),
 	type: zProblemType.optional(),
+	versionsEndedNow: z.int().optional(),
+	versionsShortened: z.int().optional(),
 	what: z.string().optional(),
-	withholdingReason: z.string().optional(),
-	workspaceByteBudget: z.int().optional(),
-	workspaceBytes: z.int().optional(),
+	withheldReason: z.string().optional(),
 });
 
 export const zProcessingStatus = z.enum(["NONE", "PENDING", "DONE", "FAILED"]);
@@ -4996,6 +4999,7 @@ export const zRestoreSend = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.uuid(),
 	kind: zActionKind,
+	operation: zFeedbackSendAction.optional(),
 	outcome: zRestoreOutcome,
 	reason: z.string().optional(),
 	workspaceSlug: z.string().optional(),
@@ -5627,6 +5631,26 @@ export const zReviewPracticeStatus = z.enum([
 	"FAILED",
 ]);
 
+/**
+ * Where one practice stands in a review, as far as the reader may see it.
+ */
+export const zReviewLivePractice = z.object({
+	finished: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	listed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	name: z.string(),
+	reason: z.string().optional(),
+	slug: z.string(),
+	status: zReviewPracticeStatus,
+});
+
 export const zReviewQueueState = z.enum(["WAITING", "HELD", "RUNNING"]);
 
 export const zReviewReadinessBlocker = z.enum([
@@ -5664,6 +5688,7 @@ export const zItemEvent = z.object({
 	name: z.string(),
 	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reason: zReviewRequestReason.nullable(),
+	retryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullish(),
 	reviewId: z.uuid().nullable(),
 	state: zItemEventState,
 });
@@ -5929,6 +5954,17 @@ export const zReviewStatusCounts = z.object({
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zReviewStopReason = z.string();
+
+/**
+ * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream beside the read, with cursor in the after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events, /workspaces/{workspaceSlug}/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}. Each changed event says to read again. A client without a stream repeats the read. Feedback that is written after the review ended does not change this part, so read again to find it.
+ */
+export const zReviewLive = z.object({
+	cursor: z.string(),
+	practices: z.array(zReviewLivePractice),
+	status: zReviewStatus,
+	stopReason: zReviewStopReason.optional(),
+	stopping: z.boolean(),
+});
 
 /**
  * The totals of the four staff Practice reviews lists in the selected scope
@@ -7858,6 +7894,17 @@ export const zResultList = z.object({
 	unverifiableReasonLabel: zLabel.optional(),
 });
 
+/**
+ * The trace of a review of your work, with the progress that the stream beside this read follows
+ */
+export const zFollowedItemTrace = z.object({
+	events: z.array(zOwnItemEvent),
+	item: zItemRef,
+	live: zReviewLive,
+	results: z.array(zResultList),
+	review: zReviewRef,
+});
+
 export const zListedScanReportItem = z.object({
 	item: zItemRef,
 	itemVersion: z.string(),
@@ -8558,6 +8605,7 @@ export const zReviewDetail = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	kind: zReviewKind,
+	live: zReviewLive,
 	model: z.string().nullable(),
 	orderedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	origin: zReviewOrigin,

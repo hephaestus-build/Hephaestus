@@ -79,9 +79,11 @@ export const Foldable = meta.story({
 		const fold = canvas.getByRole("button", { name: "Review guidance" });
 		await expect(fold).toHaveAttribute("aria-expanded", "true");
 		await expect(canvas.getByText("Section body.")).toBeVisible();
+		const body = canvas.getByText("Section body.");
+		await expect(fold).toHaveAttribute("aria-controls", body.parentElement?.id);
 		await userEvent.click(fold);
 		await expect(fold).toHaveAttribute("aria-expanded", "false");
-		await expect(canvas.queryByText("Section body.")).toBeNull();
+		await expect(body).not.toBeVisible();
 		// The description stays, so a folded section still says what it holds.
 		await expect(
 			canvas.getByText("What the reviewer looks for, and what the author should have written."),
@@ -90,6 +92,7 @@ export const Foldable = meta.story({
 			"true",
 		);
 		await userEvent.keyboard("{Enter}");
+		await expect(body).toBeVisible();
 		await expect(fold).toHaveAttribute("aria-expanded", "true");
 	},
 });

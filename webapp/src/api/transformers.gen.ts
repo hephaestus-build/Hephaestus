@@ -3262,10 +3262,18 @@ export const getItemFactsResponseTransformer = async (data: any): Promise<GetIte
 	return data;
 };
 
+const followedItemTraceSchemaResponseTransformer = (data: any) => {
+	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
+	data.item = itemRefSchemaResponseTransformer(data.item);
+	data.results = data.results.map((item: any) => resultListSchemaResponseTransformer(item));
+	data.review = reviewRefSchemaResponseTransformer(data.review);
+	return data;
+};
+
 export const getOwnItemTraceResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnItemTraceResponse> => {
-	data = ownItemTraceSchemaResponseTransformer(data);
+	data = followedItemTraceSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3281,6 +3289,9 @@ const itemEventSchemaResponseTransformer = (data: any) => {
 		data.decidedAt = new Date(data.decidedAt);
 	}
 	data.occurredAt = new Date(data.occurredAt);
+	if (data.retryAt) {
+		data.retryAt = new Date(data.retryAt);
+	}
 	return data;
 };
 

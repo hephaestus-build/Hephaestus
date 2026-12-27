@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 
@@ -24,7 +24,7 @@ const active: SlackMonitoredChannel = {
  */
 const meta = preview.meta({
 	component: RemoveChannelAlertDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		channel: active,

@@ -161,7 +161,7 @@ function ItemFacts({ item }: { item: ItemRef }) {
 						href={item.url}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"
+						className="inline-flex items-center gap-1 text-highlight underline-offset-2 hover:underline"
 					>
 						{`Open on ${item.provider === undefined ? "its site" : definitionFor(PROVIDER_NAMES, item.provider, "its site")}`}
 						<OutboundMark />

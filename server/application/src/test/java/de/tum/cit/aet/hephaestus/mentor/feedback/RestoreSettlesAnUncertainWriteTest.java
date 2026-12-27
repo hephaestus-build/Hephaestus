@@ -116,12 +116,18 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
         var later = new TransactionTemplate(transactionManager)
                 .execute(status -> actions.enqueue(ActionRequest.keyedByIdempotency(
-                        ActionKind.DELIVER_FEEDBACK,
+                        ActionKind.WORK_COMMENT,
                         workspace.getId(),
                         lane,
                         FeedbackSendQueue.lane(feedbackId) + ":later:POST",
                         mapper.createObjectNode().put("feedbackId", feedbackId.toString()),
-                        new ActionRequest.Options(developerId, 8, null, null, new RestoreScope.Target(TARGET, AT)))));
+                        new ActionRequest.Options(
+                                developerId,
+                                8,
+                                null,
+                                null,
+                                new RestoreScope.Target(TARGET, AT),
+                                FeedbackSendAction.POST))));
         assertThat(ActionTestSupport.claimLane(jdbc, mapper, lane, context))
                 .hasValueSatisfying(attempt -> assertThat(attempt.id()).isEqualTo(later));
     }
@@ -408,7 +414,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         long claimed = developerId;
         var identity = prepareForAnUnclaimedAuthor();
         UUID queued = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM agent_action WHERE workspace_id=? AND kind='DELIVER_FEEDBACK'"
+                "SELECT id FROM agent_action WHERE workspace_id=? AND operation='POST'"
                         + " AND starts_with(idempotency_key, ?)",
                 UUID.class,
                 workspace.getId(),

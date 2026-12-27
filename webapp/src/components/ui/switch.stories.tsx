@@ -41,6 +41,7 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -49,6 +50,7 @@ export const Pending = meta.story({
 	args: { pending: true, defaultChecked: true },
 	play: async ({ args, canvas, userEvent }) => {
 		const control = canvas.getByRole("switch", { name: "Show contributors" });
+		await expect(control).toHaveAttribute("aria-busy", "true");
 		const before = control.getBoundingClientRect().left;
 		await waitFor(async () => expect(control.querySelector(SPINNER)).toBeVisible(), {
 			timeout: 3000,
@@ -57,5 +59,41 @@ export const Pending = meta.story({
 		await userEvent.click(control);
 		await expect(args.onCheckedChange).not.toHaveBeenCalled();
 		await expect(control).toBeChecked();
+	},
+});
+
+/** In a right-to-left row, the checked thumb moves left and stays inside its track. */
+export const RightToLeft = meta.story({
+	render: (args) => (
+		<div dir="rtl">
+			<Switch {...args} />
+		</div>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const control = canvas.getByRole("switch");
+		const thumb = control.querySelector("[data-slot=switch-thumb]");
+		if (!thumb) {
+			throw new Error("Missing switch thumb");
+		}
+		const track = control.getBoundingClientRect();
+		await userEvent.click(control);
+		await expect(control).toBeChecked();
+		await waitFor(async () => {
+			const position = thumb.getBoundingClientRect();
+			await expect(position.left).toBeGreaterThanOrEqual(track.left);
+			await expect(position.left).toBeLessThan(track.left + track.width / 2);
+		});
+	},
+});
+
+/** A disabled switch shows the stored preference even when it cannot change. */
+export const Disabled = meta.story({
+	args: { disabled: true, defaultChecked: true },
+	play: async ({ canvas, userEvent, args }) => {
+		const control = canvas.getByRole("switch", { checked: true });
+		await expect(control).toHaveAttribute("data-disabled");
+		await userEvent.tab();
+		await expect(control).not.toHaveFocus();
+		await expect(args.onCheckedChange).not.toHaveBeenCalled();
 	},
 });

@@ -158,6 +158,8 @@ A server that stops between the commit and the count loses that count.
 | `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
 | `practice_result_source_gaps_total` | Counter | `item`, `source`, `gap`, `declared` | Results that admission withheld because the capture left out part of a source that the result speaks for |
+| `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
+| `practice_review_wake_age_seconds` | Gauge | None | The time that the oldest due check of an event or its source has waited. `0` when none is due or the agent is off |
 
 `kind` is `item` or `scan`.
 `status` is `complete`, `partial`, `failed` or `cancelled`.
@@ -729,7 +731,7 @@ Each server replica counts its own sync.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `github_sync_errors_total` | Counter | `category` | Failed calls of the GitHub sync, by the class of the error. A rate limit is counted by the client metrics instead |
+| `github_sync_errors_total` | Counter | `category` | Errors that the GitHub sync classifies on the last failed attempt, by category. The client counts rate limits separately |
 | `gitlab_sync_errors_total` | Counter | `category` | GraphQL answers of GitLab that carry errors, by the class of the error. Also an answer whose data the sync uses. A call that gets no GraphQL answer, such as a timeout, is not counted |
 | `scm_deletion_sweep_skipped_total` | Counter | `provider` | Deletion sweeps of the issues or pull requests of one repository that deleted nothing for want of proof. A feature that the owner switched off does not count |
 
@@ -1118,6 +1120,19 @@ Each server replica counts its own failed reads.
 | `practice_work_lookup_failures_total` | Counter | `part` | Reads that failed inside an answer that succeeded. `workspace`: a workspace could not be asked about the work. `trace`: the work was found, and the review status could not be read. `feedback`: the trace of a review was read, and its feedback could not be read. |
 
 `HephaestusWorkLookupFailing` reads this counter.
+
+## Review stream metrics
+
+A page of a running review keeps a stream open to one server.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `practice_review_streams` | Gauge | none | Open streams on this server |
+| `practice_review_stream_requests_total` | Counter | `outcome` | Requests to open a stream. `opened`: the stream started. `refused`: this reader may not read the review. `limited`: the account already has 10 streams on this server, or the server has 2,000. |
+| `practice_review_stream_events_total` | Counter | `outcome` | What the open streams did. `changed`: the server sent an event. `send_failed`: the browser was gone. `access_ended`: the reader lost the access. `check_failed`: the server could not read the state. The last three end the stream. |
+| `practice_review_stream_wakes_total` | Counter | `outcome` | Notifications from PostgreSQL. `received`: the server got one. `failed`: the listener lost its connection, or a notification named no review. |
+
+`HephaestusReviewStreamsFailing` reads `failed` and `check_failed`.
 
 ## Sync-status notifications
 

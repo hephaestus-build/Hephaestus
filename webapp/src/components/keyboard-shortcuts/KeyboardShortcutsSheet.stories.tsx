@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -78,6 +78,7 @@ const meta = preview.meta({
 		setCharacterKeyShortcutsOn(true);
 		return () => setCharacterKeyShortcutsOn(true);
 	},
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 });
 

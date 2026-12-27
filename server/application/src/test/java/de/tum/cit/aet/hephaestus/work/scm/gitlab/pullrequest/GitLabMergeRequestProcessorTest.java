@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -97,6 +96,9 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     private PullRequestReviewRepository reviewRepository;
 
     @Mock
+    private GitLabApprovalRepository approvals;
+
+    @Mock
     private UserRepository userRepository;
 
     @Mock
@@ -124,6 +126,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         readiness = new GitLabMergeRequestReadiness(
                 pullRequestRepository,
                 reviewRepository,
+                approvals,
                 gitLabUserService,
                 eventPublisher,
                 diffBases,
@@ -1755,9 +1758,24 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             eq(PROVIDER_ID)))
                     .thenReturn(author);
 
+            PullRequestReview approval = new PullRequestReview();
+            approval.setId(501L);
+            approval.setState(PullRequestReview.State.APPROVED);
+            approval.setProviderId(PROVIDER_ID);
+            approval.setNativeId(GitLabMergeRequestReadiness.generateApprovalNativeId(RAW_MR_ID, RAW_APPROVER_ID));
+            approval.setHtmlUrl(pr.getHtmlUrl() + "#approvals");
+            when(approvals.insertApproval(
+                            PROVIDER_ID,
+                            approval.getNativeId(),
+                            ENTITY_MR_ID,
+                            ENTITY_APPROVER_ID,
+                            approval.getHtmlUrl(),
+                            null))
+                    .thenReturn(Optional.of(approval));
             // New approver from sync (reconcileApprovals resolves via gitLabUserService)
             // Lenient because the merge user call passes all nulls (unmatched invocation)
             User newApprover = createApproverEntity();
+            approval.setAuthor(newApprover);
             lenient()
                     .when(gitLabUserService.findOrCreateUser(
                             argThat((GitLabUserLookup lookup) ->
@@ -1825,7 +1843,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             // and stale review was dismissed (save called for stale review)
-            verify(reviewRepository, atLeast(2)).save(any(PullRequestReview.class));
+            verify(reviewRepository).save(staleReview);
+            assertThat(pr.getReviews()).contains(approval);
 
             // Verify stale approval was dismissed (not CHANGES_REQUESTED — unapproval is distinct)
             assertThat(staleReview.getState()).isEqualTo(PullRequestReview.State.DISMISSED);

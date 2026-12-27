@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementDTO;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SupportResourcesDTO;
-import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementDTO;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,10 +65,10 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
-    void shouldAnswerNothingSetWithoutCreatingTheSettingsRow() {
+    void shouldAnswerNothingSetWithoutCreatingTheRow() {
         assertThat(operator(accountWithoutWorkspace())).isEqualTo(new OperatorStatementDTO(null, null, false, null));
         assertThat(resources(own.getWorkspaceSlug(), member(memberId))).isEqualTo(new SupportResourcesDTO(null, null));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM instance_settings", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM operator_statement", Long.class))
                 .isZero();
     }
 
@@ -156,15 +156,15 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
     @CsvSource(
             delimiter = '|',
             value = {
-                "operator_name = ' ' | ck_instance_settings_operator_not_blank",
-                "operator_statement_url = '' | ck_instance_settings_operator_not_blank",
-                "support_resources = E'\\n' | ck_instance_settings_operator_not_blank",
-                "operator_not_employer = TRUE | ck_instance_settings_operator_not_employer",
+                "name = ' ' | ck_operator_statement_not_blank",
+                "statement_url = '' | ck_operator_statement_not_blank",
+                "support_resources = E'\\n' | ck_operator_statement_not_blank",
+                "not_employer = TRUE | ck_operator_statement_not_employer",
             })
     void shouldKeepAnUnsetStatementNullAndTheDeclarationNamed(String assignment, String constraint) {
-        jdbc.update("INSERT INTO instance_settings (id) VALUES (1)");
+        jdbc.update("INSERT INTO operator_statement (id) VALUES (1)");
 
-        assertThatThrownBy(() -> jdbc.update("UPDATE instance_settings SET " + assignment + " WHERE id = 1"))
+        assertThatThrownBy(() -> jdbc.update("UPDATE operator_statement SET " + assignment + " WHERE id = 1"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining(constraint);
     }
@@ -178,8 +178,7 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private void setInstanceStatement() {
         jdbc.update(
-                "INSERT INTO instance_settings (id, operator_name,"
-                        + " operator_statement_url, operator_not_employer, support_resources)"
+                "INSERT INTO operator_statement (id, name, statement_url, not_employer, support_resources)"
                         + " VALUES (1, 'Example University', 'https://example.org/operator', TRUE, ?)",
                 INSTANCE_TEXT);
     }

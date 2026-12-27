@@ -5,12 +5,7 @@ import { useState } from "react";
 import { RangeControls } from "@/components/common/RangeControls";
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
-import {
-	Calendar,
-	calendarDefaults,
-	CalendarMonth,
-	CalendarNavigation,
-} from "@/components/ui/calendar";
+import { Calendar, CalendarMonth, CalendarNavigation } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { fromDayParam, toDayParam } from "@/lib/date-range-search";
 
@@ -101,7 +96,6 @@ function CustomRange({
 		<>
 			<div className="min-h-0 overflow-y-auto p-2">
 				<Calendar
-					{...calendarDefaults}
 					mode="range"
 					months={2}
 					min={toDayParam(EARLIEST_CUSTOM_DAY)}

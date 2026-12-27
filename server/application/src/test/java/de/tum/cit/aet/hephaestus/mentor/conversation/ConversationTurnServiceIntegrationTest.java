@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -119,6 +120,34 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                         ConversationRejectedException.class,
                         rejected -> assertThat(rejected.reason())
                                 .isEqualTo(ConversationRejectedException.Reason.PERSON_ERASED));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "DELETE FROM identity WHERE account_id = :id",
+                "UPDATE account SET status = 'BLOCKED' WHERE id = :id"
+            })
+    void shouldStoreNothingAndNameTheAccountWhenItIsBlockedOrHasNoLinkedIdentity(String change) {
+        transactionTemplate.executeWithoutResult(tx -> entityManager
+                .createNativeQuery(change)
+                .setParameter("id", account)
+                .executeUpdate());
+
+        assertThatThrownBy(() -> ask(main, "Question"))
+                .isInstanceOfSatisfying(ConversationRejectedException.class, rejected -> {
+                    assertThat(rejected.reason()).isEqualTo(ConversationRejectedException.Reason.ACCOUNT_CANNOT_WRITE);
+                    assertThat(rejected.reason().userMessage()).doesNotContain("erased");
+                });
+        List<?> stored = entityManager
+                .createNativeQuery(
+                        "SELECT id FROM conversation_entry WHERE workspace_id = :workspace AND conversation_id = :id"
+                                + " UNION ALL SELECT id FROM conversation_turn"
+                                + " WHERE workspace_id = :workspace AND conversation_id = :id")
+                .setParameter("workspace", workspace.getId())
+                .setParameter("id", main.getId())
+                .getResultList();
+        assertThat(stored).isEmpty();
     }
 
     private ConversationTurnService.Submission ask(Conversation conversation, String text) {

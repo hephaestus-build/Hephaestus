@@ -3,18 +3,32 @@
  * app and the extension share the file, so a token that fails here fails on every surface that uses it.
  *
  * Text pairs need 4.5:1 (WCAG 2.2 SC 1.4.3): each `--X` with its `--X-foreground`, and each text tone
- * on the grounds it sits on and, for a status, on the badge that it tints. The ring, its halo and the
- * edge of a control need 3:1 against those grounds (SC 1.4.11). The ratio is WCAG's relative
+ * on the grounds it sits on and, for a status, on the badge that it tints. The words of a page also need
+ * it on each gray fill and on the tint of the step that a reader started from. The ring, its halo, chart
+ * marks and the edge of a control need 3:1 against those grounds (SC 1.4.11). The ratio is WCAG's relative
  * luminance, from the OKLCH values through linear sRGB, clipped to the sRGB gamut as a browser draws
  * it. Tints are measured over their grounds.
  * Other values with alpha are skipped, because their contrast depends on what is under them.
  * Any other value that the check cannot read, such as a hex color or a missing token, fails it.
+ *
+ * An email cannot read a token, so the email templates repeat light values as hex codes in `style`
+ * attributes. A code there that is not the value of a token in `EMAIL_TOKENS` fails the check too.
  */
-import { readFile } from "node:fs/promises";
+import { glob, readFile } from "node:fs/promises";
 import path from "node:path";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const TOKEN_FILE = "webapp/src/styles/theme-tokens.css";
+
+const EMAIL_TEMPLATES = "server/application/src/main/resources/templates/email/html/*.html";
+/** The light tokens that an email repeats. */
+const EMAIL_TOKENS = [
+	"background",
+	"foreground",
+	"muted",
+	"muted-foreground",
+	"highlight",
+] as const;
 
 const GROUNDS = ["background", "card", "popover"] as const;
 const TEXT = 4.5;
@@ -37,16 +51,34 @@ const TINT_TEXT = {
 	"destructive-pressed": ["destructive"],
 	"destructive-pressed-hover": ["destructive"],
 } as const;
+/** Text tones on an opaque fill: a chip, a code block, a hovered row or a sidebar item. */
+const FILL_TONES = ["foreground", "muted-foreground", "highlight"] as const;
+const FILLS = ["secondary", "muted", "accent", "sidebar", "sidebar-accent"] as const;
+/** The step that a reader started from (`hereFrame` in `LineageStep.tsx`) has this tint as a class, not a token. */
+const HERE_TINT = "color-mix(in oklab, var(--primary) 5%, transparent)";
 const TINT_SURFACES = Object.entries(TINT_TEXT).flatMap(([tint, tones]) =>
 	GROUNDS.map((ground) => ({ tint, ground, tones })),
 );
-/** A status badge is the text tone on its own tint, with this opacity (`ui/badge.tsx`). */
+/** A status badge shows a text tone on its own tint (`ui/badge.tsx`). */
 const BADGE_TONES = ["destructive", "success", "warning"] as const;
-const BADGE_OPACITY = { light: 10, dark: 20 } as const;
-/** In light mode a badge also stands in a selected row (`ui/table.tsx`), which is `accent`. */
-const BADGE_GROUNDS = { light: [...GROUNDS, "accent"], dark: GROUNDS } as const;
-/** Lines that identify a control or show focus. */
-const EDGES = ["ring", "control-edge"] as const;
+/** A badge can also appear on a selected or hovered row. */
+const BADGE_GROUNDS = [...GROUNDS, "accent", "muted"] as const;
+const GRAPHICS = [
+	"ring",
+	"control-edge",
+	"chart-1",
+	"chart-2",
+	"chart-3",
+	"chart-4",
+	"chart-5",
+] as const;
+/** Solid buttons keep their label color when the fill changes. */
+const BUTTON_FILLS = {
+	"primary-hover": "primary-foreground",
+	"secondary-hover": "secondary-foreground",
+	"destructive-fill": "destructive-foreground",
+	"destructive-hover": "destructive-foreground",
+} as const;
 
 export type Theme = "light" | "dark";
 export interface Pair {
@@ -134,6 +166,24 @@ const encodeSrgb = (channel: number): number =>
 const decodeSrgb = (channel: number): number =>
 	channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 
+/** The hex codes in the `style` attributes of an email that are not the light value of an `EMAIL_TOKENS` token. */
+export function staleEmailColors(css: string, template: string): string[] {
+	const light = declarations(blockOf(css, ":root"));
+	const current = new Set(
+		EMAIL_TOKENS.map((name) => {
+			const color = linearSrgb(resolve(light, name) ?? "");
+			if (color === undefined) {
+				throw new Error(`${TOKEN_FILE} has no opaque oklch(L C H) value for light ${name}.`);
+			}
+			const bytes = color.map((channel) => Math.round(encodeSrgb(channel) * 255));
+			return `#${bytes.map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+		}),
+	);
+	const styles = [...template.toLowerCase().matchAll(/\sstyle="[^"]*"/gu)].join(" ");
+	const used = new Set(styles.match(/#[0-9a-f]{3,8}\b/gu));
+	return [...used].filter((color) => !current.has(color));
+}
+
 function tintLuminance(
 	tokens: ReadonlyMap<string, string>,
 	tint: string,
@@ -169,6 +219,31 @@ export interface Measurement {
 /** `oklch(… / 25%)` and `transparent` depend on what is under them. */
 const HAS_ALPHA = /\/\s*[\d.]+%?\s*\)$|^transparent$/u;
 
+/** Foreground, ground and minimum of every pair whose ground is one token without a tint. */
+function plainPairs(tokens: ReadonlyMap<string, string>): [string, string, number][] {
+	const wanted: [string, string, number][] = [];
+	for (const name of tokens.keys()) {
+		if (tokens.has(`${name}-foreground`)) {
+			wanted.push([`${name}-foreground`, name, TEXT]);
+		}
+	}
+	for (const [fill, foreground] of Object.entries(BUTTON_FILLS)) {
+		if (tokens.has(fill)) {
+			wanted.push([foreground, fill, TEXT]);
+		}
+	}
+	for (const ground of GROUNDS) {
+		wanted.push(
+			...TEXT_TONES.map((tone): [string, string, number] => [tone, ground, TEXT]),
+			...GRAPHICS.map((mark): [string, string, number] => [mark, ground, NON_TEXT]),
+		);
+	}
+	for (const fill of FILLS) {
+		wanted.push(...FILL_TONES.map((tone): [string, string, number] => [tone, fill, TEXT]));
+	}
+	return wanted;
+}
+
 export function measure(css: string): Measurement {
 	const light = declarations(blockOf(css, ":root"));
 	const dark = declarations(blockOf(css, ".dark {"));
@@ -179,19 +254,7 @@ export function measure(css: string): Measurement {
 		["dark", dark],
 	] as const) {
 		const tokens = new Map([...light, ...themeTokens]);
-		const wanted: [string, string, number][] = [];
-		for (const name of tokens.keys()) {
-			if (tokens.has(`${name}-foreground`)) {
-				wanted.push([`${name}-foreground`, name, TEXT]);
-			}
-		}
-		for (const ground of GROUNDS) {
-			wanted.push(
-				...TEXT_TONES.map((tone): [string, string, number] => [tone, ground, TEXT]),
-				...EDGES.map((edge): [string, string, number] => [edge, ground, NON_TEXT]),
-			);
-		}
-		for (const [foreground, ground, minimum] of wanted) {
+		for (const [foreground, ground, minimum] of plainPairs(tokens)) {
 			const front = resolve(tokens, foreground);
 			const back = resolve(tokens, ground);
 			if ([front, back].some((value) => value !== undefined && HAS_ALPHA.test(value))) {
@@ -226,9 +289,16 @@ export function measure(css: string): Measurement {
 				add(pair, luminanceOf(foreground), surface);
 			}
 		}
+		for (const ground of GROUNDS) {
+			const surface = tintLuminance(tokens, HERE_TINT, ground);
+			for (const foreground of FILL_TONES) {
+				const pair = { foreground, ground: `the started-here tint over ${ground}`, minimum: TEXT };
+				add(pair, luminanceOf(foreground), surface);
+			}
+		}
 		for (const tone of BADGE_TONES) {
-			const tint = `color-mix(in oklab, var(--${tone}) ${BADGE_OPACITY[theme]}%, transparent)`;
-			for (const ground of BADGE_GROUNDS[theme]) {
+			const tint = themeTokens.get(`badge-${tone}`) ?? "";
+			for (const ground of BADGE_GROUNDS) {
 				const pair = { foreground: tone, ground: `its badge over ${ground}`, minimum: TEXT };
 				add(pair, luminanceOf(tone), tintLuminance(tokens, tint, ground));
 			}
@@ -243,9 +313,8 @@ export function measure(css: string): Measurement {
 }
 
 if (import.meta.main) {
-	const { pairs, failing, unmeasured } = measure(
-		await readFile(path.join(REPO_ROOT, TOKEN_FILE), "utf8"),
-	);
+	const css = await readFile(path.join(REPO_ROOT, TOKEN_FILE), "utf8");
+	const { pairs, failing, unmeasured } = measure(css);
 	if (pairs.length === 0) {
 		console.error(`No color pairs found in ${TOKEN_FILE} — this check would pass unchecked.`);
 		process.exit(1);
@@ -260,8 +329,26 @@ if (import.meta.main) {
 			`${TOKEN_FILE}: ${entry} cannot be measured. Use opaque oklch(L C H) colors and color-mix for tints.`,
 		);
 	}
-	if (failing.length > 0 || unmeasured.length > 0) {
+	let templates = 0;
+	let stale = 0;
+	for await (const file of glob(EMAIL_TEMPLATES, { cwd: REPO_ROOT })) {
+		templates += 1;
+		for (const color of staleEmailColors(css, await readFile(path.join(REPO_ROOT, file), "utf8"))) {
+			stale += 1;
+			console.error(
+				`${file}: ${color} is not the light value of ${EMAIL_TOKENS.join(", ")} in ${TOKEN_FILE}.`,
+			);
+		}
+	}
+	if (templates === 0) {
+		console.error(
+			`No email template matches ${EMAIL_TEMPLATES} — this check would pass unchecked.`,
+		);
+	}
+	if (failing.length > 0 || unmeasured.length > 0 || stale > 0 || templates === 0) {
 		process.exit(1);
 	}
-	console.log(`All ${pairs.length} color pairs meet their contrast requirements.`);
+	console.log(
+		`All ${pairs.length} color pairs meet their contrast requirements, and ${templates} email templates use the light theme colors.`,
+	);
 }

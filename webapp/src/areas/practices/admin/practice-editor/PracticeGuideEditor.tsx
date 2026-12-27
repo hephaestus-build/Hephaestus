@@ -28,9 +28,9 @@ import {
 	MAX_GUIDE_FIGURES,
 	MAX_GUIDE_LENGTH,
 	NO_GUIDE,
-	readSvgFile,
 	withoutFigure,
 } from "./practice-guidance-draft";
+import { SvgFileInput } from "./SvgFileInput";
 
 export type PracticeGuideView = "write" | "preview";
 
@@ -63,26 +63,21 @@ export function PracticeGuideEditor({
 	// Where the author last left the cursor in the text: kept on each change and when the text loses focus.
 	// Unset until then, so a figure added to text nobody has clicked into goes to the end rather than the top.
 	const cursor = useRef<number>(undefined);
-	const fileInput = useRef<HTMLInputElement>(null);
 	const [figureError, setFigureError] = useState<string>();
+	// Keys the file input, so removing the guide also drops a figure that is still being read.
+	const [removals, setRemovals] = useState(0);
 	const names = Object.keys(value.figures);
 	const full = names.length >= MAX_GUIDE_FIGURES;
 
-	const addFigure = async (file: File) => {
-		const read = await readSvgFile(file);
-		if ("problem" in read) {
-			setFigureError(read.problem);
-			return;
-		}
-		setFigureError(undefined);
-		const name = figureName(file.name, names);
+	const addFigure = (svg: string, filename: string) => {
+		const name = figureName(filename, names);
 		const line = figureLine(name);
 		// Removing a figure or the guide shortens the text under a cursor that stayed where it was.
 		const at = Math.min(cursor.current ?? value.markdown.length, value.markdown.length);
 		const markdown = insertBlock(value.markdown, line, at);
 		// After the new line, so a second figure follows the first instead of landing above it.
 		cursor.current = markdown.indexOf(line, at) + line.length;
-		onChange({ markdown, figures: { ...value.figures, [name]: read.svg } });
+		onChange({ markdown, figures: { ...value.figures, [name]: svg } });
 	};
 
 	const removeFigure = (name: string) => {
@@ -148,34 +143,18 @@ export function PracticeGuideEditor({
 
 			<div className="space-y-3">
 				<div className="flex flex-wrap items-center gap-2">
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						disabled={full}
+					<SvgFileInput
+						key={removals}
+						onRead={addFigure}
+						onError={setFigureError}
 						aria-describedby={`practice-guide-figures-description${
 							hasText(figureError) ? " practice-guide-figures-error" : ""
 						}`}
-						onClick={() => fileInput.current?.click()}
+						disabled={full}
 					>
 						<ImagePlusIcon data-icon="inline-start" aria-hidden />
 						Add figure
-					</Button>
-					<input
-						ref={fileInput}
-						type="file"
-						accept=".svg,image/svg+xml"
-						aria-label="SVG file for a figure"
-						className="hidden"
-						onChange={(event) => {
-							const file = event.target.files?.[0];
-							// Cleared so choosing the same file again still reports a change.
-							event.target.value = "";
-							if (file) {
-								void addFigure(file);
-							}
-						}}
-					/>
+					</SvgFileInput>
 				</div>
 				<FieldDescription id="practice-guide-figures-description">
 					{full
@@ -227,6 +206,7 @@ export function PracticeGuideEditor({
 						size="sm"
 						onClick={() => {
 							setFigureError(undefined);
+							setRemovals((count) => count + 1);
 							onChange(NO_GUIDE);
 						}}
 					>
