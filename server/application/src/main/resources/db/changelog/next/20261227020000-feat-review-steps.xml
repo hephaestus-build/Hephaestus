@@ -25,6 +25,7 @@ CREATE TABLE public.review_step (
     reason varchar(32),
     started_at timestamptz NOT NULL,
     ended_at timestamptz,
+    -- The loop key, the output and the error. Null after they were deleted; content_bytes then still says that there were some.
     content jsonb,
     content_bytes integer NOT NULL,
     CONSTRAINT review_step_pkey PRIMARY KEY (id),
@@ -46,7 +47,6 @@ CREATE TABLE public.review_step (
         AND (content IS NULL OR (jsonb_typeof(content) = 'object' AND content_bytes > 0))
         AND (status <> 'SUCCEEDED' OR content_bytes > 0))
 );
-COMMENT ON COLUMN public.review_step.content IS 'The loop key, the output and the error. Null after they were deleted; content_bytes then still says that there were some.';
 -- One try of a path runs at a time, and one succeeds for each copy of the work.
 CREATE UNIQUE INDEX uk_review_step_running ON public.review_step (job_id, workspace_id, path) WHERE status = 'RUNNING';
 CREATE UNIQUE INDEX uk_review_step_success ON public.review_step (job_id, workspace_id, evidence_copy_id, path) WHERE status = 'SUCCEEDED';
