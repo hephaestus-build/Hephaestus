@@ -108,7 +108,9 @@ BEGIN
              AS message (n, facts)
     CROSS JOIN LATERAL (SELECT message.facts::jsonb AS facts) AS stored
     CROSS JOIN LATERAL jsonb_populate_record(NULL::agent_action, jsonb_build_object(
-        'id', '01980000-0000-7000-8000-0000009832' || lpad(message.n::text, 2, '0'),
+        -- A publication keeps its UUIDv7. It must sort after the private issue that the migration rebuilds.
+        'id', lpad(to_hex((extract(epoch FROM (stored.facts ->> 'created_at')::timestamptz) * 1000)::bigint), 12, '0')
+              || '700080000000009832' || lpad(message.n::text, 2, '0'),
         'delivery_key', 'v0:' || (stored.facts ->> 'idempotency_key'),
         'subject_account_id', CASE WHEN stored.facts ->> 'kind' <> 'CLEANUP_ISSUE' THEN 983200 END,
         'attempts', CASE WHEN stored.facts ->> 'state' = 'ADMITTED' THEN 0 ELSE 1 END, 'max_attempts', 5, 'checks', 0,

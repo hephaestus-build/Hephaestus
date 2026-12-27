@@ -1902,14 +1902,17 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
             assertPublicIssueOnBothPages(published, 22);
             assertPublicIssueOnBothPages(UUID.fromString(prefix + "08"), 28);
             assertPublicIssueOnBothPages(UUID.fromString(prefix + "09"), 29);
-            UUID unclear = UUID.fromString(prefix + "10");
-            var moved = mine.stream()
-                    .filter(item -> item.id().equals(unclear))
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(moved.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
-            assertThat(moved.issueUrl()).isNull();
-            assertThat(adminItem(unclear).visibility()).isEqualTo(moved.visibility());
+            // A live publication without an answer, an unclear move and an ended publication without an answer.
+            for (String suffix : List.of("07", "10", "11")) {
+                UUID unclear = UUID.fromString(prefix + suffix);
+                var item = mine.stream()
+                        .filter(report -> report.id().equals(unclear))
+                        .findFirst()
+                        .orElseThrow();
+                assertThat(item.visibility()).as("report %s", suffix).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
+                assertThat(item.issueUrl()).isNull();
+                assertThat(adminItem(unclear).visibility()).isEqualTo(item.visibility());
+            }
             var privateReport = mine.stream()
                     .filter(item -> item.id().equals(closed))
                     .findFirst()
