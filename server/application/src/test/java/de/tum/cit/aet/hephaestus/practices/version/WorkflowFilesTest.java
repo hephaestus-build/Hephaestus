@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.version;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -52,6 +54,16 @@ class WorkflowFilesTest extends BaseUnitTest {
         assertThatThrownBy(() -> packages.check(files))
                 .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining(message);
+    }
+
+    @Test
+    void shouldKeepTheTextOfAWrongManifestOutOfTheException() {
+        var refusal = catchThrowable(() ->
+                packages.manifest(MANIFEST.replace("\"runsTogether\":true", "\"runsTogether\":\"planted-word\"")));
+
+        // The stack trace has the message of each cause and of each suppressed exception.
+        assertThat(refusal).isInstanceOf(InvalidInputException.class);
+        assertThat(Throwables.getStackTrace(refusal)).doesNotContain("planted-word");
     }
 
     private static Stream<Arguments> refusedPackages() {

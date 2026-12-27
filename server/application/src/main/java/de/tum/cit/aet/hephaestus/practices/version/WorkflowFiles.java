@@ -13,7 +13,6 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -103,13 +102,19 @@ class WorkflowFiles {
     }
 
     WorkflowManifest manifest(String source) {
+        var manifest = parsed(source);
+        if (manifest == null)
+            throw refused("Correct " + MANIFEST + ". It is not valid JSON, a field is missing or has a wrong value,"
+                    + " or it has a duplicate or unknown field.");
+        return manifest;
+    }
+
+    /** Null for a wrong manifest. The exception of the parser quotes the file, so it must not become a cause. */
+    private @Nullable WorkflowManifest parsed(String source) {
         try {
-            return Objects.requireNonNull(json.readValue(source, WorkflowManifest.class));
+            return json.readValue(source, WorkflowManifest.class);
         } catch (JacksonException | IllegalArgumentException | NullPointerException exception) {
-            throw new InvalidInputException(
-                    "Correct " + MANIFEST + ". It is not valid JSON, a field is missing or has a wrong value,"
-                            + " or it has a duplicate or unknown field.",
-                    exception);
+            return null;
         }
     }
 
