@@ -2762,9 +2762,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWithholdTheResultWithoutWritingItWhenItSaysTheRepositoryLacksSomethingWithoutACheckoutToSearch() {
+    void shouldWriteTheResultThatSaysTheRepositoryLacksSomethingWithoutACheckoutToSearch() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            // The work's checkout could not be captured, so no search can show what the repository lacks.
+            // The checkout could not be captured. The wording of a result does not decide whether it is written.
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
             EvidenceSnapshotFixtures.unavailable(
@@ -2779,21 +2779,21 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             "The export handler drops the failure cause, and nothing else in the code base"
                                     + " handles it"));
 
-            assertThat(response.admitted()).isEmpty();
-            assertThat(response.withheld()).singleElement().satisfies(withheld -> {
-                assertThat(withheld.practiceSlug()).isEqualTo(review.practiceSlug());
-                assertThat(withheld.reason()).isEqualTo("source_unavailable");
+            assertThat(response.withheld()).isEmpty();
+            assertThat(response.admitted()).singleElement().satisfies(row -> {
+                assertThat(row.practiceSlug()).isEqualTo(review.practiceSlug());
+                assertThat(row.outcome()).isEqualTo(ResultOutcome.NOT_MET);
             });
-            assertThat(resultIds(review)).isEmpty();
+            var resultId = response.admitted().getFirst().resultId();
+            assertThat(resultIds(review)).containsExactly(resultId);
             assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                             review.workspaceId(),
                             review.reviewId(),
                             review.practiceId(),
                             review.item().itemId()))
                     .hasValueSatisfying(member -> {
-                        assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
-                        assertThat(member.getReason()).isEqualTo("source_unavailable");
-                        assertThat(member.getResultId()).isNull();
+                        assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED);
+                        assertThat(member.getResultId()).isEqualTo(resultId);
                     });
         }
     }

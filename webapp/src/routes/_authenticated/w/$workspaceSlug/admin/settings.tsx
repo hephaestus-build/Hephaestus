@@ -1,12 +1,13 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useWorkspaceMcpClientGrants } from "@/areas/workspaces/hooks/use-workspace-mcp-client-grants";
 import { useWorkspacePasskeySettings } from "@/areas/workspaces/hooks/use-workspace-passkey-settings";
 
-import { updateStatusMutation } from "@/api/@tanstack/react-query.gen";
+import { listWorkspaceNoticesOptions, updateStatusMutation } from "@/api/@tanstack/react-query.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
 import { SuspendedWorkspaceCard } from "@/areas/workspaces/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
 import { WorkspaceMcpClientGrantsSection } from "@/areas/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";
@@ -19,6 +20,7 @@ import { useWorkspaceDangerZone } from "@/areas/workspaces/hooks/use-workspace-d
 import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspace-public-activity";
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/workspaces/hooks/use-workspace-support-resources";
+import { panelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { PageBack } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -145,6 +147,9 @@ function SuspendedSettings({
 
 function ActiveSettings() {
 	const routeSlug = Route.useParams().workspaceSlug;
+	const noticesQuery = useQuery(
+		listWorkspaceNoticesOptions({ path: { workspaceSlug: routeSlug } }),
+	);
 	const passkeys = useWorkspacePasskeySettings({ workspaceSlug: routeSlug });
 	const mcpClients = useWorkspaceMcpClientGrants({ workspaceSlug: routeSlug });
 	const supportResources = useWorkspaceSupportResources({ workspaceSlug: routeSlug });
@@ -192,6 +197,12 @@ function ActiveSettings() {
 	} else {
 		settings = (
 			<WorkspaceSettingsPage
+				notices={
+					<WorkspaceNotices
+						workspaceSlug={workspaceSlug}
+						state={panelState(noticesQuery, (notices) => ({ status: "ready" as const, notices }))}
+					/>
+				}
 				setupSummary={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
 				supportResources={
 					supportResources === undefined ? undefined : (

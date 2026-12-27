@@ -128,8 +128,7 @@ histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_buc
 
 `stage-result` runs once for each practice, and `admit-results` runs once at the end of the sandbox.
 `check-result` runs when a review session submits its first result.
-After a correction for an unsupported absence claim, it also runs for the next result, except in question sessions.
-The runner repeats either check once if it gets no answer.
+The runner repeats the check once if it gets no answer.
 
 ## Discussion reads before capture
 
@@ -173,7 +172,7 @@ A team review that delivered its feedback before an admin turned the team mentor
 
 The `state` of an item is `judged`, `reused`, `withheld`, `listed` or `staged`.
 An item that is still `listed` when its review ends is an item that no attempt reached.
-The `reason` of a withheld item is its recorded reason in lowercase, for example `execution_failed` or `consulted_source_unread`.
+The `reason` of a withheld item is its recorded reason in lowercase, for example `execution_failed` or `quote_unverified`.
 A reason that is not a constant name counts as `other`.
 Other items have the reason `none`.
 The `review.stop_reason` and `review_item.reason` columns keep the same reasons for each review.

@@ -80,17 +80,6 @@ final class CapturedEvidence {
     }
 
     /**
-     * Whether {@code kind} was captured whole at {@code version}. An identity names the version, or begins with it and
-     * a colon: the repository tree's identity is {@code <commit>:<tree>}. A partial capture leaves files out, so no
-     * search of it can show that the source lacks something.
-     */
-    boolean completeAt(SourceKind kind, String version) {
-        var whole = whole(kind);
-        String identity = whole == null ? null : whole.facts().immutableIdentity();
-        return identity != null && (identity.equals(version) || identity.startsWith(version + ":"));
-    }
-
-    /**
      * Whether the capture of {@code kind} may have left something out, so its silence shows nothing. A collector can
      * know that it is partial without a limitation to name.
      */

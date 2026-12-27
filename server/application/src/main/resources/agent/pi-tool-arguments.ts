@@ -434,7 +434,7 @@ export function validateResultEvidence(
 			};
 			if (result.problems === null) {
 				throw new Error(
-					'problems: expected a nonempty array for NOT_MET, each with severity, summary, explanation, citations and basis. Corrected field example: {"problems":[{"severity":"MAJOR","summary":"<observed problem>","explanation":"<captured facts and consequence>","citations":[{"path":"<source you read>","startLine":1,"quote":"<exact captured text>"}],"basis":{"type":"duty","event":0,"criterionQuote":"<exact criterion>","explanation":"<how the cited event owes this duty>"}}]}. Use only evidence you read; select the outcome it supports.',
+					'problems: expected a nonempty array for NOT_MET, each with severity, summary, explanation, citations and basis. Corrected field example: {"problems":[{"severity":"MAJOR","summary":"<observed problem>","explanation":"<captured facts and consequence>","citations":[{"path":"<source you read>","startLine":1,"quote":"<exact captured text>"}],"basis":{"type":"duty","event":0,"criterionQuote":"<the part of the criteria that the problem rests on>","explanation":"<how the cited event owes this duty>"}}]}. Use only evidence you read; select the outcome it supports.',
 				);
 			}
 			break;

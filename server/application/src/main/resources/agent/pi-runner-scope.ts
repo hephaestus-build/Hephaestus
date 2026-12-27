@@ -147,8 +147,6 @@ export interface ScopePractices {
 		raw: Record<string, unknown>,
 	) => Promise<KeepRefusal | null>;
 	citedSourceKinds: (slug: string, citations: readonly Record<string, unknown>[]) => string[];
-	/** The pinned criteria of a practice, as staged. */
-	criteriaTextOf: (slug: string) => string;
 }
 
 /** What the run has recorded for each practice. Every scope writes to the same records. */
@@ -335,7 +333,6 @@ export async function runScope(
 		checkDerived,
 		submitDerived,
 		citedSourceKinds,
-		criteriaTextOf,
 	} = context.practices;
 	const {
 		reviewState,
@@ -547,7 +544,6 @@ export async function runScope(
 		const outcome = await reviewByQuestions(
 			questions,
 			{
-				criteria: criteriaTextOf(slug),
 				sourceKinds: (citations) => citedSourceKinds(slug, citations),
 			},
 			{

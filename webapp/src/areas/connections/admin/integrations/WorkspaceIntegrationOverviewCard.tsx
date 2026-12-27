@@ -14,6 +14,7 @@ import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/ico
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 import { repairLinkLabel } from "./connection-problem-copy";
 import { freshnessTone, neverSyncedLabel } from "./sync-format";
@@ -22,14 +23,6 @@ import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { WorkspaceSyncNowButton } from "./WorkspaceSyncNowButton";
-
-export const DETAIL_ROUTE = {
-	GITHUB: "/w/$workspaceSlug/admin/integrations/scm",
-	GITLAB: "/w/$workspaceSlug/admin/integrations/scm",
-	SLACK: "/w/$workspaceSlug/admin/integrations/slack",
-	OUTLINE: "/w/$workspaceSlug/admin/integrations/outline",
-	FIGMA: undefined,
-} as const satisfies Record<string, string | undefined>;
 
 type DetailRoute = NonNullable<(typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE]>;
 

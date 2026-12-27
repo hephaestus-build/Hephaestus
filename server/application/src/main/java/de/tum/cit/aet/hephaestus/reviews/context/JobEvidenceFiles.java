@@ -651,9 +651,9 @@ public class JobEvidenceFiles implements SandboxResultListener {
      * The checkout digest of each staged directory, by its target, for the capture to record before the sandbox
      * starts. It is the digest that the agent's search server computes over the bytes it searched ({@code
      * checkoutDigest} in {@code pi-search-worker.ts}): the SHA-256 of one line {@code <path>\0<SHA-256 of the
-     * file>\n} for each regular file outside {@code .git}, in the byte order of the paths. A command in the sandbox can
-     * change the sandbox's copy, so admission counts a search only where the two agree. A directory with more bytes
-     * than a search proof reads gets none.
+     * file>\n} for each regular file outside {@code .git}, in the byte order of the paths. A later copy of the checkout
+     * is accepted only when its digest equals the recorded one. A directory with more bytes than a search proof reads
+     * gets none.
      */
     public static Map<String, String> checkoutDigests(List<EvidenceDirectory> directories) {
         var digests = new TreeMap<String, String>();
