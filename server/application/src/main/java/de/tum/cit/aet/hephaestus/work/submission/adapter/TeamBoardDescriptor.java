@@ -58,9 +58,7 @@ public class TeamBoardDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        // The team submits the board and its supporting files together.
-        return new ItemEvidence(
-                "contracts/items/team/board.schema.json", TeamItemSource.ELEMENTS, Set.of(TeamItemSource.SUPPORTING));
+        return new ItemEvidence("contracts/items/team/board.schema.json", TeamItemSource.ELEMENTS);
     }
 
     @Override

@@ -64,7 +64,6 @@ public class CandidateEvidenceVerifier {
 
         private final CandidateRefusal refusal;
         private final transient @Nullable EvidenceCitation failure;
-        private final transient @Nullable SourceGap gap;
         private final transient List<Refused> refusals;
 
         Unverified(CandidateRefusal refusal, String reason, @Nullable EvidenceCitation failure) {
@@ -79,7 +78,6 @@ public class CandidateEvidenceVerifier {
             super(reason, cause, false, false);
             this.refusal = refusal;
             this.failure = failure;
-            this.gap = null;
             this.refusals = List.of(new Refused(refusal, reason));
         }
 
@@ -88,7 +86,6 @@ public class CandidateEvidenceVerifier {
             super(refusals.getFirst().message(), first.getCause(), false, false);
             this.refusal = first.refusal;
             this.failure = first.failure;
-            this.gap = first.gap;
             this.refusals = refusals;
         }
 
@@ -106,15 +103,6 @@ public class CandidateEvidenceVerifier {
                             .toList());
         }
 
-        /** A result that no citation fails: the capture left out part of a source that it speaks for. */
-        Unverified(String reason, SourceGap gap) {
-            super(reason, null, false, false);
-            this.refusal = CandidateRefusal.SOURCE_UNAVAILABLE;
-            this.failure = null;
-            this.gap = gap;
-            this.refusals = List.of(new Refused(refusal, reason));
-        }
-
         CandidateRefusal refusal() {
             return refusal;
         }
@@ -122,11 +110,6 @@ public class CandidateEvidenceVerifier {
         @Nullable
         EvidenceCitation failure() {
             return failure;
-        }
-
-        @Nullable
-        SourceGap gap() {
-            return gap;
         }
 
         List<Refused> refusals() {

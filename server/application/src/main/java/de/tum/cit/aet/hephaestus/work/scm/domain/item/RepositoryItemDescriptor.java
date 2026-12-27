@@ -54,7 +54,7 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
     @Override
     public ItemEvidence evidence() {
         // The pinned tree holds the repository contents.
-        return ItemEvidence.record("contracts/items/scm/repository.schema.json", RepositoryTreeContentSource.KIND);
+        return new ItemEvidence("contracts/items/scm/repository.schema.json", RepositoryTreeContentSource.KIND);
     }
 
     @Override

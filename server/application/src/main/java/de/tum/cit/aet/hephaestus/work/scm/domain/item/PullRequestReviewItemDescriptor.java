@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
@@ -62,11 +61,7 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        // The change and its checks are context for a submitted review.
-        return new ItemEvidence(
-                "contracts/items/scm/pull_request_review.schema.json",
-                PullRequestContentSource.CORE,
-                ScmDiscussionSource.PULL_REQUEST);
+        return new ItemEvidence("contracts/items/scm/pull_request_review.schema.json", PullRequestContentSource.CORE);
     }
 
     @Override

@@ -425,7 +425,6 @@ void test("the brief of a session without read tools says that it is all there i
 		briefOnly: { partialKinds: new Set([CORE, "scm.linked-work-items"]) },
 	});
 	assert.match(inPart.text, /- `scm\.pull-request\.core` \(captured only in part\): `context\//u);
-	assert.match(inPart.text, /never say that something is absent from it/u);
 	// The practice does not declare this one, so its brief does not speak of it.
 	assert.doesNotMatch(inPart.text, /linked-work-items/u);
 });

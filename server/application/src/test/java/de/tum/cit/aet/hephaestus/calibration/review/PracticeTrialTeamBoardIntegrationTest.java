@@ -793,8 +793,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Admission refused the Not met that the answers decided, because the capture left content out that could hold
-     * the answer. The no it rests on must not read as a claim about the work.
+     * Admission refused the Not met that the answers decided, because the capture does not hold a source that it names.
+     * The no it rests on must not read as a claim about the work.
      */
     @Test
     void shouldShowNoAnswerOfAResultThatAdmissionRefused() {

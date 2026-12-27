@@ -53,7 +53,7 @@ public class FileItemDescriptor implements ItemDescriptor {
     @Override
     public ItemEvidence evidence() {
         // The pinned tree supplies the file at its assigned path.
-        return ItemEvidence.record("contracts/items/scm/file.schema.json", RepositoryTreeContentSource.KIND);
+        return new ItemEvidence("contracts/items/scm/file.schema.json", RepositoryTreeContentSource.KIND);
     }
 
     @Override
