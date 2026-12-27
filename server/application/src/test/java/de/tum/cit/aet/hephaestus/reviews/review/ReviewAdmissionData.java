@@ -135,6 +135,22 @@ public class ReviewAdmissionData {
         return pending(scenario, Instant.now(), null, itemVersion, origin, null, null, versionKind, audience, team);
     }
 
+    /** As above, about the work of {@code developerId}, so that the review may read it. */
+    @Transactional
+    public Pending about(ReviewIntegrationData.Scenario scenario, @Nullable Long developerId, ReviewAudience audience) {
+        return pending(
+                scenario,
+                Instant.now(),
+                developerId,
+                "item-version-" + UUID.randomUUID(),
+                ReviewOrigin.SCHEDULE,
+                null,
+                null,
+                ReviewVersionKind.ITEM_REVISION,
+                audience,
+                null);
+    }
+
     private Pending pending(
             ReviewIntegrationData.Scenario scenario,
             Instant orderedAt,

@@ -24,8 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrati
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -446,13 +444,8 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     @ParameterizedTest
     @EnumSource(value = ReviewAudience.class, names = "TEAM", mode = EnumSource.Mode.EXCLUDE)
     void shouldKeepTheContentsOfAPersonsOwnReviewFromStaff(ReviewAudience audience) {
-        review = admissions.onCloudModel(admissions.pending(
-                scenario,
-                "version-" + audience,
-                ReviewOrigin.SCHEDULE,
-                ReviewVersionKind.ITEM_REVISION,
-                audience,
-                null));
+        review = admissions.onCloudModel(
+                admissions.about(scenario, scenario.account().getId(), audience));
         copy(review, "COMPLETE");
         String round = "[" + CanonicalDigest.sha256Hex("src/App.java").substring(0, 32) + "]";
         String check = "check" + round;

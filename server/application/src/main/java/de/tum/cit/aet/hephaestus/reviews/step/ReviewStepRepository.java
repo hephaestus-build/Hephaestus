@@ -108,7 +108,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
 
     /** The claim of a run that stores the steps of its job. */
     record Claim(UUID jobId, UUID runId, int epoch) {
-        int attempt() {
+        public int attempt() {
             return ReviewRunKind.attempt(epoch);
         }
     }
