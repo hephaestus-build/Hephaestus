@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.accounts.restore;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The notice that a restore leaves for the people who existed before it (#4968 case table rows 48, 49 and 51). The
- * rows are the instance's {@code restored_at} and the account's {@code restore_notice_dismissed_at}.
+ * rows are {@code database_restore} and the account's {@code restore_notice_dismissed_at}.
  */
 class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
     private static final String NOTICE = "/user/restore-notice";
@@ -52,10 +52,7 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
     @BeforeEach
     @AfterEach
     void clearRestore() {
-        jdbc.update("""
-            INSERT INTO instance_settings (id) VALUES (1)
-            ON CONFLICT (id) DO UPDATE SET restored_at = NULL, restore_point = NULL
-            """);
+        jdbc.update("DELETE FROM database_restore WHERE id = 1");
     }
 
     @Test
@@ -199,20 +196,20 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
     /** What the recovery records: the time of the restore, and the time of the backup. */
     private Instant restoreAt(Instant restoredAt) {
         jdbc.update("""
-                INSERT INTO instance_settings(id, restored_at, restore_point) VALUES (1, ?, ?)
+                INSERT INTO database_restore(id, restored_at, restore_point) VALUES (1, ?, ?)
                 ON CONFLICT (id) DO UPDATE SET restored_at = EXCLUDED.restored_at, restore_point = EXCLUDED.restore_point
                 """, Timestamp.from(restoredAt), Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")));
         return restoredAtFromDatabase();
     }
 
     private Instant restoreAgain() {
-        jdbc.update("UPDATE instance_settings SET restored_at = restored_at + interval '1 second' WHERE id = 1");
+        jdbc.update("UPDATE database_restore SET restored_at = restored_at + interval '1 second' WHERE id = 1");
         return restoredAtFromDatabase();
     }
 
     private Instant restoredAtFromDatabase() {
         return Objects.requireNonNull(
-                        jdbc.queryForObject("SELECT restored_at FROM instance_settings WHERE id = 1", Timestamp.class))
+                        jdbc.queryForObject("SELECT restored_at FROM database_restore WHERE id = 1", Timestamp.class))
                 .toInstant();
     }
 

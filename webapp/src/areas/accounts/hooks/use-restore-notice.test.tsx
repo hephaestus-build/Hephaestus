@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getRestoreNoticeQueryKey, getPersonalGoalQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { RestoreNotice } from "@/api/types.gen";
+import { noteRestore } from "@/areas/accounts/lib/restore-notice";
 import type { Wire } from "@/lib/dates";
-import { noteRestore } from "@/lib/restore-notice";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { useRestoreNotice } from "./use-restore-notice";

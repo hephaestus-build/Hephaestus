@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.accounts.restore;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRestoreNotices;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -10,20 +10,20 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The notice that a database restore leaves for each person who existed before it (ADR 0140 decision 8). The erasure
- * recovery writes {@code instance_settings.restored_at}. An account that was created after that time has lost nothing
+ * recovery writes {@link DatabaseRestore}. An account that was created after that time has lost nothing
  * to the restore, so it has no notice.
  */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class RestoreNotices {
-    private final InstanceSettingsRepository settings;
+    private final DatabaseRestoreRepository restores;
     private final AccountRestoreNotices accounts;
 
     /** The notice of this account, or empty when the instance was never restored or the account is newer. */
     @Transactional(readOnly = true)
     public Optional<RestoreNoticeDTO> read(long accountId) {
-        return settings.findLastRestore().flatMap(restore -> notice(accountId, restore));
+        return restores.findLast().flatMap(restore -> notice(accountId, restore));
     }
 
     /**
@@ -32,7 +32,7 @@ public class RestoreNotices {
      */
     @Transactional
     public Optional<RestoreNoticeDTO> dismiss(long accountId, Instant restoredAt) {
-        var last = settings.findLastRestore();
+        var last = restores.findLast();
         if (last.isPresent() && last.get().restoredAt().equals(restoredAt)) {
             accounts.dismissRestoreNotice(accountId, restoredAt);
         }

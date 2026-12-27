@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.instance;
+package de.tum.cit.aet.hephaestus.accounts.operator;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;

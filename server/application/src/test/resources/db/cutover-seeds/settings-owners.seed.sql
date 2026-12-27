@@ -56,3 +56,27 @@ BEGIN
     END IF;
 END
 $$;
+
+-- The operator said who runs the server, and the database was restored once.
+DO $$
+BEGIN
+    IF to_regclass('public.operator_statement') IS NOT NULL THEN
+        INSERT INTO operator_statement (id, name, statement_url, not_employer, support_resources)
+        VALUES (1, 'Seeded University', 'https://example.org/operator', TRUE, 'Ask the counselling service')
+        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, statement_url = EXCLUDED.statement_url,
+            not_employer = TRUE, support_resources = EXCLUDED.support_resources;
+        INSERT INTO database_restore (id, restored_at, restore_point)
+        VALUES (1, '2026-12-20 09:15:30.123+00', '2026-12-20 07:00:00.123456+00')
+        ON CONFLICT (id) DO UPDATE SET restored_at = EXCLUDED.restored_at, restore_point = EXCLUDED.restore_point;
+    ELSE
+        INSERT INTO instance_settings (id, operator_name, operator_statement_url, operator_not_employer,
+            support_resources, restored_at, restore_point)
+        VALUES (1, 'Seeded University', 'https://example.org/operator', TRUE, 'Ask the counselling service',
+            '2026-12-20 09:15:30.123+00', '2026-12-20 07:00:00.123456+00')
+        ON CONFLICT (id) DO UPDATE SET operator_name = EXCLUDED.operator_name,
+            operator_statement_url = EXCLUDED.operator_statement_url, operator_not_employer = TRUE,
+            support_resources = EXCLUDED.support_resources, restored_at = EXCLUDED.restored_at,
+            restore_point = EXCLUDED.restore_point;
+    END IF;
+END
+$$;

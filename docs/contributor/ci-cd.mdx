@@ -1558,9 +1558,15 @@ To run them earlier, add `ci:full` to a pull request.
 
 A new migration of such a pull request must sort after the migrations on the integration branch.
 Newer migrations on `main` and in its merge queue do not count.
-The pull request of the integration branch into `main` has the full rule, so its migrations get their final timestamps there.
 `Changes` reads the current base of the pull request. For the pre-push hook and `vp run db:reorder`, name it: `PR_BASE_REF=integration/<name>`.
 Without that name, they compare with `main` and its queue.
+
+The pull request of the integration branch into `main` has the full rule when it is ready for review.
+Its migrations get their final timestamps then.
+While it is a draft, `Changes` and the changelog guard do not compare the order with `main`.
+Each writes a warning that says so.
+`Changes` still checks the order inside the branch: each migration sorts after those that the branch had when it came in.
+The rule that released migrations do not change stays.
 
 If the run of such a pull request needs images, it builds all of them.
 The published images of `main` do not contain what the integration branch merged.
