@@ -471,6 +471,25 @@ class GitHubExceptionClassifierTest {
         }
 
         @Test
+        void shouldWaitBeforeTheNextResourceEvenWhenThisOneWillNotBeRetried() {
+            var coordinator = new GitHubGraphQlSyncCoordinator(mock(GitHubGraphQlClientProvider.class), classifier);
+            var log = LoggerFactory.getLogger(GitHubGraphQlSyncCoordinator.class);
+            try (var backoff = mockStatic(ExponentialBackoff.class)) {
+                coordinator.handleFinalGraphQlFailure(
+                        ClassificationResult.of(Category.RETRYABLE, "Transient failure"),
+                        "issues",
+                        "repo",
+                        "acme",
+                        log);
+                backoff.verify(() -> ExponentialBackoff.sleep(1));
+            }
+            assertThat(meterRegistry
+                            .counter("github.sync.errors.total", "category", "retryable")
+                            .count())
+                    .isOne();
+        }
+
+        @Test
         void incrementsUnavailableCounter() {
             var exception = createWebClientResponseException(503, "Service Unavailable");
 

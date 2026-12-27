@@ -49,6 +49,15 @@ public class GitHubGraphQlSyncCoordinator {
                 && classification.suggestedWait().compareTo(Duration.ofMillis(MAX_RATE_LIMIT_WAIT_MS)) <= 0;
     }
 
+    /** The caller moves on to the next resource. Keep the pause before that request even on a final failure. */
+    public void handleFinalGraphQlFailure(
+            ClassificationResult classification, String phase, String scopeLabel, Object scopeValue, Logger log) {
+        if (handleGraphQlClassification(
+                new GraphQlClassificationContext(classification, 0, 1, phase, scopeLabel, scopeValue, log))) {
+            exceptionClassifier.recordFailure(classification.category());
+        }
+    }
+
     /**
      * Handles a GraphQL classification result, performing retries or logging errors as appropriate.
      *

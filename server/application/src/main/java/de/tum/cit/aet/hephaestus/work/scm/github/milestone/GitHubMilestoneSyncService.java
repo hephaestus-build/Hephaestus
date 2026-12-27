@@ -230,8 +230,8 @@ public class GitHubMilestoneSyncService {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                    classification, 0, 0, "milestone sync", "repoName", safeNameWithOwner, log));
+            graphQlSyncHelper.handleFinalGraphQlFailure(
+                    classification, "milestone sync", "repoName", safeNameWithOwner, log);
             return 0;
         }
 
