@@ -12,7 +12,7 @@ const bundledCatalog = practiceIndex(index);
 
 const GUIDED_SLUG = "scope-one-reviewable-change";
 
-/** Guidance files keyed by their path from the guidance folder: `<slug>/guide.md`. */
+/** Practice files keyed by their path from the folder of their group: `<slug>/guide.md`. */
 type GuidanceFiles = Map<string, string>;
 
 function guidanceFiles(files: [string, string][]): GuidanceFiles {

@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -30,6 +31,29 @@ class BundledPracticeCatalogLoaderTest extends BaseUnitTest {
         assertThatThrownBy(() -> BundledPracticeCatalogLoader.load(files, index, folders))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(path + "/practice.md:1");
+    }
+
+    @Test
+    void shouldRefuseAFolderThatTheCatalogDoesNotList() {
+        var folders = ShippedPractices.folders();
+        folders.put("review-ready-work/not-listed", Map.of("practice.md", "x"));
+        var files = new PracticeFiles(JsonMapper.builder().build(), mock(PracticeDefinitionValidator.class));
+        var index = ShippedPractices.index();
+        assertThatThrownBy(() -> BundledPracticeCatalogLoader.load(files, index, folders))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("review-ready-work/not-listed");
+    }
+
+    @Test
+    void shouldRefuseAListedPracticeWithoutItsFolder() {
+        var folders = ShippedPractices.folders();
+        var path = "review-ready-work/scope-one-reviewable-change";
+        folders.remove(path);
+        var files = new PracticeFiles(JsonMapper.builder().build(), mock(PracticeDefinitionValidator.class));
+        var index = ShippedPractices.index();
+        assertThatThrownBy(() -> BundledPracticeCatalogLoader.load(files, index, folders))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(path + "/practice.md");
     }
 
     @Test
@@ -57,8 +81,6 @@ class BundledPracticeCatalogLoaderTest extends BaseUnitTest {
         }
         var expected =
                 new ClassPathResource("practices/shipped-definitions.txt").getContentAsString(StandardCharsets.UTF_8);
-        assertThat(actual)
-                .hasSize(52)
-                .containsExactlyElementsOf(expected.lines().toList());
+        assertThat(actual).containsExactlyElementsOf(expected.lines().toList());
     }
 }

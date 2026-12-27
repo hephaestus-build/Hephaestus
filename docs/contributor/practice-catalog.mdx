@@ -218,8 +218,13 @@ The upgrade to this schema fills both columns from a copy of the catalog in its 
    The order of the groups and the order of the practices in each group set their positions.
    For a new group, supply the slug, name, description, icon and color. An empty group has `practices: []`.
 4. Check the folder with `PracticeFilesTest`. Run the [checks for a bundled change](#accept-a-bundled-change).
-   Update the matching line in `shipped-definitions.txt` only after you verify the change to the definition.
+   Add a line for the practice to `shipped-definitions.txt`, in the order of the catalog.
+   Its fields are the slug, group position, group slug, position in the group, item kind, identity key and digest. Positions start at 0.
+   Correct the positions in the other lines that moved.
    The last field is the SHA-256 digest of the definition as compact UTF-8 JSON with sorted object keys.
+   `BundledPracticeCatalogLoaderTest` fails until each line matches, and its message has the lines that the server reads.
+
+When you change a shipped practice, update its line only after you verify the change to the definition.
 
 Keep stable slugs. A slug identifies a practice rather than its displayed name.
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { asArray, asRecord } from "./lib/json.ts";
 import { practiceIndex } from "./lib/practice-folders.ts";
@@ -24,13 +25,21 @@ void test("the catalog advertises exactly the 13 approved scan practices", () =>
 });
 /**
  * The words a developer and an admin read. A rename of the review output field `reasoning` to
- * `evidenceRationale` once ran over this file as plain text and shipped "Record significant
+ * `evidenceRationale` once ran over the catalog as plain text and shipped "Record significant
  * decisions and the evidenceRationale" (v0.74.0 to v0.80.x); workspaces copy these words on adoption,
  * so a slip here outlives the fix. Criteria may name code, so only names carry the identifier check.
  */
 await test("no shipped text carries a review output field or a name a code identifier", () => {
-	const raw = JSON.stringify(catalogue);
-	assert.doesNotMatch(raw, /\b(?:evidenceRationale|practiceSlug)\b/u);
+	const practices = new URL("../server/application/src/main/resources/practices/", import.meta.url);
+	const files = ["catalog.yaml", ...globSync("*/*/practice.md", { cwd: practices })];
+	assert.ok(files.length > 1);
+	for (const file of files) {
+		assert.doesNotMatch(
+			readFileSync(new URL(file, practices), "utf8"),
+			/\b(?:evidenceRationale|practiceSlug)\b/u,
+			file,
+		);
+	}
 	const camelCase = /\b[a-z]{2,}[A-Z][a-z]+/u;
 	for (const groupValue of asArray(catalogue.groups, "groups")) {
 		const group = asRecord(groupValue, "group");
