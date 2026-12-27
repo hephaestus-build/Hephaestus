@@ -534,6 +534,62 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         return sealed(version, minutesAgo, outcome, UnaryOperator.identity(), probe);
     }
 
+    /** What a review was measured with, when it differs from the method of the scenario's other reviews. */
+    private enum OtherMethod {
+        MODEL(1, """
+                [{"slot":"review","kind":"CHAT","model":{"modelId":"instance:2","providerProtocol":"OPENAI_COMPLETIONS",
+                  "providerModelId":"other-model","reasoningEffort":null,"options":{}}}]"""),
+        /** A check of code alone asks for no model. */
+        NO_MODEL(1, "[]"),
+        ENGINE(2, """
+                [{"slot":"review","kind":"CHAT","model":{"modelId":"instance:1","providerProtocol":"OPENAI_COMPLETIONS",
+                  "providerModelId":"test-model","reasoningEffort":null,"options":{}}}]""");
+
+        private final int epoch;
+        private final String models;
+
+        OtherMethod(int epoch, String models) {
+            this.epoch = epoch;
+            this.models = models;
+        }
+    }
+
+    /** {@link #sealed(String, int, ResultOutcome, UnaryOperator, CapturedTextProbe)}, measured with {@code method}. */
+    private UUID sealedWith(
+            OtherMethod method,
+            String version,
+            int minutesAgo,
+            ResultOutcome outcome,
+            UnaryOperator<ResultCandidate> shaped,
+            CapturedTextProbe probe) {
+        return sealed(
+                version,
+                minutesAgo,
+                outcome,
+                candidate -> {
+                    assertThat(jdbc.sql("""
+                                    UPDATE review_practice SET method = jsonb_build_object('epoch', :epoch,
+                                      'models', CAST(:models AS jsonb),
+                                      'modelDigest', review_model_digest(CAST(:models AS jsonb)))
+                                    WHERE review_id = (SELECT id FROM review WHERE item_version = :version)
+                                    """)
+                                    .param("epoch", method.epoch)
+                                    .param("models", method.models)
+                                    .param("version", version)
+                                    .update())
+                            .isOne();
+                    return shaped.apply(candidate);
+                },
+                probe);
+    }
+
+    private UUID problemOf(UUID result) {
+        return jdbc.sql("SELECT id FROM problem WHERE result_id = :result")
+                .param("result", result)
+                .query(UUID.class)
+                .single();
+    }
+
     private Map<ProblemBaselineState, Long> lineageOf(UUID result) {
         return lineage.findByWorkspaceIdAndResultId(scenario.workspace().getId(), result).stream()
                 .collect(Collectors.groupingBy(ProblemLineage::getComparison, Collectors.counting()));
@@ -631,6 +687,68 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(standings.findStanding(workspaceId, cited))
                 .singleElement()
                 .satisfies(standing -> assertThat(standing.getUnchained()).isTrue());
+    }
+
+    /**
+     * Releases before the comparison across methods wrote no lineage row between results of two methods. A problem that
+     * one model proved gone and another model found again had no standing then, and it has none now.
+     */
+    @ParameterizedTest
+    @EnumSource(OtherMethod.class)
+    void shouldReadNoStandingFromStoredResultsOfTwoMethodsThatNoRowLinks(OtherMethod method) {
+        long workspaceId = scenario.workspace().getId();
+        var first = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var gone = sealed("v2", 30, ResultOutcome.MET, GONE);
+        assertThat(standings.findStanding(workspaceId, List.of(problemOf(first))))
+                .singleElement()
+                .satisfies(standing -> assertThat(standing.getUnchained()).isFalse());
+        var again =
+                sealedWith(method, "v3", 20, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+        unlink(again);
+
+        assertThat(standings.findStanding(workspaceId, List.of(problemOf(first))))
+                .singleElement()
+                .satisfies(standing -> {
+                    assertThat(standing.getResultId()).isEqualTo(gone);
+                    assertThat(standing.getComparison()).isEqualTo("ABSENT");
+                    assertThat(standing.getUnchained()).isTrue();
+                });
+    }
+
+    /** The other method's row can name a result that is older than the cited one: it says nothing about that one. */
+    @Test
+    void shouldReadNoStandingFromAStoredRowThatNamesAResultOlderThanTheCitedOne() {
+        long workspaceId = scenario.workspace().getId();
+        var before = sealedWith(
+                OtherMethod.MODEL, "v1", 50, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+        sealed("v2", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var cited = sealed("v3", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var later = sealedWith(OtherMethod.MODEL, "v4", 20, ResultOutcome.MET, UnaryOperator.identity(), GONE);
+        unlink(later);
+        jdbc.sql("""
+                INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, prior_problem_id, comparison,
+                  recorded_at)
+                VALUES (gen_random_uuid(), :ws, :later, :before, :problem, 'ABSENT', now())
+                """)
+                .param("ws", workspaceId)
+                .param("later", later)
+                .param("before", before)
+                .param("problem", problemOf(before))
+                .update();
+
+        assertThat(standings.findStanding(workspaceId, List.of(problemOf(cited))))
+                .singleElement()
+                .satisfies(standing -> {
+                    assertThat(standing.getResultId()).isEqualTo(later);
+                    assertThat(standing.getUnchained()).isTrue();
+                });
+    }
+
+    /** Leaves {@code result} as a release that compared it with nothing wrote it. */
+    private void unlink(UUID result) {
+        jdbc.sql("DELETE FROM problem_lineage WHERE result_id = :result")
+                .param("result", result)
+                .update();
     }
 
     @Test

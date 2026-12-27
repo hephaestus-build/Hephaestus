@@ -598,6 +598,27 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(change.path("priorProblemId").isString()).isTrue();
     }
 
+    /** Releases before the comparison across methods linked no results of two methods: nothing says how they compare. */
+    @Test
+    void shouldReadNotComparableWhenNoRowLinksStoredResultsOfTwoMethods() {
+        pair(secondReview, second, "JUDGED");
+        otherModel(secondReview);
+        jdbc.update("DELETE FROM problem_lineage WHERE result_id = ?", second);
+
+        var comparison = compare(a, secondReview);
+
+        assertThat(comparison.path("baselineReviewId").asString()).isEqualTo(firstReview.toString());
+        assertNotComparable(comparison);
+    }
+
+    /** Measures the review with a method that asks for no model. */
+    private void otherModel(UUID review) {
+        assertThat(jdbc.update("""
+                        UPDATE review_practice SET method = jsonb_build_object('epoch', 1, 'models', '[]'::jsonb,
+                          'modelDigest', review_model_digest('[]'::jsonb)) WHERE review_id = ?
+                        """, review)).isOne();
+    }
+
     @Test
     void shouldReadFirstReviewWhenThereIsNoEarlierClosedReview() {
         var comparison = compare(a, firstReview);
