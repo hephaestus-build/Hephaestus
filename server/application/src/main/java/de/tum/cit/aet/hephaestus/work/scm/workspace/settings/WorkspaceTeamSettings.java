@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -35,15 +34,6 @@ public class WorkspaceTeamSettings {
     private Id id = new Id();
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @MapsId("workspaceId")
-    @JoinColumn(
-            name = "workspace_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_workspace_team_settings_workspace"))
-    @ToString.Exclude
-    private Workspace workspace;
-
-    @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("teamId")
     @JoinColumn(name = "team_id", nullable = false, foreignKey = @ForeignKey(name = "fk_workspace_team_settings_team"))
     @ToString.Exclude
@@ -52,10 +42,9 @@ public class WorkspaceTeamSettings {
     @Column(name = "hidden", nullable = false)
     private boolean hidden = false;
 
-    public WorkspaceTeamSettings(Workspace workspace, Team team) {
-        this.workspace = workspace;
+    public WorkspaceTeamSettings(long workspaceId, Team team) {
         this.team = team;
-        this.id = new Id(workspace.getId(), team.getId());
+        this.id = new Id(workspaceId, team.getId());
     }
 
     @Embeddable

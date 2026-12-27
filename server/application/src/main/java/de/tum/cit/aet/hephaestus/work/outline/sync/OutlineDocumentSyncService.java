@@ -46,9 +46,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Reconciles a workspace's ENABLED {@code outline_collection} rows into the {@code outline_document} mirror.
- * Four entry paths share one upsert core: {@link #syncWorkspace} (authoritative full reconcile),
- * {@link #syncPendingCollections} (catch-up tick), {@link #syncCollection} (targeted), and
- * {@link #refreshDocument} / {@link #refreshCollectionCatalog} (webhook).
+ * Three entry paths share one upsert core: {@link #syncWorkspace} (authoritative full reconcile),
+ * {@link #syncPendingCollections} (only the collections that wait), and {@link #refreshDocument} / {@link #refreshCollectionCatalog} (webhook).
  *
  * <p><b>Nothing here is transactional.</b> Enumeration and export are blocking HTTP; holding a transaction
  * across them would pin a pooled connection and leave a Postgres backend {@code idle in transaction} for as
@@ -168,7 +167,7 @@ public class OutlineDocumentSyncService {
     private void syncWorkspace(
             SyncContext ctx, @Nullable SyncExecutionHandle handle, SyncJobType type, EventAttempt attempt) {
         long workspaceId = ctx.workspaceId();
-        Instant now = Instant.now();
+        Instant now = collectionRepository.databaseNow();
         BooleanSupplier cancelled = cancellationOf(handle);
         Map<String, OutlineCollectionModel> live = refreshCatalog(ctx, attempt);
         deletionSweep.clearDeletedCollections(ctx.grant(), ctx.limitWaits(), live.keySet(), attempt);
@@ -189,6 +188,8 @@ public class OutlineDocumentSyncService {
                         collection.getName());
                 return CollectionOutcome.INVISIBLE;
             }
+            // The stalest come first, so what this job read before its server stopped is at the end.
+            if (readInJob(handle, collection)) return CollectionOutcome.SYNCED;
             return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
         });
         retention.enforceSizeCap(ctx.grant());
@@ -208,7 +209,7 @@ public class OutlineDocumentSyncService {
      * A fully caught-up workspace makes zero API calls.
      *
      * <p>Reports per-collection progress and checks cooperative cancellation between collections through {@code
-     * handle} — the port the catch-up sync-job runner threads its job handle through. {@code null} does neither.
+     * handle} — the port the sync-job runner threads its job handle through. {@code null} does neither.
      */
     public void syncPendingCollections(DocumentGrant grant, @Nullable SyncExecutionHandle handle) {
         long workspaceId = grant.workspaceId();
@@ -226,13 +227,12 @@ public class OutlineDocumentSyncService {
         if (pending.isEmpty()) {
             return;
         }
-        Instant now = Instant.now();
+        Instant now = collectionRepository.databaseNow();
         BooleanSupplier cancelled = cancellationOf(handle);
         SyncPass pass = new SyncPass(properties.sync().exportBudget());
         Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
         try {
-            // The catch-up tick resumes a collection left PENDING by a budget-exhausted reconcile; it is
-            // itself a RECONCILIATION job, so a clean pass here may sweep.
+            // Each of these is a full enumeration of its collection, so a clean pass here may sweep.
             syncCollections(
                     handle,
                     pending,
@@ -254,7 +254,7 @@ public class OutlineDocumentSyncService {
                     "Collection synchronization stopped at the provider rate limit.",
                     null);
         }
-        // The catch-up tick exports bodies too, so it must also enforce the cap — including after a
+        // This pass exports bodies too, so it must also enforce the cap — including after a
         // rate-limited abort, since bodies exported before the pause still count against it.
         retention.enforceSizeCap(grant);
     }
@@ -263,7 +263,7 @@ public class OutlineDocumentSyncService {
      * Syncs {@code collections} one after the other. A collection that lost a document to a lock is tried again after
      * all others: the lock of a workspace or a connection is short, and Outline is asked again only for the listings,
      * for what was lost, and for the documents that no listing gives a time of change. A collection that loses again
-     * stays PENDING for the catch-up tick.
+     * stays PENDING for the next job of the waiting collections.
      *
      * @return how many collections were synced
      */
@@ -298,15 +298,25 @@ public class OutlineDocumentSyncService {
         return synced;
     }
 
+    /** Both times are of the database, so the clock of a server cannot hide a change that Outline had since. */
+    private static boolean readInJob(@Nullable SyncExecutionHandle handle, OutlineCollection collection) {
+        Instant startedAt = handle == null ? null : handle.startedAt();
+        Instant syncedAt = collection.getDocumentsSyncedAt();
+        return startedAt != null
+                && syncedAt != null
+                && syncedAt.isAfter(startedAt)
+                && collection.getSyncStatus() == SyncStatus.COMPLETE;
+    }
+
     /**
      * The cooperative-cancellation port for the document-level loops, derived from the enclosing job's
-     * handle. The unhandled (scheduled / webhook / targeted-kick) paths get a supplier that never trips.
+     * handle. The unhandled (webhook) path gets a supplier that never trips.
      */
     private static BooleanSupplier cancellationOf(@Nullable SyncExecutionHandle handle) {
         return handle == null ? () -> false : handle::isCancellationRequested;
     }
 
-    /** Marks the enclosing job partially successful; no-op on the unhandled (scheduled/webhook) paths. */
+    /** Marks the enclosing job partially successful; no-op on the unhandled (webhook) path. */
     private static void reportWarning(
             @Nullable SyncExecutionHandle handle, SyncPhase phase, String step, @Nullable String resource) {
         if (handle != null) {
@@ -329,45 +339,6 @@ public class OutlineDocumentSyncService {
                             collectionName,
                             done,
                             total));
-        }
-    }
-
-    /** Targeted sync of one registered collection (the admin-registration kick). No-op unless ENABLED. */
-    public void syncCollection(DocumentGrant grant, String collectionId) {
-        long workspaceId = grant.workspaceId();
-        SyncContext ctx = resolveContext(grant, LimitWaits.JOB).orElse(null);
-        if (ctx == null) {
-            return;
-        }
-        Optional<OutlineCollection> collection = collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
-                workspaceId, ctx.connectionId(), collectionId);
-        if (collection.isEmpty() || !collection.get().isEnabled()) {
-            return;
-        }
-        Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
-        SyncPass pass = new SyncPass(properties.sync().exportBudget());
-        Instant now = Instant.now();
-        // No job owns the targeted kick (fire-and-forget off the admin request thread), so there is
-        // nothing to cancel it from.
-        BooleanSupplier cancelled = cancellationOf(null);
-        try {
-            // A targeted single-collection pass is a full enumeration of that collection — reconciling
-            // it, not populating a fresh mirror.
-            syncCollections(
-                    null,
-                    List.of(collection.get()),
-                    cancelled,
-                    target -> syncOneCollectionRecordingError(
-                            ctx,
-                            target,
-                            existing,
-                            pass,
-                            now,
-                            SyncJobType.RECONCILIATION,
-                            cancelled,
-                            EventAttempt.none()));
-        } catch (ThrottleException e) {
-            logRateLimited(workspaceId, e);
         }
     }
 
@@ -721,6 +692,7 @@ public class OutlineDocumentSyncService {
                         target.setDocumentsUpstream(documentsUpstream);
                         target.setExportsSkippedForBudget(skipped);
                         target.setSyncStatus(SyncStatus.PENDING);
+                        target.setLastSyncError(null);
                     },
                     attempt);
             return true;
@@ -758,7 +730,7 @@ public class OutlineDocumentSyncService {
      * The exit an aborted enumeration takes: mark the collection PENDING and write nothing else.
      *
      * <p>Deliberately writes no coverage counters and no {@code documentsSyncedAt} — both describe a complete
-     * enumeration, and this one is not. PENDING is what makes the catch-up tick pick the collection back up,
+     * enumeration, and this one is not. PENDING is what makes a later job pick the collection back up,
      * so a cancelled job leaves the mirror converging rather than frozen mid-collection.
      */
     private void abortIncomplete(SyncContext ctx, String collectionId, EventAttempt attempt) {

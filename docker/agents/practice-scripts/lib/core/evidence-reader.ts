@@ -49,6 +49,8 @@ export interface EvidenceSources {
 	contextDir: string | null;
 	/** The workspace path of the context folder, as citations name it. */
 	contextReference: string;
+	/** The job folder and the logical citation path of each staged text in its manifest. */
+	records?: { root: string; paths: ReadonlyMap<string, string> };
 	/** The captured change, parsed; null without one. */
 	change: { base: string; head: string; files: ReadonlyMap<string, DiffFile> } | null;
 	/** The source kind of a captured sourceFile, by its workspace path; undefined for one not captured. */
@@ -96,6 +98,67 @@ async function inside(root: string, relative: string): Promise<string> {
 		throw new UnratedError("refused", `${relative} is in the checkout's Git folder, not the work`);
 	}
 	return full;
+}
+
+async function recordFile(root: string, name: string, folder?: string) {
+	try {
+		const context = folder === undefined ? root : await inside(root, folder);
+		const file = await inside(context, name);
+		const stats = await stat(file);
+		return stats.isFile() ? { file, size: stats.size } : undefined;
+	} catch (error) {
+		if (isMissing(error)) {
+			return;
+		}
+		throw error;
+	}
+}
+
+/** A script names a record relative to its context. Some captures stage that context under inputs/. */
+export async function capturedRecord(sources: EvidenceSources, name: string) {
+	if (sources.permittedPaths !== undefined) {
+		throw new UnratedError(
+			"refused",
+			"scan evidence reads use the assigned file and frozen context paths",
+		);
+	}
+	if (!isSafeRelativePath(name)) {
+		throw new UnratedError("refused", "a record needs a path inside the captured context");
+	}
+	const { records, contextDir, contextReference } = sources;
+	const direct = path.posix.join(contextReference, name);
+	const inputs = "inputs/context";
+	const input = `${inputs}/${name}`;
+	const listed = (file: string) =>
+		sources.sourceKindOf(file) !== undefined || sources.derivedKindOf?.(file) !== undefined;
+	const primary = contextDir === null ? undefined : await recordFile(contextDir, name);
+	const staged =
+		records === undefined || direct === input
+			? undefined
+			: await recordFile(records.root, name, inputs);
+	if (
+		(primary && staged) ||
+		(records !== undefined && direct !== input && listed(direct) && listed(input))
+	) {
+		throw new UnratedError("refused", `${name} is in both captured contexts`);
+	}
+	const record = primary ?? staged;
+	if (!record) {
+		return;
+	}
+	const sourcePath = primary ? direct : input;
+	if (!listed(sourcePath)) {
+		throw new UnratedError("refused", `${name} is not a captured source`);
+	}
+	if (record.size > MAX_RECORD_BYTES) {
+		throw new UnratedError("too-large", `${name} is larger than ${MAX_RECORD_BYTES} bytes`);
+	}
+	return {
+		...record,
+		sourceKind: sources.sourceKindOf(sourcePath),
+		sourcePath,
+		path: records?.paths.get(sourcePath) ?? sourcePath,
+	};
 }
 
 export function assertCitationRange(start: number, end: number): void {
@@ -304,14 +367,12 @@ export class EvidenceReader {
 	 * receipt. A pattern longer than a receipt holds gets none either.
 	 */
 	async #searchReceipt(
-		record: boolean,
 		truncated: boolean,
 		{ pattern, glob, fixedString }: { pattern: string; glob?: string; fixedString?: boolean },
 		matches: readonly GrepMatch[],
 	): Promise<void> {
 		const stated = searchedPattern({ pattern, literal: fixedString === true, ignoreCase: false });
 		if (
-			!record ||
 			truncated ||
 			glob !== undefined ||
 			this.#sources.permittedPaths !== undefined ||
@@ -345,7 +406,6 @@ export class EvidenceReader {
 	async #read(
 		request: Exclude<ReadRequest, { op: "cite" }>,
 		signal?: AbortSignal,
-		recordReceipt = true,
 	): Promise<ReadValues[keyof ReadValues]> {
 		switch (request.op) {
 			case "read": {
@@ -467,52 +527,23 @@ export class EvidenceReader {
 					signal,
 				);
 				const truncated = matches.length > maxResults;
-				await this.#searchReceipt(recordReceipt, truncated, request, matches);
+				await this.#searchReceipt(truncated, request, matches);
 				return { matches: matches.slice(0, maxResults), truncated };
 			}
 			case "record": {
-				if (this.#sources.permittedPaths !== undefined) {
-					throw new UnratedError(
-						"refused",
-						"scan evidence reads use the assigned file and frozen context paths",
-					);
-				}
-				const { contextDir } = this.#sources;
-				if (contextDir === null) {
+				const record = await capturedRecord(this.#sources, request.name);
+				if (!record) {
 					return { status: "ABSENT" };
 				}
-				let file: string;
-				try {
-					file = await inside(contextDir, request.name);
-				} catch (error) {
-					if (isMissing(error)) {
-						return { status: "ABSENT" };
-					}
-					throw error;
-				}
-				const stats = await stat(file);
-				if (!stats.isFile()) {
-					return { status: "ABSENT" };
-				}
-				if (stats.size > MAX_RECORD_BYTES) {
-					throw new UnratedError(
-						"too-large",
-						`${request.name} is larger than ${MAX_RECORD_BYTES} bytes`,
-					);
-				}
+				const { file, sourceKind, sourcePath, path: logicalPath } = record;
 				const text = await readFile(file, { encoding: "utf8", signal });
-				const sourcePath = path.posix.join(this.#sources.contextReference, request.name);
-				const sourceKind = this.#recordKind(request.name, sourcePath);
-				if (sourceKind === null) {
-					// A derived file is no evidence of its own, so its read leaves no receipt to cite.
-					return { status: "FOUND", text };
-				}
-				const contentDigest = createHash("sha256").update(text).digest("hex");
-				if (recordReceipt) {
+				// A derived file is no evidence of its own, so its read leaves no receipt to cite.
+				if (sourceKind !== undefined) {
+					const contentDigest = createHash("sha256").update(text).digest("hex");
 					this.#receipt({
 						sourceKind,
 						sourcePath,
-						path: sourcePath,
+						path: logicalPath,
 						version: `sha256:${contentDigest}`,
 						status: "COMPLETE",
 						contentDigest,
@@ -523,18 +554,6 @@ export class EvidenceReader {
 				return { status: "FOUND", text };
 			}
 		}
-	}
-
-	/** The source kind of a captured record, or null for a file derived for scripts. Any other file is refused. */
-	#recordKind(name: string, sourcePath: string): string | null {
-		const sourceKind = this.#sources.sourceKindOf(sourcePath);
-		if (sourceKind !== undefined) {
-			return sourceKind;
-		}
-		if (this.#sources.derivedKindOf?.(sourcePath) !== undefined) {
-			return null;
-		}
-		throw new UnratedError("refused", `${name} is not a captured source`);
 	}
 
 	async #cite(
@@ -595,22 +614,18 @@ export class EvidenceReader {
 				};
 			}
 			case "record": {
-				const sourcePath = path.posix.join(this.#sources.contextReference, request.name);
-				const sourceKind = this.#sources.sourceKindOf(sourcePath);
-				if (sourceKind === undefined) {
+				const record = await capturedRecord(this.#sources, request.name);
+				if (record?.sourceKind === undefined) {
 					throw new UnratedError("error", `${request.name} is not a captured source`);
 				}
-				const record = await this.#read({ op: "record", name: request.name }, signal, false);
-				if (!("text" in record) || typeof record.text !== "string") {
-					throw new UnratedError("error", `${request.name} was not captured`);
-				}
+				const text = await readFile(record.file, { encoding: "utf8", signal });
 				return {
-					sourceKind,
-					sourcePath,
-					path: sourcePath,
+					sourceKind: record.sourceKind,
+					sourcePath: record.sourcePath,
+					path: record.path,
 					startLine: request.startLine,
 					endLine: end,
-					quote: quotedLines(record.text, request.startLine, end),
+					quote: quotedLines(text, request.startLine, end),
 				};
 			}
 		}

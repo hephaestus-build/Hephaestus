@@ -48,8 +48,17 @@ const jobs: SyncJob[] = [
 	failedJob,
 ];
 
-/** One row per job status, including the duration edges (a queued PENDING row has no duration). */
+/** One row per job status, including the duration edges (a queued PENDING row has no duration, and one that started waits to continue). */
 const allStatuses: SyncJob[] = [
+	{
+		id: 61,
+		type: "RECONCILIATION",
+		trigger: "SCHEDULED",
+		status: "PENDING",
+		cancelRequested: false,
+		createdAt: hoursBefore(1),
+		startedAt: hoursBefore(1),
+	},
 	{
 		id: 60,
 		type: "RECONCILIATION",

@@ -98,7 +98,7 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
 
     @Override
     public Optional<Long> organizationId(long workspaceId) {
-        return workspaces.findById(workspaceId).map(Workspace::getOrganizationId);
+        return workspaces.findOrganizationId(workspaceId);
     }
 
     @Override

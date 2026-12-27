@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
@@ -102,6 +103,21 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     void setUp() {
         writer = writerFor(ScmFeedbackFixtures.resolver());
         lenient().when(versions.read(eq(1L), any(), any(), any(), any())).thenReturn(GitLabDiffPositionsTest.VERSION);
+    }
+
+    @Test
+    void shouldRemovePublishedNotesEvenWhenOneWasAlreadyDeleted() {
+        var sent = writer.postPackage(TARGET, publication(), (ids, done) -> true);
+        String parent = ScriptedGitLabNotes.mergeRequest(42);
+        var notes = provider.threads().on(parent);
+        assertThat(notes).hasSize(3);
+        provider.threads().delete(parent, notes.getFirst().id());
+
+        assertThat(writer.delete(TARGET, sent.receipts()))
+                .hasSize(3)
+                .allMatch(update -> update.kind() == CopyUpdateKind.GONE);
+        assertThat(provider.threads().on(parent)).isEmpty();
+        assertThat(provider.bulkPublications()).isOne();
     }
 
     @Test

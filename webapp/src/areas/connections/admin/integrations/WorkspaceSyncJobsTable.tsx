@@ -27,7 +27,7 @@ import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
-import { jobStatusDef, jobTriggerLabel, jobTypeLabel, phaseLabel } from "./sync-format";
+import { jobDef, jobTriggerLabel, jobTypeLabel, phaseLabel } from "./sync-format";
 
 export interface WorkspaceSyncJobsTableProps {
 	jobs: SyncJob[];
@@ -187,7 +187,7 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 				)}
 			</TableCell>
 			<TableCell>
-				<StatusBadge def={jobStatusDef(job.status)} wrap />
+				<StatusBadge def={jobDef(job)} wrap />
 				{followed && <span className="ml-2 text-xs text-muted-foreground">This run</span>}
 			</TableCell>
 			{/* Type and trigger are one fact read as one phrase — "Reconciliation · scheduled" — not two

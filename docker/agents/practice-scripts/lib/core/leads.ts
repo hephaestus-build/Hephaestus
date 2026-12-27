@@ -19,6 +19,7 @@ import {
 } from "./contract.ts";
 import {
 	assertCitationRange,
+	capturedRecord,
 	changeLines,
 	MAX_READ_BYTES,
 	quotedLines,
@@ -125,17 +126,14 @@ async function quoteOf(
 			? undefined
 			: quotedLines(await readFile(file, { encoding: "utf8", signal }), at.line, end);
 	}
-	if (sources.contextDir === null) {
-		return undefined;
-	}
-	const file = await fileInside(sources.contextDir, at.record);
-	if (file === undefined) {
+	const record = await capturedRecord(sources, at.record);
+	if (record === undefined || record.size > MAX_READ_BYTES) {
 		return undefined;
 	}
 	// A record cited as a whole (line 0 or none) is quoted by name only.
 	return at.line === undefined || at.line === 0
 		? ""
-		: quotedLines(await readFile(file, { encoding: "utf8", signal }), at.line, at.line);
+		: quotedLines(await readFile(record.file, { encoding: "utf8", signal }), at.line, at.line);
 }
 
 function where(at: EvidenceLocation, contextReference: string): string {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTabCountsDTO;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -117,13 +117,14 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountOnlyTheSummaryOfAWithheldTeamReview() {
-        var ids = seed(scenario, AT);
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
         long ws = scenario.workspace().getId();
         rows.teamMentoring(ws, true);
         var team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
         // The reader is the workspace owner; only a current member reads a team review's content (ADR 0167).
         rows.join(ws, team, Objects.requireNonNull(scenario.account().getId()));
-        rows.readBy(UUID.fromString(ids.getFirst()), team);
+        rows.readBy(result.getReviewId(), team);
+        var ids = withFeedback(result);
         var scope = "reviewId=" + ids.getFirst();
         assertParity(scope, ONE_EACH);
 
@@ -156,9 +157,11 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> seed(Scenario target, Instant at) {
-        var result = data.operationalResult(target, ResultOutcome.NOT_MET, at);
-        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(
-                        target.workspace().getId(), result.getId())
+        return withFeedback(data.operationalResult(target, ResultOutcome.NOT_MET, at));
+    }
+
+    private List<String> withFeedback(Result result) {
+        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(result.getWorkspaceId(), result.getId())
                 .getFirst();
         var feedback = rows.feedback(result.getReviewId(), result, "PRACTICE_PAGE", "READY", null, false);
         return List.of(

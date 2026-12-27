@@ -441,10 +441,7 @@ public class ReviewSummaryQueryService {
     private static List<ReviewPracticeDTO> practices(Review review, List<ReviewPractice> rows, SummaryReads reads) {
         var counts = reads.memberCounts.getOrDefault(review.getId(), Map.of());
         var scriptRows = reads.scriptsByReview.getOrDefault(review.getId(), List.of());
-        // The refusal of an observation is a part of what a review found.
-        var refusals = review.getAudience() == ReviewAudience.PERSONAL
-                ? Map.<Long, String>of()
-                : reads.candidateRefusals.getOrDefault(review.getId(), Map.of());
+        var refusals = reads.candidateRefusals.getOrDefault(review.getId(), Map.of());
         return rows.stream()
                 .map(a -> {
                     var slug = Objects.requireNonNull(reads.slugs.get(a.getPracticeId()));

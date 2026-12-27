@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** The database copies who may read a review, and the work it is about, to each feedback of the review. */
+/** The database stores with feedback, and with each of its sources, the facts of Reviews that decide who reads it. */
 class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-11-01T10:00:00Z");
 
@@ -35,6 +35,10 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private FeedbackRepository feedback;
 
+    @Autowired
+    private FeedbackBasisRepository sources;
+
+    private ReviewIntegrationData.Scenario scenario;
     private TeamReviewRows rows;
     private UUID team;
     private long workspace;
@@ -45,7 +49,7 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        var scenario = data.scenario();
+        scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         developer = Objects.requireNonNull(scenario.account().getId());
         rows = new TeamReviewRows(jdbc);
@@ -101,6 +105,59 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         SQLException.class, sql -> assertThat(sql.getSQLState()).isEqualTo("23514"));
         rows.feedback(ofPrivate.getReviewId(), ofPrivate, "PRACTICE_PAGE", "READY", null, false);
+    }
+
+    @Test
+    void shouldKeepWithEachSourceThePracticeAndTheReviewOfItsResult() {
+        for (var result : List.of(open, ofTeam, ofPrivate))
+            rows.feedback(result.getReviewId(), result, "PRACTICE_PAGE", "READY", null, false);
+
+        assertThat(List.of(open, ofTeam, ofPrivate))
+                .extracting(this::source)
+                .extracting(TextSource::getPracticeId, TextSource::getReviewId, TextSource::getReviewAudience)
+                .containsExactly(
+                        tuple(open.getPracticeId(), open.getReviewId(), ReviewAudience.PERSONAL),
+                        tuple(ofTeam.getPracticeId(), ofTeam.getReviewId(), ReviewAudience.TEAM),
+                        tuple(ofPrivate.getPracticeId(), ofPrivate.getReviewId(), ReviewAudience.PERSONAL));
+    }
+
+    @Test
+    void shouldTakeTheFactsOfASourceFromItsResultAndNotFromTheWriter() {
+        UUID id = rows.feedback(open.getReviewId(), open, "PRACTICE_PAGE", "READY", null, false);
+        var operational = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT);
+
+        jdbc.sql("UPDATE text_source SET result_id = :result, review_audience = 'PERSONAL' WHERE feedback_id = :id")
+                .param("result", operational.getId())
+                .param("id", id)
+                .update();
+
+        assertThat(source(operational))
+                .extracting(TextSource::getReviewId, TextSource::getReviewAudience)
+                .containsExactly(operational.getReviewId(), ReviewAudience.OPERATIONAL);
+    }
+
+    @Test
+    void shouldHideATeamsFeedbackOnceItsReviewOrTheReviewOfASourceEnds() {
+        var earlier = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT);
+        rows.readBy(earlier.getReviewId(), team);
+        UUID ofTheTeam = rows.feedback(ofTeam.getReviewId(), earlier, "ON_WORK", "READY", null, false);
+        UUID ofAll = rows.feedback(open.getReviewId(), open, "ON_WORK", "READY", null, false);
+        UUID kept = rows.feedback(ofPrivate.getReviewId(), ofPrivate, "ON_WORK", "READY", null, false);
+        UUID said = rows.feedback(open.getReviewId(), open, "CONVERSATION", "READY", null, false);
+        var ids = List.of(ofTheTeam, ofAll, kept, said);
+        String member = "{" + team + "}";
+
+        assertThat(feedback.findReadableIds(workspace, ids, "{}", "{}")).containsExactly(ofAll);
+        assertThat(feedback.findReadableIds(workspace, ids, "{" + UUID.randomUUID() + "}", "{}"))
+                .containsExactly(ofAll);
+        assertThat(feedback.findReadableIds(workspace, ids, member, "{}")).containsExactlyInAnyOrder(ofTheTeam, ofAll);
+        for (var ended : List.of(ofTeam, earlier))
+            assertThat(feedback.findReadableIds(workspace, ids, member, "{" + ended.getReviewId() + "}"))
+                    .containsExactly(ofAll);
+    }
+
+    private TextSource source(Result result) {
+        return sources.findByWorkspaceIdAndResultId(workspace, result.getId()).getFirst();
     }
 
     private Feedback page(Result result) {

@@ -133,9 +133,11 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
         var team = teams.team(
                 result.getWorkspaceId(),
                 Objects.requireNonNull(scenario.account().getId()));
-        teams.readBy(later.getReviewId(), team);
+        var ofTeam = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, AT.plusSeconds(2));
+        teams.readBy(ofTeam.getReviewId(), team);
+        teams.feedbackAcrossTheBoundary(ofTeam.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
 
-        assertThat(read(Set.of(result), result)).isEmpty();
+        assertThat(read(Set.of(result), result)).hasSize(1);
     }
 
     @Test
@@ -238,6 +240,10 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
 
         assertThat(onWork(read(Set.of(result), result)).copies())
                 .containsExactly(new Copy(Kind.FILE_NOTE, CopyState.POSTED, AT, URL));
+
+        PostgreSQLTestContainer.ownerJdbc().update("UPDATE comment_placement SET seen='GONE' WHERE owner_id=?", id);
+        assertThat(onWork(read(Set.of(result), result)).copies())
+                .containsExactly(new Copy(Kind.FILE_NOTE, CopyState.REMOVED, AT, null));
 
         JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
                 .sql("UPDATE comment_placement SET state='RETRACTED' WHERE owner_id=:id")

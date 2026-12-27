@@ -145,7 +145,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
      * gone (410) through {@code TeamContent.require}.
      */
     @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + TeamAudience.FEEDBACK_READABLE, nativeQuery = true)
+        SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)
     Optional<Feedback> findReadable(
             @Param("id") UUID id,
             @Param("workspaceId") long workspaceId,
@@ -154,7 +154,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     /** Which of {@code ids} a reader of {@code readableTeams} reads. */
     @Query(value = """
-        SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK_READABLE, nativeQuery = true)
+        SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)
     List<UUID> findReadableIds(
             @Param("workspaceId") long workspaceId,
             @Param("ids") Collection<UUID> ids,

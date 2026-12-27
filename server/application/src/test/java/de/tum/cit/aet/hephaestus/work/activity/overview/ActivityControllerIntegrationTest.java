@@ -4265,7 +4265,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     onUnlabeled.getId(),
                     DAY.plusSeconds(60),
                     monitored);
-            assertThat(teamSettingsService.addLabelFilter(workspace, platform.getId(), platformLabel.getId()))
+            assertThat(teamSettingsService.addLabelFilter(workspace.getId(), platform.getId(), platformLabel.getId()))
                     .isPresent();
 
             assertThat(summary(uri -> uri.queryParam("team", platform.getSlug()))
@@ -4294,7 +4294,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     inGadgets.getId(),
                     DAY.plusSeconds(60),
                     gadgets);
-            assertThat(teamSettingsService.updateRepositoryVisibility(workspace, web.getId(), monitored.getId(), true))
+            assertThat(teamSettingsService.updateRepositoryVisibility(
+                            workspace.getId(), web.getId(), monitored.getId(), true))
                     .isPresent();
 
             assertThat(summary(uri -> uri.queryParam("team", platform.getSlug()))
@@ -4331,7 +4332,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     zoesWork.getId(),
                     DAY,
                     monitored);
-            teamSettingsService.updateTeamVisibility(workspace, web.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
 
             assertThat(members(uri -> uri.queryParam("team", platform.getSlug())))
                     .as("Zoe is only in the hidden sub-team, Ada only in the team below it")
@@ -4358,7 +4359,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldAddUpToTheSummaryWhenEveryPageOfATeamsWorkIsWalked() {
             Label platformLabel = label("platform", monitored);
-            assertThat(teamSettingsService.addLabelFilter(workspace, platform.getId(), platformLabel.getId()))
+            assertThat(teamSettingsService.addLabelFilter(workspace.getId(), platform.getId(), platformLabel.getId()))
                     .isPresent();
             seedMixedActivity(monitored);
             record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -150L, DAY, unmonitored);
@@ -4370,7 +4371,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @Test
         void shouldNotFindATeamWhenItIsHiddenFromWorkspaceActivity() {
-            teamSettingsService.updateTeamVisibility(workspace, platform.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), platform.getId(), true);
 
             summaryStatus(uri -> uri.queryParam("team", platform.getSlug()))
                     .isNotFound()
@@ -4380,7 +4381,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldListTheSameRepositoriesAndTeamsAsThePeopleReadWhateverItsScope() {
             team("platform-web-ui", web.getId());
-            teamSettingsService.updateTeamVisibility(workspace, web.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
             Repository onGitLab = repository("activity-org/on-gitlab", true);
             onGitLab.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
             repositoryRepository.save(onGitLab);
@@ -4550,8 +4551,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldKeepATeamRequestWhenTheTeamIsHiddenFromWorkspaceActivity() {
             PullRequest asking = pullRequest(ada, monitored, requestingTeam(web));
-            teamSettingsService.updateTeamVisibility(workspace, web.getId(), true);
-            teamSettingsService.updateTeamVisibility(workspace, platform.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), platform.getId(), true);
 
             assertThat(openWork(zoe).teamReviewRequests().content())
                     .as("hiding a team shapes workspace activity, not what Zoe is asked to do")
