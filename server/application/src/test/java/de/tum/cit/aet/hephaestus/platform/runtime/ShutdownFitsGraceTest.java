@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentShutdownConfiguration;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.KubernetesSandboxClaims;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
@@ -50,6 +51,20 @@ class ShutdownFitsGraceTest extends BaseUnitTest {
                 .plus(MARGIN);
 
         assertThat(Duration.ofSeconds(Long.parseLong(serverGrace().group(1)))).isGreaterThanOrEqualTo(beyondDrain);
+    }
+
+    @Test
+    void shouldEndASandboxThatIgnoresItsStopWhileItsDeletionStillWaits() throws IOException {
+        // What the controller and the kubelet add to the grace before the claim is gone.
+        Duration removal = Duration.ofSeconds(10);
+        Matcher grace = Pattern.compile(
+                        "terminationGracePeriodSeconds: \\{\\{ ternary (\\d+) (\\d+) \\(eq \\$kind \"conversation\"\\) }}")
+                .matcher(read("deploy/chart/hephaestus/templates/sandbox-templates.yaml"));
+        assertThat(grace.find()).as("each sandbox template states its grace").isTrue();
+
+        for (int kind = 1; kind <= 2; kind++)
+            assertThat(Duration.ofSeconds(Long.parseLong(grace.group(kind))).plus(removal))
+                    .isLessThanOrEqualTo(KubernetesSandboxClaims.DELETE_WAIT);
     }
 
     /** The server's grace: group 1 is the constant added to the drain with sandboxes, group 2 the grace without. */

@@ -9,9 +9,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.contract.Message;
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import java.time.Clock;
 import java.util.List;
 import org.mockito.ArgumentCaptor;
@@ -28,10 +29,18 @@ public final class ReviewCommandReplyFixture {
     /** What the adapter queues for one command on GitHub. */
     public static ActionRequest request(ScmCommentReplySink sink) {
         var actions = mock(AgentActions.class);
-        adapter(actions, sink).reply(IntegrationKind.GITHUB, "45", 2L, 3L, "repo#4", "Answer");
+        adapter(actions, sink).want(message("45", 2L, 3L, "repo#4", "Answer"));
         var request = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions).enqueue(request.capture());
         return request.getValue();
+    }
+
+    static Message message(String comment, long workspaceId, long itemId, String address, String text) {
+        return new Message(
+                "review-command:" + workspaceId + ":GITHUB:" + comment,
+                workspaceId,
+                new Message.Place(IntegrationKind.GITHUB.name(), itemId, address, comment),
+                text);
     }
 
     private static ReviewCommandReplyAdapter adapter(AgentActions actions, ScmCommentReplySink sink) {
@@ -40,7 +49,7 @@ public final class ReviewCommandReplyFixture {
                 List.of(sink),
                 mock(ActiveConnections.class),
                 mock(ConnectionLocks.class),
-                mock(WorkDeliveryTarget.class),
+                mock(MessageOwner.class),
                 ScmFeedbackFixtures.formatter(),
                 JsonMapper.shared(),
                 Clock.systemUTC());

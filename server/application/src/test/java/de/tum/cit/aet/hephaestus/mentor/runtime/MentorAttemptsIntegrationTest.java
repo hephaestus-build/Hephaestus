@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
@@ -141,12 +142,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptRepository attemptRows;
 
     @Autowired
-    private MentorReviewSignals signals;
-
-    @Autowired
-    private ReviewEndings endings;
-
-    @Autowired
     private ExhaustedClaims exhausted;
 
     /** The Slack adapter that the server wires for the mentor's store evidence. */
@@ -210,9 +205,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private final LlmCallPoolRepository pool = LlmCallPermitsTestFixtures.poolWithRoom();
 
     @Autowired
-    private MentorReviewIntakePass reviewIntake;
-
-    @Autowired
     private LlmConnectionRepository connections;
 
     @Autowired
@@ -251,6 +243,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private volatile PersonalResultAuthority resultAuthority = PersonalResultAuthority.AUTHORIZED;
     private MentorIntake intake;
     private MentorAttempts attempts;
+
+    @Autowired
+    private MentorCallSources callSources;
+
     private long account;
     /** What the authorization port answers for a stored stamp; false is a revoke. */
     private volatile boolean authorized = true;
@@ -297,17 +293,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private MentorAttempts wiring(
             MentorAuthorization authority, MentorSourceEvidence evidence, List<MentorRequestKindRules> kinds) {
         return new MentorAttempts(
-                attemptRows,
-                copies,
-                workspaceLocks,
-                removals,
-                owners,
-                authority,
-                evidence,
-                kinds,
-                signals,
-                exhausted,
-                endings);
+                attemptRows, copies, workspaceLocks, removals, owners, authority, evidence, kinds, exhausted);
     }
 
     /** The Slack store's evidence port as the server wires it, for this test's own fence. */
@@ -443,6 +429,17 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(attempt(heldRequest, 1).get("end_reason")).isNull();
     }
 
+    @Test
+    void shouldKeepAPersonalQuestionOutOfTheTeamReviewProxy() {
+        ask(message());
+        var lease = claim(WorkClass.INTERACTIVE, 1).getFirst();
+
+        assertThat(callSources.source(lease.attemptId(), lease.leaseEpoch())).isEmpty();
+        assertThat(new TransactionTemplate(transactions)
+                        .<Boolean>execute(status -> callSources.holdForCall(lease.attemptId(), lease.leaseEpoch())))
+                .isFalse();
+    }
+
     /** Own: an account runs at most two leases, and background work never takes the one a question needs. */
     @Test
     void shouldKeepALeaseForAQuestionWhenBackgroundWorkIsDue() {
@@ -456,48 +453,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .extracting(AttemptLease::requestId)
                 .containsExactly(requests.get(3));
         assertThat(claim(WorkClass.BACKGROUND, 5)).isEmpty();
-    }
-
-    /**
-     * ADR 0160, amendment of 2026-12-14, item 1: a review's feedback for the work waits for none of its author's own
-     * questions, and takes no lease from them. Two questions and one background attempt run here at once, which is more
-     * than the account's own limit.
-     */
-    @Test
-    void shouldClaimAReviewWhileItsAuthorsOwnAttemptsTakeEveryLease() {
-        var author = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
-        account = author.account();
-        List<UUID> questions = List.of(ask(message()), ask(message()), ask(message()));
-        for (UUID question : questions) {
-            owner.update("""
-                    UPDATE mentor_attempt SET state = 'LEASED', lease_epoch = 1, lease_token = gen_random_uuid(),
-                        claims = 1, leased_until = clock_timestamp() + interval '2 minutes',
-                        work_class = CASE WHEN request_id = ? THEN 'BACKGROUND' ELSE work_class END
-                    WHERE request_id = ?
-                    """, questions.getLast(), question);
-        }
-        author.event(author.sealed("MENTOR"), "now()");
-        assertThat(reviewIntake.admit(account, 20)).isOne();
-
-        assertThat(reviewIntake.due(10_000)).contains(account);
-        assertThat(claim(WorkClass.INTERACTIVE, 1)).isEmpty();
-        assertThat(claimReview()).hasSize(1);
-
-        owner.update(
-                "UPDATE mentor_attempt SET leased_until = clock_timestamp() - interval '1 second' WHERE request_id = ?",
-                questions.getFirst());
-        owner.update(
-                "UPDATE mentor_attempt SET leased_until = clock_timestamp() - interval '1 second' WHERE request_id = ?",
-                questions.getLast());
-        assertThat(claim(WorkClass.INTERACTIVE, 1))
-                .as("a running review leaves the person's leases free")
-                .extracting(AttemptLease::requestId)
-                .containsExactly(questions.getFirst());
-    }
-
-    private List<AttemptLease> claimReview() {
-        return Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> attempts.claim(account, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE)));
     }
 
     /** Own: two replicas that claim for one account at once never run more than its two leases. */
@@ -668,8 +623,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Follow-up 7: a question's attempt, and the attempt that answers its edit, end their work by the request's deadline.
-     * A held lease therefore never sees an expired request, which the commit relies on. The review intake's attempt
-     * takes the request's deadline itself ({@code MentorReviewIntakeIntegrationTest}).
+     * A held lease therefore never sees an expired request, which the commit relies on.
      */
     @Test
     void shouldQueueEveryAttemptOfAQuestionWithinItsRequestsDeadline() {
@@ -1264,11 +1218,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     authorization,
                     store(),
                     List.of(),
-                    signals,
-                    exhausted,
-                    endings);
-            return Objects.requireNonNull(new TransactionTemplate(transactions)
-                    .execute(status -> pass.control(account, MentorRequest.Kind.MESSAGE, 10)));
+                    exhausted);
+            return Objects.requireNonNull(
+                    new TransactionTemplate(transactions).execute(status -> pass.control(account, 10)));
         });
 
         assertThat(controlled.seen().candidates(MentorAttemptRepository.Overdue.class))
@@ -1854,8 +1806,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         if (!status.equals("ACTIVE")) assertThat(prepare(attempts, lease)).isEqualTo(new PrepareResult.Lost());
         owner.update("UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE id = ?", request);
 
-        Integer ended = new TransactionTemplate(transactions)
-                .execute(tx -> attempts.control(account, MentorRequest.Kind.MESSAGE, 10));
+        Integer ended = new TransactionTemplate(transactions).execute(tx -> attempts.control(account, 10));
 
         assertThat(ended).isOne();
         assertThat(requestState(request)).isEqualTo(state);

@@ -21,6 +21,7 @@ final class SlackReplyDeleteCodes {
             "silent_mode_engaged",
             "ratelimited",
             "rate_limited",
+            "team_added_to_org",
             "invalid_auth",
             "token_revoked",
             "account_inactive",

@@ -43,6 +43,7 @@
             "connections::slack",
             "connections::spi",
             "delivery::action",
+            "delivery::contract",
             "delivery::spi",
             "platform::egress",
             "platform::errors",

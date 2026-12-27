@@ -574,16 +574,36 @@ It records the event only where the workspace monitors both repositories on thei
 A close, reopen, ready or draft event publishes when the stored state is the payload's state.
 It publishes also when its payload is older than the stored row.
 Thus, a first delivery that arrives after a later change still records its item event, for the current work.
-A redelivery of it records nothing.
+It records nothing if an earlier write reported the same event. A redelivery records nothing.
 
-A GitLab sync records the ready, draft and push changes that it stores, under the same source key as their webhook.
-Thus, a webhook that arrives after the sync records nothing new, and a lost webhook loses no review.
+A sync of GitHub or GitLab also reports what happened to a stored pull request since the last write.
+`PullRequestBefore` compares the stored row before and after the write.
+It finds a push, a ready, a draft, a close, a merge and a reopen, and gives each the source key of its webhook.
+Thus, a webhook that arrives after the sync records nothing new.
+A draft and a reopen are published, but no item event records them.
+
+- A fact that was unknown before the write is not a change.
+  A sync that only fills in a pull request that a comment stored first records nothing.
+- A GitHub webhook can store the change of a lost webhook before a sync runs.
+  The write of that webhook makes the same comparison and also reports the other changes.
+  Two writes do not compare, so the next sync finds no difference and the event stays lost.
+  One is a GitLab webhook that stores the close, merge or reopen of a lost webhook.
+  The other is a GitHub review that completes a pull request that a comment stored first.
+- A sync sees two pushes as one, and dates a ready by the last update.
+  The webhook of one of them then has another key.
+  `ScmEventIdentity.covers` compares it with the newest item event of that name, under the item lock.
+  A push adds nothing if the newest recorded push ends at the stored head.
+  A ready adds nothing if the newest recorded ready is not older.
+- An event that no webhook names is as old as the provider's date of it.
+  In a sync, a push and a ready have no date of their own.
+  Thus, they take the last update of the pull request.
+  An event older than the limit for late webhooks is recorded and starts no review.
+
 GitLab offers a merge for review after the read that follows the webhook.
-GitHub redelivers a failed delivery, so its sync records no push or ready for a stored pull request.
 
 Provider dates have second precision.
 A push in the same second as the stored change is applied only if it continues from the stored head.
-An older push in that second records its own item event key and never moves the head back.
+An older push in that second never moves the head back.
 An item event recorded before the source key existed has no key.
 A redelivery of such an event can record a second item event if the work moved since.
 

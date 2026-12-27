@@ -1,15 +1,12 @@
 # debt: shrink-only
 Mentor FeedbackAnchor x8
 Mentor FeedbackCopyReader x2
-Mentor FeedbackDeliveryException x10
 Mentor FeedbackTarget x10
-Mentor GraphQlWrite x6
 Mentor LineNote x3
 Mentor LineNoteWriter x2
 Mentor OnWorkPackage x2
 Mentor PostedText x2
 Mentor ReplyRead x2
-Mentor ReviewCommandReplies x1
 Mentor ScmFeedbackFormatter x7
 Mentor ScmFeedbackTargetResolver x8
 Mentor SummaryContent x5

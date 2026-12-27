@@ -13,8 +13,6 @@ public final class AgentMetrics {
     public static final String AGENT_JOB_RETENTION_STRIPPED = "agent.job.retention.stripped";
     public static final String AGENT_JOB_STAGE_DURATION = "agent.job.stage.duration";
     public static final String AGENT_JOB_TOTAL = "agent.job.total";
-    /** Sealed reviews by what the seal did with the work-place handoff: {@code outcome} and {@code reason}. */
-    public static final String AGENT_JOB_WORK_PLACE_HANDOFF = "agent.job.work_place_handoff";
     /** Seals by the producer that they chose and why: {@code producer} and {@code reason}. */
     public static final String AGENT_JOB_FEEDBACK_PRODUCER = "agent.job.feedback_producer";
 

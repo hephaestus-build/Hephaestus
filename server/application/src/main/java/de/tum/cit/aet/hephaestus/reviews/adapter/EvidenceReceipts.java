@@ -321,18 +321,6 @@ public class EvidenceReceipts {
     }
 
     /**
-     * The attempt whose capture the results that {@code sealedAttempt} sealed were read under: that attempt's own, or,
-     * when its seal captured nothing itself, the latest earlier attempt that did. A work-place handoff names the same
-     * attempt as its capture. Empty when no attempt up to it captured.
-     */
-    public Optional<Integer> captureAttempt(UUID jobId, long workspaceId, int sealedAttempt) {
-        return Optional.ofNullable(jdbc.queryForObject("""
-                SELECT max(CAST(payload->>'attempt' AS integer)) FROM person_evidence_copy
-                WHERE job_id=? AND workspace_id=? AND CAST(payload->>'attempt' AS integer) <= ?
-                """, Integer.class, jobId, workspaceId, sealedAttempt));
-    }
-
-    /**
      * The {@link #WRITERS} of the latest capture up to {@code attempt}. Empty when no attempt captured, or an
      * erasure took the receipt: the custody checks decide about those.
      */

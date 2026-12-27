@@ -53,10 +53,10 @@ public interface StoredEvents {
     boolean isTooLateToRespond();
 
     /**
-     * {@link #isTooLateToRespond()} for work that a sync found: also true when the provider dates it longer ago than the
+     * {@link #isTooLateToRespond()} for work that a sync found, or that a webhook showed without naming it: also true when the provider dates it longer ago than the
      * limit of a late event, or gives no date.
      *
-     * @param actedAt when the work happened at the provider, not when the sync read it
+     * @param actedAt when the work happened at the provider, not when Hephaestus read it
      */
     boolean isTooLateToRespond(@Nullable Instant actedAt);
 }
