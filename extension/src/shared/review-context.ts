@@ -1,5 +1,6 @@
 import type { ItemRef, OwnItemTrace, ResultList } from "~/api/types.gen";
 import { isolatedList } from "~/lib/isolate-text";
+import type { ExtensionTooOld } from "~/shared/server-version";
 import type { WorkPageView } from "~/shared/work-url";
 
 /**
@@ -74,6 +75,7 @@ export interface WorkComment {
 }
 
 export type ReviewContext =
+	| (ExtensionTooOld & { instanceHost: string })
 	| { status: "unsupported-page" }
 	| { status: "not-configured" }
 	| { status: "server-too-old"; instanceHost: string; serverVersion?: string; oldestServer: string }

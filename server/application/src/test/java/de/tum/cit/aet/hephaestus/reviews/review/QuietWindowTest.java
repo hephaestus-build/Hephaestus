@@ -1,19 +1,20 @@
-package de.tum.cit.aet.hephaestus.work.itemevent;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,20 +27,17 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
-import org.springframework.context.ApplicationEventPublisher;
 
 class QuietWindowTest extends BaseUnitTest {
     private static final ItemEventName PUSH = ScmItemEvents.PULL_REQUEST_SYNCHRONIZED;
 
     private final MutableClock clock = MutableClock.atFixedInstant();
-    private final ItemEventService events = new ItemEventService(
-            mock(ItemEventRepository.class),
-            mock(ItemRepository.class),
-            mock(ApplicationEventPublisher.class),
+    private final ReviewWindows windows = new ReviewWindows(
             clock,
             new Binder(new MapConfigurationPropertySource())
                     .bindOrCreate("hephaestus.item-event-ledger", ItemEventLedgerProperties.class),
-            new SimpleMeterRegistry());
+            new ItemDescriptorRegistry(
+                    List.of(new PullRequestItemDescriptor(), new IssueItemDescriptor(), new ThreadItemDescriptor())));
 
     static Stream<Arguments> itemWindows() {
         return Stream.of(
@@ -53,10 +51,10 @@ class QuietWindowTest extends BaseUnitTest {
     void shouldExtendTheWindowUpToTheItemKindsCapWhenOccasionsKeepArriving(
             ItemKind kind, ItemEventName name, int minutes, int capMinutes, int gapMinutes) {
         Instant first = clock.instant();
-        var occasions = new ArrayList<ItemEventService.Open>();
+        var occasions = new ArrayList<ReviewOccasions.Open>();
         for (int minute = 0; minute < capMinutes; minute += gapMinutes) {
             occasions.add(recorded(name));
-            assertThat(events.windowCloses(kind, occasions))
+            assertThat(windows.windowCloses(kind, occasions))
                     .as("window after the occasion at minute %s", minute)
                     .isEqualTo(first.plus(Duration.ofMinutes(Math.min(minute + minutes, capMinutes))));
             occasions.set(occasions.size() - 1, waiting(name, clock.instant()));
@@ -68,13 +66,13 @@ class QuietWindowTest extends BaseUnitTest {
     void shouldCloseAWindowWhoseOccasionsAllWaitedLongEnough() {
         var waiting = waiting(PUSH, clock.instant());
         clock.advance(Duration.ofMinutes(30));
-        assertThat(events.windowCloses(ScmItemEvents.PULL_REQUEST, List.of(waiting)))
+        assertThat(windows.windowCloses(ScmItemEvents.PULL_REQUEST, List.of(waiting)))
                 .isEqualTo(clock.instant());
     }
 
     @Test
     void shouldGiveAnOccasionThatWaitedForAnotherReasonAFullWindowWhenItRejoins() {
-        var refused = new ItemEventService.Open(
+        var refused = new ReviewOccasions.Open(
                 UUID.randomUUID(),
                 PUSH,
                 "v",
@@ -83,17 +81,32 @@ class QuietWindowTest extends BaseUnitTest {
                 clock.instant(),
                 clock.instant());
         clock.advance(Duration.ofHours(1));
-        assertThat(events.windowCloses(ScmItemEvents.PULL_REQUEST, List.of(refused, recorded(PUSH))))
+        assertThat(windows.windowCloses(ScmItemEvents.PULL_REQUEST, List.of(refused, recorded(PUSH))))
                 .isEqualTo(clock.instant().plus(Duration.ofMinutes(30)));
     }
 
-    private ItemEventService.Open recorded(ItemEventName name) {
-        return new ItemEventService.Open(
+    @Test
+    void shouldOfferAWindowTogetherAndAMergeAlone() {
+        var opened = waiting(ScmItemEvents.PULL_REQUEST_OPENED, clock.instant());
+        var pushed = recorded(PUSH);
+        var merged = waiting(ScmItemEvents.PULL_REQUEST_MERGED, clock.instant());
+        var open = List.of(opened, pushed, merged);
+
+        assertThat(windows.offered(ScmItemEvents.PULL_REQUEST, open, pushed.id()))
+                .containsExactly(opened, pushed);
+        assertThat(windows.offered(ScmItemEvents.PULL_REQUEST, open, merged.id()))
+                .containsExactly(merged);
+        assertThat(windows.offered(ScmItemEvents.PULL_REQUEST, open, UUID.randomUUID()))
+                .isEmpty();
+    }
+
+    private ReviewOccasions.Open recorded(ItemEventName name) {
+        return new ReviewOccasions.Open(
                 UUID.randomUUID(), name, "v", ItemEventState.RECORDED, null, clock.instant(), clock.instant());
     }
 
-    private static ItemEventService.Open waiting(ItemEventName name, Instant since) {
-        return new ItemEventService.Open(
+    private static ReviewOccasions.Open waiting(ItemEventName name, Instant since) {
+        return new ReviewOccasions.Open(
                 UUID.randomUUID(), name, "v", ItemEventState.WAITING, ReviewRequestReason.QUIET_WINDOW, since, since);
     }
 }

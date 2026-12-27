@@ -10,7 +10,9 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -74,6 +76,12 @@ class DatabaseReaderDatabaseTest {
             statement.execute("SET LOCAL session_replication_role = replica");
             statement.execute("INSERT INTO public.item (id, workspace_id, kind, source_id) VALUES (" + ITEM_ID + ", "
                     + ITEM_ID + ", 'github.issue', 42)");
+            statement.execute("""
+                    INSERT INTO public.review_occasion (id,workspace_id,item_id,event_id,name,occurred_at,state,reason,decided_at,
+                        retry_at,wake_id,wake_at,wake_attempted_at,wake_retry_at,source_unavailable)
+                    VALUES ('%s',%d,%d,'%s','scm.issue.opened',now(),'WAITING','QUIET_WINDOW',now(),
+                        now()+interval '1 minute',gen_random_uuid(),now(),now(),'2026-01-02T00:05:00Z',true)
+                    """.formatted(JOB_ID, ITEM_ID, ITEM_ID, JOB_ID));
             statement.execute("""
                     INSERT INTO public.review_job (id, review_id, workspace_id, run_id, submitted_at, status,
                         completed_at, processing_status, trace_id, input, config_snapshot, output)
@@ -176,6 +184,19 @@ class DatabaseReaderDatabaseTest {
             assertThat(asReader.queryForObject(
                             "SELECT count(*) FROM public.agent_run WHERE state = 'QUEUED'", Long.class))
                     .isNotNull();
+            assertThat(asReader.queryForList("SELECT * FROM diagnosis.review_occasions() WHERE event_id=?", JOB_ID))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row)
+                            .containsEntry("reason", "SOURCE_UNAVAILABLE")
+                            .containsEntry("retry_at", Timestamp.from(Instant.parse("2026-01-02T00:05:00Z")))
+                            .containsOnlyKeys(
+                                    "workspace_id",
+                                    "event_id",
+                                    "state",
+                                    "reason",
+                                    "decided_at",
+                                    "last_attempted_at",
+                                    "retry_at"));
             // Judged outcomes by practice: the counts that show which practices rarely apply.
             assertThat(asReader.queryForList(
                             "SELECT practice_id FROM public.result WHERE outcome = 'DOES_NOT_APPLY'"
@@ -377,6 +398,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT * FROM diagnosis.review_job_script_run_calls()",
                 "SELECT * FROM diagnosis.review_job_llm_calls()",
                 "SELECT * FROM diagnosis.review_composition_basis_sizes()",
+                "SELECT * FROM diagnosis.review_occasions()",
                 "SELECT * FROM diagnosis.review_composition_times()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
                 "SELECT * FROM diagnosis.feedback_sending()",
@@ -412,6 +434,7 @@ class DatabaseReaderDatabaseTest {
                             "review_job_llm_calls",
                             "review_job_runner_timing",
                             "review_job_script_run_calls",
+                            "review_occasions",
                             "review_settings");
             assertThat(asSuperuser.queryForList("""
                             SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace

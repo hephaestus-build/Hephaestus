@@ -87,7 +87,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -105,9 +104,8 @@ import tools.jackson.databind.node.ObjectNode;
  * them is the server's own path: the request, the pin, the planner, the scan driver, admission and the report.
  */
 // The agent runtime without a cluster, as AgentRuntimeWithoutCluster builds it; the sandbox is the runner stub.
+// All scan classes share this context. It takes no job of another test: a test context dispatches no job by itself.
 @MockitoBean(name = "sandboxKubernetesClient", types = KubernetesClient.class, enforceOverride = true)
-// Its worker claims every queued review job of the shared database, so its context must not outlive the class.
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
 abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
@@ -221,6 +219,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
      */
     @BeforeEach
     void fetchFromTheLocalUpstream() {
+        sandbox.resetScan();
         runtime.reportPromptTokens(AgentRuntimeTestSupport.PROMPT_TOKENS);
         GitCredential nothing = GitCredentialFixtures.NOTHING;
         doReturn(Optional.of(nothing)).when(credentials).find(anyLong(), any(), anyString());
