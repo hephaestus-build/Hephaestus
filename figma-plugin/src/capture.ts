@@ -148,7 +148,7 @@ const LIMITATION_CODES = [
 	"NOT_PLACED",
 	"NOT_CAPTURED",
 ] as const;
-export type LimitationCode = (typeof LIMITATION_CODES)[number];
+type LimitationCode = (typeof LIMITATION_CODES)[number];
 
 export interface SelectionDocument {
 	normalizer: "figma-selection/1";
