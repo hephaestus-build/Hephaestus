@@ -28,7 +28,7 @@ import org.springframework.http.HttpStatus;
  * audience, and the review runs and closes as a scan does. The refusals run no scan; each one records no review.
  */
 @Tag("integration")
-abstract class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
+class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
 
     private static final String REPOSITORY = "scm.repository";
     private static final BigDecimal BUDGET = new BigDecimal("7.5");

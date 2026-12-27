@@ -1822,12 +1822,7 @@
 		"de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalConfiguredBucketIntegrationTest",
 		"de.tum.cit.aet.hephaestus.operations.evaluation.EvaluationDisabledIntegrationTest",
 		"de.tum.cit.aet.hephaestus.operations.evaluation.EvaluationIntegrationTest",
-		"de.tum.cit.aet.hephaestus.reviews.review.RepositoryReviewHistoryIntegrationTest",
 		"de.tum.cit.aet.hephaestus.reviews.review.ReviewEndToEndIntegrationTest",
-		"de.tum.cit.aet.hephaestus.reviews.review.ScanEndToEndIntegrationTest",
-		"de.tum.cit.aet.hephaestus.reviews.review.SetupReviewChangeIntegrationTest",
-		"de.tum.cit.aet.hephaestus.reviews.review.SetupReviewHistoryIntegrationTest",
-		"de.tum.cit.aet.hephaestus.reviews.review.SetupReviewRequestsIntegrationTest",
 		"de.tum.cit.aet.hephaestus.reviews.review.teamwork.TeamReviewJourneyIntegrationTest"
 	]
 }

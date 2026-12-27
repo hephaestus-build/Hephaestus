@@ -156,7 +156,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         teamLines = List.copyOf(quotes);
     }
 
-    /** The workspace fixture emptied the database. No sandbox can pull a run with a previous test's claim. */
+    /** Forgets the sandboxes and judgements of earlier tests, whose rows the workspace fixture has deleted. */
     void resetScan() {
         claims.clear();
         measured.clear();

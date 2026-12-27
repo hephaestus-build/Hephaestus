@@ -26,7 +26,7 @@ import tools.jackson.databind.node.ObjectNode;
  * (ADR 0167 decisions 4 and 6). A scan that no setup started reads as before setups existed.
  */
 @Tag("integration")
-abstract class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
+class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
     private static final String REPOSITORY = "scm.repository";
     private static final BigDecimal BUDGET = new BigDecimal("7.5");
