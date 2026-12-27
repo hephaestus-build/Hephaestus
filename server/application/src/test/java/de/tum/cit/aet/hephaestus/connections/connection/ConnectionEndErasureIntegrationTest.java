@@ -111,9 +111,12 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         String subject =
                 "gitlab.?connection." + connection(IntegrationKind.GITLAB).getId() + ".issue";
         long queued = StoredEventHandling.stored(inbox, jdbc, id, subject);
-        long held = StoredEventHandling.leased(inbox, jdbc, id, subject);
         long failed = StoredEventHandling.leased(inbox, jdbc, id, subject);
         assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
+        long handled = StoredEventHandling.leased(inbox, jdbc, id, subject);
+        assertThat(inbox.complete(handled, 1)).isTrue();
+        jdbc.update("UPDATE provider_event SET ended_at = ended_at - interval '1 day' WHERE id = ?", handled);
+        long held = StoredEventHandling.leased(inbox, jdbc, id, subject);
         long other = StoredEventHandling.stored(inbox, jdbc, id, "outline.subscription.documents~update");
         long unassigned = StoredEventHandling.stored(inbox, jdbc, null, subject);
 
@@ -128,6 +131,11 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForList("""
                 SELECT id FROM provider_event WHERE id IN (?,?) AND state = 'QUEUED' AND octet_length(payload) > 0
                 """, Long.class, other, unassigned)).containsExactlyInAnyOrder(other, unassigned);
+        assertThat(count(
+                        "SELECT count(*) FROM provider_event WHERE id = ? AND ended_at < clock_timestamp() - interval '23 hours'",
+                        handled))
+                .as("the retention of a handled event does not start again")
+                .isOne();
         ConnectionFixtures.connect(service, connection(IntegrationKind.GITLAB));
         assertThatThrownBy(() -> replays.replayWorkspace(id, failed, 42L))
                 .isInstanceOfSatisfying(
