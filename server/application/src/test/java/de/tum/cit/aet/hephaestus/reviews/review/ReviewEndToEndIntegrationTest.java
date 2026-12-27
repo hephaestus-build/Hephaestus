@@ -1827,6 +1827,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOne();
         assertThat(membership(trial, practice)).containsEntry("state", "TRIED");
         readTrial(work, trial, account).expectStatus().isForbidden().expectBody(Void.class);
+        assertThat(jdbc.queryForList(
+                        "SELECT kind FROM agent_run WHERE workspace_id = ?",
+                        String.class,
+                        work.workspace().getId()))
+                .containsExactly("REVIEW");
         assertNoResultAndNoFeedback(work, trial);
     }
 

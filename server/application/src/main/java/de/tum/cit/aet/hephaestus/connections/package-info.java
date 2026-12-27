@@ -10,6 +10,7 @@
             "accounts::current-account",
             "accounts::identity",
             "accounts::person-data",
+            "accounts::restore-hold",
             "platform::cache",
             "platform::egress",
             "platform::errors",

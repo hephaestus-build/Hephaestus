@@ -26,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String URI = "/admin/settings/public-activity";
+    private static final String OPERATOR_URI = "/admin/settings/operator";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -93,13 +94,24 @@ class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldKeepTheRevisionWhenAnotherSettingChanges() {
         String etag = save(get().etag(), "{\"allowed\":true}").etag();
+        String statement = Objects.requireNonNull(webTestClient
+                .get()
+                .uri(OPERATOR_URI)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class)
+                .returnResult()
+                .getResponseHeaders()
+                .getETag());
 
         webTestClient
                 .put()
-                .uri("/admin/settings/operator")
+                .uri(OPERATOR_URI)
                 .headers(headers -> {
                     headers.setBearerAuth("mock-jwt-admin-" + adminId);
-                    headers.set(HttpHeaders.IF_MATCH, "\"0\"");
+                    headers.set(HttpHeaders.IF_MATCH, statement);
                 })
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""

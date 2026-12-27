@@ -442,17 +442,14 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
                 var released = run.submit(() -> service.releaseDue(later.releaseAt()));
                 awaitLockWait("INSERT INTO usage_release");
 
-                // While the run waits on its insert, the operator statement and the switch take writes at once: the run
-                // holds
-                // no lock on the settings row before its final check.
-                var writes = run.submit(() -> {
-                    jdbc.update("UPDATE instance_settings SET operator_name = operator_name,"
-                            + " version = version + 1 WHERE id = 1");
+                // While the run waits on its insert, the switch takes a write at once: the run holds no lock on the
+                // settings row before its final check.
+                var write = run.submit(() -> {
                     switchPublicUsage(false);
                     return null;
                 });
-                writes.get(3, TimeUnit.SECONDS);
-                // The same run still waits on its insert: the writes did not wait for its lock timeout to end it.
+                write.get(3, TimeUnit.SECONDS);
+                // The same run still waits on its insert: the write did not wait for its lock timeout to end it.
                 assertThat(waitingOn("INSERT INTO usage_release"))
                         .as("the release still waits on its second insert")
                         .isPositive();

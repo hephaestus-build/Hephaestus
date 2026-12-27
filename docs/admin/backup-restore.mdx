@@ -397,7 +397,7 @@ Scheduled sync cannot recover every event in the gap.
 
 Each person whose account existed before the restore sees one banner in the app that names the recovery point.
 It says that settings, disagreements and mutes changed after that point may be lost.
-The recovery records the restore in `instance_settings.restored_at`.
+The recovery records the restore in the table `database_restore`.
 Each open browser drops its cached data the next time it checks.
 A tab checks when it becomes visible again, and every 5 minutes while it stays visible.
 An account that you create after the restore sees no banner.
@@ -491,7 +491,7 @@ An account that you create after the restore sees no banner.
    ```sql
    SELECT engaged FROM silent_mode WHERE id = 1;
 
-   SELECT restore_point FROM instance_settings WHERE id = 1;
+   SELECT restore_point FROM database_restore WHERE id = 1;
 
    SELECT held_since, lifted_at, raised_for_restore_point
    FROM restore_barrier WHERE id = 1;

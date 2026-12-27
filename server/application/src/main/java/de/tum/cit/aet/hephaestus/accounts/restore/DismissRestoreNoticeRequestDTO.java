@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.accounts.restore;
 
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;

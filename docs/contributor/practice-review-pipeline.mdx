@@ -2697,7 +2697,11 @@ A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_
 A scan that fails later in the tick does not stop the other scans either.
 
 For the same practice, reuse requires the same review digest, workflow package and model method.
-Comparison requires the same [meaning key](./practice-catalog.mdx#meaning-key) and model method.
+Comparison requires the same [meaning key](./practice-catalog.mdx#meaning-key). It does not require the same model method.
+After a change of the method, a scan still matches its problems, but it reports no problem as **Absent**.
+It matches them only when the listing of the earlier review was complete and has not expired.
+A scan does not check that the quoted text is gone, so a model that finds less proves no repair.
+
 If you change only the delivery settings, the digest and the key stay the same.
 Hephaestus can reuse the result and keep the problem history.
 The result keeps its original practice version.

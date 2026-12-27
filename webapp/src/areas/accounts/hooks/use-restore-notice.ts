@@ -7,10 +7,10 @@ import {
 	getRestoreNoticeQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { RestoreNotice as RestoreNoticeWire } from "@/api/types.gen";
-import type { RestoreNoticeBannerState } from "@/components/layout/RestoreNoticeBanner";
+import { noteRestore } from "@/areas/accounts/lib/restore-notice";
+import type { RestoreNoticeBannerState } from "@/areas/accounts/restore-notice/RestoreNoticeBanner";
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
-import { noteRestore } from "@/lib/restore-notice";
 
 const FIVE_MINUTES_MS = 5 * 60_000;
 
