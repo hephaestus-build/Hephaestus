@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
@@ -97,6 +98,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 application.getBean(SyncSchedulerProperties.class),
                 application.getBean(GitHubSyncProperties.class),
                 clients,
+                application.getBean(GitHubExceptionClassifier.class),
                 application.getBean(GitHubIssueProcessor.class),
                 mock(GitHubIssueCommentProcessor.class),
                 pullRequests,

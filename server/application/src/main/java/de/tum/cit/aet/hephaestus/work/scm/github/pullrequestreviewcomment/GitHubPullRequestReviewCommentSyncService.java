@@ -773,6 +773,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                             classification.message(),
                             e);
             }
+            exceptionClassifier.recordFailure(classification.category());
             read = SyncResult.ofListRead(true, classification.category() == Category.RATE_LIMITED, 0);
         }
 
