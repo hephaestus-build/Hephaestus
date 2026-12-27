@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreSen
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.State;
 import de.tum.cit.aet.hephaestus.delivery.restore.RestoreBarrierAdminController.RestoreChecksStoppedDTO;
 import de.tum.cit.aet.hephaestus.delivery.restore.RestoreBarrierAdminController.StopRestoreChecksRequestDTO;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
@@ -144,6 +145,27 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(get(null, 200).sends().content())
                 .extracting(RestoreSendDTO::id, RestoreSendDTO::workspaceSlug)
                 .containsExactly(tuple(personal, null));
+    }
+
+    @Test
+    void shouldSayWhatAHeldCommentOnTheWorkDoes() {
+        raise();
+        UUID removal = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key,
+                  state, payload, max_attempts, next_attempt_at, created_at, updated_at, restore_barrier_at,
+                  restore_outcome, wanted, seen)
+                SELECT ?, ?, 'WORK_COMMENT', 'RETRACT', 'lane:removal', 'key:removal', 'delivery:removal',
+                  'ADMITTED', '{}'::jsonb, 3, now(), clock_timestamp(), now(), held_since, 'REPEATS', 'PRESENT', 'NOTHING'
+                  FROM restore_barrier
+                """, removal, team.getId());
+        UUID join = live(ActionKind.SLACK_JOIN, "PENDING");
+
+        assertThat(get(null, 200).sends().content())
+                .extracting(RestoreSendDTO::id, RestoreSendDTO::kind, RestoreSendDTO::operation)
+                .containsExactly(
+                        tuple(removal, ActionKind.WORK_COMMENT, FeedbackSendAction.RETRACT),
+                        tuple(join, ActionKind.SLACK_JOIN, null));
     }
 
     @Test

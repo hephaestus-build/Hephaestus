@@ -373,9 +373,9 @@ class StoredTransitionQualificationTest {
             new StoredTransition(
                     "agent_action uncertainty_resolution unset -> FOUND",
                     """
-                    INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
+                    INSERT INTO agent_action(id,workspace_id,kind,operation,lane_key,idempotency_key,delivery_key,state,attempts,
                             max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at, wanted, seen)
-                        VALUES(gen_random_uuid(),978001,'DELIVER_FEEDBACK','work-target:978001:github:123#31',
+                        VALUES(gen_random_uuid(),978001,'WORK_COMMENT','POST','work-target:978001:github:123#31',
                             'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),
                             now(),now(), 'PRESENT', 'UNKNOWN')""",
                     "UPDATE agent_action SET uncertainty_resolution = 'FOUND' WHERE workspace_id = 978001",

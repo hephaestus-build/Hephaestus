@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FeedbackDestinationSchema } from "@/api/schemas.gen";
+import { FeedbackDestinationSchema, FeedbackSendActionSchema } from "@/api/schemas.gen";
 import type { FeedbackCopy, FeedbackSend, ReviewFeedbackDetail } from "@/api/types.gen";
 import {
 	notFoundOnWork,
@@ -19,6 +19,7 @@ import {
 import {
 	anotherAccountLine,
 	deliveryCheck,
+	FEEDBACK_SEND_ACTION_LABELS,
 	feedbackActions,
 	feedbackNow,
 	MARKED_COMMENT_NOW,
@@ -57,6 +58,31 @@ function unknownWrite({
 		})),
 	};
 }
+
+describe("send action words", () => {
+	it("names every action that the API lists", () => {
+		expect(Object.keys(FEEDBACK_SEND_ACTION_LABELS).sort()).toStrictEqual(
+			[...FeedbackSendActionSchema.examples].sort(),
+		);
+	});
+
+	it("says no more than it knows about an action of a newer server", () => {
+		const words = deliveredFeedbackDetail.sends.map((send) =>
+			sendWords(deliveredFeedbackDetail, {
+				...send,
+				action: "ACTION_OF_A_NEWER_SERVER",
+				state: "PENDING",
+			}),
+		);
+		expect(words).toStrictEqual([
+			{
+				title: "Waiting to be sent",
+				action: "Another action on the copies",
+				nextAttempt: true,
+			},
+		]);
+	});
+});
 
 describe("deliveryCheck", () => {
 	it("offers a check once the post finished with the write still unknown", () => {

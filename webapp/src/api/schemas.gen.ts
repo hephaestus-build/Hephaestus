@@ -100,10 +100,8 @@ export const ActionKindSchema = {
 	examples: [
 		"EMAIL",
 		"FILE_ISSUE",
-		"DELIVER_FEEDBACK",
+		"WORK_COMMENT",
 		"REVIEW_COMMAND_REPLY",
-		"EDIT_FEEDBACK",
-		"RETRACT_FEEDBACK",
 		"RESOLVE_FEEDBACK_THREAD",
 		"SLACK_POST",
 		"SLACK_NOTICE",
@@ -5823,7 +5821,8 @@ export const FeedbackSendSchema = {
 
 export const FeedbackSendActionSchema = {
 	type: "string",
-	enum: ["POST", "EDIT", "READBACK", "RETRACT"],
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["POST", "EDIT", "READBACK", "RETRACT"],
 } as const;
 
 export const FeedbackSendStateSchema = {
@@ -15814,6 +15813,10 @@ export const RestoreSendSchema = {
 		},
 		kind: {
 			$ref: "#/components/schemas/ActionKind",
+		},
+		operation: {
+			$ref: "#/components/schemas/FeedbackSendAction",
+			description: "What a send of the kind WORK_COMMENT does. The other kinds have none.",
 		},
 		outcome: {
 			$ref: "#/components/schemas/RestoreOutcome",

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798351200000-1" author="hephaestus">
+        <comment>A connection stores when a renewal of its token was sent, until the result is stored. It also stores when to ask about its webhooks again, and what the last question was about. Before, only the memory of a server had both. An existing connection has neither.</comment>
+        <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.connection
+    ADD COLUMN credentials_renewal_sent_at timestamptz,
+    ADD COLUMN webhook_check_tries integer,
+    ADD COLUMN webhook_check_next_at timestamptz,
+    ADD COLUMN webhook_check_generation bigint,
+    ADD COLUMN webhook_check_projects bigint[];
+]]></sql>
+        <rollback>
+            <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.connection
+    DROP COLUMN credentials_renewal_sent_at,
+    DROP COLUMN webhook_check_tries,
+    DROP COLUMN webhook_check_next_at,
+    DROP COLUMN webhook_check_generation,
+    DROP COLUMN webhook_check_projects;
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
