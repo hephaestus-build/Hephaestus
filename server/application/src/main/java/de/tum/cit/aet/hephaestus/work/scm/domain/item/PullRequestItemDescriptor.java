@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateDimension;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -107,7 +109,10 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        return new ItemEvidence("contracts/items/scm/pull_request.schema.json", PullRequestContentSource.CORE);
+        // Checks, linked work and the repository tree are context.
+        var sources = new HashSet<>(ScmDiscussionSource.PULL_REQUEST);
+        sources.add(PullRequestContentSource.DIFF);
+        return new ItemEvidence("contracts/items/scm/pull_request.schema.json", PullRequestContentSource.CORE, sources);
     }
 
     @Override

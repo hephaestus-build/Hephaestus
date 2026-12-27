@@ -42,7 +42,7 @@ export interface ProjectObservation {
 	practiceName: string;
 	summary: string | null;
 	withheld: boolean;
-	/** What Hephaestus did not read of the sources that the observation rests on. */
+	/** What Hephaestus did not read of the work and of the other sources that the observation names. */
 	notRead: string | null;
 	problems: readonly { id: string; summary: string }[];
 	/** The places in the work that the observation cites. */

@@ -419,8 +419,9 @@ The history states three more facts of a result whose words it may copy:
   `DIFFERENT` includes an edit of only the title or the description.
   `UNKNOWN` applies to other kinds and to a source that is unavailable or withheld.
   It also applies to a result whose words the history may not copy.
-- `notRead` is the line that says what the capture left out of the sources that the result rests on.
-  The server makes it from the capture fact `leftOut`, never from words of the model.
+- `notRead` is the line that says what the capture left out.
+  It covers the reviewed work and the other sources that the result names.
+  The server makes it from the capture facts `leftOut` and `ownSources`, never from words of the model.
   It is absent when Hephaestus knows of nothing that it left out, or when an earlier release captured the result.
 
 A history read ends no result.

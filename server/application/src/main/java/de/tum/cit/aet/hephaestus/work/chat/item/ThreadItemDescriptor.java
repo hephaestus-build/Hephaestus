@@ -66,7 +66,7 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     @Override
     public ItemEvidence evidence() {
         // The thread record holds the opening message and its replies.
-        return new ItemEvidence("contracts/items/chat.thread.schema.json", RECORD_SOURCE);
+        return ItemEvidence.record("contracts/items/chat.thread.schema.json", RECORD_SOURCE);
     }
 
     @Override

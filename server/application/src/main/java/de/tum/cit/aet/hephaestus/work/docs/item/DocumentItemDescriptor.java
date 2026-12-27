@@ -83,7 +83,7 @@ public class DocumentItemDescriptor implements ItemDescriptor {
     @Override
     public ItemEvidence evidence() {
         // The document record holds its body.
-        return new ItemEvidence("contracts/items/docs.document.schema.json", DocumentContentSource.SOURCE);
+        return ItemEvidence.record("contracts/items/docs.document.schema.json", DocumentContentSource.SOURCE);
     }
 
     @Override

@@ -15,7 +15,8 @@ public record TrialOutcomeDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "What Hephaestus did not read of the sources that the outcome rests on, as text to show."
-                        + " Absent when it knows of nothing that it left out.")
+                description =
+                        "What Hephaestus did not read of the work and of the other sources that the outcome names, as text to show."
+                                + " Absent when it knows of nothing that it left out.")
         @Nullable
         String notRead) {}

@@ -57,7 +57,7 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        return new ItemEvidence("contracts/items/team/board.schema.json", CapturedWorkSource.ELEMENTS);
+        return new ItemEvidence("contracts/items/team/board.schema.json", CapturedWorkSource.ELEMENTS, Set.of());
     }
 
     @Override

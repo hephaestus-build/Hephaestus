@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
@@ -22,6 +22,12 @@ public record ReviewCaptureDecision(
      */
     public static final String LEFT_OUT = "leftOut";
 
+    /**
+     * The fact that lists the sources of the reviewed work itself that the practice reads. A result speaks for them also
+     * when it names none of them, such as a Not met on something that the work lacks.
+     */
+    public static final String OWN_SOURCES = "ownSources";
+
     public ReviewCaptureDecision {
         facts = facts.deepCopy();
     }
@@ -36,7 +42,8 @@ public record ReviewCaptureDecision(
     }
 
     /**
-     * What a capture left out of the sources that a result rests on, in one line for the result's reader.
+     * What a capture left out, in one line for the result's reader. It covers the practice's {@link #OWN_SOURCES} and the
+     * sources that the result names.
      *
      * @param facts the recorded facts of the capture
      * @param sourceKinds the sources that the result cites or consulted
@@ -44,11 +51,13 @@ public record ReviewCaptureDecision(
      */
     public static @Nullable String notRead(@Nullable JsonNode facts, Collection<String> sourceKinds) {
         if (facts == null) return null;
-        var partial = new ArrayList<List<String>>();
-        for (var kind : new TreeSet<>(sourceKinds)) {
+        var kinds = new TreeSet<>(sourceKinds);
+        facts.path(OWN_SOURCES).forEach(kind -> kinds.add(kind.asString()));
+        var partial = new LinkedHashMap<String, List<String>>();
+        for (var kind : kinds) {
             var codes = facts.path(LEFT_OUT).path(kind);
             if (codes.isArray())
-                partial.add(codes.valueStream().map(JsonNode::asString).toList());
+                partial.put(kind, codes.valueStream().map(JsonNode::asString).toList());
         }
         return NotReadLine.of(partial);
     }

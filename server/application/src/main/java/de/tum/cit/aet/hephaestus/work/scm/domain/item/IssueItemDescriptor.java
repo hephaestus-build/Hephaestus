@@ -79,7 +79,8 @@ public class IssueItemDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        return new ItemEvidence("contracts/items/scm/issue.schema.json", IssueContentSource.CORE);
+        return new ItemEvidence(
+                "contracts/items/scm/issue.schema.json", IssueContentSource.CORE, Set.of(IssueContentSource.COMMENTS));
     }
 
     @Override

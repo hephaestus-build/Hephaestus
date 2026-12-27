@@ -1185,11 +1185,9 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(prepared.folderIndex()).isNotNull();
         }
         var facts = assertDecision(job, ReviewPracticeStatus.READY).facts();
-        assertThat(ReviewCaptureDecision.notRead(facts, List.of("docs.document.core")))
-                .isEqualTo("Some messages were not read.");
-        assertThat(ReviewCaptureDecision.notRead(facts, List.of("scm.pull-request.core")))
-                .as("a source that the capture did not read only in part")
-                .isNull();
+        assertThat(ReviewCaptureDecision.notRead(facts, List.of()))
+                .as("the document is the reviewed work, so its gap shows although the result names no source")
+                .isEqualTo("Part of the work was not read.");
     }
 
     @Test

@@ -118,7 +118,7 @@ final class FixtureIntegration {
 
             @Override
             public ItemEvidence evidence() {
-                return new ItemEvidence("fixture/widget.schema.json", new SourceKind("fixture.widget.parts"));
+                return ItemEvidence.record("fixture/widget.schema.json", new SourceKind("fixture.widget.parts"));
             }
 
             @Override

@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** What the capture of each result left out of the sources that the result cites or consulted. */
+/** What the capture of each result left out of the reviewed work and of the other sources that the result names. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

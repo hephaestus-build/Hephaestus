@@ -28,7 +28,7 @@ class NotReadLinesTest extends BaseUnitTest {
     private final NotReadLines lines = new NotReadLines(practices, problems);
 
     @Test
-    void shouldNameOnlyWhatTheCaptureLeftOutOfTheSourcesThatAResultOrItsProblemsRestOn() {
+    void shouldNameWhatTheCaptureLeftOutOfTheWorkAndOfTheSourcesThatAResultOrItsProblemsName() {
         var cites = result(1, """
                 {"citations": [{"sourceKind": "team.board.document"}]}""");
         var consults = result(2, """
@@ -39,6 +39,8 @@ class NotReadLinesTest extends BaseUnitTest {
                 {"citations": [{"sourceKind": "scm.pull-request.core"}]}""");
         var olderRelease = result(5, """
                 {"citations": [{"sourceKind": "team.board.document"}]}""");
+        var namesNoSource = result(6, """
+                {"citations": []}""");
         String leftOut = """
                 {"leftOut": {"team.board.document": ["IMAGE"], "scm.pull-request.comments": ["WORDS_LEFT_OUT"]}}""";
         when(practices.sourceCaptures(eq(WORKSPACE), any(), any()))
@@ -47,16 +49,22 @@ class NotReadLinesTest extends BaseUnitTest {
                         capture(2, leftOut),
                         capture(3, leftOut),
                         capture(4, leftOut),
-                        capture(5, "{}")));
+                        capture(5, "{}"),
+                        capture(6, """
+                                {"ownSources": ["scm.pull-request.comments", "scm.pull-request.core"],
+                                 "leftOut": {"scm.pull-request.comments": ["NOTE_NOT_STORED"],
+                                             "scm.linked-work-items": ["LINKED_WORK_NOT_PROVEN_COMPLETE"]}}""")));
         when(problems.findCitations(eq(WORKSPACE), any()))
                 .thenReturn(List.of(new ProblemRepository.Citations(problemCites.getId(), JSON.readTree("""
                         [{"sourceKind": "team.board.document"}]"""))));
 
-        assertThat(lines.of(WORKSPACE, List.of(cites, consults, problemCites, restsOnNeither, olderRelease)))
+        assertThat(lines.of(
+                        WORKSPACE, List.of(cites, consults, problemCites, restsOnNeither, olderRelease, namesNoSource)))
                 .isEqualTo(Map.of(
                         cites.getId(), "Images were not read.",
-                        consults.getId(), "Some messages were not read.",
-                        problemCites.getId(), "Images were not read."));
+                        consults.getId(), "Some messages may not have been read.",
+                        problemCites.getId(), "Images were not read.",
+                        namesNoSource.getId(), "Some messages were not read."));
     }
 
     private static Result result(long practice, String evidence) {
