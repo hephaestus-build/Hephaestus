@@ -34,6 +34,7 @@ const platform = vi.hoisted(() => ({
 vi.mock("@wxt-dev/browser", () => ({
 	browser: {
 		...fakeBrowser,
+		management: { getSelf: async () => ({ installType: "admin" }) },
 		identity: platform.identity,
 		permissions: platform.permissions,
 		scripting: platform.scripting,
@@ -150,6 +151,17 @@ async function harness() {
 		},
 		ask: async (request: RpcRequest) => worker.handleMessage(request, sender),
 	};
+}
+
+function requireNewerExtension(h: Awaited<ReturnType<typeof harness>>) {
+	vi.spyOn(fakeBrowser.runtime, "getManifest").mockReturnValue({
+		name: "Hephaestus",
+		manifest_version: 3,
+		version: "1.9.0",
+	});
+	h.release.mockImplementation(async () =>
+		Response.json({ version: "2.0.0", oldestExtensionVersion: "1.10.0" }),
+	);
 }
 
 beforeEach(() => {
@@ -320,6 +332,84 @@ describe("worker instance transitions", () => {
 		expect(new Set(h.sent.map(({ path }) => path))).toStrictEqual(
 			new Set(["/.well-known/hephaestus.json"]),
 		);
+	});
+
+	it("keeps open reports blocked when Chrome restarts the worker", async () => {
+		const h = await harness();
+		requireNewerExtension(h);
+		await h.ask({ type: "get-state" });
+		vi.resetModules();
+		const fresh = await import("~/background/worker");
+		const inline = {
+			id: ID,
+			url: `chrome-extension://${ID}/inline.html`,
+			frameId: 2,
+			tab: { id: 42 },
+		};
+		for (const type of ["list-results", "get-work-feedback"]) {
+			await expect(
+				fresh.handleMessage({ type, workspaceSlug: "team" }, inline),
+			).resolves.toMatchObject({
+				ok: false,
+				error: { code: "server" },
+			});
+		}
+		expect(h.sent.map(({ path }) => path)).toStrictEqual(["/.well-known/hephaestus.json"]);
+	});
+
+	it("keeps the update instructions when a blocked session needs a new access token", async () => {
+		const h = await harness();
+		requireNewerExtension(h);
+		const { epoch } = await h.session.snapshot();
+		await h.session.adopt(
+			{ issuer: A, tokens: { ...tokens("expired"), accessTokenExpiresAt: "2020-01-01T00:00:00Z" } },
+			epoch,
+		);
+		await h.ask({ type: "get-state" });
+		await expect(h.session.access()).rejects.toThrow("Ask your organization");
+		expect(h.refresh).not.toHaveBeenCalled();
+	});
+
+	it("blocks account, report, sign-in and setup requests when the extension is too old", async () => {
+		const h = await harness();
+		requireNewerExtension(h);
+		const mismatch = {
+			status: "extension-too-old",
+			extensionVersion: "1.9.0",
+			oldestExtension: "1.10.0",
+			installation: "managed",
+		};
+		await expect(h.ask({ type: "get-state" })).resolves.toMatchObject({
+			ok: true,
+			data: { session: mismatch },
+		});
+		await expect(
+			h.handleMessage(
+				{ type: "get-context" },
+				{ id: ID, url: `chrome-extension://${ID}/inline.html`, frameId: 2, tab: { id: 42 } },
+			),
+		).resolves.toMatchObject({ ok: true, data: { ...mismatch, instanceHost: "a.test" } });
+		await expect(h.ask({ type: "list-sign-in-options" })).resolves.toMatchObject({ ok: false });
+		await expect(h.ask({ type: "sign-in", registrationId: "github" })).resolves.toMatchObject({
+			ok: false,
+		});
+		expect(h.launch).not.toHaveBeenCalled();
+		await expect(h.ask({ type: "configure-instance", origin: B.origin })).resolves.toMatchObject({
+			ok: false,
+			error: {
+				message:
+					"You have extension version 1.9.0. Hephaestus on b.test needs extension version 1.10.0 or newer. Ask your organization to update the extension in Chrome.",
+			},
+		});
+		expect(new Set(h.sent.map(({ path }) => path))).toStrictEqual(
+			new Set(["/.well-known/hephaestus.json"]),
+		);
+		h.release.mockImplementation(async () => Response.json({ version: "1.0.0" }));
+		await expect(h.ask({ type: "get-state" })).resolves.toMatchObject({
+			ok: true,
+			data: { session: { status: "consent-required" } },
+		});
+		expect(h.user).toHaveBeenCalledOnce();
 	});
 
 	it("reads the account again once the server has upgraded", async () => {

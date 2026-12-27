@@ -158,6 +158,8 @@ A server that stops between the commit and the count loses that count.
 | `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
 | `practice_result_source_gaps_total` | Counter | `item`, `source`, `gap`, `declared` | Results that admission withheld because the capture left out part of a source that the result speaks for |
+| `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
+| `practice_review_wake_age_seconds` | Gauge | None | The time that the oldest due check of an event or its source has waited. `0` when none is due or the agent is off |
 
 `kind` is `item` or `scan`.
 `status` is `complete`, `partial`, `failed` or `cancelled`.

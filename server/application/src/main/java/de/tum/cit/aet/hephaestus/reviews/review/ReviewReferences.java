@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.SubmittedVersionDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.trace.ItemTraceRepository;
+import de.tum.cit.aet.hephaestus.reviews.trace.ReviewEventHistory;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.util.HashMap;
@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -28,7 +27,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ReviewReferences {
     private final ProductReferenceQuery references;
-    private final ItemTraceRepository events;
+    private final ReviewEventHistory events;
     private final ReviewContentStates contentStates;
     private final SubmittedVersions submittedVersions;
     private final TeamContentReader teamContent;
@@ -46,7 +45,7 @@ class ReviewReferences {
         return references.items(ws, itemIds);
     }
 
-    /** Each kind in one query for the whole page. */
+    /** Loads the event facts and their decisions in batches for the whole page. */
     PageRefs read(long ws, List<Review> page, @Nullable TeamContent content) {
         var items = references.items(
                 ws, page.stream().map(Review::getItemId).distinct().toList());
@@ -55,10 +54,7 @@ class ReviewReferences {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        Map<UUID, ItemEventDTO> eventById = eventIds.isEmpty()
-                ? Map.of()
-                : events.events(ws, eventIds).stream()
-                        .collect(Collectors.toMap(ItemTraceRepository.EventRow::getId, ReviewReferences::eventOf));
+        var eventById = events.references(ws, eventIds);
         return new PageRefs(items, eventById, contentStates.forReader(ws, page, content));
     }
 
@@ -125,19 +121,5 @@ class ReviewReferences {
                             item.path(),
                             item.removedAt());
         }
-    }
-
-    private static ItemEventDTO eventOf(ItemTraceRepository.EventRow row) {
-        return new ItemEventDTO(
-                row.getId(),
-                Long.toString(row.getItemId()),
-                row.getName(),
-                row.getItemVersion(),
-                row.getOccurredAt(),
-                row.getFoundBy(),
-                ItemEventDTO.stateShownToStaff(row.getState(), row.getReason()),
-                ItemEventDTO.shownToStaff(row.getReason()),
-                row.getDecidedAt(),
-                row.getReviewId());
     }
 }

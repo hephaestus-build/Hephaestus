@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.api;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -8,10 +8,8 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Every transition of an open item event occasion: its state, its role in the window and what happened give its next
- * step. A decided occasion never changes. Each writer of an occasion's state applies this table: the review's own
- * transaction, the listener under the workspace lock, the ledger's pin, and the reaper, whose bulk update the tests
- * hold to the {@link Outcome#EXPIRED} cell.
+ * The state, place in the window and outcome determine the decision for each occasion.
+ * A terminal decision cannot change.
  *
  * <p>An older occasion coalesces only into a review that committed and used it. Otherwise it ends withheld with its
  * own reason, or it stays open and the ledger offers it again.
@@ -61,7 +59,7 @@ public final class OccasionSettlement {
         OCCASION_UNAVAILABLE,
         /** The source confirmed that the item was removed, or the workspace can no longer see it. */
         ITEM_UNAVAILABLE,
-        /** A capture fault: the publication fails and is sent again. */
+        /** A capture fault: the worker keeps the request for its next attempt. */
         FAULT,
         /** The item left the workspace index before the window was read. */
         WITHDRAWN,

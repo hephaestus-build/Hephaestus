@@ -272,15 +272,13 @@ erDiagram
         VARCHAR(16) found_by "NOT NULL"
         BIGINT actor_user_id FK
         BIGINT requested_by_id FK
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(48) reason
-        TIMESTAMPTZ decided_at "NOT NULL"
-        TIMESTAMPTZ last_attempted_at
-        TIMESTAMPTZ retry_at
         VARCHAR(1024) pending_fence
         JSONB evidence
         TIMESTAMPTZ evidence_expires_at
         VARCHAR(512) source_key UK
+        VARCHAR(24) stop_reason
+        TIMESTAMPTZ pin_due_at
+        TIMESTAMPTZ recorded_at "NOT NULL"
     }
 
     Label {

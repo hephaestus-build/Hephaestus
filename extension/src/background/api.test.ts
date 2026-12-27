@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +18,8 @@ import {
 	SessionStore,
 } from "~/background/session";
 import { required } from "~/testing/required";
+
+vi.mock("@wxt-dev/browser", () => ({ browser: fakeBrowser }));
 
 const NOW = Date.parse("2026-09-26T12:00:00Z");
 const A: Issuer = {
