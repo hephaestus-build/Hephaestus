@@ -1,0 +1,15 @@
+# The order in which the other modules clear their references to an erased account, all in one transaction.
+ActionPersonDataCatalog
+PasskeyErasureAdapter
+PrivacyAccountErasureAdapter
+LlmSettingsAccountErasureAdapter
+ConnectionAuditAccountErasureAdapter
+SilentModePersonDataCatalog
+NotificationAccountErasureAdapter
+PracticesPersonDataCatalog
+PersonalGoalErasureAdapter
+SlackPersonalContextErasureAdapter
+FeedbackAccountErasureAdapter
+ResearchDisclosureAccountErasureAdapter
+PersonalSpaceErasureAdapter
+WorkspaceOnboardingLifecycle
