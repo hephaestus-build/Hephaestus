@@ -558,9 +558,9 @@ void test("a review by questions gets what the program prepared, and each model 
 });
 
 /** The SDK sends a failure again whose text names a rate limit. */
-const refusedIn = async (rule?: string, text = "rate limit") =>
+const refusedIn = async (rule?: string, text = "rate limit", program = REVIEW_ONLY) =>
 	attempt({
-		program: REVIEW_ONLY,
+		program,
 		practices: [A, B].map((slug) => ({
 			slug,
 			session: slug === A ? { refusedCalls: { status: 403, rule, text } } : {},
@@ -596,6 +596,20 @@ void describe("a model call that the proxy refuses", () => {
 		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["BUDGET", "NOT_MET"]);
 		assert.equal(callsOfA(requests), 1);
 		assert.equal(stepsOf("AGENT")[0]?.reason, "LIMIT");
+	});
+
+	void test("outside ctx.each leaves the other practice open, and the next attempt reviews only that one", async () => {
+		const program = `
+			for (const assignment of ctx.assignments) {
+				ctx.answer(assignment, await ctx.review("check-practice", assignment));
+			}`;
+		const first = await refusedIn("PRACTICE_BUDGET", "", program);
+		assert.deepEqual([...first.staged.keys()], [A], first.exit.stderr);
+		assert.equal(first.outcomeOf(A), "BUDGET");
+		assert.equal(first.admitted, 0);
+		const next = await attempt({ program, practices: [{ slug: B }], runs: [[B]] });
+		assert.equal(next.exit.status, 0, next.exit.stderr);
+		assert.equal(next.outcomeOf(B), "NOT_MET");
 	});
 
 	for (const packaged of [true, false]) {

@@ -443,8 +443,8 @@ void describe("a failure", () => {
 		assert.deepEqual([a, b], ["too-large: big.ts was not read completely", ANSWERED_B]);
 	});
 
-	void test("keeps a reason of the host that the program passes on", async () => {
-		const { outcome, b } = await run(
+	void test("of one practice does not reach another one when the program passes it on", async () => {
+		const { outcome, a, b } = await run(
 			`const [a] = ctx.assignments;
 			let failure;
 			await ctx.each([a], async () => {
@@ -453,8 +453,8 @@ void describe("a failure", () => {
 			throw failure;`,
 			{ review: failing(new UnratedError("budget", "no budget left")) },
 		);
-		assert.deepEqual(outcome.failure, { stopReason: "budget", error: "no budget left" });
-		assert.equal(b, "budget: no budget left");
+		assert.deepEqual(outcome.failure, { stopReason: "error", error: "no budget left" });
+		assert.deepEqual([a, b], ["budget: no budget left", "error: no budget left"]);
 	});
 
 	void test("of a service is no cancel while the host did not cancel", async () => {
@@ -494,6 +494,20 @@ void describe("a failure", () => {
 		assert.match(b, /^error: /u);
 		assert.deepEqual(steps, []);
 	});
+
+	for (const reason of ["budget", "too-large", "off-format"] as const) {
+		void test(`of a review outside ctx.each keeps "${reason}" for its practice, and the others stay open`, async () => {
+			const { a, b, steps } = await run(
+				`
+				const [a, b] = ctx.assignments;
+				ctx.answer(a, await ctx.review("check-practice", a).catch(() => null));
+				ctx.answer(b, await ctx.review("check-practice", b));`,
+				{ review: failing(new UnratedError(reason, "no result")) },
+			);
+			assert.deepEqual([a, b], [`${reason}: no result`, "error: no result"]);
+			assert.deepEqual(steps, [`check-practice ${A.practice}`]);
+		});
+	}
 
 	void test("comes from two steps at once, and stops the first one", async () => {
 		let stopped = false;

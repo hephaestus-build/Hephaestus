@@ -94,6 +94,13 @@ const reasonOfStep = (error: unknown): UnratedReason => {
 	return reason === "cancelled" ? "error" : reason;
 };
 
+/**
+ * A program cannot give a reason of its own or pass one on: that would end practices that the host never tried. Only
+ * `too-large` counts, because the kits give it for a file that the host read in part.
+ */
+const reasonOfProgram = (reason: UnratedReason | undefined): UnratedReason =>
+	reason === "too-large" ? reason : "error";
+
 /** Runs the program of one package until it ends, fails or reaches its deadline. */
 export async function runWorkflow(
 	job: WorkflowJob,
@@ -118,8 +125,6 @@ export async function runWorkflow(
 	const outstanding = new Set<Promise<void>>();
 	/** The practices that the program asked a review for. */
 	const reviewed = new Set<string>();
-	/** The reasons that the host gave the program for a failure. */
-	const told = new Set<UnratedReason>();
 	let ended: { failure?: WorkflowFailure } | undefined;
 	let started = false;
 	let lastRequestId = -1;
@@ -151,13 +156,10 @@ export async function runWorkflow(
 		}
 	};
 	/**
-	 * A program can pass on a reason of the host, and cannot make one up. Only `too-large` counts from the program too:
-	 * the kits give it for a file that the host read in part, and it ends only practices of this run.
+	 * A failure ends the practice that its step names, or else the practice of the round. Outside `ctx.each` it also ends
+	 * the run. The other practices then get no reason of a practice that is not theirs, so they stay open.
 	 */
-	const reasonOfProgram = (reason: UnratedReason | undefined): UnratedReason =>
-		reason === "too-large" || (reason !== undefined && told.has(reason)) ? reason : "error";
-	/** A failure inside `ctx.each` ends the practice of the round. Any other failure ends the run. */
-	const fail = (error: unknown) => {
+	const fail = (error: unknown, named: Assignment | null = current) => {
 		if (ended !== undefined) {
 			return;
 		}
@@ -166,17 +168,20 @@ export async function runWorkflow(
 			return;
 		}
 		const failure = { stopReason: reasonOfStep(error), error: cut(messageOf(error)) };
-		if (current === null) {
+		if (named === null) {
 			end(failure);
 			return;
 		}
-		answers.fail(current.key, failure);
+		answers.fail(named.key, failure);
+		if (current === null) {
+			end({ ...failure, stopReason: "error" });
+			return;
+		}
 		open?.call.abort(new UnratedError("cancelled", "the work on this practice failed"));
 	};
-	const refuse = (id: number, error: unknown) => {
-		fail(error);
+	const refuse = (id: number, error: unknown, named?: Assignment) => {
+		fail(error, named);
 		const reason = reasonOfStep(error);
-		told.add(reason);
 		reply({ kind: "step-failed", id, reason, message: cut(messageOf(error)) });
 	};
 
@@ -194,6 +199,7 @@ export async function runWorkflow(
 	const runStep = (
 		id: number,
 		work: (signal: AbortSignal, answerTo: (id: number) => void) => Promise<Candidate | null>,
+		named?: Assignment,
 	) => {
 		const call = new AbortController();
 		const signal = AbortSignal.any([services.signal, stopped.signal, call.signal]);
@@ -211,7 +217,7 @@ export async function runWorkflow(
 					reply({ kind: "step-done", id: request, ...(value === null ? {} : { value }) });
 				} catch (error) {
 					open = null;
-					refuse(request, error);
+					refuse(request, error, named);
 				} finally {
 					settled.resolve(undefined);
 				}
@@ -269,7 +275,6 @@ export async function runWorkflow(
 		} catch (error) {
 			step.failure ??= error;
 			const reason = reasonOfStep(error);
-			told.add(reason);
 			reply({ kind: "read-failed", id, reason, message: cut(messageOf(error)) });
 		} finally {
 			step.inFlight -= 1;
@@ -302,20 +307,24 @@ export async function runWorkflow(
 		}
 		const parsed = parseReviewOptions(options);
 		if ("error" in parsed) {
-			refuse(id, new Error(parsed.error));
+			refuse(id, new Error(parsed.error), assignment);
 			return;
 		}
 		if (reviewed.has(key)) {
-			refuse(id, new UnratedError("refused", "a run reviews each practice only once"));
+			refuse(id, new UnratedError("refused", "a run reviews each practice only once"), assignment);
 			return;
 		}
 		reviewed.add(key);
-		runStep(id, async (signal) => {
-			const candidate = await services.review({ name: step, assignment }, parsed.options, signal);
-			signal.throwIfAborted();
-			answers.reviewed(key, candidate);
-			return candidate;
-		});
+		runStep(
+			id,
+			async (signal) => {
+				const candidate = await services.review({ name: step, assignment }, parsed.options, signal);
+				signal.throwIfAborted();
+				answers.reviewed(key, candidate);
+				return candidate;
+			},
+			assignment,
+		);
 	};
 
 	const beginRound = ({ id, key }: Extract<WorkflowMessage, { kind: "each" }>) => {

@@ -99,9 +99,9 @@ The captured record of the work can still name a person.
 
 - **Steps.** A program runs one step at a time. It can read the work only inside `ctx.read`. The name of a step is one that `workflow.json` lists. Another name fails.
 - **One review.** A program can review each practice once. Each further `ctx.review` for this practice fails, also after a failed one.
-- **Failures.** A failed step inside `ctx.each` ends the work on that practice, and the next one starts. A failed step outside it ends the program. The program cannot catch such a failure: the host takes no more steps and answers after it.
+- **Failures.** A failed step inside `ctx.each` ends the work on that practice, and the next one starts. A failed step outside it ends the program. Only the practice that the step names gets its reason. The other practices without an answer stay open. The program cannot catch such a failure: the host takes no more steps and answers after it.
 - **Answers.** `ctx.answer` hands over what `ctx.review` returned for the same assignment. The host refuses a changed answer, two different answers and an answer to an unknown key.
-- **Reasons.** A program can pass on the reason of a failure that the host gave it. `too-large` also counts when the package or a kit gives it. The host records any other reason as `error`.
+- **Reasons.** `too-large` counts when the package or a kit gives it. The host records any other reason of a program as `error`, also one that the host gave it.
 - **End.** The answers that the program gave before a failure or the deadline count. After a cancel, none counts.
 - **Same calls again.** A program must make the same calls when it runs again. Thus `Date` without a value, `performance.now`, `process.hrtime`, `Temporal.Now`, `Math.random` and the random functions of `crypto` throw.
 - **Imports.** A package can import the script API and its own `lib/<name>.ts`.
