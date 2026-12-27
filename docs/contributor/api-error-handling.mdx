@@ -239,11 +239,11 @@ The person saw an earlier version. `what` names the part that changed.
 
 ### turned-off
 
-A setting prevents the action. `what` names the feature. `by` names the scope that turned it off.
+The API reserves this type for a feature that a setting disables. The server does not send it.
 
 ### no-model
 
-The workspace has no model that can do this work.
+The API reserves this type for a workspace without a suitable model. The server does not send it.
 
 ### notice-required
 
@@ -467,7 +467,7 @@ Outline does not know the collection. A change of the state of a collection that
 
 ### workspace-budget-exceeded
 
-The sandbox workspace is larger than its byte budget. `workspaceBytes` and `workspaceByteBudget` give the sizes.
+The sandbox workspace exceeds its byte budget. The sandbox gateway uses `workspaceBytes` and `workspaceByteBudget` for the two sizes. The public API does not send these fields.
 
 ### workspace-owner-required
 
