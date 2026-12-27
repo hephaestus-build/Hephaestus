@@ -10,12 +10,16 @@ import java.util.UUID;
  * for a composition.
  */
 public interface ReviewJobOutputs {
-    /** The reviews among {@code reviewIds} with a job that still stores its output, a step's contents or a copy of the work. */
+    /**
+     * The reviews among {@code reviewIds} with a job that still stores its output, a step's contents or a copy of the
+     * work.
+     */
     Set<UUID> reviewsHoldingOutput(long workspaceId, Collection<UUID> reviewIds);
 
     /**
-     * Clears the output of the reviews' settled jobs and the contents of their steps, and deletes their copy of the work. A job that is not settled can
-     * still read them, so it keeps them. A settled job that is queued or running again, to compose, loses them.
+     * Clears the output of the reviews' settled jobs and the contents of their steps, and deletes their copy of the
+     * work. A job that is not settled can still read them, so it keeps them. A settled job that is queued or running
+     * again, to compose, loses them.
      *
      * @return the outputs and the steps cleared plus the copies deleted
      */
