@@ -222,9 +222,17 @@ export const sessionScriptSchema = z.strictObject({
 	calls: z
 		.array(z.union([z.literal("hang"), scriptedToolSchema, z.array(scriptedToolSchema)]))
 		.optional(),
-	/** On the real SDK: how the model proxy refuses each call of the practice, with the rule that it names, if any. */
+	/**
+	 * On the real SDK: how the model proxy refuses each call of the practice, with the rule that it names, if any. The
+	 * calls before `after` get their answer.
+	 */
 	refusedCalls: z
-		.object({ status: z.number(), rule: z.string().optional(), text: z.string() })
+		.object({
+			status: z.number(),
+			rule: z.string().optional(),
+			text: z.string(),
+			after: z.number().int().optional(),
+		})
 		.optional(),
 	/** What admission would refuse of a checked result. */
 	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
@@ -664,9 +672,9 @@ const urlOf = (input: string | URL | Request) =>
 const stepHeaderOf = (init?: RequestInit) => new Headers(init?.headers).get("x-agent-step");
 
 /** How the proxy refuses a model call, for one practice or for all of them; undefined when it takes the call. */
-function refusalOf(script: SessionScript | undefined): Response | undefined {
+function refusalOf(script: SessionScript | undefined, calls: number): Response | undefined {
 	const refused = script?.refusedCalls;
-	if (refused !== undefined) {
+	if (refused !== undefined && calls >= (refused.after ?? 0)) {
 		return Response.json(
 			{ error: { message: refused.text } },
 			{
@@ -701,6 +709,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	const answersOf = new Map(
 		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.answers ?? [])]]),
 	);
+	const callCounts = new Map<string, number>();
 	const callsOf = new Map(
 		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.calls ?? [])]]),
 	);
@@ -754,7 +763,9 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		capture("model-asked", true);
 		const asked = seenByProvider(request);
 		capture("model-requests", { ...asked, step: stepHeaderOf(init) });
-		const refusal = refusalOf(scripts[asked.slug]);
+		const before = callCounts.get(asked.slug) ?? 0;
+		callCounts.set(asked.slug, before + 1);
+		const refusal = refusalOf(scripts[asked.slug], before);
 		if (refusal !== undefined) {
 			return refusal;
 		}

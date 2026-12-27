@@ -122,11 +122,15 @@ When two practices of a review name the same check of a package, the second one 
 
 A practice with questions gets the options of `ctx.review` in the turn of each question.
 
+The list of captured files names only the files that the host could recognise in the calls of the session.
+A search of a directory adds no file to the list, and the list stays complete.
+
 The program gets the candidate without its read receipts.
 Its own reads count for each practice that they were made for. A read outside `ctx.each` counts for all.
 
 The runner stages each answer when the program ends, also after a failure, a deadline or a lost gateway. Only a cancel stages nothing.
 The run's own step succeeds only when each practice in `assignments` has its end, also one whose inputs the runner could not read.
+
 A staged answer names the step of the `ctx.review` call that gave it. A practice that a run checks can stage no result without that step.
 The server accepts only an `AGENT` step of the run that checks this practice, which succeeded for this job on its current copy of the work. It stores the step beside the practice.
 

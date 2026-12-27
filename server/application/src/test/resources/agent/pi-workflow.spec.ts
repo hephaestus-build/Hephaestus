@@ -485,6 +485,22 @@ void describe("a later attempt", () => {
 		);
 	});
 
+	void test("uses a stored review that searched a directory", async () => {
+		const first = await attempt({
+			program: REVIEW_ONLY,
+			practices: [{ slug: A, session: { bash: 'rg -n "foo" evidence/src' } }, { slug: B }],
+			sessions: { [B]: "crash" },
+			change: (cwd) => {
+				mkdirSync(path.join(cwd, "evidence/src"));
+				writeFileSync(path.join(cwd, "evidence/src/a.ts"), "foo\n");
+			},
+		});
+		assert.deepEqual([...first.staged.keys()], [], first.exit.stderr);
+		const { outcomeOf, asked } = await attempt({ program: REVIEW_ONLY });
+		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["NOT_MET", "NOT_MET"]);
+		assert.deepEqual(asked, [B]);
+	});
+
 	void test("does not use a stored review of a file that is another one now", async () => {
 		await lostInB(REVIEW_ONLY);
 		const { outcomeOf, asked } = await attempt({ program: REVIEW_ONLY, change: changed });
@@ -542,14 +558,32 @@ void test("a review by questions gets what the program prepared, and each model 
 });
 
 /** The SDK sends a failure again whose text names a rate limit. */
-const refusedIn = async (rule?: string, text = "rate limit", slugs = [A, B]) =>
+const refusedIn = async (rule?: string, text = "rate limit") =>
 	attempt({
 		program: REVIEW_ONLY,
-		practices: slugs.map((slug) => ({
+		practices: [A, B].map((slug) => ({
 			slug,
 			session: slug === A ? { refusedCalls: { status: 403, rule, text } } : {},
 		})),
-		runs: [slugs],
+		realSdk: true,
+	});
+/** The review of one practice, whose model calls the proxy refuses after `answered` of them. */
+const aloneRefused = async (rule: string, { answered = 0, packaged = true } = {}) =>
+	attempt({
+		program: REVIEW_ONLY,
+		practices: [
+			{
+				slug: A,
+				session: {
+					calls: Array.from({ length: answered }, () => ({
+						tool: "bash",
+						args: { command: "ls" },
+					})),
+					refusedCalls: { status: 403, rule, text: "", after: answered },
+				},
+			},
+		],
+		runs: packaged ? [[A]] : [],
 		realSdk: true,
 	});
 const callsOfA = (requests: readonly unknown[]) =>
@@ -562,12 +596,22 @@ void describe("a model call that the proxy refuses", () => {
 		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["BUDGET", "NOT_MET"]);
 		assert.equal(callsOfA(requests), 1);
 		assert.equal(stepsOf("AGENT")[0]?.reason, "LIMIT");
+	});
 
-		// Also a review of that practice alone ends, and does not look like a provider that is away.
-		steps = [];
-		const alone = await refusedIn("PRACTICE_BUDGET", "", [A]);
-		assert.equal(alone.exit.status, 0, alone.exit.stderr);
-		assert.equal(alone.outcomeOf(A), "BUDGET");
+	for (const packaged of [true, false]) {
+		void test(`for the limit of the only practice ends the review, ${packaged ? "with" : "without"} a package`, async () => {
+			const { exit, outcomeOf, admitted } = await aloneRefused("PRACTICE_BUDGET", { packaged });
+			assert.equal(exit.status, 0, exit.stderr);
+			assert.equal(outcomeOf(A), "BUDGET");
+			assert.equal(admitted, 1);
+		});
+	}
+
+	void test("for the step of the only practice asks for another attempt, also after an answer", async () => {
+		const { exit, staged, requests } = await aloneRefused("STEP_REFUSED", { answered: 1 });
+		assert.equal(exit.status, 76, exit.stderr);
+		assert.deepEqual([...staged.keys()], []);
+		assert.equal(callsOfA(requests), 2);
 	});
 
 	void test("for its step ends that step alone, and its practice stays open", async () => {
@@ -635,4 +679,17 @@ void test("a gateway that is lost between two reviews keeps the first answer and
 	assert.equal(exit.status, 75, exit.stderr);
 	assert.deepEqual([...staged.keys()], [A]);
 	assert.deepEqual(asked, [A]);
+});
+
+void test("a run of failures cannot seal", async () => {
+	const { exit, outcomeOf, admitted } = await attempt({
+		withoutModel: [A],
+		program: `
+			const [first, second] = ctx.assignments;
+			ctx.answer(second, {});
+			ctx.answer(first, await ctx.review("check-practice", first));`,
+	});
+	assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["EXECUTION_FAILED", "ANSWER_INVALID"]);
+	assert.equal(exit.status, 1, exit.stderr);
+	assert.equal(admitted, 0);
 });

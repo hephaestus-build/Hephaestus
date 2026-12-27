@@ -189,7 +189,8 @@ public final class SandboxLayout {
     /**
      * Exit code emitted by the Pi runner when it reached no practice and every model call it made went
      * unanswered. Nothing about the reviewed work was measured, so there is nothing to record and
-     * nothing a second attempt would repeat — the work is requeued, like an unreachable server.
+     * nothing a second attempt would repeat — the work is requeued, like an unreachable server. The runner also emits it
+     * when the gateway refused a step and no practice has a result, also after answered calls.
      */
     public static final int EXIT_PROVIDER_UNREACHABLE = 76;
 

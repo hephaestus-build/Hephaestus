@@ -5,7 +5,7 @@
 // practice, also when the program then fails.
 
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import nodePath from "node:path";
 
 import { GatewayUnavailableError } from "./gateway-connection.ts";
@@ -339,7 +339,19 @@ export async function runWorkflowRun(
 		}
 	}
 
-	/** Only the captured work: a session's own files in the workspace are gone in the next attempt. */
+	/** A search can name a directory, which has no digest. A path that is gone is no directory. */
+	function isDirectory(file: string): boolean {
+		try {
+			return statSync(nodePath.join(cwd, file)).isDirectory();
+		} catch {
+			return false;
+		}
+	}
+
+	/**
+	 * Only the captured work: a session's own files in the workspace are gone in the next attempt. The list names only
+	 * the files that the host could recognise in the session's calls, so not the ones that a search of a directory read.
+	 */
 	function capturedFiles(slug: string) {
 		const git = `${paths.repositoryRoot}/.git/`;
 		const captured = [...(records.sessionFiles.get(slug) ?? [])]
@@ -347,7 +359,9 @@ export async function runWorkflowRun(
 				(file) =>
 					[paths.contextRoot, paths.repositoryRoot, CHANGE_ROOT].some((root) =>
 						file.startsWith(`${root}/`),
-					) && !file.startsWith(git),
+					) &&
+					!file.startsWith(git) &&
+					!isDirectory(file),
 			)
 			.toSorted();
 		const files = captured

@@ -1170,6 +1170,10 @@ async function runReview(): Promise<void> {
 
 	const stagedPractices = new Set<string>();
 	const skippedPractices = new Set<string>();
+	/** The practices whose own limit the gateway found used. */
+	const refusedForBudget = new Set<string>();
+	/** Whether the gateway refused a step, so that another attempt has to try its practice again. */
+	let stepRefused = false;
 	let stagingFailure: { error: unknown } | undefined;
 	let gatewayFailure: GatewayUnavailableError | undefined;
 	/** The failure that ended the first parallel session; a lost gateway exits retryable on both paths. */
@@ -1313,20 +1317,23 @@ async function runReview(): Promise<void> {
 	}
 
 	// The server can seal a run with only deliberate withholdings, even when no practice returned a result. A
-	// practice that a package checks and that used its own limit is at its end too.
+	// practice that used its own limit is at its end too, when a package checks it or the gateway ended it.
 	function everyPracticeWithheld(): boolean {
 		return (
 			practiceIndex.length > 0 &&
-			practiceIndex.every(
-				({ slug }) =>
+			practiceIndex.every(({ slug }) => {
+				const stop = executions.get(slug)?.stopReason;
+				return (
 					skippedPractices.has(slug) ||
-					executions.get(slug)?.stopReason === "too-large" ||
-					(stagedPractices.has(slug) &&
-						executions.get(slug)?.stopReason === "budget" &&
-						workflowRuns.some((workflow) =>
-							workflow.assignments.some((assignment) => assignment.slug === slug),
-						)),
-			)
+					stop === "too-large" ||
+					(stop === "budget" &&
+						stagedPractices.has(slug) &&
+						(refusedForBudget.has(slug) ||
+							workflowRuns.some((workflow) =>
+								workflow.assignments.some((assignment) => assignment.slug === slug),
+							)))
+				);
+			})
 		);
 	}
 
@@ -3722,6 +3729,11 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 						return false;
 					}
 					scope.activeReview.refusedCall = reason;
+					if (reason === "budget") {
+						refusedForBudget.add(scope.activeReview.slug);
+					} else {
+						stepRefused = true;
+					}
 					return true;
 				},
 			});
@@ -4154,8 +4166,9 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		}
 		if (!maybeWriteResultFile()) {
 			if (
-				(programStalls > 0 || providerFailures > 0 || measurementReply.asked) &&
-				!measurementReply.received
+				stepRefused ||
+				((programStalls > 0 || providerFailures > 0 || measurementReply.asked) &&
+					!measurementReply.received)
 			) {
 				ended("review.unreachable", {
 					unanswered_calls: providerFailures,
