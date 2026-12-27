@@ -1,34 +1,25 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { z } from "zod";
 
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { stepUpChallengeOf } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
+
+const CredentialDialog = lazy(() => import("./-CredentialDialog"));
 
 export function useCredentialConfirmation(
 	write: { error: unknown; reset: () => void },
 	beforeSignIn?: () => void,
 ) {
 	const challenge = stepUpChallengeOf(write.error);
-	const confirm = useConfirmAccess(challenge !== undefined);
-	return {
-		open: challenge !== undefined,
-		maxAgeSeconds: challenge?.maxAgeSeconds,
-		onOpenChange: (open: boolean) => {
-			if (!open) {
-				write.reset();
-			}
-		},
-		providers: confirm.providers,
-		loading: confirm.loading,
-		error: confirm.error,
-		retrying: confirm.retrying,
-		onRetry: confirm.retry,
-		onSignIn: (registrationId: string) => {
-			beforeSignIn?.();
-			confirm.signIn(registrationId);
-		},
-	};
+	return challenge === undefined ? null : (
+		<Suspense fallback={<p role="status">Loading sign-in options…</p>}>
+			<CredentialDialog
+				maxAgeSeconds={challenge.maxAgeSeconds}
+				dismiss={write.reset}
+				beforeSignIn={beforeSignIn}
+			/>
+		</Suspense>
+	);
 }
 
 // The provider takes over the tab. Only the fields named by the schema may survive that navigation.

@@ -12,7 +12,6 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { z } from "zod";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { toast } from "@/lib/toast";
 import {
 	useCredentialConfirmation,
@@ -424,8 +423,8 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		});
 	};
 
-	if (confirmation.open) {
-		return <ConfirmAccessDialog {...confirmation} />;
+	if (confirmation) {
+		return confirmation;
 	}
 
 	const meta = STEP_META[state.step];

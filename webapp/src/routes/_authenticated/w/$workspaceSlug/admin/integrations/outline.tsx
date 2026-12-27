@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	useCredentialConfirmation,
 	useSignInDraft,
@@ -127,8 +126,8 @@ function OutlineIntegrationPage() {
 						</Card>
 					)}
 
-					<ConfirmAccessDialog {...confirmation} />
-					{!confirmation.open && (
+					{confirmation}
+					{!confirmation && (
 						<OutlineConnectCard
 							key={connectionId ?? "new"}
 							initialServerUrl={address.draft}

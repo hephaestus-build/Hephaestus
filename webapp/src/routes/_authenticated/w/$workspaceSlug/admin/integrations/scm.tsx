@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { WebhookIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { useCredentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
@@ -213,8 +212,8 @@ function ScmIntegrationPage() {
 
 			{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_CONNECTION_HEADING_ID} />}
 
-			<ConfirmAccessDialog {...confirmation} />
-			{!confirmation.open &&
+			{confirmation}
+			{!confirmation &&
 				(isConnectionActive || scm.reconnectsWithToken) &&
 				kind &&
 				!isManagedAtProvider && (
