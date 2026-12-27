@@ -57,27 +57,6 @@ it.each([
 	},
 );
 
-it("keeps focus on Stop if sending moves it there", async () => {
-	const media = window.matchMedia.bind(window);
-	using _pointerMedia = vi
-		.spyOn(window, "matchMedia")
-		.mockImplementation((query) =>
-			Object.assign(media(query), { matches: query === "(pointer: fine)" }),
-		);
-	const user = userEvent.setup();
-	render(
-		<ConversationComposer
-			label="Message Hephaestus"
-			placeholder="Message Hephaestus"
-			stop={{ label: "Stop answer", onStop: vi.fn() }}
-			onSend={() => screen.getByRole("button", { name: "Stop answer" }).focus()}
-		/>,
-	);
-	await user.type(screen.getByRole("textbox"), "What can I try?");
-	await user.click(screen.getByRole("button", { name: "Send message" }));
-	expect(document.activeElement).toBe(screen.getByRole("button", { name: "Stop answer" }));
-});
-
 it.each([
 	{ platform: "apple", sends: "Meta", ignores: "Control" },
 	{ platform: "other", sends: "Control", ignores: "Meta" },

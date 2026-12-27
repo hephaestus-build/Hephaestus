@@ -17,7 +17,7 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: /^In-house Current/u })).toBeChecked();
 		await userEvent.click(canvas.getByRole("radio", { name: /^Cloud/u }));
-		await expect(args.onChoice).toHaveBeenCalledWith("CLOUD");
+		await expect(args.onChoice).toHaveBeenCalledWith("CLOUD", expect.anything());
 	},
 });
 

@@ -1,6 +1,7 @@
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Stateful } from "@/stories/stateful";
 
@@ -106,11 +107,55 @@ export const KeyboardRetryKeepsFocus = meta.story({
 	},
 });
 
-/** A refresh keeps the rows visible but cannot start a second request for the next page. */
+/**
+ * A refresh keeps the rows visible but cannot start a second request for the next page. The next
+ * page loads once the refresh ends.
+ */
 export const Refreshing = meta.story({
 	args: { isRefreshing: true },
+	render: (args) => (
+		<Stateful initial={args}>
+			{(state, setState) => (
+				<>
+					<LoadMore {...state} />
+					<Button variant="ghost" onClick={() => setState({ ...state, isRefreshing: false })}>
+						End the refresh
+					</Button>
+				</>
+			)}
+		</Stateful>
+	),
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByRole("button", { name: "Show earlier reviews" })).toBeDisabled();
 		await expect(args.onLoadMore).not.toHaveBeenCalled();
+		await userEvent.click(canvas.getByRole("button", { name: "End the refresh" }));
+		await waitFor(async () => expect(args.onLoadMore).toHaveBeenCalledOnce());
 	},
+});
+
+/** The last page removes the button, so focus stays at the end of the list. */
+export const LastPageKeepsFocus = meta.story({
+	args: { loadOnPress: true },
+	render: (args) => (
+		<Stateful initial={args}>
+			{(state, setState) => (
+				<LoadMore
+					{...state}
+					onLoadMore={() => setState({ ...state, hasMore: false, loadMoreError: undefined })}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas, canvasElement }) => {
+		await userEvent.click(canvas.getByRole("button"));
+		await waitFor(async () => expect(canvasElement.querySelector("[data-list-end]")).toHaveFocus());
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByRole("alert")).toBeNull();
+	},
+});
+
+/** The same after a page that failed first. */
+export const RetriedLastPageKeepsFocus = meta.story({
+	...LastPageKeepsFocus.input,
+	args: { loadOnPress: true, loadMoreError: new Error("offline") },
 });

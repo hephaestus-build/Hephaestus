@@ -14,26 +14,6 @@ const expanded = () =>
 		.getAttribute("aria-expanded");
 
 describe("the sidebar's keys", () => {
-	it("leave an embedded sidebar alone when the shell shortcut runs", () => {
-		render(
-			<>
-				<SidebarProvider shortcut={SIDEBAR_SHORTCUT.keys[0]}>
-					<SidebarTrigger />
-				</SidebarProvider>
-				<SidebarProvider>
-					<SidebarTrigger aria-label="Toggle embedded navigation" />
-				</SidebarProvider>
-			</>,
-		);
-		fireEvent.keyDown(document.body, { key: "b", ctrlKey: true });
-		expect(expanded()).toBe("false");
-		expect(
-			screen
-				.getByRole("button", { name: "Toggle embedded navigation" })
-				.getAttribute("aria-expanded"),
-		).toBe("true");
-	});
-
 	it("fold the sidebar from the page, and leave a text field's Ctrl+B to the field", () => {
 		render(
 			<SidebarProvider shortcut={SIDEBAR_SHORTCUT.keys[0]}>

@@ -95,7 +95,18 @@ export const BetweenFacts = meta.story({
 			</div>
 		</div>
 	),
+	play: async ({ canvas }) => {
+		// The dot is quiet for assistive technology, and copied text still reads as before.
+		await expect(canvas.getByText(/^Pull request/u)).toHaveTextContent(
+			"Pull request #42 · Updated yesterday",
+		);
+		await expect(canvas.getByText("2 comments").previousElementSibling).toHaveAttribute(
+			"aria-hidden",
+			"true",
+		);
+	},
 });
+
 export const DarkMode = meta.story({
 	...Horizontal.input,
 	globals: { theme: "dark", viewport: { value: "reflow" } },

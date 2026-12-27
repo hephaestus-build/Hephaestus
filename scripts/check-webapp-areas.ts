@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "vite-plus";
+// oxlint-disable-next-line import/no-relative-parent-imports -- The web app owns the names of its areas and pattern groups.
 import { patternGroups, productAreas } from "../webapp/src/stories/story-groups.ts";
 import { asRecord } from "./lib/json.ts";
 
@@ -22,21 +23,28 @@ const areas = new Set(productAreas.map(({ id }) => id));
 function owner(file: string) {
 	const [tree, area, ...rest] = file.split("/");
 	if (tree === "components") {
-		if (!area || !layers.has(area) || rest.length === 0)
-			throw new Error(`${SOURCE}/${file}: unknown component layer "${area}".`);
+		if (area === undefined || !layers.has(area) || rest.length === 0) {
+			throw new Error(`${SOURCE}/${file}: unknown component layer "${area ?? ""}".`);
+		}
 		if (
 			area === "patterns" &&
 			(rest.length < 2 ||
 				rest[0] === "practice-vocabulary" ||
 				!Object.hasOwn(patternGroups, rest[0] ?? ""))
-		)
-			throw new Error(`${SOURCE}/${file}: unknown pattern group "${rest[0]}".`);
+		) {
+			throw new Error(`${SOURCE}/${file}: unknown pattern group "${rest[0] ?? ""}".`);
+		}
 	}
-	if (tree !== "areas") return { area: "base" };
-	if (area === undefined || !areas.has(area) || rest.length === 0)
-		throw new Error(`${SOURCE}/${file}: unknown product area "${area}".`);
+	if (tree !== "areas") {
+		return { area: "base" };
+	}
+	if (area === undefined || !areas.has(area) || rest.length === 0) {
+		throw new Error(`${SOURCE}/${file}: unknown product area "${area ?? ""}".`);
+	}
 	const folders = rest.slice(0, -1);
-	if (folders.length === 0 || folders[0] === "hooks" || folders[0] === "lib") return { area };
+	if (folders.length === 0 || folders[0] === "hooks" || folders[0] === "lib") {
+		return { area };
+	}
 	return { area, folder: [area, ...folders.slice(0, folders[0] === "admin" ? 2 : 1)].join("/") };
 }
 
@@ -58,7 +66,9 @@ function importCalls(node: unknown): string[] {
 		if (type === "TemplateLiteral" && Array.isArray(quasis) && quasis.length === 1) {
 			const part = asRecord(quasis[0], "template");
 			const { cooked } = asRecord(part.value, "template value");
-			if (typeof cooked === "string") return [cooked, ...nested];
+			if (typeof cooked === "string") {
+				return [cooked, ...nested];
+			}
 		}
 		return typeof value === "string" ? [value, ...nested] : nested;
 	}
@@ -110,13 +120,19 @@ function cycles(graph: ReadonlyMap<string, Set<string>>) {
 			);
 			return;
 		}
-		if (visited.has(folder)) return;
+		if (visited.has(folder)) {
+			return;
+		}
 		visited.add(folder);
 		active.set(folder, active.size);
-		for (const next of graph.get(folder) ?? []) visit(next);
+		for (const next of graph.get(folder) ?? []) {
+			visit(next);
+		}
 		active.delete(folder);
 	}
-	for (const folder of graph.keys()) visit(folder);
+	for (const folder of graph.keys()) {
+		visit(folder);
+	}
 	return found;
 }
 
@@ -153,8 +169,8 @@ export function measure(root: string) {
 			if (importer.area !== imported.area) {
 				violations.push(`${from} imports ${to}`);
 			} else if (
-				importer.folder &&
-				imported.folder &&
+				importer.folder !== undefined &&
+				imported.folder !== undefined &&
 				importer.folder !== imported.folder &&
 				!/\.(?:test|stories)\.tsx?$/u.test(from)
 			) {

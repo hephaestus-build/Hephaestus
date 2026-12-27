@@ -74,17 +74,6 @@ describe("AppSidebar on mobile", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await waitFor(() => expect(document.activeElement).toBe(opener));
 	});
-	it("closes with the sheet control and returns focus to the opener", async () => {
-		renderMobileSidebar();
-		const opener = await screen.findByRole("button", { name: "Open navigation" });
-		opener.focus();
-		fireEvent.click(opener);
-		const close = await screen.findByRole("button", { name: "Close navigation" });
-		expect(close.hasAttribute("aria-expanded")).toBe(false);
-		fireEvent.click(close);
-		await waitFor(() => expect(document.activeElement).toBe(opener));
-		expect(screen.queryByRole("dialog")).toBeNull();
-	});
 	it("closes when the current destination is selected", async () => {
 		renderMobileSidebar();
 		fireEvent.click(await screen.findByRole("button", { name: "Open navigation" }));

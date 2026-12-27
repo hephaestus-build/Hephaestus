@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 import { SIDEBAR_SHORTCUT } from "@/lib/keyboard-shortcuts";
 
 import { Button } from "@/components/ui/button";
@@ -278,6 +278,31 @@ export const TriggerEvents = meta.story({
 	},
 });
 
+/** Only the shell takes the shortcut. A sidebar inside a page keeps its state. */
+export const EmbeddedKeepsItsState = meta.story({
+	render: () => (
+		<>
+			<SidebarProvider shortcut={SIDEBAR_SHORTCUT.keys[0]} className="min-h-0">
+				<SidebarTrigger />
+			</SidebarProvider>
+			<SidebarProvider className="min-h-0">
+				<SidebarTrigger aria-label="Toggle embedded navigation" />
+			</SidebarProvider>
+		</>
+	),
+	parameters: { controls: { disable: true }, docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.keyboard("{Control>}b{/Control}");
+		await expect(canvas.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
+		await expect(
+			canvas.getByRole("button", { name: "Toggle embedded navigation" }),
+		).toHaveAttribute("aria-expanded", "true");
+	},
+});
+
 /** A folded menu keeps the focused link and reveals its tooltip. */
 export const IconOnlyNavigation = meta.story({
 	play: async ({ canvas, userEvent }) => {
@@ -367,6 +392,12 @@ export const MobileNavigation = meta.story({
 		);
 		await userEvent.keyboard("{Control>}b{/Control}");
 		await waitFor(async () => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+
+		await userEvent.click(trigger);
+		const last = await screen.findByRole("dialog", { name: "Navigation" });
+		await userEvent.click(within(last).getByRole("button", { name: "Close navigation" }));
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		await expect(screen.queryByRole("dialog")).toBeNull();
 	},
 });
 

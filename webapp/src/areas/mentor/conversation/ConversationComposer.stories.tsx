@@ -111,6 +111,19 @@ export const Busy = meta.story({
 	},
 });
 
+/** A send that moves focus to Stop keeps it there: the field does not take it back. */
+export const FocusStaysOnStop = meta.story({
+	args: {
+		stop: { label: "Stop answer", onStop: fn() },
+		onSend: fn(() => screen.getByRole("button", { name: "Stop answer" }).focus()),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.type(canvas.getByRole("textbox"), "What can I try?");
+		await userEvent.click(canvas.getByRole("button", { name: "Send message" }));
+		await expect(canvas.getByRole("button", { name: "Stop answer" })).toHaveFocus();
+	},
+});
+
 const REMOVE_PAGE = "Do not send this page with your message";
 
 function pageContext(label: string) {

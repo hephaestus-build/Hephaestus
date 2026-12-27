@@ -33,7 +33,7 @@ void test("routes combine areas and features can import shared code and their ow
 			"areas/practices/hooks/use-guide.ts": "",
 			"components/ui/button.tsx": "",
 			[profile]: "",
-			"routes/index.tsx": useGuide + 'import "@/areas/reviews/profile/Profile";',
+			"routes/index.tsx": `${useGuide}import "@/areas/reviews/profile/Profile";`,
 			"areas/.DS_Store": "",
 		}),
 		[],
@@ -122,8 +122,9 @@ void test("a production cycle can pass through several features, including two a
 });
 
 void test("reject an unknown area or a file that cannot be parsed", () => {
-	for (const area of ["base", "unknown"])
+	for (const area of ["base", "unknown"]) {
 		assert.throws(() => violations({ [`areas/${area}/New.tsx`]: "" }), /unknown product area/u);
+	}
 	assert.throws(() => violations({ "lib/broken.ts": "import {" }), /lib\/broken\.ts/u);
 });
 
