@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackDeliveryIntegrationTest;
+import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
@@ -196,7 +197,10 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var note = new InlineComment(
                 copy.getId(),
                 new CommentAnchor(
-                        Objects.requireNonNull(copy.getPath()), copy.getStartLine(), copy.getEndLine(), copy.getSide()),
+                        Objects.requireNonNull(copy.getPath()),
+                        copy.getStartLine(),
+                        copy.getEndLine(),
+                        CommentSides.forComment(copy.getSide())),
                 Objects.requireNonNull(copy.getBody()),
                 marker.key() + ":" + marker.part(),
                 writeMarker);
