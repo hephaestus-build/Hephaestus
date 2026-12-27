@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -1913,7 +1915,26 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(commentsToRemove()).containsExactly(url);
 
         if (eraseAccount) {
-            context.getBean(AccountPurger.class).purge(developerId);
+            assertThatThrownBy(() -> context.getBean(AccountPurger.class).purge(developerId))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Account erasure has not completed");
+            UUID request = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",
+                    UUID.class,
+                    Long.toString(developerId)));
+            var erasure = context.getBean(PersonDataService.class);
+            var stopped = erasure.get(request);
+            assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+            assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+            assertThat(stopped.externalDeliveries())
+                    .containsExactly(new PersonDataContributor.ExternalDelivery(workspace.getId(), url));
+            assertThat(children()).extracting(FeedbackCopy::getId).containsExactly(original.getId());
+
+            long admin =
+                    Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
+            erasure.requestErasure(request, admin, true, false);
+            erasure.run(request);
+            assertThat(erasure.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
             assertThat(context.getBean(AccountRepository.class)
                             .findById(developerId)
                             .orElseThrow()
@@ -1924,5 +1945,12 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             assertThat(feedback.findById(feedbackId)).isEmpty();
         }
         assertThat(children()).isEmpty();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT copy_id FROM comment_placement WHERE workspace_id=? AND copy_id=?",
+                                UUID.class,
+                                workspace.getId(),
+                                original.getId()))
+                .isEmpty();
     }
 }
