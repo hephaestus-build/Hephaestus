@@ -17,13 +17,13 @@ import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Each workspace gets one row of review settings, with both scope modes and its version. */
+/** The selection of repositories and the sync times of a workspace move to their own table. */
 @Tag("database")
 class WorkspaceSyncStateMigrationTest {
     private static final String CHANGELOG = "-refactor-workspace-sync-state.xml";
@@ -57,19 +57,6 @@ class WorkspaceSyncStateMigrationTest {
             throw new IllegalStateException("The previous schema could not be installed", exception);
         }
         return database;
-    }
-
-    private static final TestDatabase UPGRADED = upgraded();
-
-    private static TestDatabase upgraded() {
-        var owner = copy(BEFORE);
-        workspaces(owner);
-        try {
-            upgrade(owner, CHANGELOG);
-        } catch (Exception exception) {
-            throw new IllegalStateException("The schema could not be upgraded", exception);
-        }
-        return owner;
     }
 
     /** The seed runs on each release an upgrade can start from: the starting schema, the last one, and this one. */
@@ -174,24 +161,35 @@ class WorkspaceSyncStateMigrationTest {
     }
 
     /** Whoever deletes an unclaimed team is bound to one workspace at most, and asks about all that can claim it. */
-    @ParameterizedTest
-    @CsvSource(
-            value = {
-                "979941, 2026-12-09T00:00Z, f, it synced its teams later",
-                "979941, 2026-12-10T00:00Z, t, it synced its teams at that time and not after it",
-                "'979941,979942', 2026-12-09T00:00Z, t, one of them never synced its teams",
-                "979944, 2026-12-09T00:00Z, t, it stored nothing",
-                "'', 2026-12-09T00:00Z, f, nobody can claim the team"
-            })
-    void shouldSayWhetherAnyOfTheWorkspacesStillAwaitsATeamSync(
-            String asked, String since, String awaits, String reason) {
+    @Test
+    void shouldSayWhetherAnyOfTheWorkspacesStillAwaitsATeamSync() throws Exception {
+        var owner = copy(BEFORE);
+        workspaces(owner);
+        upgrade(owner, CHANGELOG);
+
         for (String binding : List.of("", "-c%20hephaestus.owner_workspace=979942")) {
-            assertThat(PracticeMigrationFixture.column(
-                            bound(UPGRADED, binding),
-                            "SELECT any_workspace_awaits_team_sync('{" + asked + "}', '" + since + "')"))
-                    .as(reason)
-                    .containsExactly(awaits);
+            var session = bound(owner, binding);
+            assertThat(awaits(session, "979941", "2026-12-09T00:00Z"))
+                    .as("it synced its teams later")
+                    .containsExactly("f");
+            assertThat(awaits(session, "979941", "2026-12-10T00:00Z"))
+                    .as("it synced its teams at that time and not after it")
+                    .containsExactly("t");
+            assertThat(awaits(session, "979941,979942", "2026-12-09T00:00Z"))
+                    .as("one of them never synced its teams")
+                    .containsExactly("t");
+            assertThat(awaits(session, "979944", "2026-12-09T00:00Z"))
+                    .as("it stored nothing")
+                    .containsExactly("t");
+            assertThat(awaits(session, "", "2026-12-09T00:00Z"))
+                    .as("nobody can claim the team")
+                    .containsExactly("f");
         }
+    }
+
+    private static List<@Nullable String> awaits(TestDatabase session, String workspaces, String since) {
+        return PracticeMigrationFixture.column(
+                session, "SELECT any_workspace_awaits_team_sync('{" + workspaces + "}', '" + since + "')");
     }
 
     private static void workspaces(TestDatabase owner) {
