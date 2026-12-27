@@ -540,10 +540,9 @@ const CHECK_LOST_ONCE = teamReview([LIVE_MET, UNDETERMINED], {
 	checkRefusals: INCOMPLETE_CAPTURE,
 	checkFailures: 1,
 });
-// Both passes lose their check twice.
 const CHECK_LOST_TWICE = teamReview([BOUNDED], {
 	checkRefusals: INCOMPLETE_CAPTURE,
-	checkFailures: 4,
+	checkFailures: 2,
 });
 /** Without its search, a claim must go as a whole: another named source would keep it. */
 const WITHOUT_THE_SEARCH =
@@ -797,21 +796,13 @@ void test("an explicit commit still selects an older captured version of the fil
 	assert.partialDeepStrictEqual(storedCitation(AT_AN_OLDER_COMMIT), { commit: OLDER });
 });
 
-/** The corrections of a practice whose two passes send the same results: each pass gets its own. */
-const inEachPass = (codes: string[]) => [codes, codes];
-
 function teamOutcome(slug: string) {
 	assert.equal(teamExit.status, 0, teamExit.stderr);
 	return {
 		...outcomeIn(team, slug),
-		// The second pass over a team's work sends the same results again, so the first one shows the checks of a session.
 		checks: capturedLines(team, "checked").filter((check) => {
 			const results = field(field(check, "body"), "results");
-			return (
-				field(check, "pass") === 1 &&
-				Array.isArray(results) &&
-				field(results[0], "practiceSlug") === slug
-			);
+			return Array.isArray(results) && field(results[0], "practiceSlug") === slug;
 		}),
 		corrections: field(field(readJsonFile(team, "out/runner-debug.json"), "corrections"), slug),
 	};
@@ -843,7 +834,7 @@ for (const { reviewId, slug } of LIVE_METS) {
 		assert.partialDeepStrictEqual(ended.checks, [
 			{ body: { results: [{ candidate: { outcome: "MET" } }] } },
 		]);
-		assert.deepEqual(ended.corrections, inEachPass(["met_on_incomplete_capture"]));
+		assert.deepEqual(ended.corrections, [["met_on_incomplete_capture"]]);
 		assert.partialDeepStrictEqual(ended.results, [
 			{ candidate: { outcome: "COULD_NOT_DETERMINE" } },
 		]);
@@ -853,7 +844,7 @@ for (const { reviewId, slug } of LIVE_METS) {
 void test("only an absence correction gets another check, so staging decides on a corrected Met for incomplete capture", () => {
 	const ended = teamOutcome(REFUSED_TWICE);
 
-	assert.equal(ended.checks.length, 1, "a pass has one correction");
+	assert.equal(ended.checks.length, 1, "a practice has one correction");
 	assert.match(
 		ended.said,
 		new RegExp(
@@ -876,7 +867,7 @@ void test("a citation that admission cannot anchor on one element is corrected o
 	);
 	assert.match(ended.said, /Cite within one element, in every citation that the refusal names/u);
 	assert.equal(ended.checks.length, 1);
-	assert.deepEqual(ended.corrections, inEachPass(["citation_element_unresolved"]));
+	assert.deepEqual(ended.corrections, [["citation_element_unresolved"]]);
 	assert.partialDeepStrictEqual(ended.results, [
 		{
 			candidate: {
@@ -895,8 +886,8 @@ void test("a criteria quote that admission cannot find is corrected once, with t
 
 	assert.match(ended.said, /`duty_quote_unverified`: problems\.1\.basis\.criterionQuote/u);
 	assert.match(ended.said, /exact words of the practice's criteria/u);
-	assert.equal(ended.checks.length, 1, "a pass has one correction");
-	assert.deepEqual(ended.corrections, inEachPass(["duty_quote_unverified"]));
+	assert.equal(ended.checks.length, 1, "a practice has one correction");
+	assert.deepEqual(ended.corrections, [["duty_quote_unverified"]]);
 });
 
 void test("a result that admission would admit is kept at once", () => {
@@ -908,10 +899,17 @@ void test("a result that admission would admit is kept at once", () => {
 	assert.equal(ended.results.length, 1, ended.said);
 });
 
+void test("a practice of a team's work gets one review", () => {
+	assert.equal(teamExit.status, 0, teamExit.stderr);
+	const started = capturedLines(team, "model-start").map((call) => field(call, "slug"));
+
+	assert.equal(started.filter((slug) => slug === ADMITTED).length, 1);
+});
+
 void test("a Met that the correction bounds to its cited elements is kept", () => {
 	const ended = teamOutcome(BOUNDED_AFTER);
 
-	assert.deepEqual(ended.corrections, inEachPass(["met_on_incomplete_capture"]));
+	assert.deepEqual(ended.corrections, [["met_on_incomplete_capture"]]);
 	assert.partialDeepStrictEqual(ended.results, [
 		{ candidate: { outcome: "MET", summary: BOUNDED.summary } },
 	]);
@@ -944,7 +942,7 @@ void test("a check whose answer is lost is sent once more and keeps its correcti
 	assert.equal(ended.checks.length, 2, "the runner sends the same check once more");
 	assert.deepEqual(ended.checks[0], ended.checks[1]);
 	assert.match(ended.said, /admission would withhold this result — `met_on_incomplete_capture`/u);
-	assert.deepEqual(ended.corrections, inEachPass(["met_on_incomplete_capture"]));
+	assert.deepEqual(ended.corrections, [["met_on_incomplete_capture"]]);
 	assert.partialDeepStrictEqual(ended.results, [{ candidate: { outcome: "COULD_NOT_DETERMINE" } }]);
 });
 
@@ -965,7 +963,7 @@ for (const { reason, asks, message, slug } of ABSENCES) {
 		for (const ask of asks) {
 			assert.match(ended.said, ask);
 		}
-		assert.deepEqual(ended.corrections, inEachPass([reason]));
+		assert.deepEqual(ended.corrections, [[reason]]);
 	});
 }
 

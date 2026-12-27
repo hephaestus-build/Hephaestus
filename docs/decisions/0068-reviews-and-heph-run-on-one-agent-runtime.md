@@ -947,3 +947,11 @@ The program still calls `review` once, the call still ends the program, and no b
 The model proxy counts three budgets for each practice of a team's work, and its margin over them stays two.
 
 The reason is that one review of the same board can come to another outcome when it runs again. A result that no other pass shares is no claim about the work.
+
+## Update — 2026-12-27: the passes over a team's work are withdrawn
+
+**One `review` of a program runs one review on every kind of work.** The update of 2026-12-25 no longer holds. The model proxy counts one budget for each practice again, and its margin stays two.
+
+The reason is that an agreement of repeated answers does not show that they are right. It hides a noisy review and can cost three times as much. A review that changes its outcome needs a repair of its cause: the criteria, the evidence or the brief.
+
+A retry after a technical failure stays, and so does a [correction](../contributor/practice-review-pipeline.mdx) of a result that admission refuses.
