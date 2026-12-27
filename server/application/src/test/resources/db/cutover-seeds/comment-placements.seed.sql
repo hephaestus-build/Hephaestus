@@ -65,3 +65,24 @@ SELECT ('00000000-0000-0000-0000-00000098411'||n)::uuid,984100,('00000000-0000-0
       'attempts',0,'max_attempts',3,'checks',0,'lease_epoch',0,'next_attempt_at',now()+interval '1 year',
       'created_at',now(),'updated_at',now(),'wanted','PRESENT','wanted_revision',1,'seen','NOTHING')) action;
 END $$;
+
+-- A withdrawn request, a confirmed resolve, an erased actor and an outstanding reopen.
+DO $$
+BEGIN
+ IF to_regclass('public.thread_message') IS NULL THEN
+    INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at,
+        generation,resolved,state,actor,provider,reopens,resolve_written)
+    SELECT ('00000000-0000-0000-0000-00000098412'||n)::uuid,984100,984100+n,'thread-'||n,
+        ('00000000-0000-0000-0000-00000098411'||n)::uuid,now(),n,n IN (2,3),
+        CASE WHEN n=4 THEN 'PENDING' ELSE 'DONE' END,
+        CASE WHEN n=2 THEN '42' END,'GITHUB',true,n<>1 FROM generate_series(1,4) n;
+ ELSE
+    INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
+    SELECT ('00000000-0000-0000-0000-00000098412'||n)::uuid,984100,984100+n,'thread-'||n,
+        ('00000000-0000-0000-0000-00000098411'||n)::uuid,now() FROM generate_series(1,4) n;
+    INSERT INTO thread_message(id,workspace_id,generation,wanted,seen,actor,provider,reopens,resolve_written)
+    SELECT ('00000000-0000-0000-0000-00000098412'||n)::uuid,984100,n,
+        CASE WHEN n<>1 THEN n<>4 END,CASE WHEN n IN (2,3) THEN true END,
+        CASE WHEN n=2 THEN '42' END,'GITHUB',true,n<>1 FROM generate_series(1,4) n;
+ END IF;
+END $$;

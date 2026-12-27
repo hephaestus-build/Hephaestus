@@ -546,7 +546,7 @@ class WaitingWorkTest extends BaseUnitTest {
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Done(null), COMPLETED),
-                    new Sent(ActionKind.RESOLVE_FEEDBACK_THREAD, "<thread>:<generation>:<RESOLVE or REOPEN>")
+                    new Sent(ActionKind.WORK_THREAD, "<thread>:<generation>:<RESOLVE or REOPEN>")
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),

@@ -17,24 +17,30 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.delivery.action.ThreadMessageAdapter;
+import de.tum.cit.aet.hephaestus.delivery.action.ThreadMessages;
+import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
+import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackThreadStateRepository;
-import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
@@ -60,6 +66,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
@@ -74,8 +81,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -205,7 +215,25 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     IdentityProviderRepository identityProviders;
 
     @Autowired
-    PracticesPersonDataCatalog personData;
+    ActionPersonDataCatalog personData;
+
+    @Autowired
+    FeedbackErasure purge;
+
+    @Autowired
+    ThreadMessages messages;
+
+    @Autowired
+    ItemIndexService items;
+
+    @Autowired
+    MeetingTransactions meetings;
+
+    @Autowired
+    PersonDataService erasure;
+
+    @Autowired
+    Removals realRemovals;
 
     /** Where the work is when the write starts. */
     private static final FeedbackTarget.Place NOW =
@@ -215,7 +243,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     private FeedbackTarget target;
     private ReviewIntegrationData.Scenario scenario;
     private long developer;
-    private FeedbackThreadResolutionAdapter adapter;
+    private ThreadMessageAdapter adapter;
 
     @BeforeEach
     void setUp() {
@@ -247,6 +275,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .thenAnswer(call -> call.<FeedbackTarget>getArgument(0).at(NOW));
         // A proxy applies the steps' own transaction boundaries, as the bean's proxy does.
         var proxy = new ProxyFactory(new FeedbackThreadSteps(
+                items,
+                messages,
                 resolutions,
                 copies,
                 feedback,
@@ -262,9 +292,18 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(
                 (TransactionManager) transactionManager, new AnnotationTransactionAttributeSource()));
-        adapter = new FeedbackThreadResolutionAdapter(
-                new FeedbackThreadResolutionService((FeedbackThreadSteps) proxy.getProxy(), targets, List.of(provider)),
-                mock(ActiveConnections.class),
+        var sources = mock(ActiveConnections.class);
+        var connection = mock(ActiveConnection.class);
+        when(connection.connectionId()).thenReturn(1L);
+        when(connection.isAt(NOW.serverUrl())).thenReturn(true);
+        when(connection.providerAccountId())
+                .thenAnswer(call -> target.integration().providerAccountId());
+        when(sources.findActive(anyLong(), any())).thenReturn(Optional.of(connection));
+        adapter = new ThreadMessageAdapter(
+                messages,
+                new FeedbackThreadResolutionService((FeedbackThreadSteps) proxy.getProxy(), targets),
+                List.of(provider),
+                sources,
                 mapper);
     }
 
@@ -279,7 +318,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(resolving.getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
         assertThat(run(resolving)).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.threads).containsEntry(thread, true);
-        assertThat(provider.place).isEqualTo(NOW);
+        assertThat(provider.place).isEqualTo(NOW.subject());
         var resolved = resolution(thread);
         assertThat(resolved.getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
         assertThat(resolved.getActor()).isEqualTo(Threads.BOT);
@@ -325,7 +364,24 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(PersonDataBundles.records(actors, actors.select(scope), scope))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("actor").asString()).isEqualTo(Threads.BOT));
-        assertThat(eraseActors(actors, tokenOwner)).isEqualTo(1);
+        var frozen = actors.select(scope);
+        var matching = (StillMatchingErasure) actors;
+        assertThat(matching.reapplyOnRetry()).isTrue();
+        jdbc.update(
+                "UPDATE thread_message SET actor=? WHERE workspace_id=? AND id=?",
+                PERSON,
+                scenario.workspace().getId(),
+                resolution(thread).getId());
+        assertThat(transactions.<Long>execute(status -> matching.eraseStillMatching(frozen, scope)))
+                .isEqualTo(0L);
+        assertThat(resolution(thread).getActor()).isEqualTo(PERSON);
+        jdbc.update(
+                "UPDATE thread_message SET actor=? WHERE workspace_id=? AND id=?",
+                Threads.BOT,
+                scenario.workspace().getId(),
+                resolution(thread).getId());
+        assertThat(transactions.<Long>execute(status -> matching.eraseStillMatching(frozen, scope)))
+                .isEqualTo(1L);
         assertThat(resolution(thread).getActor()).isNull();
         assertThat(resolution(thread).isResolved()).isTrue();
     }
@@ -346,6 +402,99 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 VALUES (?,?,?,now(),'MANUAL')
                 """, account, at.getId(), key);
         return account;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldOrderAThreadWriteAndAccountErasure(boolean erasureFirst) {
+        var first = sealed("a1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("a2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        var pending = resolution(thread);
+        var providerRow = identityProviders.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://" + UUID.randomUUID() + ".example"));
+        jdbc.update(
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,linked_at,linked_via)"
+                        + " VALUES (?,?,?,now(),'MANUAL')",
+                developer,
+                providerRow.getId(),
+                PERSON);
+        when(removals.holdForAccount(developer, Removals.AccountWrite.CONTENT)).thenAnswer(call -> {
+            assertThat(jdbc.queryForObject("""
+                            SELECT count(*) FROM pg_locks WHERE pid=pg_backend_pid()
+                            AND relation IN ('feedback_thread_resolution'::regclass,'thread_message'::regclass)
+                            AND mode='RowShareLock'
+                            """, Long.class))
+                    .as("no thread lock before the person")
+                    .isZero();
+            return realRemovals.holdForAccount(developer, Removals.AccountWrite.CONTENT);
+        });
+        var remove = Tx.stopping(
+                () -> transactions.execute(status -> erasure.admitAccountErasure(developer)),
+                "SELECT status FROM account WHERE id=? FOR NO KEY UPDATE");
+        var write = Tx.stopping(() -> run(pending), "FROM account WHERE id=? FOR SHARE");
+        var outcome = erasureFirst
+                ? meetings.meet(remove, Tx.running(write.work()))
+                : meetings.meet(write, Tx.running(remove.work()));
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(provider.changes).hasSize(erasureFirst ? 0 : 1);
+    }
+
+    @Test
+    void shouldEraseThePairedMessageWhenTheWorkspaceGoes() {
+        var first = sealed("w1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("w2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        var pending = resolution(thread);
+        long workspace = scenario.workspace().getId();
+        transactions.executeWithoutResult(status -> purge.deleteWorkspaceFeedback(workspace));
+        for (String table : List.of("thread_message", "feedback_thread_resolution")) {
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM " + table + " WHERE workspace_id=? AND id=?",
+                            Long.class,
+                            workspace,
+                            pending.getId()))
+                    .as(table)
+                    .isZero();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldChangeAnUpgradedDoneThreadOnlyWhenTheNextDecisionDiffers(boolean resolved) {
+        var first = sealed("u1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("u2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        long workspace = scenario.workspace().getId();
+        var old = resolution(thread);
+        if (!resolved) jdbc.update("""
+                UPDATE thread_message SET wanted=NULL,seen=NULL,actor=NULL,resolve_written=false
+                WHERE workspace_id=? AND id=?
+                """, workspace, old.getId());
+        transactions.executeWithoutResult(status -> {
+            resolutions.lockById(old.getId(), workspace).orElseThrow();
+            assertThat(messages.want(workspace, old.getId(), developer, resolved, false))
+                    .isEqualTo(Messages.Threads.Change.UNCHANGED);
+            assertThat(messages.want(workspace, old.getId(), developer, !resolved, false))
+                    .isEqualTo(Messages.Threads.Change.NEW);
+            assertThat(messages.want(workspace, old.getId(), developer, !resolved, false))
+                    .isEqualTo(Messages.Threads.Change.WAITING);
+        });
+        assertThat(resolution(thread).getGeneration()).isEqualTo(old.getGeneration() + 1);
+        assertThat(resolution(thread).isResolved()).isEqualTo(!resolved);
+    }
+
+    @Test
+    void shouldReadBackAWriteWhoseAnswerWasLost() {
+        var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        provider.loseAnswer = true;
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Reread.class);
+        assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.changes).containsExactly(thread);
     }
 
     /** The start limits what a review reads, not which note it closes. */
@@ -1129,14 +1278,47 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .queryForObject("SELECT copy_id FROM comment_placement WHERE thread_ref = ?", UUID.class, thread));
     }
 
-    private FeedbackThreadResolution resolution(String thread) {
-        return resolutions.findAll().stream()
-                .filter(row -> row.getThreadRef().equals(thread))
-                .findFirst()
-                .orElseThrow();
+    private enum FeedbackThreadResolutionState {
+        PENDING,
+        DONE,
+        STOPPED
     }
 
-    private Optional<ActionResult> run(FeedbackThreadResolution row) {
+    private record Resolution(
+            UUID getId,
+            boolean isResolved,
+            int getGeneration,
+            @Nullable String getActor,
+            @Nullable IntegrationKind getProvider,
+            @Nullable FeedbackThreadStopReason getStopReason,
+            FeedbackThreadResolutionState getState) {}
+
+    private Resolution resolution(String thread) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                SELECT t.id,m.wanted,m.generation,m.actor,m.provider,t.stop_reason,
+                    CASE WHEN t.stop_reason IS NOT NULL THEN 'STOPPED'
+                         WHEN m.wanted IS DISTINCT FROM m.seen THEN 'PENDING' ELSE 'DONE' END AS state
+                FROM feedback_thread_resolution t JOIN thread_message m USING (workspace_id,id)
+                WHERE t.workspace_id=? AND t.thread_ref=?
+                """,
+                (rs, i) -> new Resolution(
+                        Objects.requireNonNull(rs.getObject(1, UUID.class)),
+                        rs.getBoolean(2),
+                        rs.getInt(3),
+                        rs.getString(4),
+                        Optional.ofNullable(rs.getString(5))
+                                .map(IntegrationKind::valueOf)
+                                .orElse(null),
+                        Optional.ofNullable(rs.getString(6))
+                                .map(FeedbackThreadStopReason::valueOf)
+                                .orElse(null),
+                        FeedbackThreadResolutionState.valueOf(Objects.requireNonNull(rs.getString(7)))),
+                scenario.workspace().getId(),
+                thread));
+    }
+
+    private Optional<ActionResult> run(Resolution row) {
         String lane = "feedback-thread:" + row.getId();
         ActionTestSupport.due(jdbc, lane);
         return ActionTestSupport.runLane(executor, jdbc, lane, adapter);
@@ -1177,8 +1359,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         @Nullable
         Runnable during;
 
-        FeedbackTarget.@Nullable Place place;
+        @Nullable
+        String place;
 
+        boolean loseAnswer;
         IntegrationKind kind = IntegrationKind.GITHUB;
 
         @Override
@@ -1187,13 +1371,14 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         }
 
         @Override
-        public String actor(FeedbackTarget target) {
+        public String actor(MessageOwner.ThreadPlace target) {
             return BOT;
         }
 
         @Override
-        public ThreadChange resolveThread(FeedbackTarget target, CopyReceipt copy, boolean resolved, String actor) {
-            place = target.place();
+        public ThreadChange resolveThread(
+                MessageOwner.ThreadPlace target, MessageOwner.Address copy, boolean resolved, String actor) {
+            place = target.subject();
             var hook = during;
             during = null;
             if (hook != null) hook.run();
@@ -1210,12 +1395,16 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             if (!Objects.equals(threads.get(thread), resolved)) {
                 threads.put(thread, resolved);
                 changes.add(thread);
+                if (loseAnswer) {
+                    loseAnswer = false;
+                    return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.TRANSIENT, "Lost the answer");
+                }
             }
             return ThreadChange.done(copy.copyId());
         }
 
         @Override
-        public @Nullable Boolean readResolved(FeedbackTarget target, CopyReceipt copy) {
+        public @Nullable Boolean readResolved(MessageOwner.ThreadPlace target, MessageOwner.Address copy) {
             return threads.get(Objects.requireNonNull(copy.threadRef()));
         }
 
