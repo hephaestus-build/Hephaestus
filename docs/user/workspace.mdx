@@ -46,6 +46,7 @@ For GitLab:
 4. Choose a group. If it is not on the first page, search for its name or open the next page.
 5. Choose the projects to monitor: **All projects**, or **Selected projects** and then each project.
 6. Finish the creation wizard.
+   If Hephaestus asks you to confirm access, sign in again, enter the token and choose the same group.
 
 Hephaestus uses the token to read the group and to register its webhook, which needs the **Owner** role.
 Before the token expires, Hephaestus rotates it, which needs the **api** or **self_rotate** scope.
@@ -270,6 +271,7 @@ Create a separate token for this workspace instead.
    If the card has no **Replace token**, open the page of GitHub or GitLab.
 2. Enter the token in **New personal access token** for GitHub, or **New access token** for GitLab.
 3. Select **Replace token**.
+   If Hephaestus asks you to confirm access, sign in again and repeat steps 2 and 3.
 
 Hephaestus checks the new token with GitHub or GitLab first.
 If the token is refused, or cannot reach your group or repositories, the page says why and the stored token stays.

@@ -132,7 +132,7 @@ The interceptor asks for a recent sign-in when the request supplies a token or k
 A GitHub App installation or Slack authorization starts without one.
 The provider supplies access later.
 
-It also applies to every delete handler.
+The recent sign-in rule also applies to every delete handler.
 Deleting your own account and deleting a workspace require a recent sign-in, because neither can be undone.
 Every other delete records why it is exempt.
 A handler whose `@Audited` names another ledger declares the refusal type with `@RequiresRecentSignIn(refusal = …)`.
