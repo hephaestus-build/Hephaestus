@@ -1,0 +1,72 @@
+package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
+import java.time.Instant;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+class PullRequestBeforeTest extends BaseUnitTest {
+    private static final Instant AT = Instant.parse("2026-12-01T10:00:00Z");
+
+    @Test
+    void shouldGiveEveryChangeTheIdentityOfItsOwnWebhookWhenAReadShowsThemTogether() {
+        var before = pull(Issue.State.OPEN, false, true, "a");
+        var now = pull(Issue.State.MERGED, true, false, "b");
+        now.setMergedAt(AT.minusSeconds(60));
+
+        assertThat(events(before, now))
+                .extracting(event -> ScmEventIdentity.of(event))
+                .containsExactly(
+                        "7:push:a..b",
+                        "7:ready:2026-12-01T10:00:00Z",
+                        "7:merged:2026-12-01T09:59:00Z",
+                        "7:merged:2026-12-01T09:59:00Z");
+    }
+
+    @Test
+    void shouldFindNothingWhenAReadOnlyFillsWhatACommentDidNotKnow() {
+        // A comment knows neither the head, nor a draft, nor whether the closed work was merged.
+        assertThat(events(pull(Issue.State.OPEN, false, false, null), pull(Issue.State.OPEN, false, true, "a")))
+                .isEmpty();
+        assertThat(events(pull(Issue.State.CLOSED, false, false, null), pull(Issue.State.MERGED, true, false, "a")))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldFindNothingWhenASyncNamesTheMergeThatAWebhookStoredAsClosed() {
+        assertThat(events(pull(Issue.State.CLOSED, true, false, "a"), pull(Issue.State.MERGED, true, false, "a")))
+                .isEmpty();
+    }
+
+    private static List<ScmDomainEvent.PullRequestEvent> events(PullRequest before, PullRequest now) {
+        return PullRequestBefore.of(before)
+                .eventsUntil(now, EventContext.forSync(1L, null, IdentityProviderType.GITHUB, AT));
+    }
+
+    private static PullRequest pull(Issue.State state, boolean merged, boolean draft, @Nullable String head) {
+        var repository = new Repository();
+        repository.setId(3L);
+        repository.setName("work");
+        repository.setNameWithOwner("team/work");
+        var pull = new PullRequest();
+        pull.setId(7L);
+        pull.setNumber(1);
+        pull.setTitle("Work");
+        pull.setRepository(repository);
+        pull.setState(state);
+        pull.setMerged(merged);
+        pull.setDraft(draft);
+        pull.setHeadRefOid(head);
+        pull.setUpdatedAt(AT);
+        return pull;
+    }
+}

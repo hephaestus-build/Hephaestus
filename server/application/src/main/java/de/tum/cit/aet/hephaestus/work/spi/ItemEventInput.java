@@ -13,8 +13,8 @@ import org.jspecify.annotations.Nullable;
  *     {@code participants}, with each mirror user id and exact native identity, to find it when a person is erased
  * @param sourceKey the provider event's own identity; a second occasion of this name with the same key is the same
  *     event delivered again and records nothing
- * @param providerTime when the provider dates the work that a sync found, which decides whether it is too late for a
- *     review; null for work that did not come from a sync of its provider
+ * @param providerTime when the provider dates work that no webhook named: what a sync found, or what a webhook showed
+ *     beside its own event. It decides whether the work is too late for a review; null for any other work
  */
 public record ItemEventInput(
         long workspaceId,
