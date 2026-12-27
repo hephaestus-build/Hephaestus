@@ -302,8 +302,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         proxy.addAdvice(new TransactionInterceptor(
                 (TransactionManager) transactionManager, new AnnotationTransactionAttributeSource()));
         when(sources.findActive(anyLong(), any()))
-                .thenAnswer(call -> Optional.of(connection(
-                        1L, NOW.serverUrl(), target.integration().providerAccountId())));
+                .thenAnswer(call -> Optional.of(
+                        connection(1L, NOW.serverUrl(), target.integration().providerAccountId())));
         adapter = new ThreadMessageAdapter(
                 messages,
                 new FeedbackThreadResolutionService((FeedbackThreadSteps) proxy.getProxy(), targets, work),
@@ -560,8 +560,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         String thread = note(first, problems(first));
         sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         var now = switch (mismatch) {
-            case "connection" -> connection(2L, NOW.serverUrl(), target.integration().providerAccountId());
-            case "server" -> connection(1L, "https://other.test", target.integration().providerAccountId());
+            case "connection" ->
+                connection(2L, NOW.serverUrl(), target.integration().providerAccountId());
+            case "server" ->
+                connection(1L, "https://other.test", target.integration().providerAccountId());
             case "account" -> connection(1L, NOW.serverUrl(), "another account");
             default -> throw new AssertionError(mismatch);
         };
@@ -579,8 +581,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         when(sources.findActive(anyLong(), any()))
                 .thenReturn(
-                        Optional.of(connection(1L, NOW.serverUrl(), target.integration().providerAccountId())),
-                        Optional.of(connection(2L, NOW.serverUrl(), target.integration().providerAccountId())));
+                        Optional.of(connection(
+                                1L, NOW.serverUrl(), target.integration().providerAccountId())),
+                        Optional.of(connection(
+                                2L, NOW.serverUrl(), target.integration().providerAccountId())));
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Reread.class);
         assertThat(resolution(thread).getActor()).isEqualTo(Threads.BOT);
         assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
