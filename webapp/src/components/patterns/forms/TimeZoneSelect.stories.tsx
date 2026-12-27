@@ -46,7 +46,9 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Time zone" }));
 		await userEvent.type(screen.getByLabelText("Search time zones"), "new york");
-		await userEvent.click(await screen.findByRole("option", { name: "America/New York" }));
+		await userEvent.click(
+			await screen.findByRole("option", { name: /^America\/New York \(GMT-[45]\)$/u }),
+		);
 		await waitFor(async () => {
 			await expect(args.onChange).toHaveBeenCalledWith("America/New_York");
 		});

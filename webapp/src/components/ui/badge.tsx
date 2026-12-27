@@ -27,10 +27,16 @@ const badgeVariants = cva(
 				xs: "h-4 rounded-sm px-1 text-2xs [&>svg]:size-2.5!",
 				lg: "h-auto gap-1.5 px-2 py-1 text-sm leading-5 wrap-anywhere whitespace-normal [&>svg]:size-4!",
 			},
+			/** Lets a label whose words are the whole message take a second line instead of being cut. */
+			wrap: {
+				true: "h-auto min-h-5 min-w-0 shrink py-0.5 leading-4 wrap-anywhere whitespace-normal",
+				false: "",
+			},
 		},
 		defaultVariants: {
 			variant: "default",
 			size: "default",
+			wrap: false,
 		},
 	},
 );
@@ -40,12 +46,13 @@ const badgeVariants = cva(
  * **Not for** a command. Use Button, or Toggle for an on/off choice.
  *
  * Pair a status with an icon and a short label. Keep plain counts and categories quiet.
- * Use `size="lg"` for labels that wrap. Use `render={<a href="…" />}` for a link.
+ * Use `wrap` for a label that needs a second line. Use `render={<a href="…" />}` for a link.
  */
 function Badge({
 	className,
 	variant = "default",
 	size = "default",
+	wrap = false,
 	render,
 	...props
 }: ElementProps<"span"> & VariantProps<typeof badgeVariants>) {
@@ -55,7 +62,7 @@ function Badge({
 			{
 				"data-slot": "badge",
 				"data-variant": variant,
-				className: cn(badgeVariants({ className, variant, size })),
+				className: cn(badgeVariants({ className, variant, size, wrap })),
 			},
 			props,
 		),

@@ -36,7 +36,7 @@ export const Default = meta.story({
 		);
 		await userEvent.click(canvas.getByRole("combobox", { name: "Time zone" }));
 		const body = within(canvas.getByRole("combobox", { name: "Time zone" }).ownerDocument.body);
-		await userEvent.click(await body.findByRole("option", { name: "Asia/Tokyo" }));
+		await userEvent.click(await body.findByRole("option", { name: "Asia/Tokyo (GMT+9)" }));
 		await expect(onChangeTimeZone).toHaveBeenCalledWith("Asia/Tokyo");
 		// Picking a zone closes the list. The play waits for it to unmount, so axe checks the closed
 		// combobox and not a list mid-exit.
