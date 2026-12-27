@@ -337,6 +337,8 @@ void describe("a practice of a run", () => {
 		assert.equal(first.exit.status, 78, first.exit.stderr);
 		assert.deepEqual([...first.staged.keys()], [A]);
 		assert.equal(stepsOf("WORKFLOW")[0]?.status, "FAILED");
+		// The report names the package also for the practice that never started.
+		assert.equal(first.report.split(`"digest":"${DIGEST}"`).length, 3);
 
 		const second = await attempt({ practices: [{ slug: B }], runs: [[B]] });
 		assert.equal(second.exit.status, 0, second.exit.stderr);
