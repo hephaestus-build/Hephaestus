@@ -90,8 +90,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // A full provider-lifecycle orchestrator with broad ConnectionService usage —
                     // splitting it further scatters related logic without reducing coupling.
                     "WorkspaceRepositoryMonitorService",
-                    // One ordered refusal chain: the first refusal wins. The chain needs about 17 separate facts.
-                    // Grouping the approval and currentness reads into beans of their own would still leave it over.
+                    // It collects the separate facts of one ordered refusal chain, MaySpeak. Grouping the currentness
+                    // reads into a bean of their own would still leave it over.
                     "FeedbackGate",
                     // The GitLab twin of GitHubDataSyncService: each repository sync step needs its own service.
                     "GitLabRepositorySync");
