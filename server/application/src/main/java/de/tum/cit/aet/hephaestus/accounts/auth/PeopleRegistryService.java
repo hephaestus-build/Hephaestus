@@ -190,12 +190,14 @@ public class PeopleRegistryService implements PeopleRegistry {
         var verifiedIdentity = claim.getIdentity();
         if (claimedAccountId == unclaimedAccountId) return;
         var sourceIdentities = identities.findByAccount_Id(unclaimedAccountId);
-        if (sourceIdentities.isEmpty()) throw conflict("The unclaimed account has no identity.");
         var sourceKeys = sourceIdentities.stream()
                 .map(i -> PersonIdentity.of(i.getProviderId(), i.getProviderUserKey(), i.getProviderTeamId()))
                 .toList();
-        if (!sourceKeys.contains(verifiedIdentity)) throw conflict("The verified identity does not own this account.");
-        identityKeys.holdAndLock(sourceKeys);
+        switch (AccountJoining.ownership(sourceKeys, verifiedIdentity)) {
+            case EMPTY -> throw conflict("The unclaimed account has no identity.");
+            case MISMATCH -> throw conflict("The verified identity does not own this account.");
+            case VERIFIED -> identityKeys.holdAndLock(sourceKeys);
+        }
         // The keys, then the workspace rows, then the account rows: the order of a member sync (ProviderSyncLocks).
         for (var contributor : contributors) contributor.beforeAbsorb(claimedAccountId, unclaimedAccountId);
         var first = accounts.findByIdForUpdate(Math.min(claimedAccountId, unclaimedAccountId))
@@ -204,8 +206,7 @@ public class PeopleRegistryService implements PeopleRegistry {
                 .orElseThrow(() -> conflict("This account is unavailable."));
         var target = claimedAccountId < unclaimedAccountId ? first : second;
         var source = claimedAccountId < unclaimedAccountId ? second : first;
-        if (source.getStatus() != Account.Status.UNCLAIMED
-                || (target.getStatus() != Account.Status.ACTIVE && target.getStatus() != Account.Status.BLOCKED))
+        if (!AccountJoining.mayJoin(source.getStatus(), target.getStatus()))
             throw conflict("Only an unclaimed account can be absorbed by its verified owner.");
         if (!identities.lockActiveIdentity(
                 unclaimedAccountId,
@@ -217,23 +218,26 @@ public class PeopleRegistryService implements PeopleRegistry {
         accounts.flush();
         for (var contributor : contributors) contributor.afterAbsorb(claimedAccountId, unclaimedAccountId);
         for (var contributor : contributors.reversed()) contributor.finish(claimedAccountId, unclaimedAccountId);
-        target.setFeedbackDeliveryEnabled(target.isFeedbackDeliveryEnabled() && source.isFeedbackDeliveryEnabled());
-        // An unclaimed account never signed in, so it never answered the public activity question:
-        // the claimed account's own answer, or its absence, stands.
-        var sourceChoiceAt = source.getAiChoiceAt();
-        var targetChoiceAt = target.getAiChoiceAt();
-        if (sourceChoiceAt != null && (targetChoiceAt == null || sourceChoiceAt.isAfter(targetChoiceAt))) {
-            target.setAiChoice(source.getAiChoice());
-            target.setAiChoiceAt(sourceChoiceAt);
-            target.setAiChoiceWording(source.getAiChoiceWording());
-            // The unclaimed account never confirmed that a choice covers personal conversations.
-            target.setAiPersonalScopeAt(null);
-        }
+        var joined = AccountJoining.answers(answersOf(source), answersOf(target));
+        target.setFeedbackDeliveryEnabled(joined.delivery());
+        target.setAiChoice(joined.choice());
+        target.setAiChoiceAt(joined.at());
+        target.setAiChoiceWording(joined.wording());
+        target.setAiPersonalScopeAt(joined.personalScopeAt());
         accounts.save(target);
         accounts.delete(source);
         // The claim that follows reads the target again, which drops a change that is not in the database yet.
         accounts.flush();
         recordChoiceAgain(target);
+    }
+
+    private static AccountJoining.Answers answersOf(Account account) {
+        return new AccountJoining.Answers(
+                account.isFeedbackDeliveryEnabled(),
+                account.getAiChoice(),
+                account.getAiChoiceAt(),
+                account.getAiChoiceWording(),
+                account.getAiPersonalScopeAt());
     }
 
     /**
