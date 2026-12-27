@@ -383,7 +383,6 @@ de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification is a cla
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest$ReviewRequestBuilder is a class
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings is a class
 de.tum.cit.aet.hephaestus.work.activity.ActivityEvent$ActivityEventBuilder is a class
-de.tum.cit.aet.hephaestus.work.api.OccasionSettlement is a class
 de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution$Read is a class
 de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents is a class
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents is a class

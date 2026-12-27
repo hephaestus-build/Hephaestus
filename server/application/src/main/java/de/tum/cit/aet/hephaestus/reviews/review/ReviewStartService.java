@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
@@ -37,7 +36,7 @@ public class ReviewStartService implements ReviewStart {
     private final ReviewRepository reviews;
     private final ProductItemQuery items;
     private final ItemDescriptorRegistry itemOptions;
-    private final ItemEventService events;
+    private final ReviewOccasions events;
     private final Clock clock;
     private final ReviewFeedbackRepairs repairs;
     private final ReviewFreshness membership;
@@ -97,7 +96,7 @@ public class ReviewStartService implements ReviewStart {
                         && itemOptions
                                 .occasion(kind.orElseThrow(), waiting.name())
                                 .joinsWindow())
-                .map(ItemEventService.Open::name)
+                .map(ReviewOccasions.Open::name)
                 .toList();
         if (newer.isEmpty() || membership.capturedCurrentness(workspaceId, reviewId) != Currentness.STALE) return null;
         return closure.replace(review, kind.orElseThrow(), newer, clock.instant());

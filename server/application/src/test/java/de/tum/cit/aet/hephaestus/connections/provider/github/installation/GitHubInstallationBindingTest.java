@@ -20,17 +20,18 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -199,7 +200,18 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                         organization ? null : new PersonIdentity(PROVIDER, Long.toString(ACCOUNT), null));
         order.verify(accountWorkspaces).renameAccount(WORKSPACE, "acme");
         verifyBound(order.verify(provisioning));
-        order.verify(repositories).follow(eq(INSTALLATION), any(), eq(WORKSPACE), eq(true), eq(List.of(repository)));
+        order.verify(repositories)
+                .follow(
+                        INSTALLATION,
+                        new InstalledAccount(
+                                PROVIDER,
+                                ACCOUNT,
+                                "acme",
+                                organization ? InstalledAccount.Type.ORGANIZATION : InstalledAccount.Type.USER,
+                                null),
+                        WORKSPACE,
+                        true,
+                        List.of(repository));
         order.verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, accountType, WORKSPACE);
     }
 

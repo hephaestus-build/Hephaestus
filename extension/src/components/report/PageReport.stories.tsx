@@ -537,6 +537,41 @@ export const ServerTooOld = meta.story({
 	},
 });
 
+const oldExtension = {
+	status: "extension-too-old",
+	instanceHost: "hephaestus.build",
+	extensionVersion: "1.0.0-rc.9",
+	oldestExtension: "1.0.0-rc.10",
+	installation: "unpacked",
+} as const;
+
+export const ExtensionTooOldRow = meta.story({
+	args: { state: oldExtension },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This extension is too old for this server")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Retry" })).toBeNull();
+	},
+});
+
+export const ExtensionTooOld = meta.story({
+	args: { state: oldExtension, expanded: true },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/needs extension version 1\.0\.0-rc\.10 or newer/u),
+		).toBeVisible();
+		await expect(canvas.getByText(/reload the extension/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Retry" })).toBeNull();
+	},
+});
+
+export const ManagedExtensionTooOld = meta.story({
+	args: { state: { ...oldExtension, installation: "managed" }, expanded: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Ask your organization/u)).toBeVisible();
+		await expect(canvas.queryByText(/reload the extension/u)).toBeNull();
+	},
+});
+
 export const SignedOut = meta.story({
 	args: { state: { status: "signed-out", instanceHost: "hephaestus.build" }, expanded: true },
 	play: async ({ canvas, args }) => {
