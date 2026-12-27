@@ -101,8 +101,9 @@ Open the history of the work item to see why a review waits and when the next ch
 The server checks for due reviews every 10 seconds.
 Work that still needs a version has a separate check every 15 minutes.
 
-While the agent is off, the server records each new event but does not decide it.
+While the agent is off, the server records each new event but does not decide whether a review starts.
 The history then shows the event as recorded, without a reason, also if a rule would refuse the review.
+An event that already came too late, or whose item or version is gone, still gets its reason.
 After you turn the agent on, the server checks the event when its next check is due.
 By default, this is one hour after the server recorded the event.
 An event that is still pending seven days after it occurred expires.

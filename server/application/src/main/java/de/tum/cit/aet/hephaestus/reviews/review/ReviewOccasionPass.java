@@ -52,8 +52,9 @@ public class ReviewOccasionPass {
         boolean enabled = reviewStarts.enabled();
         long stop = System.nanoTime() + Duration.ofSeconds(30).toNanos();
         int limit = properties.sweepBatchSize();
-        boolean retire = !now.isBefore(nextRetirement);
-        if (run(now, enabled, retire, limit, stop) && retire) nextRetirement = now.plusSeconds(900);
+        if (run(now, enabled, false, limit, stop)
+                && !now.isBefore(nextRetirement)
+                && run(now, enabled, true, limit, stop)) nextRetirement = now.plusSeconds(900);
         wakes.retry(now, limit);
         if (!now.isBefore(nextRecovery)) recover(now, limit, stop);
     }
@@ -104,7 +105,7 @@ public class ReviewOccasionPass {
 
     /**
      * @param retire also removes old decisions. The query reads each one that a review still names, so {@link #tick}
-     *     asks for them less often.
+     *     asks for them less often, and only when no event is due.
      * @return whether the pass came to the end of the queue
      */
     boolean run(Instant now, boolean enabled, boolean retire, int limit, long stop) {

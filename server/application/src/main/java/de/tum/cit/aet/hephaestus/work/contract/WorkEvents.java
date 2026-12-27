@@ -30,7 +30,7 @@ public interface WorkEvents {
      */
     List<Key> page(Instant occurredAt, UUID id, Instant recordedBy, int size);
 
-    /** @param stopped whether no version can follow, so that no review can start */
+    /** @param stopped whether Work recorded why this event can start no review */
     record Key(UUID id, long workspaceId, long itemId, Instant occurredAt, boolean pinned, boolean stopped) {}
 
     /** Event keys for a person's export. A requester sees the state, an actor also sees the decision. */

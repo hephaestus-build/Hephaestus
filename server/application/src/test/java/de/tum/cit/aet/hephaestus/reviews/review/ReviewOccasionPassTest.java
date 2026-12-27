@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -160,6 +161,40 @@ class ReviewOccasionPassTest {
                         .counter()
                         .count())
                 .isEqualTo(4);
+    }
+
+    @Test
+    void shouldLookForOldDecisionsOnceWhenNoEventIsDueAnyMore() {
+        var repository = mock(ReviewOccasionRepository.class);
+        var properties = mock(ItemEventLedgerProperties.class);
+        when(properties.pendingLapseAfter()).thenReturn(Duration.ofDays(7));
+        when(properties.historyFor()).thenReturn(Duration.ofDays(30));
+        when(properties.sweepBatchSize()).thenReturn(1);
+        var now = Instant.EPOCH;
+        var pass = new ReviewOccasionPass(
+                mock(ItemEventService.class),
+                repository,
+                properties,
+                mock(ApplicationEventPublisher.class),
+                new ControlledClock(now),
+                new ReviewStarts(true),
+                mock(ReviewWakes.class),
+                new ReviewOccasionAttempts(mock(ReviewRequestTransactions.class), new SimpleMeterRegistry()),
+                mock(ItemIndexService.class),
+                mock(ReviewOccasions.class),
+                mock(ItemEventReviewListener.class),
+                mock(WorkEvents.class));
+        var cutoff = now.minus(Duration.ofDays(7));
+        var retained = now.minus(Duration.ofDays(30));
+        when(repository.claimDue(now, cutoff, Instant.EPOCH, true, 1, 0))
+                .thenReturn(List.of(event()))
+                .thenReturn(List.of());
+
+        pass.tick();
+        verify(repository, never()).claimDue(now, cutoff, retained, true, 1, 0);
+        pass.tick();
+        pass.tick();
+        verify(repository).claimDue(now, cutoff, retained, true, 1, 0);
     }
 
     private record Key(UUID getId, long getWorkspaceId, long getItemId) implements ReviewOccasionRepository.DueEvent {}

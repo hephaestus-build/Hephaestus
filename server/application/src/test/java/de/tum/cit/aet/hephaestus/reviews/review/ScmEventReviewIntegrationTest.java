@@ -5189,8 +5189,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(itemReviews(prepared)).isEmpty();
 
         when(starts.enabled()).thenReturn(true);
-        reaper.advance(clock.instant().plus(ledger.pendingRetryAfter()));
+        reaper.advance(clock.instant());
+        assertThat(event(prepared).getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(itemReviews(prepared)).isEmpty();
 
+        reaper.advance(clock.instant().plus(ledger.pendingRetryAfter()));
         assertThat(event(prepared).getState()).isEqualTo(ItemEventState.STARTED);
         assertThat(itemReviews(prepared)).extracting(Review::getEventId).containsExactly(recorded.getId());
     }
