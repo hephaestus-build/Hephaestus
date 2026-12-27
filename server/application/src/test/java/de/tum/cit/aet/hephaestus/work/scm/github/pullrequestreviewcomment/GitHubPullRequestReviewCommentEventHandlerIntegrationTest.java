@@ -373,6 +373,14 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
         syncReply(replyId);
 
+        // A later page can name only a new reply. The node id then has to distinguish the two rows.
+        syncReply(replyId + 1);
+        transactions.executeWithoutResult(status -> {
+            var next = commentRepository
+                    .findByNativeIdAndProviderId(replyId + 1, gitProviderId())
+                    .orElseThrow();
+            assertThat(required(next.getThread()).getId()).isEqualTo(stored.threadId());
+        });
         assertThat(storedThreads()).isEqualTo(2);
         transactions.executeWithoutResult(status -> assertThat(required(threadRepository
                                 .findById(stored.threadId())
