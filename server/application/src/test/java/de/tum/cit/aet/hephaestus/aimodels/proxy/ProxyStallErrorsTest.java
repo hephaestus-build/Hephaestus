@@ -36,13 +36,13 @@ class ProxyStallErrorsTest extends BaseUnitTest {
     void shouldEmitTheSelectedProtocolsCapacityRefusal(LlmApiProtocol protocol) throws Exception {
         var response = new MockHttpServletResponse();
         new ProxyStallErrors(new ObjectMapper())
-                .writeErrorFrame(response, protocol, "upstream_paused", "The model capacity lease ended.");
+                .writeErrorFrame(response, protocol, "capacity_lease_ended", "The model capacity lease ended.");
         String frame = response.getContentAsString();
         assertThat(frame)
-                .contains("upstream_paused: The model capacity lease ended.")
+                .contains("capacity_lease_ended: The model capacity lease ended.")
                 .endsWith("\n\n");
         var payload = new ObjectMapper().readTree(frame.substring(frame.indexOf("data: ") + 6));
-        assertThat(payload.path("error").path("type").asString()).isEqualTo("upstream_paused");
+        assertThat(payload.path("error").path("type").asString()).isEqualTo("capacity_lease_ended");
         if (protocol == LlmApiProtocol.ANTHROPIC_MESSAGES) {
             assertThat(frame).startsWith("event: error\ndata: ");
             assertThat(payload.path("type").asString()).isEqualTo("error");

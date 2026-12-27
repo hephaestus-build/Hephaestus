@@ -76,10 +76,11 @@ const REQUEST_TIMEOUT_MS = 60_000;
 const EXEC_TIMEOUT_SECONDS = 60;
 
 /**
- * The codes the worker's LLM proxy starts an error message with when the provider sent nothing for its idle bound, or
- * when the provider's breaker refuses calls (`LlmProxyService`). Retrying cannot help, so the turn fails.
+ * The codes the worker's LLM proxy starts an error message with when the provider sent nothing for its idle bound,
+ * when the provider's breaker refuses calls, or when a call lost its place in the model pool (`LlmProxyService`). The
+ * turn then fails without a retry.
  */
-const PROVIDER_UNAVAILABLE = ["upstream_stalled", "upstream_paused"] as const;
+const MODEL_UNAVAILABLE = ["upstream_stalled", "upstream_paused", "capacity_lease_ended"] as const;
 
 /**
  * The most model calls one turn makes, retries included. An answer takes a handful. A turn that keeps calling loops on
@@ -1683,15 +1684,13 @@ export interface TurnState {
 	readonly attempt: number;
 	readonly controller: AbortController;
 	stopReason: HaltReason | null;
-	/** The proxy's code for an unavailable provider, for the worker log. */
-	stallDetail: (typeof PROVIDER_UNAVAILABLE)[number] | null;
+	/** The proxy's code for an unavailable model, for the worker log. */
+	stallDetail: (typeof MODEL_UNAVAILABLE)[number] | null;
 	session: AgentSession | null;
 }
 
-/** The proxy's code when a failed model call failed because its provider was unavailable, else `null`. */
-function providerUnavailable(
-	event: AgentSessionEvent,
-): (typeof PROVIDER_UNAVAILABLE)[number] | null {
+/** The proxy's code when a failed model call failed because its model was unavailable, else `null`. */
+function modelUnavailable(event: AgentSessionEvent): (typeof MODEL_UNAVAILABLE)[number] | null {
 	if (event.type !== "message_end" || event.message.role !== "assistant") {
 		return null;
 	}
@@ -1699,7 +1698,7 @@ function providerUnavailable(
 	if (stopReason !== "error" || errorMessage === undefined) {
 		return null;
 	}
-	return PROVIDER_UNAVAILABLE.find((code) => errorMessage.includes(code)) ?? null;
+	return MODEL_UNAVAILABLE.find((code) => errorMessage.includes(code)) ?? null;
 }
 
 /** What a turn needs besides its API: where Pi keeps its files, and the turn's models. */
@@ -1868,7 +1867,7 @@ export async function runTurn(
 					haltTurn(turnId, state, "calls");
 				}
 			}
-			const unavailable = providerUnavailable(event);
+			const unavailable = modelUnavailable(event);
 			if (unavailable !== null) {
 				state.stallDetail ??= unavailable;
 				haltTurn(turnId, state, "stalled");

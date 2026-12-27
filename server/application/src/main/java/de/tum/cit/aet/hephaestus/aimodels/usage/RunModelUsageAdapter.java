@@ -39,10 +39,11 @@ class RunModelUsageAdapter implements RunModelUsage, ReviewCosts {
         return events.findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
                         workspaceId, UsageSourceType.MENTOR_ATTEMPT, attemptId, attempt)
                 .map(LlmUsageEvent::getCallFailure)
-                // A local deadline, interruption or capacity pause can also leave a call without a status.
+                // A local deadline, an interruption or our own capacity can also leave a call without a status.
                 // The proxy records a failed upstream connection by the exception's simple name.
                 .filter(failure -> failure.kind().equals(ModelCallFailure.UPSTREAM_STATUS)
                         || failure.kind().equals(ModelCallFailure.UPSTREAM_STALLED)
+                        || failure.kind().equals(ModelCallFailure.UPSTREAM_PAUSED)
                         || failure.kind().equals(WebClientRequestException.class.getSimpleName()))
                 .map(ProviderOutage::of)
                 .orElse(null);
