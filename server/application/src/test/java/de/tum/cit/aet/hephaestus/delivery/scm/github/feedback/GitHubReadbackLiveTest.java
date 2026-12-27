@@ -13,10 +13,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import java.time.Duration;
@@ -71,7 +71,7 @@ class GitHubReadbackLiveTest {
                 .retrieve("repository.pullRequest")
                 .toEntity(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .block(TIMEOUT));
-        FeedbackTarget target = ScmFeedbackFixtures.target(
+        CommentTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L),
                 pull,
                 String.valueOf(head.get("baseRefOid")),
@@ -124,7 +124,7 @@ class GitHubReadbackLiveTest {
     }
 
     private static GitHubLineNoteWriter writer(
-            GitHubCalls gitHub, GitHubPrNodeIdResolver nodeIds, ScmFeedbackFormatter formatter) {
+            GitHubCalls gitHub, GitHubPrNodeIdResolver nodeIds, ScmCommentFormatter formatter) {
         return new GitHubLineNoteWriter(
                 gitHub, nodeIds, mock(OutboundEgressGuard.class), ScmFeedbackFixtures.resolver(), formatter);
     }

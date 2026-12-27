@@ -28,10 +28,10 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
@@ -94,9 +94,9 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     void shouldDeclareEveryScmWriterAsGateway() {
         ArchRule rule = classes()
                 .that()
-                .areAssignableTo(SummaryWriter.class)
+                .areAssignableTo(SummaryCommentWriter.class)
                 .or()
-                .areAssignableTo(LineNoteWriter.class)
+                .areAssignableTo(InlineCommentWriter.class)
                 .or()
                 .areAssignableTo(ScmCommentReplySink.class)
                 .or()
@@ -133,9 +133,9 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .areAnnotatedWith(OutboundEgressGateway.class)
                 .should()
-                .beAssignableTo(SummaryWriter.class)
+                .beAssignableTo(SummaryCommentWriter.class)
                 .orShould()
-                .beAssignableTo(LineNoteWriter.class)
+                .beAssignableTo(InlineCommentWriter.class)
                 .orShould()
                 .beAssignableTo(ScmCommentReplySink.class)
                 .orShould()

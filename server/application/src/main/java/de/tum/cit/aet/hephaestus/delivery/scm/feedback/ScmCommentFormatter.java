@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.RequestAnswerText;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -18,7 +18,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 // Key the answer link by work so repeated reviews retain the same copy marker.
 @Component
-public class ScmFeedbackFormatter implements RequestAnswerText {
+public class ScmCommentFormatter implements RequestAnswerText {
 
     private static final Pattern DELIVERY_TAG = Pattern.compile("<!-- hephaestus-diff-note-ck=([A-Za-z0-9_:-]+) -->");
 
@@ -39,7 +39,7 @@ public class ScmFeedbackFormatter implements RequestAnswerText {
     private final String preferencesUrl;
     private final WorkspaceSummaryQuery workspaces;
 
-    public ScmFeedbackFormatter(ApplicationProperties applicationProperties, WorkspaceSummaryQuery workspaces) {
+    public ScmCommentFormatter(ApplicationProperties applicationProperties, WorkspaceSummaryQuery workspaces) {
         this.webappUrl = applicationProperties.webapp().url();
         this.workspaces = workspaces;
         this.preferencesUrl = UriComponentsBuilder.fromUriString(webappUrl)
@@ -62,8 +62,8 @@ public class ScmFeedbackFormatter implements RequestAnswerText {
 
     /** Immutable rendering for one target; it does not read settings or workspace data again. */
     public record Footer(long workspaceId, String summary, String lineNote) {
-        public String summary(SummaryContent content) {
-            String body = PostedText.summary(content);
+        public String summary(SummaryComment content) {
+            String body = CommentText.summary(content);
             String marker = Objects.requireNonNullElse(content.writeMarker(), "");
             String provenance = provenanceLine(content.provenance());
             if (marker.isBlank()) return (appendDisclosure(body) + "\n" + provenance).stripTrailing();
@@ -96,7 +96,7 @@ public class ScmFeedbackFormatter implements RequestAnswerText {
      */
     @Override
     public String requestAnswer(long workspaceId, long itemId, String text) {
-        return PostedText.of(text)
+        return CommentText.of(text)
                 + "\n\n[Open this work in Hephaestus]("
                 + feedbackAddress(workspaceId, itemId)
                 + ")\n"
@@ -135,7 +135,7 @@ public class ScmFeedbackFormatter implements RequestAnswerText {
      */
     public static final String DISCLOSURE = "<!-- hephaestus-disclosure:1 -->";
 
-    // Copies posted before the disclosure marker: their footer is the `<sub>` lines. PostedText escapes `<` outside a
+    // Copies posted before the disclosure marker: their footer is the `<sub>` lines. CommentText escapes `<` outside a
     // code span, and a code span starts with a backtick, so only a footer line starts so.
     private static final Pattern UNMARKED_DISCLOSURE_LINE = Pattern.compile("^<sub>.*</sub>$");
     private static final Pattern BLANK_LINES = Pattern.compile("\\n{2,}");

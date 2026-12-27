@@ -7,11 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -198,8 +198,8 @@ final class FixtureIntegration {
         return new ItemDescriptorRegistry(List.of(descriptor()));
     }
 
-    static SummaryWriter summaryWriter() {
-        return new SummaryWriter() {
+    static SummaryCommentWriter summaryWriter() {
+        return new SummaryCommentWriter() {
             @Override
             public IntegrationKind kind() {
                 return KIND;
@@ -207,7 +207,7 @@ final class FixtureIntegration {
 
             @Override
             public CopyUpdateReceipt updateSummary(
-                    FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
+                    CommentTarget target, SummaryReceipt existing, SummaryComment content) {
                 return CopyUpdateReceipt.edited(content.copyId(), existing);
             }
         };

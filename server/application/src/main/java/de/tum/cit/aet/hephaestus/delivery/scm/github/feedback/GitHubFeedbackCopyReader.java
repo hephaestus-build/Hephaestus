@@ -5,13 +5,13 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNod
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.time.Instant;
@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
+public class GitHubFeedbackCopyReader implements CommentCopyReader {
     // Explicit nulls carry provider facts, such as an absent editor. API output inclusion cannot remove them.
     private static final JsonMapper PROVIDER_JSON = new JsonMapper();
 
@@ -36,7 +36,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
 
     private final GitHubCalls gitHub;
     private final GitHubPrNodeIdResolver subjects;
-    private final ScmFeedbackTargetResolver targets;
+    private final ScmCommentTargetResolver targets;
 
     @Override
     public IntegrationKind kind() {
@@ -44,7 +44,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     @Override
-    public void checkEditLimit(FeedbackTarget target) {
+    public void checkEditLimit(CommentTarget target) {
         long workspace = target.item().workspaceId();
         gitHub.limitOf(workspace)
                 .filter(known -> known.remaining() != null && known.remaining() < CALLS_OF_AN_EDIT)
@@ -55,7 +55,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     @Override
-    public List<CopyReadback> read(FeedbackTarget target, List<CopyReadRequest> copies) {
+    public List<CopyReadback> read(CommentTarget target, List<CopyReadRequest> copies) {
         if (copies.isEmpty()) return List.of();
         if (copies.size() > 31) throw new IllegalArgumentException("A package has at most 31 copies");
         long workspace = target.item().workspaceId();
@@ -107,7 +107,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
         if (node.isNull()) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
         String type = text(node, "__typename");
         var content = node;
-        FeedbackAnchor anchor = null;
+        CommentAnchor anchor = null;
         boolean resolved = false;
         boolean outdated = false;
         if ("PullRequestReviewThread".equals(type)) {
@@ -149,7 +149,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
         String rendered = text(content, "bodyHTML");
         if (body == null || rendered == null || body.length() > 128_000 || rendered.length() > 128_000)
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE);
-        if (!ScmFeedbackFormatter.carries(body, copy.writeMarker()))
+        if (!ScmCommentFormatter.carries(body, copy.writeMarker()))
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
         var cited = copy.anchor();
         if (!outdated && anchor != null && cited != null && cited.ranged() && !anchor.equals(cited)) {
@@ -162,7 +162,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     /** GitHub reports both ranges on a current thread. A change to the span is not a shift. */
-    private static boolean shiftedRange(JsonNode thread, FeedbackAnchor current, FeedbackAnchor cited) {
+    private static boolean shiftedRange(JsonNode thread, CommentAnchor current, CommentAnchor cited) {
         Integer start = line(thread, "originalStartLine");
         Integer end = line(thread, "originalLine");
         return start != null
@@ -176,10 +176,10 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
                 && end.equals(cited.endLine());
     }
 
-    private static FeedbackAnchor anchor(JsonNode thread, boolean outdated) {
+    private static CommentAnchor anchor(JsonNode thread, boolean outdated) {
         String path = text(thread, "path");
         if (path == null) throw new IllegalArgumentException("The provider omitted the note's path");
-        if ("FILE".equals(text(thread, "subjectType"))) return new FeedbackAnchor(path, null, null, null);
+        if ("FILE".equals(text(thread, "subjectType"))) return new CommentAnchor(path, null, null, null);
         Integer end = line(thread, outdated ? "originalLine" : "line");
         Integer start = line(thread, outdated ? "originalStartLine" : "startLine");
         if (end == null) throw new IllegalArgumentException("The provider omitted the note's line");
@@ -190,7 +190,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
         };
         if (start != null && !Objects.equals(text(thread, "diffSide"), text(thread, "startDiffSide")))
             throw new IllegalArgumentException("The provider returned a mixed-side range");
-        return new FeedbackAnchor(path, start == null ? end : start, end, side);
+        return new CommentAnchor(path, start == null ? end : start, end, side);
     }
 
     private static @Nullable Integer line(JsonNode node, String field) {

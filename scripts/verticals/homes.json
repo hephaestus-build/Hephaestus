@@ -1698,6 +1698,7 @@
 		"connections.provider.slack.connection.SlackUninstallService": "SlackBotTokenRevocationService",
 		"connections.provider.slack.connection.SlackWorkspaceResolver": "SlackConnectionResolver",
 		"connections.provider.slack.webhook.SlackWebhookSignatureVerifier": "SlackEventsApiSignatureVerifier",
+		"delivery.scm.feedback.ScmFeedbackFormatter": "ScmCommentFormatter",
 		"mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler": "GitHubIssueCommentEventHandler",
 		"mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler": "GitLabNoteEventHandler",
 		"mentor.slack.preferences.SlackUserWorkspacePreferencesDTO": "WorkspaceSlackPreferencesDTO",

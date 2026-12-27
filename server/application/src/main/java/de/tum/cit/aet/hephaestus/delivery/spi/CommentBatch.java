@@ -6,8 +6,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** The immutable copies published by one provider review submission. */
-public record OnWorkPackage(@Nullable SummaryContent summary, List<LineNote> notes) {
-    public OnWorkPackage {
+public record CommentBatch(@Nullable SummaryComment summary, List<InlineComment> notes) {
+    public CommentBatch {
         notes = List.copyOf(notes);
     }
 

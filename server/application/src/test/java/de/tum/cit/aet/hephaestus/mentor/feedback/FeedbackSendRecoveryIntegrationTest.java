@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -41,7 +42,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -169,7 +169,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         copyId, CopyDisposition.PRESERVED_EXISTING, "issue-comment", null, true, null)));
         expireClaim();
         var item = target.item();
-        target = new FeedbackTarget(
+        target = new CommentTarget(
                 new ItemRef(workspaceId, item.itemId(), new ItemKind(kind), item.sourceId(), null, null),
                 target.integration(),
                 target.version());
@@ -353,7 +353,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private UUID leaveRestoredNoteUncertain(IntegrationKind kind) {
         long workspaceId = workspace.getId();
         provider.kind = kind;
-        target = new FeedbackTarget(
+        target = new CommentTarget(
                 target.item(),
                 new WorkspaceConnectionRef(kind, workspaceId, "https://example.test", 1L),
                 target.version());
