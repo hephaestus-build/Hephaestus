@@ -50,6 +50,8 @@ CREATE TABLE public.review_step (
 -- One try of a path runs at a time, and one succeeds for each copy of the work.
 CREATE UNIQUE INDEX uk_review_step_running ON public.review_step (job_id, workspace_id, path) WHERE status = 'RUNNING';
 CREATE UNIQUE INDEX uk_review_step_success ON public.review_step (job_id, workspace_id, evidence_copy_id, path) WHERE status = 'SUCCEEDED';
+-- The retention pass looks for contents, and most rows have none.
+CREATE INDEX idx_review_step_content ON public.review_step (job_id, workspace_id) WHERE content IS NOT NULL;
 ALTER TABLE public.review_step ENABLE ROW LEVEL SECURITY;
 CREATE POLICY review_step_owner ON public.review_step TO hephaestus_app
     USING (workspace_id = public.current_owner_workspace())
@@ -83,33 +85,37 @@ $$;
 REVOKE ALL ON FUNCTION public.erase_review_steps(bigint, uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.erase_review_steps(bigint, uuid[]) TO hephaestus_app;
 
--- Deletes the contents of the steps of these reviews. A job that can still go on keeps them.
-CREATE FUNCTION public.clear_review_steps(p_workspace bigint, p_reviews uuid[]) RETURNS bigint
+-- Deletes the contents of the steps of these jobs, but not those of the kept copy. The caller says which jobs may lose them.
+CREATE FUNCTION public.clear_review_steps(p_workspace bigint, p_jobs uuid[], p_kept_copy uuid) RETURNS bigint
     LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     WITH cleared AS (
-        UPDATE public.review_step s SET content = NULL FROM public.review_job j
-        WHERE j.id = s.job_id AND j.workspace_id = s.workspace_id
-            AND s.workspace_id = p_workspace AND j.review_id = ANY(p_reviews) AND s.content IS NOT NULL
-            AND (j.admission_digest IS NOT NULL OR j.status NOT IN ('QUEUED', 'RUNNING'))
+        UPDATE public.review_step s SET content = NULL
+        WHERE s.workspace_id = p_workspace AND s.job_id = ANY(p_jobs) AND s.content IS NOT NULL
+            AND s.evidence_copy_id IS DISTINCT FROM p_kept_copy
             AND coalesce(public.current_owner_workspace(), p_workspace) = p_workspace
         RETURNING 1
     ) SELECT count(*) FROM cleared
 $$;
-REVOKE ALL ON FUNCTION public.clear_review_steps(bigint, uuid[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.clear_review_steps(bigint, uuid[]) TO hephaestus_app;
+REVOKE ALL ON FUNCTION public.clear_review_steps(bigint, uuid[], uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.clear_review_steps(bigint, uuid[], uuid) TO hephaestus_app;
 
--- Deletes the contents of ended jobs after their time. Without a complete receipt of the copy, no erasure finds the
--- people whom a step can quote, so its contents do not wait for that time.
+-- Deletes the contents after their time. An open job can wait without an end, so its contents go by the start of their
+-- step, but never while an attempt may use the copy of the work. Without a complete receipt of the copy, no erasure finds
+-- the people whom a step can quote, so the contents of an ended job do not wait for that time.
 CREATE FUNCTION public.expire_review_steps(p_cutoff timestamp with time zone, p_limit integer) RETURNS bigint
     LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     WITH due AS (
         SELECT s.id FROM public.review_step s
         JOIN public.review_job j ON j.id = s.job_id AND j.workspace_id = s.workspace_id
-        WHERE s.content IS NOT NULL AND (j.admission_digest IS NOT NULL OR j.status NOT IN ('QUEUED', 'RUNNING'))
-            AND (j.completed_at < p_cutoff OR NOT EXISTS (
-                SELECT 1 FROM public.person_evidence_copy c
-                WHERE c.id = s.evidence_copy_id AND c.workspace_id = s.workspace_id AND c.job_id = s.job_id
-                    AND c.state = 'READY' AND c.payload->>'dependencies' = 'COMPLETE'))
+        LEFT JOIN public.person_evidence_copy c ON c.id = s.evidence_copy_id AND c.workspace_id = s.workspace_id
+            AND c.job_id = s.job_id AND c.state = 'READY'
+        WHERE s.content IS NOT NULL AND CASE
+            WHEN j.admission_digest IS NOT NULL OR j.status NOT IN ('QUEUED', 'RUNNING') THEN
+                coalesce(j.completed_at, s.started_at) < p_cutoff
+                OR c.payload->>'dependencies' IS DISTINCT FROM 'COMPLETE'
+            ELSE s.started_at < p_cutoff
+                AND coalesce((c.payload->'copy'->>'expiresAt')::timestamptz <= now(), true)
+            END
         LIMIT p_limit FOR UPDATE OF s SKIP LOCKED
     ), cleared AS (
         UPDATE public.review_step s SET content = NULL FROM due WHERE s.id = due.id RETURNING 1
@@ -121,7 +127,7 @@ GRANT EXECUTE ON FUNCTION public.expire_review_steps(timestamp with time zone, i
         <rollback>
             <sql splitStatements="false"><![CDATA[
 DROP FUNCTION public.expire_review_steps(timestamp with time zone, integer);
-DROP FUNCTION public.clear_review_steps(bigint, uuid[]);
+DROP FUNCTION public.clear_review_steps(bigint, uuid[], uuid);
 DROP FUNCTION public.erase_review_steps(bigint, uuid[]);
 DROP FUNCTION public.review_steps_of_jobs(uuid[]);
             ]]></sql>

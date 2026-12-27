@@ -116,7 +116,7 @@ public class ReviewJobRetentionService {
         }
     }
 
-    /** The contents of a step can quote the work as the payload does, so they live as long. */
+    /** The contents of a step can quote the work, so they live as long as the payload, and in an open job no longer. */
     private void expireSteps() {
         Instant cutoff = clock.instant().minus(retention.payloadRetention());
         BoundedBatchPass.Result result = pass.run(log, "review-steps", () -> {
@@ -124,7 +124,7 @@ public class ReviewJobRetentionService {
             return cleared != null ? Math.toIntExact(cleared) : 0;
         });
         if (result.affected() > 0) {
-            log.info("Retention: deleted the contents of {} step(s) of ended review jobs", result.affected());
+            log.info("Retention: deleted the contents of {} review step(s)", result.affected());
         }
     }
 

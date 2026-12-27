@@ -59,6 +59,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -634,8 +635,10 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     void shouldForgetTheCapturedWorkOfAnOpenReviewWhenItsToolDeletedTheDocument() {
         var deleted = running("docs.document");
         var kept = running("docs.document");
-        CapturedCopies.store(jdbc, workspace, deleted.jobId());
+        var deletedCopy = CapturedCopies.store(jdbc, workspace, deleted.jobId());
         var keptCopy = CapturedCopies.store(jdbc, workspace, kept.jobId());
+        ReviewStepFixtures.store(workspace, deleted.jobId(), deletedCopy);
+        ReviewStepFixtures.store(workspace, kept.jobId(), keptCopy);
 
         transactions.executeWithoutResult(status -> modules.forEach(module -> module.erase(
                 workspace,
@@ -645,6 +648,8 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         assertThat(CapturedCopies.withFiles(jdbc, deleted.jobId(), kept.jobId()))
                 .containsExactly(keptCopy);
+        assertThat(ReviewStepFixtures.withContents(deleted.jobId(), kept.jobId()))
+                .containsExactly(kept.jobId());
     }
 
     private void settle() {

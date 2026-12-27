@@ -82,15 +82,15 @@ import { defineWorkflow } from "@hephaestus/practice-scripts";
 import { scm } from "@hephaestus/practice-scripts/scm";
 
 export default defineWorkflow(async (ctx) => {
-	const linked = await ctx.read("read-linked-issue", (from) =>
-		scm(from, "scm.pull_request").linkedIssues(),
-	);
-	await ctx.each(ctx.assignments, async (assignment) => {
-		const candidate = await ctx.review("check-practice", assignment, {
-			context: [{ label: "Linked issues", value: linked?.items.map((i) => i.title) ?? null }],
-		});
-		ctx.answer(assignment, candidate);
-	});
+  const linked = await ctx.read("read-linked-issue", (from) =>
+    scm(from, "scm.pull_request").linkedIssues(),
+  );
+  await ctx.each(ctx.assignments, async (assignment) => {
+    const candidate = await ctx.review("check-practice", assignment, {
+      context: [{ label: "Linked issues", value: linked?.items.map((i) => i.title) ?? null }],
+    });
+    ctx.answer(assignment, candidate);
+  });
 });
 ```
 

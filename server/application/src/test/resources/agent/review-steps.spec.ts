@@ -225,6 +225,22 @@ void test("a busy server and a lost answer are asked again with the same call", 
 	);
 });
 
+const failed: Answer = () => new Response("failed", { status: 500 });
+
+void test("an error of the server is asked again a few times and then stops the program", async () => {
+	const { steps, sent } = gateway([failed, failed, run, failed, failed, ended]);
+
+	await steps.step(at(), async () => null);
+
+	assert.deepEqual(sent[0], sent[2]);
+	assert.deepEqual(sent[3], sent[5]);
+	const broken = gateway([failed, failed, failed]);
+	await assert.rejects(
+		broken.steps.step(at(), async () => null),
+		(error) => error instanceof StepError && error.stops && error.code === "STEP_REFUSED",
+	);
+});
+
 void test("a step that the end of the work cut off stays open for the next attempt", async () => {
 	const work = new AbortController();
 	const { steps, sent } = gateway([run], work.signal);

@@ -64,9 +64,14 @@ class DerivedResultEraser {
         clearCopies(ws, reviews);
     }
 
-    /** Deletes the work that open reviews of {@code work} recorded: a later attempt reads the source again. */
+    /**
+     * Deletes the work that open reviews of {@code work} recorded, and what their steps store of it: a later attempt
+     * reads the source again.
+     */
     void forgetCapturedWork(long ws, ErasedWork work) {
-        rows.deleteCapturedWork(ws, itemIds(ws, work));
+        var itemIds = itemIds(ws, work);
+        rows.deleteCapturedWork(ws, itemIds);
+        rows.clearStepsOfOpenJobs(ws, itemIds);
     }
 
     /** A review can hold a staged copy before it stores its first result. */

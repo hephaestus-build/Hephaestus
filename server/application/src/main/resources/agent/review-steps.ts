@@ -212,10 +212,10 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 	const transport = gateway.transport ?? globalThis.fetch;
 	const used = new Set<StepPath>();
 
-	/** Both routes accept the same call again, so a lost answer and a busy server are asked again. */
+	/** Both routes accept the same call again, so a lost answer, a busy server and an error of the server are asked again. */
 	async function post(route: string, body: object): Promise<{ status: number; answer: Response }> {
 		const text = gateway.redact(JSON.stringify(body));
-		for (let lost = 0; ;) {
+		for (let lost = 0, failed = 0; ;) {
 			let answer: Response;
 			try {
 				answer = await untilGatewayTakes(async () => {
@@ -244,7 +244,10 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 				continue;
 			}
 			if (![429, 502, 503, 504].includes(answer.status)) {
-				return { status: answer.status, answer };
+				failed += 1;
+				if (answer.status < 500 || failed > MAX_GATEWAY_RESPONSE_REPLAYS) {
+					return { status: answer.status, answer };
+				}
 			}
 			await pause();
 		}

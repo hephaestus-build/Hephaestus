@@ -1003,7 +1003,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+          description: The claim no longer holds the run, or the review may not go on. Or the path has a success or an open try with another input (STEP_CHANGED), a step that this one rests on has no success (STEP_DEPENDENCY), or the stored output is gone (STEP_EXPIRED). The program ends
         "411":
           description: The body has no Content-Length
         "413":
@@ -1102,7 +1102,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+          description: The claim no longer holds the run, or the review may not go on. Or the step is no open try of this claim (STEP_REFUSED). The program ends
         "411":
           description: The body has no Content-Length
         "413":
@@ -2905,7 +2905,9 @@ components:
         kind:
           $ref: "#/components/schemas/ReviewStepKind"
         loopKey:
-          type: string
+          type:
+            - string
+            - "null"
           description: what tells this round of a loop from the others; the path holds only its digest
           maxLength: 4096
           minLength: 0
@@ -3349,7 +3351,9 @@ components:
       type: object
       properties:
         error:
-          type: string
+          type:
+            - string
+            - "null"
         output:
           type:
             - string
