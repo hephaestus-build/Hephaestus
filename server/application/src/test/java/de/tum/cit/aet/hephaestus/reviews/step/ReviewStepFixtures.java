@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.support.SqlArrayValue;
 
 /** The routes of a step for a test of the gateway in another package. */
@@ -33,7 +34,7 @@ public final class ReviewStepFixtures {
     }
 
     /** The jobs among these whose steps still have contents. */
-    public static List<UUID> withContents(UUID... jobIds) {
+    public static List<@Nullable UUID> withContents(UUID... jobIds) {
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(
                         "SELECT DISTINCT job_id FROM review_step WHERE content IS NOT NULL AND job_id=ANY(?)",

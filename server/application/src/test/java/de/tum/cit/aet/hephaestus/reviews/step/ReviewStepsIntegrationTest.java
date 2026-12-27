@@ -461,14 +461,16 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     }
 
     @Test
-    void shouldClearTheContentsOfTheCopyThatANewCaptureReplaces() throws Exception {
+    void shouldKeepTheContentsOfTheCopyThatTheNextAttemptGoesOnWithAndNoOthers() throws Exception {
         done("read", "1");
 
-        CapturedCopies.publish(captures, inputs, job(), Map.of());
+        UUID copy = CapturedCopies.publish(captures, inputs, job(), Map.of());
 
         assertThat(contents()).isZero();
         done("read", "2");
-        assertThat(contents()).isEqualTo(1);
+        RuntimeJobTestData.reclaim(jdbc, job());
+        captures.adoptCopy(job(), copy, () -> CapturedCopies.noFiles().apply(copy), () -> {});
+        assertThat(steps.begin(fence(), step("read")).output()).isEqualTo(json("2"));
         assertThat(rows()).containsExactly("read/1/SUCCEEDED", "read/2/SUCCEEDED");
     }
 
