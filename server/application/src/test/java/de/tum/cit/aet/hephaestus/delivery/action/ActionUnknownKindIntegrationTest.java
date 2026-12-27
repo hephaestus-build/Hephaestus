@@ -84,12 +84,22 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
 
         UUID admitted(String kind, String payload, String lane, String key, String due, String expires) {
             UUID id = TimeOrderedIds.next();
-            sql.update("""
-                    INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
+            sql.update(
+                    """
+                    INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key, state, payload,
                       attempts, max_attempts, next_attempt_at, expires_at, created_at, updated_at, wanted, seen)
-                    VALUES (?, ?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', CAST(? AS jsonb), 0, 3, now() + CAST(? AS interval),
+                    VALUES (?, ?, ?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', CAST(? AS jsonb), 0, 3, now() + CAST(? AS interval),
                       now() + CAST(? AS interval), now(), now(), 'PRESENT', 'NOTHING')
-                    """, id, WORKSPACE_ID, kind, lane, key, payload, due, expires);
+                    """,
+                    id,
+                    WORKSPACE_ID,
+                    kind,
+                    kind.equals("WORK_COMMENT") ? "POST" : null,
+                    lane,
+                    key,
+                    payload,
+                    due,
+                    expires);
             return id;
         }
 
@@ -246,14 +256,14 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                 unknown.add(outbox.executing("EMAIL", payload, at + ":reclaim", "-1 minute", 1));
             }
             String sendLane = "feedback:" + UUID.randomUUID();
-            unknown.add(outbox.admitted("DELIVER_FEEDBACK", "{}", sendLane + ":a", future, "-1 minute", "1 day"));
-            unknown.add(outbox.admitted(
-                    "DELIVER_FEEDBACK", "{}", sendLane + ":b", future + "X", "-2 minutes", "-1 minute"));
+            unknown.add(outbox.admitted("WORK_COMMENT", "{}", sendLane + ":a", future, "-1 minute", "1 day"));
+            unknown.add(
+                    outbox.admitted("WORK_COMMENT", "{}", sendLane + ":b", future + "X", "-2 minutes", "-1 minute"));
 
             UUID plain = outbox.admitted("EMAIL", KNOWN_EMAIL, lane + ":plain", "-1 minute", "1 day");
             UUID withEnum = outbox.admitted("EMAIL", KNOWN_EMAIL_WITH_ENUM, lane + ":enum", "-1 minute", "1 day");
             UUID withoutEnum = outbox.admitted("EMAIL", KNOWN_EMAIL_WITHOUT_ENUM, lane + ":none", "-1 minute", "1 day");
-            UUID send = outbox.admitted("DELIVER_FEEDBACK", "{}", sendLane + ":c", known, "-1 minute", "1 day");
+            UUID send = outbox.admitted("WORK_COMMENT", "{}", sendLane + ":c", known, "-1 minute", "1 day");
             UUID expiredKnown = outbox.admitted("EMAIL", KNOWN_EMAIL, lane + ":gone", "-2 minutes", "-1 minute");
             List<String> before = unknown.stream().map(outbox::snapshot).toList();
 
@@ -342,10 +352,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
             UUID unknown = outbox.admitted(FUTURE_KIND, ANY, "lane:" + UUID.randomUUID(), "-1 minute", "1 day");
 
             outbox.barrier()
-                    .mark(
-                            outbox.barrier().raise(null),
-                            RestoreBarrier.REPEAT,
-                            outbox.admission().json());
+                    .mark(outbox.barrier().raise(null), outbox.admission().json());
 
             assertThat(outbox.sql()
                             .queryForObject(

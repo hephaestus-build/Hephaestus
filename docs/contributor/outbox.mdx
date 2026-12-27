@@ -22,7 +22,9 @@ The architecture tests enforce this boundary.
 A durable effect is one action in the `agent_action` table.
 Email uses `EMAIL`.
 Product-feedback issues use `FILE_ISSUE`: one action for each GitHub issue of a report ([Issues of a report](#issues-of-a-report)).
-Feedback on the reviewed work uses `DELIVER_FEEDBACK`, `EDIT_FEEDBACK` and `RETRACT_FEEDBACK`.
+Feedback on the reviewed work uses `WORK_COMMENT`.
+The column `operation` says what such an action does: `POST`, `EDIT`, `READBACK` or `RETRACT`.
+Each other kind has no operation.
 
 A review command that produces no feedback uses `REVIEW_COMMAND_REPLY`.
 Each action identifies the workspace, provider and native comment.
@@ -257,7 +259,7 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
 | `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
-| `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
+| `WORK_COMMENT`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `RESOLVE_FEEDBACK_THREAD` | the ask is current and permitted (checked under the lock of its row, which is held while the write starts) |
 | `SLACK_POST` that removes the reply to a deleted question | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
 | `SLACK_POST` that removes a reply for a person's erasure, `FILE_ISSUE` that removes an issue or moves it to private | no check: nothing takes the erasure or the move to private back |
@@ -462,8 +464,11 @@ Each kind has one `RestoreTreatment`:
 | Treatment | What the barrier does | Outcomes |
 | --- | --- | --- |
 | `CHECK` | A confirmed send settles the check as `FOUND`. Otherwise `ActionAdapter.check` reads the provider by the action's marker. | `FOUND` ends the action `DONE`. `LOCATED` and `ABSENT` leave it to run after the lift. `UNPROVEN` ends it `UNCERTAIN`. |
-| `REPEAT` | Nothing: repeating the effect is harmless. | `REPEATS` |
 | `SUPPRESS` | A confirmed send settles the check as `FOUND`. Otherwise the barrier ends the action `UNCERTAIN` with `RESTORE_UNPROVEN`. Only an at-most-once kind has it. | `FOUND` or `SUPPRESSED` |
+
+Some actions of a `CHECK` kind get `REPEATS` instead of a check, because a second time does no harm.
+These are the `EDIT` and the `RETRACT` of a `WORK_COMMENT`, and the removal of a Slack reply.
+They run again after the lift.
 
 A check holds a 10-minute check lease (`check_token`, `check_leased_until`).
 It ignores lanes, spends no attempt and holds no write fence.

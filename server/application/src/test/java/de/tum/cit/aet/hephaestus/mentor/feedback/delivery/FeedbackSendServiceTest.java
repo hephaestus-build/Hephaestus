@@ -86,7 +86,7 @@ class FeedbackSendServiceTest {
     final ActionAttempt owner = new ActionAttempt(
             UUID.randomUUID(),
             1L,
-            ActionKind.DELIVER_FEEDBACK,
+            ActionKind.WORK_COMMENT,
             "feedback:" + id + ":1:POST",
             "v0:key",
             payload,
@@ -200,7 +200,7 @@ class FeedbackSendServiceTest {
         return new ActionAttempt(
                 owner.id(),
                 1L,
-                ActionKind.EDIT_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 "feedback:" + id + ":1:EDIT",
                 "v0:key",
                 payload,
@@ -732,7 +732,7 @@ class FeedbackSendServiceTest {
         var leased = new ActionAttempt(
                 owner.id(),
                 1L,
-                ActionKind.DELIVER_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 owner.idempotencyKey(),
                 "v0:key",
                 JsonNodeFactory.instance.objectNode(),
@@ -785,7 +785,7 @@ class FeedbackSendServiceTest {
         var late = new ActionAttempt(
                 owner.id(),
                 1L,
-                ActionKind.DELIVER_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 owner.idempotencyKey(),
                 "v0:key",
                 JsonNodeFactory.instance.objectNode(),

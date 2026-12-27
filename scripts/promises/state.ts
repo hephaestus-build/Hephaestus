@@ -200,17 +200,17 @@ export async function teamWorkspace(
 }
 
 /**
- * The messages of one kind that the workspace has, in every state. `tried` says that a try has ended. A
+ * The messages of one kind that the workspace has, in every state. A comment on the work also names its operation. `tried` says that a try has ended. A
  * message that waits after its write began stays EXECUTING, and only its next time tells it from a running try.
  */
 export async function sendsOf(
 	workspace: Pick<TeamWorkspace, "id">,
-	kind: "DELIVER_FEEDBACK" | "RETRACT_FEEDBACK" | "SLACK_NOTICE",
+	message: "SLACK_NOTICE" | "WORK_COMMENT RETRACT",
 ): Promise<{ state: string; tried: boolean }[]> {
 	const sends = await query(
 		`SELECT state, lease_epoch > 0 AND (state <> 'EXECUTING' OR next_attempt_at > updated_at) AS tried
-			FROM agent_action WHERE workspace_id = $1 AND kind = $2`,
-		[workspace.id, kind],
+			FROM agent_action WHERE workspace_id = $1 AND concat_ws(' ', kind, operation) = $2`,
+		[workspace.id, message],
 	);
 	return sends.map(({ state, tried }) => ({ state: String(state), tried: tried === true }));
 }

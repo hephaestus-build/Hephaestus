@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
@@ -52,15 +53,17 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      * cannot decode is left to a release that can, and does not hold the lift. For a kind that this build lacks, the
      * decoding test is NULL, not false, so it counts as undecodable explicitly. It locks the rows in id order, as a
      * claim does that moves the actions of an account, so the two never wait for each other in a cycle. The removal of a
-     * Slack reply repeats, although a reply is checked ({@link ActionKind#restoreScopeRule(Wanted)}). A withdrawn action
-     * can never have written, so it needs no check and ends after the lift.
+     * Slack reply, and the correction and the removal of a comment on the work, repeat, although their kinds are checked
+     * ({@link ActionKind#restoreScopeRule(Wanted, FeedbackSendAction)}). A withdrawn action can never have written, so
+     * it needs no check and ends after the lift.
      */
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
     @Modifying
     @Query(
             value = """
             WITH locked AS MATERIALIZED (
-              SELECT id, kind IN (:repeat) OR (kind = 'SLACK_POST' AND wanted = 'GONE') AS repeats
+              SELECT id, (kind = 'SLACK_POST' AND wanted = 'GONE')
+                       OR COALESCE(operation IN ('EDIT', 'RETRACT'), false) AS repeats
                 FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND wanted <> 'NOT_SENT'
                ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
@@ -72,10 +75,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
              FROM locked WHERE agent_action.id = locked.id
             """,
             nativeQuery = true)
-    int mark(
-            @Param("heldSince") Instant heldSince,
-            @Param("repeat") Collection<String> repeatKinds,
-            @Param("decodable") String decodable);
+    int mark(@Param("heldSince") Instant heldSince, @Param("decodable") String decodable);
 
     /**
      * Waits for a raise that is still marking actions. Lift's own statement then reads the marks: an UPDATE that waits
@@ -185,6 +185,9 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
         String getKind();
 
+        @Nullable
+        String getOperation();
+
         String getOutcome();
 
         @Nullable
@@ -199,8 +202,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     /** One page of the actions that the barrier marked, oldest first, after the position a client handed back. */
     @WorkspaceAgnostic("An instance admin reads the sends of every workspace that a restore held")
     @Query(value = """
-            SELECT id AS "id", kind AS "kind", restore_outcome AS "outcome", restore_reason AS "reason",
-                   created_at AS "createdAt", workspace_id AS "workspaceId"
+            SELECT id AS "id", kind AS "kind", operation AS "operation", restore_outcome AS "outcome",
+                   restore_reason AS "reason", created_at AS "createdAt", workspace_id AS "workspaceId"
               FROM agent_action
              WHERE restore_barrier_at = :heldSince AND kind IN (:kinds)
                AND (CAST(:afterAt AS timestamptz) IS NULL

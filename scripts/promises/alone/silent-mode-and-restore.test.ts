@@ -58,7 +58,7 @@ void test("Silent Mode stops everything", async () => {
 			return answer?.state === "CANCELLED" ? true : undefined;
 		});
 		await eventually("a try to remove the comment", async () => {
-			const [removal] = await sendsOf(posted.workspace, "RETRACT_FEEDBACK");
+			const [removal] = await sendsOf(posted.workspace, "WORK_COMMENT RETRACT");
 			return removal?.tried === true ? true : undefined;
 		});
 		assert.deepEqual(await comments(begun.project), []);
