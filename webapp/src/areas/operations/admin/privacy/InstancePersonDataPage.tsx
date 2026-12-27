@@ -112,7 +112,7 @@ function isWebAddress(locator: string): boolean {
 	return /^https?:\/\//u.test(locator);
 }
 
-/** The locator of all answers in one Slack direct message that Slack never confirmed. */
+/** One line per direct message for unconfirmed answers and possible earlier posts of answers sent again. */
 const UNCONFIRMED_ANSWERS =
 	/^slack:[^/]+\/(?<channel>[^?]+)\?after=(?<after>\d+)\.\d+&answers=(?<count>\d+)$/u;
 

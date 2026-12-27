@@ -123,9 +123,10 @@ It keeps none for the person whose data it erased.
       The question has `slack_ts`, `slack_post_team_id` and `slack_post_channel_id`.
       If no `ANSWER` entry of the turn has `slack_ts`, Slack did not confirm the answer.
       If Hephaestus posted the answer again, an `ANSWER` entry can have the `slack_ts` of the confirmed post.
-      If two messages have the same `entry_id`, Hephaestus deletes the one whose `ts` the preview lists.
+      If two messages have the same `entry_id` and the preview lists the `ts` of one, Hephaestus deletes that one.
       Look for the other post with the same metadata and a different `ts`, also when the line names a teammate's DM.
       Remove that other post by hand. Do not count the confirmed post as the earlier one.
+      If the preview lists no `ts` for that `entry_id`, remove every message that has it by hand.
     - `slack:<team>/<channel>?after=<question ts>&thread=<thread ts>&question=<entry id>` means that Hephaestus has no saved reply timestamp.
       Slack did not confirm the post, or an erasure redacted the answer before Hephaestus saved the timestamp.
       Search the DM after the question for the reply's metadata.
