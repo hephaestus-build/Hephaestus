@@ -4,10 +4,6 @@ import preview from "#.storybook/preview";
 import { Spinner } from "@/components/ui/spinner";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-/**
- * Use a skeleton for a region with a known shape. Gate a standalone spinner for other work with
- * `usePendingSpinner`. For an activated control, use its `pending` prop.
- */
 const meta = preview.meta({
 	component: Spinner,
 	tags: ["autodocs"],
@@ -43,4 +39,10 @@ export const NamedStatus = meta.story({
 		await expect(getComputedStyle(status).animationName).toBe(reducesMotion ? "none" : "spin");
 		await expectNoPageOverflow();
 	},
+});
+
+export const DarkMode = meta.story({
+	...Decorative.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

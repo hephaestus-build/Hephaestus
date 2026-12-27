@@ -6,19 +6,28 @@ import {
 import type * as React from "react";
 
 import { cn } from "cn";
+import { partClass } from "@/components/ui/part-class";
 
+/**
+ * **Use it** to identify a person from a photo or initials.
+ * **Not for** a project logo. Use an image with appropriate alternative text.
+ *
+ * Give the image and fallback the same accessible name. When the name is already alongside,
+ * use an empty alt and hide the initials from assistive technology.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/avatar)
+ */
 function Avatar({
 	className,
 	size = "default",
 	...props
-}: Omit<React.ComponentProps<typeof AvatarPrimitive>, "className"> & {
-	className?: string;
+}: React.ComponentProps<typeof AvatarPrimitive> & {
 	size?: "default" | "sm" | "lg";
 }) {
 	return (
 		<AvatarPrimitive
 			data-size={size}
-			className={cn(
+			className={partClass(
 				"group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken data-[size=lg]:size-10 data-[size=sm]:size-6 dark:after:mix-blend-lighten",
 				className,
 			)}
@@ -27,28 +36,25 @@ function Avatar({
 	);
 }
 
-function AvatarImage({
-	className,
-	...props
-}: Omit<React.ComponentProps<typeof AvatarImagePrimitive>, "className"> & { className?: string }) {
+/** The photo. The SDK keeps the fallback visible until the image loads. */
+function AvatarImage({ className, ...props }: React.ComponentProps<typeof AvatarImagePrimitive>) {
 	return (
 		<AvatarImagePrimitive
-			className={cn("aspect-square size-full rounded-full object-cover", className)}
+			className={partClass("aspect-square size-full rounded-full object-cover", className)}
 			{...props}
 		/>
 	);
 }
 
+/** Initials or an icon for a missing, pending or failed photo. */
 function AvatarFallback({
 	className,
 	...props
-}: Omit<React.ComponentProps<typeof AvatarFallbackPrimitive>, "className"> & {
-	className?: string;
-}) {
+}: React.ComponentProps<typeof AvatarFallbackPrimitive>) {
 	return (
 		<AvatarFallbackPrimitive
-			className={cn(
-				"flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs",
+			className={partClass(
+				"flex size-full items-center justify-center rounded-full bg-muted text-sm font-medium text-muted-foreground group-data-[size=sm]/avatar:text-xs",
 				className,
 			)}
 			{...props}
@@ -56,12 +62,13 @@ function AvatarFallback({
 	);
 }
 
+/** A corner mark. Describe a meaningful status in text as well. */
 function AvatarBadge({ className, ...props }: React.ComponentProps<"span">) {
 	return (
 		<span
 			data-slot="avatar-badge"
 			className={cn(
-				"absolute right-0 bottom-0 z-10 inline-flex items-center justify-center rounded-full bg-primary text-primary-foreground bg-blend-color ring-2 ring-background select-none",
+				"absolute end-0 bottom-0 z-10 inline-flex items-center justify-center rounded-full bg-primary text-primary-foreground bg-blend-color ring-2 ring-background select-none",
 				"group-data-[size=sm]/avatar:size-2 group-data-[size=sm]/avatar:[&>svg]:hidden",
 				"group-data-[size=default]/avatar:size-2.5 group-data-[size=default]/avatar:[&>svg]:size-2",
 				"group-data-[size=lg]/avatar:size-3 group-data-[size=lg]/avatar:[&>svg]:size-2",
@@ -72,6 +79,7 @@ function AvatarBadge({ className, ...props }: React.ComponentProps<"span">) {
 	);
 }
 
+/** Overlapping photos in reading order. Give a named group a group role. */
 function AvatarGroup({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -85,12 +93,13 @@ function AvatarGroup({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
+/** How many people remain after the visible photos. */
 function AvatarGroupCount({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="avatar-group-count"
 			className={cn(
-				"relative flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm text-muted-foreground ring-2 ring-background group-has-data-[size=lg]/avatar-group:size-10 group-has-data-[size=sm]/avatar-group:size-6 [&>svg]:size-4 group-has-data-[size=lg]/avatar-group:[&>svg]:size-5 group-has-data-[size=sm]/avatar-group:[&>svg]:size-3",
+				"relative flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-muted px-1 text-sm font-medium text-muted-foreground tabular-nums ring-2 ring-background group-has-data-[size=lg]/avatar-group:h-10 group-has-data-[size=lg]/avatar-group:min-w-10 group-has-data-[size=sm]/avatar-group:h-6 group-has-data-[size=sm]/avatar-group:min-w-6 group-has-data-[size=sm]/avatar-group:text-xs [&>svg]:size-4 group-has-data-[size=lg]/avatar-group:[&>svg]:size-5 group-has-data-[size=sm]/avatar-group:[&>svg]:size-3",
 				className,
 			)}
 			{...props}

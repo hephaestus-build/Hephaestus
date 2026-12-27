@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
@@ -53,7 +53,7 @@ function InCatalogDrawer({ slug, children }: { slug: string | undefined; childre
 
 const meta = preview.meta({
 	component: CatalogGroupForm,
-	parameters: { layout: "fullscreen", chromatic: { viewports: [1440] } },
+	parameters: { docs: modalDocs, layout: "fullscreen", chromatic: { viewports: [1440] } },
 	decorators: [withPageBehind],
 	args: { pending: false, onSubmit: fn(), cancel: <LevelCancel /> },
 	argTypes: { cancel: { control: false } },

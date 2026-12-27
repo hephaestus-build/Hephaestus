@@ -211,7 +211,7 @@ export function PracticeGroupDetailDrawer({
 			}
 		}
 	};
-	const pathAt = levelPathAt(detailStack, { pageLabel: PAGE_LABEL, labelOf, onClose });
+	const pathAt = levelPathAt(detailStack, { pageLabel: PAGE_LABEL, labelOf });
 
 	return (
 		<DetailDrawerStack stack={detailStack} onClose={onClose} footer={levelFooter}>
@@ -219,7 +219,7 @@ export function PracticeGroupDetailDrawer({
 				switch (entry.kind) {
 					case "practice-groups": {
 						return (
-							<AllPracticeGroupsLevel nested={level.nested} path={pathAt(level.depth)}>
+							<AllPracticeGroupsLevel nested={level.nested} path={pathAt(level)}>
 								{allPracticeGroups}
 							</AllPracticeGroupsLevel>
 						);
@@ -227,7 +227,7 @@ export function PracticeGroupDetailDrawer({
 					case "practice-group": {
 						return groupLevel({
 							nested: level.nested,
-							path: pathAt(level.depth),
+							path: pathAt(level),
 							group: openGroup,
 							standing: openStanding,
 							practices: detail.practices,
@@ -242,7 +242,7 @@ export function PracticeGroupDetailDrawer({
 						return (
 							<PracticeDetailLevel
 								nested={level.nested}
-								path={pathAt(level.depth)}
+								path={pathAt(level)}
 								practice={detail.practice}
 								described={detail.described}
 								{...practiceParts}
@@ -265,10 +265,10 @@ export function PracticeGroupDetailDrawer({
 						);
 					}
 					case "reviews": {
-						return reviewsLevel({ nested: level.nested, path: pathAt(level.depth) });
+						return reviewsLevel({ nested: level.nested, path: pathAt(level) });
 					}
 					case "review": {
-						return reviewLevel({ nested: level.nested, path: pathAt(level.depth) });
+						return reviewLevel({ nested: level.nested, path: pathAt(level) });
 					}
 				}
 			}}

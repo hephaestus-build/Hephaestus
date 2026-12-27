@@ -620,9 +620,9 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     /** The ended readback of a copy that the provider did not answer. */
     private void checkedWithoutAnswer(UUID feedback) {
         jdbc.update("""
-                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
+                INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key, state,
                   stop_reason, subject_account_id, attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at, wanted, seen)
-                VALUES (gen_random_uuid(), ?, 'DELIVER_FEEDBACK', 'feedback:' || ?, 'feedback:' || ? || ':' || gen_random_uuid() || ':POST',
+                VALUES (gen_random_uuid(), ?, 'WORK_COMMENT', 'POST', 'feedback:' || ?, 'feedback:' || ? || ':' || gen_random_uuid() || ':POST',
                   'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', ?, 8, 8, now(), now(), now(), now(), 'PRESENT', 'UNKNOWN')
                 """, result.getWorkspaceId(), feedback.toString(), feedback.toString(), developer);
     }

@@ -6,14 +6,14 @@ import type { ElementProps } from "@/components/ui/element-props";
 import { Separator } from "@/components/ui/separator";
 
 const buttonGroupVariants = cva(
-	"flex w-fit items-stretch has-[>[data-slot=button-group]]:gap-2 [&>*]:focus-visible:relative [&>*]:focus-visible:z-10 has-[select[aria-hidden=true]:last-child]:[&>[data-slot=select-trigger]:last-of-type]:rounded-e-lg [&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit [&>input]:flex-1",
+	"flex w-fit max-w-full items-stretch has-[>[data-slot=button-group]]:gap-2 [&>*]:min-w-0 [&>*]:shrink [&>*]:focus-visible:relative [&>*]:focus-visible:z-10 has-[select[aria-hidden=true]:last-child]:[&>[data-slot=select-trigger]:last-of-type]:rounded-e-lg [&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit [&>input]:flex-1",
 	{
 		variants: {
 			orientation: {
 				horizontal:
-					"[&>[data-slot]]:rounded-e-none [&>[data-slot]:not(:has(~[data-slot]))]:rounded-e-lg! [&>[data-slot]~[data-slot]]:rounded-s-none [&>[data-slot]~[data-slot]]:border-s-0",
+					"[&>[data-slot]]:rounded-e-none [&>[data-slot]:not(:has(~[data-slot]))]:rounded-e-md! [&>[data-slot]~[data-slot]]:rounded-s-none [&>[data-slot]~[data-slot]]:border-s-0",
 				vertical:
-					"flex-col [&>[data-slot]]:rounded-b-none [&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-lg! [&>[data-slot]~[data-slot]]:rounded-t-none [&>[data-slot]~[data-slot]]:border-t-0",
+					"flex-col [&>[data-slot]]:rounded-b-none [&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-md! [&>[data-slot]~[data-slot]]:rounded-t-none [&>[data-slot]~[data-slot]]:border-t-0",
 			},
 		},
 		defaultVariants: {
@@ -22,6 +22,13 @@ const buttonGroupVariants = cva(
 	},
 );
 
+/**
+ * **Use it** to join related commands such as Previous and Next. Name the group.
+ * **Not for** choices that stay selected. Use ToggleGroup or SegmentedControl.
+ *
+ * Each action keeps its own tab stop. Set orientation to vertical for a narrow column.
+ * [APG button](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+ */
 function ButtonGroup({
 	className,
 	orientation = "horizontal",
@@ -38,6 +45,9 @@ function ButtonGroup({
 	);
 }
 
+/**
+ * Displays context between actions, such as a page number. It adds no tab stop.
+ */
 function ButtonGroupText({ className, render, ...props }: ElementProps<"div">) {
 	return renderElement(
 		"div",
@@ -45,7 +55,7 @@ function ButtonGroupText({ className, render, ...props }: ElementProps<"div">) {
 			{
 				"data-slot": "button-group-text",
 				className: cn(
-					"flex items-center gap-2 rounded-lg border bg-muted px-2.5 text-sm font-medium [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
+					"flex items-center gap-2 rounded-md border bg-muted px-2.5 text-sm font-medium [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
 					className,
 				),
 			},
@@ -55,6 +65,9 @@ function ButtonGroupText({ className, render, ...props }: ElementProps<"div">) {
 	);
 }
 
+/**
+ * Separates groups of actions. Use a horizontal separator in a vertical group.
+ */
 function ButtonGroupSeparator({
 	className,
 	orientation = "vertical",

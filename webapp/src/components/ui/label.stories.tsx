@@ -123,4 +123,8 @@ export const LongLabel = meta.story({
 });
 
 /** The label and its field use the dark theme. */
-export const DarkMode = meta.story({ ...Default.input, globals: { theme: "dark" } });
+export const DarkMode = meta.story({
+	...Default.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});

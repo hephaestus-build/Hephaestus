@@ -180,6 +180,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "item", // Technical source references; personal proof is stored in the mapped result tables.
             "practice",
             "review_batch_target",
+            // A counter for each review, with no person. It goes with its review.
+            "review_progress",
             // Frozen practice/model configuration and typed readiness flags contain no person or captured words.
             "review_practice",
             "catalog_entry",

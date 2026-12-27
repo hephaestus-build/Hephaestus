@@ -1,14 +1,20 @@
 import { Fragment } from "react";
 
-import { cn } from "cn";
-import { HIT_AREA_24 } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
 import {
+	BreadcrumbEllipsis,
 	BreadcrumbItem,
 	BreadcrumbList,
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export interface DetailPathCrumb {
 	label: string;
@@ -32,37 +38,56 @@ export interface DetailPathProps extends LevelPath {
 	className?: string;
 }
 
-/**
- * The eyebrow over a level's title, read off the route's detail stack: the page and the levels
- * behind, by name, then what this level is. A crumb behind is an `InlineLink` that closes down to
- * it, and the path is the one place that says both where the reader is and how they got there.
- * The stack never goes deeper than DETAIL_STACK_MAX_DEPTH (four) levels over the page, so a
- * counter would be true and useless; a named path answers "where am I" in one line.
- *
- * The breadcrumb primitive's list, without its `nav`: covered levels stay in the accessibility
- * tree, and two landmarks with the same name would be one too many. Its link is not used either,
- * since it paints its own hover where the house link rule wants the accent.
- */
+/** Show the nearest parent beside the current location. On narrow panels, earlier levels share a menu. */
 export function DetailPath({ behind, current, onClose, className }: DetailPathProps) {
+	const earlier = behind.slice(0, -1);
 	return (
-		<BreadcrumbList aria-label="Path" className={className}>
-			{behind.map((crumb) => (
-				<Fragment key={crumb.depth}>
-					<BreadcrumbItem>
-						<InlineLink
-							className={cn(HIT_AREA_24, "text-muted-foreground")}
-							onClick={() => onClose(crumb.depth)}
-						>
-							{crumb.label}
-						</InlineLink>
-					</BreadcrumbItem>
-					<BreadcrumbSeparator className="[&>svg]:size-3" />
-				</Fragment>
-			))}
-			<BreadcrumbItem>
-				{/* A level is a place inside the page, not a page of its own. */}
-				<BreadcrumbPage aria-current="location">{current}</BreadcrumbPage>
-			</BreadcrumbItem>
-		</BreadcrumbList>
+		<div className="@container/path min-w-0 flex-1">
+			<BreadcrumbList aria-label="Path" compact className={className}>
+				{earlier.length > 0 && (
+					<>
+						<BreadcrumbItem className="shrink-0 @md/path:hidden">
+							<DropdownMenu>
+								<DropdownMenuTrigger
+									render={<Button size="icon-sm" variant="quiet" aria-label="Earlier levels" />}
+								>
+									<BreadcrumbEllipsis />
+								</DropdownMenuTrigger>
+								<DropdownMenuContent align="start">
+									{earlier.map(({ depth, label }) => (
+										<DropdownMenuItem key={depth} onSelect={() => onClose(depth)}>
+											{label}
+										</DropdownMenuItem>
+									))}
+								</DropdownMenuContent>
+							</DropdownMenu>
+						</BreadcrumbItem>
+						<BreadcrumbSeparator className="@md/path:hidden" />
+					</>
+				)}
+				{behind.map(({ depth, label }, index) => {
+					const collapse = index < earlier.length ? "hidden @md/path:inline-flex" : undefined;
+					return (
+						<Fragment key={depth}>
+							<BreadcrumbItem className={collapse}>
+								<InlineLink
+									className="min-h-7 min-w-0 truncate text-muted-foreground"
+									title={label}
+									onClick={() => onClose(depth)}
+								>
+									{label}
+								</InlineLink>
+							</BreadcrumbItem>
+							<BreadcrumbSeparator className={collapse} />
+						</Fragment>
+					);
+				})}
+				<BreadcrumbItem className="max-w-1/2 shrink-0">
+					<BreadcrumbPage aria-current="location" title={current}>
+						{current}
+					</BreadcrumbPage>
+				</BreadcrumbItem>
+			</BreadcrumbList>
+		</div>
 	);
 }

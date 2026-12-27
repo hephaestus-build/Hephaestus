@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.gateway;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;

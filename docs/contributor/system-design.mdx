@@ -703,4 +703,24 @@ Each server listens on `sync_status` and delivers received hints to its local SS
 The client reads the state through REST. It also polls, so a notification lost during reconnect does not hide the state.
 
 The listener owns a dedicated connection and reconnect loop, as the ledger, run, evidence and permit listeners do.
-It cannot hold up their dispatch. The chart connection budget includes all five listeners for every server in rolling overlap.
+It cannot hold up their dispatch. The chart connection budget includes all six listeners for every server in rolling overlap.
+
+## Progress of a review across replicas
+
+A page follows a running review through the `live` part of its read and the stream beside it.
+The stored state is the truth. An event says only that `live` is new, and the page reads again.
+
+1. Triggers on `review`, `review_practice` and `review_item` raise the review's row in `review_progress`, in the transaction of the change.
+   They also send the review ID on the channel `review_progress`. PostgreSQL delivers it when the transaction commits.
+2. Each server listens on that channel and checks its own streams of that review (`ReviewProgressHub`).
+3. A check reads what this reader may see now, and compares its cursor with the last one. The server sends an event only if the cursor differs.
+
+The cursor is a digest of what the reader sees, so each server computes the same one.
+A change that the reader may not see sends nothing.
+A stream that opens with a cursor gets an event at once if the state is not the same.
+Thus a lost event, a repeated event and a stream on another server all lead to the same page.
+Every 20 seconds, each stream makes the same check without a notification. This also finds a changed assignment or an ended access.
+
+A new column of these three tables either raises the revision or does not. `ReviewProgressDatabaseTest` fails until its list names the column.
+A stream holds no database connection between its checks.
+A client without a stream reads again from time to time.

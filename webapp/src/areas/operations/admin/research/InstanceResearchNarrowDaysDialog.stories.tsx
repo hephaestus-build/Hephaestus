@@ -1,5 +1,5 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -7,7 +7,7 @@ import { InstanceResearchNarrowDaysDialog } from "./InstanceResearchNarrowDaysDi
 
 const meta = preview.meta({
 	component: InstanceResearchNarrowDaysDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		open: true,

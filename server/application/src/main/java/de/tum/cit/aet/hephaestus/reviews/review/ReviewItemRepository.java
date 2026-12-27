@@ -44,6 +44,14 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     List<Long> people(long workspaceId, UUID reviewId);
 
+    /** The practices of the item's review that review this person's work, as planning recorded it. */
+    @Query(value = """
+        SELECT practice_id FROM review_item
+        WHERE workspace_id=:workspaceId AND review_id=:reviewId AND item_id=:itemId
+          AND CAST(detail->>'developerId' AS bigint)=:account
+        """, nativeQuery = true)
+    List<Long> practicesNaming(long workspaceId, UUID reviewId, long itemId, long account);
+
     interface ItemEndState {
         String getState();
 

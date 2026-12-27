@@ -12,6 +12,24 @@ public final class PracticeMetrics {
      */
     public static final String REVIEW_PERMISSION = "agent.review.permission";
 
+    /** Tries of the steps of review programs that ended, by {@code kind}, {@code status} and {@code reason}. */
+    public static final String REVIEW_STEPS_ENDED = "practice.review.steps.ended";
+
+    /** The open streams of running reviews on this server. */
+    public static final String REVIEW_STREAMS = "practice.review.streams";
+
+    /** The requests for such a stream, by {@code outcome} ({@code opened}, {@code refused} or {@code limited}). */
+    public static final String REVIEW_STREAM_REQUESTS = "practice.review.stream.requests";
+
+    /**
+     * What a stream did after it opened, by {@code outcome} ({@code changed}, {@code send_failed}, {@code access_ended}
+     * or {@code check_failed}).
+     */
+    public static final String REVIEW_STREAM_EVENTS = "practice.review.stream.events";
+
+    /** The wakes of the streams through PostgreSQL, by {@code outcome} ({@code received} or {@code failed}). */
+    public static final String REVIEW_STREAM_WAKES = "practice.review.stream.wakes";
+
     public static final String REVIEW_ENDED = "practice.review.ended";
     public static final String REVIEW_ITEMS_ENDED = "practice.review.items.ended";
     public static final String RESULT_SOURCE_GAPS = "practice.result.source.gaps";

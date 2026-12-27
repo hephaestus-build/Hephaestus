@@ -510,9 +510,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 "feedback:" + feedbackId + ":");
         jdbc.update(
                 """
-                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
+                INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key, state, payload,
                   subject_account_id, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
-                VALUES (uuidv7(), ?, 'EDIT_FEEDBACK', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED',
+                VALUES (uuidv7(), ?, 'WORK_COMMENT', 'EDIT', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED',
                   jsonb_build_object('feedbackId', ?::text), ?, 8, now() - interval '1 second', now(), now(), 'PRESENT', 'NOTHING')
                 """,
                 workspaceId,
@@ -521,8 +521,8 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 feedbackId.toString(),
                 developerId);
         var uncertain = leaveNoteUncertain();
-        assertThat(jdbc.queryForObject("SELECT kind FROM agent_action WHERE id = ?", String.class, uncertain))
-                .isEqualTo("EDIT_FEEDBACK");
+        assertThat(jdbc.queryForObject("SELECT operation FROM agent_action WHERE id = ?", String.class, uncertain))
+                .isEqualTo("EDIT");
         if (!providerAnswers) provider.readback = LookupPresence.UNKNOWN;
 
         store.recheck(workspaceId, feedbackId, developerId);
@@ -696,12 +696,18 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private UUID queueLaterWrite() {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager)
                 .execute(status -> actions.enqueue(ActionRequest.keyedByIdempotency(
-                        ActionKind.DELIVER_FEEDBACK,
+                        ActionKind.WORK_COMMENT,
                         workspace.getId(),
                         workLane(),
                         "feedback:" + UUID.randomUUID() + ":later:POST",
                         mapper.createObjectNode().put("copyLane", "later"),
-                        new ActionRequest.Options(developerId, 8, null, null, new RestoreScope.Target(TARGET, AT))))));
+                        new ActionRequest.Options(
+                                developerId,
+                                8,
+                                null,
+                                null,
+                                new RestoreScope.Target(TARGET, AT),
+                                FeedbackSendAction.POST)))));
     }
 
     /** A later copy write on this work's lane runs: no unresolved write holds the lane. */
@@ -1000,9 +1006,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
     private void retainFailedSend(long workspaceId, String idempotencyKey, String deliveryKey) {
         jdbc.update("""
-            INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key,
+            INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key,
                 state, attempts, max_attempts, stop_reason, ended_at, created_at, updated_at, next_attempt_at, wanted, seen)
-            VALUES (gen_random_uuid(), ?, 'DELIVER_FEEDBACK', ?, ?, ?, 'FAILED', 1, 3,
+            VALUES (gen_random_uuid(), ?, 'WORK_COMMENT', 'POST', ?, ?, ?, 'FAILED', 1, 3,
                 'REJECTED', now(), now(), now(), now(), 'PRESENT', 'NOTHING')
             """, workspaceId, "feedback:" + feedbackId, idempotencyKey, deliveryKey);
     }

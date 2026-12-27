@@ -3,8 +3,9 @@
  * app and the extension share the file, so a token that fails here fails on every surface that uses it.
  *
  * Text pairs need 4.5:1 (WCAG 2.2 SC 1.4.3): each `--X` with its `--X-foreground`, and each text tone
- * on the grounds it sits on and, for a status, on the badge that it tints. The ring, its halo and the
- * edge of a control need 3:1 against those grounds (SC 1.4.11). The ratio is WCAG's relative
+ * on the grounds it sits on and, for a status, on the badge that it tints. The words of a page also need
+ * it on each gray fill and on the tint of the step that a reader started from. The ring, its halo, chart
+ * marks and the edge of a control need 3:1 against those grounds (SC 1.4.11). The ratio is WCAG's relative
  * luminance, from the OKLCH values through linear sRGB, clipped to the sRGB gamut as a browser draws
  * it. Tints are measured over their grounds.
  * Other values with alpha are skipped, because their contrast depends on what is under them.
@@ -37,16 +38,34 @@ const TINT_TEXT = {
 	"destructive-pressed": ["destructive"],
 	"destructive-pressed-hover": ["destructive"],
 } as const;
+/** Text tones on an opaque fill: a chip, a code block, a hovered row or a sidebar item. */
+const FILL_TONES = ["foreground", "muted-foreground", "highlight"] as const;
+const FILLS = ["secondary", "muted", "accent", "sidebar", "sidebar-accent"] as const;
+/** The step that a reader started from (`hereFrame` in `LineageStep.tsx`) has this tint as a class, not a token. */
+const HERE_TINT = "color-mix(in oklab, var(--primary) 5%, transparent)";
 const TINT_SURFACES = Object.entries(TINT_TEXT).flatMap(([tint, tones]) =>
 	GROUNDS.map((ground) => ({ tint, ground, tones })),
 );
-/** A status badge is the text tone on its own tint, with this opacity (`ui/badge.tsx`). */
+/** A status badge shows a text tone on its own tint (`ui/badge.tsx`). */
 const BADGE_TONES = ["destructive", "success", "warning"] as const;
-const BADGE_OPACITY = { light: 10, dark: 20 } as const;
-/** In light mode a badge also stands in a selected row (`ui/table.tsx`), which is `accent`. */
-const BADGE_GROUNDS = { light: [...GROUNDS, "accent"], dark: GROUNDS } as const;
-/** Lines that identify a control or show focus. */
-const EDGES = ["ring", "control-edge"] as const;
+/** A badge can also appear on a selected or hovered row. */
+const BADGE_GROUNDS = [...GROUNDS, "accent", "muted"] as const;
+const GRAPHICS = [
+	"ring",
+	"control-edge",
+	"chart-1",
+	"chart-2",
+	"chart-3",
+	"chart-4",
+	"chart-5",
+] as const;
+/** Solid buttons keep their label color when the fill changes. */
+const BUTTON_FILLS = {
+	"primary-hover": "primary-foreground",
+	"secondary-hover": "secondary-foreground",
+	"destructive-fill": "destructive-foreground",
+	"destructive-hover": "destructive-foreground",
+} as const;
 
 export type Theme = "light" | "dark";
 export interface Pair {
@@ -169,6 +188,31 @@ export interface Measurement {
 /** `oklch(… / 25%)` and `transparent` depend on what is under them. */
 const HAS_ALPHA = /\/\s*[\d.]+%?\s*\)$|^transparent$/u;
 
+/** Foreground, ground and minimum of every pair whose ground is one token without a tint. */
+function plainPairs(tokens: ReadonlyMap<string, string>): [string, string, number][] {
+	const wanted: [string, string, number][] = [];
+	for (const name of tokens.keys()) {
+		if (tokens.has(`${name}-foreground`)) {
+			wanted.push([`${name}-foreground`, name, TEXT]);
+		}
+	}
+	for (const [fill, foreground] of Object.entries(BUTTON_FILLS)) {
+		if (tokens.has(fill)) {
+			wanted.push([foreground, fill, TEXT]);
+		}
+	}
+	for (const ground of GROUNDS) {
+		wanted.push(
+			...TEXT_TONES.map((tone): [string, string, number] => [tone, ground, TEXT]),
+			...GRAPHICS.map((mark): [string, string, number] => [mark, ground, NON_TEXT]),
+		);
+	}
+	for (const fill of FILLS) {
+		wanted.push(...FILL_TONES.map((tone): [string, string, number] => [tone, fill, TEXT]));
+	}
+	return wanted;
+}
+
 export function measure(css: string): Measurement {
 	const light = declarations(blockOf(css, ":root"));
 	const dark = declarations(blockOf(css, ".dark {"));
@@ -179,19 +223,7 @@ export function measure(css: string): Measurement {
 		["dark", dark],
 	] as const) {
 		const tokens = new Map([...light, ...themeTokens]);
-		const wanted: [string, string, number][] = [];
-		for (const name of tokens.keys()) {
-			if (tokens.has(`${name}-foreground`)) {
-				wanted.push([`${name}-foreground`, name, TEXT]);
-			}
-		}
-		for (const ground of GROUNDS) {
-			wanted.push(
-				...TEXT_TONES.map((tone): [string, string, number] => [tone, ground, TEXT]),
-				...EDGES.map((edge): [string, string, number] => [edge, ground, NON_TEXT]),
-			);
-		}
-		for (const [foreground, ground, minimum] of wanted) {
+		for (const [foreground, ground, minimum] of plainPairs(tokens)) {
 			const front = resolve(tokens, foreground);
 			const back = resolve(tokens, ground);
 			if ([front, back].some((value) => value !== undefined && HAS_ALPHA.test(value))) {
@@ -226,9 +258,16 @@ export function measure(css: string): Measurement {
 				add(pair, luminanceOf(foreground), surface);
 			}
 		}
+		for (const ground of GROUNDS) {
+			const surface = tintLuminance(tokens, HERE_TINT, ground);
+			for (const foreground of FILL_TONES) {
+				const pair = { foreground, ground: `the started-here tint over ${ground}`, minimum: TEXT };
+				add(pair, luminanceOf(foreground), surface);
+			}
+		}
 		for (const tone of BADGE_TONES) {
-			const tint = `color-mix(in oklab, var(--${tone}) ${BADGE_OPACITY[theme]}%, transparent)`;
-			for (const ground of BADGE_GROUNDS[theme]) {
+			const tint = themeTokens.get(`badge-${tone}`) ?? "";
+			for (const ground of BADGE_GROUNDS) {
 				const pair = { foreground: tone, ground: `its badge over ${ground}`, minimum: TEXT };
 				add(pair, luminanceOf(tone), tintLuminance(tokens, tint, ground));
 			}

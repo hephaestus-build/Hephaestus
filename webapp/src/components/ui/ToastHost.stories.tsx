@@ -1,8 +1,9 @@
-import { expect, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import { expect, screen, waitFor, within } from "storybook/test";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { toast } from "@/lib/toast";
 import { expectSettledVisible } from "@/stories/overlay";
 import {
@@ -13,7 +14,8 @@ import {
 import { deferred } from "@/test/async";
 
 const meta = preview.meta({
-	parameters: { layout: "centered" },
+	component: ToastHost,
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 });
 
@@ -23,6 +25,7 @@ async function notifications() {
 
 const failure = "We could not save the budget. Try again.";
 
+/** An error reaches the alert region and stays available until dismissed. */
 export const Failure = meta.story({
 	render: () => (
 		<Button
@@ -33,7 +36,7 @@ export const Failure = meta.story({
 			Save
 		</Button>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const announcer = screen.getByRole("alert");
 		await expect(announcer).toBeEmptyDOMElement();
 		await expect(screen.queryByRole("list")).toBeNull();
@@ -51,6 +54,7 @@ export const Failure = meta.story({
 	},
 });
 
+/** A warning names how many changes failed. */
 export const PartialFailure = meta.story({
 	render: () => (
 		<Button
@@ -61,7 +65,7 @@ export const PartialFailure = meta.story({
 			Change practices
 		</Button>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Change practices" }));
 		const messages = await notifications();
 		await expectSettledVisible(messages.getByText("Changed 2 of 3. 1 could not be changed."));
@@ -88,9 +92,10 @@ function HideButton({ restore }: { restore?: () => Promise<void> }) {
 	return <Button onClick={hide}>Hide from activity</Button>;
 }
 
+/** Undo replaces the original outcome with a confirmation. */
 export const WithUndo = meta.story({
 	render: () => <HideButton />,
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Hide from activity" }));
 		const messages = await notifications();
 		await userEvent.click(messages.getByRole("button", { name: "Undo" }));
@@ -98,6 +103,7 @@ export const WithUndo = meta.story({
 	},
 });
 
+/** The Undo button remains reachable over a modal dialog. */
 export const UndoOverAnOpenDialog = meta.story({
 	render: () => (
 		<Dialog defaultOpen>
@@ -109,7 +115,7 @@ export const UndoOverAnOpenDialog = meta.story({
 			</DialogContent>
 		</Dialog>
 	),
-	play: async () => {
+	play: async ({ userEvent }) => {
 		const dialog = await screen.findByRole("dialog", { name: "Activity" });
 		await userEvent.click(await screen.findByRole("button", { name: "Hide from activity" }));
 		const messages = await notifications();
@@ -124,7 +130,9 @@ export const UndoOverAnOpenDialog = meta.story({
 	},
 });
 
+/** Escape on a persistent message leaves the dialog underneath it open. */
 export const EscapeFromAPersistentMessage = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => (
 		<Dialog defaultOpen>
 			<DialogContent>
@@ -141,7 +149,7 @@ export const EscapeFromAPersistentMessage = meta.story({
 			</DialogContent>
 		</Dialog>
 	),
-	play: async () => {
+	play: async ({ userEvent }) => {
 		const dialog = await screen.findByRole("dialog", { name: "Activity" });
 		await userEvent.click(within(dialog).getByRole("button", { name: "Ask Hephaestus" }));
 		const messages = await notifications();
@@ -155,8 +163,9 @@ export const EscapeFromAPersistentMessage = meta.story({
 });
 
 export const UndoShowsItsFocus = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: WithUndo.input.render,
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		canvas.getByRole("button", { name: "Hide from activity" }).focus();
 		await userEvent.keyboard("{Enter}");
 		const messages = await notifications();
@@ -181,9 +190,11 @@ export const UndoShowsItsFocus = meta.story({
 
 export const UndoShowsItsFocusInDarkMode = meta.story({
 	...UndoShowsItsFocus.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
+/** While Undo runs, the action announces the pending state. */
 export const UndoPending = meta.story({
 	render: () => {
 		const response = deferred();
@@ -194,7 +205,7 @@ export const UndoPending = meta.story({
 			</div>
 		);
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Hide from activity" }));
 		const messages = await notifications();
 		await userEvent.click(messages.getByRole("button", { name: "Undo" }));
@@ -212,6 +223,50 @@ export const UndoPending = meta.story({
 	},
 });
 
+/** A failed Undo updates the same message. Retry runs the action again. */
+export const RetryUndo = meta.story({
+	render: () => (
+		<Button
+			onClick={() => {
+				let retry = false;
+				const id = toast.success(hidden, {
+					duration: Number.POSITIVE_INFINITY,
+					action: {
+						label: "Undo",
+						onAction: async () => {
+							if (!retry) {
+								retry = true;
+								toast.update(id, {
+									type: "error",
+									title: "We could not restore activity",
+									description: "Check your connection and try again.",
+								});
+								throw new Error("Offline");
+							}
+							toast.success(shown);
+						},
+					},
+				});
+			}}
+		>
+			Hide from activity
+		</Button>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Hide from activity" }));
+		const messages = await notifications();
+		const original = messages.getByRole("listitem", { name: hidden });
+		await userEvent.click(messages.getByRole("button", { name: "Undo" }));
+		const retry = await messages.findByRole("button", { name: "Retry" });
+		await expect(original).toHaveTextContent("We could not restore activity");
+		await expect(messages.getAllByRole("listitem")).toHaveLength(1);
+		await userEvent.click(retry);
+		await messages.findByText(shown);
+		await waitFor(async () => expect(original).not.toBeInTheDocument());
+	},
+});
+
+/** A successful change appears in the notification stack. */
 export const Success = meta.story({
 	render: () => (
 		<Button
@@ -222,14 +277,23 @@ export const Success = meta.story({
 			Save
 		</Button>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
 		const messages = await notifications();
-		await expectSettledVisible(messages.getByText("Budget saved"));
+		const title = messages.getByText("Budget saved");
+		await expectSettledVisible(title);
+		const textBox = title.getBoundingClientRect();
+		const closeBox = messages
+			.getByRole("button", { name: "Close message" })
+			.getBoundingClientRect();
+		await expect(closeBox.height).toBeGreaterThanOrEqual(32);
+		await expect(textBox.y + textBox.height / 2).toBeCloseTo(closeBox.y + closeBox.height / 2);
 	},
 });
 
+/** The keyboard shortcut moves focus into the stack. Escape returns it to the page. */
 export const KeyboardDismiss = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => (
 		<Button
 			onClick={() => {
@@ -240,7 +304,7 @@ export const KeyboardDismiss = meta.story({
 			Save
 		</Button>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const save = canvas.getByRole("button", { name: "Save" });
 		save.focus();
 		await userEvent.keyboard("{Enter}");
@@ -267,6 +331,7 @@ export const KeyboardDismiss = meta.story({
 const longName = "Ana María de los Ángeles Fernández de Córdoba";
 const longError = `We could not show ${longName} in activity again`;
 
+/** Long messages wrap without pushing the controls off the screen. */
 export const LongMessageAt320px = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -283,7 +348,7 @@ export const LongMessageAt320px = meta.story({
 			Restore visibility
 		</Button>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Restore visibility" }));
 		const messages = await notifications();
 		const message = messages.getByRole("listitem", { name: longError });
@@ -295,6 +360,7 @@ export const LongMessageAt320px = meta.story({
 	},
 });
 
+/** Three visible messages keep separate targets. */
 export const ThreeMessages = meta.story({
 	render: () => (
 		<Button
@@ -307,7 +373,7 @@ export const ThreeMessages = meta.story({
 			Show messages
 		</Button>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show messages" }));
 		const messages = await notifications();
 		const newest = messages.getByRole("listitem", { name: "Connection settings saved" });
@@ -330,7 +396,9 @@ export const ThreeMessages = meta.story({
 	},
 });
 
+/** Dismissing one message with a pointer leaves the remaining timers running. */
 export const MouseDismissLetsOtherMessagesExpire = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => (
 		<Button
 			onClick={() => {
@@ -341,7 +409,11 @@ export const MouseDismissLetsOtherMessagesExpire = meta.story({
 			Show messages
 		</Button>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		// Load the native pointer driver before the first message starts its timer.
+		const browser = Reflect.has(globalThis, "__vitest_browser__")
+			? await import("vite-plus/test/browser/context")
+			: undefined;
 		const show = canvas.getByRole("button", { name: "Show messages" });
 		await userEvent.click(show);
 		const region = await screen.findByRole("region", { name: "Notifications" });
@@ -350,10 +422,12 @@ export const MouseDismissLetsOtherMessagesExpire = meta.story({
 		const close = within(closing).getByRole("button", { name: "Close message" });
 		await expectSettledVisible(close);
 
-		if (Reflect.has(globalThis, "__vitest_browser__")) {
-			const { page, userEvent: browserUser } = await import("vite-plus/test/browser/context");
-			await browserUser.click(close);
-			await page.getByRole("button", { name: "Show messages" }).hover();
+		const saved = messages.getByRole("listitem", { name: "Budget saved" });
+		if (browser) {
+			await browser.userEvent.hover(close);
+			await expect(saved).toHaveAttribute("data-paused");
+			await browser.userEvent.click(close);
+			await browser.page.getByRole("button", { name: "Show messages" }).hover();
 		} else {
 			// user-event never leaves the region once the button under its pointer is gone, since
 			// the region takes no pointer events, so its hover would hold the timers. Without the
@@ -363,8 +437,7 @@ export const MouseDismissLetsOtherMessagesExpire = meta.story({
 
 		await expect(region.contains(document.activeElement)).toBe(false);
 		await expect(show).toHaveFocus();
-		messages.getByText("Budget saved");
-		await waitFor(async () => expect(messages.queryByText("Budget saved")).toBeNull(), {
+		await waitFor(async () => expect(saved).not.toBeInTheDocument(), {
 			timeout: 3000,
 		});
 	},

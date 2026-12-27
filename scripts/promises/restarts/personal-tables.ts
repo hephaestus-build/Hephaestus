@@ -47,6 +47,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"review_composition_basis",
 		"review_item_copied_identity",
 		"review_job",
+		"review_step",
 		"team_advice_revision",
 		"team_context",
 		"work_copy_generation",

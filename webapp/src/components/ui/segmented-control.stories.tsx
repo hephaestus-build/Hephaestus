@@ -65,4 +65,31 @@ export const Disabled = meta.story({
 	},
 });
 
-export const DarkMode = meta.story({ globals: { theme: "dark" } });
+export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
+
+/** The indicator follows a selection down the column, including after a keyboard change. */
+export const Vertical = meta.story({
+	args: { orientation: "vertical" },
+	play: async ({ canvas, userEvent }) => {
+		const group = canvas.getByRole("radiogroup");
+		const current = canvas.getByRole("radio", { name: "30 days" });
+		const next = canvas.getByRole("radio", { name: "90 days" });
+		await expect(next.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			current.getBoundingClientRect().bottom,
+		);
+		await userEvent.tab();
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(next).toHaveFocus();
+		await expect(next).toBeChecked();
+		const indicator = group.querySelector('[data-slot="segmented-control-indicator"]');
+		await waitFor(async () =>
+			expect(indicator?.getBoundingClientRect().top).toBeCloseTo(
+				next.getBoundingClientRect().top,
+				0,
+			),
+		);
+	},
+});

@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -52,7 +52,7 @@ const editingOutline: LoginProviderView = {
 
 const meta = preview.meta({
 	component: LoginProviderFormDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		open: true,

@@ -7,6 +7,7 @@ import {
 	DialogTitle as DialogTitlePrimitive,
 	DialogTrigger as DialogTriggerPrimitive,
 } from "@ui-sdk/react/dialog";
+import { mergeProps } from "@ui-sdk/react/primitive";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
 
@@ -26,7 +27,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * 2. `DialogBody`, the opt-in scrollable middle, keyboard-focusable for the same reason as
  *    `DrawerBody`: a submitting form disables everything inside it.
  * 3. `DialogForm`, the `display: contents` form wrapper.
- * 4. `placement="docked"` is a panel in the bottom-right corner with no backdrop. Pair it with
+ * 4. `placement="docked"` is a panel at the bottom end of the viewport with no backdrop. Pair it with
  *    `modal={false}` on `Dialog`, so the page behind stays usable, Tab can leave and a press on the page
  *    does not close it. A non-modal dialog hears Escape only while focus is inside it.
  * 5. `DialogContent` opens on the first field inside the body. The body is keyboard-focusable (2), so
@@ -46,7 +47,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * Do: name the task, for example “Copy workspace link”.
  * Don't: hide the corner close button unless another visible button closes the dialog.
  *
- * [APG modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/components/dialog)
+ * [APG modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/react/components/dialog)
  */
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive>) {
 	return <DialogPrimitive {...props} />;
@@ -63,7 +64,7 @@ function DialogClose(props: React.ComponentProps<typeof DialogClosePrimitive>) {
 }
 
 const FIRST_FIELD =
-	"[data-slot=dialog-body] :is(input, textarea, select, [role=checkbox], [role=radio], [role=switch], [role=combobox]):not([disabled])";
+	"[data-slot=dialog-body] :is(input:not([type=hidden]), textarea, select, [role=checkbox], [role=radio], [role=switch], [role=combobox]):not(:disabled, [aria-disabled=true], [hidden])";
 
 /** Marks the first field for UI SDK's default focus, which runs after the content commits. */
 function markFirstField(content: HTMLDivElement | null) {
@@ -79,8 +80,7 @@ const DOCKED_MOTION =
 
 /**
  * Displays the dialog and bounds its height to the viewport. `center` shows it over a backdrop.
- * `docked` shows a panel in the bottom-right corner with no backdrop and no corner close button:
- * its own header holds the actions.
+ * Pair `docked` with `modal={false}` to keep the page usable beside the panel.
  */
 function DialogContent({
 	className,
@@ -104,11 +104,15 @@ function DialogContent({
 				/>
 			)}
 			<DialogContentPrimitive
-				ref={markFirstField}
+				{...mergeProps({ ref: markFirstField }, props)}
+				data-placement={placement}
 				className={cn(
+					"group/dialog",
+					showCloseButton &&
+						"[&>[data-slot=dialog-header]]:pe-12 [&>form>[data-slot=dialog-header]]:pe-12",
 					docked
 						? [
-								"fixed right-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-background text-sm shadow-lg ring-1 ring-foreground/10 focus-visible:outline-hidden",
+								"fixed end-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 focus-visible:outline-hidden",
 								motion === "default" && DOCKED_MOTION,
 							]
 						: [
@@ -121,12 +125,11 @@ function DialogContent({
 							],
 					className,
 				)}
-				{...props}
 			>
 				{children}
-				{showCloseButton && !docked && (
+				{showCloseButton && (
 					<DialogClosePrimitive
-						render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
+						render={<Button variant="ghost" className="absolute end-2 top-2" size="icon-sm" />}
 					>
 						<XIcon />
 						<span className="sr-only">Close</span>
@@ -143,7 +146,10 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 		// `shrink-0`: `DialogBody` is `flex-1` off a zero basis, so the header is what would be squashed.
 		<div
 			data-slot="dialog-header"
-			className={cn("flex shrink-0 flex-col gap-2", className)}
+			className={cn(
+				"flex shrink-0 flex-col gap-1.5 group-data-[placement=docked]/dialog:border-b group-data-[placement=docked]/dialog:px-4 group-data-[placement=docked]/dialog:py-3",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -159,7 +165,12 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="dialog-body"
-			className={cn("-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4", className)}
+			// A scrollport clips the ring on the first and last field. Borrow 4 px from each gap.
+			className={cn(
+				"-mx-4 -my-1 min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-4 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				"group-data-[placement=docked]/dialog:m-0 group-data-[placement=docked]/dialog:py-4",
+				className,
+			)}
 			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The scroll region must stay keyboard-reachable when nothing inside it is.
 			tabIndex={0}
 			{...props}
@@ -190,7 +201,7 @@ function DialogFooter({
 		<div
 			data-slot="dialog-footer"
 			className={cn(
-				"-mx-4 -mb-4 flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+				"-mx-4 -mb-4 flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 group-data-[placement=docked]/dialog:m-0 sm:flex-row sm:justify-end",
 				className,
 			)}
 			{...props}
@@ -210,7 +221,7 @@ function DialogTitle({
 }: Styled<React.ComponentProps<typeof DialogTitlePrimitive>>) {
 	return (
 		<DialogTitlePrimitive
-			className={cn("text-base leading-none font-medium", className)}
+			className={cn("text-base leading-snug font-semibold wrap-anywhere", className)}
 			{...props}
 		/>
 	);
@@ -224,7 +235,7 @@ function DialogDescription({
 	return (
 		<DialogDescriptionPrimitive
 			className={cn(
-				"text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+				"text-sm leading-relaxed wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
 				className,
 			)}
 			{...props}

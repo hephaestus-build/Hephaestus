@@ -58,7 +58,6 @@ export function PublicPersonDrawer({
 			target.kind === "person"
 				? activityPersonName(identity?.login === target.login ? identity : undefined, target.login)
 				: ACTIVITY_CATEGORY_DEFS[target.category].label(providerType),
-		onClose,
 	});
 	return (
 		<DetailDrawerStack stack={stack} onClose={onClose}>
@@ -71,7 +70,7 @@ export function PublicPersonDrawer({
 					return (
 						<ActivityCategoryLevel
 							nested={level.nested}
-							path={pathAt(level.depth)}
+							path={pathAt(level)}
 							category={target.category}
 							description={`${periodLabel(period)} · ${activityPersonName(identity, target.person ?? "")}`}
 							providerType={providerType}
@@ -88,7 +87,7 @@ export function PublicPersonDrawer({
 				return (
 					<PersonActivityLevel
 						nested={level.nested}
-						path={pathAt(level.depth)}
+						path={pathAt(level)}
 						login={target.login}
 						user={identity}
 						identityLoading={person.status === "loading" && identity === undefined}

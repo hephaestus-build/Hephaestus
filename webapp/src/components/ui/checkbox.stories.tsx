@@ -5,7 +5,9 @@ import preview from "#.storybook/preview";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { expectFocusRing } from "@/stories/focus";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { themeColor } from "@/stories/theme-color";
 
 function Choice({ label, ...props }: ComponentProps<typeof Checkbox> & { label: string }) {
 	const id = useId();
@@ -27,10 +29,11 @@ const meta = preview.meta({
 /** The visible label names the control and Space toggles it. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await checkPattern(
-			canvas.getByRole("checkbox", { name: "Include archived repositories" }),
-			"checkbox",
+		const box = canvas.getByRole("checkbox", { name: "Include archived repositories" });
+		await expect(getComputedStyle(box).borderTopColor).toBe(
+			themeColor(box, "control-edge", "border-top-color"),
 		);
+		await checkPattern(box, "checkbox");
 	},
 });
 
@@ -43,15 +46,18 @@ export const Checked = meta.story({
 			checked: true,
 		});
 		await userEvent.tab();
-		await expect(box).toHaveFocus();
+		await expectFocusRing(box);
+		await expect(getComputedStyle(box).backgroundColor).toBe(themeColor(box, "primary"));
 		await userEvent.keyboard(" ");
 		await expect(box).not.toBeChecked();
+		await expect(box).toHaveAttribute("data-unchecked");
 		await expect(args.onCheckedChange).toHaveBeenCalledWith(
 			false,
 			expect.objectContaining({ reason: "press" }),
 		);
 		await userEvent.click(canvas.getByText("Include archived repositories"));
 		await expect(box).toBeChecked();
+		await expect(box).toHaveAttribute("data-checked");
 	},
 });
 
@@ -119,4 +125,8 @@ export const LongLabel = meta.story({
 });
 
 /** A selected box retains its check mark on a dark surface. */
-export const DarkMode = meta.story({ globals: { theme: "dark" }, args: { defaultChecked: true } });
+export const DarkMode = meta.story({
+	...Checked.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});

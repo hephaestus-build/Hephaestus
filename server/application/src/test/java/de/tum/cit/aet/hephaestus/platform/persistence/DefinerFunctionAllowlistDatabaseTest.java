@@ -42,6 +42,10 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.keep_feedback_copy_locations(p_workspace bigint, copy_ids uuid[], locators text[],"
                     + " recorded timestamp with time zone)",
             "public.person_feedback_copy_locations(identities jsonb)",
+            "public.review_steps_of_jobs(p_jobs uuid[])",
+            "public.erase_review_steps(p_workspace bigint, p_jobs uuid[])",
+            "public.clear_review_steps(p_workspace bigint, p_jobs uuid[], p_kept_copy uuid)",
+            "public.expire_review_steps(p_cutoff timestamp with time zone, p_limit integer)",
             "public.workspaces_with_expired_copy_locations(cutoff timestamp with time zone)",
             "public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying,"
                     + " p_account bigint, p_state character varying, p_reason character varying, may_create boolean)",

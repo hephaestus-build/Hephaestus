@@ -1,8 +1,10 @@
+import { InboxIcon } from "lucide-react";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import {
+	EmptyMedia,
 	Empty,
 	EmptyContent,
 	EmptyDescription,
@@ -11,15 +13,17 @@ import {
 } from "@/components/ui/empty";
 import { expectControlOnScreen, expectNoPageOverflow } from "@/stories/reflow";
 
-/** Use the plain variant inside a card or panel that already draws a boundary. */
+const browse = fn();
+
 const meta = preview.meta({
 	component: Empty,
+	subcomponents: { EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle },
 	tags: ["autodocs"],
 	globals: { viewport: { value: "reflow" } },
 });
 
 export const WithAction = meta.story({
-	args: { variant: "outlined", onClick: fn() },
+	args: { variant: "outlined" },
 	render: (args) => {
 		const titleId = "empty-title";
 		const descriptionId = "empty-description";
@@ -32,12 +36,12 @@ export const WithAction = meta.story({
 					</EmptyDescription>
 				</EmptyHeader>
 				<EmptyContent>
-					<Button>Browse practices</Button>
+					<Button onClick={browse}>Browse practices</Button>
 				</EmptyContent>
 			</Empty>
 		);
 	},
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		const empty = canvas.getByRole("group", { name: "No saved practices" });
 		const action = within(empty).getByRole("button", { name: "Browse practices" });
 		await expect(empty).toHaveAccessibleDescription(
@@ -47,8 +51,25 @@ export const WithAction = meta.story({
 		await userEvent.tab();
 		await expect(action).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
-		await expect(args.onClick).toHaveBeenCalledTimes(1);
+		await expect(browse).toHaveBeenCalledTimes(1);
 		await expectControlOnScreen(action);
 		await expectNoPageOverflow();
 	},
+});
+
+/** A valid empty result inside an existing panel needs no second outline. */
+export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+	render: (args) => (
+		<Empty {...args}>
+			<EmptyHeader>
+				<EmptyMedia variant="icon">
+					<InboxIcon aria-hidden />
+				</EmptyMedia>
+				<EmptyTitle>No unread messages</EmptyTitle>
+				<EmptyDescription>New replies will appear here.</EmptyDescription>
+			</EmptyHeader>
+		</Empty>
+	),
 });

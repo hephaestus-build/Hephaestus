@@ -100,6 +100,7 @@ export const Default = meta.story({
 
 /** Escape restores focus and reports why the dialog closed. */
 export const Keyboard = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Discard draft" });
 		await userEvent.tab();
@@ -148,6 +149,7 @@ export const Confirm = meta.story({
 
 /** The open dialog uses the dark theme. */
 export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Discard draft" }));
@@ -159,6 +161,7 @@ export const Reflow = meta.story({ ...Default.input, globals: { viewport: { valu
 
 /** A press outside the alert leaves the decision open. Cancel dismisses it. */
 export const OutsidePress = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Discard draft" });
 		await userEvent.click(trigger);

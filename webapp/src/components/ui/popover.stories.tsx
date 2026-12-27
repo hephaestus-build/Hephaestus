@@ -14,7 +14,7 @@ import {
 	PopoverClose,
 } from "@/components/ui/popover";
 import { expectSettledVisible } from "@/stories/overlay";
-import { expectNoPageOverflow } from "@/stories/reflow";
+import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 
 function LinkAccess({
 	motion,
@@ -28,7 +28,9 @@ function LinkAccess({
 					<PopoverTitle>Link access</PopoverTitle>
 					<PopoverDescription>Only workspace members can open this link.</PopoverDescription>
 				</PopoverHeader>
-				<PopoverClose render={<Button variant="outline" />}>Got it</PopoverClose>
+				<div className="flex justify-end">
+					<PopoverClose render={<Button size="sm" variant="secondary" />}>Got it</PopoverClose>
+				</div>
 			</PopoverContent>
 		</Popover>
 	);
@@ -53,9 +55,10 @@ const meta = preview.meta({
 /** The popover has a name, a description and a focusable close action. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.tab();
-		await userEvent.keyboard("{Enter}");
+		await userEvent.click(canvas.getByRole("button", { name: "Who has access?" }));
 		const dialog = await screen.findByRole("dialog", { name: "Link access" });
+		await expectSettledVisible(dialog);
+		await expect(dialog).not.toHaveAttribute("data-instant");
 		await expect(dialog).toHaveAccessibleDescription("Only workspace members can open this link.");
 		await expect(canvas.getByRole("button", { name: "Who has access?" })).toHaveAttribute(
 			"aria-expanded",
@@ -68,6 +71,7 @@ export const Default = meta.story({
 
 /** Escape reports the dismissal and restores focus to the trigger. */
 export const Keyboard = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent, args }) => {
 		const trigger = canvas.getByRole("button", { name: "Who has access?" });
 		await userEvent.tab();
@@ -85,6 +89,7 @@ export const Keyboard = meta.story({
 
 /** An explanation that opens on hover fades into view without scaling. */
 export const Fade = meta.story({
+	tags: ["!dev", "!autodocs"],
 	args: { openOnHover: true, delay: 0 },
 	render: (args) => <LinkAccess {...args} motion="fade" />,
 	play: async ({ canvas, userEvent, args }) => {
@@ -127,8 +132,8 @@ export const Sheet = meta.story({
 			await expect(sheet.closest("[data-starting-style]")).toBeNull();
 			await expect(sheet).toBeVisible();
 			const { left, right, top, bottom } = sheet.getBoundingClientRect();
-			await expect(left).toBeGreaterThanOrEqual(-1);
-			await expect(right).toBeLessThanOrEqual(window.innerWidth + 1);
+			await expect(left).toBeCloseTo(0);
+			await expect(right).toBeCloseTo(window.innerWidth);
 			await expect(top).toBeGreaterThanOrEqual(-1);
 			await expect(bottom).toBeLessThanOrEqual(window.innerHeight + 1);
 		});
@@ -137,7 +142,11 @@ export const Sheet = meta.story({
 });
 
 /** The popup surface remains distinct from the dark page. */
-export const DarkMode = meta.story({ ...Fade.input, globals: { theme: "dark" } });
+export const DarkMode = meta.story({
+	...Fade.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 
 /** The unavailable trigger announces its state and ignores the keyboard. */
 export const Disabled = meta.story({
@@ -159,5 +168,29 @@ export const Disabled = meta.story({
 		await userEvent.keyboard("{Enter}");
 		await expect(screen.queryByRole("dialog")).toBeNull();
 		await expect(args.onOpenChange).not.toHaveBeenCalled();
+	},
+});
+
+/** A long identifier wraps even if the preferred width exceeds the available space. */
+export const LongRepository = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	render: (args) => (
+		<Popover {...args}>
+			<PopoverTrigger render={<Button variant="outline" />}>Repository</PopoverTrigger>
+			<PopoverContent className="w-96">
+				<PopoverTitle>Repository name</PopoverTitle>
+				<PopoverDescription>
+					workspace-invitation-and-membership-notification-delivery-service
+				</PopoverDescription>
+				<PopoverClose render={<Button />}>Close</PopoverClose>
+			</PopoverContent>
+		</Popover>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Repository" }));
+		const panel = await screen.findByRole("dialog", { name: "Repository name" });
+		await expectSettledVisible(panel);
+		await expectWithinViewport(panel);
+		await expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth + 1);
 	},
 });

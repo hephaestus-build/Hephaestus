@@ -348,7 +348,7 @@ export function ActivityPeopleTable({
 						aria-busy={state.status === "loading" || stale || undefined}
 						className={cn("sm:min-w-200", stale && STALE)}
 						// Reserve the pinned person column in the browser's logical scroll region.
-						containerClassName="scroll-ps-41 sm:scroll-ps-61"
+						containerClassName="scroll-ps-41 sm:scroll-ps-63"
 						// Native focus skips a button already inside the scrollport, even when a pinned cell covers it.
 						onFocusCapture={(event) => {
 							const { target } = event;

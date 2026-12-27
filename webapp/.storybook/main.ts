@@ -14,9 +14,28 @@ export default defineMain({
 	// A title starts at the segment that says something: `ai-models/admin/workspace-llm/ModelPicker`, not
 	// `areas/ai-models/admin/workspace-llm/ModelPicker`; the runtime's few stories keep their `runtime` root.
 	stories: [
-		{ directory: "../src/components", files: "**/*.stories.@(ts|tsx)" },
+		{ directory: "../src/components", files: "**/*.@(mdx|stories.ts|stories.tsx)" },
 		{ directory: "../src/areas", files: "**/*.stories.@(ts|tsx)" },
 		{ directory: "../src/runtime", titlePrefix: "runtime", files: "**/*.stories.@(ts|tsx)" },
+	],
+	storySorts: [
+		{
+			order: [
+				"design-system",
+				["Foundations", "Library"],
+				"ui",
+				"brand",
+				"icons",
+				"common",
+				"layout",
+				"command-palette",
+				"keyboard-shortcuts",
+				"practice-vocabulary",
+				"*",
+				"runtime",
+			],
+		},
+		{ method: "alphabetical" },
 	],
 	addons: [
 		getAbsolutePath("@storybook/addon-docs"),
@@ -25,6 +44,7 @@ export default defineMain({
 		getAbsolutePath("@storybook/addon-vitest"),
 		getAbsolutePath("@storybook/addon-themes"),
 	],
+	features: { sidebarOnboardingChecklist: false },
 	core: { disableTelemetry: true },
 	framework: {
 		name: getAbsolutePath("@storybook/react-vite"),

@@ -15,7 +15,19 @@ import { ConversationTimelineSkeleton } from "./ConversationTimelineSkeleton";
 import { DEVELOPER, entry, ready, SLACK_ANSWER, SLACK_QUESTION, WORKSPACE_SLUG } from "./fixtures";
 import { pixelsPerRem, ThreadGone, ThreadPanel, type ThreadPanelProps } from "./ThreadPanel";
 
-const REPLY = { ...SLACK_ANSWER, parentEntryId: SLACK_QUESTION.id };
+const REPLY = {
+	...SLACK_ANSWER,
+	parentEntryId: SLACK_QUESTION.id,
+	used: {
+		recorded: true,
+		cited: false,
+		askedFromPage: false,
+		read: [],
+		couldNotCheck: [],
+		refs: [],
+		anchors: [],
+	},
+};
 
 const OWN_REPLY = entry({
 	id: "e1000000-0000-4000-8000-000000000031",
@@ -90,6 +102,10 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const panel = canvas.getByRole("complementary", { name: "Thread" });
 		await expect(panel).toHaveAttribute("id", "thread-panel");
+		const sources = within(panel).getByRole("button", {
+			name: /^What Hephaestus used \(Hephaestus, .+, in thread\)$/u,
+		});
+		await expect(sources).toBeVisible();
 		await userEvent.click(canvas.getByRole("textbox", { name: "Reply in thread" }));
 		await userEvent.keyboard("{Escape}");
 		await expect(args.onClose).toHaveBeenCalledOnce();

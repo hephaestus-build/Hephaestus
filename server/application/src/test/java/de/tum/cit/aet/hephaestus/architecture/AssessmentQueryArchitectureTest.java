@@ -156,6 +156,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         "result,coverage",
         "person_evidence_copy,payload",
         "review_attempt_input,content",
+        "review_step,content",
         "review_job_script_run,stop_reason",
         "review_job_script_run,calls",
         "review_job_script_run,error",
