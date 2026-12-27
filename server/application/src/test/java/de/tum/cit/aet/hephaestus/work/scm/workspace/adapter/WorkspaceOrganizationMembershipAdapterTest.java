@@ -121,10 +121,8 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 roster,
                 organizationRepository,
                 teamMembershipRepository,
-                actorSelector,
                 locks,
-                sources,
-                providers,
+                new OrganizationConnections(actorSelector, sources, providers),
                 new OtherLinks(providers, users, people),
                 fence);
         // The persistence context the container injects; refreshing a workspace the test built changes nothing.

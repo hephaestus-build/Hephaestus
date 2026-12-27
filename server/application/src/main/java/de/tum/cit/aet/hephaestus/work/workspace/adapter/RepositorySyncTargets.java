@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.SyncedPart;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
@@ -157,7 +156,19 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncMetadata> getSyncMetadata(Long scopeId) {
-        return scope.workspace(scopeId).map(workspace -> toSyncMetadata(workspace, scope.scopeTimes(scopeId)));
+        return scope.workspace(scopeId).map(workspace -> {
+            var times = scope.scopeTimes(scopeId);
+            // The account owns the repositories, even when the workspace has no linked organization.
+            // A personal account has no teams to sync.
+            return new SyncMetadata(
+                    workspace.id(),
+                    workspace.displayName(),
+                    workspace.accountLogin(),
+                    workspace.organizationId(),
+                    times.issueTypes(),
+                    times.issueDependencies(),
+                    times.subIssues());
+        });
     }
 
     @Override
@@ -165,23 +176,6 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     public void updateScopeSyncTimestamp(Long scopeId, SyncType syncType, Instant syncedAt) {
         fence.checkWithConnection();
         scope.recordScopeSynced(scopeId, SyncedPart.valueOf(syncType.name()), syncedAt);
-    }
-
-    private static SyncMetadata toSyncMetadata(SyncedWorkspace workspace, WorkspaceSyncStates.Times times) {
-        // The organization login is the workspace's accountLogin, with no lookup of a linked organization.
-        // The accountLogin is always the GitHub account (org or user) that owns the repositories,
-        // so it's safe to use for organization-level operations like team sync.
-        // For user accounts, the team sync will simply find no teams (which is expected).
-        String orgLogin = workspace.accountLogin();
-
-        return new SyncMetadata(
-                workspace.id(),
-                workspace.displayName(),
-                orgLogin,
-                workspace.organizationId(),
-                times.issueTypes(),
-                times.issueDependencies(),
-                times.subIssues());
     }
 
     @Override

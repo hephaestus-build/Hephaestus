@@ -1,10 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
@@ -17,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.util.HashMap;
@@ -44,10 +40,8 @@ public class WorkspaceOrganizationMembershipAdapter {
     private final OrganizationMembershipRepository organizationMembershipRepository;
     private final OrganizationRepository organizationRepository;
     private final TeamMembershipRepository teamMembershipRepository;
-    private final WorkspaceActorSelector actorSelector;
     private final ConnectionLocks locks;
-    private final ActiveConnections sources;
-    private final GitProviderRegistry providers;
+    private final OrganizationConnections connections;
     private final OtherLinks otherLinks;
     private final SyncRunFence fence;
 
@@ -59,10 +53,8 @@ public class WorkspaceOrganizationMembershipAdapter {
             OrganizationMembershipRepository organizationMembershipRepository,
             OrganizationRepository organizationRepository,
             TeamMembershipRepository teamMembershipRepository,
-            WorkspaceActorSelector actorSelector,
             ConnectionLocks locks,
-            ActiveConnections sources,
-            GitProviderRegistry providers,
+            OrganizationConnections connections,
             OtherLinks otherLinks,
             SyncRunFence fence) {
         this.workspaceLookup = workspaceLookup;
@@ -72,10 +64,8 @@ public class WorkspaceOrganizationMembershipAdapter {
         this.organizationMembershipRepository = organizationMembershipRepository;
         this.organizationRepository = organizationRepository;
         this.teamMembershipRepository = teamMembershipRepository;
-        this.actorSelector = actorSelector;
         this.locks = locks;
-        this.sources = sources;
-        this.providers = providers;
+        this.connections = connections;
         this.otherLinks = otherLinks;
         this.fence = fence;
     }
@@ -117,27 +107,14 @@ public class WorkspaceOrganizationMembershipAdapter {
                         .orElse(null);
         boolean ownsGroup = linked == null ? root.equalsIgnoreCase(workspace.accountLogin()) : linkedGroup != null;
         Long linkedGroupId = linkedGroup != null ? linkedGroup.getNativeId() : null;
-        // The caller writes the grants of the group it names, not of the group the workspace is linked to now: a link
-        // that changed while this waited must agree with a named source, never stand in for it.
-        boolean sameSource = groupId == null || linkedGroupId == null || groupId.equals(linkedGroupId);
-        Long knownGroupId = groupId != null ? groupId : linkedGroupId;
-        Long connectedGroupId =
-                sources.findActive(workspaceId).flatMap(GroupFacts::groupOf).orElse(null);
-        boolean sameGroup = sameSource
-                && (connectedGroupId == null || knownGroupId == null || connectedGroupId.equals(knownGroupId));
         return ownsGroup
-                && sameGroup
-                && actorSelector
-                        .connectedProviderId(workspaceId)
-                        .filter(connected -> connected == providerId)
-                        .isPresent()
+                && connections.matchesGroup(workspaceId, providerId, groupId, linkedGroupId)
                 && !states.followsSelectedOnly(workspaceId);
     }
 
     /** A whole roster decides who belongs to the workspace only while the workspace is connected to its provider. */
     private boolean holdConnection(long workspaceId, Organization organization) {
-        IdentityProviderType provider =
-                IdentityProviderType.valueOf(providers.providerTypeName(organization.getProviderId()));
+        IdentityProviderType provider = connections.providerType(organization.getProviderId());
         return locks.holdActive(workspaceId, Objects.requireNonNull(IntegrationKind.of(provider)))
                 .isPresent();
     }
@@ -145,7 +122,7 @@ public class WorkspaceOrganizationMembershipAdapter {
     private boolean mayApplyGroupGrants(ProviderSync sync, Organization organization) {
         return mayApplyGroupGrants(
                 sync,
-                IdentityProviderType.valueOf(providers.providerTypeName(organization.getProviderId())),
+                connections.providerType(organization.getProviderId()),
                 organization.getProviderId(),
                 organization.getLogin(),
                 organization.getNativeId());
@@ -310,11 +287,11 @@ public class WorkspaceOrganizationMembershipAdapter {
         Optional<SyncedWorkspace> linked = workspaceLookup.findByOrganization(organizationId);
         if (linked.isPresent()) {
             return linked.filter(
-                    workspace -> organizationProvider.equals(actorSelector.connectedProviderId(workspace.id())));
+                    workspace -> connections.matchesProvider(workspace.id(), organizationProvider.get()));
         }
         List<SyncedWorkspace> unlinked = workspaceLookup.findByAccountLogin(organizationLogin).stream()
                 .filter(workspace -> workspace.organizationId() == null)
-                .filter(workspace -> organizationProvider.equals(actorSelector.connectedProviderId(workspace.id())))
+                .filter(workspace -> connections.matchesProvider(workspace.id(), organizationProvider.get()))
                 .toList();
         return unlinked.size() == 1 ? Optional.of(unlinked.getFirst()) : Optional.empty();
     }
