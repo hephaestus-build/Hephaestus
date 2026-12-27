@@ -125,6 +125,15 @@ The web app reaches the server only through its generated client.
 [Runtime roles](/admin/runtime-roles) owns role configuration, capacity, and drain behavior.
 [Set up monitoring](/admin/monitoring#scrape-metrics) owns the private management listener on port 9090.
 
+### Files, timers and threads
+
+`files-and-timers.txt` in `server/application/src/test/resources/architecture` lists the classes that access the disk, start timers or create threads and executors.
+It also lists each scheduled method and each class that gives an executor to `CompletableFuture`.
+`EntryPointArchTest` refuses a new entry or an entry that no longer has a use.
+Remove the entry when you remove its last use.
+For work that needs a timer, use an existing job.
+The server provides the Spring `TaskScheduler` interface through `ServerSchedulingConfig`.
+
 ### Several server replicas
 
 Only the server role runs `@Scheduled` methods (`ServerSchedulingConfig`).

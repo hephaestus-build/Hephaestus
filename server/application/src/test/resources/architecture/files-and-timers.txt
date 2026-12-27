@@ -1,0 +1,191 @@
+# debt: shrink-only
+# Remove a class when its last use of that kind goes away. Schedules identify individual methods.
+async de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | The caller selects the executor for this task.
+async de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads | The caller selects the executor for this task.
+async de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService | The caller selects the executor for this task.
+async de.tum.cit.aet.hephaestus.work.sync.ScopeSyncFanOut | The caller selects the executor for this task.
+async de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub | The caller selects the executor for this task.
+async de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService | The caller selects the executor for this task.
+disk de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery | Privacy journal and recovery files.
+disk de.tum.cit.aet.hephaestus.accounts.privacy.S3PrivacyJournalStore | Privacy journal and recovery files.
+disk de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints | Captured source and runtime files.
+disk de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest | Captured source and runtime files.
+disk de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.FolderArchive | Conversation context files.
+disk de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads | Conversation context files.
+disk de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.AttemptFolderSweep | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.AttemptTranscripts | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders$1 | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles$1 | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptMeasurements | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptPreparation | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions$Session | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool | Source copies and repository files.
+disk de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool$Copy | Source copies and repository files.
+disk de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCitableTexts | Source copies and repository files.
+disk de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmRepositoryCheckouts | Source copies and repository files.
+disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention | Source copies and repository files.
+disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager | Source copies and repository files.
+disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots | Source copies and repository files.
+schedule de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.auth.AccountHardDeleteSweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventPartitionMaintenance.maintain | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSessionCleanupJob.cleanup | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.auth.export.ExportRetentionSweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtCleanupJob.cleanupExpired | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService.retireSupersededKeys | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantCleanupJob.cleanup | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitBucketSweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataJobRunner.run | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalMaintenance.retryShipping | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalMaintenance.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper.reap | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.agentruns.run.AgentRunSampler.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.aimodels.catalog.ReviewModelToolChoiceGauge.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.aimodels.usage.InstanceCallRecovery.recover | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper.reprice | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.aimodels.usage.UnknownCostSampler.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler.fetchDaily | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher.reconcile | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup.expire | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.connection.ConnectionUpkeep.checkAll | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.connection.ConnectionUpkeep.checkMissing | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJob.rotateBatch | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRetentionJob.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceCleanupJob.cleanupExpired | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer.deleteEnded | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer.reap | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubMissedUninstalls.closeMissed | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubPendingInstallationJob.decidePending | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubAppSubscriptionMonitor.check | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedelivery.redeliverFailed | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService.checkRefusedTokens | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor.runDue | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks.runDue | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.delivery.notification.ClosedWorkspaceEmails.requestDue | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob.resubmitFailed | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeter.measure | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sampleDeadlineMargin | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweepCopies | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnQueueSampler.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationLiveHub.heartbeat | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkRecovery.reconsider | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweeper.sweep | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.run | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.mentor.slack.item.SlackThreadEventScheduler.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler.syncDataCron | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.refreshSnapshot | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.operations.productfeedback.FilingService.fileDue | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.operations.productfeedback.FilingService.measureWaiting | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.operations.productfeedback.FollowService.followDue | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.operations.productfeedback.IssueRemoval.announceDue | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService.routeAnswered | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService.poll | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.operations.release.ReleaseHistory.report | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService.refreshLastKnownAllowed | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseJob.release | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.platform.backup.BackupScheduleMonitor.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.platform.persistence.DatabaseSizeMonitor.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrierMonitor.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.platform.persistence.WalArchiveMonitor.sample | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.platform.security.SystemKeyRotation.rotate | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService.tick | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService.runRetention | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService.purge | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressHub.heartbeat | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchDriver.tick | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduler.tick | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver.tick | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.itemevent.PendingItemEventReaper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.itemevent.QuietWindowCloser.close | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.catchUp | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.syncAll | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRetentionJob.deleteExpired | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob.run | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure.eraseDue | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDataSyncScheduler.syncDataCron | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep.scheduled | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.scm.sync.backfill.HistoricalBackfillScheduler.runBackfillCycle | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob.deleteUnclaimed | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkExpirySweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper.sweep | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.work.sync.SyncJobService.flushBufferedProgress | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.work.sync.SyncJobService.refreshLeases | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.work.sync.SyncJobZombieSweeper.hourlySweep | Each pass claims or locks its rows.
+schedule de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub.sendHeartbeats | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.work.workspace.RepositoryReadersMeter.measure | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.workspaces.ClosedWorkspaceOwnersMeter.measure | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.workspaces.OwnerlessWorkspaceMeter.measure | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.workspaces.WorkspaceDeletionJob.finishStopped | Replicas share a ShedLock.
+schedule de.tum.cit.aet.hephaestus.workspaces.WorkspaceErasureOverdueMeter.measure | Each replica updates its own state.
+schedule de.tum.cit.aet.hephaestus.workspaces.project.HostPairingSweeper.sweep | Replicas share a ShedLock.
+thread de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextWaits | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelToolChoiceStartup$StartConfiguration | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelToolChoiceTests | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolLearning | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolNotifications | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyService | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyTransportClosure | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.connections.connection.CredentialReadabilityConfiguration | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationEventEmitter | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationLiveHub | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHandler | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressHub | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressNotifications | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService | This process owns the worker or its executor.
+timer de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenConfiguration$ScheduleConfiguration | Each server refreshes its key cache and republishes its key.
+timer de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextWaits | Each server wakes its own waiting requests.
+timer de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatchConfiguration$DispatchPasses | The next tick wakes the dispatcher again for queued runs.
+timer de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxConfiguration | A later pass rechecks expired leases.
+timer de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits | Each server renews and fences its own permits.
+timer de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer | Each handler renews its claimed event.
+timer de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | The timeout applies to one claimed attempt.
+timer de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | Retries delivery from a process-local queue.
+timer de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig | Each server has its own scheduler pool.
+timer de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases | Each server renews leases for its own calls.
+timer de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceMaintenanceConfiguration | Each server reconciles its own evidence folders.
+timer de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressHub | Each server batches updates for its own streams.
+timer de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention$ScheduleConfiguration | Each server checks its own mirrors again on the next pass.
+timer de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub | Each server batches updates for its own streams.
