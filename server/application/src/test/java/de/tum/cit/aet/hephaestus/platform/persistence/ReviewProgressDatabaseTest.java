@@ -92,7 +92,8 @@ class ReviewProgressDatabaseTest {
                     "attempted_at",
                     "detail",
                     "staged_attempt",
-                    "staged_payload"));
+                    "staged_payload",
+                    "evidence_copy_id"));
 
     private static final Map<String, String> FUNCTIONS = Map.of(
             "review", "review_progress_of_review",
