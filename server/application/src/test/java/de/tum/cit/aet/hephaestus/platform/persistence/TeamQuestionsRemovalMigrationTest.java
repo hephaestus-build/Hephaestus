@@ -23,13 +23,13 @@ class TeamQuestionsRemovalMigrationTest {
 
     /**
      * One team of workspace 979901. Account 979902 asked a question there and one in their own conversation, account
-     * 979903 recorded a decision, and account 979904 did neither. The replica role skips the foreign keys, so a row can
+     * 979903 recorded a decision. The replica role skips the foreign keys, so a row can
      * name a parent that is not here. The body of each team message says what must happen to it. Key 50 is the attempt
      * of the team's review, 51 of the person's own question, and 52 of the team question.
      */
     private static final String EARLIER_ROWS = """
             SET session_replication_role = replica;
-            INSERT INTO account(id, display_name) VALUES (979902, 'A member'), (979903, 'Who decided'), (979904, 'Another member');
+            INSERT INTO account(id, display_name) VALUES (979902, 'A member'), (979903, 'Who decided');
             INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, author_account_id, body, created_at)
             VALUES (pg_temp.key(1), 979901, pg_temp.key(90), pg_temp.key(91), 1, 'MEMBER', 979902, 'goes: question', now());
             INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, request_id, status, body, body_digest,
@@ -100,7 +100,7 @@ class TeamQuestionsRemovalMigrationTest {
 
             INSERT INTO account_export(account_id, status, expires_at, payload)
             SELECT account_id, 'READY', now() + interval '1 day', convert_to('{}', 'UTF8')
-            FROM (VALUES (979902), (979903), (979904)) export(account_id);
+            FROM (VALUES (979902), (979903)) export(account_id);
             INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json, counts_json,
                 completed_json)
             VALUES (pg_temp.key(60), 'ERASING', now(), now() + interval '1 day', 0,
@@ -148,8 +148,8 @@ class TeamQuestionsRemovalMigrationTest {
                 .containsExactly("TEAM REVIEW", "TEAM RESULT", "PERSONAL MESSAGE");
         assertThat(PracticeMigrationFixture.column(
                         database, "SELECT account_id || ' ' || status FROM account_export ORDER BY account_id"))
-                .as("each finished export with a deleted question or decision ends")
-                .containsExactly("979902 EXPIRED", "979903 EXPIRED", "979904 READY");
+                .as("only the finished export with a deleted question ends: an export never held a decision")
+                .containsExactly("979902 EXPIRED", "979903 READY");
         assertThat(PracticeMigrationFixture.column(
                         database,
                         "SELECT concat_ws(' ', state, selections_json, counts_json, completed_json)"

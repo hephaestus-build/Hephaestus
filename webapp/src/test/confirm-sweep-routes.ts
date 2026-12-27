@@ -317,12 +317,12 @@ export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/": {
 		url: PROJECT_REVIEWS_URL,
 		heading: "\u2068Journey map\u2069, version 1",
-		mustReach: [CONVERSATION_DRAWER, "Your question", "Decision", "Note"],
+		mustReach: [CONVERSATION_DRAWER],
 	},
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/": {
 		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}`,
 		heading: "\u2068Journey map\u2069, version 1",
-		mustReach: [CONVERSATION_DRAWER, "Your question", "Decision", "Note"],
+		mustReach: [CONVERSATION_DRAWER],
 	},
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage": {
 		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}/coverage`,

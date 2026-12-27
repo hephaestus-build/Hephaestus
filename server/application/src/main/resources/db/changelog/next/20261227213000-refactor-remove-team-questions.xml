@@ -21,10 +21,7 @@
             <tableExists tableName="team_advice_source"/>
             <tableExists tableName="team_advice_revision"/>
             <tableExists tableName="team_advice"/>
-            <columnExists tableName="team_decision" columnName="decided_by"/>
-            <columnExists tableName="account_export" columnName="account_id"/>
-            <columnExists tableName="account_export" columnName="status"/>
-            <columnExists tableName="account_export" columnName="payload"/>
+            <tableExists tableName="team_decision"/>
         </preConditions>
         <comment>Delete the questions that members asked about a team review, the answers, the decisions of a team, the guidance for a team, and the team feedback that was written from one of them. Drop the tables of decisions and guidance. Each unfinished person-data request loses the names of the removed stores. A completed request keeps the receipt of what it erased. Stopped upgrade only: a previous server still writes these tables.</comment>
         <sql splitStatements="false"><![CDATA[
@@ -59,9 +56,6 @@ DELETE FROM public.team_message m
 
 DROP TRIGGER team_item_version_delete_redacts_team_advice ON public.team_item_version;
 DROP TRIGGER team_item_version_redacts_team_advice ON public.team_item_version;
--- No trigger ends the finished exports that hold a decision.
-UPDATE public.account_export SET status = 'EXPIRED', payload = NULL
-    WHERE status = 'READY' AND account_id IN (SELECT decided_by FROM public.team_decision);
 DROP TABLE public.team_advice_decision_source;
 DROP TABLE public.team_advice_source;
 DROP TABLE public.team_advice_revision;

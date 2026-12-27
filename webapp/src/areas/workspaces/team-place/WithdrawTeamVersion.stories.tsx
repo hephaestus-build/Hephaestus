@@ -24,7 +24,7 @@ export const Confirming = meta.story({
 		await expect(dialog).toHaveTextContent(/You cannot undo this\./u);
 		await expect(dialog).toHaveTextContent(/Deleted now.*“Evidence no longer available”/u);
 		await expect(dialog).toHaveTextContent(/Deleted later.*observations, problems and feedback/u);
-		await expect(dialog).toHaveTextContent(/Stays.*decisions with their notes/u);
+		await expect(dialog).toHaveTextContent(/Stays.*member’s own conversation/u);
 		await expect(args.onWithdraw).not.toHaveBeenCalled();
 	},
 });
