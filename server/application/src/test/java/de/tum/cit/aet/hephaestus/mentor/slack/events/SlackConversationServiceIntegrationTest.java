@@ -905,7 +905,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         var claimed = claimNext();
         transactionTemplate.executeWithoutResult(status -> disconnect());
 
-        dispatchDm(claimed);
+        assertThatThrownBy(() -> dispatchDm(claimed)).hasMessage("erased-during-processing");
 
         assertThat(countNotices()).isZero();
     }

@@ -407,9 +407,11 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHandleANewMessageButRefuseReplayWhenTheSameTeamReconnectsAfterDisconnect() {
+    void shouldHandleANewMessageButRefuseReplayWhenTheSameTeamReconnectsAfterTheErasure() {
         long dead = failed(workspaceId, "slack.TERASE.CERASE.message");
-        disconnect(connection);
+        uninstall(TEAM, "app_uninstalled", "EvRemoved");
+        makeDue();
+        sweeper.sweepNow();
         reconnect();
         assertThatThrownBy(() -> replays.replayWorkspace(workspaceId, dead, memberId))
                 .isInstanceOfSatisfying(
