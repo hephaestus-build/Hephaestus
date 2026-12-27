@@ -60,14 +60,7 @@ class ConnectionNotices {
                 var since = Objects.requireNonNullElse(report.since(), now);
                 var notice = existing.remove(key);
                 if (notice == null) {
-                    notices.open(
-                            workspaceId,
-                            source.kind().name(),
-                            report.type().name(),
-                            report.action().name(),
-                            source.connectionId(),
-                            report.revision(),
-                            since);
+                    notices.open(workspaceId, source.kind().name(), source.connectionId(), report, since);
                 } else {
                     notice.report(source.connectionId(), report.revision(), report.action(), since);
                 }

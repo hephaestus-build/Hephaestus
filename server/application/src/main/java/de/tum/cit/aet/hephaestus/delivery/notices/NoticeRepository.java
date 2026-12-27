@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.notices;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
@@ -26,17 +27,11 @@ interface NoticeRepository extends Repository<Notice, Notice.Key> {
     @Modifying
     @NativeQuery("""
         INSERT INTO notice (workspace_id, tool, cause, action, connection_id, revision, opened_at)
-        VALUES (:workspaceId, :tool, :cause, :action, :connectionId, :revision, :openedAt)
+        VALUES (:workspaceId, :tool, :#{#report.type().name()}, :#{#report.action().name()},
+                :connectionId, :#{#report.revision()}, :openedAt)
         ON CONFLICT (workspace_id, tool, cause) DO NOTHING
         """)
-    void open(
-            long workspaceId,
-            String tool,
-            String cause,
-            String action,
-            long connectionId,
-            long revision,
-            Instant openedAt);
+    void open(long workspaceId, String tool, long connectionId, Report report, Instant openedAt);
 
     @Modifying
     @Query("DELETE FROM Notice n WHERE n.workspaceId = :workspaceId AND n.connectionId = :connectionId")

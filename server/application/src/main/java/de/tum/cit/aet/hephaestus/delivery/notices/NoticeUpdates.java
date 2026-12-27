@@ -53,7 +53,7 @@ class NoticeUpdates {
 
     record CheckDue() {}
 
-    /** A server of the previous release can change a problem without a publication for these listeners. */
+    /** Fills the list at startup and repairs missed updates, including webhook problems that end without an event. */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT1M")
     @SchedulerLock(name = "workspace-notices", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Requests a check of all active team workspaces")

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -50,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.modulith.events.core.EventPublicationRegistry;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -115,6 +117,9 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private OwnerScope owners;
 
     @Autowired
+    private EventPublicationRegistry publications;
+
+    @Autowired
     private ApplicationEventPublisher events;
 
     private Workspace workspace;
@@ -169,6 +174,8 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(list())
                 .singleElement()
                 .satisfies(row -> assertThat(row.closedAt()).isNotNull());
+        // A sort by opening time alone would put the closed notice first.
+        when(clock.instant()).thenReturn(Instant.now().minus(Duration.ofDays(1)));
         report(slack, PROVIDER_SUSPENDED, false);
         var two = requests.measure(
                 http,
@@ -205,7 +212,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldRepairBothDirectionsAfterAnOldServerWroteAndIgnoreLateEvents() {
+    void shouldFillMissingNoticesRepairMissedRecoveriesAndIgnoreLateEvents() {
         problems.reportUnconfirmedWebhooks(slack.fencingToken(), workspace.getId(), Set.of(), false);
         updates.refresh(workspace.getId());
         assertThat(list()).isEmpty();
@@ -221,19 +228,27 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 opened.openedAt());
         transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
         assertThat(list()).isEmpty();
-        transactions.executeWithoutResult(tx -> events.publishEvent(new NoticeUpdates.CheckDue()));
+        transactions.executeWithoutResult(tx -> {
+            var check = new NoticeUpdates.CheckDue();
+            events.publishEvent(check);
+            // Before commit the publication is still pending. Read the stored event through Modulith.
+            assertThat(publications.findIncompletePublications())
+                    .extracting(publication -> publication.getEvent())
+                    .filteredOn(NoticeUpdates.CheckDue.class::isInstance)
+                    .singleElement()
+                    .isEqualTo(check)
+                    .isNotSameAs(check);
+        });
         assertThat(list()).containsExactly(opened);
         report(slack, CREDENTIAL_REFUSED, true);
-        // The old server ended the problem, but left the notice open.
+        // The recovery did not reach the list.
         transactions.executeWithoutResult(tx -> {
             notices.deleteBoundRows(workspace.getId());
             rows.open(
                     workspace.getId(),
                     opened.tool().name(),
-                    opened.cause().name(),
-                    opened.action().name(),
                     slack.getId(),
-                    1,
+                    new Report(opened.cause(), opened.action(), 1, opened.openedAt()),
                     opened.openedAt());
         });
         assertThat(list()).containsExactly(opened);
@@ -332,7 +347,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.com", 42L, null));
         ConnectionFixtures.reachState(gitlab, ConnectionState.ACTIVE);
         var stored = connections.save(gitlab);
-        meetings.meet(
+        var race = meetings.meet(
                 Tx.stopping(
                         () -> {
                             report(slack, CREDENTIAL_REFUSED, false);
@@ -343,6 +358,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     report(stored, PROVIDER_SUSPENDED, false);
                     return true;
                 }));
+        assertThat(race.secondWaited()).isTrue();
         assertThat(list())
                 .extracting(WorkspaceNoticeDTO::cause)
                 .containsExactlyInAnyOrder(CREDENTIAL_REFUSED, PROVIDER_SUSPENDED);
@@ -359,6 +375,20 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(race.secondWaited()).isTrue();
         updates.refresh(workspace.getId());
         assertThat(list()).isEmpty();
+    }
+
+    @Test
+    void shouldHoldTheConnectionUntilTheFirstInsertCommits() {
+        report(slack, CREDENTIAL_REFUSED, false);
+        transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
+        var race = meetings.meet(refreshWithLocks(), Tx.running(() -> {
+            report(slack, CREDENTIAL_REFUSED, true);
+            return true;
+        }));
+        assertThat(race.secondWaited()).isTrue();
+        assertThat(list())
+                .singleElement()
+                .satisfies(row -> assertThat(row.closedAt()).isNotNull());
     }
 
     @Test
