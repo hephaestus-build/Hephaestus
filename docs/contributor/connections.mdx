@@ -60,6 +60,9 @@ Each part has its own package in the server:
 
 The package `connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and `Upkeep` decides when to look at a token or a webhook again. Connection reads and writes the rows.
 
+The package `connections.contract` holds interfaces and plain values that other modules use too, such as `ConnectedRepositories`, `ProviderWriteGuard` and `RateLimitSnapshot`.
+It is no part of its own: the table of the Java types names the interface of each type. It holds no credential. [Module borders](./system-design.mdx#module-borders) says what a contract can carry.
+
 Some interfaces need more than their name:
 
 - **Provider Calls.** Work reads pull requests, Delivery posts a comment, and the Mentor answers in Slack. The caller never sees the secret.

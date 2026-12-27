@@ -10,7 +10,7 @@ public record CopyReadback(
         Status status,
         @Nullable String body,
         @Nullable String renderedBody,
-        @Nullable FeedbackAnchor anchor,
+        @Nullable CommentAnchor anchor,
         boolean resolved,
         boolean outdated) {
     public enum Status {

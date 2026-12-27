@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -1827,6 +1828,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOne();
         assertThat(membership(trial, practice)).containsEntry("state", "TRIED");
         readTrial(work, trial, account).expectStatus().isForbidden().expectBody(Void.class);
+        assertThat(jdbc.queryForList(
+                        "SELECT kind FROM agent_run WHERE workspace_id = ?",
+                        String.class,
+                        work.workspace().getId()))
+                .containsExactly("REVIEW");
         assertNoResultAndNoFeedback(work, trial);
     }
 
@@ -2137,11 +2143,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         } catch (ConditionTimeoutException timeout) {
             throw new AssertionError(
                     "The occasion did not start a review: "
-                            + jdbc.queryForList(
-                                    "SELECT name, state, reason, evidence->>'unretained' AS unretained FROM item_event"
-                                            + " WHERE workspace_id=? AND item_id=?",
-                                    workspace.getId(),
-                                    item.itemId()),
+                            + PostgreSQLTestContainer.ownerJdbc()
+                                    .queryForList(
+                                            "SELECT e.name,q.state,q.reason,e.evidence->>'unretained' AS unretained FROM item_event e LEFT JOIN review_occasion q USING(id,workspace_id,item_id)"
+                                                    + " WHERE workspace_id=? AND item_id=?",
+                                            workspace.getId(),
+                                            item.itemId()),
                     timeout);
         }
     }

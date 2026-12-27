@@ -10,7 +10,7 @@ public record CopyUpdateReceipt(
         @Nullable String externalRef,
         @Nullable String externalUrl,
         @Nullable String reason) {
-    public static CopyUpdateReceipt edited(UUID copyId, SummaryHandle handle) {
+    public static CopyUpdateReceipt edited(UUID copyId, SummaryReceipt handle) {
         return new CopyUpdateReceipt(copyId, CopyUpdateKind.EDITED, handle.externalRef(), handle.url(), null);
     }
 

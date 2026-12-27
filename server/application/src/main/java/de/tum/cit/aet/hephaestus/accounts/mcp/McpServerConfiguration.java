@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.mcp;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpCallGrant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
+import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
@@ -240,10 +241,7 @@ class McpServerConfiguration {
         if (detail == null) {
             detail = "The request was refused.";
         }
-        Map<String, Object> members = new LinkedHashMap<>();
-        if (problem.getProperties() != null) {
-            members.putAll(problem.getProperties());
-        }
+        Map<String, Object> members = new LinkedHashMap<>(ProblemResponse.extensions(problem));
         // RFC 9457 § 3.1.1: a problem without a type has the type about:blank.
         URI type = problem.getType();
         members.put("type", type == null ? "about:blank" : type.toString());

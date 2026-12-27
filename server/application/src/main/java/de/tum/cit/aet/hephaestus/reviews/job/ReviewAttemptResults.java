@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
@@ -309,7 +310,7 @@ public class ReviewAttemptResults {
                         RefusalOutcome.WORKSPACE_REFUSED,
                         new RefusalDetails(
                                 RefusalReason.WORKSPACE_BUDGET_EXCEEDED,
-                                exceeded.getBody().getProperties()),
+                                ProblemResponse.extensions(exceeded.getBody())),
                         "workspace_budget_exceeded");
             default -> fail(job, fence, failure, preparation);
         }

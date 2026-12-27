@@ -3305,6 +3305,9 @@ const itemEventSchemaResponseTransformer = (data: any) => {
 		data.decidedAt = new Date(data.decidedAt);
 	}
 	data.occurredAt = new Date(data.occurredAt);
+	if (data.retryAt) {
+		data.retryAt = new Date(data.retryAt);
+	}
 	return data;
 };
 

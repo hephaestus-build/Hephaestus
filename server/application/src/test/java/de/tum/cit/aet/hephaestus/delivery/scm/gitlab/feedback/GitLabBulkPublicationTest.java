@@ -15,19 +15,19 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -58,7 +58,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     }
 
     @Override
-    public Scenario inlineScenario(ScmFeedbackTargetResolver targets) {
+    public Scenario inlineScenario(ScmCommentTargetResolver targets) {
         return new Scenario(
                 writerFor(targets),
                 TARGET,
@@ -72,24 +72,24 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     private static final String DRAFTS = "/api/v4/projects/group%2Fproject/merge_requests/42/draft_notes";
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
-    private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
+    private static final CommentTarget TARGET = ScmFeedbackFixtures.target(
             new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", "c".repeat(40));
-    private static final FeedbackTarget COMMAND =
-            new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L, TARGET.place());
+    private static final CommentTarget COMMAND =
+            new CommentTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L, TARGET.place());
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
     private final ScriptedGitLabNotes provider = new ScriptedGitLabNotes(guard);
     private final GitLabDiffVersionReader versions = mock(GitLabDiffVersionReader.class);
     private GitLabLineNoteWriter writer;
 
-    private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets) {
+    private GitLabLineNoteWriter writerFor(ScmCommentTargetResolver targets) {
         return writerFor(targets, GitLabCallsFixture.connected(1L, "https://gitlab.example", "test-token"));
     }
 
-    private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets, StoredCredentials connections) {
+    private GitLabLineNoteWriter writerFor(ScmCommentTargetResolver targets, StoredCredentials connections) {
         return writerFor(targets, GitLabCallsFixture.answeredBy(connections, provider::exchange));
     }
 
-    private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets, GitLabCalls gitlab) {
+    private GitLabLineNoteWriter writerFor(ScmCommentTargetResolver targets, GitLabCalls gitlab) {
         return new GitLabLineNoteWriter(
                 GitLabCallsFixture.withGraphQlOf(provider.graphQl(), gitlab),
                 new GitLabNotesApi(guard),
@@ -225,8 +225,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     private void assertTopLevelSummary(boolean internal) {
         var summary = Objects.requireNonNull(publication().summary());
-        var line = note("line", new FeedbackAnchor("new.java", null, 21, CitationSide.NEW), "Check the result.");
-        var publication = new OnWorkPackage(summary, List.of(line));
+        var line = note("line", new CommentAnchor("new.java", null, 21, CitationSide.NEW), "Check the result.");
+        var publication = new CommentBatch(summary, List.of(line));
         var receipts =
                 writer.postPackage(COMMAND, publication, (ids, done) -> true).receipts();
 
@@ -322,8 +322,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldExplainAMissingSideForALineNote() {
-        var publication =
-                new OnWorkPackage(null, List.of(note("line", new FeedbackAnchor("new.java", null, 21, null))));
+        var publication = new CommentBatch(null, List.of(note("line", new CommentAnchor("new.java", null, 21, null))));
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
                 .isEqualTo(publication.notSent(CopyNotSentReason.ANCHOR_SIDE_MISSING));
         assertThat(provider.posts()).isEmpty();
@@ -332,8 +331,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     @Test
     void shouldExplainAnOldSideNoteWithoutABaseRevision() {
         var target = ScmFeedbackFixtures.target(TARGET.integration(), "group/project!42", null);
-        var publication = new OnWorkPackage(
-                null, List.of(note("old", new FeedbackAnchor("old.java", null, null, CitationSide.OLD))));
+        var publication = new CommentBatch(
+                null, List.of(note("old", new CommentAnchor("old.java", null, null, CitationSide.OLD))));
         assertThat(writer.postPackage(target, publication, (ids, done) -> true))
                 .isEqualTo(publication.notSent(CopyNotSentReason.ANCHOR_VERSION_MISSING));
         assertThat(provider.posts()).isEmpty();
@@ -395,8 +394,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         var mr = ScriptedGitLabNotes.mergeRequest(42);
         provider.threads().publish(mr, "gid://gitlab/Note/87", "/hephaestus review");
         provider.threads().publish(mr, "gid://gitlab/Note/88", "/hephaestus review");
-        var other = new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 88L, TARGET.place());
-        var summaryOnly = new OnWorkPackage(publication().summary(), List.of());
+        var other = new CommentTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 88L, TARGET.place());
+        var summaryOnly = new CommentBatch(publication().summary(), List.of());
         provider.loseDraftAnswer(1);
         writer.postPackage(COMMAND, summaryOnly, (ids, done) -> true);
         assertThat(provider.pendingDrafts()).isOne();
@@ -414,8 +413,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldPostCodeAndPunctuationAsWrittenWhenANoteHoldsMarkdown() {
-        var line = new FeedbackAnchor("new.java", null, 21, CitationSide.NEW);
-        var publication = new OnWorkPackage(
+        var line = new CommentAnchor("new.java", null, 21, CitationSide.NEW);
+        var publication = new CommentBatch(
                 null,
                 List.of(
                         note("mention", line, "Ask @alice"),
@@ -492,12 +491,21 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
                         .receipts())
                 .noneMatch(CopyReceipt::acknowledged);
+        // A withdrawal can reach the retry before the lost receipt does.
+        assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> false)
+                        .receipts())
+                .extracting(CopyReceipt::notSentReason)
+                .containsOnly(CopyNotSentReason.FENCE_REFUSED);
         assertThat(writer.findPosted(TARGET, publication())).hasSize(3).allMatch(CopyReceipt::acknowledged);
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
                         .receipts())
                 .hasSize(3)
                 .allMatch(CopyReceipt::acknowledged);
         assertThat(provider.bulkPublications()).isEqualTo(1);
+        assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
+                .extracting(ScriptedCommentThreads.Comment::id)
+                .hasSize(3)
+                .doesNotHaveDuplicates();
     }
 
     @Test
@@ -513,7 +521,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldReportTheFenceRefusalWhenATopLevelSummaryHasNoDraftToDiscard() {
-        var summaryOnly = new OnWorkPackage(publication().summary(), List.of());
+        var summaryOnly = new CommentBatch(publication().summary(), List.of());
         assertThat(writer.postPackage(TARGET, summaryOnly, (ids, done) -> !ids.isEmpty()))
                 .isEqualTo(summaryOnly.notSent(CopyNotSentReason.FENCE_REFUSED));
         assertThat(provider.posts()).isEmpty();
@@ -521,7 +529,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldReportTheFenceRefusalWhenTheSummaryOfAMissingCommandHasNoDraftToDiscard() {
-        var summaryOnly = new OnWorkPackage(publication().summary(), List.of());
+        var summaryOnly = new CommentBatch(publication().summary(), List.of());
         assertThat(writer.postPackage(COMMAND, summaryOnly, (ids, done) -> !ids.isEmpty()))
                 .isEqualTo(summaryOnly.notSent(CopyNotSentReason.FENCE_REFUSED));
         assertThat(provider.posts()).isEmpty();
@@ -594,8 +602,9 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         assertThat(provider.bulkPublications()).isEqualTo(1);
         assertThat(found)
                 .extracting(CopyReceipt::copyId)
-                .containsExactlyInAnyOrderElementsOf(
-                        publication().notes().stream().map(LineNote::copyId).toList());
+                .containsExactlyInAnyOrderElementsOf(publication().notes().stream()
+                        .map(InlineComment::copyId)
+                        .toList());
         assertThat(found).allMatch(CopyReceipt::acknowledged);
     }
 
@@ -686,7 +695,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                                         .build())));
     }
 
-    private void assertThatItWaits(OnWorkPackage publication) {
+    private void assertThatItWaits(CommentBatch publication) {
         var fenced = new AtomicInteger();
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> fenced.incrementAndGet() > 0))
                 .isEqualTo(publication.notSent(CopyNotSentReason.RATE_LIMITED));
@@ -787,9 +796,9 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldKeepTheOtherLineInPlaceWhenOneAnchorIsOutsideTheDiff() {
-        var retained = note("retained", new FeedbackAnchor("new.java", null, 21, CitationSide.NEW));
-        var absent = note("absent", new FeedbackAnchor("old.java", 78, 80, CitationSide.OLD));
-        var publication = new OnWorkPackage(null, List.of(absent, retained));
+        var retained = note("retained", new CommentAnchor("new.java", null, 21, CitationSide.NEW));
+        var absent = note("absent", new CommentAnchor("old.java", 78, 80, CitationSide.OLD));
+        var publication = new CommentBatch(null, List.of(absent, retained));
         var result = writer.postPackage(TARGET, publication, (ids, done) -> true);
         assertThat(result.receipts())
                 .extracting(CopyReceipt::actualKind)
@@ -857,36 +866,36 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     }
 
     /** The package of a later review on the same merge request. */
-    private static OnWorkPackage otherPublication() {
-        return new OnWorkPackage(
-                new SummaryContent(
+    private static CommentBatch otherPublication() {
+        return new CommentBatch(
+                new SummaryComment(
                         ScmFeedbackFixtures.copyId("other-summary"),
                         "A later review summary.",
                         "other-summary",
                         FeedbackTestMarkers.marker("other-summary", "summary")),
                 List.of(
-                        note("other-line", new FeedbackAnchor("new.java", null, 21, CitationSide.NEW)),
-                        note("other-file", new FeedbackAnchor("new.java", null, null, CitationSide.NEW))));
+                        note("other-line", new CommentAnchor("new.java", null, 21, CitationSide.NEW)),
+                        note("other-file", new CommentAnchor("new.java", null, null, CitationSide.NEW))));
     }
 
-    private static OnWorkPackage publication() {
-        return new OnWorkPackage(
-                new SummaryContent(ScmFeedbackFixtures.copyId("summary"), "Review summary.", "summary", MARKER),
+    private static CommentBatch publication() {
+        return new CommentBatch(
+                new SummaryComment(ScmFeedbackFixtures.copyId("summary"), "Review summary.", "summary", MARKER),
                 List.of(
-                        note("line", new FeedbackAnchor("new.java", null, 21, CitationSide.NEW)),
-                        note("file", new FeedbackAnchor("new.java", null, null, CitationSide.NEW))));
+                        note("line", new CommentAnchor("new.java", null, 21, CitationSide.NEW)),
+                        note("file", new CommentAnchor("new.java", null, null, CitationSide.NEW))));
     }
 
-    private static LineNote note(String key, FeedbackAnchor anchor) {
+    private static InlineComment note(String key, CommentAnchor anchor) {
         return note(key, anchor, "Feedback for @everyone.");
     }
 
-    private static LineNote note(String key, FeedbackAnchor anchor, String body) {
+    private static InlineComment note(String key, CommentAnchor anchor, String body) {
         return ScmFeedbackFixtures.workNote(anchor, body, key);
     }
 
     private static String delivered(String text, String key) {
-        return text + "\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
+        return text + "\n\n" + ScmCommentFormatter.DISCLOSURE + "\n"
                 + "<sub>This feedback is AI-generated and can be inaccurate. Answer or disagree in"
                 + " [Hephaestus](https://hephaestus.example/w/team/feedback/"
                 + TARGET.item().itemId() + ").</sub>\n"

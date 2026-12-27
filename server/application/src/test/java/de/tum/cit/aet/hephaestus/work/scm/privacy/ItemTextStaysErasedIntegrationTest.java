@@ -451,7 +451,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         pullRequests.process(pullRequest(45, FIRST, person(OTHER_ID), null), context());
         restrict(ERASED_ID);
 
-        reviewComments.processCreated(
+        reviewComments.processCreatedWithParentCreation(
                 new GitHubReviewCommentDTO(
                         962_080_450L,
                         "PRRC_6208_45",
@@ -474,8 +474,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                         null,
                         null,
                         false),
-                Objects.requireNonNull(repository.getId()),
-                45,
+                pullRequest(45, FIRST, person(OTHER_ID), null),
                 context());
 
         assertTextRow("pull_request_review_comment", 962_080_450L);
@@ -505,10 +504,9 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRedactAnAuthorlessReviewCommentWhenAnEditNamesAnErasedAuthor() {
         pullRequests.process(pullRequest(48, FIRST, person(OTHER_ID), null), context());
-        reviewComments.processCreated(
+        reviewComments.processCreatedWithParentCreation(
                 reviewComment(962_080_480L, 48, null, FIRST),
-                Objects.requireNonNull(repository.getId()),
-                48,
+                pullRequest(48, FIRST, person(OTHER_ID), null),
                 context());
         assertThat(jdbc.queryForMap(
                         "SELECT author_id,body FROM pull_request_review_comment WHERE native_id=?", 962_080_480L))
@@ -538,10 +536,9 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheStoredAuthorOfAReviewCommentWhenAnEditNamesAnErasedPerson() {
         pullRequests.process(pullRequest(50, FIRST, person(OTHER_ID), null), context());
-        reviewComments.processCreated(
+        reviewComments.processCreatedWithParentCreation(
                 reviewComment(962_080_500L, 50, person(OTHER_ID), FIRST),
-                Objects.requireNonNull(repository.getId()),
-                50,
+                pullRequest(50, FIRST, person(OTHER_ID), null),
                 context());
         restrict(ERASED_ID);
 
@@ -576,10 +573,9 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         pullRequests.process(pullRequest(53, FIRST, person(OTHER_ID), null), context());
         restrict(ERASED_ID);
         comments.process(comment(962_080_520L, person(ERASED_ID), FIRST), 52, context());
-        reviewComments.processCreated(
+        reviewComments.processCreatedWithParentCreation(
                 reviewComment(962_080_530L, 53, person(ERASED_ID), FIRST),
-                Objects.requireNonNull(repository.getId()),
-                53,
+                pullRequest(53, FIRST, person(OTHER_ID), null),
                 context());
 
         var comment = comments.process(comment(962_080_520L, person(OTHER_ID), SECOND), 52, context());

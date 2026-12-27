@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -1433,6 +1434,10 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
 
         private void deleteSubmittedReviews() {
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "DELETE FROM review_occasion WHERE name='scm.pull_request_review.submitted' AND workspace_id=?",
+                            workspaceId);
             assertThat(jdbcTemplate.update(
                             "DELETE FROM item_event"
                                     + " WHERE name = 'scm.pull_request_review.submitted' AND workspace_id = ?",
@@ -1456,10 +1461,11 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
 
         private List<Map<String, @Nullable Object>> submittedReviews() {
-            return jdbcTemplate.queryForList(
-                    "SELECT id, item_version, state, reason FROM item_event"
-                            + " WHERE name = 'scm.pull_request_review.submitted' AND workspace_id = ?",
-                    workspaceId);
+            return PostgreSQLTestContainer.ownerJdbc()
+                    .queryForList(
+                            "SELECT id, item_version, state, reason FROM review_occasion"
+                                    + " WHERE name = 'scm.pull_request_review.submitted' AND workspace_id = ?",
+                            workspaceId);
         }
 
         @Test

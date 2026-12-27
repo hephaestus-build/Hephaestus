@@ -124,10 +124,11 @@ export async function signIn(instance: InstanceConfig, method: SignInMethod): Pr
 	if ("error" in callback) {
 		throw new WorkerError("invalid", callbackErrorMessage(callback.error));
 	}
+	const client = await clientFor(instance.apiBase);
 	let result: { data?: unknown; response?: Response };
 	try {
 		result = await exchangeClientSignIn({
-			client: clientFor(instance.apiBase),
+			client,
 			body: { clientId, redirectUri: redirect, code: callback.code, codeVerifier: verifier },
 		});
 	} catch {

@@ -22,6 +22,8 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
 
     @Override
     public List<PersonDataContributor> contributors() {
+        // recorded_at starts the recovery grace period. For migrated rows it is the time of the upgrade.
+        // occurred_at is the time of the event that the person sees.
         return List.of(
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
@@ -29,7 +31,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "item_event",
                         "item_event",
                         "t.actor_user_id = ANY(:users)",
-                        "id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,reason,decided_at,last_attempted_at,retry_at,requested_by_id,actor_user_id",
+                        "id,workspace_id,item_id,name,item_version,occurred_at,found_by,stop_reason,pin_due_at,requested_by_id,actor_user_id",
                         "id",
                         "actor_user_id=NULL",
                         400),
@@ -60,7 +62,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "item_event_requester",
                         "item_event",
                         "t.requested_by_id = :account",
-                        "id,workspace_id,item_id,name,state,occurred_at,requested_by_id",
+                        "id,workspace_id,item_id,name,occurred_at,requested_by_id",
                         "id",
                         "requested_by_id=NULL",
                         400));

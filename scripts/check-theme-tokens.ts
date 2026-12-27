@@ -10,12 +10,25 @@
  * it. Tints are measured over their grounds.
  * Other values with alpha are skipped, because their contrast depends on what is under them.
  * Any other value that the check cannot read, such as a hex color or a missing token, fails it.
+ *
+ * An email cannot read a token, so the email templates repeat light values as hex codes in `style`
+ * attributes. A code there that is not the value of a token in `EMAIL_TOKENS` fails the check too.
  */
-import { readFile } from "node:fs/promises";
+import { glob, readFile } from "node:fs/promises";
 import path from "node:path";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const TOKEN_FILE = "webapp/src/styles/theme-tokens.css";
+
+const EMAIL_TEMPLATES = "server/application/src/main/resources/templates/email/html/*.html";
+/** The light tokens that an email repeats. */
+const EMAIL_TOKENS = [
+	"background",
+	"foreground",
+	"muted",
+	"muted-foreground",
+	"highlight",
+] as const;
 
 const GROUNDS = ["background", "card", "popover"] as const;
 const TEXT = 4.5;
@@ -153,6 +166,24 @@ const encodeSrgb = (channel: number): number =>
 const decodeSrgb = (channel: number): number =>
 	channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 
+/** The hex codes in the `style` attributes of an email that are not the light value of an `EMAIL_TOKENS` token. */
+export function staleEmailColors(css: string, template: string): string[] {
+	const light = declarations(blockOf(css, ":root"));
+	const current = new Set(
+		EMAIL_TOKENS.map((name) => {
+			const color = linearSrgb(resolve(light, name) ?? "");
+			if (color === undefined) {
+				throw new Error(`${TOKEN_FILE} has no opaque oklch(L C H) value for light ${name}.`);
+			}
+			const bytes = color.map((channel) => Math.round(encodeSrgb(channel) * 255));
+			return `#${bytes.map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+		}),
+	);
+	const styles = [...template.toLowerCase().matchAll(/\sstyle="[^"]*"/gu)].join(" ");
+	const used = new Set(styles.match(/#[0-9a-f]{3,8}\b/gu));
+	return [...used].filter((color) => !current.has(color));
+}
+
 function tintLuminance(
 	tokens: ReadonlyMap<string, string>,
 	tint: string,
@@ -282,9 +313,8 @@ export function measure(css: string): Measurement {
 }
 
 if (import.meta.main) {
-	const { pairs, failing, unmeasured } = measure(
-		await readFile(path.join(REPO_ROOT, TOKEN_FILE), "utf8"),
-	);
+	const css = await readFile(path.join(REPO_ROOT, TOKEN_FILE), "utf8");
+	const { pairs, failing, unmeasured } = measure(css);
 	if (pairs.length === 0) {
 		console.error(`No color pairs found in ${TOKEN_FILE} — this check would pass unchecked.`);
 		process.exit(1);
@@ -299,8 +329,26 @@ if (import.meta.main) {
 			`${TOKEN_FILE}: ${entry} cannot be measured. Use opaque oklch(L C H) colors and color-mix for tints.`,
 		);
 	}
-	if (failing.length > 0 || unmeasured.length > 0) {
+	let templates = 0;
+	let stale = 0;
+	for await (const file of glob(EMAIL_TEMPLATES, { cwd: REPO_ROOT })) {
+		templates += 1;
+		for (const color of staleEmailColors(css, await readFile(path.join(REPO_ROOT, file), "utf8"))) {
+			stale += 1;
+			console.error(
+				`${file}: ${color} is not the light value of ${EMAIL_TOKENS.join(", ")} in ${TOKEN_FILE}.`,
+			);
+		}
+	}
+	if (templates === 0) {
+		console.error(
+			`No email template matches ${EMAIL_TEMPLATES} — this check would pass unchecked.`,
+		);
+	}
+	if (failing.length > 0 || unmeasured.length > 0 || stale > 0 || templates === 0) {
 		process.exit(1);
 	}
-	console.log(`All ${pairs.length} color pairs meet their contrast requirements.`);
+	console.log(
+		`All ${pairs.length} color pairs meet their contrast requirements, and ${templates} email templates use the light theme colors.`,
+	);
 }

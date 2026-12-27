@@ -169,6 +169,7 @@ enum TableScope {
                         "review_item_copied_identity",
                         "review_job",
                         "review_job_script_run",
+                        "review_occasion",
                         "review_practice",
                         "review_progress",
                         "review_schedule",

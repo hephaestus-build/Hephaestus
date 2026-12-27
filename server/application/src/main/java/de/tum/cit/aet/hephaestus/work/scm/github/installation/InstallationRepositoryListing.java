@@ -134,7 +134,7 @@ public class InstallationRepositoryListing {
 
             return List.copyOf(repositoriesById.values());
         } catch (Exception e) {
-            var failure = failures.classifyWithDetails(e);
+            var failure = failures.recordFailure(e);
             log.warn(
                     "Failed to enumerate installation repositories: installationId={}, category={}, error={}",
                     installationId,

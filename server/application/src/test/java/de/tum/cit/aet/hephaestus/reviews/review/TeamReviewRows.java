@@ -99,8 +99,9 @@ public final class TeamReviewRows {
 
     /**
      * Feedback like {@link #feedback}, whose basis lies across the team boundary from {@code review}. The basis trigger
-     * refuses that shape for every writer (ADR 0167 decision 3), so only a test of the readers' own team filter writes
-     * it: the readers still hide such a row if one ever escaped the trigger.
+     * refuses that shape for every writer (ADR 0167 decision 3), so only a test of the readers writes it. A read with a
+     * {@link TeamAudience} feedback fragment looks at the basis itself and hides such a row. A read with {@code
+     * FeedbackAudience.SHOWN}, such as the practice page, relies on the audience stored with the feedback alone.
      */
     public UUID feedbackAcrossTheBoundary(
             UUID review,

@@ -7926,6 +7926,10 @@ export const ItemEventSchema = {
 				},
 			],
 		},
+		retryAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
 		reviewId: {
 			type: ["string", "null"],
 			format: "uuid",
@@ -13520,9 +13524,6 @@ export const ProblemDetailSchema = {
 			type: "string",
 			format: "uuid",
 		},
-		by: {
-			type: "string",
-		},
 		callbackError: {
 			type: "string",
 			description:
@@ -13558,10 +13559,6 @@ export const ProblemDetailSchema = {
 				"installation_unusable",
 			],
 		},
-		connectionId: {
-			type: "integer",
-			format: "int64",
-		},
 		currentVersion: {
 			type: "string",
 		},
@@ -13584,16 +13581,13 @@ export const ProblemDetailSchema = {
 			},
 			description: "Validation messages for each field that needs a change",
 		},
-		field: {
-			type: "string",
-		},
 		instance: {
 			type: "string",
 			format: "uri-reference",
 		},
-		jobId: {
-			type: "integer",
-			format: "int64",
+		keepUntil: {
+			type: "string",
+			format: "date-time",
 		},
 		label: {
 			$ref: "#/components/schemas/Label",
@@ -13604,7 +13598,7 @@ export const ProblemDetailSchema = {
 		},
 		minPeople: {
 			type: "integer",
-			format: "int64",
+			format: "int32",
 		},
 		problems: {
 			type: "array",
@@ -13616,7 +13610,7 @@ export const ProblemDetailSchema = {
 		},
 		reason: {
 			type: "string",
-			description: "Which refusal of a team submission this is, such as ITEM_UNAVAILABLE",
+			description: "Why the request failed, such as ITEM_UNAVAILABLE",
 		},
 		refusal: {
 			type: "string",
@@ -13638,9 +13632,6 @@ export const ProblemDetailSchema = {
 		slackError: {
 			type: "string",
 		},
-		state: {
-			type: "string",
-		},
 		status: {
 			type: "integer",
 			format: "int32",
@@ -13657,19 +13648,19 @@ export const ProblemDetailSchema = {
 		type: {
 			$ref: "#/components/schemas/ProblemType",
 		},
+		versionsEndedNow: {
+			type: "integer",
+			format: "int64",
+		},
+		versionsShortened: {
+			type: "integer",
+			format: "int64",
+		},
 		what: {
 			type: "string",
 		},
-		withholdingReason: {
+		withheldReason: {
 			type: "string",
-		},
-		workspaceByteBudget: {
-			type: "integer",
-			format: "int64",
-		},
-		workspaceBytes: {
-			type: "integer",
-			format: "int64",
 		},
 	},
 	required: ["status", "title"],
@@ -18964,6 +18955,7 @@ export const ReviewRequestReasonSchema = {
 		"CONSENT_WITHHELD",
 		"COMMIT_AUTHOR_UNKNOWN",
 		"COMMITS_UNREADABLE",
+		"SOURCE_UNAVAILABLE",
 		"QUIET_WINDOW",
 		"REVIEW_IN_PROGRESS",
 		"ALREADY_CURRENT",
