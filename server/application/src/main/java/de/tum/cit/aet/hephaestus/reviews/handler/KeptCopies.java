@@ -43,7 +43,8 @@ class KeptCopies {
     /**
      * The job's current copy when every practice of {@code open} is checked on it and may still be. The caller has just
      * checked that the job may read the work and that the writers of the item allow the model. This asks for the other
-     * writers in the copy, and compares the sources that each practice reads with the provider.
+     * writers in the copy, and compares the sources of every practice that the copy was captured for with the provider,
+     * also of one that ended or reused a result: an open practice gets the whole folder, with the sources of all.
      *
      * @throws CheckoutUnverifiedException when the provider pauses access to the tool, so nobody can compare them
      */
@@ -71,22 +72,22 @@ class KeptCopies {
                 .collect(Collectors.toSet());
         if (!open.stream().allMatch(assignment -> decided.contains(assignment.practiceSlug()))) return Optional.empty();
         if (choices.anyRefusesAi(kept.writers())) return Optional.empty();
-        for (var assignment : open) if (!current(job, assignment)) return Optional.empty();
+        for (String practice : decided) if (!current(job, practice)) return Optional.empty();
         return Optional.of(new Kept(kept, captured));
     }
 
-    private boolean current(ReviewJob job, ReviewAssignmentSnapshot assignment) {
+    private boolean current(ReviewJob job, String practiceSlug) {
         try {
-            assignments.syncSources(job, assignment.practiceSlug());
+            assignments.syncSources(job, practiceSlug);
         } catch (RuntimeException unreachable) {
             // Nothing shows that the copy is still current, so the work is captured again.
             log.warn(
-                    "Could not compare the kept copy with its sources: jobId={}, practiceId={}, errorType={}",
+                    "Could not compare the kept copy with its sources: jobId={}, practice={}, errorType={}",
                     job.getId(),
-                    assignment.practice().practiceId(),
+                    practiceSlug,
                     unreachable.getClass().getName());
             return false;
         }
-        return assignments.startCurrentness(job, assignment.practiceSlug()).currentness() == Currentness.CURRENT;
+        return assignments.startCurrentness(job, practiceSlug).currentness() == Currentness.CURRENT;
     }
 }

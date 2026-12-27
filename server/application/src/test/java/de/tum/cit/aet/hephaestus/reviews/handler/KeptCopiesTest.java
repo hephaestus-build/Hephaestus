@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -131,6 +132,19 @@ class KeptCopiesTest extends BaseUnitTest {
         assertCapturedAgain();
     }
 
+    /** The folder holds the sources of the ended practice too, and the open one would get them. */
+    @ParameterizedTest
+    @EnumSource(value = Currentness.class, names = "CURRENT", mode = EnumSource.Mode.EXCLUDE)
+    void shouldCaptureAgainWhenASourceThatOnlyAnEndedPracticeReadIsNotCurrent(Currentness currentness) {
+        when(inputs.captured(job)).thenReturn(Optional.of(captured(open.practiceSlug(), "ended-practice")));
+        assertThat(kept.usable(job, List.of(open))).isPresent();
+
+        when(assignments.startCurrentness(job, "ended-practice"))
+                .thenReturn(new PracticeStartCheck(currentness, "unread"));
+
+        assertCapturedAgain();
+    }
+
     /** The attempt waits: a new capture would read the same tool. */
     @Test
     void shouldNotCaptureAgainWhileTheProviderPausesTheTool() {
@@ -154,7 +168,7 @@ class KeptCopiesTest extends BaseUnitTest {
                         practices)));
     }
 
-    static CapturedInputs captured(String practiceSlug) {
+    static CapturedInputs captured(String... practiceSlugs) {
         return new CapturedInputs(
                 null,
                 Map.of(),
@@ -165,18 +179,20 @@ class KeptCopiesTest extends BaseUnitTest {
                         "docs.document",
                         NOW,
                         NOW,
-                        List.of(new AutomatedReviewReadinessDecision(
-                                practiceSlug,
-                                NOW,
-                                true,
-                                List.of(),
-                                List.of(new SourceReadinessCheck(
-                                        new SourceKind("docs.document.core"),
-                                        new SourceContractVersion("3.2.0"),
-                                        NOW,
+                        Stream.of(practiceSlugs)
+                                .map(practiceSlug -> new AutomatedReviewReadinessDecision(
+                                        practiceSlug,
                                         NOW,
                                         true,
-                                        List.of())))),
+                                        List.of(),
+                                        List.of(new SourceReadinessCheck(
+                                                new SourceKind("docs.document.core"),
+                                                new SourceContractVersion("3.2.0"),
+                                                NOW,
+                                                NOW,
+                                                true,
+                                                List.of()))))
+                                .toList(),
                         Map.of()));
     }
 }
