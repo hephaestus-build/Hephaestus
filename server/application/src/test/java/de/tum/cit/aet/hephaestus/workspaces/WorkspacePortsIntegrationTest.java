@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -63,6 +64,12 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     MembershipRepository memberships;
+
+    @Autowired
+    WorkspaceRepository workspaces;
+
+    @Autowired
+    WorkspaceLifecycleService lifecycle;
 
     @Test
     void shouldKeepActiveAndRetainedContributorChoicesScopedAndTransactional() {
@@ -181,15 +188,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreAndReleaseTheOrganizationLink() {
         var own = data.scenario().workspace().getId();
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        var organization = new Organization();
-        organization.setNativeId(own + 940_000L);
-        organization.setLogin("org-" + own);
-        organization.setProviderId(Objects.requireNonNull(provider.getId()));
-        long organizationId = organizations.save(organization).getId();
+        long organizationId = storeOrganization(own + 940_000L);
         var transaction = new TransactionTemplate(transactions);
 
         transaction.executeWithoutResult(status -> roots.linkOrganization(own, organizationId));
@@ -197,6 +196,52 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         transaction.executeWithoutResult(status -> roots.unlinkOrganization(own));
 
         assertThat(providerAccounts.organizationBound(organizationId)).isFalse();
+    }
+
+    @Test
+    void shouldKeepTheStoredOrganizationWhenACallerReadTheWorkspaceBeforeItWasLinked() {
+        var own = data.scenario().workspace().getId();
+        long stored = storeOrganization(own + 940_000L);
+        long other = storeOrganization(own + 950_000L);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(workspaces.findById(own).orElseThrow().getOrganizationId())
+                    .isNull();
+            CompletableFuture.runAsync(() -> new TransactionTemplate(transactions)
+                            .executeWithoutResult(link -> roots.linkOrganization(own, stored)))
+                    .join();
+
+            assertThat(roots.linkOrganization(own, other)).isFalse();
+            assertThat(roots.linkOrganization(own, stored)).isTrue();
+        });
+
+        assertThat(providerAccounts.bindsOrganization(own, stored)).isTrue();
+    }
+
+    @Test
+    void shouldLinkTheOrganizationOfASuspendedWorkspace() {
+        var workspace = data.scenario().workspace();
+        long organizationId = storeOrganization(workspace.getId() + 940_000L);
+        lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
+
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> assertThat(roots.linkOrganization(workspace.getId(), organizationId))
+                        .isTrue());
+
+        assertThat(providerAccounts.bindsOrganization(workspace.getId(), organizationId))
+                .isTrue();
+    }
+
+    private long storeOrganization(long nativeId) {
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(
+                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var organization = new Organization();
+        organization.setNativeId(nativeId);
+        organization.setLogin("org-" + nativeId);
+        organization.setProviderId(Objects.requireNonNull(provider.getId()));
+        return organizations.save(organization).getId();
     }
 
     private String column(long workspaceId, String column) {

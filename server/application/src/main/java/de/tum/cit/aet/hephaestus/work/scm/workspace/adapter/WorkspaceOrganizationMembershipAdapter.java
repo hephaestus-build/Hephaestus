@@ -237,15 +237,24 @@ public class WorkspaceOrganizationMembershipAdapter {
                         event.userId());
                 return;
             }
-            providerMembers.apply(sync.get(), new ProviderMembers.One(event.userId(), role));
+            // The workspace can be paused or disconnected while this event is handled. The event then adds no member
+            // and raises no role.
+            boolean onlyLowers =
+                    role.isPresent() && !(sync.get().active() && holdConnection(workspaceId, organization.get()));
+            providerMembers.apply(
+                    sync.get(),
+                    onlyLowers
+                            ? new ProviderMembers.AtMost(event.userId(), role.get())
+                            : new ProviderMembers.One(event.userId(), role));
             log.info(
                     "Synced workspace member after member change: workspaceId={}, organizationId={},"
-                            + " action={}, userId={}, role={}",
+                            + " action={}, userId={}, role={}, onlyLowers={}",
                     workspaceId,
                     event.organizationId(),
                     action,
                     event.userId(),
-                    role.orElse(null));
+                    role.orElse(null),
+                    onlyLowers);
         } catch (Exception e) {
             log.error(
                     "Failed to sync workspace member after member change: workspaceId={}, organizationId={}, action={}",
