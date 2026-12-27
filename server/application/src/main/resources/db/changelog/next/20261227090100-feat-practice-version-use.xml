@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS public.practice_version_use (
 CREATE INDEX IF NOT EXISTS idx_practice_version_use_practice
     ON public.practice_version_use (workspace_id, practice_id, id);
 CREATE INDEX IF NOT EXISTS idx_practice_version_use_version
-    ON public.practice_version_use (practice_version_id);
+    ON public.practice_version_use (practice_version_id, practice_id, workspace_id);
 ALTER TABLE public.practice_version_use ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS practice_version_use_owner ON public.practice_version_use;
 CREATE POLICY practice_version_use_owner ON public.practice_version_use TO hephaestus_app

@@ -23,7 +23,9 @@ import org.jspecify.annotations.Nullable;
         name = "practice_version_use",
         indexes = {
             @Index(name = "idx_practice_version_use_practice", columnList = "workspace_id, practice_id, id"),
-            @Index(name = "idx_practice_version_use_version", columnList = "practice_version_id")
+            @Index(
+                    name = "idx_practice_version_use_version",
+                    columnList = "practice_version_id, practice_id, workspace_id")
         })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class PracticeVersionUse {
