@@ -65,10 +65,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequestMapping("/connections")
 @RequireAtLeastWorkspaceAdmin
 @Tag(name = "Connections", description = "Workspace integration connection management")
-@ApiResponse(
-        responseCode = "403",
-        description = "The account is not an admin of this workspace or needs a recent sign-in to connect with a token",
-        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class ConnectionController {
 
     private static final String NEXT_ACTION_EXAMPLE = "{\"nextAction\":{\"type\":\"REDIRECT\","
@@ -125,6 +121,11 @@ public class ConnectionController {
             responseCode = "400",
             description =
                     "The integration cannot connect this way, or the workspace is not ready for it. The answer says what to do.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description =
+                    "The account is not an admin of this workspace or needs a recent sign-in to connect with a token",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
@@ -211,6 +212,10 @@ public class ConnectionController {
     @ApiResponse(
             responseCode = "400",
             description = "If-Match is not an entity tag",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "The account is not an admin of this workspace",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
