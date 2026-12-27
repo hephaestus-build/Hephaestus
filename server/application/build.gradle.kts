@@ -506,6 +506,8 @@ tasks.withType<Test>().configureEach {
     jvmArgs(
         "-XX:+EnableDynamicAgentLoading",
         "-XX:+ExitOnOutOfMemoryError",
+        // Less processor time than the default collector, for longer pauses.
+        "-XX:+UseParallelGC",
         // Netty loads its native transport; from Java 24 on, that warns unless native access is on.
         "--enable-native-access=ALL-UNNAMED",
     )
@@ -548,6 +550,9 @@ tasks.test {
     maxParallelForks = if (profileTests.get()) 1 else 4
     // Four JVMs share the runner's memory. The one JVM of a profile keeps the default.
     if (!profileTests.get()) maxHeapSize = "2g"
+    // Most unit test code runs too briefly to repay the optimizing compiler. The integration tier
+    // is slower without it.
+    jvmArgs("-XX:TieredStopAtLevel=1")
     finalizedBy("jacocoTestReport")
 }
 
