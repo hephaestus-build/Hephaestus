@@ -32,6 +32,7 @@ disk de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager | Review evid
 disk de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool$Copy | Source copies and repository files.
+disk de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedCheckouts | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCitableTexts | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmRepositoryCheckouts | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention | Source copies and repository files.
@@ -71,12 +72,19 @@ thread de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressNotifications
 thread de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService | This process owns the worker or its executor.
+timer de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp | A deadline for one call.
+timer de.tum.cit.aet.hephaestus.accounts.auth.provider.OidcDiscovery | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenConfiguration$ScheduleConfiguration | Each server refreshes its key cache and republishes its key.
 timer de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextWaits | Each server wakes its own waiting requests.
 timer de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatchConfiguration$DispatchPasses | The next tick wakes the dispatcher again for queued runs.
 timer de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxConfiguration | A later pass rechecks expired leases.
 timer de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits | Each server renews and fences its own permits.
+timer de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamUsageTap | A deadline for one proxied stream.
+timer de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils | A deadline for one proxied stream.
 timer de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer | Each handler renews its claimed event.
+timer de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads | The deadline and the retry waits of one read.
+timer de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubGraphQlClients | A deadline for one call.
+timer de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabGraphQl$1 | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | The timeout applies to one claimed attempt.
 timer de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | Retries delivery from a process-local queue.
 timer de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig | Each server has its own scheduler pool.

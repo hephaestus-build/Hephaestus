@@ -132,7 +132,7 @@ The web app reaches the server only through its generated client.
 The list may only shrink, so give new work of this kind to a class that the list already holds.
 When you rename or move a listed class, change its line in the same pull request.
 
-A new `@Scheduled` method needs no line there: [Several server replicas](#several-server-replicas) says what it needs, and a domain module (`domain-schedules.txt`) uses an existing job.
+A new `@Scheduled` method needs no line there: [Several server replicas](#several-server-replicas) says what it needs. In a domain module, use an existing job instead (`domain-schedules.txt`).
 
 The test does not see these uses:
 
