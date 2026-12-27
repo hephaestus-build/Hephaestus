@@ -259,8 +259,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     private void record(RepositoryToMonitor monitor, ReaderListing listing) {
         syncTargets.recordRepositoryReaders(
                 syncTargets.beginReadersProof(
-                        Objects.requireNonNull(
-                                Objects.requireNonNull(monitor.getWorkspace()).getId()),
+                        monitor.getWorkspaceId(),
                         monitor.getId(),
                         monitor.getNativeId(),
                         Objects.requireNonNull(provider.getId())),

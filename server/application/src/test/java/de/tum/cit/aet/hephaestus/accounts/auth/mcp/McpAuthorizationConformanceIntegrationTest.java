@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.net.URI;
@@ -737,7 +736,6 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         workspace.setDisplayName("MCP " + workspaceSlug);
         workspace.setAccountLogin(workspaceSlug + "-org");
         workspace.setAccountType(AccountType.ORG);
-        workspace.setRepositorySelection(RepositorySelection.ALL);
         return WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
     }
 

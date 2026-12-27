@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -106,7 +105,6 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName("MCP tools");
         workspace.setAccountLogin("mcp-tools-org-" + suffix);
         workspace.setAccountType(AccountType.ORG);
-        workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);

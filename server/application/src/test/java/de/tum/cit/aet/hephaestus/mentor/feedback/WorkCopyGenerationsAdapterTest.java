@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,6 +39,8 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatal
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
@@ -550,6 +553,43 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         assertThat(provider.summaryCreates).isZero();
     }
 
+    @Test
+    void shouldRemoveTheSurvivingCommentAfterThePolicyRefusedItsEdit() {
+        prepare(false);
+        long ws = workspace.getId();
+        adoptSummary(UUID.randomUUID(), "Previous provider text");
+        doAnswer(call -> new FeedbackCheck(
+                        call.getArgument(1),
+                        false,
+                        FeedbackStopReason.FEEDBACK_OFF,
+                        Instant.now(),
+                        new FeedbackCheckFacts(0, 0, true, true, true, true, false, false, true, false)))
+                .when(gate)
+                .evaluate(any(), any());
+        newSender(provider, mock(SilentModeQuery.class), markerEditor()).send(ws, feedbackId);
+        assertThat(provider.updates).isZero();
+        assertThat(children().getFirst().getStopReason()).isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
+
+        var removal = context.getBean(CommentRemoval.class);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            removal.lock(ws, feedbackId, developerId);
+            removal.ask(ws, feedbackId, developerId);
+        });
+        newSender().send(ws, feedbackId);
+
+        assertThat(provider.deleted).containsExactly(children().getFirst().getId());
+    }
+
+    private void adoptSummary(UUID ref, String words) {
+        long ws = workspace.getId();
+        String key = DeliveryKeys.key(DeliveryKeys.Kind.WORK, ws, "later comment");
+        provider.physical.put(ref, words);
+        provider.markers.put(ref, DeliveryKeys.workMarker(lane(), 5, key, "summary"));
+        var found = new WorkCopyGenerations.FoundPart("summary", ref.toString(), null, key, 5, null);
+        assertThat(generations.adoptAfterRestore(ws, newestAction(), developerId, lane(), 5, List.of(found)))
+                .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
+    }
+
     @ParameterizedTest
     @EnumSource(
             value = CopyUpdateKind.class,
@@ -815,36 +855,6 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
     private static WorkCopyGenerations.FoundPart part(
             String name, String nativeRef, @Nullable String threadRef, String key, int generation) {
         return new WorkCopyGenerations.FoundPart(name, nativeRef, threadRef, key, generation, null);
-    }
-
-    /** An editor whose reader finds a summary only while the provider's copy carries the requested marker. */
-    private FeedbackOwnCopyEditor markerEditor() {
-        var reader = mock(FeedbackCopyReader.class);
-        when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
-        when(reader.read(eq(target), anyList())).thenAnswer(call -> {
-            List<CopyReadRequest> requests = call.getArgument(1);
-            return requests.stream()
-                    .map(request -> {
-                        UUID ref = UUID.fromString(request.externalRef());
-                        String body = provider.physical.get(ref);
-                        if (body == null) return CopyReadback.refused(request.copyId(), CopyReadback.Status.GONE);
-                        if (!request.writeMarker().equals(provider.markers.get(ref)))
-                            return CopyReadback.refused(request.copyId(), CopyReadback.Status.NOT_OWNED);
-                        return new CopyReadback(
-                                request.copyId(), CopyReadback.Status.FOUND, body, body, null, false, false);
-                    })
-                    .toList();
-        });
-        return new FeedbackOwnCopyEditor(
-                copies,
-                feedback,
-                List.of(reader),
-                List.of(provider),
-                List.of(provider),
-                transactions,
-                visibility,
-                FeedbackTargetResolverMocks.unmoved(),
-                Clock.systemUTC());
     }
 
     private UUID newestAction() {

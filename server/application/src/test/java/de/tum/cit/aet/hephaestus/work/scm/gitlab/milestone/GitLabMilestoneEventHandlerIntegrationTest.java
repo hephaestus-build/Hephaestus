@@ -303,7 +303,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNameWithOwner(savedRepo.getNameWithOwner());
         monitor.setNativeId(savedRepo.getNativeId());
         monitors.saveAndFlush(monitor);

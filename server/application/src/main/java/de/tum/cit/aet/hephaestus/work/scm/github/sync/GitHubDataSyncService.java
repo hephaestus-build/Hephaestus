@@ -739,7 +739,6 @@ public class GitHubDataSyncService {
                         organizationLogin,
                         synced.rosterComplete(),
                         synced.listedUserIds()));
-                syncTargetProvider.updateUsersSyncTimestamp(scopeId, Instant.now());
                 // Last, so that a failure here loses no member that GitHub listed.
                 tokenAccounts.recordAccount(scopeId, synced.organization().getNativeId());
             }

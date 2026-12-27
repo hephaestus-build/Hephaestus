@@ -252,6 +252,16 @@ public class FeedbackSendTransactions {
                 copies.withholdCopy(workspaceId, feedbackId, id, FeedbackStopReason.REACTED_DISAGREE.name());
             return false;
         }
+        // An edit of earlier feedback (editOf) changes a comment that this earlier feedback records. A comment that a
+        // restore check found has no such claim: if other feedback records it, its words stay. Only this part ends,
+        // because each other found comment is checked by itself.
+        if (edited != null
+                && row.getComposition().path("adopted").asBoolean(false)
+                && copies.otherFeedbackRecords(workspaceId, feedbackId, edited.externalRef())) {
+            for (UUID id : attempting)
+                copies.withholdCopy(workspaceId, feedbackId, id, FeedbackStopReason.PUBLIC_HISTORY_CHANGED.name());
+            return false;
+        }
         for (UUID id : attempting) {
             if (copies.beginWrite(
                             workspaceId,
