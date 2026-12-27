@@ -144,6 +144,28 @@ export const Mobile = meta.story({
 	},
 });
 
+/** Back or Forward can select another thread before the first drawer finishes closing. */
+export const ThreadChangedWhileClosing = meta.story({
+	args: { availableRem: 35.25 },
+	decorators: [withAnimationTime()],
+	play: async ({ args, mount, userEvent }) => {
+		await mount(<ThreadPanel {...args} key="first" />);
+		const first = await screen.findByRole("dialog", { name: "Thread" });
+		await expectSettledVisible(first);
+		await userEvent.keyboard("{Escape}");
+		await expect(first).toHaveAttribute("data-ending-style");
+		await expect(first.isConnected).toBe(true);
+
+		await mount(
+			<ThreadPanel {...args} key="second">
+				Another question
+			</ThreadPanel>,
+		);
+		await expectSettledVisible(await screen.findByText("Another question"));
+		await expect(args.onClose).not.toHaveBeenCalled();
+	},
+});
+
 /** Before the page has measured its region, the thread does not guess that a column fits. */
 export const NotMeasuredYet = meta.story({
 	args: { availableRem: undefined },

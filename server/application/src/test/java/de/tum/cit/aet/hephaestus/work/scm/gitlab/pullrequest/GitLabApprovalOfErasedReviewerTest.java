@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,9 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
     private PullRequestReviewRepository reviews;
 
     @Mock
+    private GitLabApprovalRepository approvals;
+
+    @Mock
     private GitLabUserService users;
 
     @Mock
@@ -77,7 +81,8 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        readiness = new GitLabMergeRequestReadiness(pullRequests, reviews, users, events, diffBases, removals);
+        readiness =
+                new GitLabMergeRequestReadiness(pullRequests, reviews, approvals, users, events, diffBases, removals);
         gitLab = new IdentityProvider();
         gitLab.setId(PROVIDER_ID);
         gitLab.setType(IdentityProviderType.GITLAB);
@@ -88,6 +93,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         repository.setProviderId(Objects.requireNonNull(gitLab.getId()));
         pr = new PullRequest();
         pr.setId(20L);
+        pr.setProviderId(PROVIDER_ID);
         pr.setNativeId(MR);
         pr.setNumber(5);
         pr.setTitle("Add awesome feature");
@@ -109,7 +115,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
 
         assertThat(ghost.getState()).isEqualTo(PullRequestReview.State.APPROVED);
         assertThat(ghost.getSubmittedAt()).isEqualTo(LATER);
-        assertThat(pr.getReviews()).containsExactly(ghost);
+        assertThat(pr.getReviews()).hasSize(2).contains(ghost);
         verify(reviews, never()).save(any());
     }
 
@@ -177,9 +183,8 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         readiness.reconcileApprovals(List.of(listed(b)), pr, PROVIDER_ID, null, null);
 
         assertThat(withdrawn.getState()).isEqualTo(PullRequestReview.State.DISMISSED);
-        assertThat(pr.getReviews()).containsExactly(withdrawn);
+        assertThat(pr.getReviews()).hasSize(2).contains(withdrawn);
         verify(reviews).save(withdrawn);
-        verify(reviews, times(1)).save(any());
     }
 
     @Test
@@ -204,7 +209,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         merged();
         var a = user(7L);
         var b = user(8L);
-        var live = approval(GitLabMergeRequestReadiness.generateApprovalNativeId(MR, 7L), a, null);
+        var live = approval(1234L, a, null); // Another row held the packed key.
         var erased = approval(-31L, null, null);
         erased(8L);
 
@@ -266,6 +271,14 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
     }
 
     private void resolve(User user) {
+        when(approvals.insertApproval(
+                        eq(PROVIDER_ID), anyLong(), eq(pr.getId()), eq(user.getId()), anyString(), isNull()))
+                .thenAnswer(call -> {
+                    long key = call.getArgument(1);
+                    if (pr.getReviews().stream().anyMatch(review -> review.getNativeId() == key))
+                        return Optional.empty();
+                    return Optional.of(approval(key, user, null));
+                });
         when(users.findOrCreateUser(
                         argThat((GitLabUserLookup lookup) -> lookup != null
                                 && ("gid://gitlab/User/" + user.getNativeId()).equals(lookup.globalId())),

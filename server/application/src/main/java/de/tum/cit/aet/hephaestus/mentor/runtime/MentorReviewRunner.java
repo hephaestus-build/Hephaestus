@@ -39,6 +39,9 @@ class MentorReviewRunner {
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
     private final Set<ReviewScope.Team> running = ConcurrentHashMap.newKeySet();
 
+    // Only the fixed-delay scheduler advances this position. A completed pass starts over on the next tick.
+    private ReviewScope.@Nullable Team lastStarted;
+
     MentorReviewRunner(
             MentorReviewProperties properties,
             MeterRegistry meters,
@@ -59,7 +62,7 @@ class MentorReviewRunner {
 
     /** The scheduler alone takes a slot. The team's thread gives it back after both claims. */
     private void teams() {
-        ReviewScope.@Nullable Team after = null;
+        ReviewScope.@Nullable Team after = lastStarted;
         List<ReviewScope.Team> page;
         do {
             try {
@@ -92,9 +95,11 @@ class MentorReviewRunner {
                         running.remove(team);
                     }
                 });
+                lastStarted = team;
             }
             if (!page.isEmpty()) after = page.getLast();
         } while (page.size() == MentorReviewPass.OWNERS_PER_PAGE);
+        lastStarted = null;
     }
 
     @PreDestroy

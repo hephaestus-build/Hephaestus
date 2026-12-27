@@ -32,7 +32,7 @@ import {
 	type ReviewActivity,
 	type WorkFeedback,
 } from "~/shared/review-context";
-import { serverTooOldText } from "~/shared/server-version";
+import { extensionTooOldText, serverTooOldText } from "~/shared/server-version";
 
 export type ActionState = { status: "pending" } | { status: "error"; message: string };
 
@@ -269,6 +269,10 @@ function Explanation({ props, webAppOrigin }: { props: PageReportProps; webAppOr
 		}
 		case "signed-out": {
 			text = `Sign in to ${state.instanceHost} to see the practice review of this work.`;
+			break;
+		}
+		case "extension-too-old": {
+			text = extensionTooOldText(state);
 			break;
 		}
 		case "server-too-old": {

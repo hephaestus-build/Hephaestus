@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.reset;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -55,6 +57,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -69,7 +72,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
@@ -135,11 +137,16 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     private CredentialBundleConverter credentialConverter;
 
     /** GitLab itself: a manual Add asks it whether the workspace's own stored token reads the project. */
-    @MockitoBean
+    @Autowired
     private GitLabClient gitlab;
 
     @Autowired
     private StoredCredentials sourceCredentials;
+
+    @AfterEach
+    void forgetProjectAnswers() {
+        reset(gitlab);
+    }
 
     @Test
     void shouldReactivateTheKeptItemsAndClearTheReceiptWhenAStoppedProjectIsAddedAgain() {
@@ -676,11 +683,17 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
     /** GitLab answers this workspace, if the request carries its stored token to its stored server. */
     private void answer(Workspace workspace, ExchangeFunction answers) {
-        GitLabCallsFixture.answer(gitlab, sourceCredentials, workspace.getId(), request -> {
+        ExchangeFunction exchange = request -> {
             assertThat(request.url()).hasToString(GITLAB_URL + "/api/graphql");
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + tokenOf(workspace));
             return answers.exchange(request);
-        });
+        };
+        // ScriptedGitLabTransport wraps the real client. Stubbing must not read the token before the Add.
+        long workspaceId = workspace.getId();
+        doAnswer(call -> GitLabCallsFixture.answeredBy(sourceCredentials, exchange)
+                        .ofWorkspace(workspaceId))
+                .when(gitlab)
+                .ofWorkspace(workspaceId);
     }
 
     private Repository repository(String nameWithOwner) {

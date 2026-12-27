@@ -165,6 +165,12 @@ These are provider user IDs, so decision 1 still holds. The log event does not c
   The server also refuses a session that the database does not hold.
 - A membership end that the provider caused names no identity. The next member sync repeats it.
 
+## Update — 2026-12-27: the restore has a table of its own, and Accounts orders the holds
+
+The recovery records `restored_at` and `restore_point` in the table `database_restore` of Accounts, and no longer in `instance_settings`.
+Accounts also orders what a restore holds, in one transaction before the server is ready: first the sends, then the changes at providers.
+Delivery and Connections implement the interface `RestoreHold`. If a hold has no implementation, more than one, or fails, the recovery server does not start.
+
 ## Revisit trigger
 
 - A restore drill finds a fact that the journal did not hold.

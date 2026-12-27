@@ -515,6 +515,7 @@ public class GitHubPullRequestSyncService {
                         abortReason = SyncResult.Status.ABORTED_ERROR;
                     }
                 }
+                exceptionClassifier.recordFailure(category);
                 break;
             }
         }

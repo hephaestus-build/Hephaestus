@@ -11,6 +11,8 @@ import java.util.Collection;
  * Reviews before the Mentor. Any source deletion comes last. A failure in a module rolls back the transaction and leaves
  * the items as they were. A module takes its locks before it deletes ({@code docs/contributor/transactions.mdx} § Lock
  * in one order). A call for items that are already erased finds nothing to do.
+ *
+ * <p>Work makes no call when a connection ends: each module then erases its own part as a {@code ConnectionDataErasure}.
  */
 public interface ItemErasure {
     /**

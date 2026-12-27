@@ -655,7 +655,7 @@ hephaestus:
     # ═══════════════════════════════════════════════════════════════════════════
     # ITEM EVENT LEDGER (ItemEventLedgerProperties)
     # ═══════════════════════════════════════════════════════════════════════════
-    # The pending-event reaper: what happens to an event the review gate refused. The blockers are
+    # The review occasion pass: what happens to an event the review gate refused. The blockers are
     # operator actions (re-activate a workspace, re-point a binding, wait for a budget month to roll
     # over), so the retry interval is a human timescale — retrying fast only multiplies the refusal.
     # An event still refused after pending-lapse-after expires. An item's quiet window closes at the

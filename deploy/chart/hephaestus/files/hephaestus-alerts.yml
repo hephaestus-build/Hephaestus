@@ -552,6 +552,21 @@ groups:
         annotations:
           summary: More than 10 % of a model's conversation calls waited over 5 seconds for a free call in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusReviewOccasionCheckFailed
+        expr: sum(increase(practice_review_occasion_failures_total{job="hephaestus"}[10m])) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: The server could not check pending review occasions more than five times in ten minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusReviewOccasionStalled
+        expr: max(practice_review_wake_age_seconds{job="hephaestus"}) > 1800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: An event or its source has waited over 30 minutes for a review check
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A review's calls queue by design. A call that waits two minutes holds its sandbox idle inside its deadline.
       # Product feedback is a background call too, and it waits only for capacity that no other call waits for.
       - alert: HephaestusReviewModelWaitLong

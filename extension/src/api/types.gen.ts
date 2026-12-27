@@ -4131,6 +4131,7 @@ export type ItemEvent = {
 	name: string;
 	occurredAt: string;
 	reason: ReviewRequestReason | null;
+	retryAt?: string | null;
 	reviewId: string | null;
 	state: ItemEventState;
 };
