@@ -99,7 +99,9 @@ If GitHub refuses another field, such as the check state, the sync still stores 
   This includes a page without the cursor for the next page.
   The next run reads both lists again from the first page. It can write the same contributor or link again without a duplicate.
 - When both lists are complete, the state becomes `COMPLETED`. This includes commits without a contributor.
-  An erasure can remove contributors without a change to this state.
+  If the credential changes between pages, the sync stores each page with its own grant.
+  The commit stays `PENDING` until a sync reads both lists with one credential.
+  An erasure can remove contributors without a change to the result of a complete read.
 - If a list needs more than 10 pages after its first page, the state becomes `PAGE_LIMIT` unless a read failed.
   The sync leaves these commits and completed commits alone.
 

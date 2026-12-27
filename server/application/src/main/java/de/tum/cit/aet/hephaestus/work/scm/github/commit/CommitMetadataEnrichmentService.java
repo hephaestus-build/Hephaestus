@@ -275,6 +275,8 @@ public class CommitMetadataEnrichmentService {
                 continue;
             }
 
+            // Finish the writes authorized by the batch before a follow-up can wait for a new credential.
+            var remaining = new ArrayList<StoredCommit>();
             for (int i = 0; i < batch.size(); i++) {
                 String sha = batch.get(i);
                 try {
@@ -291,19 +293,7 @@ public class CommitMetadataEnrichmentService {
                     StoredCommit stored = sourceWrites.write(batchGrant, () -> storeCommit(data, sha, repositoryId, actors, authorsPage, prsPage));
                     if (stored == null) continue;
                     enriched++;
-                    if (stored.needsFollowUp()) {
-                        for (String email : stored.actors().erasedEmails) {
-                            if (!removedEmails.contains(email)) {
-                                erasedActors.removeEmail(stored.commitId(), email);
-                                removedEmails.add(email);
-                            }
-                        }
-                        var authors =
-                                fetchRemainingAuthors(batchGrant, owner, repoName, scopeId, stored, nameWithOwner);
-                        var prs = fetchRemainingPullRequests(
-                                batchGrant, owner, repoName, scopeId, stored, repositoryId, nameWithOwner);
-                        recordResult(batchGrant, repositoryId, List.of(sha), result(stored.valid(), authors, prs));
-                    }
+                    if (stored.needsFollowUp()) remaining.add(stored);
                 } catch (ConnectionEndedException e) {
                     throw e;
                 } catch (RuntimeException e) {
@@ -312,6 +302,31 @@ public class CommitMetadataEnrichmentService {
                             sha,
                             e.getClass().getSimpleName());
                     recordResult(batchGrant, repositoryId, List.of(sha), Commit.MetadataState.FAILED);
+                }
+            }
+            for (StoredCommit stored : remaining) {
+                Commit.MetadataState state;
+                try {
+                    for (String email : stored.actors().erasedEmails) {
+                        if (!removedEmails.contains(email)) {
+                            erasedActors.removeEmail(stored.commitId(), email);
+                            removedEmails.add(email);
+                        }
+                    }
+                    var authors = fetchRemainingAuthors(batchGrant, owner, repoName, scopeId, stored, nameWithOwner);
+                    var prs = fetchRemainingPullRequests(
+                            batchGrant, owner, repoName, scopeId, stored, repositoryId, nameWithOwner);
+                    state = result(stored.valid(), authors, prs);
+                } catch (ConnectionEndedException e) {
+                    throw e;
+                } catch (RuntimeException e) {
+                    log.warn("Failed to store a commit page, retrying next run: sha={}, error={}",
+                            stored.sha(), e.getClass().getSimpleName());
+                    state = Commit.MetadataState.FAILED;
+                }
+                // Each page has its own grant. Only a read under one credential proves both lists complete.
+                if (batchGrant.equals(sourceWrites.renewed(grant))) {
+                    recordResult(batchGrant, repositoryId, List.of(stored.sha()), state);
                 }
             }
         }
@@ -592,6 +607,7 @@ public class CommitMetadataEnrichmentService {
                 }
             }
 
+            SourceGrant pageGrant = sourceWrites.renewed(grant);
             String query = buildSingleCommitAuthorsQuery(owner, repoName, overflow.sha(), cursor);
             Page authors = executeSingleCommitFollowUp(
                     query, totalFetched,
@@ -617,7 +633,7 @@ public class CommitMetadataEnrichmentService {
                 Long nativeUserId = extractNativeUserId(authorNode);
                 if (erasedActors.erased(overflow.commitId(), nativeUserId, email, authors.valid() && authorNode.get("user") == null)) {
                     keepStoredText = true;
-                    sourceWrites.write(grant, () -> {
+                    sourceWrites.write(pageGrant, () -> {
                         erasedActors.remove(overflow.commitId(), false, true, false);
                         return null;
                     });
@@ -631,7 +647,7 @@ public class CommitMetadataEnrichmentService {
                 int ordinal = totalFetched + i;
                 String role = CommitContributor.Role.CO_AUTHOR.name(); // All follow-up authors are co-authors
 
-                sourceWrites.write(grant, () -> {
+                sourceWrites.write(pageGrant, () -> {
                     contributorRepository.upsertContributorByNativeUserId(
                             overflow.commitId(), nativeUserId, role, name, email, ordinal);
                     return null;
@@ -649,7 +665,7 @@ public class CommitMetadataEnrichmentService {
         }
         // Only a complete author list shows that the withheld text names no erased person.
         AuthoredText text = overflow.pendingText();
-        if (!keepStoredText && text != null && !writeAuthoredText(grant, overflow, text)) {
+        if (!keepStoredText && text != null && grant.equals(sourceWrites.renewed(grant)) && !writeAuthoredText(grant, overflow, text)) {
             return Commit.MetadataState.FAILED;
         }
         return Commit.MetadataState.COMPLETED;
@@ -685,6 +701,7 @@ public class CommitMetadataEnrichmentService {
                 }
             }
 
+            SourceGrant pageGrant = sourceWrites.renewed(grant);
             String query = buildSingleCommitPrsQuery(owner, repoName, overflow.sha(), cursor);
             Page prs = executeSingleCommitFollowUp(
                     query, totalFetched,
@@ -694,7 +711,7 @@ public class CommitMetadataEnrichmentService {
                     "PR follow-up for " + overflow.sha().substring(0, 7));
 
             if (prs.nodes().isEmpty()) return Commit.MetadataState.FAILED;
-            if (!sourceWrites.write(grant, () -> linkPullRequests(prs.nodes(), overflow.commitId(), repositoryId))) {
+            if (!sourceWrites.write(pageGrant, () -> linkPullRequests(prs.nodes(), overflow.commitId(), repositoryId))) {
                 return Commit.MetadataState.FAILED;
             }
             if (!prs.valid()) return Commit.MetadataState.FAILED;

@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -104,6 +106,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     private final Map<String, ClientResponseField> answers = new HashMap<>();
     private final Map<String, ClientResponseField> pages = new HashMap<>();
     private String request = "";
+    private long credentialGeneration;
     // An erasure keeps what recognizes the address, and the other tests share the database and the provider.
     private final String author = "author-" + UUID.randomUUID() + "@example.com";
     private CommitMetadataEnrichmentService service;
@@ -151,7 +154,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 clients,
                 context.getBean(GitHubGraphQlSyncCoordinator.class),
                 context.getBean(GitHubExceptionClassifier.class),
-                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager),
+                        () -> new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, credentialGeneration)),
                 context.getBean(ErasedCommitActors.class));
     }
 
@@ -337,6 +341,31 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(contributors(id)).containsExactly(author, "second@example.com", "third@example.com");
         sync();
         assertThat(askedInTransaction).hasSize(6).containsOnly(false);
+    }
+
+    @Test
+    void shouldStoreLaterPagesAfterACredentialChangeAndConfirmBothListsOnTheNextSync() {
+        String sha = sha();
+        long id = commit(sha);
+        var data = new HashMap<>(commitData(sha, "VALID"));
+        data.put("authors", more(Map.of("email", author), "more"));
+        data.put("associatedPullRequests", more(Map.of("number", 1), "links"));
+        answer(sha, data);
+        pages.put("repository.object.authors/more", field(lastPage(List.of(Map.of("email", "second@example.com")))));
+        pages.put("repository.object.associatedPullRequests/links", field(lastPage(List.of(Map.of("number", 2)))));
+        when(clients.isRateLimitCritical(SCOPE_ID)).thenAnswer(call -> {
+            // Replace the credential before each follow-up request of the first batch.
+            if (askedInTransaction.size() == 1 || askedInTransaction.size() == 2) credentialGeneration++;
+            return false;
+        });
+
+        sync();
+        assertThat(askedInTransaction).hasSize(3);
+        assertThat(contributors(id)).containsExactly(author, "second@example.com");
+        assertThat(state(id)).isEqualTo("PENDING");
+        sync();
+        assertThat(state(id)).isEqualTo("COMPLETED");
+        assertThat(contributors(id)).containsExactly(author, "second@example.com");
     }
 
     @Test
