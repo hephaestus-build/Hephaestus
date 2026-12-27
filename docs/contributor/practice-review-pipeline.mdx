@@ -2720,6 +2720,7 @@ GitLab refreshes a merge request's head after a push, so the send also reads the
 If the head moved past the reviewed version, the piece is withheld as `WORK_CHANGED` and nothing is written.
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
 A rate limit before the first write of new feedback spends no attempt.
+If the database of Hephaestus does not answer for a short time before the first write, the send tries again and spends an attempt.
 The copy deadline still ends the wait of a send that a review's seal made on its own.
 
 An edit of posted feedback waits in the same way.
