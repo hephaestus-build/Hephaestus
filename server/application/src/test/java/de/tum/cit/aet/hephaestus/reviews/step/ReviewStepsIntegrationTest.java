@@ -502,9 +502,11 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?",
                 scenario.account().getId());
         var claims = SandboxReviewClaims.claimService(context, policy);
+        String subject = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, last.runId()));
 
         var claimed = transactions.execute(status -> claims.claimLeased(agentRuns
-                .claimSubject(workspace, ReviewRunKind.subject(reviewId()), Set.of(AgentRunKind.REVIEW))
+                .claimSubject(workspace, subject, Set.of(AgentRunKind.REVIEW))
                 .orElseThrow()
                 .fence()));
         assertThat(claimed).isEmpty();
