@@ -6051,7 +6051,7 @@ export const FirstLoginConsentSchema = {
 export const FollowedItemTraceSchema = {
 	type: "object",
 	description:
-		"The {@link OwnItemTraceDTO OwnItemTraceDTO} of the one read with a stream beside it, and what that stream follows.",
+		"The trace of a review of your work, with the progress that the stream beside this read follows",
 	properties: {
 		events: {
 			type: "array",

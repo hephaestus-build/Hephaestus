@@ -216,6 +216,7 @@ ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewResultQueryService pass
 ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted
 ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted, and whose sources are permitted
 ReviewStagedPayloadRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS NEVER_SERVED the staging job reads the payload it staged for the review being run
+ScanReportReferencePersonDataStore#lockReviews ALL_ROWS NEVER_SERVED erasure locks every review whose items it deletes; ids only
 ScanReportRepository#affectedReviewCounts ALL_ROWS NEVER_SERVED retention and erasure count the reviews that hold results being erased
 ScanReportRepository#childCount CHECKED_IN_JAVA counts of one scan, shown only after ScanReportService#requireShown admitted the reader
 ScanReportRepository#counts CHECKED_IN_JAVA counts of one scan, shown only after ScanReportService#requireShown admitted the reader
