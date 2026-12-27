@@ -1036,7 +1036,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         claimNext();
         storedMessageEvent("slack.T1.D9.message_im", DELETION);
         var deletion = claimNext();
-        // A purge locks the workspace like this, and then deletes the events in any order.
+        // A purge locks the workspace like this, and then deletes the events.
         HeldTransaction purging = HeldTransaction.holdIn(transactionTemplate, jdbc, () -> {
             jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspace.getId());
             jdbc.queryForList("SELECT id FROM provider_event WHERE id = ? FOR UPDATE", question);
