@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -53,10 +52,14 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             ) THEN 'NOT_SENT_AGAIN' ELSE f.stop_reason END AS shown_stop_reason
           FROM feedback f
           WHERE f.workspace_id=:workspaceId AND\s"""
-            + TeamAudience.FEEDBACK_READABLE + """
+            + FeedbackAudience.READABLE + """
         )
         """;
-    /** {@code :filter} is what {@link FeedbackListReadQuery} makes of a {@link FeedbackQueryFilter}. */
+    /**
+     * {@code :filter} is what {@link FeedbackListReadQuery} makes of a {@link FeedbackQueryFilter}. The filter by
+     * practice sees only the sources that staff may read: a staff role grants no access to personal results (ADR 0125,
+     * amendment of 6 December, item 5). A team's source is of the team whose feedback this reader may read.
+     */
     String FILTERED = LOCATED + """
         , requested AS (SELECT CAST(:filter AS jsonb) AS q), filtered AS (
           SELECT f.* FROM located f CROSS JOIN requested
@@ -73,10 +76,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             AND (q->>'from' IS NULL OR f.created_at>=CAST(q->>'from' AS timestamptz))
             AND (q->>'to' IS NULL OR f.created_at<CAST(q->>'to' AS timestamptz))
             AND (q->>'practiceIds' IS NULL OR EXISTS (
-              SELECT 1 FROM text_source b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
-              WHERE b.feedback_id=f.id AND b.workspace_id=f.workspace_id
-                AND q->'practiceIds' @> to_jsonb(r.practice_id)
-                AND\s""" + TeamAudience.STAFF_RESULT + """
+              SELECT 1 FROM text_source b WHERE b.feedback_id=f.id AND b.workspace_id=f.workspace_id
+                AND q->'practiceIds' @> to_jsonb(b.practice_id) AND b.review_audience IN ('OPERATIONAL','TEAM')
             ))
         )
         """;
@@ -200,10 +201,6 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("ids") Collection<UUID> ids,
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews);
-
-    @Query("SELECT r.origin FROM Review r WHERE r.workspaceId=:workspaceId AND r.id IN :reviewIds")
-    List<ReviewOrigin> reviewOrigins(
-            @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
     interface LocationRow {
         UUID getId();

@@ -115,8 +115,12 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         rows.postedCopy(shown, shownOnWork);
         teamOnWork = rows.feedback(ofTeam.getReviewId(), ofTeam, "ON_WORK", "DELIVERED", null, true);
         rows.postedCopy(ofTeam, teamOnWork);
-        // The readers' own team filter, behind the basis trigger: feedback of a shown review resting on a team result.
+        // Feedback of a shown review that rests on a team's result. The database refuses it now.
+        // The upgrade made the stored ones private.
         restsOnTeam = rows.feedbackAcrossTheBoundary(shown.getReviewId(), ofTeam, "ON_WORK", "DELIVERED", null, true);
+        jdbc.sql("UPDATE feedback SET audience = 'PRIVATE' WHERE id = :id")
+                .param("id", restsOnTeam)
+                .update();
         shownPage = rows.feedback(shown.getReviewId(), shown, "PRACTICE_PAGE", "READY", null, false);
         teamPage = rows.feedback(ofTeam.getReviewId(), ofTeam, "PRACTICE_PAGE", "READY", null, false);
         rows.feedback(shown.getReviewId(), shown, "PRACTICE_PAGE", "WITHHELD", "WORKSPACE_DELIVERY_PAUSED", false);
@@ -140,7 +144,8 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
         rows.join(ws, team, developer);
         assertThat(body("/practices/reviews/feedback?size=100"))
-                .contains(shownOnWork.toString(), teamOnWork.toString(), teamPage.toString(), restsOnTeam.toString());
+                .contains(shownOnWork.toString(), teamOnWork.toString(), teamPage.toString())
+                .doesNotContain(restsOnTeam.toString());
         get("/practices/reviews/feedback?reviewId=" + ofTeam.getReviewId())
                 .expectStatus()
                 .isOk()
@@ -190,10 +195,10 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         rows.join(ws, team, developer);
         for (var path : List.of(
                 "/practices/reviews/feedback/" + teamOnWork,
-                "/practices/reviews/feedback/" + restsOnTeam,
                 "/practices/reviews/feedback/" + teamOnWork + "/decisions",
                 "/practices/reviews/" + ofTeam.getReviewId() + "/feedback-checks"))
             get(path).expectStatus().isOk().expectBody(Void.class);
+        readsAsUnknown("/practices/reviews/feedback/%s", restsOnTeam);
         readsAsUnknown("/practices/feedback/%s/response", teamOnWork);
     }
 

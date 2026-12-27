@@ -133,9 +133,11 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
         var team = teams.team(
                 result.getWorkspaceId(),
                 Objects.requireNonNull(scenario.account().getId()));
-        teams.readBy(later.getReviewId(), team);
+        var ofTeam = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, AT.plusSeconds(2));
+        teams.readBy(ofTeam.getReviewId(), team);
+        teams.feedbackAcrossTheBoundary(ofTeam.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
 
-        assertThat(read(Set.of(result), result)).isEmpty();
+        assertThat(read(Set.of(result), result)).hasSize(1);
     }
 
     @Test

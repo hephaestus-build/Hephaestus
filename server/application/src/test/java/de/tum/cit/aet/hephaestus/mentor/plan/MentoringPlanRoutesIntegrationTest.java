@@ -428,7 +428,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .toList();
         var boBefore = own(bo);
         var cyBefore = own(cy);
-        var auditBefore = owner.queryForList("SELECT id FROM config_audit_event", Long.class);
+        var auditBefore = owner.queryForList("SELECT id FROM config_audit_event ORDER BY id", Long.class);
         var waysOutBefore = waysOut();
 
         milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 3);
@@ -442,7 +442,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(own(admin)).as("the admin's own view").isEqualTo(boBefore);
         assertThat(own(bo)).isEqualTo(boBefore);
         assertThat(own(cy)).as("the person to ask").isEqualTo(cyBefore);
-        assertThat(owner.queryForList("SELECT id FROM config_audit_event", Long.class))
+        assertThat(owner.queryForList("SELECT id FROM config_audit_event ORDER BY id", Long.class))
                 .isEqualTo(auditBefore);
         assertThat(waysOut()).isSubsetOf(waysOutBefore);
     }
