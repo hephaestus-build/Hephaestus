@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
@@ -45,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * request. Any server takes it, and another server continues it after a stop.
  *
  * <p>Asking and running are two steps. A request only stores the row. {@link #work} is the only place that takes one, on
- * the threads of {@code syncJobExecutor}. A wake after the request saves the wait for the next {@link #tick}.
+ * the threads of {@code syncRunExecutor}. A wake after the request saves the wait for the next {@link #tick}.
  *
  * <p>Lock order: workspace, connection, {@code sync_job}, then the rows of a page. The end of a job takes only
  * {@code sync_job}.
@@ -64,7 +63,7 @@ public class SyncRuns {
     private final SyncRunRepository rows;
     private final SyncJobRepository jobRows;
     private final SyncConnections connections;
-    private final WorkspaceSummaryQuery workspaces;
+    private final SyncRequests requests;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
     private final AsyncTaskExecutor executor;
@@ -76,17 +75,17 @@ public class SyncRuns {
             SyncRunRepository rows,
             SyncJobRepository jobRows,
             SyncConnections connections,
-            WorkspaceSummaryQuery workspaces,
+            SyncRequests requests,
             ApplicationEventPublisher events,
             TransactionTemplate transactions,
-            @Qualifier("syncJobExecutor") AsyncTaskExecutor executor,
+            @Qualifier("syncRunExecutor") AsyncTaskExecutor executor,
             List<IntegrationSyncRunner> runners,
             MeterRegistry meters) {
         this.jobs = jobs;
         this.rows = rows;
         this.jobRows = jobRows;
         this.connections = connections;
-        this.workspaces = workspaces;
+        this.requests = requests;
         this.events = events;
         this.transactions = transactions;
         this.executor = executor;
@@ -110,16 +109,17 @@ public class SyncRuns {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    /** As {@link SyncJobService#request}, and a free thread takes the job at once. */
+    /** As {@link SyncRequests#request}, and a free thread takes the job at once. */
     public Optional<SyncJob> request(SyncJobRequest request, @Nullable ConnectionAccessRestoredEvent event) {
-        var job = jobs.request(request, event);
+        var job = requests.request(request, event);
         wake();
         return job;
     }
 
     /**
      * Reads a new or resumed source at once, or right after the job that runs now. Call it after the commit of the
-     * source. It never fails the caller: {@link #tick} finds a source that still waits.
+     * source. It never fails the caller. If the request is refused, {@link #tick} finds the source, or after a failed job
+     * the next scheduled read does.
      */
     public void sourceAdded(long workspaceId, long connectionId, IntegrationKind kind) {
         try {
@@ -146,7 +146,7 @@ public class SyncRuns {
         Instant now = rows.databaseNow();
         for (var connection : connections.findActive(runners.keySet())) askIfDue(connection, now);
         oldestWaitingSeconds.set(rows.findWaiting(kinds()).stream()
-                .filter(this::canStart)
+                .filter(waiting -> requests.canStart(waiting.getWorkspaceId(), waiting.getConnectionId()))
                 .mapToLong(SyncRunRepository.Waiting::getWaitedSeconds)
                 .max()
                 .orElse(0));
@@ -169,13 +169,13 @@ public class SyncRuns {
         long workspaceId = connection.workspaceId();
         long connectionId = connection.connectionId();
         try {
-            if (!isActive(workspaceId)) return;
+            if (!requests.isWorkspaceActive(workspaceId)) return;
             SyncJob last = rows.findFirstByWorkspaceIdAndConnectionIdOrderByCreatedAtDescIdDesc(
                             workspaceId, connectionId)
                     .orElse(null);
             if (last != null && !last.getStatus().isTerminal()) return;
             if (schedulePassed(connection, now)) {
-                jobs.request(
+                requests.request(
                         new SyncJobRequest(
                                 workspaceId,
                                 connectionId,
@@ -185,7 +185,7 @@ public class SyncRuns {
                                 null),
                         null);
             } else if (sourcesWait(connection, last, now)) {
-                jobs.request(waitingSources(workspaceId, connectionId, connection.kind()), null);
+                requests.request(waitingSources(workspaceId, connectionId, connection.kind()), null);
             }
         } catch (SyncJobConflictException
                 | SyncStateConflictException
@@ -274,8 +274,8 @@ public class SyncRuns {
     }
 
     private @Nullable Claim claim(SyncRunRepository.Waiting waiting) {
-        var source = jobs.holdActiveSource(waiting.getWorkspaceId(), waiting.getConnectionId());
-        jobs.refuseWhileProviderSuspends(waiting.getWorkspaceId(), waiting.getConnectionId());
+        var source = requests.holdActiveSource(waiting.getWorkspaceId(), waiting.getConnectionId());
+        requests.refuseWhileProviderSuspends(waiting.getWorkspaceId(), waiting.getConnectionId());
         UUID hold = UUID.randomUUID();
         if (jobRows.markRunning(waiting.getId(), hold) == 0) return null;
         SyncJob job = jobRows.findById(waiting.getId()).orElseThrow();
@@ -283,18 +283,6 @@ public class SyncRuns {
         handle.claimed(hold, job.getStartedAt());
         publish(job);
         return new Claim(new SyncJobService.Started(job, handle), source.toRef());
-    }
-
-    private boolean canStart(SyncRunRepository.Waiting waiting) {
-        return isActive(waiting.getWorkspaceId())
-                && !connections.providerSuspended(waiting.getWorkspaceId(), waiting.getConnectionId());
-    }
-
-    private boolean isActive(long workspaceId) {
-        return workspaces
-                .findState(workspaceId)
-                .filter(WorkspaceSummaryQuery.WorkspaceState::active)
-                .isPresent();
     }
 
     private IntegrationSyncRunner runner(IntegrationKind kind) {

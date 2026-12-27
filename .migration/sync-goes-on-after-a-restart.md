@@ -7,8 +7,8 @@ A server of the previous release would end a waiting sync as failed after two mi
 So do not run both releases at the same time.
 
 The migration adds the columns `held_by`, `lost` and `again` to the table `sync_job`. You run no SQL.
-An Outline sync that ran when you stopped the servers continues on the new release. It starts again about three minutes after its last sign of life.
-A GitHub, GitLab or Slack sync that ran then ends as canceled or failed, as after each restart. Its next scheduled sync runs as usual.
+A sync that runs when you stop the servers ends as canceled or failed, as before. Its next scheduled sync runs as usual, or select **Sync now**.
+Only an Outline sync whose server was killed can still show as running. It continues on the new release about three minutes after its last sign of life.
 
 Remove the environment variable `OUTLINE_SYNC_CATCH_UP_DELAY` if you set it. Its earlier name is `HEPHAESTUS_INTEGRATION_OUTLINE_SYNC_CATCH_UP_DELAY`.
 The property `hephaestus.integration.outline.sync.catch-up-delay` is gone too. Hephaestus ignores each of them.

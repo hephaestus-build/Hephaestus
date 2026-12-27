@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
@@ -39,6 +40,9 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     boolean existsByWorkspaceIdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
+
+    boolean existsByWorkspaceIdAndStatusAndKindIn(
+            long workspaceId, SyncJobStatus status, Collection<IntegrationKind> kinds);
 
     /** The one-active-job guard's read: present result means the connection already has a job in flight. */
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(

@@ -1,5 +1,5 @@
 ---
-"hephaestus": patch
+"hephaestus": minor
 ---
 
 An Outline sync now continues after a restart of the server. The page of the connection shows the same sync, first as **Waiting to continue**.

@@ -154,7 +154,7 @@ The rest keeps running:
   The provider reads include the history backfill and the targeted Slack and Outline refreshes.
 - Start windows continue during the migration. A conversation turn waiting for capacity has a 3-minute window. After it elapses, the reaper ends the turn as not started.
 
-During a long migration, alerts on waiting work can fire, such as `HephaestusInteractiveRunWaiting`, `HephaestusOutboxStalled`, `HephaestusSyncWaiting` and `HephaestusProviderEventsWaiting`.
+During a long migration, alerts on waiting work can fire, such as `HephaestusInteractiveRunWaiting`, `HephaestusOutboxStalled` and `HephaestusProviderEventsWaiting`.
 
 When the barrier comes down, the servers can start work that is still within its time limits.
 This is also true when the migration fails or is killed.

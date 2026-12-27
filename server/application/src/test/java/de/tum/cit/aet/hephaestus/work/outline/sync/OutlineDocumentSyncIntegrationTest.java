@@ -82,12 +82,12 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -167,7 +167,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private SyncConnections syncConnections;
 
     @Autowired
-    private WorkspaceSummaryQuery workspaceSummaries;
+    private SyncRequests syncRequests;
 
     @Autowired
     private ApplicationEventPublisher events;
@@ -1442,7 +1442,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldContinueTheJobOfAStoppedServerWithTheCollectionsThatItDidNotRead() {
         registerSecondCollection();
         var first = new SyncJobService(
-                syncJobRepository, syncRunRepository, syncConnections, workspaceSummaries, events, transactions);
+                syncJobRepository, syncRunRepository, syncConnections, syncRequests, events, transactions);
         var stopped = new AtomicReference<@Nullable String>();
         when(outlineApiClient.listDocuments(any(), any(), any())).thenAnswer(call -> {
             if (stopped.compareAndSet(null, call.getArgument(1))) first.stop();
@@ -1453,7 +1453,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         syncRunRepository,
                         syncJobRepository,
                         syncConnections,
-                        workspaceSummaries,
+                        syncRequests,
                         events,
                         transactions,
                         new TaskExecutorAdapter(Runnable::run),

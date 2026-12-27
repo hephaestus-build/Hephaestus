@@ -1857,7 +1857,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.getDocumentsSyncedAt()).isNull();
     }
 
-    /** A lost PENDING would leave the collection COMPLETE, and no catch-up would look for the document. */
+    /** A lost PENDING would leave the collection COMPLETE, and no later job would look for the document. */
     @Test
     void shouldFailTheEventWhenTheStatusOfACollectionLosesEachWrite() {
         inMirror(mirrored("vanished"));
@@ -1933,7 +1933,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     /**
      * An aborted enumeration is an incomplete one, so it must take the same exit a budget-exhausted pass
-     * takes: PENDING (so the catch-up tick resumes it), never COMPLETE, and above all never the
+     * takes: PENDING (so a later job resumes it), never COMPLETE, and above all never the
      * tombstone-by-absence sweep — its {@code seen} set is short by every document it did not reach.
      */
     @Test

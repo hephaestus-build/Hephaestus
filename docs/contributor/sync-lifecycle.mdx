@@ -430,7 +430,7 @@ Each claim writes a new value to `held_by`. Only the holder of this value stores
 | The workspace pauses | The job waits. It continues after the resume. |
 | An admin cancels it | A job that waits ends at once. The runner of a job that runs stops it. A canceled job never continues, also when its server disappears. |
 | The connection ends | The job ends as `CANCELLED` in the same transaction. |
-| The purge of the workspace | It waits for a job that runs, and deletes one that waits. |
+| An admin purges the workspace | A job that runs refuses the purge, and the admin tries again later. The purge deletes a job that waits. |
 
 A continued job skips each collection that it read completely since its first start.
 
@@ -447,6 +447,7 @@ If sources still wait after a job, `SyncRuns` asks for the next one after 5 minu
 
 It does not ask for a source whose last read failed. The source shows its error, the job shows a warning, and the next scheduled job reads it again.
 After a job that failed, only the schedule or a person asks again.
+After an admin canceled a job, the sources that it did not read still wait, so the next job reads them after 5 minutes.
 
 All ages use the clock of the database. A server never takes a job that it runs itself.
 The gauge `integration_sync_oldest_waiting_seconds` leaves out a job that no server may take, such as one of a paused workspace.

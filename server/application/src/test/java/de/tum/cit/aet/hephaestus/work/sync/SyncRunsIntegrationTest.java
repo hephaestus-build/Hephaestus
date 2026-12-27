@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -64,7 +64,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private SyncConnections connections;
 
     @Autowired
-    private WorkspaceSummaryQuery workspaces;
+    private SyncRequests requests;
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycle;
@@ -103,7 +103,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private final class Server {
         final List<String> reads = new ArrayList<>();
         final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-        final SyncJobService jobs = new SyncJobService(jobRows, rows, connections, workspaces, events, transactions);
+        final SyncJobService jobs = new SyncJobService(jobRows, rows, connections, requests, events, transactions);
         final SyncRuns runs;
         boolean sourcesWait;
         boolean busy;
@@ -118,7 +118,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     rows,
                     jobRows,
                     connections,
-                    workspaces,
+                    requests,
                     events,
                     transactions,
                     executor,
@@ -198,8 +198,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** A job as the row of a server that no longer beats. */
     private long lostJob(int lost, boolean cancelRequested) {
-        SyncJob job =
-                server().jobs.request(request(SyncJobTrigger.MANUAL), null).orElseThrow();
+        SyncJob job = requests.request(request(SyncJobTrigger.MANUAL), null).orElseThrow();
         long id = Objects.requireNonNull(job.getId());
         transactions.executeWithoutResult(
                 status -> assertThat(jobRows.markRunning(id, UUID.randomUUID())).isOne());
@@ -467,7 +466,13 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         busy.busy = true;
         busy.runs.request(request(SyncJobTrigger.MANUAL), null);
 
-        assertThat(workspaceLifecycle.purgeAgain(workspace.getId())).isTrue();
+        // The other tools start a waiting job without a look at the workspace, so it blocks the purge as one that runs.
+        jdbc.update("UPDATE sync_job SET kind = 'GITHUB'");
+        assertThatThrownBy(() -> workspaceLifecycle.purgeWorkspace(workspace.getWorkspaceSlug()))
+                .isInstanceOf(WorkspacePurgeBlockedException.class);
+        jdbc.update("UPDATE sync_job SET kind = 'OUTLINE'");
+
+        workspaceLifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
 
         var next = server();
         next.runs.tick();
