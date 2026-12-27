@@ -256,7 +256,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [integration-2, integration-5, database-1, unit]
+        suite: [compile, integration-2, integration-5, database-1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -282,7 +282,7 @@ jobs:
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait
-      # Each variant runs twice on the same runner, in the order A B C C B A, so the speed of the runner and a
+      # Each variant runs twice on the same runner, in the order A B B A, so the speed of the runner and a
       # drift over the job fall on all of them alike.
       - name: Compare the test JVM settings
         env:
@@ -293,26 +293,43 @@ jobs:
           mkdir -p ci-metrics
           lscpu | grep -E "Model name|^CPU\(s\)" | tee ci-metrics/cpu.txt
           cpu() { awk '/^cpu /{ print $2 + $3 + $4 }' /proc/stat; }
+          # The compiler process reads its settings here, because the build has no property for them.
+          cat > "$RUNNER_TEMP/compiler.gradle" <<'INIT'
+          allprojects { tasks.withType(JavaCompile).configureEach {
+            options.forkOptions.jvmArgs.addAll((System.getenv("COMPILER_ARGS") ?: "").split(" ").findAll { it })
+          } }
+          INIT
+          variants="base parallel parallel base"
+          [ "$SUITE" != compile ] || variants="base parallel parallel-large c1 c1-parallel c1-parallel c1 parallel-large parallel base"
           n=0
-          for variant in base c1 c1-parallel c1-parallel c1 base; do
+          for variant in $variants; do
             n=$((n + 1))
             case "$variant" in
               base) args="" ;;
+              parallel) args="-XX:+UseParallelGC" ;;
+              parallel-large) args="-XX:+UseParallelGC -Xms4g -Xmn2500m" ;;
               c1) args="-XX:TieredStopAtLevel=1" ;;
               c1-parallel) args="-XX:TieredStopAtLevel=1 -XX:+UseParallelGC" ;;
             esac
             (cd server && ./gradlew --stop > /dev/null)
             docker ps -q | xargs -r docker rm -f > /dev/null
-            export ORG_GRADLE_PROJECT_testJvmArgs="$args"
+            export ORG_GRADLE_PROJECT_testJvmArgs="$args" COMPILER_ARGS="$args"
+            if [ "$SUITE" = compile ]; then rm -rf server/application/build/classes server/application/build/generated/sources/annotationProcessor server/application/build/tmp; fi
             status=0; from=$(date +%s); used=$(cpu)
             case "$SUITE" in
               integration-*) HEPHAESTUS_SPLIT_INTEGRATION=true HEPHAESTUS_INTEGRATION_SHARD="${SUITE#integration-}" node scripts/test-server-integration.ts > "ci-metrics/$n.log" 2>&1 || status=$? ;;
               database-*) (cd server && HEPHAESTUS_DATABASE_SHARD="${SUITE#database-}" ./gradlew :application:databaseTest --max-workers=4) > "ci-metrics/$n.log" 2>&1 || status=$? ;;
+              compile) (cd server && ./gradlew :application:compileTestJava -PcompileAnalysis=false -x :application:processResources --no-build-cache --no-configuration-cache --console=plain --profile --init-script "$RUNNER_TEMP/compiler.gradle") > "ci-metrics/$n.log" 2>&1 || status=$? ;;
               unit) (cd server && ./gradlew :application:test --max-workers=4) > "ci-metrics/$n.log" 2>&1 || status=$? ;;
             esac
             echo "RESULT $SUITE $n $variant status=$status seconds=$(($(date +%s) - from)) cpu=$((($(cpu) - used) / 100))" | tee -a ci-metrics/results.txt
             [ "$status" = 0 ] || tail -n 60 "ci-metrics/$n.log"
-            mv server/application/build/test-results "ci-metrics/results-$n"
+            if [ "$SUITE" = compile ]; then
+              mv server/build/reports/profile "ci-metrics/profile-$n"
+              (cd server/application/build/classes && find . -name '*.class' -print0 | sort -z | xargs -0 sha256sum | sha256sum) | tee -a ci-metrics/classes.txt
+            else
+              mv server/application/build/test-results "ci-metrics/results-$n"
+            fi
           done
       - name: Retain comparison evidence
         if: ${{ !cancelled() }}
