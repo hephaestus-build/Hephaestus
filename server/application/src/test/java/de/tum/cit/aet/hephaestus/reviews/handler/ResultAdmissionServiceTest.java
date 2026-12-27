@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedReviewQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
@@ -209,7 +210,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 new PracticeCatalogInjector(mapper),
                 jobs,
                 producers,
-                mock(ReviewStepQuery.class));
+                mock(ReviewStepQuery.class),
+                mock(PracticeWorkflows.class));
         service = new ResultAdmissionService(
                 jobs, proof, assignments, receipts, mapper, manager, writeGuard, staging, runs);
         answers = new CompositionAdmissions(

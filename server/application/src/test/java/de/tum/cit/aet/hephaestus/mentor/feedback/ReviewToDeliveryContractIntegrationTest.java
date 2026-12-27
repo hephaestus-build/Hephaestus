@@ -118,6 +118,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
@@ -199,6 +200,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
 import de.tum.cit.aet.hephaestus.testconfig.AfterCommitCheckpoint;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -1141,51 +1143,98 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** Each answer of a workflow package stands alone: one refused step path, and one practice without an answer. */
+    /**
+     * Each answer of a workflow package stands alone. An answer names the agent step that checked its practice: no step
+     * of another practice, no read, and no step at all for a practice without a package.
+     */
     @Test
-    void shouldSealTheAnswersOfAPackageWithTheStepsThatGaveThem() {
+    void shouldSealTheAnswersOfAPackageWithTheStepsThatGaveThem(
+            @Autowired WorkflowVersionService packages, @Autowired PracticeWorkflows workflows) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var second = sibling(review, "second-answer", DefinitionTestFixtures.definition());
-            var third = sibling(review, "no-answer", DefinitionTestFixtures.definition());
-            var identity = review.identity();
-            useCurrentCopy(owner, identity.jobId());
-            ReviewStepFixtures.succeeded(owner, identity.jobId(), "check-issue/check-practice");
+        var definition = DefinitionTestFixtures.definition();
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var first = earlier.pending().scenario().practice();
+            var second = beside(earlier, "second-answer");
+            var third = beside(earlier, "no-answer");
+            long workflow = packages.save(
+                    earlier.workspaceId(),
+                    "hand-off",
+                    Map.of(
+                            "workflow.json",
+                            workflowManifest(earlier.item().kind(), definition),
+                            "workflow.ts",
+                            "export {};\n"),
+                    null);
+            long explains = Objects.requireNonNull(
+                    versions.appendWithWorkflow(first, definition, new WorkflowPin(workflow, "explains"), null)
+                            .getId());
+            long verify = Objects.requireNonNull(
+                    versions.appendWithWorkflow(second, definition, new WorkflowPin(workflow, "verify"), null)
+                            .getId());
+            var pinned = workflows.pinned(earlier.workspaceId(), Set.of(explains, verify));
 
-            assertThatThrownBy(() -> admission.stage(
-                            identity, answer(review, review.practiceSlug(), "check-issue/another-step")))
-                    .isInstanceOf(AdmissionConflictException.class);
-            admission.stage(identity, answer(review, second.getSlug(), "check-issue/check-practice"));
-            admission.stage(
-                    identity,
-                    new AdmissionRequestDTO(
-                            3,
-                            review.reviewId(),
-                            identity.jobId(),
-                            identity.attempt(),
-                            List.of(),
-                            List.of(new RuntimeNonResultDTO(third.getSlug(), ReviewStopReason.ANSWER_CONFLICT)),
-                            null));
-            admission.stage(identity, answer(review, review.practiceSlug(), "check-issue/check-practice"));
-            assertThat(resultIds(review)).as("before the seal").isEmpty();
+            try (var review = claim(earlier.work(), List.of(), false)) {
+                admissions.assigned(review.pending(), second);
+                admissions.assigned(review.pending(), third);
+                var identity = review.identity();
+                useCurrentCopy(owner, identity.jobId());
+                var ofFirst = Objects.requireNonNull(pinned.get(explains));
+                var ofSecond = Objects.requireNonNull(pinned.get(verify));
+                var checkedFirst = ReviewStepFixtures.succeeded(
+                        owner, identity.jobId(), ReviewStepKind.AGENT, "check-practice", ofFirst);
+                var checkedSecond = ReviewStepFixtures.succeeded(
+                        owner, identity.jobId(), ReviewStepKind.AGENT, "check-practice", ofSecond);
+                var read = ReviewStepFixtures.succeeded(
+                        owner, identity.jobId(), ReviewStepKind.READ, "read-record", ofFirst);
 
-            var sealed = compositionAdmissions.admit(
-                    identity,
-                    new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
-                    () -> {});
+                for (var refused : List.of(
+                        answer(review, first.getSlug(), checkedFirst.replace("check-practice", "missing")),
+                        answer(review, first.getSlug(), checkedSecond),
+                        answer(review, first.getSlug(), read),
+                        answer(review, third.getSlug(), checkedFirst)))
+                    assertThatThrownBy(() -> admission.stage(identity, refused))
+                            .isInstanceOf(AdmissionConflictException.class);
+                admission.stage(identity, answer(review, second.getSlug(), checkedSecond));
+                admission.stage(
+                        identity,
+                        new AdmissionRequestDTO(
+                                3,
+                                review.reviewId(),
+                                identity.jobId(),
+                                identity.attempt(),
+                                List.of(),
+                                List.of(new RuntimeNonResultDTO(third.getSlug(), ReviewStopReason.ANSWER_CONFLICT)),
+                                null));
+                admission.stage(identity, answer(review, first.getSlug(), checkedFirst));
+                assertThat(resultIds(review)).as("before the seal").isEmpty();
 
-            assertThat(sealed.admitted()).hasSize(2);
-            assertThat(jdbc.queryForList(
-                            "SELECT concat_ws('/', state, reason, detail->>'stepPath') FROM review_item"
-                                    + " WHERE workspace_id=? AND review_id=? ORDER BY practice_id",
-                            String.class,
-                            review.workspaceId(),
-                            review.reviewId()))
-                    .containsExactlyInAnyOrder(
-                            "JUDGED/check-issue/check-practice",
-                            "JUDGED/check-issue/check-practice",
-                            "WITHHELD/ANSWER_CONFLICT");
+                var sealed = compositionAdmissions.admit(
+                        identity,
+                        new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
+                        () -> {});
+
+                assertThat(sealed.admitted()).hasSize(2);
+                assertThat(jdbc.queryForList(
+                                "SELECT concat_ws('|', state, reason, detail->>'stepPath') FROM review_item"
+                                        + " WHERE workspace_id=? AND review_id=? ORDER BY practice_id",
+                                String.class,
+                                review.workspaceId(),
+                                review.reviewId()))
+                        .containsExactly(
+                                "JUDGED|" + checkedFirst, "JUDGED|" + checkedSecond, "WITHHELD|ANSWER_CONFLICT");
+            }
         }
+    }
+
+    private Practice beside(ClaimedReview review, String slug) {
+        return versions.create(new PracticeVersionService.NewPractice(
+                review.workspaceId(),
+                slug,
+                review.item().kind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                1,
+                review.developerId()));
     }
 
     /**
@@ -1206,14 +1255,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var definition = DefinitionTestFixtures.definition();
         try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
             var first = earlier.pending().scenario().practice();
-            var second = versions.create(new PracticeVersionService.NewPractice(
-                    earlier.workspaceId(),
-                    "says-how-to-verify",
-                    earlier.item().kind(),
-                    definition,
-                    null,
-                    1,
-                    earlier.developerId()));
+            var second = beside(earlier, "says-how-to-verify");
             long workflow = packages.save(
                     earlier.workspaceId(),
                     "hand-off",
@@ -1244,6 +1286,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         "UPDATE review SET checks=jsonb_set(checks,'{invocations}',CAST(? AS jsonb)) WHERE id=?",
                         mapper.writeValueAsString(List.of(new WorkflowInvocation(workflow, both))),
                         review.reviewId());
+                // Both practices read the same sources of the one capture.
+                owner.update("""
+                        UPDATE review_practice p SET capture_decision=f.capture_decision FROM review_practice f
+                        WHERE p.review_id=? AND p.practice_id=? AND f.review_id=p.review_id AND f.practice_id=?
+                        """, review.reviewId(), second.getId(), first.getId());
                 useCurrentCopy(owner, identity.jobId());
 
                 for (var file : review.inputs().filesOnDisk().entrySet())

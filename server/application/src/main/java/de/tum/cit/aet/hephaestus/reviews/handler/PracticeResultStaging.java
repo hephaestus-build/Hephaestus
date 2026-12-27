@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -35,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -64,6 +66,7 @@ public class PracticeResultStaging {
     private final ReviewJobRepository jobs;
     private final FeedbackProducerSelection producers;
     private final ReviewStepQuery steps;
+    private final PracticeWorkflows workflows;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public StageResponseDTO stage(
@@ -84,7 +87,11 @@ public class PracticeResultStaging {
         String stepPath = request.results().isEmpty()
                 ? null
                 : request.results().getFirst().stepPath();
-        if (stepPath != null && !steps.succeeded(job, stepPath)) throw new AdmissionConflictException();
+        if (stepPath != null) {
+            long version = assignment.practice().practiceVersionId();
+            var named = workflows.pinned(job.getWorkspaceId(), Set.of(version)).get(version);
+            if (named == null || !steps.checked(job, stepPath, named)) throw new AdmissionConflictException();
+        }
         output.prepareStage(job, request, (owned, candidates) -> {
                     var original =
                             reads.originalCompositionInputs(identity).orElseThrow(AdmissionConflictException::new);

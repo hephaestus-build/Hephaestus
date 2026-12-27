@@ -99,8 +99,8 @@ public class ReviewStepController {
             useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "422",
-            description = "The review stored too many steps, or the path had too many tries (STEP_LIMIT), or the step"
-                    + " has a wrong form (STEP_REFUSED). The program ends",
+            description = "The review stored too many steps, or the path had too many tries (STEP_LIMIT), or no run"
+                    + " of the review can have this step (STEP_REFUSED). The program ends",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     BegunStep begin(SandboxRun run, @Valid @RequestBody BeginStep step) {

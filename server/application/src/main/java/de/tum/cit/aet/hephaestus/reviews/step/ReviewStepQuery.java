@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Row;
 import java.util.HashMap;
@@ -21,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
- * What others read of a review's steps. Staging asks whether a step ended well. Staff of the workspace read them all. When the review is about a person's own work, it keeps
+ * What others read of a review's steps. Staging asks whether a step checked a practice. Staff of the workspace read them all. When the review is about a person's own work, it keeps
  * from them the contents, the error and the start of a step, and the digests that are made from the contents: a round of
  * a loop has a number there. The caller has admitted the reader to the review.
  */
@@ -47,13 +48,20 @@ public class ReviewStepQuery {
         return read(workspaceId, reviewId, stepId).stream().findFirst();
     }
 
-    /** Whether the step ended well for this job, on the copy of the work that the job has now. */
-    public boolean succeeded(ReviewJob job, String path) {
+    /**
+     * Whether an agent step of this package checked this practice of it and ended well for the job, on the copy of the
+     * work that the job has now.
+     */
+    public boolean checked(ReviewJob job, String path, PinnedWorkflow practice) {
         UUID copy = job.getEvidenceCopyId();
-        if (copy == null) return false;
+        if (copy == null
+                || ReviewStepPath.parse(path)
+                        .filter(parsed -> parsed.isRoundOf(practice.practiceKey()))
+                        .isEmpty()) return false;
         owners.ofWorkspaceJob(job.getWorkspaceId());
-        return !steps.findSuccesses(job.getWorkspaceId(), job.getId(), copy, new String[] {path})
-                .isEmpty();
+        return steps.findSuccesses(job.getWorkspaceId(), job.getId(), copy, new String[] {path}).stream()
+                .anyMatch(step -> step.getKind().equals(ReviewStepKind.AGENT.name())
+                        && step.getWorkflowDigest().equals(practice.workflow().digest()));
     }
 
     private List<ReviewStepView> read(long workspaceId, UUID reviewId, @Nullable UUID stepId) {

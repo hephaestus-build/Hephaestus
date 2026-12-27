@@ -18,6 +18,8 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     interface OpenJob {
         UUID getId();
 
+        UUID getReviewId();
+
         UUID getEvidenceCopyId();
     }
 
@@ -26,7 +28,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
      * receipt: an erasure finds the steps of a person by that receipt.
      */
     @Query(value = """
-        SELECT j.id AS "id", j.evidence_copy_id AS "evidenceCopyId"
+        SELECT j.id AS "id", j.review_id AS "reviewId", j.evidence_copy_id AS "evidenceCopyId"
         FROM review_job j
         JOIN person_evidence_copy c ON c.id=j.evidence_copy_id AND c.workspace_id=j.workspace_id AND c.job_id=j.id
         WHERE j.workspace_id=:workspaceId AND j.run_id=:runId AND j.attempt=:attempt AND j.status='RUNNING'
@@ -64,12 +66,17 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     interface Success {
         String getPath();
 
+        String getKind();
+
+        String getWorkflowDigest();
+
         String getOutputDigest();
     }
 
     /** The successes of these paths in one copy, in the order of their paths. */
     @Query(value = """
-        SELECT path AS "path", output_digest AS "outputDigest" FROM review_step
+        SELECT path AS "path", kind AS "kind", workflow_digest AS "workflowDigest", output_digest AS "outputDigest"
+        FROM review_step
         WHERE workspace_id=:workspaceId AND job_id=:jobId AND evidence_copy_id=:copyId AND status='SUCCEEDED'
           AND path=ANY(CAST(:paths AS text[])) ORDER BY path COLLATE "C"
         """, nativeQuery = true)

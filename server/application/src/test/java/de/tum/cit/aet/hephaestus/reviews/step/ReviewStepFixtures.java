@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import java.util.UUID;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,16 +17,20 @@ public final class ReviewStepFixtures {
         return mock(ReviewSteps.class);
     }
 
-    /** A step of the job that ended well, on the job's current copy of the work. */
-    public static void succeeded(JdbcTemplate owner, UUID jobId, String path) {
+    /** A step of the job for one practice that ended well, on the job's current copy of the work. Returns its path. */
+    public static String succeeded(
+            JdbcTemplate owner, UUID jobId, ReviewStepKind kind, String name, PinnedWorkflow practice) {
+        String path = ReviewStepPath.root(practice.workflow().key(), "run") + "/" + name + "["
+                + CanonicalDigest.sha256Hex(practice.practiceKey()).substring(0, 32) + "]";
         owner.update("""
                 INSERT INTO review_step(id,workspace_id,job_id,path,try_number,name,kind,evidence_copy_id,job_attempt,
                   run_id,lease_epoch,workflow_digest,input_digest,output_digest,depends_on,status,started_at,ended_at,
                   content,content_bytes)
-                SELECT gen_random_uuid(),workspace_id,id,?,1,'check-practice','AGENT',evidence_copy_id,attempt,run_id,1,
-                  repeat('c',64),repeat('d',64),repeat('e',64),'{}','SUCCEEDED',now(),now(),'{"output":1}',12
+                SELECT gen_random_uuid(),workspace_id,id,?,1,?,?,evidence_copy_id,attempt,run_id,1,
+                  ?,repeat('d',64),repeat('e',64),'{}','SUCCEEDED',now(),now(),'{"output":1}',12
                 FROM review_job WHERE id=?
-                """, path, jobId);
+                """, path, name, kind.name(), practice.workflow().digest(), jobId);
+        return path;
     }
 
     /** The routes over the application's own steps. */

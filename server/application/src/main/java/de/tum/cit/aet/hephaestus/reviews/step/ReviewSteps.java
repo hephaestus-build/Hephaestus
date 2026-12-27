@@ -57,6 +57,7 @@ class ReviewSteps {
     private static final Duration WRITE_TIMEOUT = Duration.ofSeconds(5);
 
     private final ReviewStepRepository steps;
+    private final PlannedRuns planned;
     private final AgentRuns runs;
     private final AgentRunAuthority authority;
     private final ReviewPermission permission;
@@ -67,6 +68,7 @@ class ReviewSteps {
 
     ReviewSteps(
             ReviewStepRepository steps,
+            PlannedRuns planned,
             AgentRuns runs,
             AgentRunAuthority authority,
             ReviewPermission permission,
@@ -75,6 +77,7 @@ class ReviewSteps {
             MeterRegistry meters,
             PlatformTransactionManager manager) {
         this.steps = steps;
+        this.planned = planned;
         this.runs = runs;
         this.authority = authority;
         this.permission = permission;
@@ -136,6 +139,7 @@ class ReviewSteps {
 
     private Begun begin(AgentRunFence fence, OpenJob job, Begin step) {
         long workspace = fence.workspaceId();
+        requirePlanned(fence, job, step);
         String[] dependsOn = step.dependsOn().stream().distinct().sorted().toArray(String[]::new);
         String input = inputDigest(workspace, job, step, dependsOn);
         var tries = steps.findTries(workspace, job.getId(), step.path().value());
@@ -148,7 +152,7 @@ class ReviewSteps {
 
         for (var open : tries) {
             if (!is(open, ReviewStepStatus.RUNNING)) continue;
-            if (open.getRunId().equals(fence.runId()) && open.getLeaseEpoch() == fence.epoch()) {
+            if (isOf(fence, open)) {
                 if (!open.getInputDigest().equals(input)) throw stop(HttpStatus.CONFLICT, Stop.STEP_CHANGED);
                 return new Begun(open.getId(), open.getTryNumber(), null);
             }
@@ -176,6 +180,22 @@ class ReviewSteps {
         // Another call of this claim began the path first. The next call finds its try.
         if (inserted == 0) throw busy(null);
         return new Begun(id, tryNumber, null);
+    }
+
+    /** Refuses a step that no run of the review can have, and one whose run this claim has not opened. */
+    private void requirePlanned(AgentRunFence fence, OpenJob job, Begin step) {
+        if (!planned.have(fence.workspaceId(), job.getReviewId(), step)) throw refused();
+        if (step.path().parent() == null) return;
+        if (steps.findTries(fence.workspaceId(), job.getId(), step.path().root()).stream()
+                .noneMatch(root -> is(root, ReviewStepStatus.RUNNING) && isOf(fence, root))) throw refused();
+    }
+
+    private static ResponseStatusException refused() {
+        return stop(HttpStatus.UNPROCESSABLE_CONTENT, Stop.STEP_REFUSED);
+    }
+
+    private static boolean isOf(AgentRunFence fence, Try found) {
+        return found.getRunId().equals(fence.runId()) && found.getLeaseEpoch() == fence.epoch();
     }
 
     /** What the output of a step rests on. Another workflow, input or output of an earlier step gives another digest. */
