@@ -42,7 +42,6 @@ import jakarta.persistence.EntityManager;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -119,7 +118,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 providers,
                 new OtherLinks(providers, users, people));
         // The persistence context the container injects; refreshing a workspace the test built changes nothing.
-        ReflectionTestUtils.setField(adapter, "entityManager", mock(EntityManager.class));
+        ReflectionTestUtils.setField(roots, "entityManager", mock(EntityManager.class));
+        lenient()
+                .when(workspaceRepository.findById(anyLong()))
+                .thenAnswer(call -> Optional.ofNullable(workspaces.get(call.<Long>getArgument(0))));
         Organization group = new Organization();
         group.setId(ORGANIZATION_ID);
         group.setLogin(GROUP);
@@ -242,6 +244,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         Workspace linked = new Workspace();
         linked.setId(3L);
         linked.setOrganizationId(ORGANIZATION_ID);
+        workspaces.put(3L, linked);
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
         connectedWithSelection(3L, RepositorySelection.ALL);
 
@@ -287,12 +290,12 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
     private static ProviderSync held(Workspace workspace) {
         var sync = mock(ProviderSync.class);
-        lenient().when(sync.workspace()).thenReturn(workspace);
+        lenient().when(sync.workspaceId()).thenReturn(workspace.getId());
         return sync;
     }
 
     private static ProviderSync syncOf(Workspace workspace) {
-        return argThat(sync -> sync != null && Objects.equals(sync.workspace(), workspace));
+        return argThat(sync -> sync != null && sync.workspaceId() == workspace.getId());
     }
 
     /** The workspace's GitLab connection is active once its lifecycle lock is held, and it stores this selection. */

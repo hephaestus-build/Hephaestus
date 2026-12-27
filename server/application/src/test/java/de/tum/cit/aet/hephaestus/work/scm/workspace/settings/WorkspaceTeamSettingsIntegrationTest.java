@@ -122,7 +122,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         permissionRepository.save(
                 new TeamRepositoryPermission(team, unmonitored, TeamRepositoryPermission.PermissionLevel.READ));
         // A filter that an earlier version stored for that repository.
-        labelFilterRepository.save(new WorkspaceTeamLabelFilter(workspace, team, unmonitoredLabel));
+        labelFilterRepository.save(new WorkspaceTeamLabelFilter(workspace.getId(), team, unmonitoredLabel));
 
         webTestClient
                 .put()
@@ -153,10 +153,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectHeader()
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON);
 
-        assertThat(repositorySettingsRepository.findByWorkspaceIdAndTeamIdAndRepositoryId(
-                        workspace.getId(), team.getId(), unmonitored.getId()))
+        assertThat(repositorySettingsRepository.findById(
+                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), unmonitored.getId())))
                 .isEmpty();
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
                 .extracting(filter -> filter.getLabel().getId())
                 .containsExactly(unmonitoredLabel.getId());
         TeamInfoDTO listed = listedTeam();
@@ -197,7 +197,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         TeamInfoDTO team = addLabel();
 
         assertThat(team.labels()).extracting(LabelInfoDTO::id).containsExactly(label.getId());
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), this.team.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), this.team.getId()))
                 .singleElement()
                 .satisfies(filter -> assertThat(filter.getLabel().getId()).isEqualTo(label.getId()));
     }
@@ -224,7 +224,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                     .getResponseBody());
 
             assertThat(team.labels()).isEmpty();
-            assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), this.team.getId()))
+            assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), this.team.getId()))
                     .isEmpty();
         }
     }
@@ -238,7 +238,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         setTeamHidden(false);
 
         assertThat(listedTeam().hidden()).isFalse();
-        assertThat(teamSettingsRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
                 .hasValueSatisfying(settings -> assertThat(settings.isHidden()).isFalse());
     }
 
@@ -246,15 +246,15 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     @WithAdminUser
     void shouldCountTheRepositoryAgainWhenItIsUnhidden() {
         setRepositoryHidden(true);
-        assertThat(repositorySettingsRepository.findByWorkspaceIdAndTeamIdAndRepositoryId(
-                        workspace.getId(), team.getId(), repository.getId()))
+        assertThat(repositorySettingsRepository.findById(
+                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
                 .hasValueSatisfying(settings ->
                         assertThat(settings.isHiddenFromContributions()).isTrue());
 
         setRepositoryHidden(false);
 
-        assertThat(repositorySettingsRepository.findByWorkspaceIdAndTeamIdAndRepositoryId(
-                        workspace.getId(), team.getId(), repository.getId()))
+        assertThat(repositorySettingsRepository.findById(
+                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
                 .hasValueSatisfying(settings ->
                         assertThat(settings.isHiddenFromContributions()).isFalse());
     }
@@ -297,10 +297,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                     .isEqualTo(405)
                     .expectBody(Void.class);
         }
-        assertThat(teamSettingsRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
                 .isEmpty();
-        assertThat(repositorySettingsRepository.findByWorkspaceIdAndTeamIdAndRepositoryId(
-                        workspace.getId(), team.getId(), repository.getId()))
+        assertThat(repositorySettingsRepository.findById(
+                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
                 .isEmpty();
     }
 
@@ -334,9 +334,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), foreign.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), foreign.getId()))
                 .isEmpty();
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
                 .isEmpty();
     }
 
@@ -372,12 +372,12 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                     .isForbidden()
                     .expectBody(Void.class);
         }
-        assertThat(teamSettingsRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
                 .isEmpty();
-        assertThat(repositorySettingsRepository.findByWorkspaceIdAndTeamIdAndRepositoryId(
-                        workspace.getId(), team.getId(), repository.getId()))
+        assertThat(repositorySettingsRepository.findById(
+                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
                 .isEmpty();
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
                 .isEmpty();
     }
 
@@ -405,7 +405,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
                 .isEmpty();
     }
 

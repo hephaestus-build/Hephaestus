@@ -6,12 +6,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -54,8 +55,8 @@ class RepositoryReadersMeterTest {
     void shouldReportNoWaitOfAFailedProofOrOfAWorkspaceThatIsNotActive() {
         measure(
                 Set.of(),
-                proof(WorkspaceStatus.ACTIVE, LISTED, ProofState.FAILED, ProofReason.RESOURCE_UNAVAILABLE, 9),
-                proof(WorkspaceStatus.SUSPENDED, LISTED, ProofState.PENDING, ProofReason.AWAITING_READERS, 9));
+                proof(1L, LISTED, ProofState.FAILED, ProofReason.RESOURCE_UNAVAILABLE, 9),
+                proof(2L, LISTED, ProofState.PENDING, ProofReason.AWAITING_READERS, 9));
 
         assertThat(waitingSeconds()).isNaN();
     }
@@ -73,8 +74,11 @@ class RepositoryReadersMeterTest {
         when(properties.filters())
                 .thenReturn(new SyncSchedulerProperties.FilterProperties(Set.of(), allowedRepositories));
         when(monitors.findReadersProofs()).thenReturn(List.of(proofs));
+        var accounts = mock(WorkspaceProviderAccounts.class);
+        when(accounts.activeSourceAccounts()).thenReturn(List.of(new SourceAccount(1L, "acme")));
         new RepositoryReadersMeter(
                         monitors,
+                        accounts,
                         new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of()),
                         registry)
                 .measure();
@@ -94,22 +98,21 @@ class RepositoryReadersMeterTest {
     }
 
     private static MonitoredReadersProof pending(String repository, int days) {
-        return proof(WorkspaceStatus.ACTIVE, repository, ProofState.PENDING, ProofReason.AWAITING_READERS, days);
+        return proof(1L, repository, ProofState.PENDING, ProofReason.AWAITING_READERS, days);
     }
 
     private static MonitoredReadersProof proven(String repository, int days) {
-        return proof(WorkspaceStatus.ACTIVE, repository, ProofState.PROVEN, ProofReason.PUBLIC_ON_PROVIDER, days);
+        return proof(1L, repository, ProofState.PROVEN, ProofReason.PUBLIC_ON_PROVIDER, days);
     }
 
     /** The other time of the row is much older, so that a test sees when the meter reads the wrong one. */
     private static MonitoredReadersProof proof(
-            WorkspaceStatus workspace, String repository, ProofState state, ProofReason reason, int days) {
+            long workspaceId, String repository, ProofState state, ProofReason reason, int days) {
         Instant since = Instant.now().minus(Duration.ofDays(days));
         Instant other = since.minus(Duration.ofDays(400));
         boolean proven = state == ProofState.PROVEN;
         return new MonitoredReadersProof(
-                workspace.name(),
-                "acme",
+                workspaceId,
                 repository,
                 (proven ? VisibilityClass.WORKSPACE : VisibilityClass.UNPROVEN).name(),
                 state.name(),

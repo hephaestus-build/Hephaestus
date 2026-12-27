@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -24,20 +24,20 @@ public class WorkspaceTeamMembershipAdapter {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceTeamMembershipAdapter.class);
 
     private final WorkspaceOrganizationLookup organizations;
-    private final WorkspaceLookup workspaceLookup;
+    private final SyncedWorkspaces workspaces;
     private final ProviderMembers providerMembers;
     private final ProviderSyncLocks syncLocks;
     private final TeamMembershipRepository teamMembershipRepository;
     private final WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter;
 
     public WorkspaceTeamMembershipAdapter(
-            WorkspaceLookup workspaceLookup,
+            SyncedWorkspaces workspaces,
             WorkspaceOrganizationLookup organizations,
             ProviderMembers providerMembers,
             ProviderSyncLocks syncLocks,
             TeamMembershipRepository teamMembershipRepository,
             WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter) {
-        this.workspaceLookup = workspaceLookup;
+        this.workspaces = workspaces;
         this.organizations = organizations;
         this.providerMembers = providerMembers;
         this.syncLocks = syncLocks;
@@ -55,7 +55,7 @@ public class WorkspaceTeamMembershipAdapter {
             return;
         }
 
-        Optional<Workspace> workspaceOpt = workspaceLookup.find(event.scopeId());
+        Optional<SyncedWorkspace> workspaceOpt = workspaces.findTeam(event.scopeId());
         if (workspaceOpt.isEmpty()) {
             log.debug(
                     "Skipped team membership reconciliation: reason=workspaceNotFound, scopeId={},"
@@ -65,12 +65,12 @@ public class WorkspaceTeamMembershipAdapter {
             return;
         }
 
-        Workspace workspace = workspaceOpt.get();
-        long workspaceId = workspace.getId();
+        SyncedWorkspace workspace = workspaceOpt.get();
+        long workspaceId = workspace.id();
         Set<Long> userIds = teamMembershipRepository.findDistinctUserIdsOfTeams(event.organizationId());
         Set<Long> people = new HashSet<>(userIds);
         organizations
-                .find(workspace)
+                .find(workspace.organizationId())
                 .ifPresent(organization ->
                         people.addAll(organizationMembershipAdapter.grantedUsers(organization.getId())));
         Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, people);
@@ -87,12 +87,13 @@ public class WorkspaceTeamMembershipAdapter {
                     event.rootGroupFullPath());
             return;
         }
-        Organization organization = organizations.find(workspace).orElse(null);
+        Organization organization =
+                organizations.find(sync.get().organizationId()).orElse(null);
 
         // With the organization roster and a complete team list, a member who lost their last team and had
         // no other grant leaves now, without waiting for the next roster sync. An incomplete list can add
         // members and end an erased person's grant, but an omission alone ends no membership.
-        if (event.complete() && organization != null && workspace.getMembersSyncedAt() != null) {
+        if (event.complete() && organization != null && sync.get().hasSyncedMembers()) {
             int members = organizationMembershipAdapter.reconcileWorkspaceMembers(sync.get(), organization.getId());
             log.info(
                     "Reconciled workspace memberships after team sync: workspaceId={},"
