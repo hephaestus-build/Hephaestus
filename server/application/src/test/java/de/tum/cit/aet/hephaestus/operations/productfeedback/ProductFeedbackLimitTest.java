@@ -147,7 +147,7 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
 
     /** A private issue with a {@code /publish} that is refused, since the report has no current consent. */
     private void privateIssueToPublish() {
-        var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
+        var filing = new ProductFeedbackFiling(reportId, FilingState.HANDED_OVER, true, SINCE);
         filing.setRepository(PRIVATE.fullName());
         filing.setRepositoryId(PRIVATE.id());
         filing.setRepositoryNodeId(PRIVATE.nodeId());

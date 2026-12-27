@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798364205977-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="product_feedback_filing" columnName="issue_open"/>
+            <columnExists tableName="agent_action" columnName="readback_ref"/>
+        </preConditions>
+        <comment>Keep the hand-over and the last open or closed observation. Delivery keeps the progress of each issue.</comment>
+        <sql>
+            ALTER TABLE product_feedback_filing DROP CONSTRAINT ck_product_feedback_filing_state;
+            UPDATE product_feedback_filing
+               SET state = 'HANDED_OVER',
+                   issue_open = CASE WHEN state = 'FILED' THEN COALESCE(issue_open, true) END
+             WHERE state IN ('FILING', 'FILED');
+            ALTER TABLE product_feedback_filing ADD CONSTRAINT ck_product_feedback_filing_state
+                CHECK (state IN ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING', 'ANSWERED', 'HELD',
+                                 'QUEUED', 'HANDED_OVER', 'SAVED', 'STOPPED'));
+        </sql>
+    </changeSet>
+</databaseChangeLog>

@@ -35,10 +35,10 @@ export const REPORT_STATE_DEFS: StatusDefs<MyProductFeedback["state"]> = {
 			"Its issue is drafted. It waits a few minutes before it becomes public, so you can still keep it private or edit it.",
 	},
 	FILING: {
-		label: "Filing",
+		label: "Updating GitHub",
 		icon: Send,
 		badgeVariant: "outline",
-		description: "Hephaestus is filing it on GitHub.",
+		description: "Hephaestus is waiting for GitHub to confirm the change.",
 	},
 	FILED: {
 		label: "On GitHub",
@@ -50,13 +50,12 @@ export const REPORT_STATE_DEFS: StatusDefs<MyProductFeedback["state"]> = {
 		label: "Needs attention",
 		icon: CircleAlert,
 		badgeVariant: "warning",
-		description:
-			"We could not confirm that it reached GitHub. It is saved for the admins of this instance, who can try again.",
+		description: "GitHub did not confirm the change. The report stays saved on this instance.",
 	},
 };
 
-/** Who can read a report on GitHub: now, or once it files. */
-export type ReportVisibility = "PUBLIC" | "CAN_BECOME_PUBLIC" | "PRIVATE";
+/** Who can read the report now. */
+export type ReportVisibility = "PUBLIC" | "CAN_BECOME_PUBLIC" | "PRIVATE" | "UNKNOWN";
 
 export const REPORT_VISIBILITY_DEFS: StatusDefs<ReportVisibility> = {
 	PUBLIC: {
@@ -66,10 +65,16 @@ export const REPORT_VISIBILITY_DEFS: StatusDefs<ReportVisibility> = {
 		description: "It is a public issue on GitHub. Anyone can read it.",
 	},
 	CAN_BECOME_PUBLIC: {
-		label: "Can become public",
+		label: "Private for now",
 		icon: LockOpen,
 		badgeVariant: "outline",
 		description: "It can become a public issue on GitHub. A check can still keep it private.",
+	},
+	UNKNOWN: {
+		label: "Visibility unknown",
+		icon: CircleAlert,
+		badgeVariant: "warning",
+		description: "The issue may be public. GitHub has not confirmed who can read it.",
 	},
 	PRIVATE: {
 		label: "Private",
@@ -79,12 +84,15 @@ export const REPORT_VISIBILITY_DEFS: StatusDefs<ReportVisibility> = {
 	},
 };
 
-/** A report heads for a public issue only on the public route, and it is public once it is filed there. */
+/** A public route can still be a plan or a write that GitHub has not confirmed. */
 export function reportVisibility(
 	report: Pick<MyProductFeedback, "state" | "route">,
 ): ReportVisibility {
 	if (report.route !== "PUBLIC") {
 		return "PRIVATE";
+	}
+	if (report.state === "FILING" || report.state === "STOPPED") {
+		return "UNKNOWN";
 	}
 	return report.state === "FILED" ? "PUBLIC" : "CAN_BECOME_PUBLIC";
 }

@@ -65,22 +65,26 @@ public class IssueErasure {
                 .forEach((report, issuesOfReport) -> remove(report, erased.get(report), issuesOfReport));
         // A key that has an action keeps it, so this adds a search only when no action owns the first issue.
         for (var filing : filed) {
-            if (mayHaveFiledAfterTheBackup(filing))
-                issues.search(filing.getFeedbackId(), filing.getFeedbackId(), placeOf(filing));
+            var place = firstIssue(filing);
+            if (place != null) issues.search(filing.getFeedbackId(), filing.getFeedbackId(), place);
         }
     }
 
     /**
-     * Whether a restored backup can predate the first issue of this report. The replay of an erasure runs before the
-     * barrier marks an action, so the action shows no possible write. Without a restore the search finds nothing. It
-     * then leaves a step only if no complete read succeeds, for example because the app lost its access to the
-     * repository.
+     * Recovery replays erasures before the barrier marks any action. Even a draft in the backup can already have an
+     * issue. Before hand-over the reporter can still change the route, so search both destinations: a public search
+     * also checks the private repository for the same marker.
      */
-    private static boolean mayHaveFiledAfterTheBackup(ProductFeedbackFiling filing) {
-        return filing.getRepositoryId() != null
-                && filing.getInstallationId() != null
-                && (filing.getState() == FilingState.FILING
-                        || (filing.getState() == FilingState.STOPPED && filing.getFirstAttemptAt() != null));
+    private @Nullable IssuePlace firstIssue(ProductFeedbackFiling filing) {
+        if (filing.getRepository() != null
+                && (filing.getState() == FilingState.HANDED_OVER
+                        || (filing.getState() == FilingState.STOPPED && filing.getFirstAttemptAt() != null)))
+            return placeOf(filing);
+        var destination = destinations.current();
+        String publicRepository = destination.getPublicRepository();
+        if (publicRepository != null) return IssuePlace.named(publicRepository, true, firstAttempt(filing));
+        String privateRepository = destination.getPrivateRepository();
+        return privateRepository == null ? null : IssuePlace.named(privateRepository, false, firstAttempt(filing));
     }
 
     private void remove(UUID report, @Nullable ProductFeedbackFiling filing, List<IssueAction> known) {
@@ -124,9 +128,9 @@ public class IssueErasure {
     }
 
     private Instant firstAttempt(@Nullable ProductFeedbackFiling filing) {
-        return filing == null || filing.getFirstAttemptAt() == null
-                ? clock.instant().minus(Duration.ofHours(1))
-                : filing.getFirstAttemptAt();
+        if (filing == null) return clock.instant().minus(Duration.ofHours(1));
+        Instant first = filing.getFirstAttemptAt();
+        return first == null ? filing.getCreatedAt().minusSeconds(60) : first;
     }
 
     /** Where the filing puts the first issue of its report. */

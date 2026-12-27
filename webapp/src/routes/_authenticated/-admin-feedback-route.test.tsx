@@ -470,7 +470,7 @@ describe("instance product feedback route", () => {
 		const queryClient = renderRouteAt("/admin/feedback?status=IN_FLIGHT");
 		try {
 			await screen.findByText(held.draftTitle, undefined, ROUTE_RENDER_WAIT);
-			expect(screen.getByText("Can become public")).not.toBeNull();
+			expect(screen.getByText("Private for now")).not.toBeNull();
 			expect(
 				screen.getByText(/unless the reporter keeps it private or edits it\./u).textContent,
 			).toMatch(

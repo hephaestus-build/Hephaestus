@@ -412,7 +412,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
         filing.setRepository(REPOSITORY.fullName());
         filing.setRepositoryId(REPOSITORY.id());
         filing.setInstallationId(REPOSITORY.installationId());
-        ReflectionTestUtils.setField(filing, "state", FilingState.FILING);
+        ReflectionTestUtils.setField(filing, "state", FilingState.HANDED_OVER);
         filings.save(filing);
         return report;
     }

@@ -117,7 +117,7 @@ class IssueRemoval {
                             .filter(ProductFeedbackIssues.Repository::isPrivate)
                             .orElse(null)
                     : null;
-            if (target != null && (attempt.writeStarted() || attempt.lookFirst())) {
+            if (target != null) {
                 // An earlier attempt, or the reporter's own move, may have moved the issue. Its marker is still in it.
                 var moved = findIn(target, search, place);
                 if (moved != null) {
@@ -142,6 +142,11 @@ class IssueRemoval {
                         "Product feedback removal scrubbed a public issue it could not move: actionId={}",
                         attempt.id());
             }
+            // The edit removed the marker. Confirm the close by the node that the action kept before that edit.
+            String node = place.node();
+            if (node == null) return new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE);
+            if (updates.states(List.of(node)).stream().noneMatch(state -> node.equals(state.nodeId()) && !state.open()))
+                return again(attempt, true);
             meters.step("cleanup", "ok");
             return new ActionResult.Done(null);
         } catch (ProductFeedbackIssues.Refused refused) {

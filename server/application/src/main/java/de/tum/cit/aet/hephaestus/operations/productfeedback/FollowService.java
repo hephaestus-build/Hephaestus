@@ -113,7 +113,7 @@ class FollowService {
             UUID id = row.getFeedbackId();
             String node = node(places.get(id));
             transactions.executeWithoutResult(status -> filings.lock(id)
-                    .filter(filing -> filing.getState() == FilingState.FILED)
+                    .filter(filing -> filing.getState() == FilingState.HANDED_OVER)
                     .ifPresent(filing -> {
                         // The report can have another issue since the read.
                         var place = reports.current(id).orElse(null);
@@ -275,7 +275,7 @@ class FollowService {
         var published = command.kept();
         if (published == null || published.number() == null) return null;
         return filings.findById(command.report())
-                .filter(filing -> filing.getState() == FilingState.FILED
+                .filter(filing -> filing.getState() == FilingState.HANDED_OVER
                         && filing.publicRoute()
                         && filing.getPublishRequestedBy() != null)
                 .flatMap(filing -> reports.source(command.report(), command.marker()))
@@ -396,7 +396,6 @@ class FollowService {
                 takeMadePrivate(filing, report, command, published);
                 return done;
             }
-            filing.apply(FilingLifecycle.Event.ROUTE_CHANGED_ON_GITHUB);
             filing.setRoute(FilingRoute.PUBLIC);
             filing.setReason(FilingReason.NONE);
             filing.moveTo(published);
@@ -472,7 +471,7 @@ class FollowService {
     }
 
     private boolean isStill(ProductFeedbackFiling filing, IssuePlace issue) {
-        return filing.getState() == FilingState.FILED
+        return filing.getState() == FilingState.HANDED_OVER
                 && !filing.publicRoute()
                 && reports.current(filing.getFeedbackId())
                         .filter(issue::sameIssue)
@@ -495,7 +494,7 @@ class FollowService {
         var filing = transactions.execute(
                 status -> filings.findById(command.report()).orElse(null));
         // The attempt after the lift finds no report, or no filed issue to publish from, and writes nothing.
-        if (filing == null || filing.getState() != FilingState.FILED) return new CheckResult.Absent();
+        if (filing == null || filing.getState() != FilingState.HANDED_OVER) return new CheckResult.Absent();
         if (filing.publicRoute() && filing.getPublishRequestedBy() != null) return new CheckResult.Located();
         var frozen = command.recipient();
         String current = destinations.current().getPublicRepository();
@@ -621,7 +620,7 @@ class FollowService {
     private @Nullable Plan plan(Command command, Resolved resolved) {
         ProductFeedbackFiling filing = filings.lock(command.report()).orElse(null);
         String login = filing == null ? null : filing.getPublishRequestedBy();
-        if (filing == null || login == null || filing.getState() != FilingState.FILED || filing.publicRoute())
+        if (filing == null || login == null || filing.getState() != FilingState.HANDED_OVER || filing.publicRoute())
             return null;
         var issue = reports.current(command.report()).orElse(null);
         if (issue == null

@@ -674,8 +674,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         false)
                 .id();
         jdbc.update(
-                "UPDATE product_feedback_filing SET state = 'FILED', route = 'PRIVATE', repository = ?,"
-                        + " repository_id = 1, repository_node_id = 'node', issue_open = true, followed_at = NULL"
+                "UPDATE product_feedback_filing SET state = 'HANDED_OVER', issue_open = true, route = 'PRIVATE', repository = ?,"
+                        + " repository_id = 1, repository_node_id = 'node', followed_at = NULL"
                         + " WHERE feedback_id = ?",
                 PRIVATE,
                 report);
@@ -698,7 +698,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .orElseThrow();
         assertThat(seen.message()).isEqualTo("The list jumps");
         assertThat(seen.issueClosedAs()).isEqualTo("completed");
-        assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
     @Test

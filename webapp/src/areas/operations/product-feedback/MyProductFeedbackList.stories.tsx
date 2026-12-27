@@ -64,7 +64,7 @@ export const Held = meta.story({
 	args: { state: { status: "ready", reports: [heldReport] } },
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("Public soon")).toBeVisible();
-		await expect(canvas.getByText("Can become public")).toBeVisible();
+		await expect(canvas.getByText("Private for now")).toBeVisible();
 		await expect(
 			canvas.getByText(
 				/becomes a public issue at about \d{1,2}:\d{2} [ap]m \(in about 4 minutes\) unless you keep it private or edit it/u,
@@ -84,7 +84,7 @@ export const Drafting = meta.story({
 	args: { state: { status: "ready", reports: [draftingReport] } },
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("Drafting")).toBeVisible();
-		await expect(canvas.getByText("Can become public")).toBeVisible();
+		await expect(canvas.getByText("Private for now")).toBeVisible();
 		await expect(canvas.getByText(/An AI model is drafting the issue\. Started/u)).toBeVisible();
 		await expect(canvas.getByText(/If the draft is not ready by about/u)).toHaveTextContent(
 			/your report goes on as written and does not become public\.$/u,
@@ -122,9 +122,25 @@ export const WaitingForModel = meta.story({
 export const Filing = meta.story({
 	args: { state: { status: "ready", reports: [filingReport] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Filing")).toBeVisible();
+		await expect(canvas.getByText("Updating GitHub")).toBeVisible();
+		await expect(canvas.getByText("Visibility unknown")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /private|Edit/u })).toBeNull();
 		await expect(canvas.queryByRole("switch")).toBeNull();
+	},
+});
+
+/** A move ran out of attempts. The reporter can ask again without following a stale link. */
+export const UnconfirmedMove = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			reports: [{ ...filingReport, state: "STOPPED", canMakePrivate: true }],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Visibility unknown")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Make private" })).toBeEnabled();
+		await expect(canvas.queryByRole("link", { name: /issue #/u })).toBeNull();
 	},
 });
 
@@ -132,7 +148,7 @@ export const Filing = meta.story({
 export const WaitingForSilentMode = meta.story({
 	args: { state: { status: "ready", reports: [silentModeReport] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Filing")).toBeVisible();
+		await expect(canvas.getByText("Updating GitHub")).toBeVisible();
 		await expect(canvas.getByText(/Silent mode is on, so nothing goes to GitHub/u)).toBeVisible();
 	},
 });

@@ -103,6 +103,29 @@ public class ReportIssues {
         return true;
     }
 
+    /** A public write can have reached GitHub before its number, or the result of a move, is known. */
+    record Latest(IssuePlace place, ActionState state) {
+        boolean unconfirmed(ProductFeedbackFiling filing) {
+            if (!place.publicIssue()) return false;
+            if (place.number() == null || state == ActionState.UNCERTAIN) return true;
+            // A publication keeps its confirmed number while it still comments on the private issue.
+            // A move keeps the old public number until GitHub confirms the new one.
+            return (state == ActionState.ADMITTED || state == ActionState.EXECUTING)
+                    && !(filing.publicRoute() && filing.getPublishRequestedBy() != null);
+        }
+    }
+
+    Map<UUID, Latest> latest(Collection<UUID> reports) {
+        var last = new HashMap<UUID, Latest>();
+        for (IssueAction action : actions.of(reports)) {
+            if (action.wanted() != Wanted.PRESENT) continue;
+            var place = place(action.place());
+            if (place != null && (place.number() != null || (place.publicIssue() && action.mayExist())))
+                last.put(action.report(), new Latest(place, action.state()));
+        }
+        return last;
+    }
+
     /** The issue that the report has now: the last one that GitHub confirmed. */
     Optional<IssuePlace> current(UUID report) {
         return Optional.ofNullable(current(List.of(report)).get(report));

@@ -236,13 +236,28 @@ class FilingService {
         return true;
     }
 
+    private boolean canPublish(ProductFeedbackFiling filing, ProductFeedbackDestination destination) {
+        // A private fallback also has text in draft. Only a validated model answer has a draft time.
+        if (filing.getDraftedAt() == null || !routing.consentCurrent(filing, destination)) return false;
+        var draft = routing.read(filing.getDraft());
+        return RoutingGate.decide(new RoutingGate.Inputs(
+                                true,
+                                destination.getPublicRepository() != null,
+                                destination.getPrivateRepository() != null,
+                                draft,
+                                false,
+                                filing.isRiskLatch()))
+                        .route()
+                == FilingRoute.PUBLIC;
+    }
+
     private @Nullable String target(
             ProductFeedbackFiling filing, ProductFeedback report, ProductFeedbackDestination destination, Instant now) {
         if (destination.isPaused() || !destination.configured() || filing.getRoute() == FilingRoute.ADMINS) {
             keepForAdmins(filing, report, filing.getRoute() == FilingRoute.ADMINS ? filing.getReason() : null, now);
             return null;
         }
-        if (filing.publicRoute() && !routing.consentCurrent(filing, destination)) {
+        if (filing.publicRoute() && !canPublish(filing, destination)) {
             filing.setAllowPublic(false);
             reroutePrivate(filing, report, destination, now);
             return null;
@@ -302,9 +317,11 @@ class FilingService {
      */
     boolean mayFile(UUID feedbackId, int generation) {
         return filings.lock(feedbackId)
-                .filter(row -> row.getState() == FilingState.FILING && row.getAttempt() == generation)
+                .filter(row -> row.getState() == FilingState.HANDED_OVER
+                        && row.getIssueOpen() == null
+                        && row.getAttempt() == generation)
                 .filter(row -> !row.publicRoute()
-                        || (row.isAllowPublic()
+                        || (canPublish(row, destinations.current())
                                 && !mentionWithdrawn(
                                         row, feedback.findById(feedbackId).orElseThrow())))
                 .isPresent();
@@ -331,7 +348,7 @@ class FilingService {
      */
     boolean ended(UUID feedbackId, ActionEnded ended, @Nullable IssuePlace issue) {
         ProductFeedbackFiling filing = filings.lock(feedbackId)
-                .filter(row -> row.getState() == FilingState.FILING)
+                .filter(row -> row.getState() == FilingState.HANDED_OVER && row.getIssueOpen() == null)
                 .orElse(null);
         if (filing == null) return false;
         Instant now = clock.instant();
@@ -365,11 +382,10 @@ class FilingService {
      */
     void madePrivate(UUID feedbackId, IssuePlace moved) {
         ProductFeedbackFiling filing = filings.lock(feedbackId)
-                .filter(row -> row.getState() == FilingState.FILED && row.publicRoute())
+                .filter(row -> row.getState() == FilingState.HANDED_OVER && row.publicRoute())
                 .orElse(null);
         if (filing == null) return;
         Instant now = clock.instant();
-        filing.apply(FilingLifecycle.Event.ROUTE_CHANGED_ON_GITHUB);
         filing.keepPrivateAt(moved);
         filing.endPublishRequest();
         filing.setUpdatedAt(now);
@@ -384,7 +400,6 @@ class FilingService {
     }
 
     private void filed(ProductFeedbackFiling filing, ProductFeedback report, IssuePlace issue, Instant now) {
-        filing.apply(FilingLifecycle.Event.FILED);
         filing.setIssueOpen(true);
         filing.setUpdatedAt(now);
         meters.step("file", "ok");

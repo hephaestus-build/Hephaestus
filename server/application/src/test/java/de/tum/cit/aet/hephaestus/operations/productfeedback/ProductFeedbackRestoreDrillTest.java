@@ -131,6 +131,9 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     @BeforeEach
     void configureGitHub() {
         rows = new IssueRows(jdbc, actions, reportIssues, transactions);
+        when(updates.states(List.of(PRIVATE_ISSUE.nodeId())))
+                .thenReturn(List.of(new ProductFeedbackIssues.IssueState(
+                        PRIVATE_ISSUE.nodeId(), false, "not_planned", List.of(), null)));
         previousDestination = destinations.findById(ProductFeedbackDestination.SINGLETON);
         var destination = new ProductFeedbackDestination();
         destination.setPublicRepository(PUBLIC.fullName());
@@ -171,7 +174,8 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     void shouldFinishPublishingAfterTheLiftWhenTheBackupLostTheFrozenRecipient() {
         var report = report();
         publishedOnGitHub(report);
-        var filing = filing(report, PRIVATE, FilingState.FILED);
+        var filing = filing(report, PRIVATE, FilingState.HANDED_OVER);
+        filing.setIssueOpen(true);
         Instant requested = since.plusSeconds(60);
         filing.setPublishRequestedBy("maintainer");
         filing.setPublishRequestedAt(requested);
@@ -191,7 +195,9 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     void shouldFindTheTransferWhenTheTargetAlreadyHoldsTheIssue() {
         var report = report();
         onGitHub(PRIVATE, report.getId(), PRIVATE_ISSUE);
-        filings.save(filing(report, PUBLIC, FilingState.FILED));
+        var filing = filing(report, PUBLIC, FilingState.HANDED_OVER);
+        filing.setIssueOpen(true);
+        filings.save(filing);
         filed(report, PUBLIC, PUBLIC_ISSUE);
         String key = ReportIssues.key(report.getId());
         transactions.executeWithoutResult(status -> queue.move(
@@ -220,6 +226,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         runOnce(id);
         verify(updates).edit(PRIVATE, PRIVATE_ISSUE.number(), IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
         verify(updates).close(PRIVATE, PRIVATE_ISSUE.number(), "not_planned");
+        verify(updates).states(List.of(PRIVATE_ISSUE.nodeId()));
         verifyNoMoreInteractions(updates);
         noCreate();
         assertThat(step(id).step()).isEqualTo(ManualStep.EDIT_HISTORY);
@@ -465,7 +472,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
     /** Queues the report's first issue and answers its action. */
     private UUID file(ProductFeedback report, Repository repository) {
-        var filing = filings.save(filing(report, repository, FilingState.FILING));
+        var filing = filings.save(filing(report, repository, FilingState.HANDED_OVER));
         var text = new FileIssueAdapter.IssueText(
                 report.getMessage(), "<!-- " + IssueRenderer.markerText(report.getId()) + " -->", null);
         var file = new FileIssueAdapter.File(report.getId(), filing.getAttempt(), repository, since, text);
@@ -499,7 +506,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private ProductFeedbackFiling assertFiled(
             ProductFeedback report, Repository repository, ProductFeedbackIssues.Issue issue) {
         var filing = saved(report);
-        assertThat(filing.getState()).isEqualTo(FilingState.FILED);
+        assertThat(filing.getState()).isEqualTo(FilingState.HANDED_OVER);
         assertThat(filing.getRoute()).isEqualTo(repository.isPrivate() ? FilingRoute.PRIVATE : FilingRoute.PUBLIC);
         assertThat(filing.getRepositoryId()).isEqualTo(repository.id());
         assertThat(reportIssues.current(report.getId()))

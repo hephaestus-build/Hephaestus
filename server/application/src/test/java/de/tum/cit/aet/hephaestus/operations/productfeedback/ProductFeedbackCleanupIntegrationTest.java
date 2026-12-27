@@ -178,6 +178,10 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 before.map(ProductFeedbackDestination::getPublicRepository).orElse(null);
         previousPrivate =
                 before.map(ProductFeedbackDestination::getPrivateRepository).orElse(null);
+        when(updates.states(any()))
+                .thenAnswer(call -> call.<List<String>>getArgument(0).stream()
+                        .map(node -> new ProductFeedbackIssues.IssueState(node, false, "not_planned", List.of(), null))
+                        .toList());
         destinations(null, null);
         when(issues.findByMarker(eq(PRIVATE_REPOSITORY), anyString(), any()))
                 .thenAnswer(read -> Optional.ofNullable(privateIssues.get(read.<String>getArgument(1))));
@@ -281,7 +285,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     @Test
     void shouldKeepThePrivateRepositoryWhenAFiledPublicIssueCanStillBeMadePrivate() {
-        long existingPublic = filings.countByStateAndRoute(FilingState.FILED, FilingRoute.PUBLIC);
+        long existingPublic = filings.countByStateAndRoute(FilingState.HANDED_OVER, FilingRoute.PUBLIC);
         filedPublicReport(account(Account.AppRole.USER));
         var other = new ProductFeedbackIssues.Repository(42, "", "acme/feedback-private-2", 7, true);
         when(issues.repository(other.fullName())).thenReturn(Optional.of(other));
@@ -516,6 +520,19 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     @Test
+    void shouldKeepTheIssueNumberUntilAReadConfirmsTheClose() {
+        UUID report = removalOf(false, 12L);
+        when(updates.states(List.of("I_12"))).thenReturn(List.of());
+
+        sweep();
+
+        assertThat(rows.running(report))
+                .singleElement()
+                .satisfies(action -> assertThat(rows.place(action).number()).isEqualTo(12L));
+        assertThat(steps(report)).isEmpty();
+    }
+
+    @Test
     void shouldNotSearchAgainAfterTheEditRemovedTheMarker() {
         UUID report = removalOf(false, null);
         onGitHub(report, 101);
@@ -638,6 +655,63 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
     }
 
+    private enum Interruption {
+        QUEUED,
+        CLAIMED,
+        FENCED,
+        TRANSFERRED,
+        RECORDED
+    }
+
+    @ParameterizedTest
+    @EnumSource(Interruption.class)
+    void shouldFinishMakingTheReportPrivateAfterRestart(Interruption stop) {
+        Account reporter = account(Account.AppRole.USER);
+        long account = Objects.requireNonNull(reporter.getId());
+        UUID report = makePrivateSetUp(reporter);
+        var lane = ReportIssues.lane(report);
+        var queue = context.getBean(FileIssueQueue.class);
+        var move = new FileIssueAdapter.Move(
+                report, PRIVATE_REPOSITORY, Instant.now().minusSeconds(60));
+        transactions.executeWithoutResult(
+                status -> assertThat(queue.move(ReportIssues.key(report), move, account, Instant.now()))
+                        .isPresent());
+        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY))).thenAnswer(call -> {
+            onGitHub(report, 88);
+            return privateIssue(88);
+        });
+        if (stop != Interruption.QUEUED) {
+            var attempt =
+                    ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
+            switch (stop) {
+                case FENCED -> assertThat(attempt.fence().beginWrite()).isTrue();
+                case TRANSFERRED, RECORDED -> {
+                    var result = context.getBean(FileIssueAdapter.class).execute(attempt);
+                    assertThat(result).isInstanceOf(ActionResult.Done.class);
+                    if (stop == Interruption.RECORDED) ActionTestSupport.record(context, attempt, result);
+                }
+                default -> {}
+            }
+            if (stop != Interruption.RECORDED) endLease(attempt.id());
+        }
+        if (stop != Interruption.RECORDED) {
+            var pending = myReports.mine(account, false).getFirst();
+            assertThat(pending.state()).isEqualTo(FilingDTOs.ReportState.FILING);
+            assertThat(pending.route()).isEqualTo(FilingDTOs.ReportRoute.PUBLIC);
+            assertThat(pending.issueUrl()).isNull();
+            assertThat(pending.canMakePrivate()).isFalse();
+        }
+
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertMovedTo(report, 88);
+        var shown = myReports.mine(account, false).getFirst();
+        assertThat(shown.state()).isEqualTo(FilingDTOs.ReportState.FILED);
+        assertThat(shown.route()).isEqualTo(FilingDTOs.ReportRoute.PRIVATE);
+        assertThat(shown.issueUrl()).isNull();
+        verify(updates, times(1)).transfer(any(), eq(PRIVATE_REPOSITORY));
+    }
+
     @Test
     void shouldSendAMoveAgainUntilTheMovedIssueIsFound() {
         Account reporter = account(Account.AppRole.USER);
@@ -665,6 +739,12 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .singleElement()
                 .extracting(IssueAction::state)
                 .isEqualTo(ActionState.UNCERTAIN);
+
+        var shown =
+                myReports.mine(Objects.requireNonNull(reporter.getId()), false).getFirst();
+        assertThat(shown.state()).isEqualTo(FilingDTOs.ReportState.STOPPED);
+        assertThat(shown.canMakePrivate()).isTrue();
+        assertThat(shown.issueUrl()).isNull();
 
         // GitHub filters by the last update, and the move can have updated the issue at any time since it exists.
         Instant created = reportIssues.current(report).orElseThrow().since();
@@ -864,12 +944,54 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .isEqualTo(IssueRenderer.markerText(promotion));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldFindTheIssueOfAReportThatStillWaitedForItsDraft(boolean filedPublic) {
+        Account reporter = account(Account.AppRole.USER);
+        long account = Objects.requireNonNull(reporter.getId());
+        bothDestinations();
+        UUID report = feedbackService
+                .add(
+                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "Report before routing", null, true),
+                        account,
+                        null,
+                        false)
+                .id();
+        created.add(report);
+        assertThat(rows.of(report)).isEmpty();
+        if (filedPublic) {
+            onPublicGitHub(report, 301);
+        } else {
+            onGitHub(report, 12);
+            onPublicGitHub(promotionOf(report, 12), 301);
+        }
+        when(updates.transfer(publicIssue(301), PRIVATE_REPOSITORY)).thenReturn(privateIssue(302));
+        clearInvocations(issues, updates);
+
+        erasure.eraseAccount(account);
+
+        verifyNoInteractions(issues, updates);
+        assertThat(rows.running(report)).singleElement().satisfies(action -> {
+            assertThat(action.key()).isEqualTo(ReportIssues.key(report));
+            assertThat(rows.place(action).repository()).isEqualTo(PUBLIC_REPOSITORY.fullName());
+        });
+        sweep();
+
+        assertThat(rows.running(report)).isEmpty();
+        assertThat(steps(report))
+                .extracting(action -> rows.place(action).number())
+                .containsExactlyInAnyOrderElementsOf(filedPublic ? List.of(302L) : List.of(12L, 302L));
+        verify(updates).edit(PRIVATE_REPOSITORY, 302L, IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
+    }
+
     /** The backup holds the filing's action before its create, so it names no issue. A restore check still waits. */
     @Test
     void shouldScrubAPublicationOfAPrivateIssueThatTheBackupHeldBeforeItWasFiled() {
         Account reporter = account(Account.AppRole.USER);
         UUID report = report(reporter, null, FilingRoute.PRIVATE, PRIVATE_REPOSITORY);
-        state(report, FilingState.FILING);
+        var pending = filings.findById(report).orElseThrow();
+        pending.setIssueOpen(null);
+        filings.save(pending);
         rows.heldByRestore(report, ReportIssues.key(report), null, reporter.getId());
         UUID promotion = promotionOf(report, 12);
         // After the backup, filing created the private issue #12, and /publish created the public issue #301 from it.
@@ -899,7 +1021,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     @ParameterizedTest
     @EnumSource(
             value = FilingState.class,
-            names = {"FILING", "STOPPED"})
+            names = {"HANDED_OVER", "STOPPED"})
     void shouldLeaveNoStepWhenAnErasedReportWasNeverFiled(FilingState state) {
         Account reporter = account(Account.AppRole.USER);
         UUID report = report(reporter, null, FilingRoute.PRIVATE, PRIVATE_REPOSITORY);
@@ -949,8 +1071,9 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         filing.setRepositoryId(repository.id());
         filing.setInstallationId(repository.installationId());
         filing.setFirstAttemptAt(Instant.now().minusSeconds(600));
+        filing.setIssueOpen(true);
         filings.save(filing);
-        state(report, FilingState.FILED);
+        state(report, FilingState.HANDED_OVER);
         return report;
     }
 

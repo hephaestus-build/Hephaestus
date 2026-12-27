@@ -389,7 +389,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
             pending.get(10, TimeUnit.SECONDS);
         }
         var row = filings.findById(id).orElseThrow();
-        assertThat(row.getState()).isEqualTo(whileFiling ? FilingState.FILING : FilingState.QUEUED);
+        assertThat(row.getState()).isEqualTo(whileFiling ? FilingState.HANDED_OVER : FilingState.QUEUED);
         assertThat(row.getRepositoryNodeId()).isEqualTo(second.nodeId());
         assertThat(fileActions(id)).isEqualTo(whileFiling ? 1 : 0);
         filings.deleteById(id);
@@ -453,7 +453,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         fileDueAndDrain();
 
         var row = filings.findById(id).orElseThrow();
-        assertThat(row.getState()).isEqualTo(FilingState.FILED);
+        assertThat(row.getState()).isEqualTo(FilingState.HANDED_OVER);
         assertThat(row.getRepository()).isEqualTo(moved.fullName());
         assertThat(row.getInstallationId()).isEqualTo(moved.installationId());
         verify(issues).create(eq(moved), anyString(), anyString(), any());
@@ -785,7 +785,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ActionTestSupport.drain(executor, jdbc);
 
         verify(issues).create(eq(PRIVATE_REPOSITORY), anyString(), anyString(), any());
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
     @ParameterizedTest
@@ -837,7 +837,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
         target.fileDue();
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
 
         reports.updateSharing(
                 Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(true, false));
@@ -875,7 +875,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
         target.fileDue();
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
 
         reports.updateSharing(
                 Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(false, false));
@@ -901,6 +901,22 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(true, false));
 
         assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isEqualTo("synthetic-reporter");
+    }
+
+    @Test
+    void shouldRequireTheDraftAtThePublicWrite() {
+        UUID id = report();
+        heldForPublic(id);
+        when(issues.issueTypes(PUBLIC_REPOSITORY)).thenAnswer(call -> {
+            jdbc.update("UPDATE product_feedback_filing SET drafted_at = NULL WHERE feedback_id = ?", id);
+            return List.of();
+        });
+
+        fileWhatIsDue(id);
+
+        verify(issues).issueTypes(PUBLIC_REPOSITORY);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.QUEUED);
     }
 
     /** The reporter's last change commits after every read of the attempt and before its write starts. */
@@ -932,6 +948,10 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
         verify(issues, never()).create(any(), anyString(), anyString(), any());
         assertThat(result).isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        assertThat(reports.mine(Objects.requireNonNull(reporter.getId()), false)
+                        .getFirst()
+                        .issueUrl())
+                .isNull();
         doReturn(new ProductFeedbackIssues.Issue(97, "I_97", "https://github.com/acme/feedback/issues/97"))
                 .when(issues)
                 .create(any(), anyString(), anyString(), any());
@@ -943,7 +963,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, times(1))
                 .create(eq(staysPublic ? PUBLIC_REPOSITORY : PRIVATE_REPOSITORY), anyString(), body.capture(), any());
         assertThat(body.getValue()).doesNotContain("synthetic-reporter", "Reported by");
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
     /** The adapter itself, with a change that another request commits just before its write starts. */
@@ -1002,7 +1022,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .when(issues)
                 .create(any(), anyString(), anyString(), any());
         fileDueAndDrain();
-        assertThat(filings.findById(next).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(filings.findById(next).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
     @Test
@@ -1026,7 +1046,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .create(any(), anyString(), anyString(), any());
         fileDueAndDrain();
 
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
         assertThat(adminItem(id).heldBySilentMode()).isFalse();
         verify(issues, times(1)).create(any(), anyString(), anyString(), any());
     }
@@ -1043,13 +1063,13 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
             ActionTestSupport.drain(executor, jdbc);
         }
 
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
         doReturn(new ProductFeedbackIssues.Issue(92, "I_92", "https://github.com/acme/feedback-private/issues/92"))
                 .when(issues)
                 .create(any(), anyString(), anyString(), any());
         ActionTestSupport.drain(executor, jdbc);
 
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
     @Test
@@ -1062,7 +1082,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         executor.runDue();
         executor.awaitIdle(ActionExecutor.LEASE);
         verify(issues, times(1)).create(any(), anyString(), anyString(), any());
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
 
         when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(id.toString()), any()))
                 .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
@@ -1111,12 +1131,12 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .thenReturn(new ProductFeedbackIssues.Issue(
                         92, "I_92", "https://github.com/acme/feedback-private/issues/92"));
         fileDueAndDrain();
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
 
         ActionTestSupport.due(jdbc, "file_issue:" + id);
         ActionTestSupport.drain(executor, jdbc);
 
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
         verify(issues, times(2)).create(any(), anyString(), anyString(), any());
     }
 
@@ -1182,7 +1202,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         when(issues.create(any(), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
         fileDueAndDrain();
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
         String claimedTitle = filings.findById(id).orElseThrow().getIssueTitle();
         String claimedText = filings.findById(id).orElseThrow().getIssueText();
         assertThat(claimedTitle).isNotBlank();
@@ -1200,7 +1220,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
         verify(issues, times(1)).create(any(), anyString(), anyString(), any());
         var filed = filings.findById(id).orElseThrow();
-        assertThat(filed.getState()).isEqualTo(FilingState.FILED);
+        assertThat(filed.getState()).isEqualTo(FilingState.HANDED_OVER);
         assertThat(issueNumber(id)).isEqualTo(92L);
         assertThat(filed.getIssueTitle()).isEqualTo(claimedTitle);
         assertThat(filed.getIssueText()).isEqualTo(claimedText);
@@ -1287,7 +1307,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThatThrownBy(() -> reports.makePrivate(reporter, id))
                 .isInstanceOfSatisfying(ResponseStatusException.class, kept -> {
                     assertThat(kept.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-                    assertThat(kept.getReason()).contains("is not private yet");
+                    assertThat(kept.getReason()).contains("has not confirmed the move yet");
                 });
         assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy()).isNull();
         verify(updates, never()).transfer(any(), any());
@@ -1450,7 +1470,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     void shouldAnswerInsteadOfPublishingWhenTheReporterKeepsTheReportPrivateDuringTheCommand() {
         UUID id = publishable();
         when(issues.issueTypes(PUBLIC_REPOSITORY)).thenAnswer(call -> {
-            jdbc.update("UPDATE product_feedback_filing SET allow_public = false WHERE feedback_id = ?", id);
+            reports.allowPublic(reporterOf(id), id, false);
             return List.of();
         });
         publishCommented(id);
@@ -1499,6 +1519,10 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
         publishCommented(id, 1_000L);
+        var pending = reports.mine(reporterOf(id), false).getFirst();
+        assertThat(pending.state()).isEqualTo(FilingDTOs.ReportState.FILING);
+        assertThat(pending.route()).isEqualTo(FilingDTOs.ReportRoute.PUBLIC);
+        assertThat(pending.issueUrl()).isNull();
         // Before every command: a restore can lose a command and its date, but not the filing's first attempt.
         Instant first =
                 Objects.requireNonNull(filings.findById(id).orElseThrow().getFirstAttemptAt());
@@ -1509,6 +1533,10 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy())
                 .as("the uncertain command is released")
                 .isNull();
+        var unknown = reports.mine(reporterOf(id), false).getFirst();
+        assertThat(unknown.state()).isEqualTo(FilingDTOs.ReportState.STOPPED);
+        assertThat(unknown.route()).isEqualTo(FilingDTOs.ReportRoute.PUBLIC);
+        assertThat(unknown.issueUrl()).isNull();
 
         publishCommented(id, 1_001L);
         ActionTestSupport.drain(executor, jdbc);
@@ -1651,22 +1679,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = filedPrivately();
         jdbc.update(
                 "UPDATE product_feedback_filing SET allow_public = true, drafted_at = now(), draft = ? WHERE feedback_id = ?",
-                routing.write(new Draft(
-                        Draft.Disposition.ISSUE,
-                        Draft.Type.BUG,
-                        "The list jumps",
-                        "The list jumps when it loads",
-                        "The list stays in place",
-                        List.of("Open the list"),
-                        "",
-                        "",
-                        List.of(),
-                        "",
-                        null,
-                        false,
-                        false,
-                        true,
-                        Draft.Confidence.HIGH)),
+                publicDraft(),
                 id);
         when(updates.permission(any(), eq("maintainer"))).thenReturn("write");
         return id;
@@ -1769,7 +1782,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .thenReturn(new ProductFeedbackIssues.Issue(
                         92, "I_92", "https://github.com/acme/feedback-private/issues/92"));
         fileDueAndDrain();
-        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
         return id;
     }
 
@@ -1852,7 +1865,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ActionTestSupport.drain(executor, jdbc);
 
         var row = filings.findById(id).orElseThrow();
-        assertThat(row.getState()).isEqualTo(FilingState.FILED);
+        assertThat(row.getState()).isEqualTo(FilingState.HANDED_OVER);
         assertThat(issueNumber(id)).isEqualTo(93L);
         assertThat(row.getRepository()).isEqualTo(moved.fullName());
         assertThat(row.getInstallationId()).isEqualTo(moved.installationId());
@@ -1879,7 +1892,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ActionTestSupport.drain(executor, jdbc);
 
         var row = filings.findById(id).orElseThrow();
-        assertThat(row.getState()).isEqualTo(FilingState.FILED);
+        assertThat(row.getState()).isEqualTo(FilingState.HANDED_OVER);
         assertThat(issueNumber(id)).isEqualTo(94L);
         assertThat(row.recipient()).isEqualTo(PRIVATE_REPOSITORY);
         filings.deleteById(id);
@@ -2216,7 +2229,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     private void filedPrivately(UUID id) {
-        jdbc.update("UPDATE product_feedback_filing SET state = 'FILED', route = 'PRIVATE' WHERE feedback_id = ?", id);
+        jdbc.update(
+                "UPDATE product_feedback_filing SET state = 'HANDED_OVER', issue_open = true, route = 'PRIVATE' WHERE feedback_id = ?",
+                id);
         var issue = new ProductFeedbackIssues.Issue(12, "I_12", "https://github.com/acme/feedback-private/issues/12");
         rows.filed(
                 id,
@@ -2355,7 +2370,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     void shouldKeepAReportForTheAdminsEvenWhenTheHourlyGitHubLimitIsFull() {
         for (int i = 0; i < FilingService.HOURLY_LIMIT; i++)
             jdbc.update(
-                    "UPDATE product_feedback_filing SET state = 'FILED', first_attempt_at = now() WHERE feedback_id = ?",
+                    "UPDATE product_feedback_filing SET state = 'HANDED_OVER', issue_open = true, first_attempt_at = now() WHERE feedback_id = ?",
                     report());
         UUID id = report();
         jdbc.update("UPDATE product_feedback_filing SET state = 'QUEUED', route = 'ADMINS' WHERE feedback_id = ?", id);
@@ -2388,12 +2403,31 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .isEqualTo("https://github.com/acme/feedback-private/issues/12");
     }
 
+    private String publicDraft() {
+        return routing.write(new Draft(
+                Draft.Disposition.ISSUE,
+                Draft.Type.BUG,
+                "The list jumps",
+                "The list jumps when it loads",
+                "The list stays in place",
+                List.of("Open the list"),
+                "",
+                "",
+                List.of(),
+                "",
+                null,
+                false,
+                false,
+                true,
+                Draft.Confidence.HIGH));
+    }
+
     private void heldForPublic(UUID id) {
         jdbc.update(
-                "UPDATE product_feedback_filing SET state = 'HELD', route = 'PUBLIC', reason = 'NONE', draft = ?,"
+                "UPDATE product_feedback_filing SET state = 'HELD', route = 'PUBLIC', reason = 'NONE', drafted_at = now(), draft = ?,"
                         + " repository = ?, repository_id = ?, repository_node_id = ?, installation_id = ?"
                         + " WHERE feedback_id = ?",
-                routing.write(Fallback.of(ProductFeedback.Kind.BUG, "The list jumps")),
+                publicDraft(),
                 PUBLIC_REPOSITORY.fullName(),
                 PUBLIC_REPOSITORY.id(),
                 PUBLIC_REPOSITORY.nodeId(),
@@ -2512,7 +2546,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                     assertThat(written)
                             .as("No private report is public: %s", at)
                             .allMatch(ProductFeedbackIssues.Repository::isPrivate);
-                if (row.getState() == FilingState.FILED) {
+                if (row.getState() == FilingState.HANDED_OVER && row.getIssueOpen() != null) {
                     assertThat(issueNumber(id)).as(at).isNotNull();
                     assertThat(written).as(at).hasSize(1);
                 }
@@ -2525,7 +2559,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .contains(
                         FilingState.HELD,
                         FilingState.QUEUED,
-                        FilingState.FILED,
+                        FilingState.HANDED_OVER,
                         FilingState.SAVED,
                         FilingState.STOPPED);
         verify(issues, atLeastOnce()).findByMarker(any(), anyString(), any());

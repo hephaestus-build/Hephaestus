@@ -620,7 +620,7 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         send(member, "Filed on GitHub").expectStatus().isOk().expectBody(Void.class);
         ProductFeedback report = feedback.findAllByAccountId(member.accountId()).getFirst();
         ProductFeedbackFiling filing = filings.findById(report.getId()).orElseThrow();
-        ReflectionTestUtils.setField(filing, "state", FilingState.FILED);
+        ReflectionTestUtils.setField(filing, "state", FilingState.HANDED_OVER);
         filings.save(filing);
 
         webTestClient

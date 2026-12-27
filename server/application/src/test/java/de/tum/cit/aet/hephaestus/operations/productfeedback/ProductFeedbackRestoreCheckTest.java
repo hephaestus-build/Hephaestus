@@ -114,6 +114,10 @@ class ProductFeedbackRestoreCheckTest {
 
     @BeforeEach
     void configureDestinations() {
+        when(updates.states(any()))
+                .thenAnswer(call -> call.<List<String>>getArgument(0).stream()
+                        .map(node -> new ProductFeedbackIssues.IssueState(node, false, "not_planned", List.of(), null))
+                        .toList());
         destination.setPublicRepository(PUBLIC.fullName());
         destination.setPrivateRepository(PRIVATE.fullName(), PRIVATE.id());
         when(destinations.current()).thenReturn(destination);
@@ -199,7 +203,7 @@ class ProductFeedbackRestoreCheckTest {
 
         end(first(null), ActionState.DONE, ActionStopReason.COMPLETED, stored(PRIVATE, MOVED_ISSUE));
 
-        assertThat(filing.getState()).isEqualTo(FilingState.FILED);
+        assertThat(filing.getState()).isEqualTo(FilingState.HANDED_OVER);
         assertThat(filing.getRoute()).isEqualTo(FilingRoute.PRIVATE);
         assertThat(filing.getReason()).isEqualTo(FilingReason.OPTED_OUT);
         assertThat(filing.isAllowPublic()).isFalse();
@@ -910,6 +914,27 @@ class ProductFeedbackRestoreCheckTest {
     }
 
     @Test
+    void shouldKeepACleanupPendingWhenGitHubStillShowsTheIssueOpen() {
+        when(updates.states(List.of(PRIVATE_ISSUE.nodeId())))
+                .thenReturn(List.of(
+                        new ProductFeedbackIssues.IssueState(PRIVATE_ISSUE.nodeId(), true, null, List.of(), null)));
+
+        assertThat(scrub(removal(at(PRIVATE, PRIVATE_ISSUE)))).isInstanceOf(ActionResult.Reread.class);
+    }
+
+    @Test
+    void shouldKeepTheRepositoryOfAQueuedSearchWhenTheDestinationChanges() {
+        var row = lostPublication();
+        destination.setPublicRepository("org/another");
+        when(issues.findByMarker(PUBLIC, promotionMarker(PRIVATE_ISSUE), SINCE)).thenReturn(Optional.of(ISSUE));
+        when(updates.transfer(ISSUE, PRIVATE)).thenReturn(MOVED_AGAIN);
+
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+        verify(issues, never()).repository("org/another");
+        scrubbed(PRIVATE, MOVED_AGAIN);
+    }
+
+    @Test
     void shouldResolveTheRepositoryThenMoveAndScrubAPublicationThatARestoreLost() {
         when(issues.findByMarker(PUBLIC, promotionMarker(PRIVATE_ISSUE), SINCE)).thenReturn(Optional.of(ISSUE));
         when(updates.transfer(ISSUE, PRIVATE)).thenReturn(MOVED_AGAIN);
@@ -1095,7 +1120,8 @@ class ProductFeedbackRestoreCheckTest {
 
     /** A filed report, whose issues the test adds. */
     private ProductFeedbackFiling reported(FilingRoute route, Repository repository) {
-        var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
+        var filing = new ProductFeedbackFiling(reportId, FilingState.HANDED_OVER, true, SINCE);
+        filing.setIssueOpen(true);
         filing.setRoute(route);
         filing.setReason(FilingReason.NONE);
         filing.setFirstAttemptAt(SINCE);
@@ -1110,7 +1136,8 @@ class ProductFeedbackRestoreCheckTest {
     }
 
     private ProductFeedbackFiling privateFiling() {
-        var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
+        var filing = new ProductFeedbackFiling(reportId, FilingState.HANDED_OVER, true, SINCE);
+        filing.setIssueOpen(true);
         filing.setRoute(FilingRoute.PRIVATE);
         filing.setPublishRequestedAt(SINCE);
         return stored(filing);
@@ -1183,7 +1210,7 @@ class ProductFeedbackRestoreCheckTest {
 
     /** A report that the backup holds while it is filed: its repository is frozen, and its issue is not known yet. */
     private ProductFeedbackFiling beingFiled(FilingRoute route, Repository repository) {
-        var filing = new ProductFeedbackFiling(reportId, FilingState.FILING, true, SINCE);
+        var filing = new ProductFeedbackFiling(reportId, FilingState.HANDED_OVER, true, SINCE);
         filing.setRoute(route);
         filing.setFirstAttemptAt(SINCE);
         frozenRepository(filing, repository);

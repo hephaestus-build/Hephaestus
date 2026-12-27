@@ -30,7 +30,11 @@ CROSS JOIN LATERAL jsonb_populate_record(NULL::product_feedback_filing, jsonb_bu
     'feedback_id', '00000000-0000-4000-8000-0000009832' || lpad(report.n::text, 2, '0'), 'state', 'FILED', 'allow_public', true,
     'risk_latch', false, 'attempt', 1, 'next_attempt_at', now() + interval '1 year', 'input_tokens', 0, 'output_tokens', 0,
     'created_at', '2026-01-05T10:00:00Z', 'updated_at', '2026-01-05T10:00:00Z', 'file_disclosed', true, 'first_attempt_at', '2026-01-05T10:05:00Z',
-    'followed_at', now() + interval '1 year') || report.facts::jsonb) AS filing;
+    'followed_at', now() + interval '1 year') || report.facts::jsonb ||
+    CASE WHEN report.n <= 11 AND EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conrelid = 'product_feedback_filing'::regclass
+          AND conname = 'ck_product_feedback_filing_state' AND pg_get_constraintdef(oid) LIKE '%HANDED_OVER%'
+    ) THEN '{"state": "HANDED_OVER"}'::jsonb ELSE '{}'::jsonb END) AS filing;
 DO $seed$
 BEGIN
     IF to_regclass('public.product_feedback_cleanup') IS NULL THEN

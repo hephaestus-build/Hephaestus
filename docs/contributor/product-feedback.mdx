@@ -124,8 +124,10 @@ The terminal event `DRAFT_ENDED` moves any draft state to `ANSWERED`.
 `FilingLifecycle` is the one definition of the machine.
 It names every state, every event, and every allowed move.
 `ProductFeedbackFiling.apply` is the only way to change a state, and it refuses a move that the table does not hold.
-The status that a reporter sees derives from the state and the route.
-Thus a status cannot claim something that did not happen.
+
+Before handover, the report state and route give the reporter’s status.
+After handover, the latest issue action gives the location that GitHub confirmed.
+During a move or a possible publication, the page shows **Visibility unknown** until the location is known.
 A new state does not compile until it has a status, because `reporterState` is an exhaustive switch.
 
 ```mermaid
@@ -144,14 +146,12 @@ stateDiagram-v2
     ANSWERED --> QUEUED: ROUTED_TO_FILE
     HELD --> DRAFT_QUEUED: EDITED
     HELD --> QUEUED: KEPT_PRIVATE
-    HELD --> FILING: FILING_CLAIMED
-    QUEUED --> FILING: FILING_CLAIMED
+    HELD --> HANDED_OVER: FILING_CLAIMED
+    QUEUED --> HANDED_OVER: FILING_CLAIMED
     QUEUED --> SAVED: SAVED
-    FILING --> QUEUED: FILING_REQUEUED
-    FILING --> FILED: FILED
-    FILING --> STOPPED: STOPPED
-    FILED --> FILED: ROUTE_CHANGED_ON_GITHUB
-    STOPPED --> FILING: RETRIED_RECONCILE
+    HANDED_OVER --> QUEUED: FILING_REQUEUED
+    HANDED_OVER --> STOPPED: STOPPED
+    STOPPED --> HANDED_OVER: RETRIED_RECONCILE
     STOPPED --> DRAFT_QUEUED: RETRIED_DRAFT
     STOPPED --> ANSWERED: RETRIED_ROUTE
     SAVED --> DRAFT_QUEUED: MOVED_DRAFTED
@@ -160,7 +160,7 @@ stateDiagram-v2
 
 The diagram shows the main moves. The table in `FilingLifecycle` holds all of them.
 Erasure is not a state: it deletes the row from any state, and the removals of its issues continue the work.
-Withdrawal and promotion are moves of a filed issue, so the state stays `FILED` and the route changes.
+Withdrawal and promotion are moves of a filed issue, so the state stays `HANDED_OVER` and the route changes.
 
 `FilingLifecycleTest` checks every pair of a state and an event against a second, hand-written table.
 `FilingLifecycleModelTest` searches every reachable state of one report and its world.

@@ -339,8 +339,39 @@ class ReportIssuesMigrationTest {
         }
         PracticeMigrationFixture.execute(owner, file("report-issues.seed.sql"));
 
+        // The release seed includes open issues and writes with live leases. Add every state before hand-over.
+        PracticeMigrationFixture.execute(owner, """
+                WITH states AS (
+                    SELECT gen_random_uuid() AS id, state, n FROM unnest(ARRAY[
+                        'DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING', 'ANSWERED', 'HELD', 'QUEUED', 'SAVED'
+                    ]) WITH ORDINALITY AS s(state, n)
+                ), reports AS (
+                    INSERT INTO product_feedback (id, account_id, kind, message, created_at, submission_minute)
+                    SELECT id, 983200, 'BUG', state, now(), '2026-01-06T10:00:00Z'::timestamptz + n * interval '1 minute'
+                      FROM states RETURNING id, message
+                )
+                INSERT INTO product_feedback_filing (feedback_id, state, allow_public, risk_latch, attempt,
+                        next_attempt_at, input_tokens, output_tokens, created_at, updated_at, file_disclosed)
+                SELECT id, message, true, false, 1, now(), 0, 0, now(), now(), true FROM reports
+                """);
+
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         PracticeMigrationFixture.execute(owner, file("report-issues.expect.sql"));
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT concat_ws(' ', state, count(*), count(issue_open))
+                  FROM product_feedback_filing f JOIN product_feedback p ON f.feedback_id = p.id
+                 WHERE p.account_id = 983200 GROUP BY state
+                """))
+                .containsExactlyInAnyOrder(
+                        "DRAFT_QUEUED 1 0",
+                        "DRAFTING 1 0",
+                        "DRAFT_WAITING 1 0",
+                        "ANSWERED 1 0",
+                        "HELD 1 0",
+                        "QUEUED 1 0",
+                        "SAVED 1 0",
+                        "STOPPED 2 0",
+                        "HANDED_OVER 11 8");
     }
 
     private static TestDatabase before() throws Exception {
