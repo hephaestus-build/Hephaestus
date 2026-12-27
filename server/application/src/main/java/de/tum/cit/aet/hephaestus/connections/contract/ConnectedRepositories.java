@@ -1,11 +1,9 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.connections.contract;
 
-import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Which repositories the workspaces follow. Work implements it. An ID is the one that the provider gave
@@ -13,7 +11,6 @@ import org.springframework.modulith.NamedInterface;
  *
  * <p>Each method joins the transaction of its caller. Only {@link #follow} and {@link #followFirst} take locks.
  */
-@NamedInterface(name = "spi", propagate = false)
 public interface ConnectedRepositories {
     /**
      * Whether no workspace may start to follow this repository. Its name or its ID is enough. The answer can change

@@ -1,9 +1,8 @@
-package de.tum.cit.aet.hephaestus.connections.provider;
+package de.tum.cit.aet.hephaestus.connections.contract;
 
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Point-in-time record of what a vendor actually told us about its rate limit.
@@ -30,7 +29,6 @@ import org.springframework.modulith.NamedInterface;
  * @param throttledUntil an observed 429's {@code observedAt + Retry-After}; {@code null} if the vendor has
  *                       never told us to back off
  */
-@NamedInterface(name = "provider", propagate = false)
 public record RateLimitSnapshot(
         @Nullable Integer limit,
         @Nullable Integer remaining,
@@ -48,14 +46,17 @@ public record RateLimitSnapshot(
      *
      * <p>{@code throttledUntil} is passed through even when it lies in the past; the UI renders it only
      * while it is still in the future, which keeps the invariant here trivial.
+     *
+     * @param now the time that says whether the window has passed
      */
     public static RateLimitSnapshot observed(
             @Nullable Integer limit,
             @Nullable Integer remaining,
             @Nullable Instant resetAt,
             Instant observedAt,
-            @Nullable Instant throttledUntil) {
-        boolean windowClosed = resetAt != null && !Instant.now().isBefore(resetAt);
+            @Nullable Instant throttledUntil,
+            Instant now) {
+        boolean windowClosed = resetAt != null && !now.isBefore(resetAt);
         return new RateLimitSnapshot(
                 limit, windowClosed ? null : remaining, windowClosed ? null : resetAt, observedAt, throttledUntil);
     }

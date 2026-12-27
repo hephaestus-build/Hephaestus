@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
-import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccount;
 import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
-import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
+import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.InstalledRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
