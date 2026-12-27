@@ -50,6 +50,8 @@ const isAnchor = (row: Row) => row.props.anchor === true;
  *   space to grow into below it. While the anchor holds, a resize puts it back, until a scroll moves it.
  * - **Rows above** (an older page) leave what is on screen where it is.
  * - **A message to bring into view** waits for its row, also before the first page.
+ * - **A view without height**, such as a hidden one, has nothing to measure: the opening view and a
+ *   message to bring into view wait until the view has a height.
  *
  * The scroll is always instant: a page's `scroll-behavior` cannot make it glide.
  */
@@ -72,6 +74,9 @@ export function createScrollAnchor(
 	const handled = new WeakSet<Element>();
 
 	const rows = (): Row[] => elements<ScrollAnchorRowProps>(context, slot);
+
+	/** A hidden view measures 0 for itself and its rows, so a place read from it is wrong. */
+	const hasHeight = () => viewport !== null && viewport.clientHeight > 0;
 
 	/** Where a row's top sits in the viewport, in pixels. */
 	const topOf = (element: Element) =>
@@ -193,9 +198,19 @@ export function createScrollAnchor(
 		}
 	}
 
+	/** Places the opening view, once there are rows and a view to measure them in. */
+	function open(list: Row[]) {
+		if (list.length > 0 && hasHeight()) {
+			place(list);
+			remember();
+		}
+	}
+
 	function flushJump() {
 		const row =
-			pendingJump === null ? undefined : rows().find(({ key }) => key === pendingJump)?.el;
+			pendingJump === null || !hasHeight()
+				? undefined
+				: rows().find(({ key }) => key === pendingJump)?.el;
 		if (row === undefined) {
 			return false;
 		}
@@ -222,7 +237,7 @@ export function createScrollAnchor(
 		const oldFirst = firstRow;
 		rowCount = list.length;
 		firstRow = list[0]?.el ?? null;
-		if (before === 0) {
+		if (before === 0 || !placed) {
 			// The rows there at opening are not new anchors.
 			for (const row of list) {
 				if (isAnchor(row)) {
@@ -231,10 +246,10 @@ export function createScrollAnchor(
 			}
 		}
 		if (!flushJump()) {
-			if (before === 0) {
-				if (!placed && list.length > 0) {
-					place(list);
-				}
+			if (!placed) {
+				open(list);
+			} else if (before === 0) {
+				// A message to bring into view still waits for its row.
 			} else if (oldFirst !== null && list.findIndex(({ el }) => el === oldFirst) > 0) {
 				restore();
 			} else {
@@ -265,10 +280,17 @@ export function createScrollAnchor(
 
 	function resized() {
 		resizeFrame = 0;
-		if (anchored !== null && anchored.isConnected) {
-			anchorTo(anchored);
-		} else {
-			trim();
+		if (!hasHeight()) {
+			return;
+		}
+		if (!flushJump()) {
+			if (!placed) {
+				open(rows());
+			} else if (anchored !== null && anchored.isConnected) {
+				anchorTo(anchored);
+			} else {
+				trim();
+			}
 		}
 		reachStart();
 	}
@@ -332,7 +354,7 @@ export function createScrollAnchor(
 		},
 		/** Puts a message at the top of the view. Before its row is there, it waits for it. */
 		scrollToMessage: (id: string) => {
-			const row = rows().find(({ key }) => key === id)?.el;
+			const row = hasHeight() ? rows().find(({ key }) => key === id)?.el : undefined;
 			if (row === undefined) {
 				pendingJump = id;
 				placed = true;
