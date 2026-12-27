@@ -5,7 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -37,6 +39,11 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
         return connections
                 .findAndLockLifecycleConnection(connectionId, workspaceId)
                 .flatMap(id -> connections.findSyncSource(workspaceId, id));
+    }
+
+    @Override
+    public List<Active> findActive(Set<IntegrationKind> kinds) {
+        return connections.findActiveSyncSources(kinds);
     }
 
     @Override

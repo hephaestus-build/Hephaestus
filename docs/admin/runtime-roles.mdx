@@ -142,7 +142,8 @@ The rest keeps running:
 - Work that started before the migration renews its lease and finishes.
 - The servers still queue new work, and provider events still arrive. They wait until the migration ends.
 - A sync request during the migration gets `503`, and a scheduled sync tries again at its next run.
-- A sync job that a server reserved before the migration, and that has not started, ends as cancelled.
+- An Outline sync that has not started waits, and starts after the migration.
+- A GitHub, GitLab or Slack sync that a server reserved but did not start before the migration ends as cancelled.
   Its reason is *Hephaestus was updating its database*. A sync that already runs finishes.
   A change set can also hold the sync table. Then the sync ends as cancelled, with the reason *Hephaestus could not start this sync because its database was busy*.
   The next scheduled sync runs as usual.
