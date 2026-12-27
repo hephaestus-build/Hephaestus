@@ -63,7 +63,14 @@ final class ConnectionProblems {
 
     static List<ConnectionProblemQuery.Report> announced(ConnectionRepository.SummaryRow row) {
         var reports = new ArrayList<ConnectionProblemQuery.Report>();
+        // An unreadable credential has a timestamp of its own and no report revision.
+        for (var problem : row.problems()) {
+            if (problem.type() == ConnectionProblemType.CREDENTIAL_UNREADABLE) {
+                reports.add(new ConnectionProblemQuery.Report(problem.type(), problem.action(), 0, problem.since()));
+            }
+        }
         row.reported().forEach((type, problem) -> {
+            if (type == ConnectionProblemType.CREDENTIAL_UNREADABLE) return;
             if (row.state() == ConnectionState.DISCONNECTED && type != ConnectionProblemType.CREDENTIAL_REFUSED) return;
             if (problem.announced()) {
                 reports.add(new ConnectionProblemQuery.Report(

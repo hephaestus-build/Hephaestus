@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -57,6 +58,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @TestBean(methodName = SpiedClock.SYSTEM_TIME)
     private Clock clock;
+
+    @Autowired
+    private ReplaceToken tokens;
 
     @Autowired
     private ConnectionErasures erasures;
@@ -242,6 +246,34 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(list())
                 .singleElement()
                 .satisfies(row -> assertThat(row.closedAt()).isNull());
+    }
+
+    @Test
+    void shouldUseTheUnreadableTimeUntilANewTokenRestoresAccess() {
+        ConnectionFixtures.storeToken(tokens, connections, workspace.getId(), IntegrationKind.SLACK, "first");
+        var first = Instant.parse("2026-01-03T11:00:00Z");
+        markUnreadable(first);
+        updates.refresh(workspace.getId());
+        var opened = list().getFirst();
+        assertThat(opened.cause()).isEqualTo(ConnectionProblemType.CREDENTIAL_UNREADABLE);
+        assertThat(opened.openedAt()).isEqualTo(first);
+        updates.refresh(workspace.getId());
+        assertThat(list()).containsExactly(opened);
+        var next = first.plusSeconds(60);
+        markUnreadable(next);
+        updates.refresh(workspace.getId());
+        assertThat(list().getFirst().openedAt()).isEqualTo(next);
+
+        ConnectionFixtures.storeToken(tokens, connections, workspace.getId(), IntegrationKind.SLACK, "second");
+        assertThat(list().getFirst().closedAt()).isNotNull();
+    }
+
+    private void markUnreadable(Instant since) {
+        jdbc.update(
+                "UPDATE connection SET credentials_reencryption_failed_at = ? WHERE workspace_id = ? AND id = ?",
+                java.sql.Timestamp.from(since),
+                workspace.getId(),
+                slack.getId());
     }
 
     @Test

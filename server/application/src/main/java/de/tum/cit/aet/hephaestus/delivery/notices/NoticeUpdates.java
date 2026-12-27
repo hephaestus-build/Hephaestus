@@ -42,7 +42,7 @@ class NoticeUpdates {
 
     @ApplicationModuleListener
     public void onConnect(ConnectionAccessRestoredEvent event) {
-        if (event.initial()) notices.refresh(event.workspaceId());
+        notices.refresh(event.workspaceId());
     }
 
     record CheckDue() {}

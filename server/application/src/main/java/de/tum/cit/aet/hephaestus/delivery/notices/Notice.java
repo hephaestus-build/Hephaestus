@@ -63,7 +63,10 @@ class Notice {
     }
 
     void report(long source, long version, ConnectionProblemAction repair, Instant since) {
-        if (connectionId != source || revision != version || closedAt != null) {
+        if (connectionId != source
+                || revision != version
+                || closedAt != null
+                || (cause == ConnectionProblemType.CREDENTIAL_UNREADABLE && !openedAt.equals(since))) {
             connectionId = source;
             revision = version;
             openedAt = since;
