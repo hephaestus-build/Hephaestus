@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -59,9 +59,9 @@ public final class GitLabDiscussionNotes {
         return new CommandDiscussion(discussionId, internal);
     }
 
-    static String summaryKey(SummaryContent summary) {
+    static String summaryKey(SummaryComment summary) {
         return Objects.requireNonNull(
-                ScmFeedbackFormatter.lastDeliveryKey(Objects.requireNonNull(summary.writeMarker())));
+                ScmCommentFormatter.lastDeliveryKey(Objects.requireNonNull(summary.writeMarker())));
     }
 
     static boolean sameDiscussion(JsonNode actual, @Nullable Object expected) {
@@ -81,20 +81,20 @@ public final class GitLabDiscussionNotes {
         return wanted.properties().stream().allMatch(entry -> entry.getValue().equals(actual.path(entry.getKey())));
     }
 
-    static @Nullable CopyForm copyForm(Map<?, ?> note, String body, LineNote item, FeedbackTarget target) {
+    static @Nullable CopyForm copyForm(Map<?, ?> note, String body, InlineComment item, CommentTarget target) {
         var place = target.reachable();
-        FeedbackAnchor diff = item.anchor();
+        CommentAnchor diff = item.anchor();
         String revision = diff.side() == CitationSide.OLD ? place.base() : place.reviewedHead();
         if (diff.endLine() != null && diff.side() == null) return null;
         // Only a position the response answered with null proves an ordinary comment; a missing one
         // proves nothing.
         boolean unpositioned = note.containsKey("position") && note.get("position") == null;
-        if (unpositioned && ScmFeedbackFormatter.carries(body, item.writeMarker())) {
+        if (unpositioned && ScmCommentFormatter.carries(body, item.writeMarker())) {
             return CopyForm.FILE_NOTE;
         }
         boolean lineCopy = diff.endLine() != null
                 && revision != null
-                && ScmFeedbackFormatter.carries(body, item.writeMarker())
+                && ScmCommentFormatter.carries(body, item.writeMarker())
                 && note.get("position") instanceof Map<?, ?> position
                 && diff.path().equals(position.get(diff.side() == CitationSide.OLD ? "oldPath" : "newPath"))
                 && position.get(diff.side() == CitationSide.OLD ? "oldLine" : "newLine") instanceof Number line
@@ -107,10 +107,10 @@ public final class GitLabDiscussionNotes {
         return lineCopy ? CopyForm.LINE_NOTE : null;
     }
 
-    static boolean placesRange(String body, LineNote item) {
+    static boolean placesRange(String body, InlineComment item) {
         return item.anchor().ranged()
-                && ScmFeedbackFormatter.carries(body, GitLabLineNoteWriter.RANGE_PLACEMENT)
-                && ScmFeedbackFormatter.carries(body, item.writeMarker());
+                && ScmCommentFormatter.carries(body, GitLabLineNoteWriter.RANGE_PLACEMENT)
+                && ScmCommentFormatter.carries(body, item.writeMarker());
     }
 
     static String encodedPath(String path) {

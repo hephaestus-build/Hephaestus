@@ -9,7 +9,7 @@ public record CopyReadRequest(
         String externalRef,
         @Nullable String threadRef,
         String writeMarker,
-        @Nullable FeedbackAnchor anchor) {
+        @Nullable CommentAnchor anchor) {
     public CopyReadRequest {
         if (externalRef.isBlank() || writeMarker.isBlank())
             throw new IllegalArgumentException("A copy read needs its recorded reference and marker");

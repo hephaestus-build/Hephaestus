@@ -6,18 +6,18 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
@@ -63,7 +63,7 @@ public class FeedbackSendService {
 
     private final FeedbackSendTransactions transactions;
     private final FeedbackTargetResolver targets;
-    private final List<LineNoteWriter> notes;
+    private final List<InlineCommentWriter> notes;
     private final PostedCopyCorrector corrector;
     private final FeedbackReadbackMeters readbacks;
     private final FeedbackProviderReadback providerReadback;
@@ -241,7 +241,7 @@ public class FeedbackSendService {
      * package may still land.
      */
     private @Nullable ActionResult packageOnWork(
-            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
+            FeedbackSendTransactions.Attempt attempt, CommentTarget target, ActionAttempt owner, FirstWrite writes) {
         long workspaceId = attempt.feedback().getWorkspaceId();
         UUID feedbackId = attempt.feedback().getId();
         var unresolved = copies(attempt, FeedbackCopyState.WRITE_STARTED);
@@ -401,11 +401,11 @@ public class FeedbackSendService {
                 .toList();
     }
 
-    private static OnWorkPackage publication(FeedbackSendTransactions.Attempt attempt, List<FeedbackCopy> copies) {
+    private static CommentBatch publication(FeedbackSendTransactions.Attempt attempt, List<FeedbackCopy> copies) {
         var summary = copies.stream()
                 .filter(copy -> copy.getKind() == FeedbackCopyKind.SUMMARY)
                 .findFirst()
-                .map(copy -> new SummaryContent(
+                .map(copy -> new SummaryComment(
                         copy.getId(),
                         Objects.requireNonNull(attempt.feedback().getBody()),
                         Objects.requireNonNull(copy.getWriteKey()),
@@ -413,7 +413,7 @@ public class FeedbackSendService {
                         null,
                         attempt.feedback().getProvenance()))
                 .orElse(null);
-        return new OnWorkPackage(
+        return new CommentBatch(
                 summary,
                 copies.stream()
                         .filter(copy -> copy.getKind() != FeedbackCopyKind.SUMMARY)
@@ -421,10 +421,10 @@ public class FeedbackSendService {
                         .toList());
     }
 
-    static LineNote line(FeedbackCopy copy) {
-        return new LineNote(
+    static InlineComment line(FeedbackCopy copy) {
+        return new InlineComment(
                 copy.getId(),
-                new FeedbackAnchor(
+                new CommentAnchor(
                         Objects.requireNonNull(copy.getPath()), copy.getStartLine(), copy.getEndLine(), copy.getSide()),
                 Objects.requireNonNull(copy.getBody()),
                 providerWriteKey(copy),

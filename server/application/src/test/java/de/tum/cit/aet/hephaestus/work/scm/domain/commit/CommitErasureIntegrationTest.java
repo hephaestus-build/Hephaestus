@@ -604,7 +604,11 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID request() {
         UUID request = UUID.randomUUID();
-        new SchemaRowSeeder(jdbc).insert("person_data_request", Map.of("id", request, "state", "ERASING"));
+        // The row outlives the test, and an account erasure reads the JSON of every request.
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "person_data_request",
+                        Map.of("id", request, "state", "ERASING", "counts_json", "{}", "completed_json", "{}"));
         return request;
     }
 

@@ -28,6 +28,9 @@ class WebAppDiscoveryController {
     /** The version of a build from source ({@code server/build.gradle.kts}), which is no release. */
     private static final String DEVELOPMENT_VERSION = "0.0.0-development";
 
+    /** Raise this in the change that breaks a call an older Chrome extension makes. */
+    private static final String OLDEST_EXTENSION_VERSION = "1.0.0-rc.1";
+
     /** A single https origin, the only kind of host that a {@code Canonical} line may name (RFC 9116 § 2.5.2). */
     private static final Pattern SINGLE_HTTPS_ORIGIN = Pattern.compile("https://[^\\s/]+/?");
 
@@ -49,13 +52,15 @@ class WebAppDiscoveryController {
         this.clock = clock;
     }
 
-    record InstanceMetadata(String apexOrigin, String version) {}
+    record InstanceMetadata(String apexOrigin, String version, String oldestExtensionVersion) {}
 
     @RateLimitExempt(reason = "answers a document from memory")
     @GetMapping(value = "/.well-known/hephaestus.json", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("permitAll()")
     ResponseEntity<InstanceMetadata> instanceMetadata() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new InstanceMetadata(clientUrl, version));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new InstanceMetadata(clientUrl, version, OLDEST_EXTENSION_VERSION));
     }
 
     /**

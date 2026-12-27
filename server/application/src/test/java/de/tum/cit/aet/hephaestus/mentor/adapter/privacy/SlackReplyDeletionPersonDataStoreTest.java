@@ -39,6 +39,8 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         var selected = new PersonDataSelection(List.of());
         when(copies.select(person)).thenReturn(selected);
         when(copies.deletableSlackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
+        when(replies.answersForErasure(42L, List.of(new ExternalDelivery(7L, REPLY))))
+                .thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
         var store = new SlackReplyDeletionPersonDataStore(
                 copies, replies, places, beans.getBeanProvider(SlackReplyDeletion.class));
 
@@ -64,7 +66,7 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         var selected = new PersonDataSelection(List.of());
         when(copies.select(person)).thenReturn(selected);
         when(copies.deletableSlackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
-        when(replies.ownAnswers(42L))
+        when(replies.answersForErasure(42L, List.of(new ExternalDelivery(7L, REPLY))))
                 .thenReturn(List.of(
                         new ExternalDelivery(7L, REPLY),
                         new ExternalDelivery(8L, other),

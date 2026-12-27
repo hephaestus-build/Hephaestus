@@ -65,37 +65,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "reviews.review.ItemEventReviewListener.on(work.api.ItemEventRecorded)",
-                    new Escape(
-                            Set.of(
-                                    "platform.errors.EntityNotFoundException",
-                                    "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
-                                    "platform.errors.InvalidInputException",
-                                    "work.spi.ItemCaptureException",
-                                    "work.scm.domain.workdir.RepositoryFetchException",
-                                    "reviews.review.ReviewRequestRefused"),
-                            "#5196: kept on purpose. The listener settles the item's absence, an unavailable version,"
-                                    + " missing occasion evidence, a record that Hephaestus cannot read"
-                                    + " (UNREADABLE_FILE_KIND, STORED_RECORD_INVALID), evidence that is too large"
-                                    + " (SOURCE_TOO_LARGE), work"
-                                    + " that may not be read yet (CONSENT_WITHHELD waits on the newest occasion) and"
-                                    + " each refusal that has a reason. The rest repeats only while its cause lasts,"
-                                    + " or it names no truthful reason. A capture fault (SOURCE_NOT_READY,"
-                                    + " CAPTURE_FAILED, CHECKOUT_UNVERIFIED: a failed fetch can clear), a Git fetch"
-                                    + " failure, a busy mirror and a full disk retry while the occasion stays open"
-                                    + " (#5190). A missing non-item dependency"
-                                    + " and a broken invariant (no unambiguous source, an unsupported item kind) have"
-                                    + " no occasion reason. ReviewRequestRefused is thrown only for a member's"
-                                    + " request, never for an event's, but the walk cannot tell")),
-            Map.entry(
-                    "reviews.review.ItemEventReviewListener.on(work.api.ItemSourceObserved)",
-                    new Escape(
-                            Set.of("work.spi.ItemCaptureException", "work.scm.domain.workdir.RepositoryFetchException"),
-                            "#5196: kept on purpose. The freshness read already turns a capture failure into an"
-                                    + " unverifiable source, but the walk sees only catches in this class. A Git fetch"
-                                    + " failure is an outage or a busy mirror that the next attempt survives, and no"
-                                    + " occasion is involved")),
-            Map.entry(
                     "connections.connection.ConnectionProviderResourceCleanup.on(connections.connection.ConnectionProviderResourceCleanupRequested)",
                     new Escape(
                             Set.of(

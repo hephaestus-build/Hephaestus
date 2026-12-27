@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccount;
+import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

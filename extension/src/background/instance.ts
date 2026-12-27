@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-import { publicApi } from "~/background/api";
+import { publicApi, requireSupportedExtension } from "~/background/api";
 import { WorkerError } from "~/background/errors";
+import { versionMismatch } from "~/background/server-fit";
 import type { InstanceConfig } from "~/background/storage";
 import {
 	INSTANCE_ORIGIN_MESSAGES,
@@ -34,6 +35,8 @@ export async function discoverInstance(
 		throw new WorkerError("invalid", INSTANCE_ORIGIN_MESSAGES[parsed.reason]);
 	}
 	const { origin } = parsed;
+	await versionMismatch(origin);
+	await requireSupportedExtension(origin);
 	if (!(await answersAsApi(`${origin}/api`))) {
 		throw new WorkerError(
 			"invalid",

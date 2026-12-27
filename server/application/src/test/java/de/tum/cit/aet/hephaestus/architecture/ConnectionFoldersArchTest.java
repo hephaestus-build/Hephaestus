@@ -49,7 +49,8 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * What each folder of Connections is for: one folder for each component. Other modules use only the types with a
- * {@link NamedInterface} mark. The mark {@code spi} says that another module implements the type.
+ * {@link NamedInterface} mark, and the types of {@code contract}, whose package has the mark. The mark {@code spi} says
+ * that another module implements the type.
  * {@code provider.<name>} is for the code of one provider, and {@code provider.calls} for what the calls of all of them
  * share. A list holds what does not fit yet, and it only gets shorter.
  */
@@ -58,12 +59,14 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static final String PROVIDER = CONNECTIONS + ".provider";
     private static final String CALLS = PROVIDER + ".calls";
     private static final String SPI = "spi";
+    private static final String CONTRACT = "contract";
 
     private static final Set<String> FOLDERS = Set.of(
             "connection",
             "connection.audit",
             "connection.encryption",
             "connection.oauth",
+            CONTRACT,
             "inbox",
             "provider",
             "cleanup",
@@ -105,7 +108,8 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     void shouldMarkExactlyTheTypesThatAnotherModuleImplements() {
         var found = new TreeSet<String>();
         for (JavaClass type : connections()) {
-            if (!isPublished(type)) continue;
+            // The mark is on the package. contracts.json says which of its interfaces another module implements.
+            if (!isPublished(type) || folder(type).equals(CONTRACT)) continue;
             Set<String> marks = marks(type);
             if (!Set.of(folder(type), SPI).containsAll(marks)) {
                 found.add(type.getName() + " has the mark " + marks + " and is in " + folder(type));
@@ -122,7 +126,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         LegacyBoundaryBaseline.assertMatches(
                 "connection-ports",
                 found,
-                "Another module implements each type with the mark spi, and no other type of Connections");
+                "Another module implements each type with the mark spi, and no other type outside the contract");
     }
 
     /** Leaves out {@code provider.<name>}: the mark on that package publishes each public type in it. */
@@ -147,8 +151,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         for (JavaClass type : connections()) {
             if (!isPublished(type)) continue;
             for (JavaClass used : used(type)) {
-                boolean lower =
-                        folder(used).equals(folder(type)) || folder(used).equals("provider");
+                boolean lower = List.of(folder(type), "provider", CONTRACT).contains(folder(used));
                 boolean credential = outermost(used).isEquivalentTo(CredentialBundle.class)
                         && !folder(type).equals("provider");
                 boolean hidden = !isPublished(used) && !outermost(used).equals(outermost(type));
@@ -160,7 +163,8 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         LegacyBoundaryBaseline.assertMatches(
                 "connection-published-uses",
                 found,
-                "A published type of Connections uses published types of its own folder and of connections.provider."
+                "A published type of Connections uses published types of its own folder, of connections.provider and of"
+                        + " connections.contract."
                         + " Outside connections.provider it shows no credential");
     }
 
@@ -444,7 +448,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         return (type.getPackageName() + ".").startsWith(CONNECTIONS + ".");
     }
 
-    /** A type of the core that other modules may use: what carries a mark. */
+    /** A type of the core that other modules may use: what carries a mark, or lies in the contract. */
     private static boolean isPublished(JavaClass type) {
         return !type.getSimpleName().equals("package-info")
                 && providerFolder(type).isEmpty()
@@ -460,6 +464,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     }
 
     private static Set<String> marks(JavaClass type) {
+        if (folder(type).equals(CONTRACT)) return Set.of(CONTRACT);
         return type.tryGetAnnotationOfType(NamedInterface.class)
                 .map(mark -> Set.of(mark.name()))
                 .orElse(Set.of());

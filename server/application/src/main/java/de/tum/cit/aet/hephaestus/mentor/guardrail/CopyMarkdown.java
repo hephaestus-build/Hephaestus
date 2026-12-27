@@ -58,7 +58,7 @@ import org.jspecify.annotations.Nullable;
  * backslash escape. Text that a dropped, unlinked or emptied node split is joined first, so the escaping sees the run that the
  * reader will. Only {@link #addressed} adds a mention. The pass repeats until its output settles, so sanitizing sanitized Markdown gives it back unchanged.
  *
- * <p>Delivery still writes each copy for its provider ({@code PostedText}).
+ * <p>Delivery still writes each copy for its provider ({@code CommentText}).
  */
 public final class CopyMarkdown {
     private static final Parser PARSER = Parser.builder().build();
