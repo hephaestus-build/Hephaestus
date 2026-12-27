@@ -345,8 +345,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 runningJob("lost-writer-" + lost.name().toLowerCase(Locale.ROOT).replace('_', '-'));
         var a = new Server(temporary.resolve("a"), job);
 
-        assertThatThrownBy(() -> a.captureKept(
-                        job, () -> lose(lost, jobs.findById(job.getId()).orElseThrow())))
+        assertThatThrownBy(() -> a.captureKept(job, () -> lose(lost, job.getId())))
                 .hasRootCauseInstanceOf(StaleRunException.class);
 
         var after = jobs.findById(job.getId()).orElseThrow();
@@ -360,7 +359,9 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         EXPIRED
     }
 
-    private void lose(LostLease lost, ReviewJob current) {
+    /** Reads the job itself: a new claim writes its attempt into the job that it gets, and the loser keeps its own. */
+    private void lose(LostLease lost, UUID jobId) {
+        var current = jobs.findById(jobId).orElseThrow();
         switch (lost) {
             case CLAIMED_AGAIN -> RuntimeJobTestData.reclaim(jdbc, current);
             case EXPIRED ->
@@ -444,7 +445,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.reclaim(jdbc, job);
         var next = jobs.findById(job.getId()).orElseThrow();
         var b = new Server(
-                temporary.resolve("b"), job, UnaryOperator.identity(), beforeAdmission(() -> lose(lost, next)));
+                temporary.resolve("b"), job, UnaryOperator.identity(), beforeAdmission(() -> lose(lost, job.getId())));
         var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
         var receipt = receipts(job);
         var files = b.inputs.list(next);
