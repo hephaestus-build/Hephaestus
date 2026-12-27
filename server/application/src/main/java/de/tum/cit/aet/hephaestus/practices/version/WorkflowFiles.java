@@ -110,8 +110,10 @@ class WorkflowFiles {
         try {
             return Objects.requireNonNull(json.readValue(source, WorkflowManifest.class));
         } catch (JacksonException | IllegalArgumentException | NullPointerException exception) {
-            throw refused("Correct " + MANIFEST + ". It is not valid JSON, a field is missing or has a wrong value,"
-                    + " or it has a duplicate or unknown field.");
+            throw new InvalidInputException(
+                    "Correct " + MANIFEST + ". It is not valid JSON, a field is missing or has a wrong value,"
+                            + " or it has a duplicate or unknown field.",
+                    exception);
         }
     }
 
