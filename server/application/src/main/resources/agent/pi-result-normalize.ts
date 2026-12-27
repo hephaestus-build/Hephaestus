@@ -758,7 +758,7 @@ function describeAvailableSources(sourceKinds: ReadonlySet<string>): string {
 	return sourceKinds.size === 0 ? "(none)" : [...sourceKinds].toSorted().join(", ");
 }
 
-/** The checkout has its own rule: a search of it can still run to the end. A could-not-determine result claims nothing. */
+/** Admission decides on a checkout captured in part. A could-not-determine result claims nothing. */
 function requireWholeSources(
 	submission: NormalizedSubmission,
 	consulted: Iterable<string>,

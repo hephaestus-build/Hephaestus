@@ -39,7 +39,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -112,17 +111,15 @@ public class ResultAdmissionController {
     }
 
     /**
-     * Checks one result before staging. A follow-up can only use a grant for an unsupported absence claim. The
-     * runner keeps its result when a check fails, so a failed check is no error of the attempt.
+     * Checks one result before staging. The runner keeps its result when a check fails, so a failed check is no error
+     * of the attempt.
      */
     @PostMapping("/check-result")
     @ReadsContext
     public ResultCheckResponseDTO checkResult(
-            @RequestParam(defaultValue = "false") boolean followUp,
-            @Valid @RequestBody AdmissionRequestDTO request,
-            Authentication authentication) {
+            @Valid @RequestBody AdmissionRequestDTO request, Authentication authentication) {
         var identity = attemptOf(authentication);
-        return checked(identity, null, () -> corrections.check(identity, request, followUp));
+        return checked(identity, null, () -> corrections.check(identity, request));
     }
 
     /** {@code kind} names the request that an unexpected error records on the attempt; null records none. */

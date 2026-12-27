@@ -26,8 +26,6 @@ export const CANDIDATE_LIMITS = {
 	omissionItems: 50,
 	receipts: 200,
 	consultedSources: 20,
-	/** The fewest words of a prerequisite that a guarded review quotes from the criteria. */
-	prerequisiteWords: 3,
 	candidateBytes: 131_072,
 	maxCount: 1_000_000,
 } as const;
@@ -196,8 +194,7 @@ export const readReceiptSchema = z
 		version: z.string().min(1).max(CANDIDATE_LIMITS.versionChars),
 		/**
 		 * SEARCHED: a search for `pattern` ran over the scope at `path` to the end. It carries no lines. Its digest is
-		 * the checkout digest of the bytes it searched (`checkoutDigest` in the agent's search worker), which admission
-		 * compares with the capture.
+		 * the checkout digest of the bytes it searched (`checkoutDigest` in the agent's search worker).
 		 */
 		status: z.enum(["COMPLETE", "TRUNCATED", "FAILED", "BINARY", "ABSENT", "SEARCHED"]),
 		contentDigest: z
@@ -207,7 +204,7 @@ export const readReceiptSchema = z
 		startLine: z.int().min(1).max(2_147_483_647).optional(),
 		endLine: z.int().min(1).max(2_147_483_647).optional(),
 		pattern: z.string().min(1).max(CANDIDATE_LIMITS.warrantFieldChars).optional(),
-		/** SEARCHED: how many matches the search found. A match need not refute an absence, so the result accounts for it. */
+		/** SEARCHED: how many matches the search found. */
 		matches: z.int().min(0).max(2_147_483_647).optional(),
 	})
 	.refine(

@@ -233,26 +233,6 @@ const CONTEXTS = (
 	};
 });
 
-const ABSENCE_CLAIM = {
-	outcome: "MET",
-	summary: "The file is clear",
-	explanation: "No other file handles this failure. This file has no place in the repository.",
-	citations: [cite({ path: FILE, quote: "insecure();" }, COMMIT)],
-	evidence: {},
-};
-const ABSENCES = [true, false].map((corrected) => {
-	const slug = corrected ? "claim-corrected" : "claim-kept";
-	const next = corrected
-		? { ...ABSENCE_CLAIM, explanation: "The file holds one call." }
-		: ABSENCE_CLAIM;
-	return {
-		slug,
-		corrected,
-		next,
-		practice: reviewing(slug, { submits: [ABSENCE_CLAIM, next] }),
-	};
-});
-
 const SCRIPT: StagedPractice = {
 	slug: "script",
 	program: `
@@ -281,10 +261,7 @@ export default definePracticeScript({
 };
 
 // One practice for each case: a scan reviews its practices one after the other, and judges each alone.
-const cwd = stageScans([
-	...[...BASES, ...CONTEXTS, ...ABSENCES].map(({ practice }) => practice),
-	SCRIPT,
-]);
+const cwd = stageScans([...[...BASES, ...CONTEXTS].map(({ practice }) => practice), SCRIPT]);
 const exit = await runRunner(cwd, {});
 
 /** The one staging request of a practice: its result, or nothing when the run staged it without one. */
@@ -377,21 +354,6 @@ for (const { slug, readContext, collision, contextFile } of CONTEXTS) {
 			assert.doesNotMatch(told, /"path":"\w+\.ts","offset"|physical lines|Bash output/u);
 			assert.equal(result, undefined);
 		}
-	});
-}
-
-for (const { slug, corrected, next } of ABSENCES) {
-	void test(`a scan is asked once about a claim of what the repository lacks (corrected=${corrected})`, () => {
-		const told = toldTheModel(cwd, slug);
-		assert.equal(
-			told.split(
-				'"No other file handles this failure.", "This file has no place in the repository."',
-			).length - 1,
-			1,
-			told,
-		);
-		// The result is kept also when the session leaves the claim.
-		assert.equal(field(field(staged(slug), "candidate"), "explanation"), next.explanation);
 	});
 }
 

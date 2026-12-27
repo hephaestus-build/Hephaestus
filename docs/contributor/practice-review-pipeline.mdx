@@ -1198,27 +1198,18 @@ A result that names a source as consulted for an absence needs that source captu
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
 
 In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
-Its `criterionQuote` holds the words of the pinned criteria in their order, or it is the whole text of one of the pinned version's questions.
+Its `criterionQuote` names the words of the criteria that the problem rests on.
+Admission does not compare it with the criteria.
 A practice that asks questions names the question that was not answered yes this way ([Practice script runner](./practice-script-runner.mdx#ask-a-practices-questions)).
-It speaks for each source it cites.
+
+Such a problem speaks for each source it cites.
 It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
 It always speaks for the record, which is part of every item.
-
-The quote can lack or add the marks of emphasis and code, break its lines elsewhere, and leave out a link target.
-A mark that belongs to the text stays part of it, such as in `snake_case`, in a glob or inside a code span.
-The `prerequisite` of a practice that asks questions follows the same rule for its criteria.
-
-The runner checks the `criterionQuote` by the same rule first, at `submit_result` and at `upsert_problem`.
-It refuses the quote as `duty_quote_unverified` and names each problem, so that the session can quote the exact words.
-Such a refusal of a result counts toward the practice's limit of eight refusals.
-After eight refusals, the practice ends without a result.
-A wrong quote that still reaches admission is withheld there, and with it the whole result of the practice.
-`duty-quote-cases.json` and `prerequisite-quote-cases.json` hold the cases that both sides must decide alike.
 
 Every session can read the diff and the repository tree through Git.
 For other sources, admission refuses a citation or a search if the practice does not declare the source.
 If the record is partial and the practice does not declare it, admission withholds the duty claim.
-The checkout keeps its separate search rule below.
+A partial capture of the checkout blocks only a result that names the checkout as consulted.
 
 `ItemDescriptor.evidence().itemSources()` names the work's own sources: its record and the parts of the work that a capture can read whole.
 For example, a board includes its supporting files, and a pull request includes its description and diff.
@@ -1255,18 +1246,8 @@ An inapplicability warrant over such a source stays withheld, because the unread
 It is not unread content either.
 A FigJam stamp holds no text and no relation, so the board's index keeps no limitation for it.
 
-In an item review that reads a checkout, a result that says the repository lacks something needs a search of the whole checkout.
-Otherwise admission withholds it as `consulted_source_unread`.
-The search must also name what the result says is absent, or admission withholds it as `absence_not_searched`.
-When a search that names the claim found matches, the result must say what they are, or the reason is `absence_hits_unexplained`.
-[Workspace ABI § Claims that the repository lacks something](./agent/agent-workspace-abi.mdx#claims-that-the-repository-lacks-something) has the rules.
-
-A refusal as `absence_not_searched` quotes the claim.
-When searches do not count, it names the first three with the reason for each, and gives the number of the others.
-For a claim about a whole category it names no search, because no search of words can show such a claim.
-A search does not count when it holds more than single words, such as a space, a slash or a dot.
-The server cuts the quotes, so that the refusal stays within the length that it stores.
-No server log and no metric holds these quotes.
+A search of the checkout is stored with the result ([Workspace ABI § Searches of the checkout](./agent/agent-workspace-abi.mdx#searches-of-the-checkout)).
+No search is necessary for admission.
 
 A Met can say that every, each or all of something holds, that only one thing exists, or that something is absent.
 Such a Met speaks for the whole of what it judges.
@@ -1294,44 +1275,12 @@ It refuses a Not met only when a source that it cites or consults has the limita
 
 A left-out message reads `A message that Hephaestus may not read.`
 Admission refuses a citation that quotes any part of it as `quote_unverified`.
-A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
-This order also applies to the problem rule that follows.
-
-A problem is a defect that the review read and confirmed.
-A part of the work that the review did not read is a limit of the review, not a defect.
-Thus, admission withholds a result as `problem_unconfirmed` when one of its problems states such a part.
-What the review did not read goes in the open questions of the result.
-
-A problem states such a part only when it has two signals.
-First, its summary says that a part is unverified, unconfirmed or not settled.
-The summary also says how much of the work the part covers, such as "unverified for 38 of 40 connectors".
-Instead, the summary can qualify a claim, such as "the claim is unverified".
-It can also speak as the reviewer, such as "I did not read the other transports".
-
-Second, its explanation says that the review did not read that part.
-Examples are "the other 38 transports were not read" and "we did not open the session module".
-
-A word such as "unverified" or "unchecked" can also describe a defect in the work.
-Examples are "TLS certificates are not verified for 2 of 3 HTTP clients" and "the issue was closed with 3 of 5 task boxes unchecked".
-The explanation of such a defect says what the code or the record does, not what the review did not read.
-Thus, the summary alone never decides.
-The read phrase is in the past tense and names no actor other than the review.
-Thus, "is not read by the client" and "was not read by the parser" describe code, and they are no signals.
-
-`UnconfirmedProblems` and `pi-session-reads.ts` hold the same two marker lists.
-`unconfirmed-problem-vectors.json` holds the test cases of both.
-
-The runner refuses such a problem at `upsert_problem` and at `submit_result`.
-The session then reads the part and confirms a defect, or it retracts the problem.
-A review that must record its result and confirmed no other problem submits `NOT_REACHED`.
-The practice then ends without a result, with the reason `BUDGET`.
-A question session cannot read and cannot end without an answer.
-Thus, the runner asks it to answer no only for a defect that the brief shows, and otherwise to answer open.
+A refusal from the verifier or for a partial capture comes first, and staging records the first refusal.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `consulted_source_unread`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
+These are `citation_element_unresolved`, `quote_unverified`, `basis_citation_out_of_range`, `absence_unbounded` and `met_on_incomplete_capture`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 A refusal that a correction can answer names every citation, quote or basis of the result that fails for its reason.
@@ -1345,7 +1294,7 @@ A check that fails leaves the result to staging, and it is no server error of th
 If the server granted the correction but neither answer arrived, the grant is spent.
 Staging then admits or withholds the original result, as it would without the check.
 
-The session then gets a first correction in the same turn, with the refusal codes, their messages and what each asks.
+The session then gets one correction in the same turn, with the refusal codes, their messages and what each asks.
 After a completeness refusal, the session can submit a Met that claims only what the cited elements show.
 That Met leaves out the words that speak for the whole.
 Or the session can submit Could not determine, with an open question that names the left-out kinds as a limit of this review.
@@ -1354,29 +1303,13 @@ The checked result stays the session's result until the session sends another.
 So a session that sends nothing more is staged with the checked result.
 A correction spends none of the runner's refusal allowance.
 
-After `absence_not_searched`, `consulted_source_unread` or `absence_hits_unexplained`, the runner checks the next result once more.
-A question session keeps its single correction.
-For a final correction, each returned refusal must have one of those three codes.
-The result must be Not met and each problem must have the basis `introduced`.
-
-The session must remove the unsupported statement, including in `evidence.search`.
-It keeps the problem, cited lines and next step if those lines support the problem alone.
-Otherwise it submits Could not determine.
-Staging admits the last result or withholds it with its first refusal.
-
 Only a review gets the correction. A conversation answer does not use the check.
 
-In an attempt, the server grants a practice at most one first correction.
-A first correction for one of the three codes permits one follow-up.
-The server records a follow-up with `followUp: true`. An entry without that field is a first correction.
-The runner asks for a follow-up with `?followUp=true`.
-A follow-up cannot use a first correction, and a first check cannot use a follow-up.
+In an attempt, the server grants a practice at most one correction.
+If the first check gets no answer after its retry, the runner checks the next submission.
+If the lost check used the correction, only the same result gets it again.
 
-If the first check gets no answer after its retry, the runner checks the next submission as a first result.
-If the lost check used the first correction, only the same result gets it again.
-If a follow-up gets no answer after its retry, the runner makes no more checks of that practice.
-
-It records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
+The server records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
 A repeat of the same check gets the same answer and uses no other grant.
 So an answer that a timeout lost does not cost the correction.
 The runner also records the codes of each correction in `runner-debug.json`, under `corrections`.
@@ -1506,7 +1439,7 @@ A result can be about a committed key, so its words and its quotes can hold the 
 `CredentialForm` has the known forms of a key, token or password, and masks a value of one of them.
 A secret without a known form stays visible, for example a plain password in a quote.
 
-`ReviewOutputService` checks the exact words of a candidate, because it compares a claimed absence with the searches.
+`ReviewOutputService` first checks the quotes of a candidate against the work.
 Then it masks the words that it keeps, and the message of a refusal that it stores.
 Staging masks the answers that a trial keeps, and `CompositionToolTrace` masks the arguments and the outcome of a tool call.
 `PracticeScriptRunRecorder` masks the error of a failed practice script.
@@ -2614,7 +2547,7 @@ They have no eligible membership, result or Withheld attempt.
 Pending pairs put files without a current result first, then oldest results, then paths.
 
 A complete assigned-file read is required for a Met scan result.
-A scan session has no search, so the runner asks once about a [claim that the repository lacks something](./agent/agent-workspace-abi.mdx).
+A scan session has no search, so its result rests on the files that it read.
 A listing, quotation or search alone cannot prove a complete file read.
 Runtime failure records Withheld membership. Untouched listed work becomes Not reviewed after closure.
 A partial scan never proves that its unreached work met a practice.
