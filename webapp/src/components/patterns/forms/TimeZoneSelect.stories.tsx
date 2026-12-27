@@ -1,4 +1,4 @@
-import { useArgs } from "storybook/preview-api";
+import { useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -7,17 +7,18 @@ import { TimeZoneSelect, type TimeZoneSelectProps } from "./TimeZoneSelect";
 
 const zones = ["UTC", "America/New_York", "Europe/Berlin"];
 
-function TimeZoneField(args: TimeZoneSelectProps, { id }: { id: string }) {
-	const [, updateArgs] = useArgs<TimeZoneSelectProps>();
+function TimeZoneField({ value: initial, onChange, ...props }: TimeZoneSelectProps) {
+	// Not `useArgs`: Storybook renders again when the args change, and reports the story finished during its play.
+	const [value, setValue] = useState(initial);
 	return (
 		<Field>
-			<FieldLabel htmlFor={id}>Time zone</FieldLabel>
+			<FieldLabel htmlFor={props.id}>Time zone</FieldLabel>
 			<TimeZoneSelect
-				{...args}
-				id={id}
-				onChange={(value) => {
-					args.onChange(value);
-					updateArgs({ value });
+				{...props}
+				value={value}
+				onChange={(next) => {
+					onChange(next);
+					setValue(next);
 				}}
 			/>
 		</Field>
@@ -37,7 +38,7 @@ const meta = preview.meta({
 		value: { control: "select", options: ["", ...zones] },
 		disabled: { control: "boolean" },
 	},
-	render: TimeZoneField,
+	render: (args) => <TimeZoneField key={args.value} {...args} />,
 });
 
 /** A search finds a zone by its words. */
@@ -49,6 +50,9 @@ export const Default = meta.story({
 		await waitFor(async () => {
 			await expect(args.onChange).toHaveBeenCalledWith("America/New_York");
 		});
+		await expect(canvas.getByRole("combobox", { name: "Time zone" })).toHaveTextContent(
+			"America/New York",
+		);
 		await expect(screen.queryByRole("listbox", { name: "Time zones" })).not.toBeInTheDocument();
 	},
 });
