@@ -174,6 +174,7 @@ public class CompositionClosing {
         @Nullable
         RuntimeException failure;
 
+        @SuppressWarnings("ReferenceEquality") // Throwable.addSuppressed rejects the same exception instance.
         void tryClose(Runnable close) {
             try {
                 close.run();
