@@ -225,8 +225,9 @@ void test("a busy server and a lost answer are asked again with the same call", 
 	);
 });
 
+const failed: Answer = () => new Response("failed", { status: 500 });
+
 void test("an error of the server is asked again a few times and then stops the program", async () => {
-	const failed: Answer = () => new Response("failed", { status: 500 });
 	const { steps, sent } = gateway([failed, failed, run, failed, failed, ended]);
 
 	await steps.step(at(), async () => null);
