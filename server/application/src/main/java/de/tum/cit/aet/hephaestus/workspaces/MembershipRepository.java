@@ -129,6 +129,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """, nativeQuery = true)
     List<Long> lockActiveVisibleMembership(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
+    @Query("SELECT m FROM Membership m WHERE m.workspace.id=:workspaceId AND m.id.accountId IN :accountIds")
+    List<Membership> findMembersByAccountIds(
+            @Param("workspaceId") long workspaceId, @Param("accountIds") Collection<Long> accountIds);
+
     /** What {@code ServingRequest} reads of a membership, as committed now. */
     record ServingFacts(
             long accountId, boolean now, @Nullable Instant lastLeftAt, boolean hidden) {}

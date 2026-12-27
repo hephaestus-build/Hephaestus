@@ -51,6 +51,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -379,6 +380,86 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo("UNCLAIMED")
                 .jsonPath("$.content[0].account.identities[0].login")
                 .isEqualTo("alpha-fallback");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldCountAndOrderEveryMemberPageByTheVisibleFields() {
+        var owner = persistUser("ordered-members-owner");
+        var workspace = createWorkspace("ordered-members", "Members", "ordered-org", AccountType.ORG, owner);
+        connectActivitySource(
+                workspace, providers.findById(owner.getProviderId()).orElseThrow());
+        var organization = linkOrganization(workspace, owner, "ordered-source");
+        var team = memberTeam("ordered", organization, 900_004);
+        var first = persistUser("bravo-login");
+        var second = persistUser("alpha-login");
+        var deleting = persistUser("charlie-login");
+        var deleted = persistUser("delta-login");
+        var people = List.of(first, second, deleting, deleted);
+        var accountIds = new ArrayList<Long>();
+        var joined = Instant.parse("2025-03-01T00:00:00Z");
+        for (int i = 0; i < people.size(); i++) {
+            var actor = people.get(i);
+            var membership = ensureMembership(workspace, actor, WorkspaceRole.MEMBER);
+            membership.setJoinedAt(joined.plusSeconds(i));
+            workspaceMembershipRepository.saveAndFlush(membership);
+            teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
+            long accountId = Objects.requireNonNull(membership.getAccountId());
+            accountIds.add(accountId);
+            var account = accounts.findById(accountId).orElseThrow();
+            account.setDisplayName(i < 2 ? "Equal names" : "A removed name");
+            if (i == 0 && account.getStatus() == Account.Status.UNCLAIMED) account.claim();
+            if (i >= 2) account.startDeletion(Instant.now());
+            if (i == 3) account.markDeleted();
+            accounts.saveAndFlush(account);
+        }
+        long a = accountIds.get(0);
+        long b = accountIds.get(1);
+        long c = accountIds.get(2);
+        long d = accountIds.get(3);
+        long teamId = Objects.requireNonNull(team.getId());
+        var equalNames = List.of(Math.min(a, b), Math.max(a, b));
+        var unnamed = List.of(Math.min(c, d), Math.max(c, d));
+        assertMemberOrder(
+                workspace,
+                teamId,
+                Sort.by("name"),
+                List.of(equalNames.getFirst(), equalNames.getLast(), unnamed.getFirst(), unnamed.getLast()));
+        assertMemberOrder(
+                workspace,
+                teamId,
+                Sort.by("name").descending(),
+                List.of(unnamed.getFirst(), unnamed.getLast(), equalNames.getFirst(), equalNames.getLast()));
+        assertMemberOrder(workspace, teamId, Sort.by("username"), List.of(b, a, unnamed.getFirst(), unnamed.getLast()));
+        assertMemberOrder(
+                workspace,
+                teamId,
+                Sort.by("username").descending(),
+                List.of(unnamed.getFirst(), unnamed.getLast(), a, b));
+        assertMemberOrder(workspace, teamId, Sort.by("joinedAt"), List.of(a, b, c, d));
+        assertMemberOrder(workspace, teamId, Sort.by("joinedAt").descending(), List.of(d, c, b, a));
+        assertThat(workspaceMembershipService
+                        .listMembers(workspace.getId(), "  ", teamId, true, PageRequest.of(0, 5))
+                        .map(member -> Objects.requireNonNull(member.getAccountId()))
+                        .getContent())
+                .containsExactly(a);
+        for (String query : List.of("charlie-login", "delta-login", "removed name")) {
+            assertThat(workspaceMembershipService.listMembers(
+                            workspace.getId(), query, teamId, false, PageRequest.of(0, 5)))
+                    .isEmpty();
+        }
+    }
+
+    private void assertMemberOrder(Workspace workspace, long teamId, Sort sort, List<Long> expected) {
+        var actual = new ArrayList<Long>();
+        for (int offset = 0; offset < expected.size(); offset += 2) {
+            var page = workspaceMembershipService.listMembers(
+                    workspace.getId(), null, teamId, false, PageRequest.of(offset / 2, 2, sort));
+            assertThat(page.getTotalElements()).as(sort.toString()).isEqualTo(expected.size());
+            actual.addAll(page.map(member -> Objects.requireNonNull(member.getAccountId()))
+                    .getContent());
+        }
+        assertThat(actual).as(sort.toString()).containsExactlyElementsOf(expected);
     }
 
     @Test
@@ -761,6 +842,22 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectBody(ProblemDetail.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRejectAMemberPageBeyondTheDatabaseOffsetLimit() {
+        var owner = persistUser("invalid-offset-owner");
+        var workspace = createWorkspace("invalid-member-offset", "Members", "members", AccountType.ORG, owner);
+        ensureAdminMembership(workspace);
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members?page=30000000&size=100", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
     }
 
     @ParameterizedTest

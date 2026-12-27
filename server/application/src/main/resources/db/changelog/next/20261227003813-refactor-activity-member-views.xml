@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798328732261-1" author="hephaestus">
+        <comment>Activity filters the people in a workspace before it counts and sorts the rows of a page.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE VIEW public.member_view WITH (security_invoker = true) AS
+    SELECT workspace_id, account_id, hidden, joined_at, left_at IS NULL AS is_current, NOT never_joined AS has_joined
+    FROM public.membership;
+COMMENT ON VIEW public.member_view IS 'The membership records of each workspace. Workspaces owns it. A new statement of another module reads it instead of the table membership. It includes people who left and contributors who never joined, so each statement names its workspace and chooses its rows. It gives no access decision and no lock.';
+COMMENT ON COLUMN public.member_view.workspace_id IS 'The workspace that holds this record.';
+COMMENT ON COLUMN public.member_view.account_id IS 'The account of the person.';
+COMMENT ON COLUMN public.member_view.hidden IS 'The workspace hides the person from activity. This also applies to a person who left or never joined.';
+COMMENT ON COLUMN public.member_view.joined_at IS 'The time in the membership record. Use it as a join time only if has_joined is true.';
+COMMENT ON COLUMN public.member_view.is_current IS 'The person is a member now.';
+COMMENT ON COLUMN public.member_view.has_joined IS 'The person joined the workspace at least once.';
+        ]]></sql>
+        <rollback><sql>DROP VIEW public.member_view;</sql></rollback>
+    </changeSet>
+    <changeSet id="1798328732261-2" author="hephaestus">
+        <comment>The member search sorts by the name that the member list shows.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE VIEW public.account_view WITH (security_invoker = true) AS
+    SELECT id AS account_id, status, COALESCE(ai_choice = 'NO_AI', false) AS refuses_ai, feedback_delivery_enabled,
+           CASE WHEN status NOT IN ('DELETING','DELETED') THEN display_name END AS display_name
+    FROM public.account;
+COMMENT ON COLUMN public.account_view.display_name IS 'The name on the account. Empty for an account in erasure or an erased account. Each list decides whether it may show the person.';
+        ]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DROP VIEW public.account_view;
+CREATE VIEW public.account_view WITH (security_invoker = true) AS
+    SELECT id AS account_id, status, COALESCE(ai_choice = 'NO_AI', false) AS refuses_ai, feedback_delivery_enabled
+    FROM public.account;
+COMMENT ON VIEW public.account_view IS 'One row for each account. Accounts owns it. A statement of another module that lists people reads it instead of the table account.';
+COMMENT ON COLUMN public.account_view.status IS 'The status of the account. Each list has its own rule about the statuses that it shows.';
+COMMENT ON COLUMN public.account_view.refuses_ai IS 'The person chose that AI does not read their text. An account without a choice does not refuse.';
+COMMENT ON COLUMN public.account_view.feedback_delivery_enabled IS 'The person lets Hephaestus post feedback on their work. It says nothing about the practice page or a conversation.';
+        ]]></sql></rollback>
+    </changeSet>
+</databaseChangeLog>
