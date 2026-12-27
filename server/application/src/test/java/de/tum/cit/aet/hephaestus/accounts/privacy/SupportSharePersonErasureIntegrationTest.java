@@ -105,12 +105,14 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
         UUID received = share(other, person);
         var preview = personData.preview(administrator, person, List.of());
         UUID id = preview.request().getId();
+        personData.requestErasure(id, administrator, true, false);
         var older = mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
         older.remove(List.of(OWN, RECEIVED));
         jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", older.toString(), id);
 
-        erase(id);
+        personData.run(id);
 
+        assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(shares()).doesNotContain(own, received).isEmpty();
     }
 
