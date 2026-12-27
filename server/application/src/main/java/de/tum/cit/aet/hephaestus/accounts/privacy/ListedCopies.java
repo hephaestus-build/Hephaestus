@@ -15,8 +15,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,27 +89,59 @@ final class ListedCopies {
     }
 
     /**
-     * The copies for the administrator that the second selection lists and the record lacks. No confirmation covers
-     * them: a new copy, a selected copy that was posted since, and a line of unconfirmed answers that is new or counts
-     * more answers. A copy whose provider write is unresolved is one of them.
+     * The copies for the administrator that a confirmation covers, read before a pass selects the person's data again:
+     * the recorded ones. A request that an earlier release admitted has no record. It then stops once for every copy
+     * listed now, also for one that was confirmed: the administrator confirms again, and no copy is passed over.
+     *
+     * <p>A request that selected again before has no record either. It went on because a confirmation covered every copy,
+     * so those that its frozen rows list now count as confirmed. A line of unconfirmed answers counts only as the reply
+     * store froze it: the rows also give the line of a send that ended since, and once the new selection freezes that
+     * line, the reply step does not find it new.
+     */
+    static List<PersonDataContributor.ExternalDelivery> confirmed(
+            ObjectMapper mapper,
+            PersonDataRegistry registry,
+            PersonDataReplyDeletions replies,
+            Map<String, PersonDataSelection> frozen,
+            PersonDataRequest request,
+            PersonScope scope) {
+        if (request.getSelectedAgainAt() == null)
+            return Objects.requireNonNullElse(recorded(mapper, request), List.of());
+        var frozenReplies = frozen.get(SlackReplyDeletion.STORE);
+        Set<PersonDataContributor.ExternalDelivery> lines = frozenReplies == null
+                ? Set.of()
+                : frozenReplies.rows().stream()
+                        .map(row -> new PersonDataContributor.ExternalDelivery(
+                                Long.parseLong(
+                                        Objects.requireNonNull(row.columns().get("workspace_id"))),
+                                SlackReplyRows.locator(row)))
+                        .collect(Collectors.toSet());
+        return PersonDataService.Snapshot.deliveries(
+                        listed(registry, replies, frozen, request.getId(), scope, ListedCopies::withAnswer))
+                .stream()
+                .filter(copy -> SlackReplyDeletion.unconfirmedDm(copy.locator()) == null || lines.contains(copy))
+                .toList();
+    }
+
+    /**
+     * The copies for the administrator that the new selection lists and {@code confirmed} lacks: a new copy, a selected
+     * copy that was posted since a record, and a line of unconfirmed answers that is new or counts more answers. A copy
+     * whose provider write is unresolved is one of them.
      *
      * <p>A reply that Hephaestus deletes itself is not. Neither is a copy that {@link #withAnswer} leaves out.
      *
      * <p>Once the reply step has passed, a line of unconfirmed answers is not one either, as in a pass: that step waited for
      * every send and for the administrator, and a later step can have dropped the proof that Slack refused an answer. Only
-     * a request that an earlier release admitted can have passed it before this selection.
-     *
-     * <p>A request that an earlier release admitted has no record. It then stops once for every copy listed now, also
-     * for one that was confirmed: the administrator confirms again, and no copy is passed over.
+     * a request from before an upgrade can have passed it before this selection.
      */
-    static List<PersonDataContributor.ExternalDelivery> unrecorded(
+    static List<PersonDataContributor.ExternalDelivery> unconfirmed(
             ObjectMapper mapper,
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
+            List<PersonDataContributor.ExternalDelivery> confirmed,
             Map<String, PersonDataSelection> selected,
             PersonDataRequest request,
             PersonScope scope) {
-        var recorded = Objects.requireNonNullElse(recorded(mapper, request), List.of());
         var now = listed(registry, replies, selected, request.getId(), scope, ListedCopies::withAnswer);
         var replyRows = selected.get(SlackReplyDeletion.STORE);
         // The rebuild takes the receipt of a step whose selection grew, and then names the added rows as unerased.
@@ -115,7 +149,7 @@ final class ListedCopies {
                 PersonDataStoreReceipt.read(mapper, request.getCompletedJson()).containsKey(SlackReplyDeletion.STORE)
                         || (replyRows != null && !replyRows.unerased().isEmpty());
         return PersonDataService.Snapshot.deliveries(now).stream()
-                .filter(copy -> !recorded.contains(copy))
+                .filter(copy -> !confirmed.contains(copy))
                 .filter(copy -> !repliesPassed || SlackReplyDeletion.unconfirmedDm(copy.locator()) == null)
                 .toList();
     }

@@ -17,8 +17,9 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Rebuilds a stopped erasure's scope and selection when an instance admin resumes it (#5258). Data that matched the
- * person after the admission, such as an Outline document or a feedback copy, is then erased too.
+ * Rebuilds an erasure's scope and selection: when an instance admin resumes it (#5258), and before a pass's first step
+ * when the request did not select again yet or lacks a store that this release registers. Data that matched the person
+ * after the admission, such as an Outline document or a feedback copy, is then erased too.
  *
  * <p>The identities stay fixed, because the restrictions belong to them. Every derived scope list and every store's
  * selection keeps what it froze and adds what the current scope finds. It never drops a frozen row, because an active
@@ -32,8 +33,8 @@ final class PersonDataSelectionRebuild {
     private PersonDataSelectionRebuild() {}
 
     /**
-     * In the transaction that resumes the request, after it locked the request. It resolves the scope as the owner, so a
-     * store also selects the person's owner-protected rows. Returns the rebuilt selections.
+     * In the caller's transaction, after it locked the request. It resolves the scope as the owner, so a store also
+     * selects the person's owner-protected rows. Returns the rebuilt selections.
      */
     static Map<String, PersonDataSelection> rebuild(
             PersonDataScopeResolver scopes,
