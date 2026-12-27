@@ -411,6 +411,14 @@ async function lostInB(program?: string) {
 	assert.deepEqual([[...staged.keys()], asked], [[], [A, B]]);
 }
 
+/** The program, whose read step first asks for these records in this order. */
+const reading = (...names: string[]) =>
+	PROGRAM.replace(
+		"const record =",
+		`for (const name of ${JSON.stringify(names)}) { await from.evidence.record(name); }
+const record =`,
+	);
+
 const changed = (cwd: string) => {
 	appendFileSync(path.join(cwd, "evidence/metadata.json"), "\n");
 };
@@ -444,12 +452,6 @@ void describe("a later attempt", () => {
 	});
 
 	void test("goes on when the reads of a step end in another order", async () => {
-		const reading = (...names: string[]) =>
-			PROGRAM.replace(
-				"const record =",
-				`for (const name of ${JSON.stringify(names)}) { await from.evidence.record(name); }
-		const record =`,
-			);
 		await lostInB(reading("comments.json", "commits.json"));
 		const read = stepsOf("READ")[0]?.output;
 		assert.deepEqual(field(read, "notCaptured"), ["comments.json", "commits.json"]);
@@ -531,7 +533,7 @@ void test("a review by questions gets what the program prepared, and each model 
 	});
 	assert.equal(exit.status, 0, exit.stderr);
 	assert.equal(outcomeOf(A), "NOT_MET");
-	const [asked] = requests.filter((request) => field(request, "slug") === A);
+	const asked = requests.find((request) => field(request, "slug") === A);
 	assert.match(String(field(asked, "turn")), /- Title: `"[^`]+"`/u);
 	assert.equal(field(asked, "step"), stepsOf("AGENT")[0]?.id);
 	const alone = requests.filter((request) => field(request, "slug") === "alone");
@@ -539,21 +541,21 @@ void test("a review by questions gets what the program prepared, and each model 
 	assert.ok(alone.every((request) => field(request, "step") === null));
 });
 
-void describe("a model call that the proxy refuses", () => {
-	/** The SDK sends a failure again whose text names a rate limit. */
-	const refusedIn = async (rule?: string, text = "rate limit", slugs = [A, B]) =>
-		attempt({
-			program: REVIEW_ONLY,
-			practices: slugs.map((slug) => ({
-				slug,
-				session: slug === A ? { refusedCalls: { status: 403, rule, text } } : {},
-			})),
-			runs: [slugs],
-			realSdk: true,
-		});
-	const callsOfA = (requests: readonly unknown[]) =>
-		requests.filter((request) => field(request, "slug") === A).length;
+/** The SDK sends a failure again whose text names a rate limit. */
+const refusedIn = async (rule?: string, text = "rate limit", slugs = [A, B]) =>
+	attempt({
+		program: REVIEW_ONLY,
+		practices: slugs.map((slug) => ({
+			slug,
+			session: slug === A ? { refusedCalls: { status: 403, rule, text } } : {},
+		})),
+		runs: [slugs],
+		realSdk: true,
+	});
+const callsOfA = (requests: readonly unknown[]) =>
+	requests.filter((request) => field(request, "slug") === A).length;
 
+void describe("a model call that the proxy refuses", () => {
 	void test("for the limit of its practice ends that practice for good", async () => {
 		const { exit, outcomeOf, requests } = await refusedIn("PRACTICE_BUDGET");
 		assert.equal(exit.status, 0, exit.stderr);

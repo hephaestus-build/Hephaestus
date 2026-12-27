@@ -657,6 +657,29 @@ function toolCallStream(id: string, tools: ScriptedTool | readonly ScriptedTool[
 	);
 }
 
+const urlOf = (input: string | URL | Request) =>
+	input instanceof Request ? input.url : String(input);
+
+/** The step that a model call names, or null. */
+const stepHeaderOf = (init?: RequestInit) => new Headers(init?.headers).get("x-agent-step");
+
+/** How the proxy refuses a model call, for one practice or for all of them; undefined when it takes the call. */
+function refusalOf(script: SessionScript | undefined): Response | undefined {
+	const refused = script?.refusedCalls;
+	if (refused !== undefined) {
+		return Response.json(
+			{ error: { message: refused.text } },
+			{
+				status: refused.status,
+				headers: refused.rule === undefined ? {} : { "Hephaestus-Proxy-Refusal": refused.rule },
+			},
+		);
+	}
+	return process.env.PI_HOST_MODEL === "refuses"
+		? Response.json({ error: { message: "refused" } }, { status: 400 })
+		: undefined;
+}
+
 /**
  * pi-session-dispatch.spec.ts runs the runner on the real SDK, so that every way to build a session is the real one. It
  * counts each Pi session where the SDK constructs it, which of them a call to the factory returned, and each model
@@ -687,11 +710,8 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	let called = 0;
 	const send = globalThis.fetch;
 	const stepsUrl = process.env.SANDBOX_STEPS_URL;
-	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
-		const url = input instanceof Request ? input.url : String(input);
-		if (stepsUrl !== undefined && url.startsWith(stepsUrl)) {
-			return send(input, init);
-		}
+	const gateway = async (input: string | URL | Request, init?: RequestInit) => {
+		const url = urlOf(input);
 		assert.ok(url.startsWith(proxy), `the runner reached only the proxy, not ${url}`);
 		const request: unknown = typeof init?.body === "string" ? parseJson(init.body) : {};
 		if (url.endsWith("/start-practice")) {
@@ -733,20 +753,10 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		}
 		capture("model-asked", true);
 		const asked = seenByProvider(request);
-		const step = new Headers(init?.headers).get("x-agent-step");
-		capture("model-requests", { ...asked, step });
-		const refused = scripts[asked.slug]?.refusedCalls;
-		if (refused !== undefined) {
-			return Response.json(
-				{ error: { message: refused.text } },
-				{
-					status: refused.status,
-					headers: refused.rule === undefined ? {} : { "Hephaestus-Proxy-Refusal": refused.rule },
-				},
-			);
-		}
-		if (process.env.PI_HOST_MODEL === "refuses") {
-			return Response.json({ error: { message: "refused" } }, { status: 400 });
+		capture("model-requests", { ...asked, step: stepHeaderOf(init) });
+		const refusal = refusalOf(scripts[asked.slug]);
+		if (refusal !== undefined) {
+			return refusal;
 		}
 		const sessions = nodePath.join(cwd, ".sessions");
 		capture("tool-replies", {
@@ -768,7 +778,13 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 				: toolCallStream(`call-${called}`, call);
 		armFailingRead();
 		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
-	});
+	};
+	// The steps of a workflow go to the server of the test.
+	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
+		stepsUrl !== undefined && urlOf(input).startsWith(stepsUrl)
+			? send(input, init)
+			: gateway(input, init),
+	);
 
 	const sdk = await import("@earendil-works/pi-coding-agent");
 	const built: object[] = [];

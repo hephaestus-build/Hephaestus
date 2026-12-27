@@ -387,6 +387,11 @@ export interface WorkflowReview {
 	stepId: string;
 }
 
+/** Where the turn says that the full input is. A question session has no tool that opens a file. */
+function fullInputPlace(file: string, questions: readonly PracticeQuestion[] | undefined): string {
+	return questions === undefined ? `\`${file}\`` : "a file that this session cannot open";
+}
+
 export async function runScope(
 	context: ScopeContext,
 	label: string,
@@ -467,6 +472,7 @@ export async function runScope(
 		diagnose("turn.near_ceiling", { ...placeOf(label), skipped: true });
 		return "safety";
 	}
+	const stepId = workflow?.stepId;
 	const slugs =
 		workflow === undefined ? await startedPractices(context, requestedSlugs) : [...requestedSlugs];
 	if (slugs.length === 0) {
@@ -806,13 +812,7 @@ export async function runScope(
 		}
 		const questions = questionsOf(slug);
 		const prepared = preparing
-			? renderReviewInput(
-					options,
-					leads,
-					paths.contextRoot,
-					// A question session has no tool that opens a file.
-					questions === undefined ? `\`${fullInput}\`` : "a file that this session cannot open",
-				)
+			? renderReviewInput(options, leads, paths.contextRoot, fullInputPlace(fullInput, questions))
 			: "";
 		const domainReads = noReceipts();
 		const assignment = assignedInputs.get(slug);
@@ -865,7 +865,7 @@ export async function runScope(
 			),
 			reader,
 			domainReads,
-			stepId: workflow?.stepId,
+			stepId,
 		};
 		sessionState().activeReview = review;
 		const resultTools = buildReviewResultTools(review);

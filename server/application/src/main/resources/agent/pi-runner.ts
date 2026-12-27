@@ -669,6 +669,10 @@ const REVIEW_REFUSALS: ReadonlyMap<string, UnratedReason> = new Map([
 	["STEP_REFUSED", "error"],
 ]);
 
+function providerFailed(stopReason: string, review: ActiveReview | null): boolean {
+	return stopReason === "error" && review?.refusedCall === undefined;
+}
+
 interface SubmitResultDetails {
 	inserted: number;
 	revised: number;
@@ -1308,8 +1312,8 @@ async function runReview(): Promise<void> {
 		writeFileSync(REVIEW_STATE_PATH, JSON.stringify(admissionRequest(), null, 2));
 	}
 
-	// The server can seal a run with only deliberate withholdings, even when no practice returned a result. The staged
-	// end of a practice that a package checks is final too.
+	// The server can seal a run with only deliberate withholdings, even when no practice returned a result. A
+	// practice that a package checks and that used its own limit is at its end too.
 	function everyPracticeWithheld(): boolean {
 		return (
 			practiceIndex.length > 0 &&
@@ -1318,6 +1322,7 @@ async function runReview(): Promise<void> {
 					skippedPractices.has(slug) ||
 					executions.get(slug)?.stopReason === "too-large" ||
 					(stagedPractices.has(slug) &&
+						executions.get(slug)?.stopReason === "budget" &&
 						workflowRuns.some((workflow) =>
 							workflow.assignments.some((assignment) => assignment.slug === slug),
 						)),
@@ -1355,7 +1360,7 @@ async function runReview(): Promise<void> {
 				practice.slug,
 				workflow === undefined
 					? outcome
-					: { ...outcome, program: { kind: "custom", digest: workflow.packageDigest } },
+					: { ...outcome, program: { kind: "custom" as const, digest: workflow.packageDigest } },
 			] as const;
 		});
 		writeFileSync(PRACTICE_SCRIPT_REPORT_PATH, executionReport(entries));
@@ -3517,9 +3522,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 						const types = listOrEmpty(event.message.content).map((c) => c.type);
 						const toolCalls = types.filter((t) => t === "toolCall").length;
 						// An error can leave a review unanswered even when the SDK does not retry it.
-						if (stopReason === "error" && scope.activeReview?.refusedCall === undefined) {
-							providerFailures += 1;
-						}
+						providerFailures += providerFailed(stopReason, scope.activeReview) ? 1 : 0;
 						diagnose("assistant.message", {
 							...placeOf(label),
 							stop_reason: stopReason,

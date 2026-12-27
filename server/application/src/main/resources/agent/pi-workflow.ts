@@ -34,7 +34,6 @@ import {
 	parseCandidate,
 	type Candidate,
 	type ReadReceipt,
-	type ReviewOptions,
 	type StopReason,
 } from "./work/practice-scripts/lib/core/contract.ts";
 import {
@@ -343,7 +342,7 @@ export async function runWorkflowRun(
 	/** Only the captured work: a session's own files in the workspace are gone in the next attempt. */
 	function capturedFiles(slug: string) {
 		const git = `${paths.repositoryRoot}/.git/`;
-		const read = [...(records.sessionFiles.get(slug) ?? [])]
+		const captured = [...(records.sessionFiles.get(slug) ?? [])]
 			.filter(
 				(file) =>
 					[paths.contextRoot, paths.repositoryRoot, CHANGE_ROOT].some((root) =>
@@ -351,13 +350,13 @@ export async function runWorkflowRun(
 					) && !file.startsWith(git),
 			)
 			.toSorted();
-		const files = read
+		const files = captured
 			.flatMap((path) => {
 				const digest = digestOf(path);
 				return digest === null ? [] : [{ path, sha256: digest }];
 			})
 			.slice(0, CANDIDATE_LIMITS.receipts);
-		return { files, complete: files.length === read.length };
+		return { files, complete: files.length === captured.length };
 	}
 
 	/** Runs today's review of this one practice, without its staging. */
