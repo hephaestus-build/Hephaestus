@@ -136,7 +136,7 @@ class ReviewScanStoreServiceTest extends BaseUnitTest {
         var definition = json.createObjectNode();
         definition.putObject("scan").put("itemKind", "scm.file");
         when(versions.versions(1, Set.of(4L)))
-                .thenReturn(Map.of(4L, new PracticeVersionFacts(1, 4, 2, "p", 1, "Practice", "digest", definition)));
+                .thenReturn(Map.of(4L, new PracticeVersionFacts(1, 4, 2, "p", 1, "Practice", "digest", 4, definition)));
         var file = new ItemRef(1, 3, new ItemKind("scm.file"), null, 10L, "A.java");
         when(index.findAll(1, List.of(3L))).thenReturn(Map.of(3L, file));
 
