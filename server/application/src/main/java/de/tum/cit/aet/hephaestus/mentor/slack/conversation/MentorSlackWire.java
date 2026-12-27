@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -76,31 +75,18 @@ final class MentorSlackWire {
 
     /** A history that Slack did not give proves nothing: read it again while Slack may still give it, else give up. */
     ActionResult unreadable(ActionAttempt attempt, Instant deadline, SlackSendException failure) {
-        Duration delay = retryDelay(failure);
+        Duration delay = failure.retryAfter(RETRY_DELAY);
         if (!passes(failure) || !canWait(deadline, delay)) return unconfirmed();
         return attempt.writeStarted() ? new ActionResult.Reread(delay) : new ActionResult.Retry(delay);
     }
 
-    /**
-     * Whether a failed Slack call can pass with time: a rate limit, or an error whose outcome Slack did not give. Slack
-     * can also throttle in the body of an HTTP 200 response.
-     */
+    /** Whether a failed Slack call can pass with time. */
     static boolean passes(SlackSendException failure) {
-        var code = failure.slackError();
-        return failure.isRateLimited()
-                || failure.isOutcomeUnknown()
-                || "ratelimited".equals(code)
-                || "rate_limited".equals(code);
+        return failure.isRefusedForNow() || failure.isOutcomeUnknown();
     }
 
     boolean canWait(Instant deadline, Duration delay) {
         return delay.compareTo(Duration.between(clock.instant(), deadline)) < 0;
-    }
-
-    static Duration retryDelay(SlackSendException failure) {
-        return failure.isRateLimited()
-                ? Duration.ofMillis(failure.retryAfterMillis()).plusMillis(999).truncatedTo(ChronoUnit.SECONDS)
-                : RETRY_DELAY;
     }
 
     /** Another transaction holds a lock of the proof. The wait spends no attempt. */

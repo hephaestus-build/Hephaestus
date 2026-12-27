@@ -33,7 +33,7 @@ final class MentorSlackRetraction {
     private static final Duration DELETED_QUESTION_AGE_LIMIT = Duration.ofHours(24);
     // Slack's free plan hides a message after 90 days, from its history and its answers, and still keeps it.
     private static final Duration ABSENCE_PROVABLE = Duration.ofDays(89);
-    // A retraction waits for its original to settle, for up to days, and nobody waits for it.
+    // A retraction waits for its original to settle or for a limit of Slack, for up to days, and nobody waits for it.
     private static final Duration RETRACT_WAIT = Duration.ofMinutes(1);
     private static final Duration SILENCED_WAIT = Duration.ofMinutes(5);
 
@@ -227,15 +227,16 @@ final class MentorSlackRetraction {
                         ? new ActionResult.NotWritten(SILENCED_WAIT)
                         : new ActionResult.Cancelled(ActionStopReason.SILENCED);
             }
-            // A rate limit did nothing, so it spends no attempt: an erasure may wait out many of them.
-            if (failure.isRateLimited()) {
-                Duration after = MentorSlackWire.retryDelay(failure);
+            // Slack did nothing, so the wait spends no attempt: an erasure may wait out many of them.
+            if (failure.isRefusedForNow()) {
+                Duration after = failure.retryAfterMillis() == SlackSendException.NO_WAIT_NAMED
+                        ? RETRACT_WAIT
+                        : failure.retryAfter(MentorSlackWire.RETRY_DELAY);
                 return wire.canWait(deadline, after)
                         ? new ActionResult.NotWritten(after)
                         : new ActionResult.Cancelled(ActionStopReason.EXPIRED);
             }
-            // Slack can also throttle without an HTTP 429.
-            if (failure.isOutcomeUnknown() || "ratelimited".equals(code) || "rate_limited".equals(code)) {
+            if (failure.isOutcomeUnknown()) {
                 if (!wire.canWait(deadline, MentorSlackWire.RETRY_DELAY)) {
                     return fence.admitted
                             ? MentorSlackWire.unconfirmed()

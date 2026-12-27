@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
@@ -61,6 +62,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
@@ -235,8 +237,11 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
-    @Test
-    void shouldRoundUpTheKnownPost429AndSpendTheAttemptOnTheSameRoute() {
+    /** Only an HTTP 429 names a wait. Slack also refuses for a time in the body of an HTTP 200 answer. */
+    @ParameterizedTest
+    @CsvSource({"ratelimited,12345,PT13S", "ratelimited,-1,PT2S", "rate_limited,-1,PT2S", "team_added_to_org,-1,PT2S"})
+    void shouldPostAfterTheWaitAndSpendTheAttemptWhenSlackTakesNoPostForNow(
+            String code, long retryAfterMillis, Duration wait) {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
         readyToPost();
@@ -244,10 +249,34 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 .thenAnswer(call -> {
                     assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
                             .isTrue();
-                    throw new SlackSendException(7L, "D1", "ratelimited", 12_345);
+                    throw new SlackSendException(7L, "D1", code, retryAfterMillis);
+                })
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isTrue();
+                    return new SlackMessageService.Posted("D1", "101.000001");
                 });
 
-        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Retry(Duration.ofSeconds(13)));
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Retry(wait));
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done("101.000001"));
+    }
+
+    @Test
+    void shouldRecordTheErrorWhenSlackRefusesThePostForGood() {
+        var adapter = ready();
+        when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
+        readyToPost();
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenThrow(new SlackSendException(7L, "D1", "channel_not_found"));
+
+        try (var logs = new LogCapture(SlackRefusal.class)) {
+            assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
+            assertThat(logs.events("slack.write.refused"))
+                    .singleElement()
+                    .satisfies(record -> assertThat(record)
+                            .containsEntry("action.kind", "MENTOR_EFFECT")
+                            .containsEntry("slack.error", "channel_not_found"));
+        }
     }
 
     @Test
@@ -542,15 +571,21 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldWaitOutARateLimitedDeleteWithoutSpendingAnAttempt(boolean admitted) {
+    @CsvSource({
+        "ratelimited,12345,false,PT13S",
+        "ratelimited,12345,true,PT13S",
+        "ratelimited,-1,true,PT1M",
+        "rate_limited,-1,true,PT1M",
+        "team_added_to_org,-1,true,PT1M"
+    })
+    void shouldWaitOutARateLimitedDeleteWithoutSpendingAnAttempt(
+            String code, long retryAfterMillis, boolean admitted, Duration after) {
         var adapter = connected();
         retraction(RetractReason.ERASURE, RECENT);
-        var limited = new SlackSendException(7L, "D1", "ratelimited", 12_345);
+        var limited = new SlackSendException(7L, "D1", code, retryAfterMillis);
         if (admitted) failsAfterAdmission(limited);
         else doThrow(limited).when(bound).delete(eq(RECENT), any());
 
-        Duration after = Duration.ofSeconds(13);
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.NotWritten(after));
     }
 

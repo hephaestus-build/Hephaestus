@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter.Finished;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter.Plan;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter.Post;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter.ReadReply;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
@@ -361,7 +362,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
             if (replaced.get()) return null;
             if ("not_admitted".equals(e.slackError())) return new ActionResult.Abandoned();
             // The next attempt finds the post again and renews it. No second post follows.
-            return new ActionResult.Reread(Duration.ofMillis(Math.max(60_000, e.retryAfterMillis())));
+            return new ActionResult.Reread(e.retryAfter(SlackMessageAdapter.REREAD));
         }
     }
 
@@ -480,14 +481,12 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
             if (failed.isNotConnected()) return notConnected(attempt, workspace);
             if ("silent_mode_engaged".equals(failed.slackError()))
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
-            // A rate limit means Slack accepted no post. A transport failure or invalid receipt leaves the outcome
-            // unknown.
-            if (failed.isRateLimited())
-                return new ActionResult.NotWritten(
-                        Duration.ofMillis(Math.max(SlackMessageAdapter.REREAD.toMillis(), failed.retryAfterMillis())));
+            // Slack accepted no post. A transport failure or invalid receipt leaves the outcome unknown.
+            if (failed.isRefusedForNow())
+                return new ActionResult.NotWritten(failed.retryAfter(SlackMessageAdapter.REREAD));
             return failed.isOutcomeUnknown()
                     ? new ActionResult.Reread(SlackMessageAdapter.REREAD)
-                    : new ActionResult.Failed(ActionStopReason.REJECTED);
+                    : new SlackRefusal(failed.slackError()).end(attempt);
         }
     }
 

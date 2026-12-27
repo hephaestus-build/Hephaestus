@@ -21,11 +21,13 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
@@ -39,6 +41,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -187,13 +190,36 @@ class SlackJoinAdapterTest extends BaseUnitTest {
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SILENCED));
     }
 
-    @Test
-    void shouldDeferARateLimitedJoin() {
+    /** Only an HTTP 429 names a wait. Slack also refuses for a time in the body of an HTTP 200 answer. */
+    @ParameterizedTest
+    @CsvSource({"ratelimited,120000,PT2M", "ratelimited,-1,PT1M", "rate_limited,-1,PT1M", "team_added_to_org,-1,PT1M"})
+    void shouldJoinAfterTheWaitWhenSlackTakesNoJoinForNow(String code, long retryAfterMillis, Duration wait) {
         membership(false);
-        doThrow(new SlackSendException(WORKSPACE, CHANNEL, "ratelimited", 120_000))
+        doThrow(new SlackSendException(WORKSPACE, CHANNEL, code, retryAfterMillis))
+                .doNothing()
                 .when(client)
                 .joinPublicChannel(WORKSPACE, CHANNEL);
-        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(2)));
+
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(wait));
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Done(CHANNEL));
+    }
+
+    @Test
+    void shouldRecordTheErrorWhenSlackRefusesTheJoinForGood() {
+        membership(false);
+        doThrow(new SlackSendException(WORKSPACE, CHANNEL, "missing_scope"))
+                .when(client)
+                .joinPublicChannel(WORKSPACE, CHANNEL);
+
+        try (var logs = new LogCapture(SlackRefusal.class)) {
+            assertThat(adapter.execute(attempt(false, true)))
+                    .isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
+            assertThat(logs.events("slack.write.refused"))
+                    .singleElement()
+                    .satisfies(record -> assertThat(record)
+                            .containsEntry("action.kind", "SLACK_JOIN")
+                            .containsEntry("slack.error", "missing_scope"));
+        }
     }
 
     private ActionCheck restoreCheck() {

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
@@ -401,14 +402,14 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             if ("silent_mode_engaged".equals(failure.slackError())) {
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
             }
-            if (failure.isRateLimited()) {
-                Duration after = MentorSlackWire.retryDelay(failure);
+            if (failure.isRefusedForNow()) {
+                Duration after = failure.retryAfter(MentorSlackWire.RETRY_DELAY);
                 if (!wire.canWait(deadline, after)) {
                     return new ActionResult.Cancelled(ActionStopReason.EXPIRED);
                 }
                 return fence.admitted ? new ActionResult.Retry(after) : new ActionResult.Defer(after);
             }
-            if (!failure.isOutcomeUnknown()) return new ActionResult.Failed(ActionStopReason.REJECTED);
+            if (!failure.isOutcomeUnknown()) return new SlackRefusal(failure.slackError()).end(attempt);
             boolean canRetry = wire.canWait(deadline, MentorSlackWire.RETRY_DELAY);
             if (fence.admitted)
                 return canRetry ? new ActionResult.Reread(MentorSlackWire.RETRY_DELAY) : MentorSlackWire.unconfirmed();
