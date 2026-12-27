@@ -375,12 +375,9 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("changedFiles") int changedFiles,
             @Param("now") Instant now);
 
-    /** A sync checks one batch of older commits. A webhook leaves that work to the sync. */
-    default List<String> findShasForMetadata(Long repositoryId, int legacyLimit) {
-        List<String> due = findPendingAndFailedShas(repositoryId);
-        if (legacyLimit == 0) return due;
-        var shas = new ArrayList<>(due);
-        shas.addAll(findOlderShasForMetadata(repositoryId, legacyLimit));
+    default List<String> findShasForMetadata(Long repositoryId) {
+        var shas = new ArrayList<>(findPendingAndFailedShas(repositoryId));
+        shas.addAll(findUntrackedShasWithoutContributors(repositoryId));
         return shas;
     }
 
@@ -394,13 +391,12 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     @Query(value = """
         SELECT gc.sha FROM git_commit gc
         WHERE gc.repository_id = :repositoryId AND gc.metadata_state IS NULL
-          AND gc.git_details_captured_at IS NOT NULL AND gc.message <> ''
-          AND NOT gc.authored_text_erased AND NOT gc.author_erased AND NOT gc.committer_erased
-          AND gc.sha ~ '^[0-9a-f]{40}$'
-        ORDER BY gc.id DESC LIMIT :legacyLimit
+          AND NOT (gc.author_erased AND gc.parent_count IS NOT NULL)
+          AND NOT EXISTS (
+              SELECT 1 FROM commit_contributor cc WHERE cc.commit_id = gc.id
+          )
         """, nativeQuery = true)
-    List<String> findOlderShasForMetadata(
-            @Param("repositoryId") Long repositoryId, @Param("legacyLimit") int legacyLimit);
+    List<String> findUntrackedShasWithoutContributors(@Param("repositoryId") Long repositoryId);
 
     /** A concurrent webhook or sync that fails must not reopen a finished commit. */
     @WorkspaceAgnostic("GitHub sync records the result for the requested SHAs within one shared repository")

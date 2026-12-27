@@ -105,11 +105,11 @@ If GitHub refuses another field, such as the check state, the sync still stores 
 - If a list needs more than 10 pages after its first page, the state becomes `PAGE_LIMIT` unless a read failed.
   The sync leaves these commits and completed commits alone.
 
-An older commit starts with `NULL` because stored contributors cannot prove that the last page arrived.
-Each repository sync checks up to 50 older commits, newest first.
-It checks only commits with captured Git details, a nonempty message and no erasure mark.
-A push does not start this check.
-The sync reads pending commits first, then failed commits, then older commits. Each group starts with the newest row.
+A push or a sync reads pending commits before failed commits.
+Older commits start with `NULL` and keep the previous selection rule.
+The sync reads them only if they have no contributor row.
+It skips a commit with an erased author and a known parent count.
+After the first read, the stored state controls retries.
 
 ### A sync reads all commits of a GitHub pull request
 

@@ -95,7 +95,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldStoreEachActorsGitHubIdWhenAuthorCommitterAndOverflowAuthorAreEnriched() {
             String sha = "c".repeat(40);
             Long commitId = 44L;
-            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+            when(commitRepository.findShasForMetadata(1L))
                     .thenReturn(List.of(sha));
             Commit commit = new Commit();
             commit.setId(commitId);
@@ -226,7 +226,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldRemoveAnErasedPersonsEmailOnceWhenSeveralCommitsNameIt() {
             List<String> shas = List.of("1".repeat(40), "2".repeat(40));
-            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+            when(commitRepository.findShasForMetadata(1L))
                     .thenReturn(shas);
             when(commitRepository.nativeUserErased(anyLong(), eq(2001L))).thenReturn(true);
             when(commitRepository.providerIdOfCommit(anyLong())).thenReturn(1L);
@@ -698,7 +698,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         }
 
         private Commit commitNeedingEnrichment(String sha, Long commitId) {
-            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+            when(commitRepository.findShasForMetadata(1L))
                     .thenReturn(List.of(sha));
             Commit commit = new Commit();
             commit.setId(commitId);
@@ -737,12 +737,12 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             int result = service.enrichCommitMetadata(1L, "owner/repo", null);
 
             assertThat(result).isEqualTo(0);
-            verify(commitRepository, never()).findShasForMetadata(anyLong(), anyInt());
+            verify(commitRepository, never()).findShasForMetadata(anyLong());
         }
 
         @Test
         void shouldReturnZeroWhenNoCommitsNeedEnrichment() {
-            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+            when(commitRepository.findShasForMetadata(1L))
                     .thenReturn(List.of());
 
             int result = service.enrichCommitMetadata(1L, "owner/repo", 1L);
@@ -752,7 +752,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnZeroWhenAllShasInvalid() {
-            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+            when(commitRepository.findShasForMetadata(1L))
                     .thenReturn(List.of("not-a-sha", "also-invalid", "ABC"));
 
             int result = service.enrichCommitMetadata(1L, "owner/repo", 1L);
@@ -762,7 +762,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnZeroWhenNameWithOwnerInvalid() {
-            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+            when(commitRepository.findShasForMetadata(1L))
                     .thenReturn(List.of("a".repeat(40)));
 
             int result = service.enrichCommitMetadata(1L, "invalid-no-slash", 1L);
@@ -777,7 +777,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldFilterInvalidShas() {
             String validSha = "a".repeat(40);
-            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+            when(commitRepository.findShasForMetadata(1L))
                     .thenReturn(List.of("invalid-sha", validSha, "too-short"));
 
             // GraphQL call will fail without a mocked client, returning 0 enriched
@@ -794,7 +794,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldAbortWhenRateLimitCriticalAndWaitFails() {
             String validSha = "a".repeat(40);
-            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+            when(commitRepository.findShasForMetadata(1L))
                     .thenReturn(List.of(validSha));
 
             when(graphQlClientProvider.isRateLimitCritical(1L)).thenReturn(true);
@@ -821,7 +821,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long scopeId = 1L;
             Long commitId = 42L;
 
-            when(commitRepository.findShasForMetadata(repoId, CommitMetadataEnrichmentService.BATCH_SIZE))
+            when(commitRepository.findShasForMetadata(repoId))
                     .thenReturn(List.of(sha));
             when(graphQlClientProvider.isRateLimitCritical(scopeId)).thenReturn(false);
 
@@ -913,7 +913,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long scopeId = 1L;
             Long commitId = 43L;
 
-            when(commitRepository.findShasForMetadata(repoId, CommitMetadataEnrichmentService.BATCH_SIZE))
+            when(commitRepository.findShasForMetadata(repoId))
                     .thenReturn(List.of(sha));
             when(graphQlClientProvider.isRateLimitCritical(scopeId)).thenReturn(false);
 

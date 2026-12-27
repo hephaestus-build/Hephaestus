@@ -178,8 +178,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
         assertThat(state(local)).isEqualTo("COMPLETED");
         assertThat(state(foreign)).isEqualTo("PENDING");
-        assertThat(commits.findShasForMetadata(repository.getId(), 50)).isEmpty();
-        assertThat(commits.findShasForMetadata(other.getId(), 50)).containsExactly(otherOnly, sha);
+        assertThat(commits.findShasForMetadata(repository.getId())).isEmpty();
+        assertThat(commits.findShasForMetadata(other.getId())).containsExactly(otherOnly, sha);
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */
@@ -219,7 +219,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(authors(refusedId))
                 .as("the author row rolled back with the failed metadata update")
                 .isZero();
-        assertThat(commits.findShasForMetadata(repository.getId(), CommitMetadataEnrichmentService.BATCH_SIZE))
+        assertThat(commits.findShasForMetadata(repository.getId()))
                 .containsExactly(refused);
     }
 
@@ -493,46 +493,41 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     @Test
-    void shouldCheckOnlyOlderCommitsWithCapturedDetailsANonemptyMessageAndNoErasureMark() {
-        String older = sha();
-        String newer = sha();
-        long olderId = commit(older);
-        long newerId = commit(newer);
+    void shouldReadOnlyUntrackedCommitsWithoutContributorsAndKeepTheResult() {
+        String missing = sha();
+        long missingId = commit(missing);
+        long stored = commit(sha());
         long erased = commit(sha());
         commits.markErased(erased, true, false, false);
-        context.getBean(CommitContributorRepository.class).upsertContributor(newerId, null, "AUTHOR", null, author, 0);
-        long empty = commit(sha());
-        long uncaptured = commit(sha());
-        jdbc.update(
-                "UPDATE git_commit SET metadata_state = NULL, git_details_captured_at = now() WHERE repository_id = ?",
-                repository.getId());
-        jdbc.update("UPDATE git_commit SET git_details_captured_at = NULL WHERE id = ?", uncaptured);
-        jdbc.update("UPDATE git_commit SET message = '' WHERE id = ?", empty);
-        var before = jdbc.queryForList("SELECT * FROM git_commit WHERE id IN (?, ?) ORDER BY id", empty, uncaptured);
+        jdbc.update("UPDATE git_commit SET parent_count = 1 WHERE id = ?", erased);
+        context.getBean(CommitContributorRepository.class).upsertContributor(stored, null, "AUTHOR", null, author, 0);
+        jdbc.update("UPDATE git_commit SET metadata_state = NULL WHERE repository_id = ?", repository.getId());
+        var before = jdbc.queryForList("SELECT * FROM commit_contributor WHERE commit_id = ?", stored);
+        assertThat(before).hasSize(1);
+        assertThat(commits.findShasForMetadata(repository.getId())).containsExactly(missing);
+        var data = new HashMap<>(commitData(missing, "VALID"));
+        data.put("authors", lastPage(List.of()));
+        answer(missing, data);
+
+        sync();
+        sync();
+
+        assertThat(askedInTransaction).hasSize(1);
+        assertThat(state(missingId)).isEqualTo("COMPLETED");
+        assertThat(state(stored)).isNull();
+        assertThat(state(erased)).isNull();
+        assertThat(jdbc.queryForList("SELECT * FROM commit_contributor WHERE commit_id = ?", stored)).isEqualTo(before);
+        assertThat(commits.findShasForMetadata(repository.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldReadNewCommitsBeforeFailedCommits() {
         String fresh = sha();
-        long freshId = commit(fresh);
-        assertThat(state(freshId)).isEqualTo("PENDING");
+        commit(fresh);
         String failed = sha();
         commit(failed);
         commits.recordMetadataState(repository.getId(), List.of(failed), Commit.MetadataState.FAILED);
-        assertThat(commits.findShasForMetadata(repository.getId(), 1)).containsExactly(fresh, failed, newer);
-        assertThat(commits.findShasForMetadata(repository.getId(), 50)).containsExactly(fresh, failed, newer, older);
-        answer(failed, commitData(failed, "VALID"));
-        answer(fresh, commitData(fresh, "VALID"));
-        new CommitEnrichmentEventListener(service).onCommitCreated(pushed(freshId, fresh));
-        assertThat(state(newerId)).isNull();
-        assertThat(state(olderId)).isNull();
-        answer(newer, commitData(newer, "VALID"));
-        answer(older, commitData(older, "VALID"));
-        sync();
-        assertThat(state(newerId)).isEqualTo("COMPLETED");
-        assertThat(state(olderId)).isEqualTo("COMPLETED");
-        assertThat(state(erased)).isNull();
-        assertThat(commits.findShasForMetadata(repository.getId(), 50)).isEmpty();
-        assertThat(jdbc.queryForList("SELECT * FROM git_commit WHERE id IN (?, ?) ORDER BY id", empty, uncaptured))
-                .isEqualTo(before);
-        assertThat(contributors(empty)).isEmpty();
-        assertThat(contributors(uncaptured)).isEmpty();
+        assertThat(commits.findShasForMetadata(repository.getId())).containsExactly(fresh, failed);
     }
 
     private void sync() {

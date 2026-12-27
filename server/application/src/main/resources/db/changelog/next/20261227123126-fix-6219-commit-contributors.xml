@@ -5,7 +5,7 @@
             <tableExists tableName="git_commit"/>
             <not><columnExists tableName="git_commit" columnName="metadata_state"/></not>
         </preConditions>
-        <comment>Older commits have no record of the last page. Leave them at NULL so a sync can check one batch at a time. Only new rows start at PENDING.</comment>
+        <comment>Keep the previous selection rule for older commits with NULL. Only new rows start at PENDING.</comment>
         <sql>SET LOCAL lock_timeout = '5s'</sql>
         <addColumn tableName="git_commit">
             <column name="metadata_state" type="VARCHAR(16)"/>

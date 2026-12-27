@@ -75,7 +75,7 @@ public class CommitMetadataEnrichmentService {
     /**
      * Maximum number of commit SHAs to batch in a single GraphQL query.
      */
-    static final int BATCH_SIZE = 50;
+    private static final int BATCH_SIZE = 50;
 
     /** Maximum retry attempts for GraphQL error classification. */
     private static final int MAX_RETRY_ATTEMPTS = 3;
@@ -210,23 +210,14 @@ public class CommitMetadataEnrichmentService {
         }
     }
 
-    /** A webhook does not start a backfill for each commit of a push. */
-    int enrichNewCommits(Long repositoryId, String nameWithOwner, Long scopeId) {
-        return enrichCommitMetadata(repositoryId, nameWithOwner, scopeId, 0);
-    }
-
     /** Returns the number of commits whose first page was stored. */
     public int enrichCommitMetadata(Long repositoryId, String nameWithOwner, @Nullable Long scopeId) {
-        return enrichCommitMetadata(repositoryId, nameWithOwner, scopeId, BATCH_SIZE);
-    }
-
-    private int enrichCommitMetadata(Long repositoryId, String nameWithOwner, @Nullable Long scopeId, int legacyLimit) {
         if (scopeId == null) {
             log.debug("Skipping commit metadata enrichment: reason=noScopeId, repoId={}", repositoryId);
             return 0;
         }
 
-        List<String> unenrichedShas = commitRepository.findShasForMetadata(repositoryId, legacyLimit);
+        List<String> unenrichedShas = commitRepository.findShasForMetadata(repositoryId);
 
         if (unenrichedShas.isEmpty()) {
             log.debug("No commits need metadata enrichment: repoId={}", repositoryId);
@@ -503,7 +494,7 @@ public class CommitMetadataEnrichmentService {
             erasedActors.remove(commitId, actors.authorErased, actors.coAuthorErased, actors.committerErased);
         }
         var stored = new StoredCommit(commitId, sha, actors, pending, authors, prs, valid);
-        // An older row can gain an erasure mark on this page. A stop here must still leave its next page due.
+        // The first contributor can make an older commit ineligible for the initial read. Keep its next page due.
         var state = valid ? Commit.MetadataState.COMPLETED : Commit.MetadataState.FAILED;
         commitRepository.recordMetadataState(
                 repositoryId, List.of(sha), stored.needsFollowUp() ? Commit.MetadataState.PENDING : state);
