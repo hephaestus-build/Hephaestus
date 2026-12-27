@@ -4109,14 +4109,6 @@ export type InstanceLlmSettings = {
 	allowedEgressHosts?: string;
 };
 
-export type InstanceSettings = {
-	etag: string;
-	silentModeChangedAt?: string;
-	silentModeChangedByAccountId?: number;
-	silentModeEngaged: boolean;
-	silentModeReason?: string;
-};
-
 /**
  * Integration kind availability + connection status for this workspace
  */
@@ -9698,6 +9690,17 @@ export type SetTeamWorkRetentionRequest = {
 };
 
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
+
+/**
+ * Silent mode with the tag that a request to turn it off must name in <code>If-Match</code>.
+ */
+export type SilentMode = {
+	changedAt?: string;
+	changedByAccountId?: number;
+	engaged: boolean;
+	etag: string;
+	reason?: string;
+};
 
 /**
  * A Slack channel the app can offer in the workspace channel picker
@@ -15888,37 +15891,6 @@ export type AdminStopRestoreChecksResponses = {
 export type AdminStopRestoreChecksResponse =
 	AdminStopRestoreChecksResponses[keyof AdminStopRestoreChecksResponses];
 
-export type AdminGetInstanceSettingsData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/admin/settings";
-};
-
-export type AdminGetInstanceSettingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminGetInstanceSettingsError =
-	AdminGetInstanceSettingsErrors[keyof AdminGetInstanceSettingsErrors];
-
-export type AdminGetInstanceSettingsResponses = {
-	/**
-	 * OK
-	 */
-	200: InstanceSettings;
-};
-
-export type AdminGetInstanceSettingsResponse =
-	AdminGetInstanceSettingsResponses[keyof AdminGetInstanceSettingsResponses];
-
 export type AdminGetOperatorStatementData = {
 	body?: never;
 	path?: never;
@@ -16310,11 +16282,41 @@ export type WithdrawPublicUsageResponses = {
 export type WithdrawPublicUsageResponse =
 	WithdrawPublicUsageResponses[keyof WithdrawPublicUsageResponses];
 
+export type AdminGetSilentModeData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/settings/silent-mode";
+};
+
+export type AdminGetSilentModeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetSilentModeError = AdminGetSilentModeErrors[keyof AdminGetSilentModeErrors];
+
+export type AdminGetSilentModeResponses = {
+	/**
+	 * OK
+	 */
+	200: SilentMode;
+};
+
+export type AdminGetSilentModeResponse =
+	AdminGetSilentModeResponses[keyof AdminGetSilentModeResponses];
+
 export type AdminUpdateSilentModeData = {
 	body: UpdateSilentModeRequest;
 	headers?: {
 		/**
-		 * Current settings ETag; required when releasing Silent Mode
+		 * ETag of the last read; required when releasing Silent Mode
 		 */
 		"If-Match"?: string;
 	};
@@ -16349,7 +16351,7 @@ export type AdminUpdateSilentModeResponses = {
 	/**
 	 * Silent Mode updated
 	 */
-	200: InstanceSettings;
+	200: SilentMode;
 };
 
 export type AdminUpdateSilentModeResponse =

@@ -265,8 +265,8 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
     }
 
     private void turnOn() {
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version, public_usage_allowed)"
-                + " VALUES (1, true, 0, true) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = true");
+        jdbc.update("INSERT INTO instance_settings (id, public_usage_allowed)"
+                + " VALUES (1, true) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = true");
     }
 
     /**
@@ -431,10 +431,11 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
                 var released = run.submit(() -> service.releaseDue(later.releaseAt()));
                 awaitLockWait("INSERT INTO usage_release");
 
-                // While the run waits on its insert, the brake's row and the switch take writes at once: the run holds
+                // While the run waits on its insert, the operator statement and the switch take writes at once: the run
+                // holds
                 // no lock on the settings row before its final check.
                 var writes = run.submit(() -> {
-                    jdbc.update("UPDATE instance_settings SET silent_mode_reason = silent_mode_reason,"
+                    jdbc.update("UPDATE instance_settings SET operator_name = operator_name,"
                             + " version = version + 1 WHERE id = 1");
                     switchPublicUsage(false);
                     return null;

@@ -2,11 +2,21 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
+import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import java.util.List;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class InstanceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -21,6 +31,15 @@ class InstanceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceInte
 
     @Autowired
     private WebTestClient webTestClient;
+
+    @Autowired
+    private AgentPersonDataCatalog privacy;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void getReturnsDefaultsBeforeAnyUpdate() {
@@ -103,6 +122,49 @@ class InstanceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(fetched).isNotNull();
         assertThat(fetched.allowWorkspaceConnections()).isFalse();
         assertThat(fetched.allowedEgressHosts()).contains("api.anthropic.com");
+    }
+
+    /** An erasure selects its rows first. Another admin can save the settings before the step that clears them. */
+    @Test
+    void shouldKeepTheAdminWhoSavedTheSettingsWhileAnotherAdminIsErased() {
+        webTestClient
+                .put()
+                .uri("/admin/llm/settings")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new UpdateInstanceLlmSettingsRequestDTO("api.openai.com", false))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        long erased = Objects.requireNonNull(
+                accounts.save(new Account("Erased admin")).getId());
+        long other =
+                Objects.requireNonNull(accounts.save(new Account("Other admin")).getId());
+        var store = privacy.contributors().stream()
+                .filter(candidate -> candidate.store().equals("instance_llm_settings"))
+                .map(StillMatchingErasure.class::cast)
+                .findFirst()
+                .orElseThrow();
+        var scope = new PersonScope(erased, List.of(), List.of());
+        jdbc.update("UPDATE instance_llm_settings SET updated_by_account_id = ?", erased);
+        var selection = ((PersonDataContributor) store).select(scope);
+        assertThat(selection.rows()).hasSize(1);
+        jdbc.update("UPDATE instance_llm_settings SET updated_by_account_id = ?", other);
+
+        assertThat(store.reapplyOnRetry())
+                .as("a request then erases with the check")
+                .isTrue();
+        assertThat(store.eraseStillMatching(selection, scope)).isZero();
+        assertThat(updatedBy()).isEqualTo(other);
+
+        jdbc.update("UPDATE instance_llm_settings SET updated_by_account_id = ?", erased);
+        assertThat(store.eraseStillMatching(selection, scope)).isOne();
+        assertThat(updatedBy()).isNull();
+    }
+
+    private @Nullable Long updatedBy() {
+        return jdbc.queryForObject("SELECT updated_by_account_id FROM instance_llm_settings", Long.class);
     }
 
     @Test

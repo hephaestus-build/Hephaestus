@@ -35,8 +35,6 @@ import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -56,6 +54,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -167,9 +166,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     private CredentialBundleConverter credentials;
 
     @Autowired
-    private InstanceSettingsService settings;
-
-    @Autowired
     private ActionExecutor executor;
 
     @Autowired
@@ -185,7 +181,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
     @BeforeEach
     void deliverPublicCopies() {
-        silencedBefore = settings.get().isSilentModeEngaged();
+        silencedBefore = SilentModeRows.isOn(jdbc);
         silence(false);
     }
 
@@ -706,12 +702,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     }
 
     private void silence(boolean engaged) {
-        var current = settings.get();
-        if (current.isSilentModeEngaged() != engaged)
-            settings.updateSilentMode(
-                    engaged,
-                    engaged ? "restored after the GitLab returning problem test" : null,
-                    null,
-                    EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
+        SilentModeRows.set(jdbc, engaged);
     }
 }

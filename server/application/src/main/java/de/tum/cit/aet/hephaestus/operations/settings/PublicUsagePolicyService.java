@@ -79,7 +79,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     public ReleaseGate lockForRelease() {
         settings.lockPublicUsage();
         // The row exists from here on, so the gate has a revision to compare at the end.
-        settings.insertFailSafeSingletonIfMissing();
+        settings.insertSingletonIfMissing();
         var row = settings.readPublicUsageSwitch().orElseThrow();
         return new ReleaseGate(allowed(row), row.getVersion());
     }
@@ -143,7 +143,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
      * commit, after its count and its inserts, so an admin waits at most for that commit.
      */
     private InstanceSettings lockedRow() {
-        settings.insertFailSafeSingletonIfMissing();
+        settings.insertSingletonIfMissing();
         return settings.lockById(InstanceSettings.SINGLETON_ID).orElseThrow();
     }
 

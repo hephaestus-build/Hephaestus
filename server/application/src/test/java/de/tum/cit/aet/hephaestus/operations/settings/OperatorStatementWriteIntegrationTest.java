@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementAdminController.OperatorStatementSettingsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -72,7 +73,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldInsertTheFailSafeRowOnTheFirstSaveAndKeepSilentModeEngaged() {
+    void shouldInsertTheRowOnTheFirstSaveAndLeaveSilentModeAlone() {
         OperatorStatementSettingsDTO initial = get();
         assertThat(initial).isEqualTo(new OperatorStatementSettingsDTO(null, null, false, null, "\"0\""));
 
@@ -83,8 +84,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(saved.name()).isEqualTo("Example University");
         assertThat(saved.notEmployer()).isTrue();
         assertThat(saved.etag()).isNotEqualTo(initial.etag());
-        assertThat(jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class))
-                .isTrue();
+        assertThat(SilentModeRows.exists(jdbc)).isFalse();
     }
 
     @Test
@@ -181,24 +181,14 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldRefuseAFormLoadedBeforeSilentModeWasEngaged() {
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, FALSE, 0)");
+    void shouldSaveAFormLoadedBeforeSilentModeWasTurnedOn() {
+        SilentModeRows.turnOff(jdbc);
         OperatorStatementSettingsDTO loaded = get();
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = TRUE, version = version + 1 WHERE id = 1");
+        SilentModeRows.turnOn(jdbc);
 
-        put(admin(), loaded.etag(), statement("Example University", null, false, null))
-                .expectStatus()
-                .isEqualTo(412)
-                .expectBody(Void.class);
+        save(loaded.etag(), statement("Example University", null, false, null));
 
-        OperatorStatementSettingsDTO saved = save(get().etag(), statement("Example University", null, false, null));
-        assertThat(jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class))
-                .isTrue();
-        // An older replica saves the whole row under the version it read, so the bump makes its save miss.
-        assertThat(jdbc.update("UPDATE instance_settings SET silent_mode_engaged = FALSE, version = version + 1"
-                        + " WHERE id = 1 AND version = 1"))
-                .isZero();
-        assertThat(saved.etag()).isEqualTo("\"2\"");
+        assertThat(SilentModeRows.isOn(jdbc)).isTrue();
     }
 
     private List<@Nullable String> events() {

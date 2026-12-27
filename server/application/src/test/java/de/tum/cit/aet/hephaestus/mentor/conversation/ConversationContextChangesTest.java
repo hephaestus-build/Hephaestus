@@ -7,7 +7,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspa
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.PayloadApplicationEvent;
@@ -47,10 +49,12 @@ class ConversationContextChangesTest extends BaseUnitTest {
         List<Object> published = new ArrayList<>();
         try (var context = new AnnotationConfigApplicationContext()) {
             context.registerBean(ConversationRepository.class, () -> mock(ConversationRepository.class));
-            var removed = mock(ConnectionQueries.Removed.class);
-            context.registerBean(ConnectionQueries.Removed.class, () -> removed);
+            var connections = mock(EndedConnections.class);
+            context.registerBean(EndedConnections.class, () -> connections);
             var ended = new ConnectionLifecycleEvent.Deactivated(9, 5, IntegrationKind.OUTLINE, 2, true);
-            when(removed.isCurrent(ended)).thenReturn(true, false);
+            when(connections.find(ended))
+                    .thenReturn(Optional.of(new EndedConnection(2, null)))
+                    .thenReturn(Optional.empty());
             context.register(ConversationContextChanges.class);
             context.addApplicationListener(event -> {
                 if (event instanceof PayloadApplicationEvent<?> payload) published.add(payload.getPayload());

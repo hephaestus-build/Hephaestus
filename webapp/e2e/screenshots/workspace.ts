@@ -626,7 +626,9 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get("*/admin/product-feedback", () =>
 		HttpResponse.json({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 }),
 	),
-	http.get("*/admin/settings", () => HttpResponse.json({ silentModeEngaged: false, etag: '"1"' })),
+	http.get("*/admin/settings/silent-mode", () =>
+		HttpResponse.json({ engaged: false, etag: '"1"' }),
+	),
 	http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
 	http.get("*/admin/practice-catalog/definition-options", () =>
 		HttpResponse.json(mockPracticeDefinitionOptions),

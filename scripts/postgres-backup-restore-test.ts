@@ -272,16 +272,22 @@ try {
 	// The first start must not claim a clone that has no address row.
 	sql(target, "DELETE FROM connection_public_address WHERE id = 1");
 	lockDown();
-	const heldWithoutAddress = `SELECT silent_mode_engaged AND provider_changes_held AND public_address IS NULL
-		FROM instance_settings JOIN connection_public_address USING (id) WHERE id = 1`;
+	const heldWithoutAddress = `SELECT engaged AND provider_changes_held AND public_address IS NULL
+		FROM silent_mode JOIN connection_public_address USING (id) WHERE id = 1`;
 	if (sql(target, heldWithoutAddress) !== "t") {
 		throw new Error("the lockdown did not create a held address row");
 	}
 
-	// Run both passes on a backup with the pause on the workspace and no address columns.
+	// Run both passes on a backup with silent mode in the instance settings, the pause on the workspace and no address.
 	sql(
 		target,
 		`DROP TABLE connection_public_address;
+		DROP TABLE silent_mode;
+		ALTER TABLE instance_settings
+			ADD COLUMN silent_mode_engaged boolean DEFAULT true NOT NULL,
+			ADD COLUMN silent_mode_reason varchar(500),
+			ADD COLUMN silent_mode_changed_at timestamp(6) with time zone,
+			ADD COLUMN silent_mode_changed_by_account_id bigint;
 		DROP FUNCTION workspace_feedback_sending(bigint);
 		DROP TABLE feedback_settings;
         DROP FUNCTION workspace_review_scope(bigint);
@@ -295,7 +301,7 @@ try {
 			ADD COLUMN practice_delivery_status varchar(16) DEFAULT 'ACTIVE' NOT NULL,
 			ADD COLUMN practice_rollout_revision bigint DEFAULT 0 NOT NULL,
 			ADD COLUMN practice_deliver_to_merged boolean;
-		DELETE FROM databasechangelog WHERE id IN ('1797938765492-1', '1798238920000-1', '1798240695716-1', '1798281147527-1');
+		DELETE FROM databasechangelog WHERE id IN ('1797938765492-1', '1798238920000-1', '1798240695716-1', '1798281147527-1', '1798316401417-1', '1798316401417-2');
 		UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1`,
 	);
 	lockDown();
@@ -316,6 +322,10 @@ try {
 		"SELECT delivery_status || ':' || pause_count FROM feedback_settings JOIN workspace ON id = workspace_id WHERE slug = 'restore-probe'";
 	if (sql(target, pause) !== "PAUSED:1") {
 		throw new Error("the migration did not keep the pause of the lockdown");
+	}
+	const silent = "SELECT engaged || ':' || reason FROM silent_mode WHERE id = 1";
+	if (sql(target, silent) !== "true:Restore clone: pre-boot safety lock") {
+		throw new Error("the migration did not keep the Silent Mode of the lockdown");
 	}
 	lockDown();
 	if (

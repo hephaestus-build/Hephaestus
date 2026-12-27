@@ -219,8 +219,23 @@ class ProviderEventErrorHandlerTest extends BaseUnitTest {
                 Arguments.of(Duration.ZERO, NOON.plus(Duration.ofHours(7)), Duration.ofHours(7)),
                 Arguments.of(Duration.ofHours(5), NOON.plus(Duration.ofHours(2)), Duration.ofHours(2)),
                 Arguments.of(Duration.ofHours(6), NOON.plus(Duration.ofHours(1)), Duration.ofHours(1)),
+                // At the end of the window, not after it.
+                Arguments.of(Duration.ofHours(5), NOON.plus(Duration.ofHours(1)), Duration.ofHours(1)),
                 // A time that no provider means.
                 Arguments.of(Duration.ZERO, Instant.MAX, Duration.ofDays(1)));
+    }
+
+    @Test
+    void shouldRetryAnEventWhoseProviderLimitEndsJustInsideItsWindow() {
+        var until = NOON.plus(Duration.ofHours(1)).minusSeconds(1);
+
+        atNoon().handleFailure(
+                        failingSince(NOON.minus(Duration.ofHours(5))), new ProviderReply.ThrottleException(until));
+
+        var delay = ArgumentCaptor.forClass(Duration.class);
+        verify(store).retry(eq(1L), eq(1), delay.capture(), eq(ProviderEventStore.RetryKind.TRANSIENT));
+        assertThat(delay.getValue()).isGreaterThanOrEqualTo(Duration.between(NOON, until));
+        verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
     }
 
     private ProviderEventErrorHandler atNoon() {

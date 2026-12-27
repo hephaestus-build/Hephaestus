@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.delivery.silentmode;
 
 import de.tum.cit.aet.hephaestus.accounts.access.EarlierPasskeyCheckSuffices;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
@@ -18,6 +18,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -33,32 +34,20 @@ import org.springframework.web.bind.annotation.RestController;
 
 @ConditionalOnServerRole
 @RestController
-@RequestMapping("/admin/settings")
+@RequestMapping("/admin/settings/silent-mode")
 @Tag(name = "Instance Settings", description = "Instance-wide operator settings")
 @RequireInstanceAdmin
-public class InstanceSettingsAdminController {
+@RequiredArgsConstructor
+public class SilentModeAdminController {
+    private final SilentModeService silentMode;
 
-    private final InstanceSettingsService instanceSettingsService;
-
-    InstanceSettingsAdminController(InstanceSettingsService instanceSettingsService) {
-        this.instanceSettingsService = instanceSettingsService;
-    }
-
-    public record InstanceSettingsDTO(
-            @NonNull Boolean silentModeEngaged,
+    /** Silent mode with the tag that a request to turn it off must name in {@code If-Match}. */
+    public record SilentModeDTO(
+            @NonNull Boolean engaged,
             @NonNull String etag,
-            @Nullable String silentModeReason,
-            @Nullable Instant silentModeChangedAt,
-            @Nullable Long silentModeChangedByAccountId) {
-        static InstanceSettingsDTO from(InstanceSettings settings) {
-            return new InstanceSettingsDTO(
-                    settings.isSilentModeEngaged(),
-                    EntityTagPrecondition.format(Long.toString(settings.getVersion())),
-                    settings.getSilentModeReason(),
-                    settings.getSilentModeChangedAt(),
-                    settings.getSilentModeChangedByAccountId());
-        }
-    }
+            @Nullable String reason,
+            @Nullable Instant changedAt,
+            @Nullable Long changedByAccountId) {}
 
     public record UpdateSilentModeRequestDTO(
             // Boxed on purpose: a primitive would let Jackson default a missing field to false, silently
@@ -67,17 +56,17 @@ public class InstanceSettingsAdminController {
             @Nullable @Size(max = 500) String reason) {}
 
     @GetMapping
-    @Operation(summary = "Get instance settings", operationId = "adminGetInstanceSettings")
-    public ResponseEntity<InstanceSettingsDTO> get() {
-        return response(instanceSettingsService.get());
+    @Operation(summary = "Get the instance-wide silent mode", operationId = "adminGetSilentMode")
+    public ResponseEntity<SilentModeDTO> get() {
+        return response(silentMode.current());
     }
 
-    @PatchMapping("/silent-mode")
+    @PatchMapping
     @Operation(summary = "Engage or release the instance-wide silent mode", operationId = "adminUpdateSilentMode")
     @ApiResponse(
             responseCode = "200",
             description = "Silent Mode updated",
-            content = @Content(schema = @Schema(implementation = InstanceSettingsDTO.class)))
+            content = @Content(schema = @Schema(implementation = SilentModeDTO.class)))
     @ApiResponse(
             responseCode = "412",
             description = "The supplied ETag is stale",
@@ -94,13 +83,13 @@ public class InstanceSettingsAdminController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @EarlierPasskeyCheckSuffices(
             reason = "turning silent mode on is the emergency brake; turning it off asks for a new passkey check in"
-                    + " InstanceSettingsService.releaseSilentMode")
+                    + " SilentModeService.turnOff")
     @RecentSignInExempt(
             reason = "turning silent mode on is the emergency brake, and a sign-in prompt would delay it;"
-                    + " turning it off asks in InstanceSettingsService.releaseSilentMode")
+                    + " turning it off asks in SilentModeService.turnOff")
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "SILENT_MODE_CHANGED")
-    public ResponseEntity<InstanceSettingsDTO> updateSilentMode(
-            @Parameter(description = "Current settings ETag; required when releasing Silent Mode")
+    public ResponseEntity<SilentModeDTO> updateSilentMode(
+            @Parameter(description = "ETag of the last read; required when releasing Silent Mode")
                     @RequestHeader(name = HttpHeaders.IF_MATCH, required = false)
                     @Nullable
                     String ifMatch,
@@ -108,13 +97,15 @@ public class InstanceSettingsAdminController {
         long actor = CurrentAccount.requireId();
         return response(
                 body.engaged()
-                        ? instanceSettingsService.updateSilentMode(true, body.reason(), actor, null)
-                        : instanceSettingsService.releaseSilentMode(
-                                actor, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch)));
+                        ? silentMode.turnOn(body.reason(), actor)
+                        : silentMode.turnOff(actor, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch)));
     }
 
-    private static ResponseEntity<InstanceSettingsDTO> response(InstanceSettings settings) {
-        InstanceSettingsDTO body = InstanceSettingsDTO.from(settings);
-        return ResponseEntity.ok().eTag(body.etag()).body(body);
+    private static ResponseEntity<SilentModeDTO> response(SilentModeState state) {
+        String etag = EntityTagPrecondition.format(state.tag());
+        return ResponseEntity.ok()
+                .eTag(etag)
+                .body(new SilentModeDTO(
+                        state.engaged(), etag, state.reason(), state.changedAt(), state.changedByAccountId()));
     }
 }

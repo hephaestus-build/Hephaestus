@@ -40,10 +40,10 @@ class OperatorStatementService {
             boolean notEmployer,
             @Nullable String supportResources) {}
 
-    /** The settings row, or the fail-safe values that a first write starts from. Inserts no row. */
+    /** The settings row, or the empty values that a first write starts from. Inserts no row. */
     @Transactional(readOnly = true)
     public InstanceSettings current() {
-        return settings.findById(InstanceSettings.SINGLETON_ID).orElseGet(InstanceSettings::failSafeDefault);
+        return settings.findById(InstanceSettings.SINGLETON_ID).orElseGet(InstanceSettings::unset);
     }
 
     @Transactional
@@ -61,8 +61,7 @@ class OperatorStatementService {
         }
 
         lockActingAdmin();
-        // A first write starts from the fail-safe row, with silent mode engaged.
-        settings.insertFailSafeSingletonIfMissing();
+        settings.insertSingletonIfMissing();
         InstanceSettings row = settings.lockById(InstanceSettings.SINGLETON_ID).orElseThrow();
         EntityTagPrecondition.requireExact(precondition, Long.toString(row.getVersion()));
 
@@ -77,8 +76,8 @@ class OperatorStatementService {
         row.setOperatorStatementUrl(statementUrl);
         row.setOperatorNotEmployer(requested.notEmployer());
         row.setSupportResources(supportResources);
-        // The row lock holds off a silent-mode change, so the full-row update writes the brake as it stands. The
-        // version bump makes the stale full-row save of an older replica fail instead of restoring an old statement.
+        // The row lock holds off a change of the public usage page, so the full-row update writes that page as it
+        // stands. The version bump makes a stale full-row save fail instead of restoring an old statement.
         InstanceSettings saved = settings.saveAndFlush(row);
         record(previousNotEmployer, requested.notEmployer());
         return saved;

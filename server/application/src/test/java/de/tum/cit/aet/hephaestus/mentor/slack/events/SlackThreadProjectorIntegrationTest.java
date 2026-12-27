@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -110,9 +109,6 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MessageTeams slackConnections;
-
-    @Autowired
-    private ConnectionQueries activeConnections;
 
     @Autowired
     private AccountIdentityQuery accountIdentities;
@@ -599,7 +595,6 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 objectMapper,
                 personCopies,
                 slackConnections,
-                activeConnections,
                 accountIdentities,
                 accounts,
                 providers,

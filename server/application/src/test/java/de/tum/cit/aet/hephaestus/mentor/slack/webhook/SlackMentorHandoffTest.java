@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission.Answer;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -150,7 +149,6 @@ class SlackMentorHandoffTest extends BaseUnitTest {
         var handoff = new SlackMentorHandoff(
                 deletions,
                 slack,
-                mock(ConnectionQueries.class),
                 mock(SlackConversationIdentityResolver.class),
                 mentor,
                 channels,

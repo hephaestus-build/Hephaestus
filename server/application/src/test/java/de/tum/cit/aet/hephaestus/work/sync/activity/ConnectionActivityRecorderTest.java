@@ -14,9 +14,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
 import java.time.Clock;
@@ -41,7 +42,10 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     private static final long OTHER_CONNECTION_ID = 20L;
 
     @Mock
-    private ConnectionQueries.Activity connections;
+    private ActiveConnections connections;
+
+    @Mock
+    private ConnectionLocks locks;
 
     @Mock
     private ConnectionActivityRepository activityRepository;
@@ -67,7 +71,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
         recorder = new ConnectionActivityRecorder(
-                connections, activityRepository, eventPublisher, clock, transactionTemplate);
+                connections, locks, activityRepository, eventPublisher, clock, transactionTemplate);
     }
 
     @Test
@@ -152,18 +156,18 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
 
     private void stubActiveConnection(long workspaceId, IntegrationKind kind, long connectionId) {
         when(connections.findActiveId(workspaceId, kind)).thenReturn(Optional.of(connectionId));
-        when(connections.holdForActivity(workspaceId, connectionId)).thenReturn(true);
+        when(locks.shareActive(workspaceId, connectionId)).thenReturn(true);
     }
 
     @Test
     void shouldDiscardTheCachedConnectionWhenItIsNoLongerActive() {
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, CONNECTION_ID);
-        when(connections.holdForActivity(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true, false);
+        when(locks.shareActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true, false);
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
         clock.advance(Duration.ofSeconds(16));
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
 
-        verify(connections, times(2)).holdForActivity(WORKSPACE_ID, CONNECTION_ID);
+        verify(locks, times(2)).shareActive(WORKSPACE_ID, CONNECTION_ID);
         verify(activityRepository).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), eq("push"));
         verify(eventPublisher).publishEvent(any(SyncStateChangedEvent.class));
     }

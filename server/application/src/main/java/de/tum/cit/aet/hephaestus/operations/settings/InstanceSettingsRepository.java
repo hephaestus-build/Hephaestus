@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.operations.settings;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
-import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,7 +19,7 @@ interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Lon
 
     /**
      * The lock that releases of the public usage page take in turn across replicas, until their transaction ends. It is
-     * not the settings row, so a long release never holds back the silent-mode brake, the switch or a withdrawal.
+     * not the settings row, so a long release never holds back the switch or a withdrawal.
      */
     @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext('hephaestus.public-usage'))", nativeQuery = true)
     int lockPublicUsage();
@@ -63,26 +62,9 @@ interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Lon
             """)
     Optional<LastRestore> findLastRestore();
 
-    @Query(
-            value = "SELECT COALESCE((SELECT silent_mode_engaged FROM instance_settings WHERE id = 1), TRUE)",
-            nativeQuery = true)
-    boolean readSilentModeEngaged();
-
     @Modifying
     @Query(
-            value = "INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, TRUE, 0) "
-                    + "ON CONFLICT (id) DO NOTHING",
+            value = "INSERT INTO instance_settings (id, version) VALUES (1, 0) ON CONFLICT (id) DO NOTHING",
             nativeQuery = true)
-    int insertFailSafeSingletonIfMissing();
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(
-            value =
-                    "UPDATE instance_settings SET silent_mode_engaged = TRUE, silent_mode_reason = :reason, "
-                            + "silent_mode_changed_at = :changedAt, silent_mode_changed_by_account_id = :actor, version = version + 1 WHERE id = 1",
-            nativeQuery = true)
-    int engageSilentMode(
-            @Param("reason") @Nullable String reason,
-            @Param("changedAt") Instant changedAt,
-            @Param("actor") @Nullable Long actor);
+    int insertSingletonIfMissing();
 }

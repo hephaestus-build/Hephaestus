@@ -1,14 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAudience;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -18,23 +16,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class SlackTurnGrantAdapterTest extends BaseUnitTest {
-    private final ConnectionQueries connections = mock(ConnectionQueries.class);
+    private final MessageTeams teams = mock(MessageTeams.class);
     private final SlackConversationIdentityResolver identities = mock(SlackConversationIdentityResolver.class);
     private final PersonalContextGrants grants = mock(PersonalContextGrants.class);
-    private final SlackTurnGrantAdapter adapter = new SlackTurnGrantAdapter(connections, identities, grants);
+    private final SlackTurnGrantAdapter adapter = new SlackTurnGrantAdapter(teams, identities, grants);
 
     @BeforeEach
     void connect() {
-        when(connections.findActive(1L, IntegrationKind.SLACK))
-                .thenReturn(Optional.of(new ConnectionQueries.ConnectionView(
-                        3L, IntegrationKind.SLACK, ConnectionState.ACTIVE, "T1", "Slack")));
+        when(teams.findActive(1L)).thenReturn(Optional.of(messageTeam("T1", null)));
     }
 
     @Test
     void shouldRejectTheBoundDirectMessageWhenTheConnectionBelongsToAnotherTeam() {
         assertThat(adapter.allowsPersonalContext(1L, 2L, "slack:T2:D1:1.0", new ConversationAudience("T2", "D1", "U1")))
                 .isFalse();
-        verify(connections).findActive(1L, IntegrationKind.SLACK);
         verifyNoInteractions(identities, grants);
     }
 

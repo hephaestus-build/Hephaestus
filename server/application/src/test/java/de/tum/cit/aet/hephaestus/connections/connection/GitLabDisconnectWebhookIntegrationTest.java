@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
@@ -107,10 +108,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void rememberSilentMode() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
-        jdbc.update(
-                "INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, TRUE) ON CONFLICT (id) DO NOTHING");
-        silentModeBefore = Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class));
+        silentModeBefore = SilentModeRows.isOn(jdbc);
     }
 
     @BeforeEach
@@ -261,7 +259,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setSilentMode(boolean engaged) {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = ? WHERE id = 1", engaged);
+        SilentModeRows.set(jdbc, engaged);
     }
 
     private void disconnect(Connection connection) {

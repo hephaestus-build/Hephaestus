@@ -7,8 +7,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGran
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -37,6 +40,9 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
 
     @Autowired
     private SlackConnectionResolver resolver;
@@ -138,13 +144,13 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         removeAndKeep(workspace, "T-REMOVED");
 
         assertThat(resolver.findStoredWorkspaceId("T-REMOVED")).contains(workspace.getId());
-        assertThat(resolver.findStoredTeamId(workspace.getId())).contains("T-REMOVED");
         assertThat(resolver.findWorkspaceId("T-REMOVED")).isEmpty();
         assertThat(resolver.findActive(workspace.getId())).isEmpty();
     }
 
     @Test
     void shouldPreferTheActiveConnectionForAChangeOfStoredMessages() {
+        removeAndKeep(workspace(), "T-BOTH");
         removeAndKeep(workspace(), "T-BOTH");
         Workspace now = workspace();
         connect(now, "T-BOTH", ConnectionState.ACTIVE);
@@ -161,6 +167,56 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(resolver.findStoredWorkspaceId("T-ERASED")).isEmpty();
         assertThat(resolver.findStoredWorkspaceId("T-TWICE")).isEmpty();
         assertThat(resolver.findStoredWorkspaceId("")).isEmpty();
+    }
+
+    @Test
+    void shouldListTheStoredTeamsWithTheActiveOneFirst() {
+        Workspace workspace = workspace();
+        connect(workspace, "T-LIST-ERASED", ConnectionState.DISCONNECTED);
+        Connection sooner = removeAndKeep(workspace, "T-LIST-SOONER", Duration.ofDays(1));
+        Connection later = removeAndKeep(workspace, "T-LIST-LATER", Duration.ofDays(2));
+        Connection active = connect(workspace, "T-LIST-ACTIVE", ConnectionState.ACTIVE);
+        long id = workspace.getId();
+
+        assertThat(resolver.findStored(id))
+                .containsExactly(
+                        new StoredTeam(id, active.getId(), "T-LIST-ACTIVE", null, false),
+                        new StoredTeam(id, later.getId(), "T-LIST-LATER", null, true),
+                        new StoredTeam(id, sooner.getId(), "T-LIST-SOONER", null, true));
+        assertThat(resolver.findStored(workspace().getId())).isEmpty();
+    }
+
+    @Test
+    void shouldListEachWorkspaceThatStoresMessagesOnce() {
+        Workspace connected = workspace();
+        connect(connected, "T-SWEEP-ACTIVE", ConnectionState.ACTIVE);
+        removeAndKeep(connected, "T-SWEEP-BEFORE");
+        Workspace removed = workspace();
+        removeAndKeep(removed, "T-SWEEP-REMOVED");
+        Workspace erased = workspace();
+        connect(erased, "T-SWEEP-ERASED", ConnectionState.DISCONNECTED);
+
+        assertThat(resolver.findStoredWorkspaceIds())
+                .doesNotContain(erased.getId())
+                .containsOnlyOnce(connected.getId(), removed.getId());
+    }
+
+    /** Reviews wait on this answer. A suspended workspace must not turn it into an ended connection. */
+    @Test
+    void shouldSayThatTheTokenIsRefusedAlsoWhileTheWorkspaceIsSuspended() {
+        Workspace workspace = workspace();
+        Connection connection = connect(workspace, "T-REFUSED", ConnectionState.ACTIVE);
+        Instant since = Instant.parse("2026-09-02T00:00:00Z");
+        ConnectionFixtures.report(connection, ConnectionProblemType.CREDENTIAL_REFUSED, since);
+        connection = connections.saveAndFlush(connection);
+        workspace.suspend();
+        workspaces.saveAndFlush(workspace);
+
+        assertThat(resolver.findUse(workspace.getId())).isEqualTo(ConnectionFixtures.TOKEN_REFUSED);
+        assertThat(resolver.removedAt(workspace.getId())).contains(since);
+        assertThat(resolver.findActive(workspace.getId()))
+                .contains(new MessageTeam(
+                        workspace.getId(), "T-REFUSED", null, connection.fencingToken(), connection.getActivatedAt()));
     }
 
     /** The person was eligible in the team of the first read, so the team that connects meanwhile gets no reply. */
@@ -188,9 +244,13 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private void removeAndKeep(Workspace workspace, String team) {
+        removeAndKeep(workspace, team, Duration.ofDays(1));
+    }
+
+    private Connection removeAndKeep(Workspace workspace, String team, Duration untilErasure) {
         Connection connection = new Connection(workspace.getId(), IntegrationKind.SLACK, slack(team, null));
-        ConnectionFixtures.removeAndKeepData(connection, Instant.now().plus(Duration.ofDays(1)));
-        connections.saveAndFlush(connection);
+        ConnectionFixtures.removeAndKeepData(connection, Instant.now().plus(untilErasure));
+        return connections.saveAndFlush(connection);
     }
 
     private Workspace workspace() {
@@ -198,8 +258,8 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         return createWorkspace(slug, "Slack team", slug, AccountType.ORG, persistUser(slug + "-owner"));
     }
 
-    private void connect(Workspace workspace, String team, ConnectionState state) {
-        connect(workspace, team, state, null);
+    private Connection connect(Workspace workspace, String team, ConnectionState state) {
+        return connect(workspace, team, state, null);
     }
 
     private Connection connect(Workspace workspace, String team, ConnectionState state, @Nullable String bot) {

@@ -189,7 +189,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Fleet-wide public keys that verify attempt tokens; a token's workspace is a signed claim
             "AttemptPublicKey",
             "PublicAddress", // One origin and hold for all connections of this instance
-            "InstanceSettings", // Singleton instance-wide operator settings (silent-mode brake)
+            "InstanceSettings", // Singleton instance-wide operator settings
+            "SilentMode", // One state for all sends of this instance
             "PublicActivityChoice", // Whether workspaces of this instance may publish their activity page
             "ReleaseStart", // The releases this instance started, before its rollouts were recorded
             "ReleaseActivation", // Each rollout of this instance's server, by its Deployment revision
