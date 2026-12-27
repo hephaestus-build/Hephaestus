@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
@@ -259,13 +260,13 @@ public class FeedbackSendQueue {
                         .ifPresent(id -> payload.put("waitsForProofOf", id.toString()));
             String idempotencyKey = ownerPrefix + TimeOrderedIds.next() + ":" + action.name();
             actions.enqueue(ActionRequest.keyedByIdempotency(
-                    kindOf(action),
+                    ActionKind.WORK_COMMENT,
                     workspaceId,
                     outboxLane,
                     idempotencyKey,
                     payload,
                     new ActionRequest.Options(
-                            row.getDeveloperId(), MAX_ATTEMPTS, deadline, null, restoreScope(row, action))));
+                            row.getDeveloperId(), MAX_ATTEMPTS, deadline, null, restoreScope(row, action), action)));
             return;
         }
         String providerTarget =
@@ -280,7 +281,7 @@ public class FeedbackSendQueue {
         }
         payload.put(COPY_LANE, copyLane).put("copyGeneration", generation);
         actions.enqueue(new ActionRequest(
-                kindOf(action),
+                ActionKind.WORK_COMMENT,
                 workspaceId,
                 outboxLane,
                 ownerPrefix + copyLane + ":w" + generation + ":" + action.name(),
@@ -290,7 +291,9 @@ public class FeedbackSendQueue {
                 MAX_ATTEMPTS,
                 deadline,
                 null,
-                restoreScope(row, action)));
+                restoreScope(row, action),
+                Wanted.PRESENT,
+                action));
     }
 
     private RestoreScope restoreScope(Feedback row, FeedbackSendAction action) {
@@ -304,15 +307,6 @@ public class FeedbackSendQueue {
                 .map(work -> new RestoreScope.Target(
                         work.target(), Objects.requireNonNullElse(work.createdAt(), Instant.EPOCH)))
                 .orElseGet(() -> new RestoreScope.Target("item:" + item, Instant.EPOCH));
-    }
-
-    /** The kind of action that carries out a send. */
-    public static ActionKind kindOf(FeedbackSendAction action) {
-        return switch (action) {
-            case POST, READBACK -> ActionKind.DELIVER_FEEDBACK;
-            case EDIT -> ActionKind.EDIT_FEEDBACK;
-            case RETRACT -> ActionKind.RETRACT_FEEDBACK;
-        };
     }
 
     /** The feedback's lane for corrections, provider reads, and sends whose target is unavailable. */

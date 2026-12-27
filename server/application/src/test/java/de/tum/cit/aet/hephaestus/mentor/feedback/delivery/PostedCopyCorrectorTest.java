@@ -50,7 +50,7 @@ class PostedCopyCorrectorTest {
     static final ActionAttempt OWNER = new ActionAttempt(
             UUID.randomUUID(),
             1L,
-            ActionKind.RETRACT_FEEDBACK,
+            ActionKind.WORK_COMMENT,
             "feedback:" + UUID.randomUUID() + ":1:RETRACT",
             "v0:key",
             JsonNodeFactory.instance.objectNode(),
@@ -142,7 +142,7 @@ class PostedCopyCorrectorTest {
         var owner = new ActionAttempt(
                 OWNER.id(),
                 1L,
-                ActionKind.RETRACT_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 OWNER.idempotencyKey(),
                 "v0:key",
                 JsonNodeFactory.instance.objectNode(),
@@ -248,7 +248,7 @@ class PostedCopyCorrectorTest {
         var owner = new ActionAttempt(
                 OWNER.id(),
                 1L,
-                ActionKind.RETRACT_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 OWNER.idempotencyKey(),
                 "v0:key",
                 JsonNodeFactory.instance.objectNode(),
