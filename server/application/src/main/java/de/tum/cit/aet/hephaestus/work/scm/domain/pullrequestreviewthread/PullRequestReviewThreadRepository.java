@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -32,6 +33,28 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
     boolean existsEmptyByParentId(@Param("parentId") long parentId);
 
     Optional<PullRequestReviewThread> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+
+    /**
+     * GitHub can list a different first comment after a deletion. A surviving comment identifies its thread even
+     * when the webhook stored no node id or an earlier sync gave the same node id to an empty copy.
+     * Return a scalar so the resolution writer can lock the row before it loads the entity.
+     */
+    @Query("""
+            SELECT t.nativeId FROM PullRequestReviewThread t
+            LEFT JOIN t.comments c ON c.nativeId IN :commentIds
+            WHERE t.providerId = :providerId AND t.pullRequest.id = :pullRequestId
+              AND (t.nodeId = :nodeId OR c.id IS NOT NULL OR t.nativeId = :firstId)
+            ORDER BY CASE WHEN c.id IS NOT NULL THEN 0
+                          WHEN t.nodeId = :nodeId AND t.comments IS NOT EMPTY THEN 1
+                          WHEN t.nodeId = :nodeId THEN 2 ELSE 3 END, t.id
+            LIMIT 1
+            """)
+    Optional<Long> findGitHubThreadNativeId(
+            @Param("providerId") long providerId,
+            @Param("pullRequestId") long pullRequestId,
+            @Param("nodeId") @Nullable String nodeId,
+            @Param("commentIds") List<Long> commentIds,
+            @Param("firstId") long firstId);
 
     /**
      * Records the thread's node id when it has none. It writes only that column, so a resolution that a webhook

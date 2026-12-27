@@ -126,7 +126,7 @@ public class GitHubPullRequestReviewCommentProcessor {
             return null;
         }
 
-        return processCreatedInternal(dto, pr, context);
+        return processCreatedInternal(dto, pr, null, context);
     }
 
     /**
@@ -202,7 +202,20 @@ public class GitHubPullRequestReviewCommentProcessor {
             }
         }
 
-        return processCreatedInternal(dto, pr, context);
+        return processCreatedInternal(dto, pr, null, context);
+    }
+
+    /** GraphQL supplies the thread even when the comment no longer names a parent. */
+    @Transactional
+    public @Nullable PullRequestReviewComment processCreated(
+            GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto,
+            PullRequest pr,
+            PullRequestReviewThread thread,
+            ProcessingContext context) {
+        return commentRepository
+                .findByNativeIdAndProviderId(
+                        Objects.requireNonNull(dto.id()), Objects.requireNonNull(context.providerId()))
+                .orElseGet(() -> processCreatedInternal(dto, pr, thread, context));
     }
 
     /**
@@ -211,13 +224,14 @@ public class GitHubPullRequestReviewCommentProcessor {
     private @Nullable PullRequestReviewComment processCreatedInternal(
             GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto,
             PullRequest pr,
+            @Nullable PullRequestReviewThread syncedThread,
             @NonNull ProcessingContext context) {
         long repositoryId = Objects.requireNonNull(context.repository()).getId();
         if (deletedItems.contains(repositoryId, DeletedItemKind.REVIEW_COMMENT, Objects.requireNonNull(dto.id()))) {
             log.debug("Skipped review comment: reason=deletedOnGitHub, commentId={}", dto.id());
             return null;
         }
-        PullRequestReviewThread thread = resolveThread(dto, pr);
+        PullRequestReviewThread thread = syncedThread != null ? syncedThread : resolveThread(dto, pr);
         PullRequestReviewComment comment = createComment(dto, pr, thread);
 
         PullRequestReviewComment saved = commentRepository.save(comment);

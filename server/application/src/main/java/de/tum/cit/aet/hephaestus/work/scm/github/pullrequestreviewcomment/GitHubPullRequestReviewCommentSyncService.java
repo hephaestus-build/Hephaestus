@@ -32,11 +32,9 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHCommentAuthorAssociation;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHDiffSide;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewThreadConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubReviewThreadDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO;
@@ -178,16 +176,19 @@ public class GitHubPullRequestReviewCommentSyncService {
             return ThreadSync.NOTHING;
         }
 
-        // Get the first comment to determine the thread ID (use its databaseId as thread ID)
         var firstComment = graphQlComments.get(0);
-        Long threadId = extractDatabaseId(firstComment);
-        if (threadId == null) {
+        Long firstId = extractDatabaseId(firstComment);
+        if (firstId == null) {
             log.warn("Skipped thread: reason=missingDatabaseIdOnFirstComment, threadId={}", threadDto.nodeId());
             return new ThreadSync(0, SyncResult.Status.COMPLETED_WITH_WARNINGS);
         }
 
-        // Create or update the thread, passing the first comment to set timestamps
-        PullRequestReviewThread thread = getOrCreateThreadFromDto(threadId, threadDto, pullRequest, firstComment);
+        var commentIds = graphQlComments.stream()
+                .map(this::extractDatabaseId)
+                .filter(Objects::nonNull)
+                .toList();
+        PullRequestReviewThread thread =
+                getOrCreateThreadFromDto(firstId, commentIds, threadDto, pullRequest, firstComment);
 
         return new ThreadSync(storeComments(graphQlComments, thread, pullRequest, scopeId), read);
     }
@@ -207,12 +208,9 @@ public class GitHubPullRequestReviewCommentSyncService {
         for (var graphQlComment : graphQlComments) {
             GitHubReviewCommentDTO dto = convertToDTO(graphQlComment, thread);
             if (dto != null) {
-                PullRequestReviewComment comment = commentProcessor.processCreated(
-                        dto, pullRequest.requireRepository().getId(), pullRequest.getNumber(), context);
+                PullRequestReviewComment comment = commentProcessor.processCreated(dto, pullRequest, thread, context);
                 if (comment != null) {
                     synced++;
-                    // After GitHub deletes the first comment, it lists the rest as a thread of its next comment. A
-                    // stored comment stays in its old thread then and can be the root of that one only.
                     if (rootComment == null && belongsTo(thread, comment)) {
                         rootComment = comment;
                     }
@@ -383,24 +381,27 @@ public class GitHubPullRequestReviewCommentSyncService {
      * Since PullRequestReviewThread in GitHub's GraphQL API doesn't have timestamp fields,
      * we derive the thread's createdAt and updatedAt from the first (root) comment's timestamps.
      *
-     * @param threadId     the thread ID (first comment's databaseId)
+     * @param firstId the native id to use if this thread is new
+     * @param commentIds the ids GitHub lists in the thread now
      * @param threadDto    the thread DTO data
      * @param pullRequest  the pull request the thread belongs to
      * @param firstComment the first comment in the thread (used for timestamps)
      * @return the created or existing thread
      */
     private PullRequestReviewThread getOrCreateThreadFromDto(
-            Long threadId,
+            long firstId,
+            List<Long> commentIds,
             GitHubReviewThreadDTO threadDto,
             PullRequest pullRequest,
             GHPullRequestReviewComment firstComment) {
         Long providerId = pullRequest.requireRepository().getProviderId();
         return threadRepository
-                .findByNativeIdAndProviderId(threadId, providerId)
+                .findGitHubThreadNativeId(providerId, pullRequest.getId(), threadDto.nodeId(), commentIds, firstId)
+                .flatMap(id -> threadRepository.findByNativeIdAndProviderId(id, providerId))
                 .map(thread -> completeNodeId(thread, threadDto.nodeId()))
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
-                    thread.setNativeId(threadId);
+                    thread.setNativeId(firstId);
                     thread.setProviderId(pullRequest.requireRepository().getProviderId());
                     thread.setNodeId(threadDto.nodeId());
                     thread.setPullRequest(pullRequest);
@@ -462,110 +463,6 @@ public class GitHubPullRequestReviewCommentSyncService {
             case "RIGHT" -> PullRequestReviewComment.Side.RIGHT;
             default -> null;
         };
-    }
-
-    /**
-     * Reads the remaining comments of a raw GraphQL review thread from GitHub, with no transaction open, so that the
-     * thread holds all of them.
-     *
-     * @param graphQlThread the GraphQL review thread, whose comments connection receives the remaining comments
-     * @return how the read of the thread's comments ended
-     */
-    private SyncResult.Status completeGraphQlThread(GHPullRequestReviewThread graphQlThread, Long scopeId) {
-        GHPullRequestReviewCommentConnection commentsConnection = graphQlThread.getComments();
-        if (commentsConnection == null || commentsConnection.getNodes() == null) {
-            return SyncResult.Status.COMPLETED;
-        }
-        var commentsPageInfo = commentsConnection.getPageInfo();
-        if (commentsPageInfo == null || !Boolean.TRUE.equals(commentsPageInfo.getHasNextPage())) {
-            return SyncResult.Status.COMPLETED;
-        }
-        return fetchAllRemainingThreadComments(
-                graphQlThread.getId(), commentsConnection, commentsPageInfo.getEndCursor(), scopeId);
-    }
-
-    private ThreadSync writeGraphQlThread(
-            GHPullRequestReviewThread graphQlThread, PullRequest pullRequest, Long scopeId, SyncResult.Status read) {
-        GHPullRequestReviewCommentConnection commentsConnection = graphQlThread.getComments();
-        if (commentsConnection == null || commentsConnection.getNodes() == null) {
-            return ThreadSync.NOTHING;
-        }
-
-        var graphQlComments = commentsConnection.getNodes();
-        if (graphQlComments.isEmpty()) {
-            return ThreadSync.NOTHING;
-        }
-
-        // Get the first comment to determine the thread ID (use its databaseId as thread ID)
-        var firstComment = graphQlComments.get(0);
-        Long threadId = extractDatabaseId(firstComment);
-        if (threadId == null) {
-            log.warn("Skipped thread: reason=missingDatabaseIdOnFirstComment, threadId={}", graphQlThread.getId());
-            return new ThreadSync(0, SyncResult.Status.COMPLETED_WITH_WARNINGS);
-        }
-
-        // Create or update the thread, passing the first comment to set timestamps
-        PullRequestReviewThread thread =
-                getOrCreateThreadFromGraphQl(threadId, graphQlThread, pullRequest, firstComment);
-
-        return new ThreadSync(storeComments(graphQlComments, thread, pullRequest, scopeId), read);
-    }
-
-    /**
-     * Gets or creates a thread based on raw GraphQL data.
-     * <p>
-     * Used internally when processing threads fetched directly from GraphQL API.
-     *
-     * @param threadId      the thread ID (first comment's databaseId)
-     * @param graphQlThread the GraphQL thread data
-     * @param pullRequest   the pull request the thread belongs to
-     * @param firstComment  the first comment in the thread (used for timestamps)
-     * @return the created or existing thread
-     */
-    private PullRequestReviewThread getOrCreateThreadFromGraphQl(
-            Long threadId,
-            GHPullRequestReviewThread graphQlThread,
-            PullRequest pullRequest,
-            GHPullRequestReviewComment firstComment) {
-        Long providerId = pullRequest.requireRepository().getProviderId();
-        return threadRepository
-                .findByNativeIdAndProviderId(threadId, providerId)
-                .map(thread -> completeNodeId(thread, graphQlThread.getId()))
-                .orElseGet(() -> {
-                    PullRequestReviewThread thread = new PullRequestReviewThread();
-                    thread.setNativeId(threadId);
-                    thread.setProviderId(pullRequest.requireRepository().getProviderId());
-                    thread.setNodeId(graphQlThread.getId());
-                    thread.setPullRequest(pullRequest);
-                    thread.setPath(graphQlThread.getPath());
-                    thread.setLine(graphQlThread.getLine());
-                    thread.setStartLine(graphQlThread.getStartLine());
-                    thread.setSide(mapDiffSide(graphQlThread.getDiffSide()));
-                    thread.setStartSide(mapDiffSide(graphQlThread.getStartDiffSide()));
-                    thread.setOutdated(graphQlThread.getIsOutdated());
-                    thread.setCollapsed(graphQlThread.getIsCollapsed());
-
-                    // Set timestamps from the first (root) comment
-                    if (firstComment != null) {
-                        if (firstComment.getCreatedAt() != null) {
-                            thread.setCreatedAt(firstComment.getCreatedAt().toInstant());
-                        }
-                        if (firstComment.getUpdatedAt() != null) {
-                            thread.setUpdatedAt(firstComment.getUpdatedAt().toInstant());
-                        }
-                    }
-
-                    // Map resolved state and resolvedBy user
-                    if (graphQlThread.getIsResolved()) {
-                        thread.setState(PullRequestReviewThread.State.RESOLVED);
-                        User resolvedBy = resolver(GitHubUserDTO.fromUser(graphQlThread.getResolvedBy()), providerId);
-                        if (resolvedBy != null) thread.setResolvedBy(resolvedBy);
-                    } else {
-                        thread.setState(PullRequestReviewThread.State.UNRESOLVED);
-                    }
-
-                    return threadRepository.save(thread);
-                });
     }
 
     /** The resolver of a new thread. An erased person resolves it as nobody (#6188). */
@@ -668,28 +565,15 @@ public class GitHubPullRequestReviewCommentSyncService {
         return association.name();
     }
 
-    /**
-     * Maps a GraphQL GHDiffSide to the entity Side enum.
-     */
-    private PullRequestReviewComment.@Nullable Side mapDiffSide(@Nullable GHDiffSide diffSide) {
-        if (diffSide == null) {
-            return null;
-        }
-        return switch (diffSide) {
-            case LEFT -> PullRequestReviewComment.Side.LEFT;
-            case RIGHT -> PullRequestReviewComment.Side.RIGHT;
-        };
-    }
-
     /** A review thread as GitHub listed it, with how the read of its remaining comments ended. */
-    private record FetchedThread(GHPullRequestReviewThread thread, SyncResult.Status read) {}
+    private record FetchedThread(GitHubReviewThreadDTO thread, SyncResult.Status read) {}
 
     /** Stores the threads and returns their comment count and the worst read among them. */
     private ThreadSync writeThreads(List<FetchedThread> fetched, PullRequest pullRequest, Long scopeId) {
         int comments = 0;
         SyncResult.Status worst = SyncResult.Status.COMPLETED;
         for (FetchedThread entry : fetched) {
-            ThreadSync thread = writeGraphQlThread(entry.thread(), pullRequest, scopeId, entry.read());
+            ThreadSync thread = processThreadFromDto(entry.thread(), pullRequest, scopeId, entry.read());
             comments += thread.comments();
             if (thread.read().isWorseThan(worst)) worst = thread.read();
         }
@@ -821,7 +705,8 @@ public class GitHubPullRequestReviewCommentSyncService {
 
                 for (var graphQlThread : response.getNodes()) {
                     if (graphQlThread != null) {
-                        fetched.add(new FetchedThread(graphQlThread, completeGraphQlThread(graphQlThread, scopeId)));
+                        var dto = Objects.requireNonNull(GitHubReviewThreadDTO.fromReviewThread(graphQlThread));
+                        fetched.add(new FetchedThread(dto, completeThreadComments(dto, scopeId)));
                     }
                 }
 

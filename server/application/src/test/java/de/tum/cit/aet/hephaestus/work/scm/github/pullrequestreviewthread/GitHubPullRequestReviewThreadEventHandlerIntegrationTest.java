@@ -148,7 +148,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
     }
 
     @Test
-    void shouldHandleResolvedEvent() throws Exception {
+    void shouldResolveByNodeIdWhenTheFirstCommentChanged() throws Exception {
         GitHubPullRequestReviewThreadEventDTO event = loadPayload("pull_request_review_thread.resolved");
 
         // Create the PR that the thread belongs to
@@ -156,14 +156,8 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 required(event.pullRequest().getDatabaseId()),
                 event.pullRequest().number());
 
-        // The thread ID is derived from the first comment's ID in the webhook payload.
-        // This matches how threads are stored during sync (first comment's databaseId = thread ID).
-        Long threadId = required(event.thread().getFirstCommentId());
-        assertThat(threadId).isEqualTo(2494208170L); // First comment ID from fixture
-
-        // Create the thread in UNRESOLVED state first
         PullRequestReviewThread thread = new PullRequestReviewThread();
-        thread.setNativeId(threadId);
+        thread.setNativeId(required(event.thread().getFirstCommentId()) - 1);
         thread.setNodeId(event.thread().nodeId());
         thread.setPullRequest(testPullRequest);
         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
