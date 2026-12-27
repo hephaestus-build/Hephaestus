@@ -6,7 +6,10 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -26,6 +29,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -206,12 +211,31 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(HIDDEN_AT);
     }
 
-    @Test
-    void shouldGiveTheToolOnlyThePracticeProgressThatThePageShows() {
+    @ParameterizedTest
+    @EnumSource(
+            value = CandidateRefusal.class,
+            names = {"ABSENCE_NOT_SEARCHED", "SOURCE_UNAVAILABLE", "MET_COVERAGE_INCOMPLETE"})
+    void shouldGiveTheToolOnlyThePracticeProgressThatThePageShows(CandidateRefusal refusal) {
         joinTeam();
-        for (var result : List.of(ofTeam, later)) {
-            var id = result.getReviewId();
-            var page = body("/practices/reviews/" + id).path("live");
+        for (boolean teamReview : List.of(true, false)) {
+            var work = data.onOtherWork(scm);
+            var kept = data.result(
+                    work, ResultOutcome.MET, LATER_AT, ReviewStatus.PARTIAL, ReviewStopReason.RESULT_WITHHELD);
+            var id = kept.getReviewId();
+            if (teamReview) rows.readBy(id, team);
+            // Admission refuses the second practice's only candidate. Closure leaves the reason on its item.
+            data.withheldAtCreation(work, kept);
+            assertThat(template.update(
+                            "UPDATE review_item SET reason=? WHERE review_id=? AND state='WITHHELD'",
+                            refusal.wireValue(),
+                            id))
+                    .isOne();
+            assertThat(template.update(
+                            "UPDATE review_practice SET status='DONE' WHERE review_id=? AND status='QUEUED'", id))
+                    .isOne();
+            var detail = body("/practices/reviews/" + id);
+            var listed = row(body("/practices/reviews?size=100"), id);
+            var page = detail.path("live");
             asTheAdministrator();
             var answer = call("get_review", Map.of("reviewId", id.toString()));
             assertThat(answer.propertyNames())
@@ -229,22 +253,39 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                             "jobCount",
                             "activeJobCount");
             assertThat(answer.path("status")).isEqualTo(page.path("status"));
-            assertThat(answer.path("practices")).hasSize(1);
-            var practice = answer.path("practices").path(0);
-            var shown = page.path("practices").path(0);
+            assertThat(answer.path("status").asString()).isEqualTo("PARTIAL");
+            assertThat(answer.path("practices")).hasSize(2);
+            var expected = teamReview ? refusal.wireValue() : "RESULT_WITHHELD";
+            var practice = refusedPractice(answer, "reasonCode", teamReview ? refusal.name() : "RESULT_WITHHELD");
+            var shown = refusedPractice(page, "reason", expected);
+            assertThat(refusedPractice(detail, "reason", expected).path("practiceSlug"))
+                    .isEqualTo(shown.path("slug"));
+            assertThat(refusedPractice(listed, "reason", expected).path("practiceSlug"))
+                    .isEqualTo(shown.path("slug"));
             assertThat(practice.path("slug")).isEqualTo(shown.path("slug"));
             assertThat(practice.path("status")).isEqualTo(shown.path("status"));
-            assertThat(practice.path("reasonCode").asString(null))
-                    .isEqualTo(shown.path("reason").asString(null));
-            if (id.equals(ofTeam.getReviewId())) {
+            assertThat(practice.path("status").asString()).isEqualTo("DONE");
+            if (teamReview) {
                 assertThat(practice.propertyNames())
                         .containsExactlyInAnyOrder("slug", "status", "reasonCode", "listed", "finished");
                 assertThat(practice.path("listed")).isEqualTo(shown.path("listed"));
                 assertThat(practice.path("finished")).isEqualTo(shown.path("finished"));
             } else {
                 assertThat(practice.propertyNames()).containsExactlyInAnyOrder("slug", "status", "reasonCode");
+                assertThat(List.of(detail, listed, answer).toString())
+                        .doesNotContain(refusal.wireValue(), refusal.name());
             }
         }
+    }
+
+    private static JsonNode refusedPractice(JsonNode review, String field, String expected) {
+        var practices = review.path("practices");
+        assertThat(practices).hasSize(2);
+        assertThat(practices).filteredOn(row -> !row.hasNonNull(field)).hasSize(1);
+        return StreamSupport.stream(practices.spliterator(), false)
+                .filter(row -> expected.equals(row.path(field).asString(null)))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing practice reason " + expected + " in " + practices));
     }
 
     /**
