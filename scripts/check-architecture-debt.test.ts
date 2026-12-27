@@ -40,8 +40,6 @@ for (const name of [
 	"hidden-types.txt",
 	"published-types.txt",
 	"moved-entity-uses.txt",
-	"moved-cycle-modules.txt",
-	"open-modules.txt",
 ]) {
 	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
 		const before = `${DEBT_MARKER}\nA -> B | old`;
@@ -66,7 +64,7 @@ void test("a block of a frozen list shares the reason above it, and a block with
 });
 
 void test("a lone carriage return cannot hide an entry in a comment", () => {
-	const name = "open-modules.txt";
+	const name = "hidden-types.txt";
 	assert.throws(() => baselineCount(name, `${DEBT_MARKER}\n# x\rpractices`), /carriage return/u);
 	assert.throws(() => baselineCount(name, `${DEBT_MARKER}\rpractices\n`), /carriage return/u);
 	assert.equal(baselineCount(name, `${DEBT_MARKER}\r\n# why\r\npractices\r\n`)[0]?.total, 1);
@@ -202,47 +200,20 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		assert.match(gate().output, /calls.txt grew from 5 to 6/u);
 		baseline("kept", "lowered x3", "removed");
 
-		const modules = (list: string, ...names: string[]) =>
+		const hidden = (...uses: string[]) =>
 			writeFileSync(
-				path.join(checkout, BASELINE_DIRECTORY, list),
-				[DEBT_MARKER, "# Why these modules are here.", ...names].join("\n"),
+				path.join(checkout, BASELINE_DIRECTORY, "hidden-types.txt"),
+				[DEBT_MARKER, "# Why these uses are here.", ...uses].join("\n"),
 			);
-		modules("open-modules.txt", "integration.core", "integration.slack");
-		modules("moved-cycle-modules.txt", "work");
-		modules("hidden-types.txt", "A -> B x2");
-		commit("lists of modules");
+		hidden("A -> B x2");
+		commit("a list that only shrinks");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		modules("moved-cycle-modules.txt", "integration.slack", "work");
-		assert.match(
-			gate().output,
-			/moved-cycle-modules\.txt:3: .*cannot take integration\.slack/u,
-			"still open",
-		);
-		modules("open-modules.txt", "integration.core");
-		const closed = gate();
-		assert.ok(closed.passed, closed.output);
-		assert.match(closed.output, /moved-cycle-modules: 2\nopen-modules: 1/u);
-		modules("hidden-types.txt", "A -> B x2", "A -> integration.slack.B");
+		hidden("A -> B x2", "A -> integration.slack.B");
 		assert.match(gate().output, /hidden-types\.txt:4: .*cannot take A -> integration\.slack\.B/u);
-		modules("hidden-types.txt", "A -> B x3");
+		hidden("A -> B x3");
 		assert.match(gate().output, /hidden-types\.txt:3: .*cannot take A -> B/u);
-		modules("hidden-types.txt", "A -> B x1");
+		hidden("A -> B x1");
 		assert.ok(gate().passed, "a lower count");
-		modules("moved-cycle-modules.txt", "practices", "work");
-		assert.match(
-			gate().output,
-			/moved-cycle-modules\.txt:3: .*cannot take practices/u,
-			"a module that closes pays for no other name",
-		);
-		modules("moved-cycle-modules.txt", "integration.slack", "work");
-		commit("close a module");
-		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		modules("open-modules.txt", "integration.core", "integration.slack");
-		assert.match(
-			gate().output,
-			/open-modules\.txt:4: .*cannot take integration\.slack/u,
-			"no way back",
-		);
 
 		git("update-ref", "-d", "refs/remotes/origin/main");
 		const missing = commandLine();
@@ -298,13 +269,13 @@ function moveGate(t: TestContext, before: Sources, lists: Record<string, string>
 }
 
 void test("deleting a list cannot hide its remaining entries", (t) => {
-	const { gate, removeList } = moveGate(t, new Map(), { "open-modules.txt": "reviews" });
-	removeList("open-modules.txt");
+	const { gate, removeList } = moveGate(t, new Map(), { "hidden-types.txt": "A -> B" });
+	removeList("hidden-types.txt");
 	const result = gate();
 	assert.equal(result.passed, false);
 	assert.match(
 		result.output,
-		/open-modules\.txt: restore the file, or empty the list in an earlier change/u,
+		/hidden-types\.txt: restore the file, or empty the list in an earlier change/u,
 	);
 });
 

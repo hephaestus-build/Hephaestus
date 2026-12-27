@@ -306,7 +306,7 @@ public class PullRequestContentSource {
     private void storeChange(
             Map<String, byte[]> files,
             ReviewRepositoryPreparer.PreparedReview prepared,
-            ScmDiffVersionSource.@Nullable Version version,
+            @Nullable ScmDiffVersion version,
             Set<String> changedPaths,
             Set<String> leftOut) {
         ObjectNode change = objectMapper.createObjectNode();

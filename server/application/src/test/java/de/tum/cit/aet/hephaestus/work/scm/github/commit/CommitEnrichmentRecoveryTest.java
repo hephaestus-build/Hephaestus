@@ -98,13 +98,12 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Test
     void shouldRecoverAfterRefusedMetadataBatches() {
         var service = metadataService();
-        when(commitRepository.findShasWithoutContributorsByRepositoryId(REPO_ID))
-                .thenReturn(List.of(SHA));
+        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
         ClientGraphQlResponse unavailable = unavailableAndRetried();
-        ClientGraphQlResponse answered = answered(commitData(Map.of("nodes", List.of(author("one@example.com")))));
+        ClientGraphQlResponse answered = answered(commitData(lastPage(List.of(author("one@example.com")))));
         when(requestSpec.execute())
                 .thenReturn(Mono.just(unavailable))
                 .thenReturn(Mono.empty())
@@ -133,14 +132,13 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Test
     void shouldRecoverAfterARefusedAuthorFollowUp() {
         var service = metadataService();
-        when(commitRepository.findShasWithoutContributorsByRepositoryId(REPO_ID))
-                .thenReturn(List.of(SHA));
+        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
         ClientGraphQlResponse overflowed = overflowed();
         ClientGraphQlResponse unavailable = unavailableAndRetried();
-        ClientGraphQlResponse answered = answered(commitData(Map.of("nodes", List.of(author("one@example.com")))));
+        ClientGraphQlResponse answered = answered(commitData(lastPage(List.of(author("one@example.com")))));
         when(requestSpec.execute())
                 // The batch is answered with a truncated author list; its follow-up is unavailable and retried,
                 // then unanswered. The next batch is unanswered too.
@@ -224,7 +222,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
         when(followUp.isValid()).thenReturn(true);
         when(followUp.field("repository.object.authors")).thenReturn(authors);
         ClientGraphQlResponse firstPage = overflowed();
-        ClientGraphQlResponse nextBatch = answered(commitData(Map.of("nodes", List.of(author("one@example.com")))));
+        ClientGraphQlResponse nextBatch = answered(commitData(lastPage(List.of(author("one@example.com")))));
         when(requestSpec.execute())
                 .thenReturn(Mono.just(firstPage))
                 .thenReturn(Mono.just(followUp))
@@ -239,8 +237,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     }
 
     private CommitMetadataEnrichmentService metadataServiceWithCommit() {
-        when(commitRepository.findShasWithoutContributorsByRepositoryId(REPO_ID))
-                .thenReturn(List.of(SHA));
+        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
@@ -319,8 +316,12 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
         data.put("parents", Map.of("totalCount", 1));
         data.put("authors", authors);
         data.put("committer", Map.of("name", "One", "email", "one@example.com"));
-        data.put("associatedPullRequests", Map.of("nodes", List.of()));
+        data.put("associatedPullRequests", lastPage(List.of()));
         return data;
+    }
+
+    private static Map<String, Object> lastPage(List<?> nodes) {
+        return Map.of("nodes", nodes, "pageInfo", Map.of("hasNextPage", false));
     }
 
     private static Map<String, Object> author(String email) {

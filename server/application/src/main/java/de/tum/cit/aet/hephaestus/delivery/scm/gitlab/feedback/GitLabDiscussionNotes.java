@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -84,7 +83,7 @@ public final class GitLabDiscussionNotes {
     static @Nullable CopyForm copyForm(Map<?, ?> note, String body, InlineComment item, CommentTarget target) {
         var place = target.reachable();
         CommentAnchor diff = item.anchor();
-        String revision = diff.side() == CitationSide.OLD ? place.base() : place.reviewedHead();
+        String revision = diff.side() == CommentAnchor.Side.OLD ? place.base() : place.reviewedHead();
         if (diff.endLine() != null && diff.side() == null) return null;
         // Only a position the response answered with null proves an ordinary comment; a missing one
         // proves nothing.
@@ -96,8 +95,8 @@ public final class GitLabDiscussionNotes {
                 && revision != null
                 && ScmCommentFormatter.carries(body, item.writeMarker())
                 && note.get("position") instanceof Map<?, ?> position
-                && diff.path().equals(position.get(diff.side() == CitationSide.OLD ? "oldPath" : "newPath"))
-                && position.get(diff.side() == CitationSide.OLD ? "oldLine" : "newLine") instanceof Number line
+                && diff.path().equals(position.get(diff.side() == CommentAnchor.Side.OLD ? "oldPath" : "newPath"))
+                && position.get(diff.side() == CommentAnchor.Side.OLD ? "oldLine" : "newLine") instanceof Number line
                 && line.intValue() == diff.endLine()
                 && position.get("diffRefs") instanceof Map<?, ?> diffRefs
                 && Objects.equals(place.base(), diffRefs.get("baseSha"))

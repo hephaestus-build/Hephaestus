@@ -7,8 +7,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -112,6 +115,25 @@ final class ComposerTurns {
 
     private static byte[] utf8(String text) {
         return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** A private turn may follow a public piece only if every reference belongs to its person. */
+    static Optional<CompositionAdmissions.PreparedReview> ownReview(
+            CompositionAdmissions.PreparedReview review, Admission state) {
+        var ids = state.results().stream()
+                .map(row -> row.path("resultId").asString())
+                .collect(Collectors.toSet());
+        Predicate<List<FeedbackCompositionTrace.Support>> own = refs -> !refs.isEmpty()
+                && refs.stream().allMatch(ref -> ids.contains(ref.resultId().toString()));
+        var summary = own.test(review.summaryBasis()) ? review.summary() : null;
+        var notes =
+                review.notes().stream().filter(note -> own.test(note.basedOn())).toList();
+        var quiet = review.withheld().stream()
+                .filter(piece -> own.test(piece.basedOn()))
+                .toList();
+        if (summary == null && notes.isEmpty() && quiet.isEmpty()) return Optional.empty();
+        return Optional.of(new CompositionAdmissions.PreparedReview(
+                review.id(), summary, summary == null ? List.of() : review.summaryBasis(), notes, quiet));
     }
 
     /** A review on the work that an attempt prepared, as a composition holds one it composed. */

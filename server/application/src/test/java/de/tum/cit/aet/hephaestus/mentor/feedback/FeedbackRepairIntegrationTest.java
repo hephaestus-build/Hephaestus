@@ -1658,7 +1658,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 Objects.requireNonNull(posted.getPath()),
                 Objects.requireNonNull(posted.getStartLine()) - 1,
                 posted.getEndLine(),
-                posted.getSide());
+                CommentSides.forComment(posted.getSide()));
 
         transport.sender().send(workspace.getId(), revision);
 

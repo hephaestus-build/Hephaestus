@@ -89,6 +89,33 @@ values. An unknown note count cannot skip discussion sync.
 The commit, line and file counts are an exception. If one of them fails, the others are stored only when the row
 has known counts for the same head and target. Otherwise all of them are unknown until a read carries all four.
 
+### GitHub commit metadata
+
+A push or a sync reads the authors, committer and pull requests of each new commit.
+Only GitHub sync uses `git_commit.metadata_state`. The column records the result of the read.
+If GitHub refuses the check state, the sync still stores the contributors and pull request links.
+
+If GitHub reports an error for an author or the committer, the sync skips that person and retries the commit.
+An error for the author list affects all authors on that page.
+An error for one author does not affect the other authors.
+If GitHub reports no account for a person, the sync can use their email address to check for erasure.
+
+- New commits start with `PENDING`. A missing commit, an error in either list or the committer, or an incomplete page gives `FAILED`.
+  This includes a page without the cursor for the next page.
+  The next run reads both lists again from the first page. It can write the same contributor or link again without a duplicate.
+- When both lists are complete and the committer has no error, the state becomes `COMPLETED`. This includes commits without a contributor.
+  If the credential changes between pages, the sync stores each page with its own grant.
+  The commit stays `PENDING` until a sync reads both lists with one credential.
+  An erasure can remove contributors without a change to the result of a complete read.
+- If a list needs more than 10 pages after its first page, the state becomes `PAGE_LIMIT` unless a read failed.
+  The sync leaves these commits and completed commits alone.
+
+A push or a sync reads pending commits before failed commits.
+Older commits start with `NULL` and keep the previous selection rule.
+The sync reads them only if they have no contributor row.
+It skips a commit with an erased author and a known parent count.
+After the first read, the stored state controls retries.
+
 ### A sync reads all commits of a GitHub pull request
 
 A clone has only the commits that a branch or a tag reaches.

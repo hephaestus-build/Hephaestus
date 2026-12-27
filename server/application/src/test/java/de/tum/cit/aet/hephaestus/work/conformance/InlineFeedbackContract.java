@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.sql.SQLTransientConnectionException;
 import java.util.Optional;
 import java.util.function.IntSupplier;
@@ -49,7 +48,7 @@ public interface InlineFeedbackContract {
         var invalid = new CommentTarget(
                 target.item(),
                 target.integration(),
-                new ItemVersion("invalid", "base"),
+                new CommentTarget.Version("invalid", "base"),
                 null,
                 new CommentTarget.Place(place.serverUrl(), place.subject(), place.nativeId(), "base", null));
         var publication = scenario.publication();
