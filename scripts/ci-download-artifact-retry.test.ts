@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer, type RequestListener } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,6 +19,22 @@ const ARCHIVE = Buffer.from(
 	"base64",
 );
 const DIGEST = `sha256:${createHash("sha256").update(ARCHIVE).digest("hex")}`;
+
+/**
+ * An `unzip` whose first run always loses the race: it reports that it runs, gives another download two seconds to
+ * create `classes`, and then creates it, as `unzip` does after it saw none. The real `unzip` unpacks.
+ */
+const SLOW_UNZIP = `#!/bin/bash
+set -e
+PATH="\${PATH#*:}"
+if [ -p "$RUNNER_TEMP/unzip-runs" ]; then
+  echo > "$RUNNER_TEMP/unzip-runs"
+  rm "$RUNNER_TEMP/unzip-runs"
+  for _ in {1..20}; do [ -e "$5/classes" ] || sleep 0.1; done
+  mkdir "$5/classes"
+fi
+exec unzip "$@"
+`;
 
 /** What the API records of an artifact; a higher ID is a later upload. */
 const record = (id: number, digest: string) => ({
@@ -99,6 +115,7 @@ async function download(
 	try {
 		const destination = path.join(directory, "server");
 		const env = {
+			PATH: process.env.PATH ?? "",
 			RUNNER_TEMP: directory,
 			GITHUB_API_URL: api.url,
 			GITHUB_REPOSITORY: "owner/repository",
@@ -126,13 +143,29 @@ async function download(
 			results.push({ ...(await run(phase)), archives });
 		}
 		if (overlap) {
-			const paths = [destination, path.join(directory, "server/classes/test")];
-			for (const phase of ["start", "wait"]) {
-				for (const target of paths) {
-					// One after the other, as the steps of a job run.
-					results.push({ ...(await run(phase, target)), archives });
-				}
+			const bin = path.join(directory, "bin");
+			await mkdir(bin);
+			await writeFile(path.join(bin, "unzip"), SLOW_UNZIP, { mode: 0o755 });
+			env.PATH = `${bin}:${env.PATH}`;
+			const inner = path.join(directory, "server/classes/test");
+			const unzipRuns = path.join(directory, "unzip-runs");
+			await output("mkfifo", [unzipRuns]);
+			results.push({ ...(await run("start")), archives });
+			// The inner download starts when the outer one is inside its unzip.
+			await output("timeout", ["30", "cat", unzipRuns]);
+			for (const [phase, target] of [
+				["start", inner],
+				["wait", destination],
+				["wait", inner],
+			] as const) {
+				results.push({ ...(await run(phase, target)), archives });
 			}
+			// Before the content is read, so that a failed download names its reason.
+			assert.deepEqual(
+				results.map(({ code }) => code),
+				[0, 0, 0, 0],
+				results.map((result) => result.output).join("\n"),
+			);
 		}
 		const result = results.at(-1);
 		assert.ok(result);
@@ -259,11 +292,7 @@ void test(
 		assert.equal(twice.code, 0, twice.output);
 		assert.equal(twice.content, "compiled", "the refused start leaves the first download alone");
 		// restore-server-build starts a second download to a directory inside the first one's.
-		assert.deepEqual(
-			[...both.earlier, both].map(({ code }) => code),
-			[0, 0, 0, 0],
-			both.output,
-		);
+		assert.equal(both.content, "compiled");
 		assert.equal(both.archives, 2);
 	},
 );
