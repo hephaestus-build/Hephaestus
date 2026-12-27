@@ -272,7 +272,10 @@ describe("Confirm access", () => {
 			expect(JSON.stringify(sessionStorage)).toContain("https://wiki.example.com");
 			cleanup();
 			// After a full page load, the router can mount the page before the account reaches useAuth.
-			notifyManager.setScheduler((notify) => setTimeout(notify, 100));
+			notifyManager.setScheduler((notify) => {
+				// oxlint-disable-next-line no-restricted-globals -- The delay is the late account under test.
+				setTimeout(notify, 100);
+			});
 			const { router } = renderRouteAtWithRouter(outlineUrl);
 			await expect(
 				screen.findByLabelText("Server URL", {}, ROUTE_RENDER_WAIT),
@@ -282,14 +285,17 @@ describe("Confirm access", () => {
 			expect(writes.requests).toHaveLength(1);
 
 			// The draft serves one visit, also when the router still knows the page.
-			await act(async () => router.navigate({ to: overviewUrl }));
+			await act(async () => router.navigate({ href: overviewUrl }));
 			await waitFor(() => expect(screen.queryByLabelText("Server URL")).toBeNull());
-			await act(async () => router.navigate({ to: outlineUrl }));
+			await act(async () => router.navigate({ href: outlineUrl }));
 			await expect(
 				screen.findByLabelText("Server URL", {}, ROUTE_RENDER_WAIT),
 			).resolves.toHaveProperty("value", "");
 		} finally {
-			notifyManager.setScheduler((notify) => setTimeout(notify, 0));
+			notifyManager.setScheduler((notify) => {
+				// oxlint-disable-next-line no-restricted-globals -- This is TanStack Query's own scheduler.
+				setTimeout(notify, 0);
+			});
 			login.mockRestore();
 		}
 	});

@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/-CredentialConfirmationDialog.tsx",
+			"growthBytes": 5900,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8155",
+			"reason": "The Confirm access dialog loads only when the server asks for a recent sign-in before it saves a workspace token or key."
+		}
+	]
+}

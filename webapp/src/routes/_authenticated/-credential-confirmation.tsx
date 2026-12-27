@@ -1,9 +1,8 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import type { CredentialDraft } from "@/lib/sign-in-draft";
 
 import { stepUpChallengeOf } from "@/lib/problem-detail";
-
-const CredentialConfirmationDialog = lazy(async () => import("./-CredentialConfirmationDialog"));
+import { CredentialConfirmationDialog } from "@/routes/_authenticated";
 
 export function credentialConfirmation(
 	write: { error: unknown; reset: () => void },
