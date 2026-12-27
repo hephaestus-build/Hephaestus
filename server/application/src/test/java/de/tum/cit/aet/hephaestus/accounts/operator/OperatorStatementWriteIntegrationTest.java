@@ -99,7 +99,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(saved.notEmployer()).isTrue();
         assertThat(saved.etag()).isNotEqualTo(initial.etag());
         assertThat(SilentModeRows.exists(jdbc)).isFalse();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM instance_settings WHERE id = 1", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public_usage_policy WHERE id = 1", Long.class))
                 .isZero();
     }
 
@@ -246,12 +246,12 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldSaveAFormLoadedBeforeAnotherAdminChangedThePublicUsagePage() {
         OperatorStatementSettingsDTO loaded = save(get().etag(), statement("Example University", null, false, null));
-        jdbc.update("INSERT INTO instance_settings (id, public_usage_allowed, version) VALUES (1, TRUE, 3)");
+        jdbc.update("INSERT INTO public_usage_policy (id, public_usage_allowed, version) VALUES (1, TRUE, 3)");
 
         save(loaded.etag(), statement("Example University", null, true, null));
 
         assertThat(jdbc.queryForObject(
-                        "SELECT public_usage_allowed AND version = 3 FROM instance_settings", Boolean.class))
+                        "SELECT public_usage_allowed AND version = 3 FROM public_usage_policy", Boolean.class))
                 .isTrue();
     }
 

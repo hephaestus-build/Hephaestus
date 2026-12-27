@@ -111,7 +111,7 @@ public class WorkspaceScopedTables {
             // Silent mode stops the sends of every workspace; one row for the instance
             "silent_mode",
             // The switch and the withdrawals of the public usage page; one row for the instance
-            "instance_settings",
+            "public_usage_policy",
             // Who runs this server, and when its database was last restored; one row each for the instance
             "operator_statement",
             "database_restore",
@@ -120,8 +120,7 @@ public class WorkspaceScopedTables {
             // How far the next webhook redelivery run reads back in the delivery list of the instance's one GitHub
             // App; no tenant dimension exists
             "github_webhook_redelivery_position",
-            // The releases this instance started and its rollouts; no tenant dimension exists
-            "release_start",
+            // The rollouts of this instance; no tenant dimension exists
             "release_activation",
             // Hephaestus in numbers (ADR 0153): instance totals after the disclosure rules, never a raw or
             // per-workspace count

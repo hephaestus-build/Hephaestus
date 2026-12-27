@@ -10,22 +10,22 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-@WorkspaceAgnostic("Singleton instance-wide settings row (id = 1) — no tenant dimension exists")
-interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Long> {
+@WorkspaceAgnostic("One choice for the instance (id = 1), in no workspace")
+interface PublicUsageChoiceRepository extends JpaRepository<PublicUsageChoice, Long> {
     /** The singleton row under a write lock, for a short change of the public usage page. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s FROM InstanceSettings s WHERE s.id = :id")
-    Optional<InstanceSettings> lockById(@Param("id") long id);
+    @Query("SELECT s FROM PublicUsageChoice s WHERE s.id = :id")
+    Optional<PublicUsageChoice> lockById(@Param("id") long id);
 
     /**
      * The lock that releases of the public usage page take in turn across replicas, until their transaction ends. It is
-     * not the settings row, so a long release never holds back the switch or a withdrawal.
+     * not the row of the choice, so a long release never holds back the switch or a withdrawal.
      */
     @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext('hephaestus.public-usage'))", nativeQuery = true)
     int lockPublicUsage();
 
     /** The saved switch of the public usage page, or null when no admin saved one; a plain read of one column. */
-    @Query(value = "SELECT public_usage_allowed FROM instance_settings WHERE id = 1", nativeQuery = true)
+    @Query(value = "SELECT public_usage_allowed FROM public_usage_policy WHERE id = 1", nativeQuery = true)
     @Nullable
     Boolean readPublicUsageAllowed();
 
@@ -40,7 +40,7 @@ interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Lon
     /** The switch and the revision, read from the database and not from the session's cached row. */
     @Query(
             value = "SELECT version AS \"version\", public_usage_allowed AS \"publicUsageAllowed\""
-                    + " FROM instance_settings WHERE id = 1",
+                    + " FROM public_usage_policy WHERE id = 1",
             nativeQuery = true)
     Optional<PublicUsageSwitch> readPublicUsageSwitch();
 
@@ -50,13 +50,13 @@ interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Lon
      */
     @Query(
             value = "SELECT version AS \"version\", public_usage_allowed AS \"publicUsageAllowed\""
-                    + " FROM instance_settings WHERE id = 1 FOR SHARE",
+                    + " FROM public_usage_policy WHERE id = 1 FOR SHARE",
             nativeQuery = true)
     Optional<PublicUsageSwitch> readPublicUsageSwitchForShare();
 
     @Modifying
     @Query(
-            value = "INSERT INTO instance_settings (id, version) VALUES (1, 0) ON CONFLICT (id) DO NOTHING",
+            value = "INSERT INTO public_usage_policy (id, version) VALUES (1, 0) ON CONFLICT (id) DO NOTHING",
             nativeQuery = true)
     int insertSingletonIfMissing();
 }
