@@ -360,7 +360,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("ExternalFeedbackPersonDataStore");
         });
         required.remove("comment_placement");
-        // The resolution store exports the pair. Its delete trigger removes the message in the same workspace.
+        // The resolution store exports the pair. Its erase step also deletes the message.
         assertThat(required).contains("thread_message", "feedback_thread_resolution");
         assertThat(registry.stores()).anySatisfy(store -> {
             assertThat(store.store()).isEqualTo("feedback_thread_resolution_actor");

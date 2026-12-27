@@ -88,25 +88,6 @@ class ThreadMessageMigrationTest {
                                 database,
                                 "SELECT actor FROM thread_message WHERE workspace_id=984100 AND actor IS NOT NULL ORDER BY generation"))
                 .containsExactly("53", "64", "75");
-
-        // Delete as the application, then check outside its row policies so they cannot hide an orphan.
-        assertThat(PracticeMigrationFixture.column(PostgreSQLTestContainer.asApplication(database), """
-                DELETE FROM feedback_thread_resolution WHERE workspace_id=984100 AND thread_ref='thread-5'
-                RETURNING id::text
-                """))
-                .containsExactly("00000000-0000-0000-0000-000000984125");
-        assertThat(PracticeMigrationFixture.column(database, """
-                SELECT generation FROM thread_message WHERE workspace_id=984100 ORDER BY generation
-                """)).containsExactly("1", "2", "3", "4", "6", "7", "8");
-
-        assertThat(PracticeMigrationFixture.column(PostgreSQLTestContainer.asApplication(database), """
-                DELETE FROM feedback_copy WHERE workspace_id=984100 AND id='00000000-0000-0000-0000-000000984111'
-                RETURNING id::text
-                """))
-                .containsExactly("00000000-0000-0000-0000-000000984111");
-        assertThat(PracticeMigrationFixture.column(database, """
-                SELECT generation FROM thread_message WHERE workspace_id=984100 ORDER BY generation
-                """)).containsExactly("2", "3", "4", "6", "7", "8");
     }
 
     @Test

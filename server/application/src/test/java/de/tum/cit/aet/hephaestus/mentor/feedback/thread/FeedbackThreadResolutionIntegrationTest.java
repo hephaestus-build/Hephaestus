@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -242,7 +243,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     private static final CommentTarget.Place NOW =
             new CommentTarget.Place("https://example.test", "octo/renamed#1", 42L, null, null);
 
-    private final ActiveConnection connection = mock(ActiveConnection.class);
+    private final ActiveConnections sources = mock(ActiveConnections.class);
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final Threads provider = new Threads();
     private final FeedbackTargetResolver targets = mock(FeedbackTargetResolver.class);
@@ -300,12 +301,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(
                 (TransactionManager) transactionManager, new AnnotationTransactionAttributeSource()));
-        var sources = mock(ActiveConnections.class);
-        when(connection.connectionId()).thenReturn(1L);
-        when(connection.isAt(NOW.serverUrl())).thenReturn(true);
-        when(connection.providerAccountId())
-                .thenAnswer(call -> target.integration().providerAccountId());
-        when(sources.findActive(anyLong(), any())).thenReturn(Optional.of(connection));
+        when(sources.findActive(anyLong(), any()))
+                .thenAnswer(call -> Optional.of(connection(
+                        1L, NOW.serverUrl(), target.integration().providerAccountId())));
         adapter = new ThreadMessageAdapter(
                 messages,
                 new FeedbackThreadResolutionService((FeedbackThreadSteps) proxy.getProxy(), targets, work),
@@ -450,6 +448,11 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.changes).hasSize(erasureFirst ? 0 : 1);
     }
 
+    private static ActiveConnection connection(long id, String serverUrl, @Nullable String providerAccountId) {
+        return ActiveConnectionFixtures.withProviderAccountId(
+                ActiveConnectionFixtures.gitHubToken(id, serverUrl), providerAccountId);
+    }
+
     @Test
     void shouldEraseThePairedMessageWhenTheWorkspaceGoes() {
         var first = sealed("w1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
@@ -556,12 +559,13 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        switch (mismatch) {
-            case "connection" -> when(connection.connectionId()).thenReturn(2L);
-            case "server" -> when(connection.isAt(NOW.serverUrl())).thenReturn(false);
-            case "account" -> when(connection.providerAccountId()).thenReturn("another account");
+        var now = switch (mismatch) {
+            case "connection" -> connection(2L, NOW.serverUrl(), target.integration().providerAccountId());
+            case "server" -> connection(1L, "https://other.test", target.integration().providerAccountId());
+            case "account" -> connection(1L, NOW.serverUrl(), "another account");
             default -> throw new AssertionError(mismatch);
-        }
+        };
+        when(sources.findActive(anyLong(), any())).thenReturn(Optional.of(now));
         var pending = resolution(thread);
         assertThat(run(pending)).containsInstanceOf(ActionResult.Retry.class);
         assertThat(resolution(thread)).isEqualTo(pending);
@@ -573,7 +577,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        when(connection.connectionId()).thenReturn(1L, 2L);
+        when(sources.findActive(anyLong(), any()))
+                .thenReturn(
+                        Optional.of(connection(1L, NOW.serverUrl(), target.integration().providerAccountId())),
+                        Optional.of(connection(2L, NOW.serverUrl(), target.integration().providerAccountId())));
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Reread.class);
         assertThat(resolution(thread).getActor()).isEqualTo(Threads.BOT);
         assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);

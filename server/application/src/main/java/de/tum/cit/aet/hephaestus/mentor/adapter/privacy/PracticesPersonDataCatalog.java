@@ -406,6 +406,12 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "",
                                 -215) {
+                            @Override
+                            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                                byWorkspace(selection).forEach(custody::eraseThreadMessages);
+                                return super.erase(selection, frozenScope);
+                            }
+
                             // A resolution of another developer's feedback, which copied the person's data, is that
                             // developer's: a person export names it by its keys alone.
                             @Override

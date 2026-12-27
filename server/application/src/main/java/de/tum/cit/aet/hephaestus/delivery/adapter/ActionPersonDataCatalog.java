@@ -67,19 +67,6 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                // A personal token can resolve another developer's thread. Only the matching account goes.
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "feedback_thread_resolution_actor",
-                        "thread_actor_receipt",
-                        "t.actor IN(SELECT i.provider_user_key FROM person_view i JOIN identity_provider_view p"
-                                + " ON p.id=i.provider_id WHERE i.account_id=:account AND p.type=t.provider)",
-                        "id,workspace_id,item_id,thread_ref,actor,provider",
-                        "id,workspace_id",
-                        "actor=NULL",
-                        -216,
-                        true),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -102,7 +89,20 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                         return eraseMatching(JdbcPersonDataStore.parameters(frozenScope, mapper));
                     }
-                });
+                },
+                // A personal token can resolve another developer's thread. Only the matching account goes.
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "feedback_thread_resolution_actor",
+                        "thread_actor_receipt",
+                        "t.actor IN(SELECT i.provider_user_key FROM person_view i JOIN identity_provider_view p"
+                                + " ON p.id=i.provider_id WHERE i.account_id=:account AND p.type=t.provider)",
+                        "id,workspace_id,item_id,thread_ref,actor,provider",
+                        "id,workspace_id",
+                        "actor=NULL",
+                        -216,
+                        true));
     }
 
     /** Selected rows only: a row that is neither addressed nor natively owned was selected as a role reference. */

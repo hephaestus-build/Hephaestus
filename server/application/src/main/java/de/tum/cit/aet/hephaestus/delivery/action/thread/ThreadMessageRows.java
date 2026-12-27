@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
@@ -19,4 +20,8 @@ interface ThreadMessageRows extends Repository<ThreadMessage, ThreadMessage.Key>
         SELECT id FROM thread_message WHERE workspace_id=:workspaceId AND id=ANY(:ids) ORDER BY id FOR UPDATE
         """, nativeQuery = true)
     List<UUID> holdAll(long workspaceId, UUID[] ids);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "DELETE FROM thread_message WHERE workspace_id=:workspaceId AND id=ANY(:ids)", nativeQuery = true)
+    int erase(long workspaceId, UUID[] ids);
 }

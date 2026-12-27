@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
@@ -19,7 +18,6 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 @RequiredArgsConstructor
-@ConditionalOnServerRole
 @Transactional(propagation = Propagation.MANDATORY)
 public class ThreadMessages implements Messages.Threads {
     /** Each attempt reads the thread back first, so a repeated change is safe. */
@@ -43,6 +41,12 @@ public class ThreadMessages implements Messages.Threads {
     @Override
     public void holdAll(long workspaceId, List<UUID> ids) {
         if (!ids.isEmpty()) rows.holdAll(workspaceId, ids.toArray(UUID[]::new));
+    }
+
+    @Override
+    public void erase(long workspaceId, List<UUID> ids) {
+        if (!ids.isEmpty() && rows.erase(workspaceId, ids.toArray(UUID[]::new)) != ids.size())
+            throw new IllegalStateException("A thread lost its message before erasure.");
     }
 
     @Override

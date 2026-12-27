@@ -23,6 +23,9 @@ public interface Messages {
 
         void holdAll(long workspaceId, List<UUID> ids);
 
+        /** The owner holds its rows of these threads and deletes them in the same transaction. */
+        void erase(long workspaceId, List<UUID> ids);
+
         Change want(long workspaceId, UUID id, long accountId, boolean resolve, boolean stopped);
 
         boolean withdrawUnstarted(long workspaceId, UUID id);

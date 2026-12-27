@@ -68,15 +68,6 @@ ALTER TABLE public.agent_action
 ALTER TABLE public.feedback_thread_resolution DROP COLUMN generation, DROP COLUMN state, DROP COLUMN resolved,
  DROP COLUMN actor, DROP COLUMN provider, DROP COLUMN reopens, DROP COLUMN resolve_written;
 
-CREATE FUNCTION public.erase_thread_message() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
- DELETE FROM public.thread_message WHERE workspace_id=OLD.workspace_id AND id=OLD.id;
- IF NOT FOUND THEN RAISE EXCEPTION 'A thread has no message in its workspace.'; END IF;
- RETURN OLD;
-END $$;
-CREATE TRIGGER erase_thread_message AFTER DELETE ON public.feedback_thread_resolution
- FOR EACH ROW EXECUTE FUNCTION public.erase_thread_message();
-
 CREATE FUNCTION public.thread_receipt(w bigint, request_id uuid)
 RETURNS SETOF public.thread_message LANGUAGE sql STABLE AS $$
  SELECT m.* FROM public.thread_message m WHERE m.workspace_id=w AND m.id=request_id
