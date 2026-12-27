@@ -79,11 +79,13 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
             value = AgentRunKind.class,
             names = {"REVIEW", "REVIEW_COMPOSE"})
     void shouldHoldTheRunForItsSourceAndStartNoSandbox(AgentRunKind kind) {
+        when(runs.hold(run, AgentRunHold.SOURCE, Duration.ofHours(1))).thenReturn(true);
         var pass = admission.pass(EnumSet.of(kind));
 
         assertThat(pass.admits(new AgentRuns.DueRun(run, kind, "review"))).isFalse();
 
         verify(runs).hold(run, AgentRunHold.SOURCE, Duration.ofHours(1));
+        verify(jobs).deleteCapturedWork(refused.getWorkspaceId(), refused.getId());
     }
 
     @Test

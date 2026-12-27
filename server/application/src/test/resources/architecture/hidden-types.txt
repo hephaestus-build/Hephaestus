@@ -67,7 +67,7 @@ de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts -> de.tum.cit.aet.
 de.tum.cit.aet.hephaestus.reviews.context.AttemptFolderSweep -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x12
 de.tum.cit.aet.hephaestus.reviews.context.AttemptTranscripts -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x4
 de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x6
-de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x10
+de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x5
 
 # Work has no interface with work.outline.domain.OutlineDocumentRepository yet.
 de.tum.cit.aet.hephaestus.mentor.outline.adapter.OutlineDocumentStatesAdapter -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository x3
