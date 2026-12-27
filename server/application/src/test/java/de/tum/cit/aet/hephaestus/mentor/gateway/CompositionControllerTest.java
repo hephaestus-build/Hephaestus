@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.mentor.composer.ComposerConversations;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
@@ -127,6 +128,31 @@ class CompositionControllerTest {
     }
 
     @Test
+    void shouldGiveNoScopedPromptToAnOlderLoopAndRejectAnUnknownToolKey() {
+        when(kind.prepare(run)).thenReturn(prepared);
+        var session = ComposerConversations.privateSession("scope", "A private result.");
+        when(sessions.next(composing.job(), composing.identity(), Set.of())).thenReturn(Optional.of(session));
+        assertThatThrownBy(() -> controller.next(run, new CompositionController.NextRequest(List.of())))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verifyNoInteractions(transcript);
+        var call = new CompositionController.ToolRequest(
+                FeedbackDestination.CONVERSATION,
+                "call-1",
+                JsonNodeFactory.instance.objectNode(),
+                null,
+                RUN_ENDS,
+                "unknown",
+                "session");
+        assertThatThrownBy(() -> controller.tool(run, "check_package", call))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(sessions, never()).tool(any(), any(), any());
+    }
+
+    @Test
     void shouldKeepOneWorkDeadlineAndReserveTimeToClose() {
         when(kind.prepare(run)).thenReturn(prepared);
         when(sessions.next(composing.job(), composing.identity(), Set.of()))
@@ -167,6 +193,12 @@ class CompositionControllerTest {
 
     private static CompositionController.ToolRequest request(Instant deadline) {
         return new CompositionController.ToolRequest(
-                FeedbackDestination.ON_WORK, "call-1", JsonNodeFactory.instance.objectNode(), null, deadline);
+                FeedbackDestination.ON_WORK,
+                "call-1",
+                JsonNodeFactory.instance.objectNode(),
+                null,
+                deadline,
+                null,
+                null);
     }
 }

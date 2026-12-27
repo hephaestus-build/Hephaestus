@@ -900,7 +900,7 @@ class CompositionClosedDestinationTest {
                         deadline));
         var id = new JsonMapper().readTree(checked.text()).path("draftId").asString();
         var read = new PrivateSources(Set.of(UUID.randomUUID()), Set.of(), true);
-        when(server.trace.sources(identity, page)).thenReturn(read);
+        when(server.trace.sources(identity, page, null)).thenReturn(read);
         doThrow(new ResponseStatusException(
                         HttpStatus.CONFLICT, "A source of this composition is no longer available."))
                 .when(server.compositionAdmissions)

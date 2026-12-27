@@ -362,3 +362,92 @@ void test("a review on the work that leaves no room closes without reading the p
 		"/composition/close",
 	]);
 });
+
+for (const failure of [true, false]) {
+	void test(`a second person gets eight calls after the first person's ${failure ? "provider failure" : "limit"}`, async () => {
+		const scopes = ["a".repeat(64), "b".repeat(64)] as const;
+		const calls = [0, 0];
+		const requests: unknown[] = [];
+		const tools: unknown[] = [];
+		let close: unknown;
+		let current = -1;
+		const outcome = await composeReview({
+			compositionUrl: "http://gateway/composition",
+			proxyUrl: "http://gateway/llm",
+			headers: {},
+			retryProviderFailures: false,
+			fetch: async (input, init) => {
+				const request = new Request(input, init);
+				if (request.url.endsWith("/next")) {
+					requests.push(await request.json());
+					current += 1;
+					const scope = scopes[current];
+					if (scope === undefined) {
+						return new Response(null, { status: 204 });
+					}
+					return json({
+						session: { ...session, destination: "CONVERSATION", scope },
+						sessionId: String(current).repeat(64),
+						deadline: new Date(Date.now() + 60_000).toISOString(),
+						lastAttempt: false,
+					});
+				}
+				if (request.url.endsWith("/chat/completions")) {
+					calls[current] = (calls[current] ?? 0) + 1;
+					if (failure && current === 0) {
+						return new Response(null, { status: 503 });
+					}
+					return json({
+						choices: [{ message: { role: "assistant", content: null, tool_calls: [toolCall()] } }],
+					});
+				}
+				if (request.url.endsWith("/tools/check_package")) {
+					tools.push(await request.json());
+					return json({ text: "checked", published: false, ending: null, stop: null });
+				}
+				close = await request.json();
+				return json({ handedOn: failure ? "PROVIDER" : null });
+			},
+		});
+		assert.deepEqual(outcome, {
+			leaseLost: false,
+			handedOn: failure ? "PROVIDER" : null,
+			failure: null,
+		});
+		assert.deepEqual(calls, [failure ? 1 : 12, 8]);
+		assert.deepEqual(requests.at(-1), {
+			finished: [],
+			finishedSessions: scopes.map((scope) => `${scope}/CONVERSATION`),
+		});
+		assert.partialDeepStrictEqual(tools.at(-1), { scope: scopes[1], sessionId: "1".repeat(64) });
+		assert.partialDeepStrictEqual(close, {
+			sessionStops: {
+				[`${scopes[0]}/CONVERSATION`]: failure ? "PROVIDER" : "STEP_LIMIT",
+				[`${scopes[1]}/CONVERSATION`]: "STEP_LIMIT",
+			},
+		});
+	});
+}
+
+void test("a keyless private session from an older server stays keyless", async () => {
+	let reads = 0;
+	let close: unknown;
+	await compose(async (input, init) => {
+		const request = new Request(input, init);
+		if (request.url.endsWith("/next")) {
+			reads += 1;
+			return reads === 1
+				? json({
+						session: { ...session, destination: "CONVERSATION", fits: false },
+						deadline: new Date(Date.now() + 60_000).toISOString(),
+						lastAttempt: false,
+					})
+				: new Response(null, { status: 204 });
+		}
+		close = await request.json();
+		return json({ handedOn: null });
+	});
+	assert.deepEqual(close, {
+		stops: { PRACTICE_PAGE: "CONTEXT_WINDOW", CONVERSATION: "CONTEXT_WINDOW" },
+	});
+});
