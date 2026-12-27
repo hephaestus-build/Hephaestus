@@ -3598,6 +3598,10 @@ export type HostPrivateCitation = {
  */
 export type HostPrivateObservation = {
 	citations: Array<HostPrivateCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
 	observationId: string;
 	outcome: HostReviewOutcome;
 	outcomeText: string;
@@ -3697,6 +3701,10 @@ export type HostReview = {
  */
 export type HostReviewObservation = {
 	citations: Array<HostObservationCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
 	observationId: string;
 	outcome: HostReviewOutcome;
 	outcomeText: string;
@@ -7916,6 +7924,10 @@ export type ResultDetail = {
 	 * The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.
 	 */
 	markedIncorrectReason: string | null;
+	/**
+	 * What Hephaestus did not read of the sources that the observation rests on, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
 	origin: ReviewOrigin;
 	outcome: ResultOutcome;
 	practiceName: string;
@@ -8879,6 +8891,10 @@ export type ReviewResult = {
 	id: string;
 	item: ItemRef;
 	markedIncorrectAt: string | null;
+	/**
+	 * What Hephaestus did not read of the sources that the observation rests on, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
 	origin: ReviewOrigin;
 	outcome: ResultOutcome;
 	practiceName: string;
@@ -8928,6 +8944,10 @@ export type ReviewResultDetail = {
 	itemVersion: string | null;
 	markedIncorrectAt: string | null;
 	marks: Array<ResultMark>;
+	/**
+	 * What Hephaestus did not read of the sources that the observation rests on, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
 	origin: ReviewOrigin;
 	outcome: ResultOutcome;
 	practiceName: string;
@@ -10811,6 +10831,10 @@ export type TrialCitation = {
 export type TrialOutcome = {
 	citations: Array<TrialCitation>;
 	explanation: string;
+	/**
+	 * What Hephaestus did not read of the sources that the outcome rests on, as text to show. Null when it knows of nothing that it left out.
+	 */
+	notRead?: string;
 	outcome: ResultOutcome;
 	problems: Array<TrialProblem>;
 	summary: string;

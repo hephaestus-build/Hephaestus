@@ -113,6 +113,15 @@ const meta = preview.meta({
 	},
 });
 
+/** The capture of the work left something out, and the details say what. */
+export const PartlyReadWork = meta.story({
+	args: { result: ready({ ...reviewResultDetail, notRead: "Some messages were not read." }) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("Some messages were not read.")).toBeVisible();
+	},
+});
+
 export const Default = meta.story({
 	play: async ({ userEvent }) => {
 		const panelElement = await settledDrawerPanel();

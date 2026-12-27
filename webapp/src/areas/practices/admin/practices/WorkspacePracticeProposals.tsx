@@ -14,6 +14,7 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
 import { outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -98,6 +99,7 @@ function TrialResult({ result }: { result?: TrialState }) {
 				Your latest trial · {outcomeLabel(outcome.outcome, outcome.problems.length)}
 			</p>
 			<p className="whitespace-pre-wrap">{outcome.summary}</p>
+			<NotReadNote notRead={outcome.notRead ?? null} />
 		</div>
 	);
 }

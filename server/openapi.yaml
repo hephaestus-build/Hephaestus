@@ -30338,6 +30338,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HostPrivateCitation"
+        notReadText:
+          type: string
+          description: "What the review did not read, as a host shows it. Absent when\
+            \ Hephaestus knows of nothing that it left out, or when the summary is\
+            \ absent."
         observationId:
           type: string
           format: uuid
@@ -30514,6 +30519,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HostObservationCitation"
+        notReadText:
+          type: string
+          description: "What the review did not read, as a host shows it. Absent when\
+            \ Hephaestus knows of nothing that it left out, or when the summary is\
+            \ absent."
         observationId:
           type: string
           format: uuid
@@ -37893,6 +37903,13 @@ components:
           - "null"
           description: The workspace admin's reason for the active incorrect mark.
             Null when there is no active incorrect mark.
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the sources that the observation\
+            \ rests on, as text to show. Null when it knows of nothing that it left\
+            \ out, or when the words are hidden."
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
         outcome:
@@ -37953,6 +37970,7 @@ components:
       - itemVersion
       - markedIncorrectAt
       - markedIncorrectReason
+      - notRead
       - origin
       - outcome
       - practiceName
@@ -40392,6 +40410,13 @@ components:
           - string
           - "null"
           format: date-time
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the sources that the observation\
+            \ rests on, as text to show. Null when it knows of nothing that it left\
+            \ out, or when the words are hidden."
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
         outcome:
@@ -40443,6 +40468,7 @@ components:
       - id
       - item
       - markedIncorrectAt
+      - notRead
       - origin
       - outcome
       - practiceName
@@ -40546,6 +40572,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ResultMark"
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the sources that the observation\
+            \ rests on, as text to show. Null when it knows of nothing that it left\
+            \ out, or when the words are hidden."
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
         outcome:
@@ -40608,6 +40641,7 @@ components:
       - itemVersion
       - markedIncorrectAt
       - marks
+      - notRead
       - origin
       - outcome
       - practiceName
@@ -43943,6 +43977,11 @@ components:
             $ref: "#/components/schemas/TrialCitation"
         explanation:
           type: string
+        notRead:
+          type: string
+          description: "What Hephaestus did not read of the sources that the outcome\
+            \ rests on, as text to show. Null when it knows of nothing that it left\
+            \ out."
         outcome:
           $ref: "#/components/schemas/ResultOutcome"
         problems:

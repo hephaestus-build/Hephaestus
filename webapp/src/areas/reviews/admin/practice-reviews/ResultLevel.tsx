@@ -29,6 +29,7 @@ import { Section } from "@/components/layout/Section";
 import { SectionStack } from "@/components/layout/SectionStack";
 import { currentnessCopy } from "@/components/practice-vocabulary/claim-currentness";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
 import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { Badge } from "@/components/ui/badge";
@@ -195,6 +196,7 @@ export function ResultLevel({
 
 					<SheetSection part="details" foldKey={levelFoldKey("result", "details")}>
 						<div className="space-y-6">
+							<NotReadNote notRead={record.notRead} />
 							{hasText(record.explanation) && (
 								// Every outcome carries an explanation, so its heading names none: a met or
 								// inapplicable observation raised nothing.

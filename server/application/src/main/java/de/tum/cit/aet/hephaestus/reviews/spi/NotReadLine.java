@@ -1,5 +1,6 @@
-package de.tum.cit.aet.hephaestus.work.evidence;
+package de.tum.cit.aet.hephaestus.reviews.spi;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -15,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Words that their author refuses to AI processing ({@link SourceCaptureState.Available#WORDS_LEFT_OUT}) share their
  * words with messages that are missing for another reason, so the line never shows that a person made a choice.
  */
-public final class NotReadLine {
+final class NotReadLine {
     private static final String MESSAGES = "some messages";
     private static final String FILES = "some files";
 
@@ -58,7 +59,7 @@ public final class NotReadLine {
      *     with a code that has no words here, reads as a part of the work.
      * @return the line, or null when no source was captured in part
      */
-    public static @Nullable String of(Collection<List<String>> partial) {
+    static @Nullable String of(Collection<List<String>> partial) {
         if (partial.isEmpty()) return null;
         var notRead = new LinkedHashSet<String>();
         var notProven = new LinkedHashSet<String>();

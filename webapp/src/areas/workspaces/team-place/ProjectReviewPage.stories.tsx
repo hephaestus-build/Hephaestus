@@ -34,6 +34,7 @@ const OBSERVATIONS: ProjectObservation[] = [
 		practiceName: "Name the people the journey serves",
 		summary: "The map names its persona but not the second user group from the brief.",
 		withheld: false,
+		notRead: "Hidden layers and images were not read.",
 		problems: [
 			{
 				id: "p1000000-0000-4000-8000-000000000001",
@@ -71,6 +72,7 @@ const OBSERVATIONS: ProjectObservation[] = [
 		practiceName: "Back each pain point with evidence",
 		summary: "Every pain point cites an interview note.",
 		withheld: false,
+		notRead: null,
 		problems: [],
 		citations: [
 			{
@@ -91,6 +93,7 @@ const OBSERVATIONS: ProjectObservation[] = [
 		practiceName: "Keep the journey map readable",
 		summary: "The map has no places to cite.",
 		withheld: false,
+		notRead: null,
 		problems: [],
 		citations: [],
 	},
@@ -101,6 +104,7 @@ const WITHOUT_SUMMARY = {
 	practiceName: "Keep the journey map readable",
 	summary: null,
 	withheld: false,
+	notRead: null,
 	problems: [],
 	citations: [],
 };
@@ -291,6 +295,7 @@ export const CitedPlaceUnavailable = meta.story({
 						practiceName: "Back each pain point with evidence",
 						summary: "Every pain point cites an interview note.",
 						withheld: false,
+						notRead: null,
 						problems: [],
 						citations: [
 							{ observationId: "o1000000-0000-4000-8000-000000000004", available: false },

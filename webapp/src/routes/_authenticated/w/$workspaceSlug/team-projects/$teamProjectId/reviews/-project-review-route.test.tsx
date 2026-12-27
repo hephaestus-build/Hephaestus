@@ -143,6 +143,7 @@ const observation = {
 	practiceName: "Name the people the journey serves",
 	practiceSlug: "name-people",
 	problemCount: 1,
+	notRead: "Hidden layers were not read.",
 	problems: [
 		{
 			id: "0c000000-0000-4000-8000-000000000001",
@@ -164,6 +165,7 @@ const laterObservation = {
 	practiceName: "Back each pain point with evidence",
 	practiceSlug: "cite-evidence",
 	problemCount: 0,
+	notRead: null,
 	problems: [],
 	summary: "Every pain point cites an interview note.",
 } satisfies Wire<ReviewResult>;
@@ -540,6 +542,7 @@ describe("the project review page", () => {
 		const main = within(screen.getByRole("main"));
 		main.getByText(PROBLEM_SUMMARY);
 		main.getByText("The map names one persona of two.");
+		main.getByText("Hidden layers were not read.");
 		expect(
 			main.getByRole("link", { name: "See what this review covered" }).getAttribute("href"),
 		).toBe(COVERAGE_PAGE);

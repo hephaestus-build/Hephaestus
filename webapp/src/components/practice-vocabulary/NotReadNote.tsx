@@ -1,0 +1,9 @@
+export interface NotReadNoteProps {
+	/** The server's sentence, or null when Hephaestus knows of nothing that it left out. */
+	notRead: string | null;
+}
+
+/** What Hephaestus did not read of the sources that an observation rests on. The server words it, never the model. */
+export function NotReadNote({ notRead }: NotReadNoteProps) {
+	return notRead === null ? null : <p className="text-sm text-muted-foreground">{notRead}</p>;
+}

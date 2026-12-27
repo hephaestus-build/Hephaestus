@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.work.evidence.NotReadLine;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;

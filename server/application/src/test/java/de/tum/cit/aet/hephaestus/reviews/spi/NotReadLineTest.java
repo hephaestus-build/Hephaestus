@@ -1,8 +1,9 @@
-package de.tum.cit.aet.hephaestus.work.evidence;
+package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
