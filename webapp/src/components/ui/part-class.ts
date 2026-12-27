@@ -16,4 +16,7 @@ const partClass = <State>(base: string, className: PartClassName<State> | undefi
 const highlightedItem =
 	"in-data-[modality=keyboard]:data-highlighted:outline-2 in-data-[modality=keyboard]:data-highlighted:-outline-offset-2 in-data-[modality=keyboard]:data-highlighted:outline-solid in-data-[modality=keyboard]:data-highlighted:outline-ring";
 
-export { highlightedItem, partClass, type PartClassName };
+const entryControl =
+	"w-full min-w-0 field-surface px-2.5 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-focus-halo disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive md:text-sm dark:disabled:bg-input/80";
+
+export { entryControl, highlightedItem, partClass, type PartClassName };

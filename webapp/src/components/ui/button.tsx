@@ -21,8 +21,7 @@ const FILLED_FOCUS =
 	"focus-visible:border-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background";
 
 // A table cell sizes its column from the smallest width of its content. A label that may break
-// anywhere has a smallest width of one character, and a button with a largest width in percent counts
-// as zero (CSS Sizing 3 § 5.2.2). So in a cell the label stays on one line at its full width.
+// anywhere has a smallest width of one character. So in a cell the label stays on one line.
 const buttonVariants = cva(
 	"group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium wrap-anywhere whitespace-normal transition-[color,background-color,border-color,text-decoration-color,box-shadow,scale] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:pointer-events-none disabled:opacity-50 in-[td,th]:max-w-none in-[td,th]:whitespace-nowrap aria-invalid:border-destructive motion-safe:active:scale-[0.97] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 	{

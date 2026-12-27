@@ -2,7 +2,7 @@ import { Input as InputPrimitive } from "@ui-sdk/react/input";
 import type * as React from "react";
 
 import { cn } from "cn";
-import { entryControl } from "@/components/ui/entry-class";
+import { entryControl } from "@/components/ui/part-class";
 
 type InputProps = Omit<React.ComponentProps<typeof InputPrimitive>, "className"> & {
 	className?: string;

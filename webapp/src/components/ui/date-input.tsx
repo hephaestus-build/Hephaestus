@@ -1,8 +1,8 @@
 import { DateInput as DateInputPrimitive } from "@ui-sdk/react/date-input";
 import type * as React from "react";
 
-import { segmentedEntry } from "@/components/ui/entry-class";
 import { partClass } from "@/components/ui/part-class";
+import { segmentedEntry } from "@/components/ui/segmented-entry";
 
 /**
  * A calendar day that a person types one part at a time, kept as an ISO string such as `2026-11-02`, in the order of the person's locale.

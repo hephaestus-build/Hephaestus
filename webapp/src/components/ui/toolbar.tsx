@@ -8,8 +8,7 @@ import {
 import type { ComponentProps } from "react";
 
 import { buttonVariants } from "@/components/ui/button";
-import { entryControl } from "@/components/ui/entry-class";
-import { partClass } from "@/components/ui/part-class";
+import { entryControl, partClass } from "@/components/ui/part-class";
 
 /**
  * **Use it** for a set of commands that share one Tab stop, such as document tools.
