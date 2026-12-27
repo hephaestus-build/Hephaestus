@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
@@ -41,6 +42,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewScanStoreServiceTest extends BaseUnitTest {
@@ -117,6 +119,36 @@ class ReviewScanStoreServiceTest extends BaseUnitTest {
         when(versions.versions(1, Set.of(4L))).thenReturn(Map.of(4L, pin));
         store.list(1, review.getId(), 2, listed, true);
         verify(items).save(any(ReviewItem.class));
+    }
+
+    /** Listed as withheld, so the scan reads as partial and not as one without files for the practice. */
+    @Test
+    void shouldListTheFilesOfAWithheldPracticeAsWithheldForItsReason() {
+        var practice = ReviewPractice.builder()
+                .practiceId(2)
+                .practiceVersionId(4L)
+                .level(PracticeLevel.MEMBER)
+                .build();
+        practice.withhold("MODEL_PURPOSE_UNKNOWN");
+        when(reviews.lockByIdAndWorkspaceId(review.getId(), 1)).thenReturn(Optional.of(review));
+        when(practices.findByWorkspaceIdAndReviewIdAndPracticeId(1, review.getId(), 2))
+                .thenReturn(Optional.of(practice));
+        var definition = json.createObjectNode();
+        definition.putObject("scan").put("itemKind", "scm.file");
+        when(versions.versions(1, Set.of(4L)))
+                .thenReturn(Map.of(4L, new PracticeVersionFacts(1, 4, 2, "p", 1, "Practice", "digest", definition)));
+        var file = new ItemRef(1, 3, new ItemKind("scm.file"), null, 10L, "A.java");
+        when(index.findAll(1, List.of(3L))).thenReturn(Map.of(3L, file));
+
+        service().list(1, review.getId(), 2, List.of(new ScanListedItem(file, new ItemVersion("file:v1", null))), true);
+
+        var listed = ArgumentCaptor.forClass(ReviewItem.class);
+        verify(items).save(listed.capture());
+        assertThat(listed.getValue().getState()).isEqualTo(ReviewItemState.WITHHELD);
+        assertThat(listed.getValue().getReason()).isEqualTo("MODEL_PURPOSE_UNKNOWN");
+        // The mocked count is zero, as for a practice whose patterns match no file: it stays withheld.
+        assertThat(practice.getItemsListed()).isZero();
+        assertThat(practice.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
     }
 
     private ReviewItem member(long id) {

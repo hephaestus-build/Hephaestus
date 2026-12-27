@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVer
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
@@ -59,7 +61,12 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Plans a review request: the practices it measures and those it withholds with their reasons, the frozen review
- * method, and the checks the review records.
+ * method of each, and the checks the review records.
+ *
+ * <p>The method of a practice holds only the models of the purposes that the practice names. The review's job freezes
+ * the workspace's review model in any case, also when no practice names a purpose, because the feedback of the review is
+ * composed with it. That model is not part of the method of a practice that names no purpose, so a change of the review
+ * model neither changes that practice's model digest nor stops the reuse of its results.
  */
 @Component
 @ConditionalOnServerRole
@@ -78,20 +85,30 @@ class ReviewPlanner {
     private final JsonMapper json;
     private final ReviewReadinessEdge readinessEdge;
 
-    /** @param gatedVersions the versions of all practices that the gate selects for an item review, before its results and readiness */
+    /**
+     * @param gatedVersions the versions of all practices that the gate selects for an item review, before its results and readiness
+     * @param methods the frozen method of each planned practice, by its id
+     */
     record Plan(
             @Nullable Instant occurredAt,
             List<PracticeVersionFacts> gatedVersions,
             List<SelectedPractice> planned,
-            ReviewMethod method,
+            Map<Long, ReviewMethod> methods,
             ObjectNode checks) {}
 
+    /** The model purposes that a version names. No practice lists them yet, so each needs the agent that reviews with it. */
+    static List<String> namedPurposes(PracticeVersionFacts version) {
+        return List.of(PracticeModelPurpose.REVIEW_AGENT.purpose());
+    }
+
+    /** @param purposes the names of the model purposes that a practice version needs, none for a practice without a model */
     Plan plan(
             ReviewRequest request,
             ReviewWorkspace workspace,
             ItemRef ref,
             ItemSnapshot pinned,
-            Map<UUID, Currentness> currentness) {
+            Map<UUID, Currentness> currentness,
+            Function<PracticeVersionFacts, List<String>> purposes) {
         var occasion = ReviewServiceImpl.occasion(request);
         Instant occurredAt = null;
         var occasions = new HashSet<>(request.occasions());
@@ -196,8 +213,12 @@ class ReviewPlanner {
         // Read once for every practice: the review scope, the eligible members, the item's repository and its people.
         var itemCoverage = request.kind().checksOneItem() ? itemCoverage(workspace, pinned) : null;
         var planned = selected.stream()
-                .map(p -> selection(
-                        p, versionFor.apply(p), request.kind(), pinned, itemCoverage, checksSource, headChecks))
+                .map(p -> {
+                    var version = versionFor.apply(p);
+                    var models = PracticeModels.of(purposes.apply(version));
+                    return selection(
+                            p, version, models, request.kind(), pinned, itemCoverage, checksSource, headChecks);
+                })
                 .toList();
         if (itemCoverage != null && refusedByOwnChoice(request, planned, itemCoverage)) throw ownAiChoiceRefusal();
         refuseWorkThatNoPracticeReviews(planned);
@@ -214,6 +235,15 @@ class ReviewPlanner {
             refusal.getBody().setProperty("withheldReason", planned.getFirst().reason());
             throw refusal;
         }
+        // No later event lifts this reason, so a review of these practices alone would only end empty.
+        if (planned.stream().allMatch(p -> ReviewWithholdings.MODEL_PURPOSE_UNKNOWN.equals(p.reason()))) {
+            var refusal = new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    ReviewRefusal.NO_PRACTICE,
+                    ReviewRequestReason.NO_ACTIVE_PRACTICE);
+            refusal.getBody().setProperty("withheldReason", ReviewWithholdings.MODEL_PURPOSE_UNKNOWN);
+            throw refusal;
+        }
         var developers = new ArrayList<@Nullable Long>();
         for (var plan : planned) {
             if (plan.reason() == null)
@@ -227,13 +257,12 @@ class ReviewPlanner {
         var models = requester != null
                 ? bindings.modelsForRequester(request.workspaceId(), requester)
                 : bindings.models(request.workspaceId(), developers);
-        if (models.size() != 1 || !models.getFirst().slot().equals("review"))
+        if (models.size() != 1 || !models.getFirst().slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE,
                     "The review method must contain the one frozen review slot.");
         if (!developers.isEmpty() && models.getFirst().model() == null) throw ReviewRequestRejected.modelUnavailable();
-        var digest = reviews.modelDigest(json.writeValueAsString(models));
-        var method = new ReviewMethod(1, digest, models);
+        var methods = methods(planned, models);
         ObjectNode checks = json.createObjectNode();
         checks.put("reuse", request.reuse());
         var answer = request.commentAnswer();
@@ -270,7 +299,20 @@ class ReviewPlanner {
                 throw refusal;
             }
         }
-        return new Plan(occurredAt, gatedVersions, planned, method, checks);
+        return new Plan(occurredAt, gatedVersions, planned, methods, checks);
+    }
+
+    private Map<Long, ReviewMethod> methods(List<SelectedPractice> planned, List<BoundModelSlot> bound) {
+        var byModels = new HashMap<List<BoundModelSlot>, ReviewMethod>();
+        var methods = new HashMap<Long, ReviewMethod>();
+        for (var plan : planned)
+            methods.put(
+                    plan.practice().id(),
+                    byModels.computeIfAbsent(
+                            plan.models().from(bound),
+                            models ->
+                                    new ReviewMethod(1, reviews.modelDigest(json.writeValueAsString(models)), models)));
+        return methods;
     }
 
     /**
@@ -346,6 +388,7 @@ class ReviewPlanner {
     private SelectedPractice selection(
             PracticeFacts practice,
             PracticeVersionFacts version,
+            PracticeModels models,
             ReviewKind kind,
             ItemSnapshot pinned,
             @Nullable ItemCoverage itemCoverage,
@@ -357,14 +400,15 @@ class ReviewPlanner {
             return new SelectedPractice(
                     practice,
                     version,
+                    models,
                     definition.scan() != null ? PracticeLevel.MEMBER : PracticeLevel.ITEM,
                     List.of(),
-                    null);
+                    models.reason());
         var covered = Objects.requireNonNull(itemCoverage);
         // The writer's choice covers their work, also for a practice about somebody else or about nobody.
         if (!covered.refusedWriters().isEmpty())
             return new SelectedPractice(
-                    practice, version, PracticeLevel.ITEM, List.of(), ReviewWithholdings.ROLE_UNAVAILABLE);
+                    practice, version, models, PracticeLevel.ITEM, List.of(), ReviewWithholdings.ROLE_UNAVAILABLE);
         var roles = definition.about() == null
                 ? List.<Long>of()
                 : covered.accounts().getOrDefault(definition.about(), List.of());
@@ -380,8 +424,10 @@ class ReviewPlanner {
                                 pinned.state().get("baseBranch"),
                                 roles.size() == 1 ? roles.getFirst() : null,
                                 hasBaseBranch(pinned.item().kind()))) reason = ReviewWithholdings.OUTSIDE_REVIEW_SCOPE;
+        // Before the readiness reasons: a later event lifts those, and no event makes an unknown purpose known.
+        if (reason == null) reason = models.reason();
         if (reason == null) reason = readiness(definition, checksSource, checks);
-        return new SelectedPractice(practice, version, PracticeLevel.ITEM, roles, reason);
+        return new SelectedPractice(practice, version, models, PracticeLevel.ITEM, roles, reason);
     }
 
     static boolean hasBaseBranch(ItemKind kind) {
@@ -473,6 +519,7 @@ class ReviewPlanner {
     record SelectedPractice(
             PracticeFacts practice,
             PracticeVersionFacts version,
+            PracticeModels models,
             PracticeLevel level,
             List<Long> roles,
             @Nullable String reason) {}

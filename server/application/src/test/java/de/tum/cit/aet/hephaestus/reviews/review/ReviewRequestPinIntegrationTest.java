@@ -65,6 +65,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectRows;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -145,6 +146,16 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     @Autowired
     private RepositoryToMonitorRepository monitors;
 
+    @Autowired
+    private ReviewPlanner planner;
+
+    @Autowired
+    private ReviewRecorder recorder;
+
+    @Autowired
+    private WorkspaceQueries workspaceQueries;
+
+    private Practice filePractice;
     private long workspaceId;
     private long accountId;
     private ItemRef repository;
@@ -154,6 +165,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     void setUp() {
         var scenario = data.scenario();
         var workspace = scenario.owner().workspace();
+        filePractice = scenario.owner().practice();
         workspaceId = workspace.getId();
         accountId = Objects.requireNonNull(scenario.owner().account().getId());
         repository = monitoredRepository(workspace);
@@ -697,6 +709,169 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
             release.countDown();
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void shouldWithholdOnlyThePracticeWhoseModelPurposeIsUnknown() {
+        var review = itemReview();
+        long agent = review.practice().getId();
+        long unknown = another(review.workspace(), review.practice(), review.definition());
+        long none = another(review.workspace(), review.practice(), review.definition());
+
+        assertThat(recorded(
+                        review,
+                        Map.of(
+                                agent,
+                                List.of("review-agent"),
+                                unknown,
+                                List.of("review-agent", "image-reader"),
+                                none,
+                                List.of())))
+                .extracting(Recorded::practice, Recorded::status, Recorded::reason, Recorded::item, Recorded::models)
+                .containsExactlyInAnyOrder(
+                        tuple(agent, "QUEUED", null, "LISTED", 1),
+                        tuple(unknown, "WITHHELD", "MODEL_PURPOSE_UNKNOWN", "WITHHELD", 1),
+                        tuple(none, "QUEUED", null, "LISTED", 0));
+    }
+
+    @Test
+    void shouldKeepTheModelDigestOfAPracticeWithoutAModelWhenTheReviewModelChanges() {
+        var review = itemReview();
+        long agent = review.practice().getId();
+        long none = another(review.workspace(), review.practice(), review.definition());
+        var names = Map.of(agent, List.of("review-agent"), none, List.<String>of());
+        var before = digests(recorded(review, names));
+
+        when(models.models(eq(review.workspace()), anyList()))
+                .thenReturn(List.of(new BoundModelSlot(
+                        "review",
+                        ModelKind.CHAT,
+                        new FrozenModel("instance:2", "OPENAI_COMPLETIONS", "other-model", null, Map.of()))));
+        var after = digests(recorded(review, names));
+
+        assertThat(after.get(none)).isEqualTo(before.get(none));
+        assertThat(after.get(agent)).isNotEqualTo(before.get(agent));
+    }
+
+    @Test
+    void shouldRefuseAReviewWhoseEveryPracticeNamesAnUnknownModelPurpose() {
+        var review = itemReview();
+        long first = review.practice().getId();
+        long second = another(review.workspace(), review.practice(), review.definition());
+
+        assertThatThrownBy(() -> recorded(
+                        review, Map.of(first, List.of("image-reader"), second, List.of("review-agent", "speech"))))
+                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
+                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
+                    assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE);
+                    assertThat(refusal.getBody().getProperties())
+                            .containsEntry("label", ReviewRefusal.NO_PRACTICE.label())
+                            .containsEntry("withheldReason", "MODEL_PURPOSE_UNKNOWN");
+                });
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
+                        review.workspace(), review.ref().itemId()))
+                .isEmpty();
+    }
+
+    /** It lists no file yet: the listing gives each file the reason of its practice. */
+    @Test
+    void shouldWithholdAFilePracticeOfAScanBeforeItsFilesAreListed() {
+        long blocked =
+                another(workspaceId, filePractice, practiceVersions.definitionOf(filePractice.getCurrentVersion()));
+
+        assertThat(recorded(
+                        scan(UUID.randomUUID()),
+                        repository,
+                        pinned,
+                        Map.of(filePractice.getId(), List.of("review-agent"), blocked, List.of("image-reader"))))
+                .extracting(Recorded::practice, Recorded::status, Recorded::reason, Recorded::item)
+                .containsExactlyInAnyOrder(
+                        tuple(filePractice.getId(), "QUEUED", null, null),
+                        tuple(blocked, "WITHHELD", "MODEL_PURPOSE_UNKNOWN", null));
+    }
+
+    private long another(long workspace, Practice like, PracticeDefinition definition) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> practiceVersions
+                        .create(new PracticeVersionService.NewPractice(
+                                workspace,
+                                "another-" + UUID.randomUUID().toString().substring(0, 8),
+                                like.getKind(),
+                                definition,
+                                null,
+                                0,
+                                null,
+                                PracticeState.ACTIVE,
+                                null))
+                        .getId()));
+    }
+
+    private record Recorded(
+            long practice,
+            String status,
+            @Nullable String reason,
+            @Nullable String item,
+            int models,
+            String digest) {}
+
+    private static Map<Long, String> digests(List<Recorded> recorded) {
+        return recorded.stream().collect(Collectors.toMap(Recorded::practice, Recorded::digest));
+    }
+
+    private List<Recorded> recorded(ItemReview review, Map<Long, List<String>> purposes) {
+        var request = ReviewRequest.builder()
+                .workspaceId(review.workspace())
+                .itemId(review.ref().itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(review.request().requestedById())
+                .practiceIds(purposes.keySet().stream().sorted().toList())
+                .build();
+        return recorded(request, review.ref(), review.pinned(), purposes);
+    }
+
+    /**
+     * Plans and records the request with the purposes that each practice names, and reads its practices. The transaction
+     * rolls back, so nothing starts the review.
+     */
+    private List<Recorded> recorded(
+            ReviewRequest request, ItemRef ref, ItemSnapshot item, Map<Long, List<String>> purposes) {
+        var transaction = new TransactionTemplate(transactions);
+        return Objects.requireNonNull(transaction.execute(status -> {
+            status.setRollbackOnly();
+            var workspace =
+                    workspaceQueries.findByIdForUpdate(request.workspaceId()).orElseThrow();
+            var plan = planner.plan(
+                    request,
+                    workspace,
+                    ref,
+                    item,
+                    Map.of(),
+                    version -> Objects.requireNonNull(purposes.get(version.practiceId())));
+            var reads = DefinitionTestFixtures.definition().reads().sources().stream()
+                    .map(PracticeReadSource::source)
+                    .collect(Collectors.toSet());
+            var id = recorder.record(
+                    request, workspace, item, plan, new ReviewSourceReads.UnlockedRead(Map.of(), reads, Map.of()));
+            reviews.flush();
+            return jdbc.query(
+                    """
+                    SELECT p.practice_id, p.status, p.reason, i.state, jsonb_array_length(p.method->'models') AS models,
+                           p.method->>'modelDigest' AS digest
+                    FROM review_practice p
+                    LEFT JOIN review_item i ON i.review_id=p.review_id AND i.practice_id=p.practice_id
+                    WHERE p.workspace_id=? AND p.review_id=?
+                    """,
+                    (row, number) -> new Recorded(
+                            row.getLong("practice_id"),
+                            row.getString("status"),
+                            row.getString("reason"),
+                            row.getString("state"),
+                            row.getInt("models"),
+                            row.getString("digest")),
+                    request.workspaceId(),
+                    id);
+        }));
     }
 
     private record ItemReview(

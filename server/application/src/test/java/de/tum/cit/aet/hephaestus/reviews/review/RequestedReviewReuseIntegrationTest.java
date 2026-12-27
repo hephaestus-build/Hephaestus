@@ -267,6 +267,24 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(earlier.getId());
     }
 
+    /** The planner pins no model for such a practice, whatever the review model is ({@link ReviewPlanner}). */
+    @Test
+    void shouldKeepTheResultOfAPracticeWithoutAModel() {
+        var pending = requested(ReviewOrigin.REQUEST);
+        pinModels(earlier.getReviewId(), "[]");
+        pinModels(pending.review().getId(), "[]");
+
+        assertThat(capture(pending, SAME)).containsExactly(scenario.practice().getId());
+    }
+
+    private void pinModels(UUID review, String models) {
+        jdbc.update("""
+            UPDATE review_practice
+            SET method=jsonb_build_object('epoch',1,'modelDigest',review_model_digest(m.models),'models',m.models)
+            FROM (SELECT CAST(? AS jsonb) AS models) m WHERE review_id=?
+            """, models, review);
+    }
+
     /** So a reused result is open or closed to each reader as the original is. */
     @Test
     void shouldKeepWhatTheRecordSaysOfEachPersonWhenItReusesAResult() {

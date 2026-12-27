@@ -201,7 +201,7 @@ class ScanBudgetTest extends BaseUnitTest {
         admitPricedModel(LlmBudgetDecision.ALLOWED);
         var changed = new ReviewJobStateConflictException(
                 "The configured model or judgment options changed after the review was pinned");
-        doThrow(changed).when(methods).require(eq(assignment.practice().method()), eq("review"), any());
+        doThrow(changed).when(methods).requireReviewModel(eq(List.of(assignment)), any());
 
         assertThatThrownBy(() -> budget.permits(scan, List.of(assignment))).isSameAs(changed);
         verify(admission, never()).admit(any());

@@ -285,7 +285,7 @@ A **review batch skip reason** tells why a scheduled review batch or a backfill 
 | `GATE_WITHHELD` | The workspace settings stop requested reviews. |
 | `ITEM_INELIGIBLE` | The request refused the work without a more specific batch reason. |
 | `ITEM_NOT_VISIBLE` | Hephaestus can no longer see the work. |
-| `NO_ACTIVE_PRACTICE` | No active practice matches the work, or the AI choice of a reviewed person keeps every model from it. |
+| `NO_ACTIVE_PRACTICE` | No active practice matches the work, or the AI choice of a reviewed person keeps every model from it. Or each matching practice names a model purpose that the server does not know. |
 | `OUT_OF_REVIEW_SCOPE` | The work is outside the workspace's review scope. |
 | `PRACTICES_DISABLED` | The workspace has practice reviews off. |
 | `REF_UNSUPPORTED` | The request names a ref other than the default branch for a scan. |
@@ -356,6 +356,10 @@ These reasons establish nothing about the work.
 
 A practice that an admin stopped before the review started is withheld with `PRACTICE_STOPPED`.
 No later event carries it, so a resume starts no review of its own.
+
+A practice that names a model purpose that the server does not know is withheld with `MODEL_PURPOSE_UNKNOWN`.
+The review's other practices continue, and no later event carries the practice.
+The reason says nothing about the work.
 
 ## Currentness
 

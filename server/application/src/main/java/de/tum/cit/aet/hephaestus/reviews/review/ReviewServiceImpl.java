@@ -100,7 +100,12 @@ public class ReviewServiceImpl implements ReviewService {
                                             workspace,
                                             pinned,
                                             planner.plan(
-                                                    request, workspace, locked.item(), pinned, unlocked.currentness()),
+                                                    request,
+                                                    workspace,
+                                                    locked.item(),
+                                                    pinned,
+                                                    unlocked.currentness(),
+                                                    ReviewPlanner::namedPurposes),
                                             unlocked);
                                     settleRecorded(request);
                                     yield reviewId;
@@ -284,7 +289,7 @@ public class ReviewServiceImpl implements ReviewService {
         var currentness = readinessEdge.currentness(request, pinned);
         var kinds = transactions.read(() -> sourceReads.readKinds(
                 pinned,
-                planner.plan(request, workspace(request), ref, pinned, currentness)
+                planner.plan(request, workspace(request), ref, pinned, currentness, ReviewPlanner::namedPurposes)
                         .gatedVersions()));
         var submittedVersion = pinned.item().kind().isSubmittedWork() ? pinned.version() : null;
         return new ReviewSourceReads.UnlockedRead(
