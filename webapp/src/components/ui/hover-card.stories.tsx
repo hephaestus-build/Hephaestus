@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/hover-card";
 import { settledPopup } from "@/stories/overlay";
-import { expectNoPageOverflow } from "@/stories/reflow";
+import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 
 const meta = preview.meta({
 	component: HoverCard,
@@ -79,17 +79,23 @@ export const LongContent = meta.story({
 			<HoverCardTrigger href="#repository" className="underline">
 				Repository
 			</HoverCardTrigger>
-			<HoverCardContent className="wrap-anywhere">
+			<HoverCardContent>
 				workspace-invitation-and-membership-notification-delivery-service
 			</HoverCardContent>
 		</HoverCard>
 	),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.hover(canvas.getByRole("link", { name: "Repository" }));
-		await settledPopup();
+		const card = await settledPopup();
+		await expectWithinViewport(card);
+		await expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
 		await expectNoPageOverflow();
 	},
 });
 
 /** The preview remains readable over the dark page. */
-export const DarkMode = meta.story({ ...Hover.input, globals: { theme: "dark" } });
+export const DarkMode = meta.story({
+	...Hover.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});

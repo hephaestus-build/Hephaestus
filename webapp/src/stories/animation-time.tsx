@@ -3,7 +3,7 @@ import { useLayoutEffect } from "react";
 
 /**
  * While `<html>` has this attribute, animations and transitions take their own time in a story.
- * Otherwise every one ends the moment it starts (`.storybook/preview.tsx`).
+ * During automated plays, other transitions finish immediately (`.storybook/preview.tsx`).
  */
 export const ANIMATION_TIME_ATTRIBUTE = "data-story-animation-time";
 

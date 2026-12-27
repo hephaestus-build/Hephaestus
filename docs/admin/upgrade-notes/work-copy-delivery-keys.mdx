@@ -19,7 +19,7 @@ A provider write that started on the old release must settle before the upgrade.
 After the first review on the new release, read the delivery key of the newest copy on the work:
 
 ```sql
-SELECT delivery_key FROM agent_action WHERE kind = 'DELIVER_FEEDBACK' ORDER BY created_at DESC LIMIT 1;
+SELECT delivery_key FROM agent_action WHERE idempotency_key LIKE 'feedback:%:POST' ORDER BY created_at DESC LIMIT 1;
 ```
 
 The key starts with `work:v1:`. Actions that ended before the upgrade keep a key that starts with `v0:`. That is expected.

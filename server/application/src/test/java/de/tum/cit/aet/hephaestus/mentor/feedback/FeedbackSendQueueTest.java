@@ -73,7 +73,7 @@ class FeedbackSendQueueTest {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 1L,
-                ActionKind.DELIVER_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 "feedback:" + UUID.randomUUID() + ":1:POST",
                 "v0:key",
                 payload,

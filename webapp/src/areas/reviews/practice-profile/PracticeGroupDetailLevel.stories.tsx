@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { GroupRef } from "@/api/types.gen";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
@@ -29,7 +29,7 @@ const meta = preview.meta({
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 	component: PracticeGroupDetailLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	args: {
 		pending: false,

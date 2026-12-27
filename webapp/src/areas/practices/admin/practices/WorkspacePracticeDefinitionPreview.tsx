@@ -10,7 +10,6 @@ import { PracticeGuideMarkdown } from "@/areas/practices/practice-guidance/Pract
 import { PracticeIntro } from "@/areas/practices/practice-guidance/PracticeIntro";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
-import { DetailRow } from "@/components/common/DetailRow";
 import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
 import { LabelledBlock } from "@/components/layout/LabelledBlock";
 import {
@@ -20,12 +19,9 @@ import {
 	AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-	CodeBlock,
-	CodeBlockActions,
-	CodeBlockContent,
-	CodeBlockCopyButton,
-} from "@/components/ui/code-block";
+import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/code-block";
+import { CopyButton } from "@/components/ui/copy-button";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { Separator } from "@/components/ui/separator";
 import { ITEM_KIND } from "@/lib/item-kinds";
 
@@ -133,11 +129,11 @@ export function WorkspacePracticeDefinitionPreview({
 			)}
 
 			<section aria-label="Review settings">
-				<dl className="divide-y">
-					<DetailRow label="Reviews">
+				<DescriptionList>
+					<DescriptionListRow label="Reviews">
 						<WorkTypeLabel itemKind={kind} />
-					</DetailRow>
-					<DetailRow label="Review on">
+					</DescriptionListRow>
+					<DescriptionListRow label="Review on">
 						<Lines
 							lines={
 								definition.reviewOn.events.length === 0 && stateLines.length === 0
@@ -145,33 +141,37 @@ export function WorkspacePracticeDefinitionPreview({
 									: [...definition.reviewOn.events.map(eventLabel), ...stateLines]
 							}
 						/>
-					</DetailRow>
-					<DetailRow label="Applies when">
+					</DescriptionListRow>
+					<DescriptionListRow label="Applies when">
 						<Lines lines={appliesWhenLines(definition.appliesWhen)} />
-					</DetailRow>
-					<DetailRow label="About">{aboutLabel(definition.about)}</DetailRow>
-					<DetailRow label="Reviewed by">
+					</DescriptionListRow>
+					<DescriptionListRow label="About">{aboutLabel(definition.about)}</DescriptionListRow>
+					<DescriptionListRow label="Reviewed by">
 						<Lines lines={reviewedByLines(definition.reviewedBy)} />
-					</DetailRow>
+					</DescriptionListRow>
 					{definition.reads.sources.length > 0 && (
-						<DetailRow label="Reads">
+						<DescriptionListRow label="Reads">
 							<Lines
 								lines={definition.reads.sources.map(
 									({ source, need }) => `${sourceLabel(source)} (${READ_NEED_LABELS[need]})`,
 								)}
 							/>
-						</DetailRow>
+						</DescriptionListRow>
 					)}
-					<DetailRow label="Script">{script === null ? "Built-in" : "Practice script"}</DetailRow>
-					<DetailRow label="Repository reviews">
+					<DescriptionListRow label="Script">
+						{script === null ? "Built-in" : "Practice script"}
+					</DescriptionListRow>
+					<DescriptionListRow label="Repository reviews">
 						{scanSupported || scan !== null || kind === ITEM_KIND.repository ? (
 							<Lines lines={scanLines(scan, kind)} />
 						) : (
 							"Repository reviews do not cover this kind of work"
 						)}
-					</DetailRow>
-					{version !== undefined && <DetailRow label="Version">Version {version}</DetailRow>}
-				</dl>
+					</DescriptionListRow>
+					{version !== undefined && (
+						<DescriptionListRow label="Version">Version {version}</DescriptionListRow>
+					)}
+				</DescriptionList>
 			</section>
 
 			<Accordion aria-label="Practice review details">
@@ -207,7 +207,7 @@ export function WorkspacePracticeDefinitionPreview({
 						<AccordionContent>
 							<CodeBlock size="sm">
 								<CodeBlockActions>
-									<CodeBlockCopyButton value={script} aria-label="Copy practice script" />
+									<CopyButton value={script} aria-label="Copy practice script" />
 								</CodeBlockActions>
 								<CodeBlockContent lineNumbers className="max-h-80">
 									{script}

@@ -342,6 +342,9 @@ jobs:
         env:
           EVENT_BASE: ${{ github.event.pull_request.base.sha || steps.group_base.outputs.sha }}
           QUEUE_PARENT: ${{ github.event.merge_group.base_sha }}
+          # Into an `integration/` branch, that branch decides the order. The live base, because a re-run after a retarget
+          # replays the old event. Empty in a merge group and after a failed read, so main decides.
+          PR_BASE_REF: ${{ steps.opt_in.outputs.base }}
         run: |
           node scripts/reorder-migrations.ts --check --from "$EVENT_BASE"
           if [ -n "$QUEUE_PARENT" ] && [ "$QUEUE_PARENT" != "$EVENT_BASE" ]; then

@@ -28,6 +28,11 @@ public final class ConversationRejectedException extends RuntimeException {
         /** The person's data was erased, so Hephaestus stores nothing new about them. */
         PERSON_ERASED,
         /**
+         * The account is neither active nor unclaimed, or it has no linked identity, so Hephaestus stores nothing new
+         * about the person.
+         */
+        ACCOUNT_CANNOT_WRITE,
+        /**
          * Something attached to the question is not available to the developer now. It never says which one or why
          * ({@link ConversationAnchors}).
          */

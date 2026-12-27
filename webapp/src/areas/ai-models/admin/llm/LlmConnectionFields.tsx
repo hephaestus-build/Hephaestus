@@ -289,7 +289,9 @@ export function LlmConnectionFields({
 					}))}
 					value={value.connectionPlatform ?? "NONE"}
 					onValueChange={(platform) =>
-						update({ connectionPlatform: platform === "NONE" ? undefined : platform })
+						update({
+							connectionPlatform: platform === "NONE" ? undefined : (platform ?? undefined),
+						})
 					}
 				>
 					<SelectTrigger

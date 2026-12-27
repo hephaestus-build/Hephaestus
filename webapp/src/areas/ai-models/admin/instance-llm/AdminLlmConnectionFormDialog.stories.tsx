@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { LlmConnection } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -26,7 +26,7 @@ const mockConnection: LlmConnection = {
 
 const meta = preview.meta({
 	component: AdminLlmConnectionFormDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		open: true,

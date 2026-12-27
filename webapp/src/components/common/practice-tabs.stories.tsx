@@ -63,6 +63,11 @@ export const WithCounts = meta.story({
 			"aria-selected",
 			"true",
 		);
+		const marker = canvas.getByRole("tablist").querySelector("[data-slot=tabs-indicator]");
+		if (!marker) {
+			throw new Error("Missing selection marker");
+		}
+		await expect(getComputedStyle(marker, "::after").bottom).toBe("0px");
 	},
 });
 

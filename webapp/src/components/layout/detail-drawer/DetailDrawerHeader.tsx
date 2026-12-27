@@ -47,11 +47,11 @@ export function DetailDrawerHeader({
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						className={inPath ? "absolute top-5 left-4" : "-ml-2 shrink-0"}
+						className={inPath ? "absolute start-2 top-4 sm:start-4 sm:top-5" : "-ms-2 shrink-0"}
 					/>
 				}
 			>
-				{nested ? <ChevronLeft /> : <XIcon />}
+				{nested ? <ChevronLeft className="rtl:rotate-180" /> : <XIcon />}
 				<span className="sr-only">{nested ? "Back" : "Close"}</span>
 			</DrawerClose>
 			<div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2">{children}</div>
@@ -65,7 +65,7 @@ export function DetailDrawerHeader({
  */
 export function LevelPathRow(props: DetailPathProps) {
 	return (
-		<div className="flex min-h-7 items-center pl-8">
+		<div className="flex min-h-8 min-w-0 items-center ps-8">
 			<DetailPath {...props} />
 		</div>
 	);

@@ -1,5 +1,6 @@
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
+import { chooseFile } from "@/stories/file-picker";
 
 import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import { StatefulPatch } from "@/stories/stateful";
@@ -89,9 +90,9 @@ export const AddFigure = meta.story({
 	args: {
 		value: { markdown: "Split the work in this order.", figures: { "split-order": figureSvg } },
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvasElement, canvas }) => {
 		const file = new File([figureSvg], "Split order.svg", { type: "image/svg+xml" });
-		await userEvent.upload(canvas.getByLabelText("SVG file for a figure"), file);
+		chooseFile(canvasElement, file);
 
 		await waitFor(async () => {
 			await expect(canvas.getByRole("textbox", { name: "Guide text" })).toHaveValue(
@@ -113,7 +114,7 @@ export const AddFigureAtTheCaret = meta.story({
 			figures: { "split-order": figureSvg },
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvasElement, canvas }) => {
 		const text = canvas.getByRole<HTMLTextAreaElement>("textbox", { name: "Guide text" });
 		await userEvent.click(text);
 		// A click there: user-event's End moves to the end of the whole text, not of the line.
@@ -123,7 +124,7 @@ export const AddFigureAtTheCaret = meta.story({
 		await expect(text).not.toHaveFocus();
 
 		const file = new File([figureSvg], "Split order.svg", { type: "image/svg+xml" });
-		await userEvent.upload(canvas.getByLabelText("SVG file for a figure"), file);
+		chooseFile(canvasElement, file);
 
 		await waitFor(async () => {
 			await expect(text).toHaveValue(

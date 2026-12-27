@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, fn, screen, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -32,7 +32,7 @@ const choice = {
 
 const meta = preview.meta({
 	component: McpConsentPage,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	tags: ["autodocs"],
 	args: { state: { ...choice, status: "ready", request } },
 });

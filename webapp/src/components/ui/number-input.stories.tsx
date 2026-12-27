@@ -36,7 +36,7 @@ export const Default = meta.story({
 		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
 		await expect(field).toHaveValue("5");
 		await expect(field).toHaveAttribute("inputmode", "decimal");
-		await expect(getComputedStyle(field).borderTopColor).toBe(
+		await expect(getComputedStyle(field).borderBottomColor).toBe(
 			themeColor(field, "control-edge", "border-top-color"),
 		);
 		await userEvent.tab();
@@ -52,6 +52,7 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -76,6 +77,7 @@ export const InAField = meta.story({
 
 /** With bounds, arrow keys step by one, Page keys by ten, Home and End go to the bounds, and text that is not a number is not kept. */
 export const Keyboard = meta.story({
+	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: 50, min: 0, max: 100 },
 	play: async ({ canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
@@ -133,6 +135,7 @@ export const UnroundedIsKept = meta.story({
 
 /** The mouse wheel never changes the value, even while the field has focus. */
 export const WheelDoesNotStep = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
 		await userEvent.click(field);
@@ -173,6 +176,7 @@ export const Invalid = meta.story({
 
 export const InvalidDark = meta.story({
 	...Invalid.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 

@@ -1,5 +1,5 @@
 import { expect, fn, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 import type { ItemEvent, ReviewRef } from "@/api/types.gen";
 
 import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
@@ -65,7 +65,7 @@ const withheldEvents = reviewItemEvents.slice(0, 1).map((event) => ({
 
 const meta = preview.meta({
 	component: WorkLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	tags: ["autodocs"],
 	args: {

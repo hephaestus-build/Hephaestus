@@ -39,7 +39,14 @@ export default defineConfig({
 					}),
 				],
 				optimizeDeps: {
-					include: ["react", "react-dom", "react-dom/client", "lucide-react", "cn"],
+					include: [
+						"react",
+						"react-dom",
+						"react-dom/client",
+						"lucide-react",
+						"cn",
+						"vite-plus/test/browser/context",
+					],
 				},
 				test: {
 					name: "storybook",

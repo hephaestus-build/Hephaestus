@@ -51,7 +51,12 @@ function mountLog(options: Partial<Parameters<typeof mount<typeof messageLog>>[1
 	if (viewport === null) {
 		throw new Error("The markup has no viewport.");
 	}
-	return { view, viewport };
+	// jsdom's views have no height, and a view without one places nothing. Lower than a stubbed row.
+	const size = { height: 40 };
+	Object.defineProperty(viewport, "clientHeight", { get: () => size.height });
+	// The rows take no height of their own here, so what scrolls is the view and the room below it.
+	Object.defineProperty(viewport, "scrollHeight", { get: () => size.height + view.state.room });
+	return { view, viewport, size };
 }
 
 describe("messageLog", () => {
@@ -106,6 +111,36 @@ describe("messageLog", () => {
 			expect(onStart).toHaveBeenCalledTimes(2);
 		} finally {
 			view.unmount();
+		}
+	});
+
+	it("waits for the view to have a height before it brings a message into view", async () => {
+		const observed: ResizeObserverCallback[] = [];
+		class Observer {
+			observe = vi.fn();
+			unobserve = vi.fn();
+			disconnect = vi.fn();
+			constructor(onResize: ResizeObserverCallback) {
+				observed.push(onResize);
+			}
+		}
+		const shared = globalThis.ResizeObserver;
+		vi.stubGlobal("ResizeObserver", Observer);
+		const { view, viewport, size } = mountLog();
+		try {
+			const scrolls = scrollsOf(viewport);
+			rowOf(view, "a");
+			size.height = 0;
+			view.api.scrollToMessage("a");
+			expect(scrolls).toStrictEqual([]);
+			size.height = 40;
+			// The first observer is the one the log's bind made.
+			observed[0]?.([], new Observer(vi.fn()));
+			await vi.waitFor(() => expect(scrolls).toStrictEqual([{ top: 300, behavior: "instant" }]));
+		} finally {
+			view.unmount();
+			// Not `unstubAllGlobals`, which would also remove the setup's stubs for the tests after this one.
+			vi.stubGlobal("ResizeObserver", shared);
 		}
 	});
 

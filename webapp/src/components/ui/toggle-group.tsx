@@ -13,20 +13,22 @@ import { usePendingSpinner } from "@/lib/use-pending-spinner";
 const ToggleGroupContext = createContext<
 	Pick<VariantProps<typeof toggleVariants>, "variant" | "size"> & {
 		spacing?: number;
-		orientation?: "horizontal" | "vertical";
 	}
 >({
 	size: "default",
 	variant: "default",
 	spacing: 0,
-	orientation: "horizontal",
 });
 
 /**
- * `pending` while the change of one toggle saves. The group then ignores presses, as `disabled` does,
- * and its toggles keep their look and their tooltips. Put `pending` on the toggle that saves too: it
- * shows a `<Spinner />` in place of its icon after a second. Its label stays (`webapp/DESIGN.md`
- * § Loading and errors).
+ * **Use it** for a set of buttons with a shared selection. Set `multiple` for independent choices.
+ * **Not for** commands with separate tab stops. Use ButtonGroup. Use SegmentedControl for a required view.
+ *
+ * Supply an array of selected values, even in single mode. Arrow keys move focus.
+ * Space or Enter changes the focused button. Set `pending` on both the group and the item
+ * that is saving. The group keeps focus and ignores further changes until the save ends.
+ *
+ * [APG toggle button](https://www.w3.org/WAI/ARIA/apg/patterns/button/) · [UI SDK](https://ui-sdk.dev/docs/react/components/toggle)
  */
 function ToggleGroup<Value extends string>({
 	className,
@@ -57,18 +59,19 @@ function ToggleGroup<Value extends string>({
 			style={{ "--gap": spacing }}
 			className={cn(
 				// oxlint-disable-next-line shadcn/no-arbitrary-values -- Registry spacing is a runtime multiple of the theme scale, not an off-token gap.
-				"group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-vertical:flex-col data-vertical:items-stretch",
+				"group/toggle-group flex w-fit max-w-full flex-row items-center gap-[--spacing(var(--gap))] rounded-md data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-vertical:flex-col data-vertical:items-stretch",
 				className,
 			)}
 			{...props}
 		>
-			<ToggleGroupContext.Provider value={{ variant, size, spacing, orientation }}>
-				{children}
-			</ToggleGroupContext.Provider>
+			<ToggleGroupContext value={{ variant, size, spacing }}>{children}</ToggleGroupContext>
 		</ToggleGroupPrimitive>
 	);
 }
 
+/**
+ * One stable label and value. While pending, the spinner replaces the leading icon after a second.
+ */
 function ToggleGroupItem({
 	className,
 	children,
@@ -94,7 +97,7 @@ function ToggleGroupItem({
 			// Joined segments overlap by a pixel rather than dropping a border, so a selected one keeps an
 			// edge on all four sides.
 			className={cn(
-				"shrink-0 group-data-[spacing=0]/toggle-group:rounded-none group-data-[spacing=0]/toggle-group:px-2 focus:z-10 focus-visible:z-10 group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:not-first:-ml-px group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:not-first:-mt-px",
+				"min-w-0 shrink group-data-[spacing=0]/toggle-group:rounded-none group-data-[spacing=0]/toggle-group:px-2 focus:z-10 focus-visible:z-10 group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-s-md group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-md group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-e-md group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-md group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:not-first:-ms-px group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:not-first:-mt-px",
 				toggleVariants({
 					variant: context.variant ?? variant,
 					size: context.size ?? size,

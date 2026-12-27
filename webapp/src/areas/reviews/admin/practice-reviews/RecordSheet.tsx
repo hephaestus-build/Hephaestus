@@ -1,10 +1,8 @@
-import { CopyIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { Section } from "@/components/layout/Section";
-import { Button } from "@/components/ui/button";
-import { copyToClipboard } from "@/lib/clipboard";
+import { CopyButton } from "@/components/ui/copy-button";
 import { hasText } from "@/lib/text";
 
 import { ReviewDayTime } from "./ReviewDayTime";
@@ -217,15 +215,7 @@ export function SheetTechnical({
 								    line of their own. */}
 								<span className="min-w-0 break-all [&_code]:text-xs">{fact.value}</span>
 								{fact.copy !== undefined && (
-									<Button
-										variant="ghost"
-										size="icon-xs"
-										className="shrink-0"
-										onClick={() => copyToClipboard(fact.copy ?? "", `${fact.label} copied`)}
-									>
-										<CopyIcon aria-hidden />
-										<span className="sr-only">Copy {fact.label.toLowerCase()}</span>
-									</Button>
+									<CopyButton value={fact.copy} aria-label={`Copy ${fact.label.toLowerCase()}`} />
 								)}
 							</span>
 						</ReviewFact>

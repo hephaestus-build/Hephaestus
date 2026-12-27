@@ -293,7 +293,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										<Select
 											items={groupItems}
 											value={draft.groupSlug}
-											onValueChange={(value) => update({ groupSlug: value })}
+											onValueChange={(value) => update({ groupSlug: value ?? undefined })}
 										>
 											<SelectTrigger id="practice-group">
 												<SelectValue />

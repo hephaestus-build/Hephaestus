@@ -1,16 +1,17 @@
-import { expect, fn, spyOn, userEvent } from "storybook/test";
+import { expect, spyOn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import {
 	CodeBlock,
 	CodeBlockActions,
 	CodeBlockContent,
-	CodeBlockCopyButton,
 	CodeBlockFooter,
 	CodeBlockHeader,
 	CodeBlockLine,
 	CodeBlockTitle,
 } from "@/components/ui/code-block";
+import { CopyButton } from "@/components/ui/copy-button";
+import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 const source = [
@@ -26,17 +27,16 @@ const failure = [
 	"\tat org.springframework.web.client.HttpClientErrorException.create(HttpClientErrorException.java:109)",
 ].join("\n");
 
-/** What the copy button puts on the clipboard, read back without a clipboard permission. */
-const writeText = fn(async (_text: string) => {
-	await Promise.resolve();
-});
-
-/**
- * The shadcn code block, as installed. Code and tool output are set in it wherever the app shows
- * them: evidence quotes, practice scripts, stored JSON and provider errors.
- */
 const meta = preview.meta({
 	component: CodeBlock,
+	subcomponents: {
+		CodeBlockHeader,
+		CodeBlockTitle,
+		CodeBlockActions,
+		CodeBlockContent,
+		CodeBlockLine,
+		CodeBlockFooter,
+	},
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { size: "default", variant: "default" },
@@ -44,16 +44,12 @@ const meta = preview.meta({
 		size: { control: "inline-radio", options: ["default", "sm"] },
 		variant: { control: "inline-radio", options: ["default", "destructive"] },
 	},
-	beforeEach: () => {
-		const clipboard = spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
-		return () => clipboard.mockRestore();
-	},
 	render: (args) => (
 		<CodeBlock {...args}>
 			<CodeBlockHeader>
 				<CodeBlockTitle>src/page-size.ts</CodeBlockTitle>
 				<CodeBlockActions>
-					<CodeBlockCopyButton value={source} />
+					<CopyButton value={source} />
 				</CodeBlockActions>
 			</CodeBlockHeader>
 			<CodeBlockContent lineNumbers>{source}</CodeBlockContent>
@@ -65,9 +61,16 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("src/page-size.ts")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Copy" }));
-		await expect(writeText).toHaveBeenLastCalledWith(source);
-		await expect(await canvas.findByRole("button", { name: "Copied" })).toBeVisible();
+		const writeText = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+		try {
+			await userEvent.click(canvas.getByRole("button", { name: "Copy" }));
+			await expect(writeText).toHaveBeenLastCalledWith(source);
+			await expect(
+				await canvas.findByText("Copied", { selector: "[aria-live=polite]" }),
+			).toHaveTextContent("Copied");
+		} finally {
+			writeText.mockRestore();
+		}
 	},
 });
 
@@ -125,7 +128,7 @@ export const Diff = meta.story({
 	},
 });
 
-/** Error output: the destructive variant, small, with long lines wrapped. */
+/** The red bar and edge mark an error. The output itself stays in ink, so a long trace is readable. */
 export const ErrorOutput = meta.story({
 	args: { size: "sm", variant: "destructive" },
 	render: (args) => (
@@ -133,7 +136,7 @@ export const ErrorOutput = meta.story({
 			<CodeBlockHeader>
 				<CodeBlockTitle>Last error</CodeBlockTitle>
 				<CodeBlockActions>
-					<CodeBlockCopyButton value={failure} aria-label="Copy last error" />
+					<CopyButton value={failure} aria-label="Copy last error" />
 				</CodeBlockActions>
 			</CodeBlockHeader>
 			<CodeBlockContent wrap>{failure}</CodeBlockContent>
@@ -142,6 +145,58 @@ export const ErrorOutput = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Last error")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy last error" })).toBeEnabled();
+	},
+});
+
+/** The line that feedback points at has a tint and an edge. Its number continues from the file. */
+export const HighlightedLine = meta.story({
+	render: (args) => (
+		<CodeBlock {...args}>
+			<CodeBlockHeader>
+				<CodeBlockTitle>src/page-size.ts</CodeBlockTitle>
+				<span className="font-mono text-xs">60–63</span>
+				<CodeBlockActions>
+					<CopyButton value={source} aria-label="Copy passage from page-size.ts" />
+				</CodeBlockActions>
+			</CodeBlockHeader>
+			<CodeBlockContent lineNumbers startLine={60}>
+				{source.split("\n").map((line, index) => (
+					<CodeBlockLine key={line} variant={index === 2 ? "highlighted" : "default"}>
+						{line}
+					</CodeBlockLine>
+				))}
+			</CodeBlockContent>
+			<CodeBlockFooter>
+				<span>
+					Commit <code>8f2c0d1e</code>
+				</span>
+			</CodeBlockFooter>
+		</CodeBlock>
+	),
+	play: async ({ canvas }) => {
+		const line = canvas
+			.getByText(/return Math\.min/u)
+			.closest<HTMLElement>("[data-slot=code-block-line]");
+		await expect(line).toHaveAttribute("data-variant", "highlighted");
+	},
+});
+
+/** Without a header, the action floats over the code. Focus reveals it as hover does. */
+export const FloatingAction = meta.story({
+	args: { size: "sm" },
+	render: (args) => (
+		<CodeBlock {...args}>
+			<CodeBlockActions>
+				<CopyButton value={source} aria-label="Copy practice script" />
+			</CodeBlockActions>
+			<CodeBlockContent lineNumbers>{source}</CodeBlockContent>
+		</CodeBlock>
+	),
+	play: async ({ canvas, userEvent: user }) => {
+		await user.tab();
+		const copy = canvas.getByRole("button", { name: "Copy practice script" });
+		await expect(copy).toHaveFocus();
+		await expectSettledVisible(copy);
 	},
 });
 
@@ -160,14 +215,17 @@ export const LongLinesAtReflow = meta.story({
 			</CodeBlock>
 		</div>
 	),
-	play: async () => {
+	play: async ({ canvasElement }) => {
+		const [wrapped, scrolling] = canvasElement.querySelectorAll("pre");
+		await expect(wrapped?.scrollWidth).toBe(wrapped?.clientWidth);
+		await expect(scrolling?.scrollWidth).toBeGreaterThan(scrolling?.clientWidth ?? Infinity);
 		await expectNoPageOverflow();
 	},
 });
 
 /**
  * A block that names a place and quotes nothing is a header alone, or a header and a footer. Each
- * pads its open edge, which upstream does not (see the divergence note in `code-block.tsx`).
+ * pads its open edge.
  */
 export const HeaderAndFooterOnly = meta.story({
 	args: { size: "sm" },
@@ -206,4 +264,10 @@ export const Empty = meta.story({
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement.textContent).toBe("");
 	},
+});
+
+export const DarkMode = meta.story({
+	...Diff.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

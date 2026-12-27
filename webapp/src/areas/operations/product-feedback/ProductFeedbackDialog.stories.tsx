@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { FEEDBACK_SHORTCUT, isShortcut } from "@/lib/keyboard-shortcuts";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
@@ -16,6 +16,7 @@ import {
 } from "./ProductFeedbackDialog";
 
 const meta = preview.meta({
+	parameters: { docs: modalDocs },
 	component: ProductFeedbackDialog,
 	args: {
 		view: "open",

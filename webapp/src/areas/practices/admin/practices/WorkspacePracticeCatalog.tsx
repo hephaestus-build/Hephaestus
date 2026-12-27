@@ -637,7 +637,7 @@ function PracticeRowDetails({
 	const { by } = currentDefinition(practice).reviewedBy;
 	return (
 		<ItemContent className="min-w-0">
-			<ItemTitle className="line-clamp-none w-full min-w-0">{title}</ItemTitle>
+			<ItemTitle className="w-full min-w-0">{title}</ItemTitle>
 			<ItemDescription>
 				<MetaRow
 					captions={[

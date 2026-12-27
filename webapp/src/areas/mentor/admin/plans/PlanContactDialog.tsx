@@ -17,7 +17,13 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import {
+	requireSelection,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+} from "@/components/ui/select";
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasText, nameOrder } from "@/lib/text";
@@ -123,7 +129,7 @@ function ContactContent({
 									})),
 								]}
 								value={chosen}
-								onValueChange={setChosen}
+								onValueChange={requireSelection(setChosen)}
 								disabled={pending}
 							>
 								<SelectTrigger className="w-full justify-between font-normal">

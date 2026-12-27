@@ -19,41 +19,40 @@ import {
 import { withAnimationTime } from "@/stories/animation-time";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
+const onOpenChangeComplete = fn<(open: boolean) => void>();
+
 const meta = preview.meta({
-	component: MotionExample,
-	tags: ["!dev"],
+	component: InstantProvider,
+	tags: ["autodocs"],
 	globals: { viewport: { value: "reflow" } },
 	parameters: { layout: "centered", chromatic: { disableSnapshot: true } },
-	args: { onOpenChangeComplete: fn<(open: boolean) => void>() },
+	args: { instant: false },
 	render: (args) => <MotionExample {...args} />,
 });
 
-function MotionExample({
-	onOpenChangeComplete,
-}: {
-	onOpenChangeComplete: (open: boolean) => void;
-}) {
+/** Compare a pointer press with Enter and Escape. The keyboard skips motion. */
+function MotionExample({ instant, slow = false }: { instant: boolean; slow?: boolean }) {
 	const motion = useInstantOpenChange(undefined, onOpenChangeComplete);
 	return (
 		<section aria-label="Review controls">
-			<InstantProvider instant={motion.instant}>
+			<InstantProvider instant={instant || motion.instant}>
 				<Dialog
 					onOpenChange={motion.onOpenChange}
 					onOpenChangeComplete={motion.onOpenChangeComplete}
 				>
 					<DialogTrigger render={<Button />}>Open review</DialogTrigger>
-					<ReviewPopup />
+					<ReviewPopup slow={slow} />
 				</Dialog>
 			</InstantProvider>
 		</section>
 	);
 }
 
-function ReviewPopup() {
+function ReviewPopup({ slow }: { slow: boolean }) {
 	return (
 		<DialogContent
 			data-instant={useInstant() ? "" : undefined}
-			className={`m-auto rounded-lg bg-background p-4 text-foreground duration-10000! ${POPUP_MOTION}`}
+			className={`m-auto rounded-lg bg-background p-4 text-foreground ${slow ? "duration-10000!" : ""} ${POPUP_MOTION}`}
 		>
 			<DialogTitle>Review details</DialogTitle>
 			<DialogClose render={<Button />}>Close review</DialogClose>
@@ -65,8 +64,16 @@ function transitions(popup: HTMLElement) {
 	return popup.getAnimations().filter((animation) => animation instanceof CSSTransition);
 }
 
+export const Default = meta.story();
+
+export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
+
 export const KeyboardOpenIsInstant = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
+	tags: ["!dev", "!autodocs"],
+	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Open review" });
 		await userEvent.tab();
 		await expect(trigger).toHaveFocus();
@@ -77,15 +84,17 @@ export const KeyboardOpenIsInstant = meta.story({
 		await expect(popup).toHaveAttribute("data-instant");
 		await expect(getComputedStyle(popup).transitionProperty).toBe("none");
 		await waitFor(async () => expect(close).toHaveFocus());
-		await waitFor(async () => expect(args.onOpenChangeComplete).toHaveBeenCalledWith(true));
+		await waitFor(async () => expect(onOpenChangeComplete).toHaveBeenCalledWith(true));
 		await expectNoPageOverflow();
 		await checkPattern(popup, "dialog");
 	},
 });
 
 export const PointerOpenAndExitAnimate = meta.story({
+	tags: ["!dev", "!autodocs"],
+	render: (args) => <MotionExample {...args} slow />,
 	decorators: [withAnimationTime()],
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		const region = canvas.getByRole("region", { name: "Review controls" });
 		const trigger = within(region).getByRole("button", { name: "Open review" });
 		await userEvent.click(trigger);
@@ -106,14 +115,14 @@ export const PointerOpenAndExitAnimate = meta.story({
 		for (const transition of transitions(popup)) {
 			transition.finish();
 		}
-		await waitFor(async () => expect(args.onOpenChangeComplete).toHaveBeenCalledWith(true));
+		await waitFor(async () => expect(onOpenChangeComplete).toHaveBeenCalledWith(true));
 		await expectNoPageOverflow();
 
 		await userEvent.click(within(popup).getByRole("button", { name: "Close review" }));
 		await waitFor(async () => expect(popup).toHaveAttribute("data-ending-style"));
 		await expect(popup).toHaveAttribute("data-closed");
 		await expect(region).toContainElement(popup);
-		await expect(args.onOpenChangeComplete).not.toHaveBeenCalledWith(false);
+		await expect(onOpenChangeComplete).not.toHaveBeenCalledWith(false);
 		const exit = transitions(popup);
 		await expect(exit.map((transition) => transition.transitionProperty).sort()).toEqual(
 			properties,
@@ -122,7 +131,7 @@ export const PointerOpenAndExitAnimate = meta.story({
 			transition.finish();
 		}
 		await waitFor(async () => expect(popup).not.toBeInTheDocument());
-		await expect(args.onOpenChangeComplete).toHaveBeenLastCalledWith(false);
+		await expect(onOpenChangeComplete).toHaveBeenLastCalledWith(false);
 		await expect(trigger).toHaveFocus();
 	},
 });
