@@ -1,17 +1,29 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
-/** Provider adapters join account membership with their current profile and team mirrors. */
+/** The account ids of one page of members, in the requested order. */
 public interface MembershipSearch {
-    /** {@code activeOnly} keeps only current members whose account is active. */
-    Page<Membership> findMembers(
+    enum Field {
+        NAME,
+        USERNAME,
+        JOINED
+    }
+
+    record Order(Field field, Sort.Direction direction) {}
+
+    /** A team filter applies only within the organization of the workspace. */
+    record Filter(
             long workspaceId,
             @Nullable Long providerId,
+            @Nullable Long organizationId,
             @Nullable String query,
             @Nullable Long teamId,
-            boolean activeOnly,
-            Pageable pageable);
+            boolean activeOnly) {}
+
+    Page<Long> findMembers(Filter filter, List<Order> order, Pageable page);
 }

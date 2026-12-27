@@ -204,7 +204,7 @@ public class Workspace {
     @NotNull(message = "Account type is required")
     private AccountType accountType;
 
-    /** Repository selection mode: ALL repositories or SELECTED subset */
+    /** Which projects a GitLab workspace follows. Null counts as all of them. */
     @Enumerated(EnumType.STRING)
     @Column(name = "repository_selection")
     private RepositorySelection repositorySelection;

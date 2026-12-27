@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { ProblemDrafts } from "../../../main/resources/agent/pi-problem-drafts.ts";
@@ -279,7 +279,9 @@ void test("review prompts and bundled practices do not require write or edit too
 	for (const path of [
 		"agent/pi-orchestrator.md",
 		"agent/feedback-composer.md",
-		"practices/default-catalog.json",
+		...globSync("practices/*/*/practice.md", {
+			cwd: new URL("../../../main/resources/", import.meta.url),
+		}),
 	]) {
 		const text = readFileSync(new URL(`../../../main/resources/${path}`, import.meta.url), "utf8");
 		assert.doesNotMatch(

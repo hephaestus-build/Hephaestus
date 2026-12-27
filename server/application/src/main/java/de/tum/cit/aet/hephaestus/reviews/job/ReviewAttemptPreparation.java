@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeAgentRequest;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
@@ -138,6 +139,7 @@ public class ReviewAttemptPreparation {
             boolean staged = completeWithoutExecution(owned(jobId, fence));
             return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), staged);
         }
+        int sessionLimit = sessionLimit(job);
         var capture = jobTelemetry.stage(ReviewStageTelemetry.Stage.CAPTURE);
         PreparedJobInputs preparedInputs;
         try {
@@ -192,7 +194,7 @@ public class ReviewAttemptPreparation {
                     jobToken,
                     model.timeoutSeconds(),
                     model.forcedToolChoice(),
-                    sessionLimit(job));
+                    sessionLimit);
 
             JsonNode previous = job.getCapture();
             Program published = null;
@@ -275,10 +277,24 @@ public class ReviewAttemptPreparation {
                 jobId, fence.workspaceId(), fence.runId(), ReviewRunKind.attempt(fence.epoch()));
     }
 
-    /** An incomplete publication can only be replaced under the next fenced epoch. */
+    /** Only the next fenced epoch can go on: it replaces an incomplete publication, or its claim reserves sessions. */
     static final class FreshEpochRequired extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;
+
+        private final AgentRuns.Charge charge;
+
+        FreshEpochRequired() {
+            this(AgentRuns.Charge.SPEND);
+        }
+
+        private FreshEpochRequired(AgentRuns.Charge charge) {
+            this.charge = charge;
+        }
+
+        AgentRuns.Charge charge() {
+            return charge;
+        }
     }
 
     /** The baseline belongs to the execution's frozen checkpoint, even after that execution made progress. */
@@ -312,14 +328,14 @@ public class ReviewAttemptPreparation {
             List<String> command,
             Map<String, String> environment) {}
 
-    /** A review in a call pool runs with the limit its claim reserved (ReviewJobClaimService); any other runs all at once. */
+    /**
+     * The sessions that the attempt's claim reserved (ReviewJobClaimService). A claim that found no open practice
+     * reserved none and asked no pool. If a practice is open after all, the run goes back without a spent retry, and
+     * its next claim asks the pool.
+     */
     private int sessionLimit(ReviewJob job) {
-        if (job.getCallPoolId() == null)
-            return Math.max(1, job.getInput().assignments().size());
         int reserved = models.sessionLimit(job.getConfigSnapshot());
-        if (reserved < 1)
-            throw new IllegalStateException(
-                    "Review job " + job.getId() + " joined its call pool without a session limit");
+        if (reserved < 1) throw new FreshEpochRequired(AgentRuns.Charge.FREE);
         return reserved;
     }
 

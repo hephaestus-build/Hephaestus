@@ -3,34 +3,25 @@
  * a developer sees. The folders are read by pattern, so a new practice's picture and guide appear
  * without a change here. Beside them, a picture that brings its own colors.
  */
-import type { PracticeGuidance, PracticeGuidanceDto, PracticeStanding } from "@/api/types.gen";
+import type { PracticeGuidanceDto, PracticeStanding } from "@/api/types.gen";
 
-import bundledCatalog from "@bundled-practices";
+import index from "@bundled-practices/catalog.yaml?raw";
+import { practiceIndex, practiceText } from "@practice-folders";
+
+const bundledCatalog = practiceIndex(index);
 
 const GUIDED_SLUG = "scope-one-reviewable-change";
 
-interface BundledPractice {
-	slug: string;
-	definition: {
-		name: string;
-		guidance: Pick<PracticeGuidance, "whyItMatters" | "whatGoodLooksLike" | "goingWell">;
-	};
-	visualResource?: { file: string; alt: string } | null;
-	guideResource?: string | null;
-}
-
-/** Guidance files keyed by their path from the guidance folder: `<slug>/guide.md`. */
+/** Practice files keyed by their path from the folder of their group: `<slug>/guide.md`. */
 type GuidanceFiles = Map<string, string>;
 
 function guidanceFiles(files: [string, string][]): GuidanceFiles {
-	return new Map(
-		files.map(([path, text]) => [path.replace(/^.*?practices\/guidance\//u, ""), text]),
-	);
+	return new Map(files.map(([path, text]) => [path.replace(/^.*?practices\/[^/]+\//u, ""), text]));
 }
 
-/** The catalog names a file by its resource path: `practices/guidance/<slug>/visual.svg`. */
+/** The catalog names a file by its resource path: `practices/<group>/<slug>/visual.svg`. */
 function guidanceFile(files: GuidanceFiles, resourcePath: string) {
-	const text = files.get(resourcePath.replace(/^practices\/guidance\//u, ""));
+	const text = files.get(resourcePath.replace(/^practices\/[^/]+\//u, ""));
 	if (text === undefined) {
 		throw new Error(`The bundled catalog names ${resourcePath}, which does not exist`);
 	}
@@ -48,9 +39,11 @@ function figuresOf(files: GuidanceFiles, slug: string) {
 }
 
 /** One practice's words as its standing holds them and its guidance as the endpoint returns it. */
-function guidedPractice(files: GuidanceFiles, practice: BundledPractice) {
+function guidedPractice(files: GuidanceFiles, group: string, slug: string) {
+	const practice = practiceText(group, slug, guidanceFile(files, `${slug}/practice.md`));
+	const guideResource = files.has(`${slug}/guide.md`) ? `${slug}/guide.md` : undefined;
 	const { name, guidance: words } = practice.definition;
-	const { visualResource, guideResource } = practice;
+	const { visualResource } = practice;
 	return {
 		slug: practice.slug,
 		name,
@@ -84,7 +77,7 @@ export const bundledPracticeGroupNames = bundledCatalog.groups.map(({ slug, name
  * each in its own chunk, so only the story that shows every practice pays for them.
  */
 export async function loadBundledPracticeGroups() {
-	const loaders = import.meta.glob<string>("@bundled-practice-guidance/**/*.{md,svg}", {
+	const loaders = import.meta.glob<string>("@bundled-practices/**/*.{md,svg}", {
 		query: "?raw",
 		import: "default",
 	});
@@ -99,7 +92,7 @@ export async function loadBundledPracticeGroups() {
 	return bundledCatalog.groups.map((group) => ({
 		slug: group.slug,
 		name: group.name,
-		practices: group.practices.map((practice: BundledPractice) => guidedPractice(files, practice)),
+		practices: group.practices.map(({ slug }) => guidedPractice(files, group.slug, slug)),
 	}));
 }
 
@@ -107,7 +100,7 @@ function pilotPractice() {
 	const files = guidanceFiles(
 		Object.entries(
 			import.meta.glob<string>(
-				"@bundled-practice-guidance/scope-one-reviewable-change/**/*.{md,svg}",
+				"@bundled-practices/review-ready-work/scope-one-reviewable-change/**/*.{md,svg}",
 				{
 					query: "?raw",
 					import: "default",
@@ -121,7 +114,7 @@ function pilotPractice() {
 			if (candidate.slug !== GUIDED_SLUG) {
 				continue;
 			}
-			const { practice, guidance } = guidedPractice(files, candidate);
+			const { practice, guidance } = guidedPractice(files, group.slug, candidate.slug);
 			const { visual, guide } = guidance;
 			const { whyItMatters, whatGoodLooksLike } = practice;
 			const splitOrder = guide?.figures["split-order"];

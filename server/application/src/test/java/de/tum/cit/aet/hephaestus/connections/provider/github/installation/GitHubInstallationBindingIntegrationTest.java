@@ -29,12 +29,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
@@ -76,9 +74,6 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountWorkspaces accountWorkspaces;
-
-    @Autowired
-    private WorkspaceRoots workspaceRoots;
 
     @Autowired
     private SourceProviderNamespaces namespaces;
@@ -134,7 +129,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         var first = repository("first");
         var second = repository("second");
 
-        var reported = binding.report(installation(first, second), RepositorySelection.SELECTED);
+        var reported = binding.report(installation(first, second));
 
         assertThat(jdbc.queryForList(
                         "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ?",
@@ -157,7 +152,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
                 "fixture-token",
                 "create-" + accountId);
 
-        var reported = binding.report(installation(repository("first")), RepositorySelection.SELECTED);
+        var reported = binding.report(installation(repository("first")));
 
         assertThat(reported.workspaceId()).isEqualTo(workspace.getId());
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
@@ -197,16 +192,10 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
                 uninstalls,
                 recorder,
                 new InstalledAccounts(
-                        accountWorkspaces,
-                        workspaceRoots,
-                        workspaceSummaries,
-                        connect,
-                        storedConnections,
-                        namespaces,
-                        failing));
+                        accountWorkspaces, workspaceSummaries, connect, storedConnections, namespaces, failing));
 
-        assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
-                        failingBinding.report(installation(repository("first")), RepositorySelection.SELECTED)))
+        assertThatThrownBy(() -> transactions.executeWithoutResult(
+                        status -> failingBinding.report(installation(repository("first")))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("fixture");
 

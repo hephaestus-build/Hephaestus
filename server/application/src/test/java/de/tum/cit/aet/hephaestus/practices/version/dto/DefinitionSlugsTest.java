@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.version.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupInputDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeInputDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeGroupRequestDTO;
@@ -21,7 +22,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.core.io.ClassPathResource;
 import org.yaml.snakeyaml.Yaml;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -97,21 +97,19 @@ class DefinitionSlugsTest {
     }
 
     @Test
-    void shouldKeepTheBundledCatalogOnRoutablePracticeIdentifiers() throws Exception {
-        try (var input = new ClassPathResource("practices/default-catalog.json").getInputStream()) {
-            var catalog = JsonMapper.builder().build().readTree(input);
-            int practices = 0;
-            for (var group : catalog.path("groups")) {
-                for (var practice : group.path("practices")) {
-                    String slug = practice.path("slug").asString();
-                    assertThat(Pattern.matches(DefinitionSlugs.PRACTICE_PATTERN, slug))
-                            .as(slug)
-                            .isTrue();
-                    practices++;
-                }
+    void shouldKeepTheBundledCatalogOnRoutablePracticeIdentifiers() {
+        var catalog = ShippedCatalogFixture.tree();
+        int practices = 0;
+        for (var group : catalog.path("groups")) {
+            for (var practice : group.path("practices")) {
+                String slug = practice.path("slug").asString();
+                assertThat(Pattern.matches(DefinitionSlugs.PRACTICE_PATTERN, slug))
+                        .as(slug)
+                        .isTrue();
+                practices++;
             }
-            assertThat(practices).isPositive();
         }
+        assertThat(practices).isPositive();
     }
 
     @Test

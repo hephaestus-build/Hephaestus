@@ -23,12 +23,9 @@ const reviewCompose: KindRunner = async ({ assignment, gateway, signal }) => {
 		: { leaseLost: false, outcome: "handed_on", cause: outcome.handedOn };
 };
 
-const conversation = turnRunner();
-
 export const KINDS: Readonly<Record<string, KindRunner>> = {
 	REVIEW: measureReview,
 	REVIEW_COMPOSE: reviewCompose,
-	TURN: conversation,
-	DIGEST: conversation,
+	TURN: turnRunner(),
 	DRAFT_REPORT: draftReport,
 };

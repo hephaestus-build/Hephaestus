@@ -537,7 +537,7 @@ async function dispatch(): Promise<void> {
 
 	void test("a runner that opens no session through the factory breaks the rule", async () => {
 		assert.match(
-			breach("DIGEST", await measure("DIGEST", noSession)) ?? "",
+			breach("TURN", await measure("TURN", noSession)) ?? "",
 			/no session through the factory/u,
 		);
 	});

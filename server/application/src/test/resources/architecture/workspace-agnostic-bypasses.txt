@@ -594,6 +594,7 @@ de.tum.cit.aet.hephaestus.work.scm.workspace.ExcludedRepositoryWithdrawalService
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService
 de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository
+de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository.withTeams(java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamLabelService
 de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabManualRepositoryMonitor
@@ -624,8 +625,6 @@ de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkExpirySweeper
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper
 de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.deleteDue()
 de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.findHeldBy(long)
-de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
-de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementController
 de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository.findOwnEverywhere(long)
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisEdgeRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository

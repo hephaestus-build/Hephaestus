@@ -254,7 +254,7 @@ public class ReviewAttemptMeasurements {
             AdmissionIdentity attempt,
             ReviewAttemptPreparation.FreshEpochRequired incomplete) {
         transactions.executeWithoutResult(status -> {
-            if (!reviewRuns.requeue(job.getId(), run.fence(), AgentRuns.Charge.SPEND, Duration.ZERO, null))
+            if (!reviewRuns.requeue(job.getId(), run.fence(), incomplete.charge(), Duration.ZERO, null))
                 throw new StaleRunException(run.fence());
         });
         custody.release(attempt);

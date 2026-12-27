@@ -76,7 +76,7 @@ public class GitHubPendingInstallationJob {
             if (gate.status(installationId)
                     .filter(GitHubInstallationStatus.PENDING::equals)
                     .isEmpty()) return;
-            binding.report(live.data(), live.repositorySelection());
+            binding.report(live.data());
         });
     }
 }

@@ -1756,6 +1756,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
             LlmCallPools pools) {}
 
     private PoolScenario poolScenario() {
+        var assignments = mock(ReviewJobAssignments.class);
+        when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        return poolScenario(assignments);
+    }
+
+    private PoolScenario poolScenario(ReviewJobAssignments assignments) {
         var selected = binding(DataHandlingTier.IN_HOUSE);
         var pool = new LlmCallPool();
         pool.setSlug("queued-claim-" + UUID.randomUUID());
@@ -1767,8 +1773,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE llm_model SET call_pool_id=? WHERE id=?", pool.getId(), selectedModel.getId());
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
-        var assignments = mock(ReviewJobAssignments.class);
-        when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var pools = LlmCallPermitsTestFixtures.pools(context);
         var claims = new ReviewJobClaimService(
                 jobs,
@@ -1991,6 +1995,119 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", retry.getId());
         assertThat(poolAdmission.pass(reviews).admits(due(another))).isTrue();
         assertThat(claimLeased(another, pool.claims())).isPresent();
+    }
+
+    /** A retry with real assignments: an earlier attempt held a place in the pool and ended all but {@code open}. */
+    private record Retry(ReviewJob job, long open) {}
+
+    private Retry retryWithOneOpenPractice(PoolScenario pool) {
+        var job = queuedOf(pool.selected(), "scm.pull_request", false);
+        long open = withThirtyTwoPractices(job);
+        var first = claimLeased(job, pool.claims()).orElseThrow();
+        assertThat(jobs.findById(job.getId()).orElseThrow().getCallPoolId()).isEqualTo(pool.poolId());
+        transactions.executeWithoutResult(status -> {
+            jdbc.update(
+                    "UPDATE review_item SET state='WITHHELD', reason='EXECUTION_FAILED'"
+                            + " WHERE workspace_id=? AND job_id=? AND practice_id<>?",
+                    job.getWorkspaceId(),
+                    job.getId(),
+                    open);
+            assertThat(reviewRuns.requeue(job.getId(), first.fence(), AgentRuns.Charge.FREE, Duration.ZERO, null))
+                    .isTrue();
+        });
+        return new Retry(job, open);
+    }
+
+    private void endLastPractice(Retry retry) {
+        jdbc.update(
+                "UPDATE review_item SET state='WITHHELD', reason='EXECUTION_FAILED'"
+                        + " WHERE workspace_id=? AND job_id=? AND practice_id=?",
+                retry.job().getWorkspaceId(),
+                retry.job().getId(),
+                retry.open());
+    }
+
+    /** @param byCode whether the last practice ended, or the capture alone decided that it does not apply */
+    @ParameterizedTest
+    @CsvSource({"true,false", "true,true", "false,false"})
+    void shouldClaimAReviewWithoutOpenPracticesWhileItsPoolIsFullOrCongested(boolean full, boolean byCode) {
+        var pool = poolScenario(frozenAssignments);
+        var retry = retryWithOneOpenPractice(pool);
+        var job = retry.job();
+        var other = queued(pool.selected());
+        var running = runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)), full ? 6 : 1);
+        if (!full) waitingCall(pool, running, Duration.ofMinutes(2));
+        var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
+        var reviews = EnumSet.of(AgentRunKind.REVIEW);
+
+        assertThat(admission.pass(reviews).admits(due(job)))
+                .as("one practice still needs a model call")
+                .isFalse();
+        assertThat(claimLeased(job, pool.claims())).isEmpty();
+        expirePoolDeferral(job);
+
+        if (byCode)
+            jdbc.update(
+                    "UPDATE review_job SET capture='{\"readiness\":{\"applicability\":{\"pool-fixture-32\":"
+                            + "{\"absent\":true}}}}'::jsonb WHERE id=?",
+                    job.getId());
+        else endLastPractice(retry);
+
+        var pass = admission.pass(reviews);
+        assertThat(pass.admits(due(job))).isTrue();
+        assertThat(pass.admits(due(other)))
+                .as("the pool stays closed for a review that measures")
+                .isFalse();
+        assertThat(admission.heldByReason(workspace.getId()))
+                .containsExactly(entry(full ? ReviewHoldReason.FULL : ReviewHoldReason.CONGESTED, 1L));
+        assertThat(claimLeased(job, pool.claims())).isPresent();
+        var claimed = jobs.findById(job.getId()).orElseThrow();
+        assertThat(claimed.getCallPoolId()).as("it takes no place").isNull();
+        assertThat(runModels.sessionLimit(claimed.getConfigSnapshot())).isZero();
+    }
+
+    @Test
+    void shouldLeaveThePoolsStartingPlaceToAReviewThatMeasures() {
+        var pool = poolScenario(frozenAssignments);
+        var retry = retryWithOneOpenPractice(pool);
+        var other = queued(pool.selected());
+        var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
+        var reviews = EnumSet.of(AgentRunKind.REVIEW);
+        startSandbox(retry.job());
+
+        assertThat(admission.pass(reviews).admits(due(other))).isFalse();
+
+        endLastPractice(retry);
+        assertThat(admission.pass(reviews).admits(due(other))).isTrue();
+    }
+
+    @Test
+    void shouldLetOneOfTwoServersClaimAReviewWithoutOpenPracticesWhileThePoolIsLocked() throws Exception {
+        var pool = poolScenario(frozenAssignments);
+        var retry = retryWithOneOpenPractice(pool);
+        endLastPractice(retry);
+
+        var locked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var servers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var holder = servers.submit(() -> transactions.executeWithoutResult(status -> {
+                jdbc.queryForList("SELECT id FROM llm_call_pool WHERE id=? FOR UPDATE", pool.poolId());
+                locked.countDown();
+                awaitRelease(release);
+            }));
+            try {
+                assertThat(locked.await(30, TimeUnit.SECONDS)).isTrue();
+                var a = servers.submit(
+                        () -> claimLeased(retry.job(), pool.claims()).isPresent());
+                var b = servers.submit(
+                        () -> claimLeased(retry.job(), pool.claims()).isPresent());
+                assertThat(List.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS)))
+                        .containsExactlyInAnyOrder(true, false);
+            } finally {
+                release.countDown();
+            }
+            holder.get(30, TimeUnit.SECONDS);
+        }
     }
 
     private long withThirtyTwoPractices(ReviewJob job) {
@@ -2358,6 +2475,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 pool.pools(),
                 context.getBean(RunModelAdmission.class),
                 context.getBean(ReviewAssignmentProgress.class),
+                frozenAssignments,
                 agentRuns,
                 context.getBean(ActiveWorkspaceIds.class),
                 SandboxReviewClaims.sourceHold(context),
@@ -2702,6 +2820,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 pool.pools(),
                 context.getBean(RunModelAdmission.class),
                 context.getBean(ReviewAssignmentProgress.class),
+                frozenAssignments,
                 agentRuns,
                 context.getBean(ActiveWorkspaceIds.class),
                 SandboxReviewClaims.sourceHold(context, starts),
@@ -2785,6 +2904,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 SandboxReviewClaims.poolAdmission(context, pools),
                 agentRuns,
                 reviewRuns);
+        when(modelAdmission.withSessionLimit(any(), anyInt())).thenAnswer(call -> call.getArgument(0));
         assertThat(claimLeased(job, claims)).hasValueSatisfying(claimed -> {
             assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.RETRIES_EXHAUSTED);
             assertThat(claimed.job().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
@@ -2792,6 +2912,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         verifyNoInteractions(budgets, pools);
         // The claim reads the model that the job froze, and admits none.
         verify(modelAdmission).read(any());
+        verify(modelAdmission).withSessionLimit(any(), anyInt());
         verifyNoMoreInteractions(modelAdmission);
     }
 

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.testconfig.WeeklyDigestTestFixtures;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
@@ -25,9 +24,7 @@ public final class ConversationLedgerFixtures {
     /** The Pi session entry id of a stored entry: its Pi entry's id, or the row's id for an entry Pi never wrote. */
     public static String piIdOf(ConversationEntry entry) {
         JsonNode payload = entry.getPayload();
-        if (payload != null
-                && entry.getKind() != ConversationEntry.Kind.DIGEST
-                && payload.path("id").isString()) {
+        if (payload != null && payload.path("id").isString()) {
             return payload.path("id").asString();
         }
         return entry.getId().toString();
@@ -134,10 +131,14 @@ public final class ConversationLedgerFixtures {
                 .withBasis(UUID.randomUUID());
     }
 
-    static ConversationEntryDraft digest(String requestId) {
-        return WeeklyDigestTestFixtures.historical(
-                "Weekly digest for 5–11 October 2026. Read inputs/context/weekly_digest.json for it.",
-                NODES.objectNode().put("weekStart", "2026-10-05"),
-                requestId);
+    static ConversationEntryDraft serverMessage(String requestId) {
+        return new ConversationEntryDraft(
+                ConversationEntry.Kind.ANSWER,
+                ConversationEntry.Surface.SYSTEM,
+                "A message",
+                null,
+                null,
+                requestId,
+                null);
     }
 }

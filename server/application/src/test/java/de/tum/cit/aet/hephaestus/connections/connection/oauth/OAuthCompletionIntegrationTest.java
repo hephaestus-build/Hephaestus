@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
@@ -422,15 +421,8 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** The app on the GitHub account of the workspace. */
     private static VerifiedInstallation verifiedInstallation(Workspace target, long installation) {
-        return new VerifiedInstallation(
-                new InstallationData(
-                        installation,
-                        installation,
-                        target.getAccountLogin(),
-                        GitHubAccountType.ORGANIZATION,
-                        null,
-                        List.of()),
-                RepositorySelection.ALL);
+        return new VerifiedInstallation(new InstallationData(
+                installation, installation, target.getAccountLogin(), GitHubAccountType.ORGANIZATION, null, List.of()));
     }
 
     /** What the state of an attempt holds when the workspace has never changed a Slack connection. */
