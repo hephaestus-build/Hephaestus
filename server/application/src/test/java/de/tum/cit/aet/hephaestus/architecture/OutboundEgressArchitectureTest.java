@@ -16,7 +16,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubUserTokens;

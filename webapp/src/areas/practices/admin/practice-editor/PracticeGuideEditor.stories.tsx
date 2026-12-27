@@ -4,6 +4,7 @@ import { chooseFile } from "@/stories/file-picker";
 
 import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import { StatefulPatch } from "@/stories/stateful";
+import { deferred, nextFrame } from "@/test/async";
 
 import { NO_GUIDE } from "./practice-guidance-draft";
 import { PracticeGuideEditor } from "./PracticeGuideEditor";
@@ -131,6 +132,43 @@ export const AddFigureAtTheCaret = meta.story({
 				"Split the work in this order.\n\n![Describe the figure](figures/split-order-2.svg)\n\nThen review each part.",
 			);
 		});
+	},
+});
+
+/** Text typed while a figure is still being read stays, and the figure goes to the cursor. */
+export const WriteDuringUpload = meta.story({
+	play: async ({ canvasElement, canvas }) => {
+		const result = deferred<string>();
+		const file = new File([figureSvg], "Split order.svg", { type: "image/svg+xml" });
+		file.text = async () => result.promise;
+		chooseFile(canvasElement, file);
+		const text = canvas.getByRole("textbox", { name: "Guide text" });
+		await userEvent.type(text, "Split the work.");
+		result.resolve(figureSvg);
+		await waitFor(async () =>
+			expect(text).toHaveValue(
+				"Split the work.\n\n![Describe the figure](figures/split-order.svg)",
+			),
+		);
+		await expect(canvas.getByRole("button", { name: "Remove figure split-order" })).toBeVisible();
+	},
+});
+
+/** A figure that is still being read does not bring back a guide that the author removed. */
+export const RemoveGuideDuringUpload = meta.story({
+	args: { value: bundledGuidance.guide },
+	play: async ({ canvasElement, canvas }) => {
+		const result = deferred<string>();
+		const file = new File([figureSvg], "late.svg", { type: "image/svg+xml" });
+		const read = fn(async () => result.promise);
+		file.text = read;
+		chooseFile(canvasElement, file);
+		await waitFor(async () => expect(read).toHaveBeenCalledOnce());
+		await userEvent.click(canvas.getByRole("button", { name: "Remove guide" }));
+		result.resolve(figureSvg);
+		await nextFrame();
+		await expect(canvas.getByRole("textbox", { name: "Guide text" })).toHaveValue("");
+		await expect(canvas.queryByRole("list", { name: "Figures" })).toBeNull();
 	},
 });
 

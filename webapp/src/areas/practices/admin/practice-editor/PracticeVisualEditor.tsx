@@ -46,6 +46,8 @@ export function PracticeVisualEditor({
 	altError,
 }: PracticeVisualEditorProps) {
 	const [uploadError, setUploadError] = useState<string>();
+	// Keys the file input, so the author's own change to the markup drops a file that is still being read.
+	const [rewrites, setRewrites] = useState(0);
 	const present = hasVisual(value);
 
 	return (
@@ -58,7 +60,7 @@ export function PracticeVisualEditor({
 
 			<div className="flex flex-wrap items-center gap-2">
 				<SvgFileInput
-					draft={value}
+					key={rewrites}
 					onRead={(svg) => onChange({ ...value, svg })}
 					onError={setUploadError}
 					aria-describedby={hasText(uploadError) ? "practice-visual-upload-error" : undefined}
@@ -74,6 +76,7 @@ export function PracticeVisualEditor({
 						aria-label="Remove visual"
 						onClick={() => {
 							setUploadError(undefined);
+							setRewrites((count) => count + 1);
 							onChange(NO_VISUAL);
 						}}
 					>
@@ -97,7 +100,10 @@ export function PracticeVisualEditor({
 				<Textarea
 					id="practice-visual-svg"
 					value={value.svg}
-					onChange={(event) => onChange({ ...value, svg: event.target.value })}
+					onChange={(event) => {
+						setRewrites((count) => count + 1);
+						onChange({ ...value, svg: event.target.value });
+					}}
 					placeholder='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320">…</svg>'
 					className={cn("max-h-48", present ? "min-h-24" : "min-h-12")}
 					spellCheck={false}
