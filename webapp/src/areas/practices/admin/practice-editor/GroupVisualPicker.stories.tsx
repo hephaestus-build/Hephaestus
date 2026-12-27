@@ -16,7 +16,6 @@ const meta = preview.meta({
 	parameters: {
 		layout: "centered",
 	},
-	tags: ["autodocs"],
 	args: {
 		name: "Code quality",
 		onChange: fn(),

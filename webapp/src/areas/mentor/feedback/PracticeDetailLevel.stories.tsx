@@ -1,12 +1,12 @@
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ResultList } from "@/api/types.gen";
 
-import { ARRIVAL_STILL_MS } from "@/components/common/ArrivalHighlight";
-import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailDrawerHeader } from "@/components/layout/detail-drawer/DetailDrawerHeader";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
+import { ARRIVAL_STILL_MS } from "@/areas/mentor/feedback/ArrivalHighlight";
+import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 import { hasText } from "@/lib/text";
@@ -122,10 +122,10 @@ const meta = preview.type<{ args: PracticeLevelPartsInput & PracticeObservations
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 	component: PracticeDetailLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	args: {
-		pending: false,
+		state: { status: "ready" },
 		path: {
 			behind: [
 				{ label: "Practice profile", depth: 0 },
@@ -145,11 +145,10 @@ const meta = preview.type<{ args: PracticeLevelPartsInput & PracticeObservations
 		tab: DEFAULT_PRACTICE_TAB,
 		onTabChange: fn(),
 		skeletonRows: 3,
-		loading: false,
-		onRetry: fn(),
 	},
 	argTypes: {
 		// A discriminated union renders as a free-text box, which cannot produce a valid value.
+		state: { control: false },
 		feed: { control: false },
 		// The close is the drawer stack's, which the render holds; only the crumbs come from here.
 		path: { control: false },
@@ -201,7 +200,11 @@ const meta = preview.type<{ args: PracticeLevelPartsInput & PracticeObservations
 						) : (
 							// A covered level is not inert, so it is a dialog with a name like any other.
 							<>
-								<DetailDrawerHeader nested={level.nested}>
+								<DetailDrawerHeader
+									nested={level.nested}
+									path={{ behind: args.path.behind.slice(0, 1), onClose: level.closeTo }}
+									current="Group"
+								>
 									<DrawerTitle>{packagingGroup.name}</DrawerTitle>
 								</DetailDrawerHeader>
 								<DrawerBody />
@@ -212,7 +215,7 @@ const meta = preview.type<{ args: PracticeLevelPartsInput & PracticeObservations
 			)}
 		</StatefulPatch>
 	),
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 });
 
 const olderSummary = detailReviews[1]?.results[0]?.summary;
@@ -594,7 +597,7 @@ export const RequestedReviewClean = meta.story({
 
 /**
  * Arrived from an observation's "Read it on this practice's Feedback tab": the card its feedback
- * became is scrolled into view and marked with the accent bar, and says it is the current one.
+ * became scrolls into view. It is current while its highlight plays.
  */
 export const FeedbackCardFromAnObservation = meta.story({
 	args: {
@@ -606,13 +609,13 @@ export const FeedbackCardFromAnObservation = meta.story({
 	},
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
-		const marked = document.querySelector("[data-marked-feedback]");
+		const marked = document.querySelector("[data-current]:has(> article)");
 		await expect(marked).toHaveAttribute("aria-current", "true");
 		// Washed once on arrival, not barred for good.
 		await expect(marked?.querySelector("[data-arrival-highlight]")).not.toBeNull();
 		await expect(marked?.querySelector("[data-selected-rail]")).toBeNull();
 		await expect(marked?.querySelector("article")).not.toBeNull();
-		await expect(document.querySelectorAll("[data-marked-feedback]")).toHaveLength(
+		await expect(document.querySelectorAll("[data-current]:has(> article)")).toHaveLength(
 			args.markedFeedbackId === undefined ? 0 : 1,
 		);
 		// Once per arrival: to Observations and back, the sheen does not play again.
@@ -620,7 +623,7 @@ export const FeedbackCardFromAnObservation = meta.story({
 		await userEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
 		await expect(document.querySelector("[data-arrival-highlight]")).toBeNull();
-		await expect(document.querySelector("[data-marked-feedback]")).toBeNull();
+		await expect(document.querySelector("[data-current]:has(> article)")).toBeNull();
 	},
 });
 
@@ -633,10 +636,8 @@ export const FeedbackCardNoLongerListed = meta.story({
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
-		await expect(
-			screen.getByText(/The feedback you came from is no longer listed here/u),
-		).toBeVisible();
-		await expect(document.querySelector("[data-marked-feedback]")).toBeNull();
+		await expect(screen.getByText(/This feedback is no longer listed/u)).toBeVisible();
+		await expect(document.querySelector("[data-current]:has(> article)")).toBeNull();
 	},
 });
 
@@ -723,7 +724,7 @@ export const FeedbackCardOutsideTimeframe = meta.story({
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
-		const marked = document.querySelector("[data-marked-feedback]");
+		const marked = document.querySelector("[data-current]:has(> article)");
 		await expect(marked).not.toBeNull();
 		await expect(marked?.querySelector("[data-arrival-highlight]")).not.toBeNull();
 		const title = oldestDescribedCard?.headline ?? "";
@@ -780,7 +781,7 @@ export const FeedbackOnTheWorkOnly = meta.story({
 		await expectSettledVisible(await screen.findByText("No feedback yet"));
 		await expect(
 			screen.getByText(
-				"Feedback appears here once a review sees the same pattern in your work more than once. Feedback posted on a single piece of work stays there. Open its observation to find recorded comment links.",
+				"A card appears when reviews find the same problem in at least two pieces of your work. Comments stay on the original work. Open an observation to find links to comments.",
 			),
 		).toBeVisible();
 		await expect(screen.queryByText("Current feedback")).not.toBeInTheDocument();
@@ -887,7 +888,7 @@ export const NothingToExplain = meta.story({
 export const MoreToLoad = meta.story({
 	args: { tab: "results", feed: { ...readyFeed, hasMore: true } },
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("button", { name: "View earlier reviews" }));
+		await expectSettledVisible(await screen.findByRole("button", { name: "Show earlier reviews" }));
 		await expect(screen.getByRole("tab", { name: "Observations" })).toBeVisible();
 		await expect(screen.queryByRole("tab", { name: /^Observations \d/u })).not.toBeInTheDocument();
 		// The feedback cards arrive in one piece, so that tab is counted either way.
@@ -929,7 +930,7 @@ export const NotReviewed = meta.story({
  * lands: a feedback card by default.
  */
 export const Loading = meta.story({
-	args: { loading: true, practice: undefined },
+	args: { state: { status: "loading" }, practice: undefined },
 	play: async () => {
 		await screen.findByText("Loading feedback…");
 		await expect(screen.queryByRole("tab")).toBeNull();
@@ -937,7 +938,7 @@ export const Loading = meta.story({
 });
 
 export const LoadingObservations = meta.story({
-	args: { loading: true, practice: undefined, tab: "results" },
+	args: { state: { status: "loading" }, practice: undefined, tab: "results" },
 	play: async () => {
 		await screen.findByText("Loading reviews…");
 		await expect(screen.queryByRole("tab")).toBeNull();
@@ -945,11 +946,16 @@ export const LoadingObservations = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { error: new Error("Unavailable") },
-	play: async () => {
+	args: { state: { status: "error", error: null, pending: false, onRetry: fn() } },
+	play: async ({ args }) => {
 		await expectSettledVisible(
 			await screen.findByText(`We could not load your standing for ${focusedChanges.name}`),
 		);
+		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+		if (args.state.status !== "error") {
+			throw new Error("This story renders the error state.");
+		}
+		await expect(args.state.onRetry).toHaveBeenCalledOnce();
 	},
 });
 
@@ -1076,7 +1082,7 @@ const feedbackScroll = recordScrollIntoView();
 async function expectFeedbackArrival(behavior: ScrollBehavior) {
 	const panel = await screen.findByRole("tabpanel", { name: /^Feedback/u });
 	const card = within(panel).getByRole("article", { name: oldestDescribedCard?.headline });
-	const target = card.closest<HTMLElement>("[data-marked-feedback]");
+	const target = card.closest<HTMLElement>("[data-current]:has(> article)");
 	const viewport = card.closest<HTMLElement>('[data-slot="drawer-body"]');
 	if (target === null || viewport === null) {
 		throw new Error("The linked feedback must be marked inside the practice drawer");

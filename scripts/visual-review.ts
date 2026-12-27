@@ -46,6 +46,8 @@ interface Story {
 
 interface SelectedStory extends Story {
 	presence: Presence;
+	/** The ID in the base build. It differs from `id` when the title changed. */
+	baseId: string;
 }
 
 interface Selection {
@@ -68,11 +70,19 @@ function storyIdentity(entry: Record<string, unknown>, id: string): Story {
 	};
 }
 
+interface CatalogEntry {
+	story: Story;
+	files: string[];
+	/** The story file and its named export. A new title changes the story ID, but not this. */
+	source?: string;
+}
+type Catalog = ReadonlyMap<string, CatalogEntry>;
+
 function webappPath(file: string): string {
 	return path.posix.normalize(`webapp/${file}`);
 }
 
-function catalog(index: unknown) {
+function catalog(index: unknown): Catalog {
 	const entries = asRecord(asRecord(index, "index.json").entries, "index.json entries");
 	return new Map(
 		Object.entries(entries).flatMap(([id, value]) => {
@@ -80,13 +90,51 @@ function catalog(index: unknown) {
 			if (entry.type !== "story") {
 				return [];
 			}
-			const files = [webappPath(asString(entry.importPath, `Story ${id} importPath`))];
+			const file = webappPath(asString(entry.importPath, `Story ${id} importPath`));
+			const files = [file];
+			const source =
+				entry.exportName === undefined
+					? undefined
+					: `${file}#${asString(entry.exportName, `Story ${id} exportName`)}`;
 			if (entry.componentPath !== undefined) {
 				files.push(webappPath(asString(entry.componentPath, `Story ${id} componentPath`)));
 			}
-			return [[id, { story: storyIdentity(entry, id), files }]] as const;
+			return [[id, { story: storyIdentity(entry, id), files, source }]] as const;
 		}),
 	);
+}
+
+/** The story ID of each source. A source that several entries share identifies none of them. */
+function idsBySource(stories: Catalog) {
+	const ids = new Map<string, string | undefined>();
+	for (const [id, { source }] of stories) {
+		if (source !== undefined) {
+			ids.set(source, ids.has(source) ? undefined : id);
+		}
+	}
+	return ids;
+}
+
+/**
+ * The base ID of each head story that the base build has too. The source decides first, because a new
+ * title can give a story the old ID of another one. The ID then pairs a story whose file moved.
+ */
+function pairStories(before: Catalog, after: Catalog) {
+	const pairs = new Map<string, string>();
+	const baseIds = idsBySource(before);
+	for (const [source, id] of idsBySource(after)) {
+		const baseId = baseIds.get(source);
+		if (id !== undefined && baseId !== undefined) {
+			pairs.set(id, baseId);
+		}
+	}
+	const paired = new Set(pairs.values());
+	for (const id of after.keys()) {
+		if (!pairs.has(id) && before.has(id) && !paired.has(id)) {
+			pairs.set(id, id);
+		}
+	}
+	return pairs;
 }
 
 function moduleGraph(stats: unknown) {
@@ -172,27 +220,31 @@ export function selectStories(
 	const after = catalog(head.index);
 	const beforeDistance = distances(baseGraph.importers, files);
 	const afterDistance = distances(headGraph.importers, files);
-	const ranked = [...new Set([...before.keys(), ...after.keys()])].flatMap((id) => {
-		const old = before.get(id);
-		const current = after.get(id);
-		const entry = current ?? old;
-		if (entry === undefined) {
-			return [];
-		}
-		let presence: Presence = "paired";
-		if (old === undefined) {
-			presence = "added";
-		} else if (current === undefined) {
-			presence = "removed";
-		}
+	const pairs = pairStories(before, after);
+	const paired = new Set(pairs.values());
+	const candidates = [
+		...[...after].map(([id, { story, files: current }]) => {
+			const baseId = pairs.get(id);
+			const presence: Presence = baseId === undefined ? "added" : "paired";
+			const old = baseId === undefined ? undefined : before.get(baseId)?.files;
+			return { story: { ...story, presence, baseId: baseId ?? id }, old, current };
+		}),
+		...[...before]
+			.filter(([id]) => !paired.has(id))
+			.map(([id, { story, files: old }]) => {
+				const presence: Presence = "removed";
+				// Another head story can now have this ID, and each report row needs its own.
+				const rowId = after.has(id) ? `removed:${id}` : id;
+				return { story: { ...story, id: rowId, presence, baseId: id }, old, current: undefined };
+			}),
+	];
+	const ranked = candidates.flatMap(({ story, old, current }) => {
 		const distance = Math.min(
-			...(old?.files ?? []).map((file) => beforeDistance.get(file) ?? Infinity),
-			...(current?.files ?? []).map((file) => afterDistance.get(file) ?? Infinity),
-			presence === "paired" ? Infinity : 0,
+			...(old ?? []).map((file) => beforeDistance.get(file) ?? Infinity),
+			...(current ?? []).map((file) => afterDistance.get(file) ?? Infinity),
+			story.presence === "paired" ? Infinity : 0,
 		);
-		return distance < Infinity || global.length > 0
-			? [{ story: { ...entry.story, presence }, distance }]
-			: [];
+		return distance < Infinity || global.length > 0 ? [{ story, distance }] : [];
 	});
 	const ordered = ranked.toSorted(
 		(a, b) => a.distance - b.distance || a.story.id.localeCompare(b.story.id, "en"),
@@ -391,8 +443,13 @@ interface Target {
 	variant: Variant;
 }
 
-interface Shot extends Target {
+interface Picture extends Target {
 	build: Build;
+}
+
+interface Shot extends Picture {
+	/** The ID that this build knows the story by. */
+	storyId: string;
 }
 
 function assetStem({ id, variant }: Target): string {
@@ -400,8 +457,8 @@ function assetStem({ id, variant }: Target): string {
 	return `${hash}-${variant}`;
 }
 
-function shotPath(directory: string, shot: Shot): string {
-	return path.join(directory, `${assetStem(shot)}-${shot.build}.png`);
+function shotPath(directory: string, picture: Picture): string {
+	return path.join(directory, `${assetStem(picture)}-${picture.build}.png`);
 }
 
 class ThemeError extends Error {
@@ -462,14 +519,14 @@ async function capture(
 	try {
 		const page = await context.newPage();
 		const query = new URLSearchParams({
-			id: shot.id,
+			id: shot.storyId,
 			viewMode: "story",
 			globals: dark ? "theme:dark" : "theme:light",
 		});
 		const play = async () => {
 			await openFrame(page, `${url}/iframe.html?${query}`);
 			return renderFailure(
-				shot.id,
+				shot.storyId,
 				async () => (await page.evaluate(() => window.__storyPlays?.events)) ?? [],
 			);
 		};
@@ -508,7 +565,7 @@ async function capture(
 		if (dark && !checkedDark.has(shot.build)) {
 			if (!renderedDark) {
 				throw new ThemeError(
-					`The ${shot.build} build did not set <html class="dark"> for globals=theme:dark (${shot.id})`,
+					`The ${shot.build} build did not set <html class="dark"> for globals=theme:dark (${shot.storyId})`,
 				);
 			}
 			checkedDark.add(shot.build);
@@ -525,7 +582,7 @@ async function capture(
 	}
 }
 
-interface RenderFailure extends Shot {
+interface RenderFailure extends Picture {
 	detail: string;
 }
 
@@ -628,7 +685,11 @@ function readSelection(directory: string): Selection {
 		if (presence !== "paired" && presence !== "added" && presence !== "removed") {
 			throw new TypeError("Selected story must be paired, added or removed");
 		}
-		return { ...storyIdentity(entry, asString(entry.id, "Story ID")), presence };
+		return {
+			...storyIdentity(entry, asString(entry.id, "Story ID")),
+			presence,
+			baseId: asString(entry.baseId, "Base story ID"),
+		};
 	});
 	const cap = asRecord(value.cap, "Selection cap");
 	return {
@@ -676,22 +737,22 @@ interface StoryResult {
 	failures: RenderFailure[];
 }
 
-function pairShots(target: Target): Shot[] {
-	return [
-		{ ...target, build: "base" },
-		{ ...target, build: "head" },
-	];
+export function storyShots(
+	{ id, baseId, presence }: Pick<SelectedStory, "id" | "baseId" | "presence">,
+	variant: Variant,
+): Shot[] {
+	const base: Shot = { id, variant, build: "base", storyId: baseId };
+	const head: Shot = { id, variant, build: "head", storyId: id };
+	if (presence === "paired") {
+		return [base, head];
+	}
+	return [presence === "added" ? head : base];
 }
 
 async function shoot(base: string, head: string, directory: string, concurrency: number) {
 	const { stories } = readSelection(directory);
-	const shots = stories.flatMap(({ id, presence }) =>
-		VARIANTS.flatMap((variant) => {
-			if (presence === "paired") {
-				return pairShots({ id, variant });
-			}
-			return [{ id, variant, build: presence === "added" ? "head" : "base" } satisfies Shot];
-		}),
+	const shots = stories.flatMap((story) =>
+		VARIANTS.flatMap((variant) => storyShots(story, variant)),
 	);
 	const failures = await captureShots(
 		base,
@@ -725,9 +786,9 @@ async function stable(baseDir: string, headDir: string, directory: string, concu
 		({ id, presence }) => presence === "paired" && results.get(id)?.failures.length === 0,
 	);
 	const png = paired.length === 0 ? undefined : pngCodec();
-	const different = paired.flatMap(({ id }) =>
+	const different = paired.flatMap((story) =>
 		VARIANTS.flatMap((variant) => {
-			const target = { id, variant };
+			const target = { id: story.id, variant };
 			const before = shotPath(firstDir, { ...target, build: "base" });
 			const after = shotPath(firstDir, { ...target, build: "head" });
 			const a = readFileSync(before);
@@ -736,14 +797,14 @@ async function stable(baseDir: string, headDir: string, directory: string, concu
 				return [];
 			}
 			const first = comparePixels(png.read(a), png.read(b));
-			return first.differs ? [{ target, before, after, first }] : [];
+			return first.differs ? [{ story, target, before, after, first }] : [];
 		}),
 	);
 	const failures = await captureShots(
 		baseDir,
 		headDir,
 		repeatDir,
-		different.flatMap(({ target }) => pairShots(target)),
+		different.flatMap(({ story, target }) => storyShots(story, target.variant)),
 		concurrency,
 	);
 	for (const failure of failures) {
@@ -819,7 +880,7 @@ const variantLabel: Record<Variant, string> = {
 	"mobile-dark": "Mobile dark (320 × 568)",
 };
 
-export interface ReviewRow extends SelectedStory, Omit<StoryResult, "id"> {}
+export interface ReviewRow extends Omit<SelectedStory, "baseId">, Omit<StoryResult, "id"> {}
 
 export function reviewRow(row: ReviewRow): string {
 	const storyName = html(`${row.title} / ${row.name}`);
@@ -915,8 +976,9 @@ function report(headBuild: string, directory: string, commits: { base: string; h
 		for (const { variant } of changes) {
 			const target = { id, variant };
 			const stem = assetStem(target);
-			for (const shot of pairShots(target)) {
-				copyFileSync(shotPath(path.join(directory, "first"), shot), shotPath(images, shot));
+			for (const build of ["base", "head"] as const) {
+				const picture = { ...target, build };
+				copyFileSync(shotPath(path.join(directory, "first"), picture), shotPath(images, picture));
 			}
 			copyFileSync(
 				path.join(directory, "diff", `${stem}.png`),

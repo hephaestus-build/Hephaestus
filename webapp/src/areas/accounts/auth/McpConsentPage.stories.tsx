@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, fn, screen, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -32,15 +32,22 @@ const choice = {
 
 const meta = preview.meta({
 	component: McpConsentPage,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
-	tags: ["autodocs"],
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
+	tags: ["page"],
 	args: { state: { ...choice, status: "ready", request } },
 });
 
 export const Ready = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText("claude.ai")).toBeVisible();
-		await expect(canvas.getByText(/It can never read source code/u)).toBeVisible();
+		await expect(
+			canvas.getByText(request.clientName).closest("[data-agent-hidden]"),
+		).not.toBeNull();
+		await expect(
+			canvas.getByRole("button", { name: "Allow" }).closest("[data-agent-hidden]"),
+		).not.toBeNull();
+		await expect(canvas.getByText(request.redirectHost)).toBeVisible();
+		await expect(canvas.getByText(/The client cannot read source code/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Allow" }));
 		if (args.state.status === "ready") {
 			await expect(args.state.onApprove).toHaveBeenCalledOnce();
@@ -198,7 +205,7 @@ export const NeedsPasskey = meta.story({
 	},
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText("A passkey is required here")).toBeVisible();
-		await expect(canvas.getByText(/goes unused for 90 days/u)).toBeVisible();
+		await expect(canvas.getByText(/90 days of inactivity/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Confirm with passkey and allow" }));
 		if (args.state.status === "ready") {
 			await expect(args.state.onApprove).toHaveBeenCalledOnce();
@@ -347,13 +354,12 @@ export const AsksForARecentSignIn = meta.story({
 		confirmAccess: {
 			open: true,
 			onOpenChange: fn(),
-			providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
-			loading: false,
-			error: false,
+			state: {
+				status: "ready" as const,
+				providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
+			},
 			maxAgeSeconds: 300,
 			onSignIn: fn(),
-			retrying: false,
-			onRetry: fn(),
 		},
 	},
 	play: async () => {

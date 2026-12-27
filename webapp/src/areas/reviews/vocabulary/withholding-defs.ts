@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import type { ReviewFeedbackOutcomeSchema } from "@/api/schemas.gen";
 import type { FeedbackAfterReview, ReviewFeedback } from "@/api/types.gen";
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
 export type WithholdingReason = NonNullable<ReviewFeedback["stopReason"]>;
 export type WithholdingFamily =

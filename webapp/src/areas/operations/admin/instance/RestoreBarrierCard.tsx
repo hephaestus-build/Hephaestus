@@ -2,13 +2,12 @@ import { ArchiveRestore, RefreshCw } from "lucide-react";
 import { useId, useState } from "react";
 
 import type { RestoreBarrier, RestoreOutcomeCount, RestoreSend } from "@/api/types.gen";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { InfiniteListEnd, LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +20,7 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -82,13 +82,18 @@ export function RestoreBarrierCard({
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<ArchiveRestore className="size-4 text-muted-foreground" aria-hidden />
-					Sends held after a restore
-				</CardTitle>
+				<CardTitle
+					className="flex items-center gap-2"
+					render={
+						<h2>
+							<ArchiveRestore className="size-4 text-muted-foreground" aria-hidden />
+							Sends held after a restore
+						</h2>
+					}
+				/>
 				<CardDescription>
-					After a restore, Hephaestus holds every send that was on its way. Where GitHub, GitLab or
-					Slack can tell, it asks them what already went out.
+					After a restore, Hephaestus pauses delivery and checks with GitHub, GitLab, and Slack to
+					avoid sending duplicates.
 				</CardDescription>
 				{state.status === "ready" && (
 					<CardAction>
@@ -146,14 +151,14 @@ function ReadyBarrier({
 			)}
 			<AlertRegion>{outcome !== undefined && <ChangeOutcome outcome={outcome} />}</AlertRegion>
 			{barrier.state === "NONE" ? (
-				<p className="text-sm text-muted-foreground">No restore has held sends on this server.</p>
+				<p className="text-sm text-muted-foreground">No messages held after a restore.</p>
 			) : (
 				<>
 					<BarrierSummary barrier={barrier} />
 					{barrier.state === "UP" && heldSince !== undefined && (
 						<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
 							<p className="text-sm text-muted-foreground">
-								If GitHub, GitLab or Slack cannot answer, you can stop the checks that still wait.
+								If GitHub, GitLab, or Slack cannot respond, you can stop the pending checks.
 							</p>
 							<Button
 								type="button"
@@ -168,7 +173,7 @@ function ReadyBarrier({
 					{barrier.state === "LIFTED" && heldSince !== undefined && liftedAt !== undefined && (
 						<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
 							<p className="text-sm text-muted-foreground">
-								You can start a new hold for sends that are still on their way.
+								You can pause delivery again for messages still in progress.
 							</p>
 							<Button
 								type="button"
@@ -261,7 +266,7 @@ function HeldSends({ state }: { state: Extract<RestoreBarrierCardState, { status
 			{sends.length === 0 ? (
 				<p className="text-sm text-muted-foreground">No held send is listed.</p>
 			) : (
-				<Table aria-labelledby={headingId}>
+				<Table aria-busy={state.isLoadingMore || undefined} aria-labelledby={headingId}>
 					<TableHeader>
 						<TableRow>
 							<TableHead>Send</TableHead>
@@ -276,18 +281,17 @@ function HeldSends({ state }: { state: Extract<RestoreBarrierCardState, { status
 						))}
 					</TableBody>
 					{state.isLoadingMore && (
-						<TableRowsSkeleton columns={SEND_COLUMNS} rows={LOADING_MORE_ROWS} continues />
+						<TableSkeleton columns={SEND_COLUMNS} rows={LOADING_MORE_ROWS} continues />
 					)}
 				</Table>
 			)}
-			<InfiniteListEnd
+			<LoadMore
 				hasMore={state.hasMore}
 				isLoadingMore={state.isLoadingMore}
 				isRefreshing={state.isRefreshing}
 				loadMoreError={state.loadMoreError}
 				onLoadMore={state.onLoadMore}
-				moreLabel="Show more sends"
-				failedLabel="We could not load more sends."
+				items="more sends"
 			/>
 		</div>
 	);

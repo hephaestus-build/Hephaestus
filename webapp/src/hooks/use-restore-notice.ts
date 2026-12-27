@@ -7,7 +7,7 @@ import {
 	getRestoreNoticeQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { RestoreNotice as RestoreNoticeWire } from "@/api/types.gen";
-import type { RestoreNoticeBannerState } from "@/components/layout/RestoreNoticeBanner";
+import type { RestoreNoticeBannerState } from "@/components/patterns/status/RestoreNoticeBanner";
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
 import { noteRestore } from "@/lib/restore-notice";

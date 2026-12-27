@@ -12,18 +12,18 @@ import {
 	WITHHELD_CONTENT,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor } from "@/components/common/status-def";
-import { useNow } from "@/components/common/use-now";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import {
 	isPartialDelivery,
 	OWN_DELIVERY_STATE_DEFS,
 } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
+import { InlineLink } from "@/components/ui/inline-link";
+import { useNow } from "@/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { feedbackLevel, practiceLevel, resultLevel } from "./review-levels";
@@ -206,10 +206,7 @@ function Observation({ result, onWork, onPracticePage }: TracedObservation) {
 				<span className="block text-muted-foreground">{WITHHELD_CONTENT.UNAVAILABLE}</span>
 			)}
 			{hasText(result.summary) && (
-				<InlineLink
-					className="block text-pretty"
-					render={<DetailStackLink entry={resultLevel(result.id)} />}
-				>
+				<InlineLink className="block" render={<DetailStackLink entry={resultLevel(result.id)} />}>
 					{result.summary}
 				</InlineLink>
 			)}

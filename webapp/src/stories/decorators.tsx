@@ -1,7 +1,8 @@
 import type { Decorator } from "@storybook/react-vite";
-import { ListChecks } from "lucide-react";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 
-import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
+import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import { WorkProviderContext } from "@/lib/work-provider-context";
 import { useProviderColors } from "@/runtime/theme/provider-colors";
@@ -29,9 +30,9 @@ export const withStandardPage: Decorator = (Story) => (
 );
 
 export const withWidePage: Decorator = (Story) => (
-	<div className="mx-auto w-full max-w-6xl">
+	<PageLayout>
 		<Story />
-	</div>
+	</PageLayout>
 );
 
 /**
@@ -42,16 +43,11 @@ export const withWidePage: Decorator = (Story) => (
 export const withPageBehind: Decorator = (Story) => (
 	<>
 		<StandardPageSurface>
-			<div className="mx-auto w-full max-w-6xl space-y-6">
-				<header className="flex items-start gap-3">
-					<ListChecks className="size-6 shrink-0 text-muted-foreground" aria-hidden />
-					<div className="space-y-1">
-						<h1 className="type-display text-3xl">Practice setup</h1>
-						<p className="max-w-2xl text-sm text-muted-foreground">
-							Organize this workspace’s practices and add suggestions from the instance catalog.
-						</p>
-					</div>
-				</header>
+			<PageLayout>
+				<PageHeader
+					title="Practice setup"
+					description="Organize this workspace’s practices and add suggestions from the instance catalog."
+				/>
 				<div className="space-y-2">
 					{["Review-ready work", "Documentation", "Collaboration"].map((group) => (
 						<div key={group} className="rounded-lg border p-4">
@@ -60,7 +56,7 @@ export const withPageBehind: Decorator = (Story) => (
 						</div>
 					))}
 				</div>
-			</div>
+			</PageLayout>
 		</StandardPageSurface>
 		<Story />
 	</>

@@ -255,4 +255,49 @@ describe("passkeys on the settings page", () => {
 		expect(region.queryByText(/No passkeys yet/u)).toBeNull();
 		expect(account.removals).toBe(1);
 	});
+
+	it("clears a refused recovery code, returns focus to its field, and sends the next code once", async () => {
+		servePasskeys(false);
+		const codes: unknown[] = [];
+		server.use(
+			http.post(
+				"*/user/passkeys/recovery",
+				async ({ request }) => {
+					codes.push(await request.json());
+					return HttpResponse.json(
+						{ status: 400, title: "Bad Request", detail: "This recovery code does not work." },
+						{ status: 400 },
+					);
+				},
+				{ once: true },
+			),
+			http.post("*/user/passkeys/recovery", async ({ request }) => {
+				codes.push(await request.json());
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAt("/settings");
+		const region = await passkeys();
+		const recover = async (code: string) => {
+			await user.type(region.getByLabelText("Recovery code"), code);
+			await user.click(region.getByRole("button", { name: "Start recovery" }));
+			const dialog = within(await screen.findByRole("alertdialog"));
+			await user.click(dialog.getByRole("button", { name: "Start recovery" }));
+		};
+		await user.click(region.getByRole("button", { name: "Recover passkeys" }));
+
+		await recover("first-code");
+		await region.findByText("This recovery code does not work.", {}, ROUTE_RENDER_WAIT);
+		expect(region.getByLabelText<HTMLInputElement>("Recovery code").value).toBe("");
+		await waitFor(() =>
+			expect(document.activeElement).toBe(region.getByLabelText("Recovery code")),
+		);
+
+		await recover("second-code");
+		await waitFor(() =>
+			expect(codes).toStrictEqual([{ code: "first-code" }, { code: "second-code" }]),
+		);
+		await waitFor(() => expect(region.queryByText("This recovery code does not work.")).toBeNull());
+	});
 });

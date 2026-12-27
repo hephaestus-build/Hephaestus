@@ -8,7 +8,6 @@ import { PublicHoldNotice } from "./PublicHoldNotice";
 const meta = preview.meta({
 	component: PublicHoldNotice,
 	args: { state: "HELD", filedAfter: minutesAfter(4), wantsPublic: true, reader: "reporter" },
-	tags: ["autodocs"],
 });
 
 /** The reporter reads when the report becomes public and what they can do until then. */

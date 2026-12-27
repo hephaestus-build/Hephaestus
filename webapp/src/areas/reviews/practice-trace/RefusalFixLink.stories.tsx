@@ -81,7 +81,6 @@ function RefusalCatalogue(props: RefusalFixLinkProps) {
 const meta = preview.meta({
 	component: RefusalFixLink,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	tags: ["autodocs"],
 	args: { workspaceSlug: "demo", reason: "REVIEW_MODEL_UNBOUND" },
 });
 

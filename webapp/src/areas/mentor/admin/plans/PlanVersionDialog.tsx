@@ -1,6 +1,5 @@
 import type { MentoringPlanDocument } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -13,7 +12,8 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCalendarDate } from "@/lib/dates";
+import { formatCalendarDate, timeZoneLabel } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 
 import { type MilestoneRow, toPlanForm } from "./plan-form";
 import { daysText, momentText } from "./plan-words";
@@ -88,7 +88,7 @@ function VersionContent({ plan }: { plan: MentoringPlanDocument }) {
 				<h3 className="font-medium break-words">{name}</h3>
 				<p className="break-words whitespace-pre-wrap">{goal}</p>
 				<p className="text-muted-foreground">
-					{dayText(startsOn)} to {dayText(endsOn)}, {timeZone}
+					{dayText(startsOn)} to {dayText(endsOn)}, {timeZoneLabel(timeZone)}
 				</p>
 			</div>
 			<div className="space-y-1">

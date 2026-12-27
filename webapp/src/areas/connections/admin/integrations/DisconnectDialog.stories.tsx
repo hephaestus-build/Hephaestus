@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import type { DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
@@ -22,8 +23,14 @@ const target = { connectionId: 7, etag: '"3"' };
 
 const meta = preview.meta({
 	component: DisconnectDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onClose={args.onClose}>
+			{({ open, onClose }) => (
+				<DisconnectDialog {...args} target={open ? args.target : null} onClose={onClose} />
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		target,
 		tool: "GITLAB",
@@ -106,6 +113,15 @@ export const DataOfAnEndedConnection = meta.story({
 		await userEvent.click(within(dialog).getByRole("button", { name: "Erase Slack data" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
 		await expect(args.onConfirm).toHaveBeenCalledWith(target);
+		await expectDismissed("alertdialog");
+		const trigger = screen.getByRole("button", { name: "Open dialog" });
+		await userEvent.click(trigger);
+		await expectSettledVisible(
+			await screen.findByRole("alertdialog", { name: "Erase Slack data now?" }),
+		);
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed("alertdialog");
+		await expect(trigger).toHaveFocus();
 	},
 });
 

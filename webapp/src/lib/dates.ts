@@ -187,6 +187,11 @@ export const TIME_ZONES: readonly string[] = [
 	...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC"),
 ];
 
+/** An IANA time zone id in words: "America/New York". */
+export function timeZoneLabel(timeZone: string): string {
+	return timeZone.replaceAll("_", " ");
+}
+
 /**
  * A moment as a clock in `timeZone` shows it, such as "Monday, 7 December 2026 at 09:00": when a
  * plan step runs in the time zone of the plan.

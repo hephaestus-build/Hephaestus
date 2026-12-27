@@ -1,7 +1,7 @@
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Section } from "@/components/layout/Section";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 
 /** What became of a problem, compared with the last review. */
 export type ProblemChangeState = "NEW" | "UNCHANGED" | "UPDATED" | "ABSENT";

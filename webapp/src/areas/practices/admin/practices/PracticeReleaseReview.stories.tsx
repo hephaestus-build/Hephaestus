@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 import { UnsavedPracticeDraft } from "@/areas/practices/admin/practice-editor/unsaved-practice-draft";
 
 import { bundledGuidance, unthemedVisual } from "@/stories/practice-guidance-story-mock-data";
-import { expectTablesScrollInPlace } from "@/stories/reflow";
+import { expectNoOverflowingElement } from "@/stories/reflow";
 
 import { releaseBase as base, releaseProposal } from "./fixtures";
 import { PracticeReleaseReview } from "./PracticeReleaseReview";
@@ -23,11 +23,9 @@ const meta = preview.meta({
 		pending: null,
 		declineNote:
 			"Declining keeps your practice as it is until the catalog changes again. Reset to catalog stays available on the practice.",
-		onAccept: fn(),
-		onDecline: fn(),
+		onDecide: fn(),
 	},
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 });
 
 export const ConflictingUpdate = meta.story({
@@ -35,16 +33,23 @@ export const ConflictingUpdate = meta.story({
 		const accept = screen.getByRole("button", { name: "Accept selected fields" });
 		await expect(accept).toBeDisabled();
 		await expect(screen.getByText("Local edit")).toBeVisible();
+		await expect(screen.getByText(/one more field/u)).toHaveAttribute("role", "status");
 		await userEvent.click(
 			within(
 				screen.getByRole("radiogroup", { name: "Use a version for Review criteria" }),
 			).getByRole("radio", { name: "Proposed" }),
 		);
 		await expect(accept).toBeEnabled();
+		await expect(screen.queryByText(/more field/u)).toBeNull();
 		await userEvent.click(accept);
-		await expect(args.onAccept).toHaveBeenCalledWith({
-			LINE_NOTES: "OFFERED",
-			CRITERIA: "OFFERED",
+		await expect(args.onDecide).toHaveBeenCalledWith({
+			action: "accept",
+			practiceSlug: args.proposal.practiceSlug,
+			etag: args.proposal.etag,
+			choices: {
+				LINE_NOTES: "OFFERED",
+				CRITERIA: "OFFERED",
+			},
 		});
 	},
 });
@@ -76,10 +81,16 @@ export const AdoptedVersionUnknown = meta.story({
 		await expect(accept).toBeDisabled();
 		await userEvent.click(lineNotes.getByRole("radio", { name: "Current" }));
 		await expect(accept).toBeEnabled();
+		await expect(screen.queryByText(/more field/u)).toBeNull();
 		await userEvent.click(accept);
-		await expect(args.onAccept).toHaveBeenCalledWith({
-			CRITERIA: "OFFERED",
-			LINE_NOTES: "CURRENT",
+		await expect(args.onDecide).toHaveBeenCalledWith({
+			action: "accept",
+			practiceSlug: args.proposal.practiceSlug,
+			etag: args.proposal.etag,
+			choices: {
+				CRITERIA: "OFFERED",
+				LINE_NOTES: "CURRENT",
+			},
 		});
 	},
 });
@@ -93,7 +104,14 @@ const readyProposal = {
 };
 
 export const Accepting = meta.story({
-	args: { proposal: readyProposal, pending: "accept" },
+	args: {
+		proposal: readyProposal,
+		pending: {
+			action: "accept",
+			practiceSlug: readyProposal.practiceSlug,
+			etag: readyProposal.etag,
+		},
+	},
 	play: async () => {
 		await expect(
 			screen.getByRole("button", { name: "Accepting selected fields…" }),
@@ -123,19 +141,31 @@ export const UnsavedDraft = meta.story({
 		const confirmation = await screen.findByRole("alertdialog", {
 			name: "Accept selected fields?",
 		});
-		await expect(args.onAccept).not.toHaveBeenCalled();
+		await expect(args.onDecide).not.toHaveBeenCalled();
 		await userEvent.click(
 			within(confirmation).getByRole("button", { name: "Accept selected fields" }),
 		);
-		await expect(args.onAccept).toHaveBeenCalledWith({
-			CRITERIA: "OFFERED",
-			LINE_NOTES: "OFFERED",
+		await expect(args.onDecide).toHaveBeenCalledWith({
+			action: "accept",
+			practiceSlug: args.proposal.practiceSlug,
+			etag: args.proposal.etag,
+			choices: {
+				CRITERIA: "OFFERED",
+				LINE_NOTES: "OFFERED",
+			},
 		});
 	},
 });
 
 export const Declining = meta.story({
-	args: { proposal: readyProposal, pending: "decline" },
+	args: {
+		proposal: readyProposal,
+		pending: {
+			action: "decline",
+			practiceSlug: readyProposal.practiceSlug,
+			etag: readyProposal.etag,
+		},
+	},
 	play: async () => {
 		await expect(screen.getByRole("button", { name: "Declining update…" })).toHaveAttribute(
 			"aria-disabled",
@@ -165,7 +195,7 @@ export const NarrowComparison = meta.story({
 	play: async ({ canvas }) => {
 		const panel = canvas.getByRole("region", { name: "Practice update panel" });
 		await expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth + 1);
-		await expectTablesScrollInPlace(panel, { expectOverflow: true });
+		await expectNoOverflowingElement(panel);
 		const accept = canvas.getByRole("button", { name: "Accept selected fields" });
 		await expect(accept).toBeEnabled();
 		const bounds = accept.getBoundingClientRect();
@@ -214,7 +244,12 @@ export const GuidanceUpdate = meta.story({
 			),
 		);
 		await userEvent.click(screen.getByRole("button", { name: "Accept selected fields" }));
-		await expect(args.onAccept).toHaveBeenCalledWith({ GUIDANCE: "CURRENT" });
+		await expect(args.onDecide).toHaveBeenCalledWith({
+			action: "accept",
+			practiceSlug: args.proposal.practiceSlug,
+			etag: args.proposal.etag,
+			choices: { GUIDANCE: "CURRENT" },
+		});
 	},
 });
 
@@ -228,7 +263,7 @@ export const PracticeScriptUpdate = meta.story({
 		},
 	},
 	play: async () => {
-		await expect(screen.getByRole("rowheader", { name: /Practice script/u })).toBeVisible();
+		await expect(screen.getByRole("heading", { name: "Practice script" })).toBeVisible();
 		await expect(screen.getAllByText("Built-in").length).toBe(2);
 	},
 });

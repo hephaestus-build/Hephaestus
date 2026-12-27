@@ -5,12 +5,11 @@ import { Button } from "@/components/ui/button";
 import { ItemGroup } from "@/components/ui/item";
 import { precedes } from "@/test/dom";
 
-import { catalogOrigin, OWN_ORIGIN } from "./fixtures";
+import { catalogOrigin, OWN_ORIGIN } from "@/mocks/fixtures/practice";
 import { WorkspaceCatalogOriginBadge, CatalogOriginNote } from "./WorkspaceCatalogOriginBadge";
 
 const meta = preview.meta({
 	component: WorkspaceCatalogOriginBadge,
-	tags: ["autodocs"],
 	args: { kind: "practice", origin: catalogOrigin("clear-pr-description") },
 });
 

@@ -43,7 +43,7 @@ function thread(focusOnMount = false) {
 			workspaceSlug={WORKSPACE_SLUG}
 			state={ready({ entries: [REPLY] })}
 			developer={DEVELOPER}
-			onCopy={fn()}
+
 			lead={<ConversationMessage message={SLACK_QUESTION} developer={DEVELOPER} />}
 			composer={
 				<ConversationComposer
@@ -69,7 +69,7 @@ function OpensFromButton(args: ThreadPanelProps) {
 			{open && (
 				<ThreadPanel
 					{...args}
-					focusHeading
+					focusHeading={args.focusHeading ?? true}
 					onClose={() => {
 						args.onClose();
 						setOpen(false);
@@ -83,9 +83,8 @@ function OpensFromButton(args: ThreadPanelProps) {
 const meta = preview.meta({
 	component: ThreadPanel,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 	// The page measures the region its conversation and thread share: 64rem, 1024px at 16px text.
-	args: { id: "thread-panel", availableRem: 64, onClose: fn(), children: thread() },
+	args: { availableRem: 64, onClose: fn(), children: thread() },
 	render: (args) => (
 		<div className="flex h-dvh">
 			<div className="flex-1 p-6 text-muted-foreground">
@@ -97,18 +96,22 @@ const meta = preview.meta({
 });
 type Play = (context: StoryContext<ThreadPanelProps>) => Promise<void>;
 
-/** With room to spare, a column beside the conversation: not a dialog, so the conversation stays usable. */
+/** With room to spare, a side column keeps the conversation usable. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const panel = canvas.getByRole("complementary", { name: "Thread" });
-		await expect(panel).toHaveAttribute("id", "thread-panel");
+		await expect(within(panel).getByRole("dialog", { name: "Thread" })).not.toHaveAttribute(
+			"aria-modal",
+		);
 		const sources = within(panel).getByRole("button", {
 			name: /^What Hephaestus used \(Hephaestus, .+, in thread\)$/u,
 		});
 		await expect(sources).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+		await expect(args.onClose).not.toHaveBeenCalled();
 		await userEvent.click(canvas.getByRole("textbox", { name: "Reply in thread" }));
 		await userEvent.keyboard("{Escape}");
-		await expect(args.onClose).toHaveBeenCalledOnce();
+		await waitFor(async () => expect(args.onClose).toHaveBeenCalledOnce());
 	},
 });
 
@@ -124,11 +127,11 @@ export const ReturnsFocus = meta.story({
 		opener.focus();
 		await userEvent.keyboard("{Enter}");
 		const heading = canvas.getByRole("heading", { name: "Thread" });
-		await expect(heading).toHaveFocus();
+		await waitFor(async () => expect(heading).toHaveFocus());
 		await expect(heading.matches(":focus-visible")).toBe(true);
 		await expect(getComputedStyle(heading).boxShadow).not.toBe("none");
 		await userEvent.keyboard("{Escape}");
-		await expect(args.onClose).toHaveBeenCalledOnce();
+		await waitFor(async () => expect(args.onClose).toHaveBeenCalledOnce());
 		await expect(opener).toHaveFocus();
 	},
 });
@@ -225,9 +228,25 @@ export const DrawerReturnsFocus = meta.story({
 	}),
 });
 
-/** A cached thread mounts its reply field focused and still closes back to its opener. */
+/** A cached reply can take focus in the mount commit. Close still returns to its opener. */
+export const ReplyReturnsFocus = meta.story({
+	args: { focusHeading: false, children: thread(true) },
+	render: (args) => <OpensFromButton {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		const opener = canvas.getByRole("button", { name: "3 replies" });
+		await userEvent.click(opener);
+		const panel = await canvas.findByRole("dialog", { name: "Thread" });
+		await waitFor(async () =>
+			expect(within(panel).getByRole("textbox", { name: "Reply in thread" })).toHaveFocus(),
+		);
+		await userEvent.click(within(panel).getByRole("button", { name: "Close thread" }));
+		await waitFor(async () => expect(opener).toHaveFocus());
+	},
+});
+
+/** The same cached reply in a narrow layout. */
 export const DrawerReplyReturnsFocus = meta.story({
-	args: { availableRem: 46.5, children: thread(true) },
+	args: { availableRem: 46.5, focusHeading: false, children: thread(true) },
 	render: (args) => <OpensFromButton {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		const opener = canvas.getByRole("button", { name: "3 replies" });
@@ -374,7 +393,7 @@ export const DeletedParent = meta.story({
 				workspaceSlug={WORKSPACE_SLUG}
 				state={ready({ entries: [REPLY, OWN_REPLY] })}
 				developer={DEVELOPER}
-				onCopy={fn()}
+
 				actions={{ onVote: fn(), onDelete: fn(), onStop: fn(), onDiscardSend: fn() }}
 				lead={
 					<ConversationMessage

@@ -1,4 +1,4 @@
-import { forgetSectionFold } from "@/components/layout/section-folds";
+import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 
 /**
  * The foldable sections of each record sheet. A fold is kept per sheet and section, not per record:

@@ -32,7 +32,8 @@ describe("anonymous email unsubscribe confirmation", () => {
 		expect(requests).toHaveLength(0);
 		expect(screen.queryByText(token)).toBeNull();
 		await user.click(confirm);
-		await screen.findByRole("heading", { name: "Unsubscribe request processed" });
+		const outcome = await screen.findByRole("heading", { name: "Unsubscribe request processed" });
+		await waitFor(() => expect(document.activeElement).toBe(outcome));
 		expect(requests).toHaveLength(1);
 		const [request] = requests;
 		expect(request?.credentials).toBe("omit");
@@ -95,5 +96,6 @@ describe("anonymous email unsubscribe confirmation", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		expect(screen.queryByRole("button", { name: "Unsubscribe" })).toBeNull();
+		expect(screen.queryByText(/Confirm to stop/u)).toBeNull();
 	});
 });

@@ -2,7 +2,7 @@ import { CircleDashedIcon } from "lucide-react";
 
 import type { WorkspaceMembership } from "@/api/types.gen";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** Only the exception has a status: a member who answered draws nothing, and never says which way. */
 export type MemberPublicActivity = "NOT_ANSWERED";

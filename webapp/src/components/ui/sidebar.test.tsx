@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, describe, expect, it } from "vitest";
+import { SIDEBAR_SHORTCUT } from "@/lib/keyboard-shortcuts";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -13,9 +14,29 @@ const expanded = () =>
 		.getAttribute("aria-expanded");
 
 describe("the sidebar's keys", () => {
+	it("leave an embedded sidebar alone when the shell shortcut runs", () => {
+		render(
+			<>
+				<SidebarProvider shortcut={SIDEBAR_SHORTCUT.keys[0]}>
+					<SidebarTrigger />
+				</SidebarProvider>
+				<SidebarProvider>
+					<SidebarTrigger aria-label="Toggle embedded navigation" />
+				</SidebarProvider>
+			</>,
+		);
+		fireEvent.keyDown(document.body, { key: "b", ctrlKey: true });
+		expect(expanded()).toBe("false");
+		expect(
+			screen
+				.getByRole("button", { name: "Toggle embedded navigation" })
+				.getAttribute("aria-expanded"),
+		).toBe("true");
+	});
+
 	it("fold the sidebar from the page, and leave a text field's Ctrl+B to the field", () => {
 		render(
-			<SidebarProvider>
+			<SidebarProvider shortcut={SIDEBAR_SHORTCUT.keys[0]}>
 				<SidebarTrigger />
 				<textarea aria-label="Note" />
 			</SidebarProvider>,
@@ -33,7 +54,7 @@ describe("the sidebar's keys", () => {
 
 	it("wait while a modal dialog is open", async () => {
 		render(
-			<SidebarProvider>
+			<SidebarProvider shortcut={SIDEBAR_SHORTCUT.keys[0]}>
 				<SidebarTrigger />
 				<Dialog open>
 					<DialogContent>

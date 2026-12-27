@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { STAT_TILE_GRID, StatTileSkeleton } from "@/components/common/StatTile";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { STAT_TILE_GRID, StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 

@@ -1,13 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { HandshakeIcon, Link2Icon } from "lucide-react";
+import { Link2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { hasText } from "@/lib/text";
 
 import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	Alert,
 	AlertAction,
@@ -17,14 +19,6 @@ import {
 } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import {
 	Field,
 	FieldContent,
@@ -68,11 +62,10 @@ export function WorkspaceOnboardingSettingsPage({
 	state,
 }: WorkspaceOnboardingSettingsPageProps) {
 	return (
-		<PageLayout className="max-w-3xl">
+		<PageLayout width="reading">
 			<PageHeader
-				icon={<HandshakeIcon />}
 				title="Member onboarding"
-				description="Choose how members set up after they join this workspace. This page does not grant membership."
+				description="Choose what new members see after they join. These settings do not grant access."
 			/>
 			{state.status === "loading" && (
 				<div
@@ -141,6 +134,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 	// because there is nothing dirty left.
 	const guard = useUnsavedChanges({ isDirty: changed, disabled: saving });
 	const enabledRef = useRef<HTMLButtonElement>(null);
+	const focusSwitch = useFocusOnLeave(enabledRef);
 
 	const edit = (patch: Partial<WorkspaceOnboardingSettings>) =>
 		setEdits((current) => ({
@@ -158,12 +152,6 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 		} catch {
 			setEdits((current) => current && { ...current, refused: true });
 		}
-	};
-	// The button that loads them unmounts with its alert, so focus is handed to the first control
-	// rather than dropped on the body.
-	const loadCurrent = () => {
-		setEdits(undefined);
-		enabledRef.current?.focus();
 	};
 
 	return (
@@ -219,18 +207,11 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 					}
 				>
 					{links.length === 0 ? (
-						<Empty variant="outlined">
-							<EmptyHeader>
-								<EmptyMedia variant="icon">
-									<Link2Icon />
-								</EmptyMedia>
-								<EmptyTitle>No integrations to require</EmptyTitle>
-								<EmptyDescription>
-									Connect Slack or Outline under Integrations. If an integration is active but still
-									unavailable here, ask your instance admin to allow connecting accounts for it.
-								</EmptyDescription>
-							</EmptyHeader>
-							<EmptyContent>
+						<EmptyState
+							icon={<Link2Icon />}
+							title="No integrations to require"
+							description="Connect Slack or Outline under Integrations. If an integration is active but still unavailable here, ask your instance admin to allow connecting accounts for it."
+							action={
 								<Link
 									to="/w/$workspaceSlug/admin/integrations"
 									params={{ workspaceSlug }}
@@ -238,8 +219,8 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 								>
 									Open integrations
 								</Link>
-							</EmptyContent>
-						</Empty>
+							}
+						/>
 					) : (
 						<div className="grid gap-3">
 							{links.map((link) => {
@@ -293,7 +274,13 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 								Load the current settings to keep editing. Your draft will be replaced.
 							</AlertDescription>
 							<AlertAction>
-								<Button type="button" variant="outline" size="sm" onClick={loadCurrent}>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									ref={focusSwitch}
+									onClick={() => setEdits(undefined)}
+								>
 									Load current settings
 								</Button>
 							</AlertAction>

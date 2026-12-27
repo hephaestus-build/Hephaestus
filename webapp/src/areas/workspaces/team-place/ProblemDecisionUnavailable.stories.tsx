@@ -6,7 +6,6 @@ import { ProblemDecisionUnavailable } from "./ProblemDecisionUnavailable";
 const meta = preview.meta({
 	component: ProblemDecisionUnavailable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 });
 
 /** A line in place of the action: no button opens a form on this problem. */

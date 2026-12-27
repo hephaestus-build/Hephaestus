@@ -1,10 +1,13 @@
-import { CheckIcon, LibraryIcon, LockIcon, SearchIcon } from "lucide-react";
+import { matchRanges } from "@ui-sdk/core/text-match";
+import { CheckIcon, LibraryIcon, LockIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import type { PanelState } from "@/lib/panel-state";
 
 import type { OutlineCollectionCandidate } from "@/api/types.gen";
 import { OUTLINE_COLLECTION_READERS } from "@/areas/connections/admin/integrations/outline/outline-collection-readers";
 import { OutlineCollectionIcon } from "@/areas/connections/admin/integrations/outline/OutlineCollectionIcon";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,28 +19,14 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { SearchInput } from "@/components/ui/input-group";
 import { Listbox, ListboxItem } from "@/components/ui/listbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 
 /** The collections Outline lists for the token, read while the dialog is open. */
-export interface CollectionCandidates {
-	items?: readonly OutlineCollectionCandidate[];
-	loading: boolean;
-	/** The read failed. */
-	error?: unknown;
-	onRetry: () => void;
-	pending: boolean;
-}
+export type CollectionCandidates = PanelState<{ items: readonly OutlineCollectionCandidate[] }>;
 
 export interface AddCollectionDialogProps {
 	candidates: CollectionCandidates;
@@ -60,12 +49,21 @@ export function AddCollectionDialog({
 	onOpenChange,
 	onRegister,
 }: AddCollectionDialogProps) {
-	const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
+	const [selection, setSelectedIds] = useState<readonly string[]>([]);
 	const [submitting, setSubmitting] = useState(false);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 	const [registered, setRegistered] = useState(0);
 
-	const all = candidates.items ?? [];
+	// Recheck a draft against the latest read. Once submitted, progress counts the original batch.
+	const available =
+		candidates.status === "ready"
+			? new Set(
+					candidates.items.flatMap((item) => (item.alreadyMirrored ? [] : [item.collectionId])),
+				)
+			: undefined;
+	const selectedIds = submitting
+		? selection
+		: selection.filter((id) => available?.has(id) === true);
 	const canSubmit = selectedIds.length > 0 && !submitting;
 
 	function handleOpenChange(next: boolean) {
@@ -137,11 +135,7 @@ export function AddCollectionDialog({
 					}}
 				>
 					<CollectionPicker
-						candidates={all}
-						loading={candidates.loading}
-						error={candidates.error}
-						onRetry={candidates.onRetry}
-						pending={candidates.pending}
+						state={candidates}
 						selectedIds={selectedIds}
 						onSelectedIdsChange={setSelectedIds}
 						disabled={submitting}
@@ -175,29 +169,22 @@ export function AddCollectionDialog({
 }
 
 interface CollectionPickerProps {
-	candidates: readonly OutlineCollectionCandidate[];
-	loading: boolean;
-	error: unknown;
-	onRetry: () => void;
-	pending: boolean;
+	state: CollectionCandidates;
 	selectedIds: readonly string[];
 	onSelectedIdsChange: (ids: readonly string[]) => void;
 	disabled: boolean;
 }
 
 function CollectionPicker({
-	candidates,
-	loading,
-	error,
-	onRetry,
-	pending,
+	state,
 	selectedIds,
 	onSelectedIdsChange,
 	disabled,
 }: CollectionPickerProps): ReactNode {
-	const listId = useId();
+	const searchId = useId();
+	const countId = useId();
 	const [query, setQuery] = useState("");
-	if (loading) {
+	if (state.status === "loading") {
 		return (
 			<div className="space-y-2">
 				<Skeleton className="h-9 w-full" />
@@ -206,120 +193,113 @@ function CollectionPicker({
 			</div>
 		);
 	}
-	if (error !== undefined) {
+	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				error={error}
+				error={state.error}
 				title="We could not reach Outline"
-				pending={pending}
-				onRetry={onRetry}
+				pending={state.pending}
+				onRetry={state.onRetry}
 			/>
 		);
 	}
-	if (candidates.length === 0) {
+	if (state.items.length === 0) {
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<LockIcon />
-					</EmptyMedia>
-					<EmptyTitle>This token cannot see any collections</EmptyTitle>
-					<EmptyDescription>
+			<EmptyState
+				icon={<LockIcon />}
+				title="This token cannot see any collections"
+				description={
+					<>
 						Outline only returns the collections its API key’s user is a member of. In Outline, open
 						the collection, choose <strong>Members</strong>, and add the bot user that owns this
 						key. Then reopen this dialog.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+					</>
+				}
+			/>
 		);
 	}
-	if (candidates.every((candidate) => candidate.alreadyMirrored)) {
+	if (state.items.every((candidate) => candidate.alreadyMirrored)) {
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<LibraryIcon />
-					</EmptyMedia>
-					<EmptyTitle>Every visible collection is already mirrored</EmptyTitle>
-					<EmptyDescription>
-						Grant the bot user access to another collection in Outline to mirror more.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				icon={<LibraryIcon />}
+				title="Every visible collection is already mirrored"
+				description="Grant the bot user access to another collection in Outline to mirror more."
+			/>
 		);
 	}
-	const shown = candidates.filter((candidate) => matches(searchTextOf(candidate), query));
+	const term = query.trim();
+	const shown = term
+		? state.items.filter(
+				(candidate) => matchRanges(searchTextOf(candidate), term, "contains").length > 0,
+			)
+		: state.items;
+	const hidden =
+		selectedIds.length - shown.filter((item) => selectedIds.includes(item.collectionId)).length;
 	return (
 		<div className="rounded-lg border">
 			<div className="p-1 pb-0">
-				<InputGroup variant="soft">
-					<InputGroupInput
-						// oxlint-disable-next-line jsx-a11y/no-autofocus -- Narrowing the candidate list by typing is the only way through this dialog, so it opens onto the search box.
-						autoFocus
-						type="search"
-						placeholder="Search collections…"
-						value={query}
-						onChange={(event) => setQuery(event.target.value)}
-						disabled={disabled}
-						aria-label="Search Outline collections"
-						aria-controls={listId}
-					/>
-					<InputGroupAddon>
-						<SearchIcon className="size-4 shrink-0 opacity-50" />
-					</InputGroupAddon>
-				</InputGroup>
+				<SearchInput
+					variant="soft"
+					// oxlint-disable-next-line jsx-a11y/no-autofocus -- Narrowing the candidate list by typing is the only way through this dialog, so it opens onto the search box.
+					autoFocus
+					placeholder="Search collections…"
+					value={query}
+					onValueChange={setQuery}
+					disabled={disabled}
+					aria-label="Search Outline collections"
+					id={searchId}
+					aria-describedby={countId}
+				/>
 			</div>
-			{shown.length === 0 && (
-				<p className="py-6 text-center text-sm text-muted-foreground">
-					No collections match your search.
-				</p>
-			)}
-			<Listbox
-				id={listId}
-				aria-label="Outline collections"
-				value={selectedIds}
-				onValueChange={onSelectedIdsChange}
-				disabled={disabled}
+			<output
+				id={countId}
+				htmlFor={searchId}
+				className={term ? "block px-3 py-2 text-xs text-muted-foreground" : "sr-only"}
 			>
-				{shown.map((candidate) => {
-					const label = labelOf(candidate);
-					const checked = candidate.alreadyMirrored || selectedIds.includes(candidate.collectionId);
-					return (
-						<ListboxItem
-							key={candidate.collectionId}
-							value={candidate.collectionId}
-							label={label}
-							disabled={candidate.alreadyMirrored}
-						>
-							<span
-								aria-hidden="true"
-								className="flex size-4 shrink-0 items-center justify-center rounded-xs border border-control-edge"
+				{shown.length === 0
+					? "No collections match your search."
+					: `${shown.length} ${shown.length === 1 ? "collection" : "collections"}`}
+				{hidden > 0 && ` · ${hidden} selected outside this search`}
+			</output>
+			{shown.length > 0 && (
+				<Listbox
+					aria-label="Outline collections"
+					value={selectedIds}
+					onValueChange={onSelectedIdsChange}
+					disabled={disabled}
+				>
+					{shown.map((candidate) => {
+						const label = labelOf(candidate);
+						const checked =
+							candidate.alreadyMirrored || selectedIds.includes(candidate.collectionId);
+						return (
+							<ListboxItem
+								key={candidate.collectionId}
+								value={candidate.collectionId}
+								label={label}
+								disabled={candidate.alreadyMirrored}
 							>
-								{checked && <CheckIcon className="size-3.5" />}
-							</span>
-							<OutlineCollectionIcon icon={candidate.icon} color={candidate.color} />
-							<span className="min-w-0 flex-1">
-								<span className="block truncate text-sm font-medium">{label}</span>
-								{hasText(candidate.urlId) && (
-									<span className="block truncate font-mono text-xs text-muted-foreground">
-										{candidate.urlId}
-									</span>
-								)}
-							</span>
-							{candidate.alreadyMirrored && <Badge variant="outline">Already mirrored</Badge>}
-						</ListboxItem>
-					);
-				})}
-			</Listbox>
+								<span
+									aria-hidden="true"
+									className="flex size-4 shrink-0 items-center justify-center rounded-xs border border-control-edge"
+								>
+									{checked && <CheckIcon className="size-3.5" />}
+								</span>
+								<OutlineCollectionIcon icon={candidate.icon} color={candidate.color} />
+								<span className="min-w-0 flex-1">
+									<span className="block truncate text-sm font-medium">{label}</span>
+									{hasText(candidate.urlId) && (
+										<span className="block truncate font-mono text-xs text-muted-foreground">
+											{candidate.urlId}
+										</span>
+									)}
+								</span>
+								{candidate.alreadyMirrored && <Badge variant="outline">Already mirrored</Badge>}
+							</ListboxItem>
+						);
+					})}
+				</Listbox>
+			)}
 		</div>
 	);
-}
-
-/** Whether `text` contains `query`, ignoring case and accents. */
-function matches(text: string, query: string) {
-	return fold(text).includes(fold(query.trim()));
-}
-
-function fold(text: string) {
-	return text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
 }

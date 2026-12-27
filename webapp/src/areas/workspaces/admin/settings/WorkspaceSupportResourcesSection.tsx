@@ -1,10 +1,11 @@
-import { useId, useState } from "react";
+import { useState } from "react";
+import { Section } from "@/components/patterns/page/Section";
 
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { PlainTextWithLinks } from "@/components/common/PlainTextWithLinks";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { PlainTextWithLinks } from "@/components/patterns/content/PlainTextWithLinks";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 export type WorkspaceSupportResourcesState =
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
@@ -23,14 +24,19 @@ export function WorkspaceSupportResourcesSection({
 	onRemove,
 	removedFocusId,
 }: WorkspaceSupportResourcesSectionProps) {
-	const id = useId();
 	const [confirming, setConfirming] = useState<true | null>(null);
 	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 	return (
-		<section aria-labelledby={`${id}-heading`} className="max-w-2xl space-y-3">
-			<h2 id={`${id}-heading`} className="text-lg font-semibold">
-				Support resources
-			</h2>
+		<Section
+			size="lg"
+			title="Support resources"
+			className="max-w-2xl"
+			description={
+				state.status === "saved"
+					? "Members see the instance’s support resources in User settings → Who runs this server. They cannot see this saved text."
+					: undefined
+			}
+		>
 			{state.status === "error" ? (
 				<QueryErrorAlert
 					error={state.error}
@@ -40,10 +46,6 @@ export function WorkspaceSupportResourcesSection({
 				/>
 			) : (
 				<>
-					<p className="text-sm text-muted-foreground">
-						This workspace saved the text below. No page shows it to members. They read the text of
-						the instance under User settings → Who runs this server.
-					</p>
 					<div className="rounded-lg border p-3">
 						<PlainTextWithLinks text={state.text} />
 					</div>
@@ -65,6 +67,6 @@ export function WorkspaceSupportResourcesSection({
 				onConfirm={onRemove}
 				onClose={() => setConfirming(null)}
 			/>
-		</section>
+		</Section>
 	);
 }

@@ -7,9 +7,9 @@ import { usePracticeFeedbackModeMutations } from "@/areas/practices/hooks/use-pr
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 import type { CatalogGroupAdoptionPreview } from "@/api/types.gen";
-import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import type { Wire } from "@/lib/dates";
 import { saveBlobFile } from "@/lib/download";
+import { definitionOf } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import {
@@ -502,11 +502,15 @@ describe("resetting a group to the catalog", () => {
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Reset “Review-ready work” to the catalog?",
 		});
-		const description = await within(dialog).findByRole("rowheader", { name: "Description" });
-		expect(description.closest("tr")?.textContent).toBe(
-			"DescriptionOur own words.Make each change easy to review.",
-		);
-		expect(within(dialog).queryByRole("rowheader", { name: "Name" })).toBeNull();
+		const description = await within(dialog).findByRole("group", { name: "Description" });
+		const versions = within(description).getAllByRole("term");
+		expect(
+			versions.map((term) => [term.textContent, term.nextElementSibling?.textContent]),
+		).toStrictEqual([
+			["Yours", "Our own words."],
+			["Catalog", "Make each change easy to review."],
+		]);
+		expect(within(dialog).queryByRole("group", { name: "Name" })).toBeNull();
 		expect(seenIfMatch).not.toHaveBeenCalled();
 
 		fireEvent.click(within(dialog).getByRole("button", { name: "Reset to catalog" }));

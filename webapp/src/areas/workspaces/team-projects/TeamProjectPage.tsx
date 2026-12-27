@@ -1,13 +1,14 @@
-import { UsersIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId } from "react";
 
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
 
 /** A team project as its members see it: no role, no date and no former member. */
 export interface TeamProjectPageView {
@@ -17,6 +18,8 @@ export interface TeamProjectPageView {
 
 export interface TeamProjectPageProps {
 	state: PanelState<{ team: TeamProjectPageView }>;
+	/** Opens the workspace’s Teams page. */
+	teamsLink: ReactElement;
 	/** Opens the team's reviews, such as a router `Link`. */
 	reviewsLink: ReactElement;
 	/** The team's submitted work; see `SubmittedVersions`. */
@@ -26,12 +29,18 @@ export interface TeamProjectPageProps {
 }
 
 /** The page of one team project, for its current members: who is in it, what it submitted, its reviews, and the way out. */
-export function TeamProjectPage({ state, reviewsLink, versions, leave }: TeamProjectPageProps) {
+export function TeamProjectPage({
+	state,
+	teamsLink,
+	reviewsLink,
+	versions,
+	leave,
+}: TeamProjectPageProps) {
 	const ready = state.status === "ready";
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<UsersIcon />}
+				back={<PageBackLink render={teamsLink}>Back to Teams</PageBackLink>}
 				title={ready ? `Team ${state.team.name}` : "Team project"}
 				description="Only the team’s current members read its reviews, discussions and decisions. Workspace admins see the team’s name and its members."
 				actions={
@@ -63,14 +72,14 @@ export function TeamProjectPage({ state, reviewsLink, versions, leave }: TeamPro
 }
 
 function TeamMembers({ members }: Pick<TeamProjectPageView, "members">) {
-	const headingId = useId();
+	const id = useId();
 	return (
-		<section aria-labelledby={headingId} className="flex flex-col gap-2">
-			<h2 id={headingId} className="text-base font-semibold">
-				{formatNumber(members.length)} {members.length === 1 ? "member" : "members"}
-			</h2>
+		<Section
+			id={id}
+			title={`${formatNumber(members.length)} ${members.length === 1 ? "member" : "members"}`}
+		>
 			{/* Names of other people, so page tools do not read them (ADR 0170 decision 4). */}
-			<ul aria-labelledby={headingId} className="flex flex-col gap-1 text-sm" data-agent-hidden>
+			<ul aria-labelledby={`${id}-title`} className="flex flex-col gap-1 text-sm" data-agent-hidden>
 				{members.map((member, index) => (
 					// Two members can share a name, and the server sends them in a fixed order.
 					<li key={`${index}:${member.displayName}`} className="break-words">
@@ -78,6 +87,6 @@ function TeamMembers({ members }: Pick<TeamProjectPageView, "members">) {
 					</li>
 				))}
 			</ul>
-		</section>
+		</Section>
 	);
 }

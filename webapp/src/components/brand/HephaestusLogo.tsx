@@ -2,9 +2,9 @@ import { cn } from "cn";
 
 import { HephaestusMark } from "./HephaestusMark";
 
-/** The product name, set in the type of the app. */
+/** The product name uses a subset of Funnel Display with only these letters. */
 export function HephaestusWordmark({ className }: { className?: string }) {
-	return <span className={className}>Hephaestus</span>;
+	return <span className={cn("font-wordmark font-semibold tracking-tight", className)}>Hephaestus</span>;
 }
 
 export interface HephaestusLogoProps {
@@ -22,7 +22,7 @@ export function HephaestusLogo({
 	return (
 		<span className={cn("inline-flex items-center gap-2", className)}>
 			<HephaestusMark size={32} className={markClassName} />
-			<HephaestusWordmark className={cn("font-semibold tracking-tight", wordmarkClassName)} />
+			<HephaestusWordmark className={wordmarkClassName} />
 		</span>
 	);
 }

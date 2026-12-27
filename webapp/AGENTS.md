@@ -89,14 +89,15 @@ Before you edit an unprefixed component, check its callers.
   They take their data as props and never import the query layer.
 
 The code of one area is in `src/areas/<area>/`. An area imports only itself and the shared base (ADR 0191).
-`scripts/check-webapp-areas.ts` checks it.
+
+`scripts/check-webapp-areas.ts` checks imports and cycles. See [Layers](DESIGN.md#layers).
 
 `scripts/check-presentational-components.ts` enforces two rules in `vp run check`:
 
 - **A component may not import the generated query layer or call a TanStack query hook.**
   `@/api/types.gen` is pure types and stays allowed. Put `useQuery` in the route and pass plain props down.
-- **A story file may not install MSW handlers.** Autodocs mounts every story of a file into one page on one global worker.
-  Thus, one error story silently breaks its siblings' Docs page while every isolated story still passes.
+- **A story file may not install MSW handlers.** Docs examples share a worker.
+  A handler for an error can affect the next example even when both pass in isolation.
 
 **A story renders with no network at all.** It proves what the component renders from its props.
 A wire contract, such as which search params a filter produces, belongs in a route test.
@@ -158,7 +159,7 @@ A render that reads a moving value never gives the same answer twice.
 Two components mounted in one commit disagree, and a story or snapshot never repeats.
 Only these two readings are permitted:
 
-- **Component code takes the time from `useNow`** (`@/components/common/use-now`).
+- **Component code takes the time from `useNow`** (`@/hooks/use-now`).
   Every subscriber on the page shares this ticking `useSyncExternalStore` clock.
   Thus, a phrase derived from it ages instead of freezing at mount.
 - **A story takes it from `STORY_NOW` and the relative helpers beside it** (`@/stories/story-clock`).

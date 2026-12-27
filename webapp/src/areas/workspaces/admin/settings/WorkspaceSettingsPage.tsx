@@ -1,4 +1,20 @@
+import {
+	Blocks,
+	CircleAlert,
+	ClipboardList,
+	Globe,
+	KeyRound,
+	LifeBuoy,
+	Plug,
+	UserRoundX,
+} from "lucide-react";
 import type { ReactNode } from "react";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import {
+	SettingsSections,
+	type SettingsSection,
+} from "@/components/patterns/page/SettingsSections";
+import { rendersContent } from "@/lib/react-node";
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
 	WorkspaceDangerZoneSettings,
@@ -12,6 +28,23 @@ import {
 	WorkspacePublicActivitySettings,
 	type WorkspacePublicActivitySettingsProps,
 } from "./WorkspacePublicActivitySettings";
+
+export function WorkspaceSettingsHeader({
+	back,
+	headingId,
+}: {
+	back: ReactNode;
+	headingId?: string;
+}) {
+	return (
+		<PageHeader
+			back={back}
+			title="Workspace settings"
+			headingId={headingId}
+			description="Manage workspace features, access, and public activity."
+		/>
+	);
+}
 
 export interface WorkspaceSettingsPageProps {
 	/** Whether members get value from the workspace yet, first because it is what an admin acts on. */
@@ -39,19 +72,60 @@ export function WorkspaceSettingsPage({
 	hiddenPeople,
 	dangerZone,
 }: WorkspaceSettingsPageProps) {
-	return (
-		<div className="max-w-4xl space-y-10">
-			{setupSummary}
-			<WorkspaceCapabilitiesSettings
-				workspaceSlug={workspaceSlug}
-				practicesEnabled={practicesEnabled}
-			/>
-			<WorkspacePublicActivitySettings {...publicActivity} />
-			<WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />
-			{supportResources}
-			{security}
-			{mcpClients}
-			<WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />
-		</div>
-	);
+	const sections: SettingsSection[] = [
+		{
+			id: "setup-summary",
+			label: "Setup summary",
+			icon: <ClipboardList aria-hidden />,
+			content: setupSummary,
+		},
+		{
+			id: "capabilities",
+			label: "Capabilities",
+			icon: <Blocks aria-hidden />,
+			content: (
+				<WorkspaceCapabilitiesSettings
+					workspaceSlug={workspaceSlug}
+					practicesEnabled={practicesEnabled}
+				/>
+			),
+		},
+		{
+			id: "public-activity",
+			label: "Public activity page",
+			icon: <Globe aria-hidden />,
+			content: <WorkspacePublicActivitySettings {...publicActivity} />,
+		},
+		{
+			id: "hidden-people",
+			label: "Hidden people",
+			icon: <UserRoundX aria-hidden />,
+			content: <WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />,
+		},
+		{
+			id: "support-resources",
+			label: "Support resources",
+			icon: <LifeBuoy aria-hidden />,
+			content: supportResources,
+		},
+		{
+			id: "admin-passkeys",
+			label: "Admin passkeys",
+			icon: <KeyRound aria-hidden />,
+			content: security,
+		},
+		{
+			id: "mcp-clients",
+			label: "Connected MCP clients",
+			icon: <Plug aria-hidden />,
+			content: mcpClients,
+		},
+		{
+			id: "danger-zone",
+			label: "Danger zone",
+			icon: <CircleAlert aria-hidden />,
+			content: <WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />,
+		},
+	];
+	return <SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />;
 }

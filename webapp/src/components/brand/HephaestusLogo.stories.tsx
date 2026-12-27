@@ -7,7 +7,6 @@ import { HephaestusLogo, type HephaestusLogoProps, HephaestusWordmark } from "./
 const meta = preview.meta({
 	component: HephaestusLogo,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { markClassName: "size-12", wordmarkClassName: "text-3xl" },
 });
 
@@ -26,7 +25,13 @@ async function expectMarksLoaded(
 export const Default = meta.story({
 	play: async (context) => {
 		await expectMarksLoaded(context, 1);
-		await expect(context.canvas.getByText("Hephaestus")).toBeVisible();
+		const wordmark = context.canvas.getByText("Hephaestus");
+		await expect(wordmark).toBeVisible();
+		const family = "Hephaestus Wordmark";
+		await expect(getComputedStyle(wordmark).fontFamily).toContain(family);
+		await expect(getComputedStyle(document.body).fontFamily).not.toContain(family);
+		const faces = await wordmark.ownerDocument.fonts.load(`600 16px "${family}"`, "Hephaestus");
+		await expect(faces).toHaveLength(1);
 	},
 });
 
@@ -48,5 +53,5 @@ export const Themes = meta.story({
 
 /** The wordmark without the mark. */
 export const Wordmark = meta.story({
-	render: () => <HephaestusWordmark className="text-4xl font-semibold tracking-tight" />,
+	render: () => <HephaestusWordmark className="text-4xl" />,
 });

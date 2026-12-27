@@ -12,7 +12,7 @@ import {
 
 import type { ReviewBoundFeedback, ReviewDetail, ReviewLineage, ReviewRef } from "@/api/types.gen";
 import { deliveryOutcome } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import type { BadgeVariant } from "@/components/common/status-def";
+import type { BadgeVariant } from "@/components/patterns/status/status-def";
 import {
 	partialReviewScope,
 	REVIEW_JOB_PROCESSING_DEFS,
@@ -61,9 +61,6 @@ export interface TraceSpan {
 	slow: boolean;
 }
 
-/** Where on the trace the path was lost or slowed: the stage its line names. */
-export type BottleneckStage = TraceStage;
-
 /**
  * The one thing a reader of a trace looks for first: where the path was lost, held or slowed, and
  * why, in one line next to the verdict.
@@ -79,7 +76,7 @@ export type BottleneckKind = "failed" | "lost" | "slow" | "waiting" | "none";
 
 export interface TraceBottleneck {
 	kind: BottleneckKind;
-	stage: BottleneckStage;
+	stage: TraceStage;
 	/** "Withheld", "Failed", "Slow queue": the first words, bold. */
 	title: string;
 	/** One sentence: what happened and why, with the time it cost where the record says. */
@@ -517,7 +514,7 @@ function waitBottleneck(
 	return undefined;
 }
 
-const SPAN_STAGE: Record<MeasuredSpanKind, BottleneckStage> = {
+const SPAN_STAGE: Record<MeasuredSpanKind, TraceStage> = {
 	asked: "start",
 	queue: "review",
 	run: "review",

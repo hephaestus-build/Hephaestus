@@ -1,16 +1,13 @@
 import type { ReactNode } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ItemEvent, ItemFact, ItemRef, ReviewRef } from "@/api/types.gen";
 import { RefusalFixLink } from "@/areas/reviews/practice-trace/RefusalFixLink";
-import { DotSeparator } from "@/components/common/DotSeparator";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { SectionStack } from "@/components/layout/SectionStack";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { SectionStack } from "@/components/patterns/page/SectionStack";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
 	ITEM_EVENT_FOUND_BY,
 	itemEventReasonSentence,
@@ -22,9 +19,13 @@ import {
 	REVIEW_STATUS_DEFS,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
 import { itemKindLabel, itemName } from "@/lib/item-kinds";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
@@ -36,7 +37,6 @@ import {
 } from "./RecordSheet";
 import { RequestReviewAction } from "./RequestReviewAction";
 import { itemLevel, reviewLevel } from "./review-levels";
-import { ReviewFact, ReviewFactGrid } from "./ReviewFactGrid";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { WorkReviewList, type WorkReviewListProps } from "./WorkReviewList";
@@ -175,30 +175,32 @@ export function WorkLevel({
 						part="what"
 						foldKey={factsFailed ? undefined : levelFoldKey("work", "what")}
 					>
-						<ReviewFactGrid>
-							<ReviewFact label="Kind">{itemKindLabel(item.kind, 1, item.provider)}</ReviewFact>
+						<DescriptionList variant="grid">
+							<DescriptionListRow label="Kind">
+								{itemKindLabel(item.kind, 1, item.provider)}
+							</DescriptionListRow>
 							{hasText(item.container) && !item.label.includes(item.container) && (
-								<ReviewFact label="Where">{item.container}</ReviewFact>
+								<DescriptionListRow label="Where">{item.container}</DescriptionListRow>
 							)}
 							{hasText(item.path) && (
-								<ReviewFact label="Path">
+								<DescriptionListRow label="Path">
 									<code className="break-all">{item.path}</code>
-								</ReviewFact>
+								</DescriptionListRow>
 							)}
 							{hasText(item.parentId) && (
-								<ReviewFact label="Part of">
+								<DescriptionListRow label="Part of">
 									<InlineLink render={<DetailStackLink entry={itemLevel(item.parentId)} single />}>
 										Open the work it belongs to
 									</InlineLink>
-								</ReviewFact>
+								</DescriptionListRow>
 							)}
 							{factsState?.status === "ready" &&
 								factsState.facts.map((fact) => (
-									<ReviewFact key={fact.name} label={fact.name}>
+									<DescriptionListRow key={fact.name} label={fact.name}>
 										<FactValue fact={fact} />
-									</ReviewFact>
+									</DescriptionListRow>
 								))}
-						</ReviewFactGrid>
+						</DescriptionList>
 						{factsFailed && (
 							<QueryErrorAlert
 								error={factsState.error}
@@ -225,7 +227,7 @@ export function WorkLevel({
 						<SheetSection
 							part="state"
 							foldKey={eventsFailed ? undefined : levelFoldKey("work", "state")}
-							description="Reviews of this work and what became of its recorded events."
+							description="Reviews and recorded events for this work."
 						>
 							{eventsState.status === "loading" && <LevelBodySkeleton />}
 							{eventsState.status === "error" && (

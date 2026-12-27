@@ -3,9 +3,9 @@ import { useId } from "react";
 
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
+	requireSelection,
 	Select,
 	SelectContent,
-	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
@@ -47,23 +47,17 @@ export function ReviewSortSelect<T extends string>({
 			<Select
 				items={items}
 				value={value ?? byDefault.value}
-				onValueChange={(next: string | null) =>
-					onChange(items.find((item) => item.value === next && item !== byDefault)?.value)
-				}
+				onValueChange={requireSelection((next) =>
+					onChange(next === byDefault.value ? undefined : next),
+				)}
 			>
-				<SelectTrigger size="sm" className="w-52 max-w-full">
+				<SelectTrigger className="w-52 max-w-full sm:w-56">
 					<ArrowDownWideNarrowIcon aria-hidden className="text-muted-foreground" />
 					<SelectValue />
 				</SelectTrigger>
 				{/* Below the trigger and aligned to its end: drawn over it, the list was pushed sideways by
 				    the trigger's icon and ran past the page's edge where the select ends a toolbar. */}
-				<SelectContent aria-labelledby={sortLabelId} alignItemWithTrigger={false} align="end">
-					{items.map((item) => (
-						<SelectItem key={item.value} value={item.value}>
-							{item.label}
-						</SelectItem>
-					))}
-				</SelectContent>
+				<SelectContent aria-labelledby={sortLabelId} alignItemWithTrigger={false} align="end" />
 			</Select>
 		</Field>
 	);

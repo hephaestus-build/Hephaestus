@@ -5,7 +5,7 @@ import {
 	type DetailStackEntry,
 	detailStackSchema,
 	parseDetailStack,
-} from "@/components/layout/detail-drawer/detail-stack";
+} from "@/components/patterns/details/drawer/detail-stack";
 import { workspaceAdminHead } from "@/lib/page-title";
 
 const LEVEL_KINDS = [

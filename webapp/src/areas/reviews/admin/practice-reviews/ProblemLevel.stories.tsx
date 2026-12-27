@@ -1,7 +1,7 @@
 import { expect, fn, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
+import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -19,9 +19,9 @@ import { problemLevel } from "./review-levels";
 
 const meta = preview.meta({
 	component: ProblemLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 	args: {
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		problem: { status: "ready", problem: reviewProblemDetail },

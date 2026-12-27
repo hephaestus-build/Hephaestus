@@ -8,8 +8,8 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 const meta = preview.meta({
 	component: Waterfall,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
+	argTypes: { locale: { control: "select", options: ["en-US", "fr-FR", "de-DE", "ar-EG"] } },
 
 	args: {
 		"aria-label": "Page load",
@@ -38,7 +38,6 @@ export const Default = meta.story({
 });
 
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("treegrid", { name: "Page load" })).toBeVisible();
@@ -64,7 +63,6 @@ export const Zoom = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultExpanded: ["page"], defaultValue: "fonts" },
 	globals: { theme: "dark" },
 });
@@ -75,7 +73,7 @@ const calls = [
 	{ value: "record", label: "Save message", start: 12_535, duration: 70 },
 ];
 
-function TraceInspector() {
+function TraceInspector({ locale }: { locale?: string }) {
 	const [selected, setSelected] = useState<string | null>("generate");
 	const [range, setRange] = useState<[number, number]>();
 	const call = calls.find((item) => item.value === selected);
@@ -83,7 +81,7 @@ function TraceInspector() {
 		<div className="grid w-full max-w-3xl gap-5">
 			<Waterfall
 				aria-label="Answer trace"
-				locale="en-US"
+				locale={locale}
 				items={calls}
 				value={selected}
 				onValueChange={setSelected}
@@ -126,8 +124,7 @@ function TraceInspector() {
 
 /** Choose a span and zoom to its interval. The detail panel follows selection while the time range stays fixed. */
 export const InspectTrace = meta.story({
-	parameters: { controls: { disable: true } },
-	render: () => <TraceInspector />,
+	render: ({ locale }) => <TraceInspector locale={locale} />,
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Time" })).toBeVisible();
 		await expect(canvas.getByRole("columnheader", { name: "Duration" })).toBeVisible();

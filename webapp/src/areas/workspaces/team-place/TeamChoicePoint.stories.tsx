@@ -7,11 +7,10 @@ import { TeamChoicePoint } from "./TeamChoicePoint";
 const meta = preview.meta({
 	component: TeamChoicePoint,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		choicePoint: CHOICE_POINT,
 		anchorLink: () => <a href="#version-1" />,
-		onRecordDecision: fn(),
+		decision: fn(),
 	},
 });
 
@@ -23,13 +22,25 @@ export const Default = meta.story({
 			canvas.getByText("Hephaestus proposes these options. A member records the team’s decision."),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Record a decision" }));
-		await expect(args.onRecordDecision).toHaveBeenCalledWith(CHOICE_POINT);
+		await expect(args.decision).toHaveBeenCalledOnce();
+	},
+});
+
+/** An open form keeps the member's note. A link returns to the problem above the form. */
+export const Draft = meta.story({
+	args: { decision: "resume" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Continue your decision" })).toHaveAttribute(
+			"href",
+			`#problem-${CHOICE_POINT.problemId}`,
+		);
+		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });
 
 /** A reader who cannot record here sees the options alone. */
 export const ReadOnly = meta.story({
-	args: { onRecordDecision: undefined },
+	args: { decision: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},

@@ -9,12 +9,14 @@ const meta = preview.meta({
 	component: LeaveWorkspaceSection,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
-		workspaces: [
-			{ slug: "ase", name: "Applied Software Engineering" },
-			{ slug: "intro-course", name: "Intro Course" },
-		],
+		state: {
+			status: "ready",
+			workspaces: [
+				{ slug: "ase", name: "Applied Software Engineering" },
+				{ slug: "intro-course", name: "Intro Course" },
+			],
+		},
 		onLeave: fn(async () => undefined),
 		onDismissError: fn(),
 	},
@@ -69,7 +71,7 @@ export const LastOwner = meta.story({
 
 /** No membership: the section says so instead of an empty list. */
 export const NoWorkspaces = meta.story({
-	args: { workspaces: [] },
+	args: { state: { status: "ready", workspaces: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You are not a member of a workspace.")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /^Leave/u })).toBeNull();
@@ -77,7 +79,7 @@ export const NoWorkspaces = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { loading: true },
+	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Leave/u })).toBeNull();
 	},
@@ -87,7 +89,7 @@ const retry = fn();
 
 /** The list could not be read: Retry reads it again. */
 export const LoadFailed = meta.story({
-	args: { loadFailure: { retrying: false, onRetry: retry } },
+	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: retry } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load your workspaces.");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));

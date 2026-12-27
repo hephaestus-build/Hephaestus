@@ -78,7 +78,7 @@ The patch changes only `dist/components/drawer/drawer.js`.
 
 ### Tests
 
-`webapp/src/components/layout/detail-drawer/DetailDrawerStack.stories.tsx` has two stories for this change: `EveryLevelIsInFront` and `ArrivesWithAnEnterTransition`.
+`webapp/src/components/patterns/details/drawer/DetailDrawerStack.stories.tsx` has two stories for this change: `EveryLevelIsInFront` and `ArrivesWithAnEnterTransition`.
 `scripts/check-story-plays.ts` also opens both stories on a [cold page](../docs/contributor/ci-cd.mdx#story-plays-in-a-plain-frame), so each of them opens the first drawer of its page.
 Without the patch, both stories fail there every time.
 

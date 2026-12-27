@@ -50,8 +50,7 @@ const events: AuthEventView[] = [
 const meta = preview.meta({
 	component: RecentAuthActivityCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
-	args: { pending: false, events },
+	args: { state: { status: "ready", events } },
 });
 
 export const Default = meta.story({
@@ -65,18 +64,18 @@ export const Default = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { events: [] },
+	args: { state: { status: "ready", events: [] } },
 	play: async ({ canvas }) => {
 		canvas.getByText(/no activity yet/iu);
 	},
 });
 
 export const Loading = meta.story({
-	args: { events: [], loading: true },
+	args: { state: { status: "loading" } },
 });
 
 export const LoadFailed = meta.story({
-	args: { events: [], error: { status: 500 }, onRetry: fn() },
+	args: { state: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		// The failure must not read as "no activity"; a 5xx is retryable so the affordance shows.
 		await expect(canvas.queryByText(/no activity yet/iu)).not.toBeInTheDocument();
@@ -86,7 +85,7 @@ export const LoadFailed = meta.story({
 
 /** A 403 cannot be retried into success, so the alert must not offer a button that always fails. */
 export const Forbidden = meta.story({
-	args: { events: [], error: { status: 403 }, onRetry: fn() },
+	args: { state: { status: "error", pending: false, error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},

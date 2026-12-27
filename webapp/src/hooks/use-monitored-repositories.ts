@@ -1,8 +1,8 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { listReviewItemsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { readRetry } from "@/components/common/panel-state";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import { readRetry } from "@/lib/panel-state";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 

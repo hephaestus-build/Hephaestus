@@ -90,7 +90,7 @@ const viteConfig = defineConfig({
 				"src/mocks/**",
 				"src/routes/**/-*-server.ts",
 				"src/runtime/feature-flags/testing.ts",
-				"src/components/layout/sidebar/sidebar-story-frame.tsx",
+				"src/components/patterns/navigation/sidebar/sidebar-story-frame.tsx",
 				"src/stories/**",
 				"src/test/**",
 			],

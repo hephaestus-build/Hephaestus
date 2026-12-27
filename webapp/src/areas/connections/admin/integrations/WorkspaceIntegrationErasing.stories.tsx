@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { WorkspaceIntegrationErasing } from "./WorkspaceIntegrationErasing";
 
@@ -15,9 +16,12 @@ export const Default = meta.story({
 	},
 });
 
-export const Dark = meta.story({ globals: { theme: "dark" } });
+export const Dark = meta.story({
+	globals: { theme: "dark" },
+});
 
 export const Narrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
+	play: expectNoPageOverflow,
 	parameters: { chromatic: { viewports: [320] } },
 });

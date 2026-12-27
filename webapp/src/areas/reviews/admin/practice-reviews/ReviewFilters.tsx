@@ -1,10 +1,10 @@
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
-import { ReferenceFilterPill } from "@/components/common/ReferenceFilterPill";
-import { statusFacetOptions } from "@/components/common/status-def";
+import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
+import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
+import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { nonEmpty } from "@/lib/search-params";
 
-import { listFacet } from "./AppliedFacetPills";
+import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import type { PracticeFacetOption } from "./ResultFilters";
 import { QUEUE_STATE_LABELS } from "./review-queue";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";

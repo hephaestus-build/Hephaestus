@@ -14,7 +14,7 @@ import {
 	type KnownDeliveryState,
 } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
-import { type StatusDef, statusValues } from "@/components/common/status-def";
+import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS, outcomeCountNoun } from "@/components/practice-vocabulary/outcome-defs";
 import {
 	REVIEW_STATUS_DEFS,

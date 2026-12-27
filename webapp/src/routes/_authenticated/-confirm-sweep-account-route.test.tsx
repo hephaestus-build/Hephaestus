@@ -2,8 +2,9 @@ import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pageBridge } from "@/lib/page-tools/bridge";
+import { toolsOnPage } from "@/lib/page-tools/tools-on-page";
 import { server } from "@/mocks/server";
-import { sweepEach } from "@/test/confirm-sweep";
+import { SWEEP_TIMEOUT, sweepEach, sweepRoute } from "@/test/confirm-sweep";
 import { accountHandlers, workspaceHandlers } from "@/test/confirm-sweep-fixtures";
 import { ACCOUNT_ROUTES, SWEPT_ROUTE_IDS, signedInPageIds } from "@/test/confirm-sweep-routes";
 import { installModelContext } from "@/test/model-context";
@@ -20,7 +21,32 @@ vi.mock("@/components/ui/tooltip", async () => {
 });
 
 describe("the confirm sweep over the reader's own pages", () => {
-	sweepEach(ACCOUNT_ROUTES, () => [...accountHandlers, ...workspaceHandlers()]);
+	const {
+		"/_authenticated/mcp/authorize": mcp,
+		"/_authenticated/pair": pairing,
+		...otherRoutes
+	} = ACCOUNT_ROUTES;
+	sweepEach(otherRoutes, () => [...accountHandlers, ...workspaceHandlers()]);
+
+	// Every control on these pages belongs to a grant. Only the person may act on it (ADR 0170 decision 4).
+	it.for([
+		{ route: mcp, approve: "Allow", decline: "Deny" },
+		{ route: pairing, approve: "Approve", decline: "Decline" },
+	])(
+		"$route.url exposes no approval controls to page tools",
+		{ timeout: SWEEP_TIMEOUT },
+		async ({ route, approve, decline }, { signal }) => {
+			server.use(...accountHandlers, ...workspaceHandlers());
+			const report = await sweepRoute(route, signal);
+			screen.getByRole("button", { name: approve });
+			screen.getByRole("button", { name: decline });
+			expect(report.writes).toStrictEqual([]);
+			expect(report.cut).toBe(false);
+			expect(report.entries).toBe(0);
+			const { agent } = await pageBridge();
+			expect(toolsOnPage(agent).snapshot()).toStrictEqual([]);
+		},
+	);
 });
 
 describe("the confirm sweep", () => {

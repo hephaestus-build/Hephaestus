@@ -2,7 +2,7 @@ import { CircleAlertIcon } from "lucide-react";
 
 import type { ModelAssignment } from "@/api/types.gen";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** Only the exception has a status: a bound model that can run is the normal case and draws nothing. */
 export type BindingReadiness = "NOT_READY";

@@ -13,8 +13,7 @@ const NO_AI = /^No AI /u;
 const meta = preview.meta({
 	component: AiChoiceSection,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
-	args: { pending: false, retryPending: false, choice: undefined, onSave: fn() },
+	args: { pending: false, state: { status: "ready", choice: undefined }, onSave: fn() },
 });
 
 export const Unanswered = meta.story({
@@ -24,22 +23,18 @@ export const Unanswered = meta.story({
 		for (const name of [IN_HOUSE, CLOUD, NO_AI]) {
 			await expect(canvas.getByRole("radio", { name })).not.toBeChecked();
 		}
-		const group = canvas.getByRole("radiogroup", { name: "Which AI may answer your questions?" });
+		const group = canvas.getByRole("radiogroup", { name: "Which AI can answer your questions and review your work?" });
 		await expect(group).toHaveAttribute("data-agent-hidden");
-		for (const radio of radios) {
-			await expect(radio.querySelector('[data-slot="ai-choice-header"] img')).toBeNull();
-		}
-		// Each answer says which models it permits and where requests may go, and ranks none of them.
 		await expect(canvas.getByRole("radio", { name: IN_HOUSE })).toHaveAccessibleName(
-			/Your own questions use Only in-house models Your own questions go to Only your organization/u,
+			/Only models your organization runs.*skips reviews of your work/u,
 		);
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toHaveAccessibleName(
-			/Your own questions use In-house and cloud models Your own questions go to Your organization or a cloud provider/u,
+			/own models or send your questions and work to a cloud provider/u,
 		);
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toHaveAccessibleName(
-			/AI help No new AI requests Your own questions use None Your own questions go to Nowhere/u,
+			/No new answers, reviews or feedback.*still read past feedback/u,
 		);
-		await expect(canvas.queryByText("Speed")).toBeNull();
+		await expect(canvas.getByText(/your commits or comments to a cloud provider/u)).toBeVisible();
 		const save = canvas.getByRole("button", { name: "Save AI choice" });
 		await expectGenuinelyDisabled(save);
 		await expect(save).toHaveAccessibleDescription(
@@ -49,7 +44,7 @@ export const Unanswered = meta.story({
 });
 
 export const Answered = meta.story({
-	args: { choice: "CLOUD" },
+	args: { state: { status: "ready", choice: "CLOUD" } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
@@ -72,7 +67,7 @@ export const Answered = meta.story({
 /** Under a saved choice, the one control that extends it to the questions asked outside a workspace. */
 export const CoversOwnQuestions = meta.story({
 	args: {
-		choice: "CLOUD",
+		state: { status: "ready", choice: "CLOUD" },
 		personalUse: { readiness: "CONFIRM_SCOPE", onConfirm: fn(), onWithdraw: fn() },
 	},
 	play: async ({ args, canvas, userEvent }) => {
@@ -82,7 +77,7 @@ export const CoversOwnQuestions = meta.story({
 });
 
 export const Saving = meta.story({
-	args: { choice: "CLOUD", pending: true },
+	args: { state: { status: "ready", choice: "CLOUD" }, pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
 			"aria-disabled",
@@ -95,7 +90,7 @@ export const Saving = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { loading: true },
+	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
 		await expect(canvas.getByText("Loading your AI choice…")).toBeVisible();
@@ -105,11 +100,14 @@ export const Loading = meta.story({
 
 export const LoadFailed = meta.story({
 	args: {
-		isError: true,
 		// A failed read of the choice hides the control too: there is no choice to extend.
 		personalUse: { readiness: "CONFIRM_SCOPE", onConfirm: fn(), onWithdraw: fn() },
-		error: new globalThis.Error("Connection unavailable"),
-		onRetry: fn(),
+		state: {
+			status: "error",
+			error: new globalThis.Error("Connection unavailable"),
+			pending: false,
+			onRetry: fn(),
+		},
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
@@ -117,12 +115,12 @@ export const LoadFailed = meta.story({
 			canvas.queryByRole("button", { name: "Use it outside a workspace too" }),
 		).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
-		await expect(args.onRetry).toHaveBeenCalledOnce();
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledOnce();
 	},
 });
 
 export const Narrow = meta.story({
-	args: { choice: "IN_HOUSE_ONLY" },
+	args: { state: { status: "ready", choice: "IN_HOUSE_ONLY" } },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -146,5 +144,5 @@ export const Narrow = meta.story({
 
 export const Dark = meta.story({
 	globals: { theme: "dark" },
-	args: { choice: "CLOUD" },
+	args: { state: { status: "ready", choice: "CLOUD" } },
 });

@@ -7,6 +7,7 @@ import { utcDayOf, withheldReview } from "@/areas/reviews/admin/practice-reviews
 import { UTC_DAY_TITLE, WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
 import { formatCalendarDate } from "@/lib/dates";
 import { withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
@@ -37,11 +38,11 @@ import {
 } from "./fixtures";
 import { ReviewReportPage } from "./ReviewReportPage";
 
-const list = <T,>(entries: readonly T[]) => ({
+const list = <T,>(rows: T[]) => ({
 	status: "ready" as const,
-	entries,
-	hasNext: false,
-	loadingMore: false,
+	rows,
+	hasMore: false,
+	isLoadingMore: false,
 	onLoadMore: fn(),
 });
 
@@ -89,7 +90,7 @@ const meta = preview.meta({
 			)}
 		</StatefulPatch>
 	),
-	tags: ["autodocs"],
+	tags: ["page"],
 });
 
 export const Complete = meta.story({
@@ -476,7 +477,8 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Loading report")).toHaveClass("sr-only");
-		await expect(canvas.queryByRole("heading")).not.toBeInTheDocument();
+		await expect(canvas.getByRole("heading", { name: "Review report", level: 1 })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Back to the review" })).toBeVisible();
 	},
 });
 
@@ -502,6 +504,18 @@ export const NotFound = meta.story({
 });
 
 export const Reflow = meta.story({
+	args: {
+		state: loaded(
+			COMPLETE_REVIEW,
+			reviewReport(COMPLETE_REVIEW, {
+				ref: "feature/compare_practice_versions_across_all_workspace_repositories",
+			}),
+		),
+	},
+	play: async () => {
+		await expectNoPageOverflow();
+		await expectTablesScrollInPlace();
+	},
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 });

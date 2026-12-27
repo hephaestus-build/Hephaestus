@@ -3,12 +3,16 @@ import { type ReactNode, useId, useRef } from "react";
 
 import { cn } from "cn";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { DotSeparator } from "@/components/common/DotSeparator";
-import { type BadgeVariant, type StatusDef, statusValues } from "@/components/common/status-def";
+import {
+	type BadgeVariant,
+	type StatusDef,
+	statusValues,
+} from "@/components/patterns/status/status-def";
 import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DotSeparator } from "@/components/ui/separator";
 
 import { GlossaryTerm } from "./GlossaryTerm";
 import { SLOW_GAP_SECONDS } from "./lineage-chain";
@@ -251,7 +255,7 @@ function LegendGroup({ title, children }: { title: string; children: ReactNode }
 	const id = useId();
 	return (
 		<section aria-labelledby={id} className="space-y-1.5">
-			<h4 id={id} className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
+			<h4 id={id} className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
 				{title}
 			</h4>
 			<ul className="space-y-1.5">{children}</ul>

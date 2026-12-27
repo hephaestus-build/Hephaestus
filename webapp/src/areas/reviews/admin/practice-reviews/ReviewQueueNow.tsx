@@ -3,17 +3,16 @@ import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
-import { type InfoLine, InfoLines, InfoTip } from "@/components/common/InfoTip";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { type StatusDef, statusToneClass } from "@/components/common/status-def";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { type StatusDef, statusToneClass } from "@/components/patterns/status/status-def";
 import {
 	REVIEW_CONTINUING_DEF,
 	reviewProgressWords,
 } from "@/components/practice-vocabulary/review-status-defs";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
 	Table,
@@ -24,6 +23,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { durationText } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
@@ -334,7 +334,8 @@ function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }
 			{/* `max-w-0` lets the cell shrink below its words, so the work truncates, not the row. */}
 			<TableCell className={cn(QUEUE_CELL, "max-w-0 pr-4")}>
 				<InlineLink
-					className="inline-flex max-w-full items-center gap-1.5"
+					tone="action"
+					className="max-w-full"
 					title={item.item.title ?? undefined}
 					render={<DetailStackLink entry={reviewLevel(item.reviewId)} single />}
 				>
@@ -361,7 +362,7 @@ function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }
 					)}
 				</span>
 			</TableCell>
-			<TableCell numeric className={cn(QUEUE_CELL, "text-right", OVERVIEW_TYPE.label)}>
+			<TableCell numeric className={cn(QUEUE_CELL, OVERVIEW_TYPE.label)}>
 				{durationText(secondsUntilRead(queue, item.since))}
 			</TableCell>
 		</TableRow>

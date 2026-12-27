@@ -3,7 +3,11 @@ import { GitMergeIcon } from "lucide-react";
 import { type ComponentProps, createContext, type ReactNode, use } from "react";
 
 import { cn } from "cn";
-import { type BadgeVariant, type StatusDef, statusToneClass } from "@/components/common/status-def";
+import {
+	type BadgeVariant,
+	type StatusDef,
+	statusToneClass,
+} from "@/components/patterns/status/status-def";
 import { Badge } from "@/components/ui/badge";
 import { formatDayTime, formatTime } from "@/lib/dates";
 
@@ -155,7 +159,7 @@ export function Step({
 				<span className="flex flex-col items-end text-right leading-tight text-muted-foreground">
 					<StepTime at={at} previous={gapFrom} />
 					{gapFrom !== undefined && (
-						<span className={cn("text-2xs tabular-nums", slow && "font-medium text-warning")}>
+						<span className={cn("text-xs tabular-nums", slow && "font-medium text-warning")}>
 							{gapLabel(gapFrom, at)}
 							{slow && <span className="sr-only"> later, a long wait</span>}
 						</span>
@@ -192,7 +196,7 @@ export function HereBadge() {
 export function FeedbackLetter({ letter, className }: { letter: string; className?: string }) {
 	return (
 		<span
-			className={cn("rounded-sm bg-muted px-1 text-2xs font-semibold text-foreground", className)}
+			className={cn("rounded-sm bg-muted px-1 text-xs font-semibold text-foreground", className)}
 		>
 			<span className="sr-only">Feedback </span>
 			{letter}

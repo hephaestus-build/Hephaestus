@@ -11,8 +11,12 @@ import {
 	PanelRightIcon,
 	Undo2Icon,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { InlineLink } from "@/components/ui/inline-link";
+import { SectionIndex, SectionIndexBody, SectionIndexLink } from "@/components/ui/section-index";
+import { primitiveDocs } from "@/stories/story-groups";
 
 import {
 	AlertDialog,
@@ -59,14 +63,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import {
-	Pagination,
-	PaginationItem,
-	PaginationLink,
-	PaginationList,
-	PaginationNext,
-	PaginationPrevious,
-} from "@/components/ui/pagination";
+import { Pagination } from "@/components/ui/pagination";
 import {
 	Popover,
 	PopoverClose,
@@ -88,7 +85,12 @@ import {
 	SheetTitle,
 	SheetTrigger,
 } from "@/components/ui/sheet";
-import { SidebarMenu, SidebarMenuItem, SidebarMenuSubButton } from "@/components/ui/sidebar";
+import {
+	SidebarMenu,
+	SidebarMenuItem,
+	SidebarMenuSubButton,
+	SidebarProvider,
+} from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PracticeDrawerExample } from "./PracticeDrawerExample";
 
@@ -134,37 +136,91 @@ function ShareDraft() {
 function InboxNavigation() {
 	const [active, setActive] = useState("Inbox");
 	return (
-		<div className="w-full max-w-56 rounded-lg bg-sidebar p-2 text-sidebar-foreground">
-			<SidebarMenu aria-label="Messages">
-				{(
-					[
-						["Inbox", InboxIcon],
-						["Activity", ActivityIcon],
-						["Archive", ArchiveIcon],
-					] as const
-				).map(([label, Icon]) => (
-					<SidebarMenuItem key={label}>
-						<SidebarMenuSubButton
-							render={
-								<button
-									type="button"
-									aria-label={active === label ? `${label} (current)` : label}
-									onClick={() => setActive(label)}
-								/>
-							}
-							isActive={active === label}
-						>
-							<Icon aria-hidden />
-							<span>{label}</span>
-						</SidebarMenuSubButton>
-					</SidebarMenuItem>
-				))}
-			</SidebarMenu>
-		</div>
+		<SidebarProvider className="min-h-0 w-full max-w-56">
+			<nav
+				className="w-full rounded-lg bg-sidebar p-2 text-sidebar-foreground"
+				aria-label="Mailbox"
+			>
+				<SidebarMenu aria-label="Messages">
+					{(
+						[
+							["Inbox", InboxIcon],
+							["Your activity", ActivityIcon],
+							["Archive", ArchiveIcon],
+						] as const
+					).map(([label, Icon]) => (
+						<SidebarMenuItem key={label}>
+							<SidebarMenuSubButton
+								render={
+									<button type="button" aria-label={label} onClick={() => setActive(label)} />
+								}
+								isActive={active === label}
+							>
+								<Icon aria-hidden />
+								<span>{label}</span>
+							</SidebarMenuSubButton>
+						</SidebarMenuItem>
+					))}
+				</SidebarMenu>
+			</nav>
+		</SidebarProvider>
+	);
+}
+
+function IndexPreview() {
+	const id = useId();
+	return (
+		<SectionIndex>
+			<nav aria-label="Profile sections" className="mb-2 flex gap-3 text-sm">
+				<SectionIndexLink render={<InlineLink tone="prose" />} targetId={`${id}-profile`}>
+					Profile
+				</SectionIndexLink>
+				<SectionIndexLink render={<InlineLink tone="prose" />} targetId={`${id}-access`}>
+					Access
+				</SectionIndexLink>
+			</nav>
+			<SectionIndexBody>
+				<p id={`${id}-profile`} tabIndex={-1}>
+					Ada Lovelace
+				</p>
+				<p id={`${id}-access`} tabIndex={-1}>
+					Workspace admin
+				</p>
+			</SectionIndexBody>
+		</SectionIndex>
 	);
 }
 
 export const navigationPreviews = {
+	"Inline Link": (
+		<p className="text-sm text-muted-foreground">
+			Read the{" "}
+			<InlineLink tone="prose" href="./?path=/docs/design-system-foundations--docs" target="_top">
+				foundations
+			</InlineLink>
+			.
+		</p>
+	),
+	"Current List": (
+		<CurrentList
+			aria-label="Reviews"
+			currentId="Regression tests"
+			render={<ul className="w-full text-sm" />}
+		>
+			{["Regression tests", "Documentation"].map((topic) => (
+				<CurrentListItem
+					key={topic}
+					itemId={topic}
+					render={
+						<li className="rounded-md px-2 py-1 data-current:bg-muted data-current:font-medium" />
+					}
+				>
+					{topic}
+				</CurrentListItem>
+			))}
+		</CurrentList>
+	),
+	"Section Index": <IndexPreview />,
 	"Alert Dialog": <ShareDraft />,
 	Breadcrumb: (
 		<Breadcrumb aria-label="Component path">
@@ -253,7 +309,7 @@ export const navigationPreviews = {
 			<HoverCardTrigger
 				render={
 					<a
-						href="./?path=/docs/ui-hover-card--docs"
+						href={primitiveDocs("hover-card")}
 						target="_top"
 						className="text-sm underline underline-offset-4"
 					/>
@@ -264,23 +320,7 @@ export const navigationPreviews = {
 			<HoverCardContent>See how Hover Card opens on focus and closes with Escape.</HoverCardContent>
 		</HoverCard>
 	),
-	Pagination: (
-		<Pagination pageCount={3} defaultPage={2} aria-label="Review pages">
-			<PaginationList>
-				<PaginationItem>
-					<PaginationPrevious />
-				</PaginationItem>
-				{[1, 2, 3].map((page) => (
-					<PaginationItem key={page}>
-						<PaginationLink page={page} />
-					</PaginationItem>
-				))}
-				<PaginationItem>
-					<PaginationNext />
-				</PaginationItem>
-			</PaginationList>
-		</Pagination>
-	),
+	Pagination: <Pagination pageCount={3} defaultPage={2} aria-label="Review pages" />,
 	Popover: (
 		<Popover>
 			<PopoverTrigger render={<Button size="sm" variant="outline" />}>

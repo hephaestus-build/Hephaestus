@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
 	leaveMentoringPlanContactMutation,
@@ -22,14 +23,14 @@ import {
 	type OwnMentoringPlansPageProps,
 	type OwnMilestoneChange,
 } from "@/areas/mentor/plans/OwnMentoringPlansPage";
-import { panelState } from "@/components/common/panel-state";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { pageHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentoring-plans")({
-	head: pageHead("Your Mentoring Plans"),
+	head: pageHead(PAGE_LABELS["your-mentoring-plans"]),
 	remountDeps: ({ params }) => params,
 	component: OwnMentoringPlansRoute,
 });

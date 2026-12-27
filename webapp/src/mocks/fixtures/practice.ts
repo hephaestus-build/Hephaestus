@@ -1,14 +1,21 @@
 import type {
+	AccountRef,
+	CatalogOrigin,
+	FeedbackModeAssignment,
+	Practice,
+	PracticeState,
+	PracticeVersion,
 	PracticeDefinition,
 	PracticeDefinitionOptions,
 	PracticeItemTypeOption,
 	ReadSourceOption,
 	ReviewedBy,
 } from "@/api/types.gen";
+import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 
 type ReviewFields = Pick<PracticeDefinition, "reviewOn" | "about" | "reads" | "appliesWhen">;
 
-const SOURCE_CONTRACT = "3.0.0";
+export const MOCK_SOURCE_CONTRACT = "3.0.0";
 
 export const mockPullRequestReviewedBy = {
 	by: "HEPHAESTUS",
@@ -29,7 +36,7 @@ export const mockPullRequestReviewFields = {
 	about: "AUTHOR",
 	appliesWhen: null,
 	reads: {
-		contract: SOURCE_CONTRACT,
+		contract: MOCK_SOURCE_CONTRACT,
 		sources: [
 			{ source: "scm.pull-request.comments", need: "REQUIRED" },
 			{ source: "scm.pull-request.core", need: "REQUIRED" },
@@ -43,7 +50,7 @@ export const mockMergeReviewFields = {
 	about: "AUTHOR",
 	appliesWhen: null,
 	reads: {
-		contract: SOURCE_CONTRACT,
+		contract: MOCK_SOURCE_CONTRACT,
 		sources: [
 			{ source: "scm.pull-request.core", need: "REQUIRED" },
 			{ source: "scm.repository.tree", need: "OPTIONAL" },
@@ -57,7 +64,7 @@ export const mockIssueReviewFields = {
 	about: "AUTHOR",
 	appliesWhen: null,
 	reads: {
-		contract: SOURCE_CONTRACT,
+		contract: MOCK_SOURCE_CONTRACT,
 		sources: [
 			{ source: "scm.issue.comments", need: "REQUIRED" },
 			{ source: "scm.issue.core", need: "REQUIRED" },
@@ -80,7 +87,7 @@ const SCM_PROVIDERS = [
 ] satisfies PracticeItemTypeOption["events"][number]["raisedBy"];
 
 export const mockPracticeDefinitionOptions = {
-	sourceContract: SOURCE_CONTRACT,
+	sourceContract: MOCK_SOURCE_CONTRACT,
 	itemTypes: [
 		{
 			kind: "scm.pull_request",
@@ -314,3 +321,154 @@ function itemTypeOf(kind: string): PracticeItemTypeOption {
 export const mockPullRequestItemType = itemTypeOf("scm.pull_request");
 export const mockIssueItemType = itemTypeOf("scm.issue");
 export const mockDocumentItemType = itemTypeOf("docs.document");
+
+/**
+ * A complete pull request definition, reviewed by Hephaestus, with the given fields replaced. Every
+ * field is spelled out, so a fixture never borrows a default the server does not have.
+ */
+export function definitionOf(overrides: Partial<PracticeDefinition> = {}): PracticeDefinition {
+	return {
+		name: "Keep the change reviewable",
+		reviewOn: {
+			events: ["scm.pull_request.opened", "scm.pull_request.ready"],
+			state: { draftStatus: ["NOT_DRAFT"] },
+		},
+		appliesWhen: null,
+		about: "AUTHOR",
+		reads: {
+			contract: MOCK_SOURCE_CONTRACT,
+			sources: [
+				{ source: "scm.pull-request.core", need: "REQUIRED" },
+				{ source: "scm.pull-request.diff", need: "REQUIRED" },
+				{ source: "scm.repository.tree", need: "OPTIONAL" },
+			],
+		},
+		reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
+		criteria: "Keep each change small enough to review in one sitting.",
+		script: null,
+		scan: null,
+		lineNotes: true,
+		questions: null,
+		guidance: {
+			whyItMatters: "Small changes are easier to review.",
+			whatGoodLooksLike: "One change with one clear purpose.",
+			goingWell: "You keep each change small enough to review in one sitting.",
+			visual: null,
+			guide: null,
+		},
+		...overrides,
+	};
+}
+
+// Prop fixtures use Dates because they bypass the generated response transformer.
+
+export const mockAdmin: AccountRef = {
+	id: "7",
+	displayName: "Ada Lovelace",
+	status: "ACTIVE",
+	identities: [{ provider: "GITHUB", login: "ada", displayName: "Ada Lovelace" }],
+};
+
+export function inheritedFeedbackMode(
+	effective: FeedbackMode = "AUTOMATIC",
+	source: "GROUP" | "WORKSPACE" = "WORKSPACE",
+	workCopyInEffect = true,
+): FeedbackModeAssignment {
+	return { effective, override: null, source, workCopyEnabled: true, workCopyInEffect };
+}
+
+export function chosenFeedbackMode(
+	effective: FeedbackMode,
+	source: "PRACTICE" | "GROUP" = "PRACTICE",
+): FeedbackModeAssignment {
+	return { effective, override: effective, source, workCopyEnabled: true, workCopyInEffect: true };
+}
+
+export const OWN_ORIGIN: CatalogOrigin = {
+	catalogSlug: null,
+	state: "YOURS",
+	localEdits: [],
+	offeredDigest: null,
+};
+
+export function catalogOrigin(
+	catalogSlug: string,
+	state: CatalogOrigin["state"] = "FROM_HEPHAESTUS",
+	localEdits: CatalogOrigin["localEdits"] = [],
+): CatalogOrigin {
+	return {
+		catalogSlug,
+		state,
+		localEdits,
+		offeredDigest: state === "NO_LONGER_SHIPPED" ? null : `sha256:${catalogSlug}`,
+	};
+}
+
+export function practiceVersion(
+	definition: PracticeDefinition,
+	overrides: Partial<PracticeVersion> = {},
+): PracticeVersion {
+	return {
+		id: "101",
+		number: 1,
+		name: definition.name,
+		definition,
+		reviewDigest: "sha256:review",
+		createdAt: new Date("2025-06-15"),
+		createdBy: mockAdmin,
+		changed: [],
+		reviewChanged: false,
+		sourceCommit: null,
+		...overrides,
+	};
+}
+
+interface MockPracticeInput {
+	id: string;
+	slug: string;
+	kind?: string;
+	groupSlug?: string | null;
+	position?: number;
+	definition: PracticeDefinition;
+	feedbackMode?: FeedbackModeAssignment;
+	catalogOrigin?: CatalogOrigin;
+	version?: Partial<PracticeVersion>;
+	state?: PracticeState;
+}
+
+export function mockPracticeOf({
+	id,
+	slug,
+	kind = "scm.pull_request",
+	groupSlug = "review-ready-work",
+	position = 0,
+	definition,
+	feedbackMode = inheritedFeedbackMode(),
+	catalogOrigin: origin = OWN_ORIGIN,
+	version,
+	state = "ACTIVE",
+}: MockPracticeInput): Practice {
+	const currentVersion = practiceVersion(definition, { id: `${id}01`, ...version });
+	return {
+		id,
+		slug,
+		kind,
+		state,
+		groupSlug,
+		position,
+		currentVersion,
+		etag: `"${id}-${currentVersion.id}"`,
+		feedbackMode,
+		catalogOrigin: origin,
+		identity: {
+			key:
+				origin.catalogSlug === null
+					? `local/1/${id}`
+					: `software-engineering/${origin.catalogSlug}`,
+			comparabilityClass: currentVersion.reviewDigest,
+		},
+		portable: origin.catalogSlug !== null,
+		createdAt: new Date("2025-06-01"),
+		updatedAt: new Date("2025-06-15"),
+	};
+}

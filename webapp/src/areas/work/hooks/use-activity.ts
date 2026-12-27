@@ -47,10 +47,10 @@ import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog
 import type { CopyWorkActionProps, WorkCopyState } from "@/areas/work/activity/CopyWorkAction";
 import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 import { itemCount, workLogMarkdown } from "@/areas/work/activity/work-log-markdown";
-import { panelState } from "@/components/common/panel-state";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { copyRichText } from "@/lib/clipboard";
 import { browserTimeZone } from "@/lib/dates";
+import { panelState } from "@/lib/panel-state";
+import { problemIsRetryable } from "@/lib/problem-detail";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
@@ -103,7 +103,7 @@ export function useActivityPeople({
 		people,
 		stale: query.isPlaceholderData,
 	});
-	if (query.isRefetchError && queryErrorIsRetryable(query.error)) {
+	if (query.isRefetchError && problemIsRetryable(query.error)) {
 		return {
 			...ready(query.data),
 			refreshFailure: {
@@ -142,7 +142,7 @@ export function useActivityFacets({ enabled = true, ...scope }: ActivityRequest)
 	const query = enabled || people.data !== undefined ? people : facets;
 	// A failed refresh that can be retried keeps the options beside its failure; a refused one does
 	// not, even before its cache entry is evicted.
-	const readable = !query.isError || (query.isRefetchError && queryErrorIsRetryable(query.error));
+	const readable = !query.isError || (query.isRefetchError && problemIsRetryable(query.error));
 	return {
 		data: readable ? query.data : undefined,
 		error:

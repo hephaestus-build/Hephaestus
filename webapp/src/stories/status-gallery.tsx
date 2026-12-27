@@ -1,5 +1,5 @@
-import { type StatusDefs, statusValues } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { type StatusDefs, statusValues } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
 /**
  * Every value of one registry as a badge beside its description. A gallery is where the two registry

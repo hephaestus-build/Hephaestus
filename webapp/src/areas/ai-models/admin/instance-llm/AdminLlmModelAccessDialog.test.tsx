@@ -46,7 +46,7 @@ describe("AdminLlmModelAccessDialog", () => {
 		);
 
 		fireEvent.click(screen.getByRole("radio", { name: /^Selected workspaces/iu }));
-		screen.getByText(/stop in the workspaces you removed/iu);
+		screen.getByText(/Workspaces that lose access must choose another model/iu);
 		screen.getByText(/no workspace will be able to use this model/iu);
 	});
 
@@ -136,8 +136,10 @@ describe("AdminLlmModelAccessDialog", () => {
 		fireEvent.click(await screen.findByRole("option", { name: /alpha/iu }));
 		fireEvent.click(await screen.findByRole("option", { name: /beta/iu }));
 
-		screen.getByText("Future workspaces will need an explicit grant");
-		expect(screen.queryByText(/stop in the workspaces you removed/iu)).toBeNull();
+		screen.getByText("New workspaces will need your approval");
+		expect(
+			screen.queryByText(/Workspaces that lose access must choose another model/iu),
+		).toBeNull();
 	});
 
 	it("can grant public access even when the workspace directory is unavailable", () => {

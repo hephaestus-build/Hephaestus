@@ -1,6 +1,6 @@
 import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
 
-import { statusValues } from "@/components/common/status-def";
+import { statusValues } from "@/components/patterns/status/status-def";
 import { PRACTICE_GROUP_STANDING_DEFS } from "./practice-group-standing-defs";
 
 export type SortDirection = "asc" | "desc";

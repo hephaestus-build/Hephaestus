@@ -7,6 +7,7 @@ import {
 	stripSearchParams,
 } from "@tanstack/react-router";
 import { z } from "zod";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
@@ -89,23 +90,14 @@ import {
 import { sortPracticeGroups } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
-import { InlineLink } from "@/components/common/InlineLink";
-import {
-	combinePanelStates,
-	panelState,
-	queryLoadState,
-	readRetry,
-} from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useNow } from "@/components/common/use-now";
 import {
 	detailStackSchema,
 	parseDetailStack,
-} from "@/components/layout/detail-drawer/detail-stack";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
-import { PageBack } from "@/components/layout/PageBack";
-import { PageHeader } from "@/components/layout/PageHeader";
+} from "@/components/patterns/details/drawer/detail-stack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	PRACTICE_PROFILE_LEVEL_KINDS,
 	openLevelId,
@@ -114,13 +106,16 @@ import {
 	reviewLevel,
 } from "@/components/practice-vocabulary/practice-profile-address";
 import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
+import { combinePanelStates, panelState, queryLoadState, readRetry } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
-import { firstRunLinks } from "@/areas/reviews/practice-profile/first-run-links";
+import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
 
 // A forward navigation clears the previous level's selection before it opens the next level.
 const levelSearchSchema = z.object({
@@ -147,7 +142,7 @@ const PRACTICE_PROFILE_LEVEL_PARAMS = levelSearchSchema.keyof().options;
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practice-profile")({
 	component: PracticeProfile,
-	head: pageHead("Practice profile"),
+	head: pageHead(PAGE_LABELS["practice-profile"]),
 	// A workspace switch starts the page afresh, so no step seen in the last workspace reads as done here.
 	remountDeps: ({ params }) => params.workspaceSlug,
 	validateSearch: practiceProfileSearchSchema,
@@ -311,12 +306,6 @@ function PracticeProfile() {
 		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} copyOnly={copyOnly} />
 	);
 
-	const back =
-		detailStack.length === 0 ? (
-			<PageBack
-				parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}/activity`, name: "Activity" }}
-			/>
-		) : undefined;
 	const firstRun =
 		overview.reviewReadiness === null
 			? undefined
@@ -325,7 +314,7 @@ function PracticeProfile() {
 					readiness: overview.reviewReadiness,
 					activeReview: overview.activeReview ?? undefined,
 					finishedWithoutObservations: overview.finishedWithoutObservations ?? undefined,
-					...firstRunLinks({
+					...firstReviewLinks({
 						workspaceSlug,
 						isAdmin,
 						returnTo: `/w/${workspaceSlug}/practice-profile`,
@@ -339,7 +328,6 @@ function PracticeProfile() {
 			: undefined;
 
 	const pageProps = {
-		back,
 		header: (
 			<PracticeProfilePageHeader
 				latestReview={composed.latestReview}
@@ -351,7 +339,7 @@ function PracticeProfile() {
 			/>
 		),
 		failedHeader: (
-			<PageHeader back={back} title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
+			<PageHeader title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
 		),
 		groups,
 		feedbackCards: feedback.cards,

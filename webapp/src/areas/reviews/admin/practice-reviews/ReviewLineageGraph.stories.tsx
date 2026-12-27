@@ -1,5 +1,5 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { ReviewLineage } from "@/api/types.gen";
 
@@ -27,7 +27,6 @@ import { DEFAULT_TRACE_DISPLAY, FULL_TRACE_DISPLAY } from "./trace-display";
 
 const meta = preview.meta({
 	component: ReviewLineageGraph,
-	tags: ["autodocs"],
 	decorators: [
 		(Story) => (
 			<div className="w-[34rem] max-w-full p-4">
@@ -297,7 +296,9 @@ export const WorkWithSeveralReviews = meta.story({
 export const AllShown = meta.story({
 	args: { lineage: wholeReview, here: undefined, defaultDisplay: FULL_TRACE_DISPLAY },
 	play: async ({ canvas, canvasElement, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
+		const expand = canvas.getByRole("button", { name: "Expand all" });
+		await userEvent.click(expand);
+		await expect(expand).toHaveAccessibleName("Collapse all");
 		await expect(verdictOf(canvasElement)).toHaveTextContent(
 			"This review completed after 5 min, and 6 of the 9 listed pieces of feedback reached the developer.",
 		);
@@ -340,7 +341,13 @@ export const ResultTable = meta.story({
 		await expect(
 			table()?.querySelector(`[data-lineage-node="result:${LINEAGE_RESULT.cache404}"]`),
 		).toHaveTextContent(/Not met.*Major.*B, C, D, F/u);
-		await userEvent.click(canvas.getByRole("button", { name: "Fold the table" }));
+		const fold = canvas.getByRole("button", { name: "Fold the table" });
+		await expect(fold).toHaveAttribute(
+			"aria-controls",
+			table()?.closest("[data-slot=collapsible-panel]")?.id,
+		);
+		await userEvent.click(fold);
+		await expect(fold).toHaveFocus();
 		await expect(table()).toBeNull();
 		await expect(canvas.getByRole("list", { name: "Observations by number" })).toBeVisible();
 		await userEvent.click(
@@ -766,6 +773,8 @@ async function expectOpenedStep(canvasElement: HTMLElement) {
 }
 
 export const RevealOpenedStep = meta.story({
+	parameters: { docs: isolatedDocs },
+	args: { revealOrigin: true },
 	beforeEach: lineageScroll.beforeEach(false),
 	play: async ({ canvasElement }) => {
 		await expectOpenedStep(canvasElement);

@@ -8,7 +8,6 @@ import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
 const meta = preview.meta({
 	component: RequestReviewAction,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { request: { work: "Pull request #1423", onRequest: fn() } },
 	// The route marks the ask in flight once it is sent; here a press does the same.
 	render: (args) => (

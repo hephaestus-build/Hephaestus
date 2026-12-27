@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import type { PracticeGuide } from "@/api/types.gen";
 import { PracticeGuideMarkdown } from "@/areas/practices/practice-guidance/PracticeGuideMarkdown";
 import { PracticeVisual } from "@/areas/practices/practice-guidance/PracticeVisual";
-import { DocLink } from "@/components/common/DocLink";
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { Button } from "@/components/ui/button";
 import {
 	Field,
@@ -109,6 +109,7 @@ export function PracticeGuideEditor({
 					<TabsContent value="write">
 						<Textarea
 							id="practice-guide-markdown"
+							ref={(control) => control?.setCustomValidity(error ?? "")}
 							value={value.markdown}
 							onChange={(event) => {
 								cursor.current = event.target.selectionStart;
@@ -160,13 +161,9 @@ export function PracticeGuideEditor({
 						: `Adds an SVG figure and a line that shows it at the cursor. Replace “${FIGURE_PLACEHOLDER}” with what the figure shows.`}
 				</FieldDescription>
 				{hasText(figureError) && (
-					<div
-						role="alert"
-						className="text-sm font-normal text-destructive"
-						id="practice-guide-figures-error"
-					>
+					<FieldError match role="alert" id="practice-guide-figures-error">
 						{figureError}
-					</div>
+					</FieldError>
 				)}
 				{names.length > 0 && (
 					<ul aria-label="Figures" className="grid gap-3 sm:grid-cols-2">

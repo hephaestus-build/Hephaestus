@@ -1,5 +1,7 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+
+import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { FINAL_PROJECT, TIMELINES } from "./fixtures";
 import { toPlanForm } from "./plan-form";
@@ -8,7 +10,6 @@ import { PlanPreview } from "./PlanPreview";
 const meta = preview.meta({
 	component: PlanPreview,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		saved: toPlanForm(FINAL_PROJECT),
 		state: { status: "ready", timelines: TIMELINES },
@@ -24,12 +25,26 @@ export const Default = meta.story({
 				"Hephaestus would write 5 times. It would stay silent once: milestone already done.",
 			),
 		).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Each moment for Milo" }));
+		const trigger = canvas.getByRole("button", { name: "Each moment for Milo" });
+		await userEvent.click(trigger);
+		const moments = within(canvas.getByRole("list", { name: "Moments for Milo" })).getAllByRole(
+			"listitem",
+		);
+		await userEvent.tab();
+		await expect(moments[0]).toHaveFocus();
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(moments[1]).toHaveFocus();
 		await expect(
 			canvas.getByText("Hephaestus would stay silent: milestone already done."),
 		).toBeVisible();
 		await expect(canvas.getByText("Tuesday, 19 January 2027 at 09:00")).toBeVisible();
+		await expectNoPageOverflow();
 	},
+});
+
+export const Narrow = meta.story({
+	...Default.input,
+	globals: { viewport: { value: "reflow" } },
 });
 
 /** The form holds changes that nobody saved, and the preview says that it does not show them. */
@@ -52,10 +67,25 @@ export const NoMoments = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const Loading = meta.story({
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("region", { name: "Loading the preview" })).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+const retry = fn();
 
 export const LoadFailed = meta.story({
 	args: {
-		state: { status: "error", error: { status: 500 }, pending: false, onRetry: fn() },
+		state: { status: "error", error: { status: 500 }, pending: false, onRetry: retry },
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Retry (preview)" }));
+		await expect(retry).toHaveBeenCalledOnce();
 	},
 });

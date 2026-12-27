@@ -1,9 +1,6 @@
 import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
-import addonThemes, {
-	withThemeByClassName,
-	withThemeFromJSXProvider,
-} from "@storybook/addon-themes";
+import addonThemes, { DecoratorHelpers } from "@storybook/addon-themes";
 import { type Decorator, definePreview, type Loader, type Preview } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -19,8 +16,9 @@ import { initialize, mswLoader } from "msw-storybook-addon";
 import { createContext, lazy, type ReactNode, useContext } from "react";
 import { flushSync } from "react-dom";
 import { clearAllMocks, configure, type MockInstance, sb, spyOn } from "storybook/test";
+import { themes } from "storybook/theming";
 
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ToastHost } from "@/components/ui/ToastHost";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { toast } from "@/lib/toast";
@@ -35,15 +33,16 @@ import "@/styles.css";
 // A component reads the time from `useNow`; in a story that is the story clock, so the fixtures and
 // the render read one instant even when a run crosses midnight (`src/stories/story-clock.ts`).
 // oxlint-disable-next-line import/no-relative-parent-imports -- sb.mock resolves its path with Node's resolver, which does not know the "@/" alias.
-sb.mock(import("../src/components/common/use-now.ts"));
+sb.mock(import("../src/hooks/use-now.ts"));
 
 initialize(
 	{
 		onUnhandledRequest(request, print) {
-			if (
-				!isCommonAssetRequest(request) &&
-				new URL(request.url).origin === window.location.origin
-			) {
+			const url = new URL(request.url);
+			// Vite loads raw assets outside the webapp, including the bundled catalog, as modules.
+			const rawModule =
+				url.pathname.startsWith("/@fs/") && url.searchParams.has("raw") && request.method === "GET";
+			if (!rawModule && !isCommonAssetRequest(request) && url.origin === window.location.origin) {
 				print.error();
 			}
 		},
@@ -131,24 +130,28 @@ function storyHistoryEntries(router: unknown): string[] {
 		: [initialUrl];
 }
 
-const withToastHost: Decorator = (Story) => (
+const withToastHost: Decorator = (Story, { viewMode }) => (
 	<>
 		<Story />
-		<ToastHost />
+		{viewMode !== "docs" && <ToastHost />}
 	</>
 );
 
-function StorybookThemeProvider({ theme, children }: { theme: string; children: ReactNode }) {
+DecoratorHelpers.initializeThemeState(["light", "dark"], "light");
+
+const withTheme: Decorator = (Story, context) => {
+	const theme = DecoratorHelpers.pluckThemeFromContext(context) === "dark" ? "dark" : "light";
 	return (
 		<ThemeProvider
 			key={theme}
-			defaultTheme={theme === "dark" ? "dark" : "light"}
+			defaultTheme={theme}
 			persistent={false}
+			scope={context.viewMode === "docs" ? "subtree" : "document"}
 		>
-			{children}
+			<Story />
 		</ThemeProvider>
 	);
-}
+};
 
 // Automated plays need stable frames for focus and visibility assertions. Release the clock
 // for people exploring a story after its play and for standalone docs such as the library.
@@ -212,7 +215,10 @@ const KEY_ERRORS = [
 
 let consoleErrors: MockInstance<typeof console.error> | undefined;
 
-const beforeEachStory = () => {
+const beforeEachStory = ({ viewMode }: { viewMode: string }) => {
+	if (viewMode === "docs") {
+		return;
+	}
 	document.documentElement.dataset.storyTesting = "";
 	clearAllMocks();
 	consoleErrors = spyOn(console, "error");
@@ -230,7 +236,10 @@ const beforeEachStory = () => {
 	};
 };
 
-const afterEachStory = () => {
+const afterEachStory = ({ viewMode }: { viewMode: string }) => {
+	if (viewMode === "docs") {
+		return;
+	}
 	document.documentElement.toggleAttribute("data-story-testing", automated);
 	const keyErrors = (consoleErrors?.mock.calls ?? [])
 		.map((args) => args.map(String).join(" "))
@@ -298,17 +307,29 @@ const mountSettled: NonNullable<Preview["mount"]> = (context) => async (ui) => {
 	if (ui != null) {
 		context.originalStoryFn = () => ui;
 	}
-	await context.renderToCanvas();
-	if (import.meta.env.PROD) {
-		await pageSettled();
+	// Auto-focus inside a same-origin frame can move the reader to another example as it loads.
+	const embedded = window.frameElement?.matches("iframe[data-docs-example]") === true;
+	if (embedded) {
+		document.documentElement.inert = true;
+	}
+	try {
+		await context.renderToCanvas();
+		if (embedded || import.meta.env.PROD) {
+			await pageSettled();
+		}
+	} finally {
+		if (embedded) {
+			document.documentElement.inert = false;
+		}
 	}
 	return context.canvas;
 };
 
-/** Use on a meta when any example opens a modal on mount. Inline examples share one focus scope. */
-export const modalDocs = { page: lazy(async () => import("./ModalDocs")) };
+/** Use a separate document for page anchors, open dialogs and focus on arrival. */
+export const isolatedDocs = { story: { inline: false, height: "32rem" } };
 
 export default definePreview({
+	tags: ["autodocs"],
 	// A story test plays at the width that Chromatic snapshots, 1440 px, unless the story names another
 	// viewport. Before each story the test resizes the page to this global, or to 1200 px without it.
 	initialGlobals: { viewport: { value: "desktop", isRotated: false } },
@@ -339,12 +360,15 @@ export default definePreview({
 			},
 		},
 		controls: {
+			sort: "requiredFirst",
 			matchers: {
-				color: /(?:background|color)$/iu,
+				// Drawer.themeColor is a boolean. Only infer a color picker for CSS values.
+				color: /^(?:color|backgroundColor)$/u,
 				date: /Date$/u,
 			},
 		},
 		docs: {
+			theme: { ...themes.light, fontBase: "var(--font-sans)" },
 			page: lazy(async () => import("./ComponentDocs")),
 			story: {
 				inline: true,
@@ -393,35 +417,12 @@ export default definePreview({
 		// Load Markdown before the first render so plays can read it at once. The dynamic import
 		// keeps the renderer out of the preview runtime chunk and its size budget.
 		async () => {
-			const { loadMarkdownRenderer } = await import("@/components/common/UntrustedMarkdown");
+			const { loadMarkdownRenderer } =
+				await import("@/components/patterns/content/UntrustedMarkdown");
 			await loadMarkdownRenderer();
 			return {};
 		},
 	],
-	decorators: [
-		withQueryClient,
-		withRouter,
-		withToastHost,
-		withThemeByClassName({
-			themes: {
-				light: "light",
-				dark: "dark",
-			},
-			defaultTheme: "light",
-			parentSelector: "html",
-		}),
-		withThemeFromJSXProvider({
-			themes: {
-				light: { name: "light" },
-				dark: { name: "dark" },
-			},
-			defaultTheme: "light",
-			// The addon types `Provider` as `any`, so the shape it is called with — one entry of
-			// `themes` above — is declared here.
-			Provider: ({ theme, children }: { theme: { name: string }; children: ReactNode }) => (
-				<StorybookThemeProvider theme={theme.name}>{children}</StorybookThemeProvider>
-			),
-		}),
-	],
+	decorators: [withQueryClient, withRouter, withToastHost, withTheme],
 	addons: [addonDocs(), addonA11y(), addonThemes()],
 });

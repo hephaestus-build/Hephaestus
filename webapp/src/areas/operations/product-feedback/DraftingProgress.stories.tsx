@@ -14,7 +14,6 @@ const meta = preview.meta({
 		wantsPublic: false,
 		reader: "reporter",
 	},
-	tags: ["autodocs"],
 });
 
 /** A model drafts the report: since when, and about when it goes on without a draft. */

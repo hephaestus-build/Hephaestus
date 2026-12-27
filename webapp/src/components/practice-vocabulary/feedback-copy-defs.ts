@@ -14,7 +14,11 @@ import {
 
 import type { FeedbackCopy, FeedbackCopyCounts } from "@/api/types.gen";
 
-import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
+import {
+	definitionFor,
+	type StatusDef,
+	type StatusDefs,
+} from "@/components/patterns/status/status-def";
 import { andList } from "@/lib/text";
 
 export type FeedbackCopyKind = FeedbackCopy["kind"];

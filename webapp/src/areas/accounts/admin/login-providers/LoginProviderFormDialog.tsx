@@ -19,12 +19,11 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+	PasswordInput,
+	PasswordInputControl,
+	PasswordInputToggle,
+} from "@/components/ui/password-input";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type ProviderType = "GITHUB" | "GITLAB" | "OIDC" | "SLACK" | "OUTLINE" | "FIGMA";
 
@@ -32,9 +31,9 @@ const PROVIDER_TYPE_ITEMS: { value: ProviderType; label: string }[] = [
 	{ value: "GITHUB", label: "GitHub" },
 	{ value: "GITLAB", label: "GitLab / self-hosted GitLab" },
 	{ value: "OIDC", label: "OpenID Connect (single sign-on)" },
-	{ value: "SLACK", label: "Slack / Sign in with Slack" },
+	{ value: "SLACK", label: "Slack (connect only)" },
 	{ value: "FIGMA", label: "Figma" },
-	{ value: "OUTLINE", label: "Outline (connect-only)" },
+	{ value: "OUTLINE", label: "Outline (connect only)" },
 ];
 
 const REGISTRATION_ID_PATTERN = String.raw`\s*[a-z][a-z0-9\-]{1,62}\s*`;
@@ -166,10 +165,9 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 	return (
 		<DialogForm onSubmit={handleSubmit} noValidate={false}>
 			<DialogHeader>
-				<DialogTitle>{isEdit ? "Edit login provider" : "Add login provider"}</DialogTitle>
+				<DialogTitle>{isEdit ? "Edit sign-in provider" : "Add sign-in provider"}</DialogTitle>
 				<DialogDescription>
-					Configure sign-in and connected-account providers. Slack and Outline appear only in User
-					settings under Connected accounts.
+					People can connect accounts in User settings. Slack and Outline cannot sign people in.
 				</DialogDescription>
 			</DialogHeader>
 
@@ -186,11 +184,10 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						autoComplete="off"
 					/>
 					<FieldDescription>
-						The stable ID in the OAuth callback path. Use lowercase letters, digits, and hyphens.
-						You cannot change it after you create the provider.
+						The registration ID forms part of the redirect URI. You cannot change it later.
 					</FieldDescription>
 					<FieldError match="patternMismatch">
-						Use lowercase letters, digits, and hyphens. Start with a letter.
+						Enter 2 to 63 lowercase letters, digits, or hyphens. Start with a letter.
 					</FieldError>
 				</Field>
 
@@ -205,25 +202,18 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						<SelectTrigger>
 							<SelectValue />
 						</SelectTrigger>
-						<SelectContent aria-labelledby="lp-type-label">
-							{providerTypes.map((item) => (
-								<SelectItem key={item.value} value={item.value}>
-									{item.label}
-								</SelectItem>
-							))}
-						</SelectContent>
+						<SelectContent aria-labelledby="lp-type-label" />
 					</Select>
 					{isSlack && (
 						<FieldDescription>
-							Use the same Slack app client ID and secret. Add this provider’s redirect URI to the
-							Slack app redirect URLs.
+							Use the same Slack app client ID and secret. Add the redirect URI to the app’s
+							redirect URLs.
 						</FieldDescription>
 					)}
 					{isOidc && (
 						<FieldDescription>
-							People sign in with this provider, and connect it in User settings. Register a
-							confidential client that uses the authorization code flow with PKCE (S256), the scopes{" "}
-							<code>openid profile email</code>, and this redirect URI:{" "}
+							Register a confidential client. Use the authorization code flow with PKCE (S256), the
+							scopes <code>openid profile email</code>, and this redirect URI:{" "}
 							<code className="break-all">{redirectUri}</code>
 						</FieldDescription>
 					)}
@@ -235,10 +225,9 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 					)}
 					{isOutline && (
 						<FieldDescription>
-							Outline is <strong>connect-only</strong>: users connect it in User settings so their
-							documents are attributed to them. Nobody signs in to Hephaestus with it. Create an
-							OAuth app in Outline under <strong>Settings → Applications</strong> and register this
-							redirect URI: <code className="break-all">{redirectUri}</code>
+							Connecting Outline identifies the authors of documents. In Outline, create an OAuth
+							app under <strong>Settings → Applications</strong> and register this redirect URI:{" "}
+							<code className="break-all">{redirectUri}</code>
 						</FieldDescription>
 					)}
 				</Field>
@@ -266,8 +255,8 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						/>
 						<FieldDescription>
 							{isOidc
-								? "HTTPS only. The issuer that the provider’s discovery document names. You cannot change it after you create the provider."
-								: "Use the HTTPS address of the instance. You cannot change it after you create the provider."}
+								? "Use the HTTPS issuer URL in the provider’s discovery document. You cannot change it later."
+								: "Enter the instance’s HTTPS address. You cannot change it later."}
 						</FieldDescription>
 						<FieldError match="patternMismatch">Enter an HTTPS URL.</FieldError>
 					</Field>
@@ -286,16 +275,19 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 
 				<Field>
 					<FieldLabel>Client secret</FieldLabel>
-					<Input
-						type="password"
+					<PasswordInput
 						value={clientSecret}
-						onChange={(e) => setClientSecret(e.target.value)}
-						placeholder={isEdit ? "Leave blank to keep the current value" : ""}
+						onValueChange={setClientSecret}
 						required={!isEdit}
 						autoComplete="off"
-					/>
+					>
+						<PasswordInputControl
+							placeholder={isEdit ? "Leave blank to keep the current value" : ""}
+						/>
+						<PasswordInputToggle aria-label="Show client secret" />
+					</PasswordInput>
 					<FieldDescription>
-						Hephaestus stores it encrypted and never shows it again after you save.
+						Hephaestus encrypts the secret. You cannot view it again after saving.
 					</FieldDescription>
 				</Field>
 

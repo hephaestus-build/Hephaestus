@@ -23,9 +23,9 @@ import { ActivityTrendChart } from "./ActivityTrendChart";
  * no two state colours touch, and a year of three kinds is never a hundred and fifty slivers.
  */
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ActivityTrendChart,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		state: categoryChartStateOf(readyOverview(MONTH_OVERVIEW, "30d", PREVIOUS_TALLY), "reviews"),
 		providerType: "GITHUB",

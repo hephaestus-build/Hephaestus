@@ -10,7 +10,6 @@ import {
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { Workspace } from "@/api/types.gen";
-import { reviewModelServes } from "@/areas/practices/admin/practices/review/review-readiness";
 import {
 	type FirstReviewFact,
 	type PracticeReviewsFact,
@@ -21,7 +20,8 @@ import {
 	type WorkspaceSetupFacts,
 } from "@/areas/workspaces/admin/settings/workspace-setup";
 import type { WorkspaceSetupSummaryState } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
-import { combineReadFailures } from "@/components/common/panel-state";
+import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
+import { combineReadFailures } from "@/lib/panel-state";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
 function settled(query: UseQueryResult<unknown, unknown>): boolean {

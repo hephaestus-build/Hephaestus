@@ -1,6 +1,6 @@
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 
-import { PageError, type PageErrorProps } from "@/components/common/PageError";
+import { PageError, type PageErrorProps } from "@/components/patterns/status/PageError";
 import { problemIsRetryable, problemStatusOf, requestIdOf } from "@/lib/problem-detail";
 
 import { isStaleBuildError } from "./stale-build";

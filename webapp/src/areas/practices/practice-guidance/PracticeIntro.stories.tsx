@@ -27,7 +27,6 @@ const meta = preview.meta({
 		// A discriminated union renders as a free-text box, which cannot produce a valid value.
 		guidance: { control: false },
 	},
-	tags: ["autodocs"],
 });
 
 /**

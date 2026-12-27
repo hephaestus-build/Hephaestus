@@ -5,7 +5,6 @@ import { PasskeySection } from "./PasskeySection";
 
 const props = {
 	supported: true,
-	onRetry: vi.fn(),
 	onRegister: vi.fn(),
 	onVerify: vi.fn(),
 	onProtection: vi.fn(),
@@ -43,7 +42,7 @@ function reasonOf(name: string): string {
 
 describe("PasskeySection", () => {
 	it("keeps the last credential and requires verification for protection changes", () => {
-		render(<PasskeySection retryPending={false} {...props} status={status} />);
+		render(<PasskeySection {...props} state={{ status: "ready", passkeys: status }} />);
 		expect(unavailable("Remove Personal device")).toBe(true);
 		expect(reasonOf("Remove Personal device")).toContain(
 			"Confirm it’s you with one of your passkeys",
@@ -57,7 +56,7 @@ describe("PasskeySection", () => {
 		expect(unavailable("Verify passkey")).toBe(false);
 	});
 	it("asks for a confirmation before a second passkey is added, and says why", async () => {
-		render(<PasskeySection retryPending={false} {...props} status={status} />);
+		render(<PasskeySection {...props} state={{ status: "ready", passkeys: status }} />);
 		await userEvent.setup().click(screen.getByRole("button", { name: "Register passkey" }));
 		expect(unavailable("Register passkey")).toBe(true);
 		expect(props.onRegister).not.toHaveBeenCalled();
@@ -69,9 +68,11 @@ describe("PasskeySection", () => {
 	it("adds a first passkey without a confirmation, also during recovery", async () => {
 		render(
 			<PasskeySection
-				retryPending={false}
 				{...props}
-				status={{ ...status, recoveryRequired: true, credentials: [] }}
+				state={{
+					status: "ready",
+					passkeys: { ...status, recoveryRequired: true, credentials: [] },
+				}}
 			/>,
 		);
 		expect(screen.queryByRole("button", { name: "Verify passkey" })).toBeNull();
@@ -82,9 +83,11 @@ describe("PasskeySection", () => {
 		const user = userEvent.setup();
 		render(
 			<PasskeySection
-				retryPending={false}
 				{...props}
-				status={{ ...status, verified: true, credentials: twoPasskeys }}
+				state={{
+					status: "ready",
+					passkeys: { ...status, verified: true, credentials: twoPasskeys },
+				}}
 			/>,
 		);
 		expect(screen.queryByRole("button", { name: "Verify passkey" })).toBeNull();
@@ -100,10 +103,12 @@ describe("PasskeySection", () => {
 		const onRemove = vi.fn();
 		render(
 			<PasskeySection
-				retryPending={false}
 				{...props}
 				onRemove={onRemove}
-				status={{ ...status, protectionEnabled: true, verified: true }}
+				state={{
+					status: "ready",
+					passkeys: { ...status, protectionEnabled: true, verified: true },
+				}}
 			/>,
 		);
 		expect(unavailable("Remove Personal device")).toBe(true);
@@ -114,16 +119,16 @@ describe("PasskeySection", () => {
 		expect(screen.queryByRole("alertdialog")).toBeNull();
 		expect(onRemove).not.toHaveBeenCalled();
 	});
-	it("keeps the last passkey while recovery is active", () => {
+	it("keeps the last passkey while recovery is active", async () => {
 		render(
 			<PasskeySection
-				retryPending={false}
 				{...props}
-				status={{ ...status, recoveryRequired: true, verified: true }}
+				state={{ status: "ready", passkeys: { ...status, recoveryRequired: true, verified: true } }}
 			/>,
 		);
 		expect(unavailable("Remove Personal device")).toBe(true);
 		expect(reasonOf("Remove Personal device")).toContain("Recovery is active.");
+		await userEvent.setup().click(screen.getByRole("button", { name: "Recover passkeys" }));
 		expect(screen.getByLabelText("Recovery code")).toBeInstanceOf(HTMLInputElement);
 	});
 	it("removes the last passkey only after a confirmation that says what stops working", async () => {
@@ -131,10 +136,9 @@ describe("PasskeySection", () => {
 		const onRemove = vi.fn();
 		render(
 			<PasskeySection
-				retryPending={false}
 				{...props}
 				onRemove={onRemove}
-				status={{ ...status, verified: true }}
+				state={{ status: "ready", passkeys: { ...status, verified: true } }}
 			/>,
 		);
 		expect(unavailable("Remove Personal device")).toBe(false);
@@ -154,15 +158,27 @@ describe("PasskeySection", () => {
 	it("states that recovery does not restore admin access", () => {
 		render(
 			<PasskeySection
-				retryPending={false}
 				{...props}
-				status={{ ...status, recoveryRequired: true, credentials: [] }}
+				state={{
+					status: "ready",
+					passkeys: { ...status, recoveryRequired: true, credentials: [] },
+				}}
 			/>,
 		);
 		expect(screen.getByText(/Recovery is active/u).getAttribute("role")).toBe("alert");
 	});
 	it("shows a retry control when settings cannot load", () => {
-		render(<PasskeySection retryPending={false} {...props} error="Could not load passkeys." />);
+		render(
+			<PasskeySection
+				{...props}
+				state={{
+					status: "error",
+					error: { status: 503, detail: "Could not load passkeys." },
+					pending: false,
+					onRetry: vi.fn(),
+				}}
+			/>,
+		);
 		expect(screen.getByRole("alert").textContent).toContain("Could not load passkeys.");
 		const retry = screen.getByRole<HTMLButtonElement>("button", { name: "Retry (passkeys)" });
 		expect(retry.textContent).toBe("Retry");
@@ -171,10 +187,9 @@ describe("PasskeySection", () => {
 	it("does not permit enrollment in an unsupported browser", async () => {
 		render(
 			<PasskeySection
-				retryPending={false}
 				{...props}
 				supported={false}
-				status={{ ...status, credentials: [] }}
+				state={{ status: "ready", passkeys: { ...status, credentials: [] } }}
 			/>,
 		);
 		await userEvent.setup().type(screen.getByLabelText("Passkey name"), "Device");
@@ -186,9 +201,11 @@ describe("PasskeySection", () => {
 	it("allows settings changes without claiming verification when deployment assurance is disabled", () => {
 		render(
 			<PasskeySection
-				retryPending={false}
 				{...props}
-				status={{ ...status, assuranceEnforced: false, protectionEnabled: true }}
+				state={{
+					status: "ready",
+					passkeys: { ...status, assuranceEnforced: false, protectionEnabled: true },
+				}}
 			/>,
 		);
 		expect(screen.queryByRole("button", { name: "Verify passkey" })).toBeNull();
@@ -209,9 +226,8 @@ describe("PasskeySection", () => {
 		const user = userEvent.setup();
 		render(
 			<PasskeySection
-				retryPending={false}
 				{...props}
-				status={{ ...status, assuranceEnforced: false }}
+				state={{ status: "ready", passkeys: { ...status, assuranceEnforced: false } }}
 			/>,
 		);
 		await user.click(screen.getByRole("button", { name: "Remove Personal device" }));
@@ -221,7 +237,7 @@ describe("PasskeySection", () => {
 		expect(dialog.textContent).not.toContain("locked");
 		expect(dialog.textContent).not.toContain("verify");
 		await user.click(screen.getByRole("button", { name: "Cancel" }));
-		await user.click(screen.getByText("Recover passkeys"));
+		await user.click(screen.getByRole("button", { name: "Recover passkeys" }));
 		await user.type(screen.getByLabelText("Recovery code"), "test-recovery");
 		await user.click(screen.getByRole("button", { name: "Start recovery" }));
 		dialog = await screen.findByRole("alertdialog");

@@ -133,7 +133,7 @@ It keeps the figure clear of the corners, because the platform can crop the icon
 | Context                                                   | Asset                                                                 |
 | --------------------------------------------------------- | --------------------------------------------------------------------- |
 | In-app product lockup                                     | `HephaestusLogo`                                                       |
-| An answer, the **Ask Hephaestus** button, and small places | `HephaestusMark` with `webapp/brand/hephaestus-mark.webp`             |
+| An answer, the conversation title, and small places | `HephaestusMark` with `webapp/brand/hephaestus-mark.webp`             |
 | The interactive figure on the About page                  | `HephaestusFlame` with `webapp/brand/hephaestus.webp`                 |
 | README                                                    | Light/dark lockup PNGs                                                |
 | Documentation navbar and footer                           | `webapp/brand/hephaestus-mark.webp` and the wordmark as text          |
@@ -174,7 +174,18 @@ Prose always spells the product name “Hephaestus.”
 A `HephaestusMark` without a `label` is decorative. Where the mark stands alone, give it a concise accessible name.
 
 The README uses [GitHub's theme-aware images](https://github.blog/changelog/2021-11-24-specify-theme-context-for-images-in-markdown/).
-The documentation navbar and footer show the mark beside the wordmark, set as text in the page font, as the web app does.
+The web app, extension and docs use `font-wordmark` for the Hephaestus name next to the mark.
+The browser gets only the letters in the name at weight 600. Other text uses the system font.
+The licence ships in `THIRD_PARTY_NOTICES/funnel-display-OFL.txt`.
+
+To rebuild the wordmark from the artwork font, run these commands from the repository root.
+
+```sh
+mkdir -p .context
+uv run --no-project --with 'fonttools[woff]==4.60.2' fonttools varLib.instancer webapp/scripts/artwork/funnel-display.woff2 wght=600 --no-recalc-timestamp --output .context/funnel-600.woff2
+uv run --no-project --with 'fonttools[woff]==4.60.2' pyftsubset .context/funnel-600.woff2 --text=Hephaestus --flavor=woff2 --layout-features=kern --name-IDs=0,1,2,4,6,13,14 --no-hinting --output-file=webapp/src/styles/wordmark.woff2
+```
+
 The installed-app exports follow the manifest [icon-purpose contract](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/icons)
 and [maskable safe zone](https://web.dev/articles/maskable-icon).
 

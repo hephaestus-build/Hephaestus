@@ -1,11 +1,12 @@
 import { MessagesSquareIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
-import { EmptyState } from "@/components/common/EmptyState";
-import { HIT_AREA_24 } from "@/components/common/focus";
-import { InlineLink } from "@/components/common/InlineLink";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
+import { HIT_AREA_24 } from "@/components/ui/focus";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
@@ -54,7 +55,7 @@ export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThre
 						icon={<MessagesSquareIcon />}
 						title="No reviews yet"
 						headingLevel={2}
-						description="A review of your team’s work shows here when it is done, with its discussion."
+						description="When a review finishes, your team can discuss it here."
 					/>
 				);
 			}
@@ -62,12 +63,17 @@ export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThre
 				(a, b) => b.sealedAt.getTime() - a.sealedAt.getTime(),
 			);
 			return (
-				<ul aria-label="Reviews" className="flex flex-col gap-1">
+				<CurrentList
+					currentId={selectedReviewId}
+					render={<ul aria-label="Reviews" className="flex flex-col gap-1" />}
+				>
 					{threads.map((thread) => (
-						<li
+						<CurrentListItem
 							key={thread.reviewId}
-							aria-current={thread.reviewId === selectedReviewId ? "true" : undefined}
-							className="flex flex-col gap-0.5 rounded-md p-2 text-sm aria-[current=true]:bg-muted"
+							itemId={thread.reviewId}
+							render={
+								<li className="flex flex-col gap-0.5 rounded-md p-2 text-sm wrap-anywhere data-current:bg-muted" />
+							}
 						>
 							<InlineLink render={threadLink(thread)} className={HIT_AREA_24}>
 								<bdi>{threadTitle(thread)}</bdi>
@@ -76,9 +82,9 @@ export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThre
 								{thread.contentState === "UNAVAILABLE" && <span>{EVIDENCE_GONE}</span>}
 								<RelativeTime value={thread.sealedAt} />
 							</span>
-						</li>
+						</CurrentListItem>
 					))}
-				</ul>
+				</CurrentList>
 			);
 		}
 	}

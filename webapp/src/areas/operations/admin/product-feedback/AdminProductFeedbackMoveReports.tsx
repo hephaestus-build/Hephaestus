@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 
 export interface AdminProductFeedbackMoveReportsProps {

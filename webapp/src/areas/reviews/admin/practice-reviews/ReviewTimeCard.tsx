@@ -3,12 +3,11 @@ import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import type { ReviewTiming } from "@/api/types.gen";
-import { STALE } from "@/areas/work/activity/activity-tones";
-import { InfoLines, InfoTip } from "@/components/common/InfoTip";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { durationText } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 import { exactCount, SMALLEST_COUNT, sumText } from "@/lib/small-counts";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
@@ -86,7 +85,8 @@ export function ReviewTimeCard({
 		body = (
 			<div
 				aria-busy={state.stale || undefined}
-				className={cn("flex flex-col gap-3", state.stale && STALE)}
+				className="flex flex-col gap-3"
+				data-stale={state.stale}
 			>
 				<TimeFigures timing={state.timing} during={during} />
 			</div>
@@ -272,7 +272,7 @@ function RangeFigures({
 	}
 	const stale = finished?.state.status === "ready" && finished.state.stale;
 	return (
-		<div className={cn(stale && STALE)}>
+		<div data-stale={stale}>
 			<FigureRow label="Review time figures" figures={figures} />
 		</div>
 	);

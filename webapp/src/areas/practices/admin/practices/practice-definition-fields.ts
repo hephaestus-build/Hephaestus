@@ -3,45 +3,21 @@ import type {
 	PracticeDefinition,
 	PracticeReadSource,
 	PracticeReads,
-	PracticeReleaseField,
-	PracticeVersion,
 	ReviewedBy,
 	ScanDefinition,
 } from "@/api/types.gen";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
+import {
+	REVIEWED_BY_DESCRIPTIONS,
+	REVIEWED_BY_LABELS,
+} from "@/components/practice-vocabulary/reviewed-by-defs";
 import { equalDraftValues } from "@/lib/equal-draft-values";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import {
+	PRACTICE_DEFINITION_FIELDS,
+	type PracticeDefinitionField,
+} from "@/lib/practice-definition";
 import { hasText } from "@/lib/text";
-
-/** A current version must contain its definition; absence is a server contract error. */
-export function currentDefinition(practice: {
-	slug: string;
-	currentVersion: Pick<PracticeVersion, "definition">;
-}): PracticeDefinition {
-	const { definition } = practice.currentVersion;
-	if (definition === null) {
-		throw new Error(`The current version of practice ${practice.slug} has no definition.`);
-	}
-	return definition;
-}
-
-/** A part of a practice's definition that can change on its own. */
-export type PracticeDefinitionField = PracticeReleaseField["field"];
-
-export const PRACTICE_DEFINITION_FIELDS = {
-	NAME: { label: "Name", key: "name" },
-	REVIEW_ON: { label: "Review on", key: "reviewOn" },
-	APPLIES_WHEN: { label: "Applies when", key: "appliesWhen" },
-	ABOUT: { label: "About", key: "about" },
-	READS: { label: "Reads", key: "reads" },
-	REVIEWED_BY: { label: "Reviewed by", key: "reviewedBy" },
-	CRITERIA: { label: "Review criteria", key: "criteria" },
-	QUESTIONS: { label: "Questions", key: "questions" },
-	SCRIPT: { label: "Practice script", key: "script" },
-	SCAN: { label: "Repository reviews", key: "scan" },
-	LINE_NOTES: { label: "Line notes", key: "lineNotes" },
-	GUIDANCE: { label: "Guidance", key: "guidance" },
-} satisfies Record<PracticeDefinitionField, { label: string; key: keyof PracticeDefinition }>;
 
 export const FIELD_ORDER = [
 	"NAME",
@@ -68,25 +44,17 @@ export function definitionDifferences(
 	});
 }
 
-export const REVIEWED_BY_LABELS: Record<ReviewedBy["by"], string> = {
-	HEPHAESTUS: "Hephaestus",
-	PEOPLE: "People",
-	NOBODY: "Nobody",
-};
-
 export const READ_NEED_LABELS: Record<PracticeReadSource["need"], string> = {
 	REQUIRED: "required",
 	COMPLETE: "required in full",
 	OPTIONAL: "optional",
 };
 
-const NOBODY_SENTENCE = "This practice offers guidance without automated review.";
-
 export function reviewedByLines(reviewedBy: ReviewedBy): string[] {
 	const reason = reviewedBy.humanReason;
 	return [
 		REVIEWED_BY_LABELS[reviewedBy.by],
-		...(reviewedBy.by === "NOBODY" ? [NOBODY_SENTENCE] : []),
+		...(reviewedBy.by === "NOBODY" ? [REVIEWED_BY_DESCRIPTIONS.NOBODY] : []),
 		...(reason === null ? [] : [reason.description]),
 		// A practice keeps its limits under every reviewer, but they describe what Hephaestus cannot judge.
 		...(reviewedBy.by === "HEPHAESTUS" ? reviewedBy.limits.map((limit) => limit.description) : []),

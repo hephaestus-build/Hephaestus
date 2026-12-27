@@ -64,9 +64,9 @@ function CopyButton({
 			<Tooltip
 				type="label"
 				open={open}
-				onOpenChange={(next, details) => {
+				onOpenChange={(next) => {
 					setHinted(next);
-					if (details.reason === "escape-key" && message) {
+					if (!next && message !== "") {
 						setResult("ready");
 					}
 				}}

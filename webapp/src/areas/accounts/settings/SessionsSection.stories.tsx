@@ -1,14 +1,17 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { storySessions } from "@/stories/sessions-story-mock-data";
 import { Stateful } from "@/stories/stateful";
 import { daysBefore, hoursBefore, secondsAfter } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 
-import { SessionsSection, type SessionsSectionProps, type SessionsState } from "./SessionsSection";
+import { SessionsSection, type SessionsState } from "./SessionsSection";
 
-const ready: Extract<SessionsState, { status: "ready" }> = {
+type ReadySessions = Extract<SessionsState, { status: "ready" }>;
+
+const ready: ReadySessions = {
 	status: "ready",
 	sessions: storySessions,
 	revokingSessionIds: new Set<string>(),
@@ -19,9 +22,9 @@ const ready: Extract<SessionsState, { status: "ready" }> = {
 
 const meta = preview.meta({
 	component: SessionsSection,
-	parameters: { layout: "centered" },
+	parameters: { layout: "padded" },
+	decorators: [(Story) => <div className="mx-auto max-w-xl"><Story /></div>],
 	args: { state: ready },
-	tags: ["autodocs"],
 });
 
 /** The current device, two other browsers, a browser extension, an MCP client and a Figma plugin. */
@@ -32,7 +35,7 @@ export const Default = meta.story({
 		).toBeVisible();
 		const current = canvas.getByRole("listitem", { name: "Chrome on macOS" });
 		await expect(within(current).getByText("This device")).toBeVisible();
-		await expect(within(current).getByRole("button", { name: "Current session" })).toBeDisabled();
+		await expect(within(current).queryByRole("button")).toBeNull();
 		await expect(canvas.getByRole("listitem", { name: "MCP client" })).toBeVisible();
 		const editor = canvas.getByRole("listitem", { name: "Figma plugin" });
 		await expect(within(editor).getByText("Figma plugin")).toBeVisible();
@@ -62,6 +65,18 @@ export const Default = meta.story({
 	},
 });
 
+/** Device details stay readable beside the sign-out action on a phone. */
+export const Narrow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(window.innerWidth).toBe(320);
+		const row = canvas.getByRole("listitem", { name: "Firefox on Linux" });
+		const details = within(row).getByText(/198\.51\.100\.23/u);
+		await expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
+		await expectNoPageOverflow();
+	},
+});
+
 /** Only the session being revoked waits; every other row stays actionable. */
 export const Revoking = meta.story({
 	args: { state: { ...ready, revokingSessionIds: new Set(["sess-other-002"]) } },
@@ -88,17 +103,6 @@ export const RevokingOthers = meta.story({
 	},
 });
 
-type ReadySessions = Extract<SessionsSectionProps["state"], { status: "ready" }>;
-
-const readySessions: ReadySessions = {
-	status: "ready",
-	sessions: storySessions,
-	revokingSessionIds: new Set<string>(),
-	revokingOthers: false,
-	onRevoke: fn(),
-	onRevokeOthers: fn(),
-};
-
 /**
  * The route's answer to a sign-out. A play settles it only after it has checked the sign-out in
  * flight, so that check never races a timer.
@@ -109,7 +113,10 @@ const awaitSignOutAnswer = () => {
 };
 
 /** The route's part: a sign-out runs, then the sessions are read again without the ones that ended. */
-function SessionsThatEnd({ state }: { state: ReadySessions }) {
+function SessionsThatEnd({ state }: { state: SessionsState }) {
+	if (state.status !== "ready") {
+		return <SessionsSection state={state} />;
+	}
 	return (
 		<Stateful initial={state}>
 			{(current, set) => (
@@ -149,15 +156,13 @@ function SessionsThatEnd({ state }: { state: ReadySessions }) {
 }
 
 /**
- * Signing out the other sessions from the keyboard. Escape closes only the confirmation. A confirmed
- * sign-out keeps focus on the action while it runs. Then the action and its dialog leave with the
- * sessions, and focus goes to the section's heading, not to the page.
+ * Escape returns to the trigger. Confirming does too, while the request runs.
+ * When the trigger leaves with the other sessions, focus moves to the heading.
  */
 export const SignOutOthersByKeyboard = meta.story({
-	args: { state: readySessions },
 	parameters: { chromatic: { disableSnapshot: true } },
 	beforeEach: awaitSignOutAnswer,
-	render: () => <SessionsThatEnd state={readySessions} />,
+	render: (args) => <SessionsThatEnd {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Sign out 5 other sessions" });
 		trigger.focus();
@@ -180,8 +185,11 @@ export const SignOutOthersByKeyboard = meta.story({
 		const confirm = within(again).getByRole("button", { name: "Sign out other sessions" });
 		await expect(confirm).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
-		await expect(readySessions.onRevokeOthers).toHaveBeenCalledOnce();
-		await expect(confirm).toHaveFocus();
+		await expect(ready.onRevokeOthers).toHaveBeenCalledOnce();
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		await userEvent.keyboard("{Enter}");
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
 		signOutAnswer.resolve();
 
 		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
@@ -194,15 +202,14 @@ export const SignOutOthersByKeyboard = meta.story({
 
 /** One session signed out from the keyboard: when its row leaves, focus goes to the heading. */
 export const SignOutOneByKeyboard = meta.story({
-	args: { state: readySessions },
 	parameters: { chromatic: { disableSnapshot: true } },
 	beforeEach: awaitSignOutAnswer,
-	render: () => <SessionsThatEnd state={readySessions} />,
+	render: (args) => <SessionsThatEnd {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		const signOut = canvas.getByRole("button", { name: "Sign out Firefox on Linux" });
 		signOut.focus();
 		await userEvent.keyboard("{Enter}");
-		await expect(readySessions.onRevoke).toHaveBeenCalledWith("sess-other-002");
+		await expect(ready.onRevoke).toHaveBeenCalledWith("sess-other-002");
 		await expect(signOut).toHaveAttribute("aria-disabled", "true");
 		await expect(signOut).toHaveFocus();
 		signOutAnswer.resolve();
@@ -266,7 +273,7 @@ export const ErrorState = meta.story({
 
 /** The browser sessions and one editor session, whose row has two lines more than a browser row. */
 const mixedSessions: ReadySessions = {
-	...readySessions,
+	...ready,
 	sessions: storySessions.filter(
 		(session) => session.client === "WEB" || session.client === "FIGMA_PLUGIN",
 	),
@@ -276,11 +283,7 @@ const mixedSessions: ReadySessions = {
 export const MixedList = meta.story({
 	args: { state: mixedSessions },
 	beforeEach: awaitSignOutAnswer,
-	render: () => (
-		<div className="w-xl">
-			<SessionsThatEnd state={mixedSessions} />
-		</div>
-	),
+	render: (args) => <SessionsThatEnd {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		const boxes = () =>
 			canvas.getAllByRole("listitem").map((row) => {
@@ -347,7 +350,7 @@ export const HostileDeviceLabel = meta.story({
 	},
 	decorators: [
 		(Story) => (
-			<div className="w-80">
+			<div className="max-w-80">
 				<Story />
 			</div>
 		),

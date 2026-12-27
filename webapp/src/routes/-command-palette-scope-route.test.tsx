@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { openConversationPanel } from "@/test/open-conversation-panel";
 
 import type {
 	ConnectionDetail,
@@ -313,7 +314,7 @@ describe("Ask Hephaestus from the search", () => {
 		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/teams");
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "team");
 		// With matches, the question is the last row.
@@ -343,9 +344,7 @@ describe("Ask Hephaestus from the search", () => {
 		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/teams");
-		await user.click(
-			await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-		);
+		await openConversationPanel(user);
 		await user.type(
 			await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
 			"About my review:",
@@ -399,7 +398,7 @@ describe("Ask Hephaestus from the search", () => {
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
-		await expect(screen.findByText("No commands match")).resolves.not.toBeNull();
+		await expect(screen.findByText("No results")).resolves.not.toBeNull();
 	});
 
 	it.each([
@@ -412,7 +411,7 @@ describe("Ask Hephaestus from the search", () => {
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
-		await expect(screen.findByText("No commands match")).resolves.not.toBeNull();
+		await expect(screen.findByText("No results")).resolves.not.toBeNull();
 		expect(screen.queryAllByRole("option")).toStrictEqual([]);
 	});
 });
@@ -436,7 +435,7 @@ describe("the highlight when no page matches", () => {
 		server.use(TEAMS_UNAVAILABLE);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/teams");
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
 
@@ -453,7 +452,7 @@ describe("the highlight when no page matches", () => {
 		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/teams");
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
 
@@ -480,7 +479,7 @@ describe("the highlight when no page matches", () => {
 		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/teams");
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "teams");
 
@@ -527,7 +526,7 @@ describe("Enter on Ask Hephaestus when no page matches", () => {
 			const conversation = mockRole(role);
 			const user = userEvent.setup();
 			renderRouteAtWithRouter("/w/acme/teams");
-			await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 			const field = await openPalette();
 			await user.type(field, "quarterly bonus");
 			await waitFor(() => expect(highlightedName()).toBe("Ask Hephaestus: “quarterly bonus”"));
@@ -560,7 +559,7 @@ describe("Ask Hephaestus in the search without an AI choice that answers", () =>
 			await screen.findByRole("heading", { level: 1, name: "Teams" }, ROUTE_RENDER_WAIT);
 			const field = await openPalette();
 			await user.type(field, "quarterly bonus");
-			await screen.findByText("No commands match", undefined, ROUTE_RENDER_WAIT);
+			await screen.findByText("No results", undefined, ROUTE_RENDER_WAIT);
 			const writes = recordWrites();
 
 			await user.keyboard("{Enter}");

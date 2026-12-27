@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, assert, expect, it } from "vitest";
 
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -50,11 +50,18 @@ describe("useWorkspacePasskeySettings", () => {
 			}),
 		);
 		const { result } = setup();
-		await waitFor(() => expect(result.current.error).toBe("Could not verify membership."));
-		expect(result.current.required).toBeUndefined();
-		act(() => result.current.onRetry());
-		await waitFor(() => expect(result.current.owner).toBe(true));
-		expect(result.current.error).toBeUndefined();
+		await waitFor(() =>
+			expect(result.current.state).toMatchObject({
+				status: "error",
+				error: { detail: "Could not verify membership." },
+			}),
+		);
+		const { state } = result.current;
+		assert(state.status === "error");
+		act(() => state.onRetry());
+		await waitFor(() =>
+			expect(result.current.state).toMatchObject({ status: "ready", owner: true }),
+		);
 		expect(policyRequests).toBe(2);
 		expect(membershipRequests).toBe(2);
 	});
@@ -73,9 +80,13 @@ describe("useWorkspacePasskeySettings", () => {
 			}),
 		);
 		const { result } = setup();
-		await waitFor(() => expect(result.current.owner).toBe(true));
+		await waitFor(() =>
+			expect(result.current.state).toMatchObject({ status: "ready", owner: true }),
+		);
 		act(() => result.current.onChange(true));
-		await waitFor(() => expect(result.current.required).toBe(true));
+		await waitFor(() =>
+			expect(result.current.state).toMatchObject({ status: "ready", required: true }),
+		);
 		expect(result.current.pending).toBe(false);
 	});
 });

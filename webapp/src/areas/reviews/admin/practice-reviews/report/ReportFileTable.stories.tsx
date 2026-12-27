@@ -8,15 +8,16 @@ import { StatefulPatch } from "@/stories/stateful";
 import { ITEM_ENTRIES, LISTED_ENTRY, REPOSITORY_ENTRY, WITHHELD_ENTRY } from "./fixtures";
 import { ReportFileTable } from "./ReportFileTable";
 
-const ready = (entries = ITEM_ENTRIES, hasNext = false) => ({
+const ready = (rows = ITEM_ENTRIES, hasMore = false) => ({
 	status: "ready" as const,
-	entries,
-	hasNext,
-	loadingMore: false,
+	rows,
+	hasMore,
+	isLoadingMore: false,
 	onLoadMore: fn(),
 });
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ReportFileTable,
 	decorators: [withStandardPage],
 	args: {
@@ -41,7 +42,6 @@ const meta = preview.meta({
 			)}
 		</StatefulPatch>
 	),
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({
@@ -102,7 +102,7 @@ export const Waiting = meta.story({
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
 export const LoadingMore = meta.story({
-	args: { state: { ...ready(ITEM_ENTRIES, true), loadingMore: true } },
+	args: { state: { ...ready(ITEM_ENTRIES, true), isLoadingMore: true } },
 	play: async ({ canvas }) => {
 		await expectTablePlaceholders(canvas.getByRole("table", { name: "Files and practices" }));
 		await expect(canvas.getByRole("button", { name: "Loading…" })).toHaveAttribute(
@@ -119,7 +119,7 @@ export const LoadMoreFailed = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText("We could not load more files")).toBeVisible();
 		await expect(canvas.getAllByRole("row")).toHaveLength(3);
-		await userEvent.click(canvas.getByRole("button", { name: "Show more files" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		if (args.state.status === "ready") {
 			await expect(args.state.onLoadMore).toHaveBeenCalledOnce();
 		}

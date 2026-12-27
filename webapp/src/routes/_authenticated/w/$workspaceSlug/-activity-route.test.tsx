@@ -271,7 +271,7 @@ function servePracticesOff(readerRole: WorkspaceMembership["role"]) {
 	);
 }
 
-describe("Activity", () => {
+describe("Your activity", () => {
 	let reads: URL[] = [];
 	const record = (request: Request) => {
 		reads.push(new URL(request.url));
@@ -3077,7 +3077,7 @@ describe("Workspace activity", () => {
 		it("says nothing to a member, who cannot change it", async () => {
 			servePracticesOff("MEMBER");
 			renderRouteAtWithRouter("/w/acme/activity");
-			await screen.findByRole("heading", { level: 1, name: "Activity" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("heading", { level: 1, name: "Your activity" }, ROUTE_RENDER_WAIT);
 			await waitFor(() => expect(testQueryClient().isFetching()).toBe(0));
 			expect(screen.queryByText(OFF_NOTE)).toBeNull();
 		});

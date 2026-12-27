@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { definitionOf } from "@/mocks/fixtures/practice";
 import {
-	definitionOf,
 	mockDefinitionOptions,
 	mockPullRequestItemType,
 	mockScan,
@@ -71,7 +71,9 @@ describe("definitionOfDraft", () => {
 				reviewedBy: {
 					by: "PEOPLE",
 					humanReason: { code: "MEETING_NOT_CAPTURED", description: "Decided in a meeting.\n" },
-					limits: [{ code: "RUNTIME_NOT_OBSERVED", description: "Runtime not observed." }],
+					limits: [
+						{ rowId: "a", code: "RUNTIME_NOT_OBSERVED", description: "Runtime not observed." },
+					],
 				},
 			}),
 		).definition;

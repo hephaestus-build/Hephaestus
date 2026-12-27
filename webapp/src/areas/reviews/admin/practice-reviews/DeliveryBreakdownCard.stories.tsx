@@ -55,6 +55,7 @@ function linkOf(canvas: StoryContext["canvas"], name: string) {
 }
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: DeliveryBreakdownCard,
 	decorators: [
 		(Story) => (
@@ -64,7 +65,6 @@ const meta = preview.meta({
 		),
 		withStandardPage,
 	],
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "demo",
 		scope: reviewOverviewScope,

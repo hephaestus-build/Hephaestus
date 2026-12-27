@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
 	type DetailStackEntry,
 	detailStackSchema,
-} from "@/components/layout/detail-drawer/detail-stack";
+} from "@/components/patterns/details/drawer/detail-stack";
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 
 export const CATALOG_SEARCH_PARAMS: (keyof CatalogSearch)[] = ["q", "status", "kind", "review"];

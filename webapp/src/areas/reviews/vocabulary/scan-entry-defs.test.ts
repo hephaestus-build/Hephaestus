@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { statusValues } from "@/components/common/status-def";
+import { statusValues } from "@/components/patterns/status/status-def";
 
 import { REMOVED_FILE_DEF, SCAN_ENTRY_DEFS, SCAN_ENTRY_STATUSES } from "./scan-entry-defs";
 

@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
+import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	listConnectionSyncJobsQueryKey,
@@ -78,8 +79,6 @@ it.each([
 					connectionId: 1,
 					isConnectionActive: true,
 					nextAction: "SYNC",
-					isConnectionLoading: false,
-					connectionError: null,
 					connectionReads: [],
 					resourceNoun: "project",
 					resourceNounPlural: "projects",
@@ -160,8 +159,6 @@ it("starts replacement connections on the first page without showing the old con
 				connectionId,
 				isConnectionActive: connectionId !== undefined,
 				nextAction: "SYNC",
-				isConnectionLoading: false,
-				connectionError: null,
 				connectionReads: [],
 				resourceNoun: "collection",
 				resourceNounPlural: "collections",
@@ -185,7 +182,7 @@ it("starts replacement connections on the first page without showing the old con
 		expect(requests).not.toContain("2:2");
 		expect(result.current.jobHistoryProps.page).toBe(0);
 		expect(result.current.jobHistoryProps.jobs).toStrictEqual([]);
-		expect(result.current.jobHistoryProps.loading).toBe(true);
+		expect(result.current.jobHistoryProps.state.status).toBe("loading");
 
 		replacement.resolve();
 		await waitFor(() => expect(result.current.jobHistoryProps.jobs[0]?.id).toBe(20));
@@ -221,8 +218,6 @@ it("keeps the resources and jobs through an outage, and withdraws them for good 
 				connectionId: 1,
 				isConnectionActive: true,
 				nextAction: "SYNC",
-				isConnectionLoading: false,
-				connectionError: null,
 				connectionReads: [],
 				resourceNoun: "collection",
 				resourceNounPlural: "collections",
@@ -236,10 +231,11 @@ it("keeps the resources and jobs through an outage, and withdraws them for good 
 	);
 	const shown = () => {
 		const { syncResourcesProps: resources, jobHistoryProps: jobs } = result.current;
+		const states = [resources.state, jobs.state];
 		return {
 			rows: [resources.resources.length, jobs.jobs.length],
-			outOfDate: [resources.refreshFailure !== undefined, jobs.refreshFailure !== undefined],
-			statuses: [problemStatusOf(resources.error), problemStatusOf(jobs.error)],
+			retained: states.map((state) => state.status === "ready"),
+			statuses: states.map((state) => problemStatusOf(retainedReadFailure(state)?.error)),
 		};
 	};
 	const path = { workspaceSlug: "acme", connectionId: 1 };
@@ -264,7 +260,7 @@ it("keeps the resources and jobs through an outage, and withdraws them for good 
 			await waitFor(() =>
 				expect(shown()).toStrictEqual({
 					rows: [rows, rows],
-					outOfDate: [kept, kept],
+					retained: [kept, kept],
 					statuses: [status, status],
 				}),
 			);

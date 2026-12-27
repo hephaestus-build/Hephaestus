@@ -51,7 +51,6 @@ const failed = {
 
 const meta = preview.meta({
 	component: ActivityDetailDrawer,
-	tags: ["autodocs"],
 	decorators: [withPageBehind],
 	args: {
 		stack: [],

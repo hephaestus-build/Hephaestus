@@ -4,23 +4,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { measure, readTable } from "./check-webapp-areas.ts";
+import { measure } from "./check-webapp-areas.ts";
 
-const AREAS = {
-	base: { components: ["ui"] },
-	practices: { components: ["guide", "admin/editor"], hooks: ["use-guide"] },
-	reviews: { components: ["profile"], lib: ["profile-links"] },
-};
-const BASE_FILES = {
-	"components/ui/button.tsx": "export const Button = 1;",
-	"components/guide/Guide.tsx": "export const Guide = 1;",
-	"components/admin/editor/Editor.tsx": "export const Editor = 1;",
-	"components/profile/Profile.tsx": "export const Profile = 1;",
-	"hooks/use-guide.ts": "export const useGuide = 1;",
-	"lib/profile-links.ts": "export const link = 1;",
-};
+const guide = "areas/practices/guide/Guide.tsx";
+const profile = "areas/reviews/profile/Profile.tsx";
+const editor = "areas/practices/admin/editor/Editor.tsx";
+const catalog = "areas/practices/admin/catalog/index.ts";
+const useGuide = 'import { Guide } from "@/areas/practices/guide/Guide";';
 
-function debt(files: Record<string, string>, areas: unknown = AREAS): string[] {
+function violations(files: Record<string, string>) {
 	const root = mkdtempSync(path.join(tmpdir(), "webapp-areas-"));
 	try {
 		for (const [file, source] of Object.entries(files)) {
@@ -28,200 +20,138 @@ function debt(files: Record<string, string>, areas: unknown = AREAS): string[] {
 			mkdirSync(path.dirname(target), { recursive: true });
 			writeFileSync(target, source);
 		}
-		return [...measure(root, readTable(areas, "areas.json")).keys()];
+		return measure(root);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
 }
 
-void test("an area imports itself and the shared base, and a route imports any area", () => {
+void test("routes combine areas and features can import shared code and their own area", () => {
 	assert.deepEqual(
-		debt({
-			...BASE_FILES,
-			"components/guide/Guide.tsx":
-				'import { Button } from "@/components/ui/button"; import { useGuide } from "@/hooks/use-guide";',
-			"routes/index.tsx":
-				'import { Guide } from "@/components/guide/Guide"; import { Profile } from "@/components/profile/Profile";',
-		}),
-		[],
-	);
-});
-
-void test("static, type-only, lazy, re-exported and relative imports of another area are debt", () => {
-	for (const source of [
-		'import { Guide } from "@/components/guide/Guide";',
-		'import type { Guide } from "@/components/guide/Guide";',
-		'const load = () => import("@/components/guide/Guide");',
-		'export { Guide } from "@/components/guide/Guide";',
-		'export * from "../guide/Guide";',
-		'type Props = import("@/components/guide/Guide").Props;',
-		'let guide: typeof import("../guide/Guide");',
-		'const load = () => import(/* @vite-ignore */ "../guide/Guide");',
-	]) {
-		assert.deepEqual(
-			debt({ ...BASE_FILES, "components/profile/Profile.tsx": source }),
-			["reviews>practices:Profile>Guide"],
-			source,
-		);
-	}
-});
-
-void test("the shared base imports no area, and a story's import stays apart from a product import", () => {
-	const source = 'import { Guide } from "@/components/guide/Guide";';
-	assert.deepEqual(
-		debt({
-			...BASE_FILES,
-			"components/ui/button.tsx": source,
-			"components/ui/button.stories.tsx": source,
-			"hooks/use-anything.ts": 'import { link } from "@/lib/profile-links";',
-			"runtime/start.ts": 'import { link } from "@/lib/profile-links";',
-		}),
-		[
-			"base>practices:button.stories>Guide",
-			"base>practices:button>Guide",
-			"base>reviews:start>profile-links",
-			"base>reviews:use-anything>profile-links",
-		],
-	);
-});
-
-void test("a move into its area keeps every id", () => {
-	const guide = 'import { Editor } from "@/components/admin/editor/Editor";';
-	const editor = 'import { Guide } from "@/components/guide/Guide";';
-	const before = debt({
-		...BASE_FILES,
-		"components/guide/Guide.tsx": guide,
-		"components/admin/editor/Editor.tsx": editor,
-		"components/profile/Profile.tsx": editor,
-	});
-	const { "components/admin/editor/Editor.tsx": _editor, ...rest } = BASE_FILES;
-	const after = debt(
-		{
-			...rest,
-			"components/guide/Guide.tsx":
-				'import { Editor } from "@/areas/practices/admin/editor/Editor";',
-			"areas/practices/admin/editor/Editor.tsx": editor,
-			"components/profile/Profile.tsx": editor,
-		},
-		{ ...AREAS, practices: { components: ["guide"], hooks: ["use-guide"] } },
-	);
-	assert.deepEqual(before, ["practices:admin/editor<>guide", "reviews>practices:Profile>Guide"]);
-	assert.deepEqual(after, before);
-});
-
-void test("an import in a comment or a string is no import", () => {
-	assert.deepEqual(
-		debt({
-			...BASE_FILES,
-			"components/profile/Profile.tsx": `// import("../guide/Guide")\nconst text = 'import("../guide/Guide")';`,
-		}),
-		[],
-	);
-});
-
-void test("a stray file needs no place", () => {
-	assert.deepEqual(
-		debt({
-			...BASE_FILES,
-			"components/.DS_Store": "",
-			"components/README.md": "",
+		violations({
+			[guide]: 'import "@/components/ui/button"; import "@/areas/practices/hooks/use-guide";',
+			"areas/practices/hooks/use-guide.ts": "",
+			"components/ui/button.tsx": "",
+			[profile]: "",
+			"routes/index.tsx": useGuide + 'import "@/areas/reviews/profile/Profile";',
 			"areas/.DS_Store": "",
 		}),
 		[],
 	);
 });
 
-void test("a style sheet or image of another area is debt", () => {
-	assert.deepEqual(
-		debt({
-			...BASE_FILES,
-			"components/guide/guide.module.css": "",
-			"components/guide/guide.svg": "",
-			"components/guide/icon.svg": "",
-			"components/profile/Profile.tsx":
-				'import s from "@/components/guide/guide.module.css"; import "../guide/guide.svg"; import icon from "../guide/icon.svg?raw";',
-		}),
-		[
-			"reviews>practices:Profile>guide.module.css",
-			"reviews>practices:Profile>guide.svg",
-			"reviews>practices:Profile>icon.svg",
-		],
-	);
-});
-
-void test("folders of one area may import each other in one direction, and a story does not count", () => {
-	const editor = 'import { Editor } from "@/components/admin/editor/Editor";';
-	const guide = 'import { Guide } from "@/components/guide/Guide";';
-	const cases: Record<string, string>[] = [
-		{ "components/guide/Guide.tsx": editor, "components/admin/editor/Editor.stories.tsx": guide },
-		{ "components/admin/editor/Editor.tsx": guide, "components/guide/Guide.stories.tsx": editor },
-	];
-	for (const files of cases) {
-		assert.deepEqual(debt({ ...BASE_FILES, ...files }), []);
+void test("a dependency on another area is rejected in each form", () => {
+	for (const source of [
+		useGuide,
+		'import type { Guide } from "@/areas/practices/guide/Guide";',
+		'const load = () => import("@/areas/practices/guide/Guide");',
+		'export { Guide } from "@/areas/practices/guide/Guide";',
+		'export * from "../../practices/guide/Guide";',
+		'type Props = import ("@/areas/practices/guide/Guide").Props;',
+		'let guide: typeof import("../../practices/guide/Guide");',
+		'const load = () => import(/* @vite-ignore */ "../../practices/guide/Guide");',
+		"const load = () => import /* chunk */ (`@/areas/practices/guide/Guide`);",
+		'import "@/areas/practices/guide/Guide.js";',
+	]) {
+		assert.deepEqual(
+			violations({ [guide]: "", [profile]: source }),
+			[`${profile} imports ${guide}`],
+			source,
+		);
 	}
 });
 
-void test("an area that has moved completely keeps its name in the table", () => {
-	const {
-		"components/profile/Profile.tsx": _profile,
-		"lib/profile-links.ts": _links,
-		...rest
-	} = BASE_FILES;
-	const source = 'import { Guide } from "@/components/guide/Guide";';
+void test("the file path identifies violations even in stories, tests and modules with identical names", () => {
+	const files = [
+		"components/ui/button.tsx",
+		"components/ui/button.stories.tsx",
+		"hooks/use-guide.ts",
+		"lib/name.test.ts",
+		"runtime/start.ts",
+		profile,
+		"areas/reviews/detail/Profile.tsx",
+	];
 	assert.deepEqual(
-		debt(
-			{
-				...rest,
-				"areas/reviews/profile/Profile.tsx": source,
-				"areas/reviews/hooks/use-profile.ts": "",
-			},
-			{ ...AREAS, reviews: {} },
-		),
-		["reviews>practices:Profile>Guide"],
+		violations({ [guide]: "", ...Object.fromEntries(files.map((file) => [file, useGuide])) }),
+		files.toSorted().map((file) => `${file} imports ${guide}`),
 	);
 });
 
-void test("a folder that holds only images takes an entry", () => {
+void test("comments and strings are not imports", () => {
 	assert.deepEqual(
-		debt(
-			{
-				...BASE_FILES,
-				"components/art/logo.svg": "",
-				"components/profile/Profile.tsx": 'import logo from "@/components/art/logo.svg";',
-			},
-			{ ...AREAS, base: { components: ["ui", "art"] } },
-		),
+		violations({
+			[guide]: "",
+			[profile]: `// ${useGuide}\nconst text = 'import("@/areas/practices/guide/Guide")';`,
+		}),
 		[],
 	);
 });
 
-void test("a second import between modules of the same names is its own debt", () => {
-	const source = 'import { Guide } from "@/components/guide/Guide";';
+void test("an index file, style sheet or image still has an owner", () => {
+	const css = "areas/practices/guide/guide.module.css";
+	const svg = "areas/practices/guide/icon.svg";
 	assert.deepEqual(
-		debt({
-			...BASE_FILES,
-			"components/profile/Profile.tsx": source,
-			"components/profile/detail/Profile.tsx": source,
+		violations({
+			[css]: "",
+			[svg]: "",
+			[catalog]: "",
+			[profile]:
+				'import "@/areas/practices/admin/catalog"; import "@/areas/practices/guide/guide.module.css"; import icon from "../../practices/guide/icon.svg?raw";',
 		}),
-		["reviews>practices:Profile>Guide", "reviews>practices:Profile>Guide#2"],
+		[catalog, css, svg].map((file) => `${profile} imports ${file}`),
 	);
 });
 
-void test("the table covers every component folder once and names nothing that is gone", () => {
-	assert.throws(
-		() => debt({ ...BASE_FILES, "components/new/New.tsx": "" }),
-		/add components\/new to an area/u,
+void test("a production cycle can pass through several features, including two admin features", () => {
+	const useEditor = 'import "@/areas/practices/admin/editor/Editor";';
+	const useCatalog = 'import "@/areas/practices/admin/catalog";';
+	assert.deepEqual(violations({ [editor]: useGuide, [guide]: useEditor }), [
+		"Circular dependency: practices/admin/editor -> practices/guide -> practices/admin/editor",
+	]);
+	assert.deepEqual(violations({ [editor]: useGuide, [guide]: useCatalog, [catalog]: useEditor }), [
+		"Circular dependency: practices/admin/catalog -> practices/admin/editor -> practices/guide -> practices/admin/catalog",
+	]);
+	assert.deepEqual(
+		violations({
+			[editor]: useGuide,
+			[guide]: "",
+			"areas/practices/guide/Guide.stories.tsx": useEditor,
+		}),
+		[],
 	);
-	assert.throws(
-		() => debt({ ...BASE_FILES, "areas/unknown/New.tsx": "" }),
-		/has no area "unknown"/u,
-	);
-	assert.throws(() => debt({ ...BASE_FILES, "areas/base/New.tsx": "" }), /has no area "base"/u);
-	assert.throws(() => debt({ ...BASE_FILES, "lib/broken.ts": "import {" }), /lib\/broken\.ts/u);
-	const { "hooks/use-guide.ts": _hook, ...rest } = BASE_FILES;
-	assert.throws(() => debt(rest), /hooks\/use-guide matches no file/u);
-	assert.throws(
-		() => readTable({ a: { lib: ["x"] }, b: { lib: ["x"] } }, "areas.json"),
-		/lib\/x has two areas/u,
-	);
+});
+
+void test("reject an unknown area or a file that cannot be parsed", () => {
+	for (const area of ["base", "unknown"])
+		assert.throws(() => violations({ [`areas/${area}/New.tsx`]: "" }), /unknown product area/u);
+	assert.throws(() => violations({ "lib/broken.ts": "import {" }), /lib\/broken\.ts/u);
+});
+
+void test("a pattern composes a primitive, never the reverse", () => {
+	const button = "components/ui/button.tsx";
+	const pattern = "components/patterns/forms/Save.tsx";
+	const files = { [pattern]: 'import "@/components/ui/button";' };
+	assert.deepEqual(violations({ ...files, [button]: "" }), []);
+	for (const source of [
+		'import "../patterns/forms/Save";',
+		'export * from "@/components/patterns/forms/Save";',
+	]) {
+		assert.deepEqual(violations({ ...files, [button]: source }), [`${button} imports ${pattern}`]);
+	}
+});
+
+void test("shared components must have a layer and patterns must have a task", () => {
+	for (const file of [
+		"common/Save.tsx",
+		"layout/Save.tsx",
+		"Save.tsx",
+		"patterns/Save.tsx",
+		"patterns/misc/Save.tsx",
+		"patterns/practice-vocabulary/Save.tsx",
+	]) {
+		assert.throws(
+			() => violations({ [`components/${file}`]: "" }),
+			/unknown (?:component layer|pattern group)/u,
+		);
+	}
 });

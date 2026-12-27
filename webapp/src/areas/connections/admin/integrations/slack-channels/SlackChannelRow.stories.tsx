@@ -26,7 +26,6 @@ const channel: SlackMonitoredChannel = {
 const meta = preview.meta({
 	component: SlackChannelRow,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	decorators: [
 		(Story) => (
 			<Table>

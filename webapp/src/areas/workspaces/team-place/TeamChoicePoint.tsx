@@ -1,3 +1,4 @@
+import { keepFocus } from "@ui-sdk/core";
 import type { ReactElement } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -5,25 +6,20 @@ import { Button } from "@/components/ui/button";
 import type { TeamAnchor, TeamChoicePoint as TeamChoicePointData } from "./team-place-entries";
 import { TeamCitations } from "./TeamCitations";
 
+export const problemAnchorId = (problemId: string) => `problem-${problemId}`;
+
 export interface TeamChoicePointProps {
 	choicePoint: TeamChoicePointData;
 	anchorLink?: (anchor: TeamAnchor) => ReactElement;
-	/**
-	 * Opens the member's form to record the team's decision on this problem, with the prompt and the note template.
-	 * Without it, the options show alone.
-	 */
-	onRecordDecision?: (choicePoint: TeamChoicePointData) => void;
+	/** Open an empty decision form, link to an existing draft, or omit the action. */
+	decision?: "resume" | (() => void);
 }
 
 /**
  * The options Hephaestus proposes where a review leaves the team a real choice on one problem. They are proposals:
  * choosing one records nothing, and only a member's own Record writes the team's decision.
  */
-export function TeamChoicePoint({
-	choicePoint,
-	anchorLink,
-	onRecordDecision,
-}: TeamChoicePointProps) {
+export function TeamChoicePoint({ choicePoint, anchorLink, decision }: TeamChoicePointProps) {
 	return (
 		<section
 			aria-label="A choice for the team"
@@ -41,12 +37,27 @@ export function TeamChoicePoint({
 			<p className="text-muted-foreground">
 				Hephaestus proposes these options. A member records the team’s decision.
 			</p>
-			{onRecordDecision !== undefined && (
+			{decision === "resume" && (
 				<Button
 					variant="outline"
 					size="sm"
 					className="w-fit"
-					onClick={() => onRecordDecision(choicePoint)}
+					render={<a href={`#${problemAnchorId(choicePoint.problemId)}`} />}
+				>
+					Continue your decision
+				</Button>
+			)}
+			{typeof decision === "function" && (
+				<Button
+					variant="outline"
+					size="sm"
+					className="w-fit"
+					onClick={() => {
+						decision();
+						keepFocus(
+							() => document.getElementById(problemAnchorId(choicePoint.problemId)) ?? undefined,
+						);
+					}}
 				>
 					Record a decision
 				</Button>

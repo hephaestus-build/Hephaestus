@@ -9,10 +9,10 @@ import {
 	Users,
 } from "lucide-react";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { DocLink } from "@/components/common/DocLink";
-import { InlineLink } from "@/components/common/InlineLink";
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Card } from "@/components/ui/card";
+import { InlineLink } from "@/components/ui/inline-link";
 import type { DocKey } from "@/lib/doc-targets";
 import styles from "./LandingIllustration.module.css";
 
@@ -117,7 +117,7 @@ export function LandingExampleSection() {
 			<div className="mx-auto flex w-full max-w-6xl flex-col px-4 md:px-6">
 				<h2
 					id="landing-example-heading"
-					className="mb-8 type-display text-3xl text-balance sm:text-5xl"
+					className="mb-8 text-3xl type-display text-balance sm:text-5xl"
 				>
 					How Hephaestus gets to know you
 				</h2>
@@ -130,7 +130,7 @@ export function LandingExampleSection() {
 						</li>
 					))}
 				</ul>
-				<h2 className="max-w-3xl type-display text-3xl text-balance sm:text-5xl">
+				<h2 className="max-w-3xl text-3xl type-display text-balance sm:text-5xl">
 					Learn from a change you made.
 				</h2>
 				<p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
@@ -145,7 +145,7 @@ export function LandingExampleSection() {
 					{OTHER_READERS.map(({ ask, link, doc }) => (
 						<li key={link}>
 							<span className="text-muted-foreground">{ask}</span>{" "}
-							<DocLink doc={doc} className="inline-block py-0.5 font-medium">
+							<DocLink doc={doc} className="inline-block">
 								{link}
 							</DocLink>
 						</li>

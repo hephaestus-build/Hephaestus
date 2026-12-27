@@ -5,7 +5,6 @@ import { TakeBackTeamQuestion } from "./TakeBackTeamQuestion";
 
 const meta = preview.meta({
 	component: TakeBackTeamQuestion,
-	tags: ["autodocs"],
 	args: { onTakeBack: fn(), headingId: "project-review-discussion-heading" },
 });
 
@@ -21,10 +20,8 @@ export const Confirming = meta.story({
 	play: async ({ canvas, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Take back" }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Take back your question?" });
-		await expect(dialog).toHaveTextContent(
-			/Your question and your name leave the discussion for good/u,
-		);
-		await expect(dialog).toHaveTextContent(/answer to it loses its words/u);
+		await expect(dialog).toHaveTextContent(/A placeholder marks the removed message/u);
+		await expect(dialog).toHaveTextContent(/your name, your question and Hephaestus’s answer/u);
 		await expect(dialog).toHaveTextContent(/You cannot undo this\./u);
 		await expect(args.onTakeBack).not.toHaveBeenCalled();
 	},

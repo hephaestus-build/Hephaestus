@@ -1,3 +1,4 @@
+import { Section } from "@/components/patterns/page/Section";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 
@@ -17,14 +18,7 @@ export function BrowserAssistantSection({
 	onGrantedChange,
 }: BrowserAssistantSectionProps) {
 	return (
-		<section
-			id="browser-assistant"
-			className="scroll-mt-20 space-y-4"
-			aria-labelledby="browser-assistant-heading"
-		>
-			<h2 id="browser-assistant-heading" className="type-display text-xl">
-				Browser assistant
-			</h2>
+		<Section title="Browser assistant" size="lg">
 			<Field orientation="horizontal">
 				<FieldContent>
 					<FieldLabel>Let this browser’s assistant use Hephaestus pages</FieldLabel>
@@ -45,6 +39,6 @@ export function BrowserAssistantSection({
 					}}
 				/>
 			</Field>
-		</section>
+		</Section>
 	);
 }

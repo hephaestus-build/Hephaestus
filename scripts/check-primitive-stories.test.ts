@@ -35,6 +35,15 @@ void test("a primitive with no story fails", async () => {
 	assert.deepEqual(result.missing, ["card"]);
 });
 
+void test("UI SDK parts in a TypeScript module need a library entry and a story", async () => {
+	const result = await measureTree({
+		"index-links.ts": "export const {Root: IndexLinks, Link: IndexLink} = createParts(indexLinks);",
+		"chip.ts": "export const Chip = parts.Root;",
+		"chip.test.ts": "export const Unrelated = 1;",
+	});
+	assert.deepEqual(result.missing, ["chip", "index-links"]);
+});
+
 void test("a gallery story does not count for a primitive", async () => {
 	const result = await measureTree({ "card.tsx": COMPONENT, "motion.stories.tsx": "" });
 	assert.deepEqual(result.missing, ["card"]);
@@ -70,19 +79,25 @@ export { Tabs, TabsList };
 const DOCUMENTED_STORY = `const meta = preview.meta({
 	component: Tabs,
 	subcomponents: { TabsList },
-	tags: ["autodocs"],
 });
 export const Default = meta.story({ play: async ({ canvas }) => { await checkPattern(canvas.getByRole("tablist"), "tabs"); } });
 export const DarkMode = meta.story({ globals: { theme: "dark" } });
 `;
+
+void test("a typed preview keeps its component metadata", () => {
+	const typed = DOCUMENTED_STORY.replace(
+		"preview.meta",
+		'preview.type<{ args: Pick<TabsProps, "variant"> }>().meta',
+	);
+	assert.deepEqual(docsGaps(DOCUMENTED, typed, ["Tabs", "TabsList"]), []);
+});
 
 void test("a primitive that meets the docs standard has no gaps", () => {
 	assert.deepEqual(docsGaps(DOCUMENTED, DOCUMENTED_STORY, ["Tabs", "TabsList"]), []);
 });
 
 void test("each checked part of the docs standard is reported when it is missing", () => {
-	const story = DOCUMENTED_STORY.replace('\ttags: ["autodocs"],\n', "")
-		.replace("\tsubcomponents: { TabsList },\n", "")
+	const story = DOCUMENTED_STORY.replace("\tsubcomponents: { TabsList },\n", "")
 		.replace('globals: { theme: "dark" }', "args: {}")
 		.replace('await checkPattern(canvas.getByRole("tablist"), "tabs");', "");
 	const source = DOCUMENTED.replace(" * **Not for** steps of a task: use a stepper.\n", "").replace(
@@ -90,7 +105,6 @@ void test("each checked part of the docs standard is reported when it is missing
 		"https://example.invalid",
 	);
 	assert.deepEqual(docsGaps(source, story, ["Tabs", "TabsList"]), [
-		'the meta has no tags: ["autodocs"]',
 		"the JSDoc of Tabs has no **Use it** and **Not for** lines",
 		"subcomponents does not name TabsList",
 		"the JSDoc of Tabs has no link to its UI SDK docs",

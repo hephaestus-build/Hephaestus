@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { ChevronRightIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 /**
@@ -37,4 +38,16 @@ function KbdGroup({ className, ...props }: ComponentProps<"kbd">) {
 	);
 }
 
-export { Kbd, KbdGroup };
+/** Two successive presses. Use KbdGroup instead when the keys are held together. */
+function KbdSequence({ first, second }: { first: string; second: string }) {
+	return (
+		<span className="inline-flex items-center gap-1 text-muted-foreground" dir="ltr">
+			<Kbd>{first}</Kbd>
+			<ChevronRightIcon aria-hidden className="size-3" />
+			<span className="sr-only"> then </span>
+			<Kbd>{second}</Kbd>
+		</span>
+	);
+}
+
+export { Kbd, KbdGroup, KbdSequence };

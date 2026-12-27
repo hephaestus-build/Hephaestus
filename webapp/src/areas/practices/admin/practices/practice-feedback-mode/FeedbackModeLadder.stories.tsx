@@ -60,7 +60,6 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	tags: ["autodocs"],
 	render: (args) => (
 		<Stateful initial={args.value}>
 			{(value, setValue) => (

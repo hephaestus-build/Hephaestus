@@ -1,7 +1,8 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { type ComponentProps, type ReactElement, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactElement, useId } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import { addMonths, formatMonthLabel } from "./usage-utils";
 
@@ -14,21 +15,13 @@ export interface MonthNavigatorProps {
 export function MonthNavigator({ month, canGoNext, renderMonthLink }: MonthNavigatorProps) {
 	const label = formatMonthLabel(month);
 	const nextMonth = addMonths(month, 1);
-	const prevRef = useRef<HTMLAnchorElement>(null);
-
-	// Stepping onto the newest month unmounts the clicked link — it becomes the disabled button — so
-	// focus would otherwise fall to the document.
-	const [focusPreviousOnMonth, setFocusPreviousOnMonth] = useState<string | undefined>(undefined);
-	useEffect(() => {
-		if (month === focusPreviousOnMonth && !canGoNext) {
-			prevRef.current?.focus();
-		}
-	}, [month, canGoNext, focusPreviousOnMonth]);
+	const previousId = useId();
+	const focusPrevious = useFocusOnLeave(previousId);
 
 	return (
 		<div className="flex items-center gap-1">
 			{renderMonthLink(addMonths(month, -1), {
-				ref: prevRef,
+				id: previousId,
 				"aria-label": "Previous month",
 				className: buttonVariants({ variant: "outline", size: "icon-sm" }),
 				children: <ChevronLeft />,
@@ -39,9 +32,7 @@ export function MonthNavigator({ month, canGoNext, renderMonthLink }: MonthNavig
 					"aria-label": "Next month",
 					className: buttonVariants({ variant: "outline", size: "icon-sm" }),
 					children: <ChevronRight />,
-					onClick: () => {
-						setFocusPreviousOnMonth(nextMonth);
-					},
+					ref: focusPrevious,
 				})
 			) : (
 				<Button variant="outline" size="icon-sm" aria-label="Next month" disabled>

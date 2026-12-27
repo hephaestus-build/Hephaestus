@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 
 import type { TeamProjectRow } from "./team-projects";
 
@@ -23,7 +23,7 @@ export function RevokeTeamProjectJoinLinkDialog({
 		<ConfirmDialog
 			subject={team}
 			title={({ name }) => `Revoke the join link for Team ${name}?`}
-			description="The link stops working at once for everyone who has it. People who joined through it stay members. While the team mentor is on, you can make a new link with a new address."
+			description="The link stops working immediately. People who already joined stay members. You can create a new link while the team mentor is on."
 			confirmLabel="Revoke link"
 			onConfirm={onConfirm}
 			onClose={onClose}

@@ -13,9 +13,8 @@ import {
 } from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
 import { StandingCountsList } from "@/areas/reviews/vocabulary/StandingCountsList";
-import { InfoTip } from "@/components/common/InfoTip";
-import type { LoadState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
 import {
 	GROUP_COLORS_NOTE,
@@ -29,6 +28,7 @@ import {
 } from "@/components/practice-vocabulary/practice-group-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";
+import type { LoadState } from "@/lib/panel-state";
 
 import { FoldedPractices, FoldedStandingCell } from "./FoldedPractices";
 import { groupHasNoStandingYet, groupNoStandingYetReason } from "./practice-folds";

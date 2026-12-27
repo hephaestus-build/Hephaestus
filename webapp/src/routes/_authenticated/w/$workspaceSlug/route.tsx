@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, redirect, useMatch, useMatches } from "@tansta
 import { hasText } from "@/lib/text";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 
+import { cn } from "cn";
 import {
 	getPublicActivityOnboardingOptions,
 	getWorkspaceOptions,
@@ -11,7 +12,8 @@ import type { WorkspaceListItem } from "@/api/types.gen";
 import { usePublicActivityOnboarding } from "@/areas/workspaces/hooks/use-public-activity-onboarding";
 import { PublicActivityNotice } from "@/areas/workspaces/onboarding/PublicActivityNotice";
 import { noticeCannotOpenWorkspace } from "@/areas/workspaces/workspace/cannot-open-workspace";
-import { ModelLinkHostsContext } from "@/components/common/model-links";
+import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
+import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
 import { defaultWorkspace, useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import {
@@ -177,7 +179,7 @@ function WorkspaceLayout() {
 					{...onboarding}
 					workspaceName={workspace.displayName}
 					providerType={toScmProviderType(workspace.providerType)}
-					className={fullscreen ? "px-4 pt-4" : "pb-6"}
+					className={fullscreen ? cn(PAGE_GUTTERS, "pt-4") : "pb-6 @3xl/surface:pb-8"}
 				/>
 			)}
 			<Outlet />

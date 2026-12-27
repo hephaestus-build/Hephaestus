@@ -6,7 +6,6 @@ import { InstancePublicActivityCard } from "./InstancePublicActivityCard";
 const meta = preview.meta({
 	component: InstancePublicActivityCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", allowed: false, pending: false },
 		onAllowedChange: fn(),

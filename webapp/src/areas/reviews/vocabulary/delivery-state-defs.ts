@@ -14,7 +14,7 @@ import {
 	type StatusDef,
 	type StatusDefs,
 	UNKNOWN_STATUS_DEF,
-} from "@/components/common/status-def";
+} from "@/components/patterns/status/status-def";
 
 import type { ReviewFeedback } from "@/api/types.gen";
 import {

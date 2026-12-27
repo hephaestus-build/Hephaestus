@@ -52,7 +52,6 @@ const connected = {
 const meta = preview.meta({
 	component: WorkspaceSlackConnectionSettings,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({

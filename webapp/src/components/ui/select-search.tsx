@@ -12,6 +12,7 @@ import { cn } from "cn";
 
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
 import { buttonVariants } from "@/components/ui/button";
+import { SelectItems } from "@/components/ui/select";
 
 // The parts a searchable, clearable `Select` adds. They live apart from `select.tsx`, so a route
 // with only a plain `Select` does not load them (webapp/AGENTS.md § Routing, the bundle budget).
@@ -61,10 +62,10 @@ type SelectListProps = Omit<
 	AccessibleNameProps;
 
 /**
- * The listbox under a `SelectInput`, which scrolls while the search field stays in view. UI SDK hides
- * the items the search does not match.
+ * The list scrolls under a fixed search field. Omit children to show the matching options
+ * from the root, or supply SelectItem children for custom rows.
  */
-function SelectList({ className, ...props }: SelectListProps) {
+function SelectList({ className, children, ...props }: SelectListProps) {
 	return (
 		<SelectListPrimitive
 			className={cn(
@@ -72,7 +73,9 @@ function SelectList({ className, ...props }: SelectListProps) {
 				className,
 			)}
 			{...props}
-		/>
+		>
+			{children ?? <SelectItems />}
+		</SelectListPrimitive>
 	);
 }
 

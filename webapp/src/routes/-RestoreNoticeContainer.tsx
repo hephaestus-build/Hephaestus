@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
+import { PageNotice } from "@/components/patterns/page/StandardPageSurface";
 
-import { RestoreNoticeBanner } from "@/components/layout/RestoreNoticeBanner";
+import { RestoreNoticeBanner } from "@/components/patterns/status/RestoreNoticeBanner";
 import { useRestoreNotice } from "@/hooks/use-restore-notice";
 
 /**
@@ -18,8 +19,8 @@ export default function RestoreNoticeContainer({ showBanner }: { showBanner: boo
 		return null;
 	}
 	return (
-		<div className="px-4 pt-3">
+		<PageNotice>
 			<RestoreNoticeBanner state={banner} onDismiss={onDismiss} />
-		</div>
+		</PageNotice>
 	);
 }

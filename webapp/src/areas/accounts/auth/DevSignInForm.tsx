@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { hasText } from "@/lib/text";
@@ -21,6 +21,9 @@ export function DevSignInForm({
 	const [signInError, setSignInError] = useState<string>();
 
 	const submit = async () => {
+		if (pending) {
+			return;
+		}
 		const name = username.trim() || "dev-admin";
 		setPending(true);
 		setSignInError(undefined);
@@ -35,14 +38,13 @@ export function DevSignInForm({
 	return (
 		<div className="flex flex-col gap-2 rounded-md border border-dashed border-warning/50 bg-warning/5 p-3">
 			<p className="text-xs font-medium text-muted-foreground">Dev sign-in (non-production)</p>
-			{/* aria-live: the error arrives after the button is pressed, so nothing announces it. */}
-			<div aria-live="assertive" aria-atomic="true">
+			<AlertRegion priority="assertive">
 				{hasText(signInError) ? (
 					<Alert variant="destructive">
 						<AlertDescription>{signInError}</AlertDescription>
 					</Alert>
 				) : null}
-			</div>
+			</AlertRegion>
 			<form
 				className="flex flex-col gap-2"
 				onSubmit={(e) => {
@@ -55,9 +57,9 @@ export function DevSignInForm({
 					placeholder="username"
 					value={username}
 					disabled={pending}
-					onChange={(e) => setUsername(e.target.value)}
+					onValueChange={setUsername}
 				/>
-				<Button type="submit" variant="outline" disabled={pending} className="w-full">
+				<Button type="submit" variant="outline" pending={pending} className="w-full">
 					Continue as dev admin
 				</Button>
 			</form>

@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { LlmModelCapabilities } from "./LlmModelCapabilities";
 
@@ -9,14 +10,15 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 });
 
-export const Default = meta.story();
-/** No test has finished, after a save, at start or from the button. */
-export const Unknown = meta.story({
-	play: async ({ canvas }) => {
+/** Test the model before deciding whether reviews can require a tool call. */
+export const Default = meta.story({
+	name: "Not tested",
+	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(
 			"Not tested. No test has finished, so reviews let the model decide when to call the tool.",
 		);
-		await expect(canvas.getByRole("button", { name: "Test tool choice" })).toBeEnabled();
+		await userEvent.click(canvas.getByRole("button", { name: "Test tool choice" }));
+		await expect(args.onProbe).toHaveBeenCalledOnce();
 	},
 });
 export const Supported = meta.story({
@@ -47,9 +49,8 @@ export const Testing = meta.story({
 });
 export const TestFailed = meta.story({
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("The provider did not answer. The previous result is kept."),
-		).toBeVisible();
+		await expect(canvas.getByRole("alert")).toHaveTextContent("The provider did not answer.");
+		await expect(canvas.getByRole("button", { name: "Test tool choice" })).toBeEnabled();
 	},
 	args: {
 		test: {
@@ -77,5 +78,6 @@ export const SupportedAfterUnfinishedTest = meta.story({
 export const MobileReflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
+	play: expectNoPageOverflow,
 	args: { supported: true },
 });

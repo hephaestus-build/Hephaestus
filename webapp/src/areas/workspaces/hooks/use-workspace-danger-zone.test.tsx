@@ -190,7 +190,7 @@ describe("useWorkspaceDangerZone", () => {
 		fireEvent.click(confirmButton());
 
 		const ask = await screen.findByRole("dialog", { name: "Confirm access" }, WAIT);
-		expect(ask.textContent).toContain("sign-in from the last 5 minutes");
+		await within(ask).findByText(/within 5 minutes/u);
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull(), WAIT);
 		expect(toast.error).not.toHaveBeenCalled();
 	});

@@ -1,22 +1,27 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { Separator } from "@/components/ui/separator";
+import { DotSeparator, Separator } from "@/components/ui/separator";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 /** Use a decorative line when the surrounding content already conveys the division. */
-const meta = preview.meta({
+const meta = preview.type<{ args: { muted?: boolean } }>().meta({
 	component: Separator,
-	tags: ["autodocs"],
+	subcomponents: { DotSeparator },
 	globals: { viewport: { value: "reflow" } },
 });
 
 export const Horizontal = meta.story({
-	args: { "aria-label": "Archived reviews" },
+	parameters: { controls: { include: ["orientation", "decorative"] } },
+	args: { orientation: "horizontal", decorative: false },
+	argTypes: {
+		orientation: { control: "inline-radio", options: ["horizontal", "vertical"] },
+		decorative: { control: "boolean" },
+	},
 	render: (args) => (
-		<div className="grid gap-3">
+		<div className={args.orientation === "vertical" ? "flex items-center gap-3" : "grid gap-3"}>
 			<p>Reviews to read</p>
-			<Separator {...args} />
+			<Separator {...args} aria-label={args.decorative === true ? undefined : "Archived reviews"} />
 			<p>Reviews you archived</p>
 		</div>
 	),
@@ -71,8 +76,27 @@ export const Decorative = meta.story({
 	},
 });
 
+/** Inline facts use the line height of the text. A flex row supplies its own gap. */
+export const BetweenFacts = meta.story({
+	args: { muted: false },
+	parameters: { controls: { include: ["muted"] } },
+	argTypes: { muted: { control: "boolean", description: "Use a quieter dot between facts." } },
+	render: ({ muted }) => (
+		<div className="grid gap-3 text-sm">
+			<p>
+				Pull request #42
+				<DotSeparator inline muted={muted} />
+				Updated yesterday
+			</p>
+			<div className="flex items-center gap-2">
+				<span>3 reviews</span>
+				<DotSeparator muted={muted} />
+				<span>2 comments</span>
+			</div>
+		</div>
+	),
+});
 export const DarkMode = meta.story({
 	...Horizontal.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });
