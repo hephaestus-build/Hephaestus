@@ -190,6 +190,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AfterCommitCheckpoint;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -957,7 +958,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 identity.jobId(),
                 identity.attempt(),
                 List.of(new SubmittedResultDTO(
-                        practiceSlug, sent.itemId(), sent.itemVersion(), sent.candidate(), sent.readReceipts())),
+                        practiceSlug, sent.itemId(), sent.itemVersion(), sent.candidate(), sent.readReceipts(), null)),
                 List.of(),
                 null);
     }
@@ -1106,7 +1107,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemId(),
                                     sent.itemVersion(),
                                     sent.candidate(),
-                                    sent.readReceipts())),
+                                    sent.readReceipts(),
+                                    null)),
                             List.of(),
                             null));
             var sealed = compositionAdmissions.admit(
@@ -1127,6 +1129,76 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo("WITHHELD/EXECUTION_FAILED");
             assertThat(resultIds(review)).hasSize(1);
         }
+    }
+
+    /** Each answer of a workflow package stands alone: one refused step path, and one practice without an answer. */
+    @Test
+    void shouldSealTheAnswersOfAPackageWithTheStepsThatGaveThem() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var second = sibling(review, "second-answer", DefinitionTestFixtures.definition());
+            var third = sibling(review, "no-answer", DefinitionTestFixtures.definition());
+            var identity = review.identity();
+            owner.update("""
+                    UPDATE review_job j SET evidence_copy_id=(SELECT c.id FROM person_evidence_copy c
+                      WHERE c.job_id=j.id AND c.workspace_id=j.workspace_id AND c.state='READY') WHERE j.id=?
+                    """, identity.jobId());
+            ReviewStepFixtures.succeeded(owner, identity.jobId(), "check-issue/check-practice");
+
+            assertThatThrownBy(() -> admission.stage(
+                            identity, answer(review, review.practiceSlug(), "check-issue/another-step")))
+                    .isInstanceOf(AdmissionConflictException.class);
+            admission.stage(identity, answer(review, second.getSlug(), "check-issue/check-practice"));
+            admission.stage(
+                    identity,
+                    new AdmissionRequestDTO(
+                            3,
+                            review.reviewId(),
+                            identity.jobId(),
+                            identity.attempt(),
+                            List.of(),
+                            List.of(new RuntimeNonResultDTO(third.getSlug(), ReviewStopReason.ANSWER_CONFLICT)),
+                            null));
+            admission.stage(identity, answer(review, review.practiceSlug(), "check-issue/check-practice"));
+            assertThat(resultIds(review)).as("before the seal").isEmpty();
+
+            var sealed = compositionAdmissions.admit(
+                    identity,
+                    new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
+                    () -> {});
+
+            assertThat(sealed.admitted()).hasSize(2);
+            assertThat(jdbc.queryForList(
+                            "SELECT concat_ws('/', state, reason, detail->>'stepPath') FROM review_item"
+                                    + " WHERE workspace_id=? AND review_id=? ORDER BY practice_id",
+                            String.class,
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .containsExactlyInAnyOrder(
+                            "JUDGED/check-issue/check-practice",
+                            "JUDGED/check-issue/check-practice",
+                            "WITHHELD/ANSWER_CONFLICT");
+        }
+    }
+
+    /** The first result of {@link #request(ClaimedReview)} for this practice, as a step of a package gave it. */
+    private AdmissionRequestDTO answer(ClaimedReview review, String practiceSlug, String stepPath) {
+        var identity = review.identity();
+        var sent = request(review).results().getFirst();
+        return new AdmissionRequestDTO(
+                3,
+                review.reviewId(),
+                identity.jobId(),
+                identity.attempt(),
+                List.of(new SubmittedResultDTO(
+                        practiceSlug,
+                        sent.itemId(),
+                        sent.itemVersion(),
+                        sent.candidate(),
+                        sent.readReceipts(),
+                        stepPath)),
+                List.of(),
+                null);
     }
 
     @Test
@@ -1166,7 +1238,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemId(),
                                     sent.itemVersion(),
                                     sent.candidate(),
-                                    sent.readReceipts())),
+                                    sent.readReceipts(),
+                                    null)),
                             List.of(),
                             null));
             assertThat(compositionBases
@@ -2170,7 +2243,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemId(),
                                     sent.itemVersion(),
                                     sent.candidate(),
-                                    sent.readReceipts())),
+                                    sent.readReceipts(),
+                                    null)),
                             List.of(),
                             null));
             compositionAdmissions.admit(
@@ -4188,13 +4262,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     valid.itemId(),
                                     valid.itemVersion(),
                                     misquoted,
-                                    valid.readReceipts()),
+                                    valid.readReceipts(),
+                                    null),
                             new SubmittedResultDTO(
                                     sibling.getSlug(),
                                     valid.itemId(),
                                     valid.itemVersion(),
                                     valid.candidate(),
-                                    valid.readReceipts())),
+                                    valid.readReceipts(),
+                                    null)),
                     List.of(),
                     null);
 
@@ -4268,7 +4344,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     sent.itemId(),
                                     sent.itemVersion(),
                                     sent.candidate(),
-                                    sent.readReceipts())),
+                                    sent.readReceipts(),
+                                    null)),
                     List.of(),
                     null);
 
@@ -5614,7 +5691,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     submitted.itemId(),
                                     submitted.itemVersion(),
                                     candidate,
-                                    submitted.readReceipts())),
+                                    submitted.readReceipts(),
+                                    null)),
                             List.of(),
                             null));
             var result = response.admitted().getFirst();
@@ -5715,7 +5793,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                         submitted.itemId(),
                                         submitted.itemVersion(),
                                         submitted.candidate(),
-                                        submitted.readReceipts())),
+                                        submitted.readReceipts(),
+                                        null)),
                         List.of(),
                         null);
             }
@@ -7456,7 +7535,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         Long.toString(review.item().itemId()),
                         review.itemVersion(),
                         candidate,
-                        List.of())),
+                        List.of(),
+                        null)),
                 List.of(),
                 null);
     }
@@ -7488,7 +7568,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         Long.toString(review.item().itemId()),
                         review.itemVersion(),
                         candidate,
-                        List.of())),
+                        List.of(),
+                        null)),
                 List.of(),
                 null);
     }
@@ -7513,7 +7594,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         Long.toString(review.item().itemId()),
                         review.itemVersion(),
                         candidate,
-                        List.of())),
+                        List.of(),
+                        null)),
                 List.of(),
                 null);
     }

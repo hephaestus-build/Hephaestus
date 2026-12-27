@@ -4,7 +4,7 @@
 
 The programs of a review can store each step that they finish.
 If a server is lost, the next attempt gets the stored steps back and does not pay for them again.
-No review uses this yet.
+A review uses this only for practices that come from a workflow package.
 Hephaestus deletes the contents of the steps 14 days after a review ends (`AGENT_PAYLOAD_RETENTION`).
 The erasure of a person deletes the steps of each review whose copy of the work names the person.
 The new metric `practice_review_steps_ended_total` counts the steps by kind, status and reason.

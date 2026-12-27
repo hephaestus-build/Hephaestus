@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Row;
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
- * The one read of a review's steps, for staff of its workspace. When the review is about a person's own work, it keeps
+ * What others read of a review's steps. Staging asks whether a step ended well. Staff of the workspace read them all. When the review is about a person's own work, it keeps
  * from them the contents, the error and the start of a step, and the digests that are made from the contents: a round of
  * a loop has a number there. The caller has admitted the reader to the review.
  */
@@ -44,6 +45,15 @@ public class ReviewStepQuery {
     /** One try with its contents. */
     public Optional<ReviewStepView> one(long workspaceId, UUID reviewId, UUID stepId) {
         return read(workspaceId, reviewId, stepId).stream().findFirst();
+    }
+
+    /** Whether the step ended well for this job, on the copy of the work that the job has now. */
+    public boolean succeeded(ReviewJob job, String path) {
+        UUID copy = job.getEvidenceCopyId();
+        if (copy == null) return false;
+        owners.ofWorkspaceJob(job.getWorkspaceId());
+        return !steps.findSuccesses(job.getWorkspaceId(), job.getId(), copy, new String[] {path})
+                .isEmpty();
     }
 
     private List<ReviewStepView> read(long workspaceId, UUID reviewId, @Nullable UUID stepId) {

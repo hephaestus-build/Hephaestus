@@ -14,8 +14,8 @@ class SubmissionContractTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"Bad_slug, 2, v1, practice slug", "clear-names, 02, v1, item id", "clear-names, 2, ' ', item version"})
     void shouldRejectAnInvalidAssignmentReference(String slug, String id, String version, String field) {
-        assertThatThrownBy(
-                        () -> new SubmittedResultDTO(slug, id, version, new JsonMapper().createObjectNode(), List.of()))
+        assertThatThrownBy(() ->
+                        new SubmittedResultDTO(slug, id, version, new JsonMapper().createObjectNode(), List.of(), null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid " + field);
     }
@@ -23,7 +23,7 @@ class SubmissionContractTest extends BaseUnitTest {
     @Test
     void shouldRejectAnOversizedItemVersion() {
         assertThatThrownBy(() -> new SubmittedResultDTO(
-                        "clear-names", "2", "v".repeat(1025), new JsonMapper().createObjectNode(), List.of()))
+                        "clear-names", "2", "v".repeat(1025), new JsonMapper().createObjectNode(), List.of(), null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid item version");
     }

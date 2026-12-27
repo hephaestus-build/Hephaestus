@@ -166,7 +166,8 @@ class WorkPlaceHandoffEnrolmentTest extends BaseUnitTest {
                                 "a",
                                 null,
                                 mapper.createObjectNode(),
-                                "NOT_RUN"),
+                                "NOT_RUN",
+                                null),
                         staged(other, expiry.minusSeconds(30)),
                         staged(assignment.id(), expiry)));
         when(handoffs.insertOnce(any())).thenReturn(1);
@@ -242,7 +243,7 @@ class WorkPlaceHandoffEnrolmentTest extends BaseUnitTest {
         var evidence = mapper.createObjectNode()
                 .put("copyId", UUID.randomUUID().toString())
                 .put("expiresAt", expiry.toString());
-        return new StagedPractice(id, 0, "digest", mock(ResultCandidate.class), evidence, null);
+        return new StagedPractice(id, 0, "digest", mock(ResultCandidate.class), evidence, null, null);
     }
 
     private void skipped(String reason) {

@@ -189,7 +189,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getReviewId(),
                 job.getId(),
                 0,
-                List.of(new SubmittedResultDTO(slug, "2", version, candidate, List.of())),
+                List.of(new SubmittedResultDTO(slug, "2", version, candidate, List.of(), null)),
                 List.of(),
                 null);
     }
@@ -356,7 +356,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getReviewId(),
                 job.getId(),
                 0,
-                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, receipts)),
+                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, receipts, null)),
                 List.of(),
                 null);
     }
@@ -1174,7 +1174,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         when(assignments.admissible(job)).thenReturn(List.of(first, second));
 
         var valid = submission("clear-names", "docs:one").results().getFirst();
-        var malformed = new SubmittedResultDTO("other-practice", "2", "docs:one", mapper.createObjectNode(), List.of());
+        var malformed =
+                new SubmittedResultDTO("other-practice", "2", "docs:one", mapper.createObjectNode(), List.of(), null);
         var prepared = prepare(
                 job,
                 new AdmissionRequestDTO(
@@ -1509,7 +1510,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getReviewId(),
                 job.getId(),
                 0,
-                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, List.of())),
+                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, List.of(), null)),
                 List.of(),
                 null);
     }

@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,6 +63,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
     private final ReviewCompositionBasisRepository bases = mock(ReviewCompositionBasisRepository.class);
+    private final ReviewStepQuery steps = mock(ReviewStepQuery.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final AdmissionIdentity identity = new AdmissionIdentity(job.getId(), 1, 0, job.getRunId());
     private final PracticeResultStaging staging = new PracticeResultStaging(
@@ -75,7 +77,8 @@ class PracticeResultStagingTest extends BaseUnitTest {
             mapper,
             new PracticeCatalogInjector(mapper),
             mock(ReviewJobRepository.class),
-            ResultAdmissionServiceTest.legacyProducer(mock(ApplicationEventPublisher.class)));
+            ResultAdmissionServiceTest.legacyProducer(mock(ApplicationEventPublisher.class)),
+            steps);
 
     /** The pinned practice asks two questions, so a stage request can carry answers to them. */
     private static final ReviewAssignmentSnapshot ASKING = RuntimeReviewTestData.asking(
@@ -99,7 +102,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
     }
 
     private SubmittedResultDTO result() {
-        return new SubmittedResultDTO(SLUG, "2", "docs:one", mapper.createObjectNode(), List.of());
+        return new SubmittedResultDTO(SLUG, "2", "docs:one", mapper.createObjectNode(), List.of(), null);
     }
 
     private String digest(AdmissionRequestDTO request) {
@@ -110,7 +113,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(store.receipt(1, job.getReviewId(), job.getId(), assignment.id()))
                 .thenReturn(Optional.of(new PracticeStagingStore.StagedPractice(
-                        assignment.id(), 0, digest, null, mapper.createObjectNode(), null)));
+                        assignment.id(), 0, digest, null, mapper.createObjectNode(), null, null)));
     }
 
     private StageResponseDTO stage(AdmissionRequestDTO request) {

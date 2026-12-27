@@ -113,6 +113,15 @@ Its own reads count for each practice that they were made for. A read outside `c
 
 The runner stages each answer when the program ends, also after a failure, a deadline or a lost gateway. Only a cancel stages nothing.
 The run's own step succeeds only when each practice has its end.
+A staged answer names the step of the `ctx.review` call that gave it. The server accepts only a step that succeeded for this job on its current copy of the work, and stores the step beside the practice.
+
+An answer that does not count ends its practice alone, with a stop reason:
+
+| Stop reason | What the program did |
+| --- | --- |
+| `ANSWER_CONFLICT` | It gave two different answers |
+| `ANSWER_MISSING` | It ended without a failure and gave no answer |
+| `ANSWER_INVALID` | It gave something else than what `ctx.review` returned for this practice |
 
 A practice stays open for another attempt if the program throws, the provider does not answer or the time ends.
 A program that throws in each attempt uses the job's retries. A step that succeeded is not paid again.

@@ -261,6 +261,23 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 .isZero();
     }
 
+    @Test
+    void shouldNameAStepAsSucceededOnlyForItsJobAndTheCopyThatTheJobHasNow() {
+        done("judge", "1");
+        steps.begin(fence(), step("open"));
+        assertThat(query.succeeded(job(), "judge")).isTrue();
+        assertThat(query.succeeded(job(), "open")).isFalse();
+        assertThat(query.succeeded(job(), "missing")).isFalse();
+
+        copy(review, "COMPLETE");
+        assertThat(query.succeeded(job(), "judge")).as("another copy").isFalse();
+
+        done("judge", "1");
+        review = running(data.onOtherWork(scenario));
+        copy(review, "COMPLETE");
+        assertThat(query.succeeded(job(), "judge")).as("another job").isFalse();
+    }
+
     /** A success whose contents are gone is no empty output, and it is no error of the database. */
     @Test
     void shouldEndAReviewWhoseSuccessLostItsContents() {

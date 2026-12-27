@@ -115,6 +115,7 @@ const reviewOutputSchema = z.object({
 });
 
 interface ReviewDone {
+	stepPath: StepPath;
 	candidate: Candidate;
 	answers: StoredAnswer[] | undefined;
 }
@@ -378,7 +379,11 @@ export async function runWorkflowRun(
 				throw new UnratedError("refused", `the review is not valid: ${shown.reasonCode}`);
 			}
 			const known = reviews.get(key) ?? new Map<string, ReviewDone>();
-			known.set(canonicalJson(shown.candidate), { candidate, answers: output.answers });
+			known.set(canonicalJson(shown.candidate), {
+				stepPath: done.path,
+				candidate,
+				answers: output.answers,
+			});
 			reviews.set(key, known);
 			return shown.candidate;
 		};
@@ -409,6 +414,7 @@ export async function runWorkflowRun(
 	/** Keeps what the program answered for one practice, or why it has no answer. */
 	function keep({ key, slug }: Assignment & { slug: string }, end: AssignmentOutcome | undefined) {
 		if (end?.status === "refused") {
+			records.workflowAnswers.set(slug, { refused: end.reason });
 			failed(slug, "invalid-candidate", `the program's answer does not count: ${end.reason}`);
 			return;
 		}
@@ -442,6 +448,7 @@ export async function runWorkflowRun(
 		} else {
 			records.questionAnswers.set(slug, done.answers);
 		}
+		records.workflowAnswers.set(slug, { stepPath: done.stepPath });
 		records.assignmentReceipts.set(slug, readReceipts);
 		records.reviewState.set(slug, candidate);
 	}

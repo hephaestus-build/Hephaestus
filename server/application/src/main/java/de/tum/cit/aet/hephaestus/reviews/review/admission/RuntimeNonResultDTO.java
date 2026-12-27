@@ -20,7 +20,10 @@ public record RuntimeNonResultDTO(
                         ReviewStopReason.CANCELLED,
                         ReviewStopReason.MODEL_UNAVAILABLE,
                         ReviewStopReason.EXECUTION_FAILED,
-                        ReviewStopReason.EXECUTION_INCOMPLETE)
+                        ReviewStopReason.EXECUTION_INCOMPLETE,
+                        ReviewStopReason.ANSWER_CONFLICT,
+                        ReviewStopReason.ANSWER_MISSING,
+                        ReviewStopReason.ANSWER_INVALID)
                 .contains(reason))
             throw new IllegalArgumentException("A runtime non-result requires an execution stop reason");
     }

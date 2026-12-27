@@ -191,7 +191,7 @@ const stepsOf = (kind: string) => steps.filter((step) => step.kind === kind);
 
 void describe("one run of a workflow package", () => {
 	void test("reads once, reviews each practice in its own step and stages each answer", async () => {
-		const { exit, outcomeOf, coverageOf, asked, admitted } = await attempt();
+		const { exit, staged, outcomeOf, coverageOf, asked, admitted } = await attempt();
 		assert.equal(exit.status, 0, exit.stderr);
 		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["NOT_MET", "NOT_MET"]);
 		assert.deepEqual(asked, [A, B]);
@@ -213,6 +213,10 @@ void describe("one run of a workflow package", () => {
 		assert.deepEqual([a.dependsOn, b.dependsOn], [[read.path], [read.path]]);
 		assert.ok(steps.every((step) => step.workflowDigest === DIGEST));
 		assert.deepEqual(root.output, { answered: 2, unknownAnswers: 0 });
+		assert.deepEqual(
+			[A, B].map((slug) => field(staged.get(slug), "stepPath")),
+			[a.path, b.path],
+		);
 
 		// The read step names its source and digest, and none of its text.
 		const record = field(read.output, "reads");
@@ -231,12 +235,13 @@ void describe("one run of a workflow package", () => {
 	});
 
 	void test("leaves the practices without a package on their own path", async () => {
-		const { exit, outcomeOf } = await attempt({
+		const { exit, staged, outcomeOf } = await attempt({
 			practices: [{ slug: A }, { slug: "alone" }, { slug: B }],
 		});
 		assert.equal(exit.status, 0, exit.stderr);
 		assert.deepEqual([A, B, "alone"].map(outcomeOf), ["NOT_MET", "NOT_MET", "NOT_MET"]);
 		assert.equal(stepsOf("AGENT").length, 2);
+		assert.equal(field(staged.get("alone"), "stepPath"), undefined);
 	});
 
 	void test("does not show the program a practice that a newer review replaced", async () => {
@@ -278,16 +283,23 @@ void describe("a practice of a run", () => {
 		);
 	});
 
-	void test("without an answer of the program ends as a gap", async () => {
-		const { outcomeOf } = await attempt({
-			program: `
+	for (const [reason, given] of [
+		["ANSWER_MISSING", ""],
+		["ANSWER_INVALID", `ctx.answer(a, { ...first, summary: "Mine." });`],
+		["ANSWER_CONFLICT", `ctx.answer(a, first); ctx.answer(a, { ...first, summary: "Mine." });`],
+	] as const) {
+		void test(`ends with ${reason} beside the answer to the other one`, async () => {
+			const { outcomeOf } = await attempt({
+				program: `
 				const [a, b] = ctx.assignments;
-				await ctx.review("check-practice", a);
+				const first = await ctx.review("check-practice", a);
+				${given}
 				ctx.answer(b, await ctx.review("check-practice", b));`,
+			});
+			assert.deepEqual([outcomeOf(A), outcomeOf(B)], [reason, "NOT_MET"]);
+			assert.equal(stepsOf("WORKFLOW")[0]?.status, "SUCCEEDED");
 		});
-		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["EXECUTION_FAILED", "NOT_MET"]);
-		assert.equal(stepsOf("WORKFLOW")[0]?.status, "SUCCEEDED");
-	});
+	}
 
 	void test("keeps its answer when the program fails after it, and the open one goes on later", async () => {
 		const first = await attempt({

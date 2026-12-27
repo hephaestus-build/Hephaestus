@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore.StagedPractice
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import java.time.Instant;
 import java.util.Base64;
@@ -62,6 +63,7 @@ public class PracticeResultStaging {
     private final PracticeCatalogInjector catalog;
     private final ReviewJobRepository jobs;
     private final FeedbackProducerSelection producers;
+    private final ReviewStepQuery steps;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public StageResponseDTO stage(
@@ -79,6 +81,10 @@ public class PracticeResultStaging {
             return new StageResponseDTO(slug, digest);
         }
         if (ResultAdmissionService.isAdmitted(job)) throw new AdmissionConflictException();
+        String stepPath = request.results().isEmpty()
+                ? null
+                : request.results().getFirst().stepPath();
+        if (stepPath != null && !steps.succeeded(job, stepPath)) throw new AdmissionConflictException();
         output.prepareStage(job, request, (owned, candidates) -> {
                     var original =
                             reads.originalCompositionInputs(identity).orElseThrow(AdmissionConflictException::new);
@@ -129,7 +135,8 @@ public class PracticeResultStaging {
                                     digest,
                                     candidates.isEmpty() ? null : candidates.getFirst(),
                                     evidence,
-                                    null));
+                                    null,
+                                    stepPath));
                     storeCompositionInputs(owned, copy, expires, original);
                 })
                 .record(job);

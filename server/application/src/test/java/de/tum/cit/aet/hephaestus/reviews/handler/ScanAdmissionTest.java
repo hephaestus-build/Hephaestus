@@ -250,7 +250,7 @@ class ScanAdmissionTest extends BaseUnitTest {
                 new SourceGapMeters(new SimpleMeterRegistry()));
         var assigned = assignment();
         var entry = new SubmittedResultDTO(
-                assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts);
+                assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts, null);
         service.prepareStage(
                         job,
                         new AdmissionRequestDTO(3, job.getReviewId(), job.getId(), 0, List.of(entry), List.of(), null),

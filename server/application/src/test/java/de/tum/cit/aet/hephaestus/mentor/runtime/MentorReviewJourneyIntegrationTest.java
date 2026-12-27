@@ -1628,7 +1628,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                                 main.itemId(),
                                 main.itemVersion(),
                                 notMetCandidate("Cover the failure branch in the test."),
-                                List.of())),
+                                List.of(),
+                                null)),
                         List.of(),
                         null));
         var admitted = seal(review);
@@ -1869,7 +1870,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                                     main.itemId(),
                                     main.itemVersion(),
                                     notMetCandidate(withheldText),
-                                    List.of())),
+                                    List.of(),
+                                    null)),
                             List.of(),
                             null));
             // The sibling's captured evidence expired before the seal, so the seal withholds its result.
@@ -2466,7 +2468,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                         Long.toString(review.item().itemId()),
                         review.itemVersion(),
                         candidate,
-                        List.of())),
+                        List.of(),
+                        null)),
                 List.of(),
                 null);
     }

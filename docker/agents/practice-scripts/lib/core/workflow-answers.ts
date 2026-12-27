@@ -11,10 +11,13 @@ export interface WorkflowFailure {
 	error: string;
 }
 
+/** Why an answer does not count. `ReviewStopReason` of the server has the same names. */
+export type AnswerRefusal = "ANSWER_CONFLICT" | "ANSWER_MISSING" | "ANSWER_INVALID";
+
 export type AssignmentOutcome =
 	| { status: "answered"; candidate: Candidate }
 	/** The program ran, and its answer to this practice does not count. */
-	| { status: "refused"; reason: "ANSWER_CONFLICT" | "ANSWER_MISSING" | "ANSWER_INVALID" }
+	| { status: "refused"; reason: AnswerRefusal }
 	| { status: "failed"; failure: WorkflowFailure };
 
 export interface WorkflowOutcome {

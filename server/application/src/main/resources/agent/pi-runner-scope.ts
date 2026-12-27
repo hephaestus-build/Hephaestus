@@ -55,6 +55,7 @@ import { SessionReads, type SessionTree } from "./pi-session-reads.ts";
 import type { taskPaths } from "./pi-task-paths.ts";
 import { hasText } from "./pi-text.ts";
 import { prepareTurnText } from "./pi-turn-context.ts";
+import type { StepPath } from "./review-steps.ts";
 import { DIFF_SOURCE, TREE_SOURCE } from "./work/practice-scripts/kits/scm/sources.ts";
 import type {
 	Candidate,
@@ -88,6 +89,7 @@ import {
 	forkedProgram,
 	RETURN_MS,
 } from "./work/practice-scripts/lib/core/script-run.ts";
+import type { AnswerRefusal } from "./work/practice-scripts/lib/core/workflow-answers.ts";
 
 type CustomTools = NonNullable<
 	NonNullable<Parameters<typeof createAgentSession>[0]>["customTools"]
@@ -176,6 +178,8 @@ export interface ScopeRecords {
 	sessionFiles: Map<string, Set<string>>;
 	/** The answers to a practice's questions, staged beside its result for a trial. */
 	questionAnswers: Map<string, StoredAnswer[]>;
+	/** What a workflow package gave for a practice: the stored step of its answer, or why its answer does not count. */
+	workflowAnswers: Map<string, { stepPath: StepPath } | { refused: AnswerRefusal }>;
 	/** runner-debug.json's account of each practice that was reviewed in passes. */
 	reviewPasses: ReviewPassesTrace[];
 }

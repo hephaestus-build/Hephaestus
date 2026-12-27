@@ -102,6 +102,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -207,7 +208,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 mapper,
                 new PracticeCatalogInjector(mapper),
                 jobs,
-                producers);
+                producers,
+                mock(ReviewStepQuery.class));
         service = new ResultAdmissionService(
                 jobs, proof, assignments, receipts, mapper, manager, writeGuard, staging, runs);
         answers = new CompositionAdmissions(
@@ -778,7 +780,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         "2",
                         "docs:one",
                         mapper.createObjectNode().put("summary", summary),
-                        List.of())),
+                        List.of(),
+                        null)),
                 List.of(),
                 null);
     }
@@ -963,13 +966,13 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
             ReviewAssignmentSnapshot assignment, ResultCandidate candidate, UUID copyId, Instant expiresAt) {
         var evidence =
                 mapper.createObjectNode().put("copyId", copyId.toString()).put("expiresAt", expiresAt.toString());
-        return new PracticeStagingStore.StagedPractice(assignment.id(), 0, "staged", candidate, evidence, null);
+        return new PracticeStagingStore.StagedPractice(assignment.id(), 0, "staged", candidate, evidence, null, null);
     }
 
     /** The staged practice as the staging store keeps it after it refused the evidence copy. */
     private PracticeStagingStore.StagedPractice refusedCopy(ReviewAssignmentSnapshot assignment) {
         return new PracticeStagingStore.StagedPractice(
-                assignment.id(), 0, "staged", null, mapper.createObjectNode(), "COPY_AUTHORITY_UNAVAILABLE");
+                assignment.id(), 0, "staged", null, mapper.createObjectNode(), "COPY_AUTHORITY_UNAVAILABLE", null);
     }
 
     @Test
@@ -1007,7 +1010,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var candidate = mock(ResultCandidate.class);
         var expired = Instant.now().minusSeconds(60);
         var nonResult = new PracticeStagingStore.StagedPractice(
-                assignment.id(), 0, "non-result", null, mapper.createObjectNode(), null);
+                assignment.id(), 0, "non-result", null, mapper.createObjectNode(), null, null);
         when(stagingStore.staged(1, job.getReviewId(), job.getId()))
                 .thenReturn(List.of(nonResult, stagedCandidate(assignment, candidate, copy, expired)))
                 .thenReturn(List.of(refusedCopy(assignment)));

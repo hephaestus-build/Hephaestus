@@ -186,6 +186,9 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	TEAM_AI_NOT_PERMITTED: "AI review of team work is not allowed in this workspace.",
 	PERSON_ATTRIBUTION_UNKNOWN:
 		"Hephaestus could not confirm whose data this work holds, so it did not review it.",
+	ANSWER_CONFLICT: "The practice’s workflow gave two different answers, so neither counts.",
+	ANSWER_MISSING: "The practice’s workflow ended without an answer.",
+	ANSWER_INVALID: "The practice’s workflow gave an answer that did not come from its review.",
 } satisfies Record<string, string>;
 
 /** Why a review stopped, or that the reason is one this build does not know. */

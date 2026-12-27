@@ -1121,6 +1121,7 @@ async function runReview(): Promise<void> {
 	const runtimeNonResults: { practiceSlug: string; reason: string }[] = [];
 	/** The answers to each practice's questions; a trial keeps them beside its result. */
 	const questionAnswers = new Map<string, StoredAnswer[]>();
+	const workflowAnswers: ScopeContext["records"]["workflowAnswers"] = new Map();
 	function admissionRequest() {
 		return {
 			contractVersion: 3,
@@ -1137,12 +1138,14 @@ async function runReview(): Promise<void> {
 					if (assigned === undefined) {
 						throw new Error(`no frozen assignment for ${practiceSlug}`);
 					}
+					const answer = workflowAnswers.get(practiceSlug);
 					return {
 						practiceSlug,
 						itemId: assigned.scope.item.id,
 						itemVersion: assigned.scope.version,
 						candidate,
 						readReceipts: assignmentReceipts.get(practiceSlug) ?? [],
+						...(answer !== undefined && "stepPath" in answer ? answer : {}),
 					};
 				}),
 		};
@@ -1154,13 +1157,20 @@ async function runReview(): Promise<void> {
 	let gatewayFailure: GatewayUnavailableError | undefined;
 	/** The failure that ended the first parallel session; a lost gateway exits retryable on both paths. */
 	let sessionFailure: { error: unknown } | undefined;
-	const runtimeReasons: Partial<Record<NonNullable<ProgramOutcome["stopReason"]>, string>> = {
+	type ProgramStop = NonNullable<ProgramOutcome["stopReason"]>;
+	const runtimeReasons: Partial<Record<ProgramStop, string>> = {
 		budget: "BUDGET",
 		"too-large": "EVIDENCE_TOO_LARGE",
 		deadline: "DEADLINE",
 		cancelled: "CANCELLED",
 		unavailable: "EXECUTION_INCOMPLETE",
 	};
+	function nonResultReason(practiceSlug: string, stop: ProgramStop): string {
+		const answer = workflowAnswers.get(practiceSlug);
+		return answer !== undefined && "refused" in answer
+			? answer.refused
+			: (runtimeReasons[stop] ?? "EXECUTION_FAILED");
+	}
 	async function stageEnded(practiceSlug: string): Promise<boolean> {
 		if (stagedPractices.has(practiceSlug) || skippedPractices.has(practiceSlug)) {
 			return true;
@@ -1185,7 +1195,7 @@ async function runReview(): Promise<void> {
 					nonResults:
 						results.length > 0
 							? []
-							: [{ practiceSlug, reason: runtimeReasons[stop] ?? "EXECUTION_FAILED" }],
+							: [{ practiceSlug, reason: nonResultReason(practiceSlug, stop) }],
 					...(questionAnswers.has(practiceSlug)
 						? { questions: [{ practiceSlug, answers: questionAnswers.get(practiceSlug) }] }
 						: {}),
@@ -3838,6 +3848,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				skippedPractices,
 				practiceSources: runnerDebug.practiceSources,
 				questionAnswers,
+				workflowAnswers,
 				reviewPasses: runnerDebug.reviewPasses,
 			},
 			persistence: {
@@ -4079,8 +4090,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		const notReached = missingSlugs(allSlugs, [...reviewState.keys(), ...skippedPractices]);
 		for (const practiceSlug of notReached) {
 			const stop = executions.get(practiceSlug)?.stopReason ?? unreachedReason;
-			const reason = runtimeReasons[stop] ?? "EXECUTION_FAILED";
-			runtimeNonResults.push({ practiceSlug, reason });
+			runtimeNonResults.push({ practiceSlug, reason: nonResultReason(practiceSlug, stop) });
 		}
 		logPracticeCoverage();
 		if (notReached.length > 0) {

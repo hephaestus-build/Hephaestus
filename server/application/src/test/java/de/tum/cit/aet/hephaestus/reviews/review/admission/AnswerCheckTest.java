@@ -108,7 +108,12 @@ class AnswerCheckTest {
         when(files.registerReadReceipts(manifest, List.of(), catalogs)).thenReturn(manifest);
         for (var example : examples.examples()) {
             var entry = new SubmittedResultDTO(
-                    example.question(), "2", assignment.version().value(), answer(example, file, source), List.of());
+                    example.question(),
+                    "2",
+                    assignment.version().value(),
+                    answer(example, file, source),
+                    List.of(),
+                    null);
             var checked = check.check(
                     new AnswerCheck.Questions(Map.of(assignment.practiceSlug(), assignment), () -> ReviewKind.ITEM),
                     new AnswerCheck.KeptVersion(files, () -> manifest),
