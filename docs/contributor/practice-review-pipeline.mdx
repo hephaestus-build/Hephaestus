@@ -2060,6 +2060,7 @@ One `WORK_THREAD` action changes one thread on GitHub or GitLab.
 The Mentor keeps the reason to stop in `feedback_thread_resolution`.
 Delivery keeps the requested state, the observed state and the writing account in `thread_message`.
 It records the account before the write so that it can recognize its own thread event.
+
 A person's resolve or reopen, or an event without an actor, ends Hephaestus's changes to that thread.
 A person's reply after the note keeps Hephaestus from resolving the thread. A reply does not stop a reopen.
 [ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) § Update — 2026-11-21: problem lineage resolves and reopens threads owns the rules.
