@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -273,6 +275,20 @@ public class Commit {
     protected void onUpdate() {
         updatedAt = Instant.now();
     }
+
+    public enum MetadataState {
+        PENDING,
+        FAILED,
+        COMPLETED,
+        PAGE_LIMIT
+    }
+
+    /** Older commits have no record of how far GitHub enrichment got. Only enrichment updates this column. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "metadata_state", length = 16, insertable = false, updatable = false)
+    @ColumnDefault("'PENDING'")
+    @Setter(AccessLevel.NONE)
+    private @Nullable MetadataState metadataState;
 
     /** Set only after complete Git details and file changes have been persisted together. */
     @Column(name = "git_details_captured_at")
