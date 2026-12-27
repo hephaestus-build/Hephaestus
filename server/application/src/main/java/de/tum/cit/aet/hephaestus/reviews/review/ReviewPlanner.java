@@ -242,7 +242,7 @@ class ReviewPlanner {
             var pinnedWorkflows = workflows.pinned(
                     request.workspaceId(),
                     planned.stream().map(plan -> plan.version().id()).collect(Collectors.toSet()));
-            var invocations = WorkflowInvocation.of(planned, pinnedWorkflows, this::definition);
+            var invocations = WorkflowInvocations.of(planned, pinnedWorkflows, this::definition);
             if (!invocations.isEmpty()) checks.set(Review.INVOCATIONS, json.valueToTree(invocations));
         }
         if (request.kind() == ReviewKind.SCAN) {

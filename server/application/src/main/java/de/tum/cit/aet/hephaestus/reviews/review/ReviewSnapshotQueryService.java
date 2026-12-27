@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -29,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -36,6 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
+    private static final TypeReference<List<WorkflowInvocation>> INVOCATIONS = new TypeReference<>() {};
+
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewPracticeQueries practices;
@@ -118,11 +122,17 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
                 review.getOrigin(),
                 review.getRolloutRevision(),
                 pinned(rows, versionsOf(workspaceId, rows)),
+                invocations(review),
                 eventId,
                 eventId == null
                         ? null
                         : itemRows.event(workspaceId, review.getItemId(), eventId)
                                 .evidenceExpiresAt());
+    }
+
+    private List<WorkflowInvocation> invocations(Review review) {
+        var stored = review.getChecks().path(Review.INVOCATIONS);
+        return stored.isMissingNode() ? List.of() : json.convertValue(stored, INVOCATIONS);
     }
 
     @Override

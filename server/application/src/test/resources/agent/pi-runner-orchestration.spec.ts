@@ -3264,7 +3264,7 @@ export default definePracticeScript({
 		writeFileSync(
 			nodePath.join(cwd, "task.json"),
 			JSON.stringify({
-				schemaVersion: 8,
+				schemaVersion: 9,
 				reviewId: "11111111-1111-4111-8111-111111111111",
 				jobId: "22222222-2222-4222-8222-222222222222",
 				attempt: 1,

@@ -21,7 +21,8 @@ For a practice review, the server renders one disposable folder for an owned exe
 │   └── people/                      # Permitted account context.
 ├── repos/                           # Read-only repository working copies.
 ├── inputs/
-│   └── practices/                   # Pinned practices and criteria.
+│   ├── practices/                   # Pinned practices and criteria.
+│   └── workflows/                   # <n>/ holds one run of a workflow package.
 ├── work/
 │   ├── practice-scripts/
 │   │   ├── lib/                     # Installed core and host toolkit.
@@ -71,6 +72,26 @@ For ITEM, scope names the reviewed item.
 For SCAN, scope names an assigned file at the frozen default-branch commit.
 The product review's item is the repository, while About remains null.
 No authored-person history or blame is inferred from repository file content.
+
+## Runs of workflow packages
+
+An item review stores which of its practices [run together](../practice-catalog.mdx#workflow-packages).
+Each stored run with at least one ready practice gets `inputs/workflows/<n>/`.
+`<n>` is the place of the run in the stored list, thus it is the same in each attempt.
+The folder holds the files of the package and `run.json`.
+A practice without a package adds no file here.
+
+`run.json` is for the host only:
+
+| Field | Meaning |
+| --- | --- |
+| `packageKey`, `packageDigest` | The key and the digest of the pinned package. |
+| `identity` | The SHA-256 of the package version and all practices of the stored run. It does not change when a practice ends. |
+| `steps` | The names of the steps that the package can start. |
+| `assignments` | The practices that are still open. Each has a `key`, its `practice` key in the package and its `slug`. |
+
+The `key` is made from the job, the practice and the item, thus it is the same in each attempt of the job.
+The start fails if the package is unavailable.
 
 ## Evidence and read receipts
 

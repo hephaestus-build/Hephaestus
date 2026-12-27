@@ -32,16 +32,22 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.WorkflowInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -62,6 +68,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -87,6 +94,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     private static final String COMMIT = "a".repeat(40);
@@ -408,6 +416,80 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         review.workspace(), review.ref().itemId()))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldStoreWhichPracticesOnePackageChecksAndStageItForTheirRun(
+            @Autowired WorkflowVersionService packages,
+            @Autowired ReviewSnapshotQuery snapshots,
+            @Autowired ReviewAssignmentQuery members,
+            @Autowired WorkflowInputs inputs,
+            @Autowired JsonMapper json) {
+        var review = itemReview();
+        recordFingerprintReads(review.ref());
+        var second = practiceVersions.create(new PracticeVersionService.NewPractice(
+                review.workspace(),
+                "says-how-to-verify",
+                review.practice().getKind(),
+                review.definition(),
+                null,
+                0,
+                review.request().requestedById(),
+                PracticeState.ACTIVE,
+                null));
+        var files = Map.of("workflow.json", manifest(review, json), "workflow.ts", "export {};\n");
+        long workflow = packages.save(review.workspace(), "hand-off", files, null);
+        practiceVersions.appendWithWorkflow(
+                review.practice(), review.definition(), new WorkflowPin(workflow, "names-issue"), null);
+        practiceVersions.appendWithWorkflow(second, review.definition(), new WorkflowPin(workflow, "verify"), null);
+
+        var id = service.request(ReviewRequest.builder()
+                .workspaceId(review.workspace())
+                .itemId(review.ref().itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(review.request().requestedById())
+                .practiceIds(List.of(review.practice().getId(), second.getId()))
+                .build());
+
+        var stored = snapshots.find(review.workspace(), id).orElseThrow();
+        var both = List.of(review.practice().getId(), second.getId());
+        assertThat(stored.invocations()).containsExactly(new WorkflowInvocation(workflow, both));
+        var staged = new HashMap<String, byte[]>();
+        inputs.stage(
+                staged,
+                UUID.randomUUID(),
+                stored,
+                List.copyOf(
+                        members.findForItem(review.workspace(), id, review.ref().itemId(), both)
+                                .values()));
+        assertThat(staged)
+                .containsOnlyKeys(
+                        "inputs/workflows/0/workflow.json",
+                        "inputs/workflows/0/workflow.ts",
+                        "inputs/workflows/0/run.json");
+        assertThat(json.readTree(staged.get("inputs/workflows/0/run.json")).path("assignments"))
+                .extracting(open -> open.path("practice").asString())
+                .containsExactlyInAnyOrder("names-issue", "verify");
+    }
+
+    /** The manifest of a package that checks two practices like the one of {@code review} in one run. */
+    private static String manifest(ItemReview review, JsonMapper json) {
+        var part = Map.of(
+                "itemKind", review.practice().getKind().value(),
+                "modelPurposes", List.of(),
+                "reads", review.definition().reads());
+        return json.writeValueAsString(Map.of(
+                "format",
+                "hephaestus.workflow/1",
+                "name",
+                "Hand-off",
+                "runsTogether",
+                true,
+                "steps",
+                List.of(Map.of("name", "read-linked-issue", "label", "Reading the linked issue")),
+                "practices",
+                Map.of("names-issue", part, "verify", part)));
     }
 
     @Test

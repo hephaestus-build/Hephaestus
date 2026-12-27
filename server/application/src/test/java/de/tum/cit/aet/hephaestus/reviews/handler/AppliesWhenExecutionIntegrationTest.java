@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
@@ -353,7 +354,10 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 Clock.systemUTC(),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 catalogs,
-                new ReadyPracticeInputs(new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper)));
+                new ReadyPracticeInputs(
+                        new PracticeCatalogInjector(mapper),
+                        new PracticeScriptInputs(mapper),
+                        new WorkflowInputs(mock(PracticeWorkflows.class), mapper)));
     }
 
     private void captureFiles(ReviewJob job) {

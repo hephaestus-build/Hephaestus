@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVer
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPlanner.SelectedPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -15,17 +16,9 @@ import java.util.Map;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
-/**
- * One run of a workflow package in an item review, and the practices that it checks. The review stores it when it is
- * planned, so each attempt runs the same practices together, also when some of them already have a result.
- *
- * @param workflowId the version of the package
- * @param practiceIds in ascending order, never empty
- */
-record WorkflowInvocation(long workflowId, List<Long> practiceIds) {
-    WorkflowInvocation {
-        practiceIds = List.copyOf(practiceIds);
-    }
+/** Decides which practices of a planned item review one run of a workflow package checks. */
+final class WorkflowInvocations {
+    private WorkflowInvocations() {}
 
     /** What the practices of one run share, so that one read of the work is right for each of them. */
     private record Shared(

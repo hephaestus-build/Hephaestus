@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPlanner.SelectedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -21,7 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-class WorkflowInvocationTest extends BaseUnitTest {
+class WorkflowInvocationsTest extends BaseUnitTest {
     private static final long PACKAGE = 50;
     private static final long WRITER = 7;
     private static final PracticeReads READS =
@@ -80,7 +81,7 @@ class WorkflowInvocationTest extends BaseUnitTest {
     }
 
     private List<WorkflowInvocation> invocations(SelectedPractice... planned) {
-        return WorkflowInvocation.of(
+        return WorkflowInvocations.of(
                 List.of(planned),
                 packages,
                 version -> json.convertValue(version.definition(), PracticeDefinition.class));

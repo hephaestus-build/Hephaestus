@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
@@ -137,7 +138,10 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
             sourceCatalog,
-            new ReadyPracticeInputs(catalog, new PracticeScriptInputs(mapper)));
+            new ReadyPracticeInputs(
+                    catalog,
+                    new PracticeScriptInputs(mapper),
+                    new WorkflowInputs(mock(PracticeWorkflows.class), mapper)));
 
     private ReviewJob prepare(boolean available) {
         return prepare(
@@ -534,7 +538,10 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new ReadyPracticeInputs(new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper)));
+                new ReadyPracticeInputs(
+                        new PracticeCatalogInjector(mapper),
+                        new PracticeScriptInputs(mapper),
+                        new WorkflowInputs(mock(PracticeWorkflows.class), mapper)));
 
         try (var prepared = itemHandler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
@@ -581,7 +588,10 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new ReadyPracticeInputs(new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper)));
+                new ReadyPracticeInputs(
+                        new PracticeCatalogInjector(mapper),
+                        new PracticeScriptInputs(mapper),
+                        new WorkflowInputs(mock(PracticeWorkflows.class), mapper)));
         try (var prepared = scanHandler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
         }
@@ -1102,7 +1112,10 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new ReadyPracticeInputs(new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper)));
+                new ReadyPracticeInputs(
+                        new PracticeCatalogInjector(mapper),
+                        new PracticeScriptInputs(mapper),
+                        new WorkflowInputs(mock(PracticeWorkflows.class), mapper)));
 
         try (var prepared = trial.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
@@ -1195,7 +1208,10 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 clock,
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new ReadyPracticeInputs(catalog, new PracticeScriptInputs(mapper)));
+                new ReadyPracticeInputs(
+                        catalog,
+                        new PracticeScriptInputs(mapper),
+                        new WorkflowInputs(mock(PracticeWorkflows.class), mapper)));
     }
 
     /** A practice on the pull request that reads its core record and, optionally, one more source. */

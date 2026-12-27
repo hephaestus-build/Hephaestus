@@ -76,6 +76,15 @@ public final class SandboxLayout {
     public static final String PRACTICES_PREFIX = INPUTS_PREFIX + "practices/";
 
     /**
+     * Workspace-relative prefix of the runs of workflow packages. {@code <n>/} holds the files of one package and
+     * {@link #WORKFLOW_RUN_FILENAME}; {@code <n>} is the place of the run in the list that the review stored.
+     */
+    public static final String WORKFLOWS_PREFIX = INPUTS_PREFIX + "workflows/";
+
+    /** What the host needs to start a run. No package can hold a file of this name. */
+    public static final String WORKFLOW_RUN_FILENAME = "run.json";
+
+    /**
      * Workspace-relative prefix for the writable scratch region (ADR 0020). Everything the agent +
      * practice script write during a run lives here; the sandbox makes this subtree writable by the
      * container uid while {@link #INPUTS_PREFIX} stays read-only. Never collected back into SQL.

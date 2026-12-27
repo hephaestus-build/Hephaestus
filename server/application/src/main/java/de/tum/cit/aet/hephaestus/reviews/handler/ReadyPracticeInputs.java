@@ -7,14 +7,16 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Stages the inputs of the practices that an attempt runs: the practice catalog and each practice's inputs. No input
- * holds an earlier result: a review judges the work, not what an earlier review said about it.
+ * Stages the inputs of the practices that an attempt runs: the practice catalog, each practice's inputs and the
+ * runs of workflow packages. No input holds an earlier result: a review judges the work, not what an earlier review said
+ * about it.
  */
 @Component
 @ConditionalOnServerRole
@@ -22,14 +24,16 @@ import tools.jackson.databind.JsonNode;
 public class ReadyPracticeInputs {
     private final PracticeCatalogInjector catalog;
     private final PracticeScriptInputs inputs;
+    private final WorkflowInputs workflows;
 
     /**
-     * Adds the catalog and the inputs of the {@code ready} practices to {@code staged}.
+     * Adds the catalog, the inputs and the runs of the {@code ready} practices to {@code staged}.
      *
      * @param record the item's record, read only when a practice runs
      */
     void stage(
             Map<String, byte[]> staged,
+            UUID jobId,
             ReviewSnapshot review,
             List<ReviewAssignmentSnapshot> ready,
             Map<ReviewAssignmentId, List<String>> grantedContext,
@@ -41,6 +45,7 @@ public class ReadyPracticeInputs {
             for (var assignment : ready) {
                 staged.putAll(inputs.stage(review, assignment, item, startedAt));
             }
+            workflows.stage(staged, jobId, review, ready);
         }
     }
 }
