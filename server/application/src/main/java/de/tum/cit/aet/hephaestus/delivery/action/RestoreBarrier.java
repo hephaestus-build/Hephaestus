@@ -32,7 +32,6 @@ public class RestoreBarrier implements RestoreBarrierHistory {
     static final String DOWN =
             "(NOT EXISTS (SELECT 1 FROM restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL))";
 
-    static final List<String> REPEAT = kinds(RestoreTreatment.REPEAT);
     static final List<String> CHECK = kinds(RestoreTreatment.CHECK);
     static final List<String> SUPPRESS = kinds(RestoreTreatment.SUPPRESS);
 
@@ -74,7 +73,7 @@ public class RestoreBarrier implements RestoreBarrierHistory {
     }
 
     /**
-     * Raises the barrier over every live action: each one waits for its check, or for the lift when its kind repeats
+     * Raises the barrier over every live action: each one waits for its check, or for the lift when it repeats
      * safely. A raise over a barrier that is up marks every live action again. An action under a live lease is marked
      * too: the lease rule cannot tell an attempt that runs now from a lease that the restore brought back. Its check
      * waits until the attempt releases the lease or the lease runs out.
@@ -88,7 +87,7 @@ public class RestoreBarrier implements RestoreBarrierHistory {
 
     private Raised raiseAndMark(ActionAdmission admission, @Nullable Instant raisedForRestorePoint) {
         Instant heldSince = barrier.raise(raisedForRestorePoint);
-        return new Raised(heldSince, barrier.mark(heldSince, REPEAT, admission.json()));
+        return new Raised(heldSince, barrier.mark(heldSince, admission.json()));
     }
 
     private static List<String> kinds(RestoreTreatment treatment) {

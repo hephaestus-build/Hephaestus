@@ -1,9 +1,10 @@
 import { checkPattern } from "@ui-sdk/core/testing";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import {
 	Dialog,
 	DialogClose,
@@ -17,6 +18,11 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { expectFocusRing } from "@/stories/focus";
+import { expectSettledVisible } from "@/stories/overlay";
+
+const workspaceLink = "https://example.org/workspaces/atlas";
 
 function ShareWorkspace({
 	content,
@@ -30,13 +36,14 @@ function ShareWorkspace({
 					<DialogTitle>Copy workspace link</DialogTitle>
 					<DialogDescription>Only workspace members can open this link.</DialogDescription>
 				</DialogHeader>
-				<DialogBody>
+				<DialogBody className="flex items-center gap-2">
 					<Input
 						aria-label="Workspace link"
 						readOnly
-						value="https://example.org/workspaces/atlas"
+						value={workspaceLink}
 						onFocus={(event) => event.currentTarget.select()}
 					/>
+					<CopyButton value={workspaceLink} aria-label="Copy link" />
 				</DialogBody>
 				{content?.showCloseButton === false && <DialogFooter showCloseButton />}
 			</DialogContent>
@@ -75,6 +82,7 @@ export const Default = meta.story({
 
 /** Escape restores focus and reports why the dialog closed. */
 export const Keyboard = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Share workspace" });
 		await userEvent.tab();
@@ -84,9 +92,19 @@ export const Keyboard = meta.story({
 		await expect(dialog).toHaveAccessibleDescription("Only workspace members can open this link.");
 		await expect(dialog).toHaveAttribute("data-open");
 
-		await waitFor(async () =>
-			expect(within(dialog).getByRole("textbox", { name: "Workspace link" })).toHaveFocus(),
-		);
+		const field = within(dialog).getByRole("textbox", { name: "Workspace link" });
+		await expectSettledVisible(field);
+		await expectFocusRing(field);
+		const body = field.closest("[data-slot=dialog-body]");
+		if (!body) {
+			throw new Error("Missing dialog scroll region");
+		}
+		const bounds = body.getBoundingClientRect();
+		const box = field.getBoundingClientRect();
+		await expect(box.top - bounds.top).toBeGreaterThanOrEqual(2);
+		await expect(bounds.bottom - box.bottom).toBeGreaterThanOrEqual(2);
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Copy link" })).toHaveFocus();
 		await userEvent.tab();
 		await expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
 		await userEvent.keyboard("{Escape}");
@@ -117,7 +135,11 @@ export const FooterClose = meta.story({
 	render: (args) => <ShareWorkspace {...args} content={{ showCloseButton: false }} />,
 });
 /** The open dialog uses the dark theme. */
-export const DarkMode = meta.story({ ...Open.input, globals: { theme: "dark" } });
+export const DarkMode = meta.story({
+	...Open.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 /** The actions stay in reach at 320 px. */
 export const Reflow = meta.story({
 	...FooterClose.input,
@@ -152,7 +174,7 @@ export const LongContent = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "View repositories" }));
 		const dialog = await screen.findByRole("dialog", { name: "Connected repositories" });
 		const body = within(dialog).getByRole("region", { name: "Repositories" });
-		await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+		await waitFor(async () => expect(body.scrollHeight).toBeGreaterThan(body.clientHeight));
 		const close = within(dialog).getByRole("button", { name: "Close" });
 		const title = within(dialog).getByRole("heading", { name: "Connected repositories" });
 		const { top } = title.getBoundingClientRect();
@@ -168,62 +190,122 @@ export const LongContent = meta.story({
 });
 
 function DockedPanel() {
+	const [note, setNote] = useState("");
+	const [expanded, setExpanded] = useState(false);
 	return (
-		<>
-			<Button variant="outline">Page action</Button>
-			<Dialog modal={false}>
-				<DialogTrigger render={<Button variant="outline" />}>Send feedback</DialogTrigger>
-				<DialogContent placement="docked" showCloseButton={false}>
-					<DialogHeader className="border-b p-4">
-						<DialogTitle>Send feedback</DialogTitle>
-					</DialogHeader>
-					<DialogBody>
-						<Input aria-label="Your feedback" className="my-4" />
-					</DialogBody>
-				</DialogContent>
-			</Dialog>
-		</>
+		<section className="mx-auto max-w-lg space-y-3">
+			<h2 className="text-base font-semibold">Explain a design decision</h2>
+			<div className="flex flex-wrap gap-2">
+				<Button variant="outline" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+					{expanded ? "Hide example" : "Show example"}
+				</Button>
+				<Dialog modal={false}>
+					<DialogTrigger render={<Button />}>{note ? "Edit note" : "Add note"}</DialogTrigger>
+					<DialogContent placement="docked">
+						<DialogHeader>
+							<DialogTitle>Practice note</DialogTitle>
+						</DialogHeader>
+						<DialogBody>
+							<Textarea
+								aria-label="Your note"
+								placeholder="What will you try next?"
+								value={note}
+								onValueChange={setNote}
+							/>
+						</DialogBody>
+					</DialogContent>
+				</Dialog>
+			</div>
+			{expanded && (
+				<p className="text-sm text-muted-foreground">
+					We cache the result for a minute because the dashboard refreshes once a minute.
+				</p>
+			)}
+		</section>
 	);
 }
 
-/** A docked panel has no backdrop and leaves the page usable: Tab leaves it, and a press on the page keeps it open. */
+/** Keep the example available while writing a note. Escape closes the panel and keeps the draft. */
 export const Docked = meta.story({
+	parameters: { layout: "padded" },
 	render: () => <DockedPanel />,
 	play: async ({ canvas, userEvent }) => {
-		const trigger = canvas.getByRole("button", { name: "Send feedback" });
+		const trigger = canvas.getByRole("button", { name: "Add note" });
 		await userEvent.click(trigger);
-		const dialog = await screen.findByRole("dialog", { name: "Send feedback" });
+		const dialog = await screen.findByRole("dialog", { name: "Practice note" });
 		await expect(dialog).not.toHaveAttribute("aria-modal", "true");
 		await expect(document.querySelector('[data-slot="dialog-backdrop"]')).toBeNull();
-		await waitFor(async () =>
-			expect(within(dialog).getByRole("textbox", { name: "Your feedback" })).toHaveFocus(),
-		);
+		const note = within(dialog).getByRole("textbox", { name: "Your note" });
+		await waitFor(async () => expect(note).toHaveFocus());
+		await userEvent.type(note, "Describe the cache lifetime.");
 
-		const outside = canvas.getByRole("button", { name: "Page action" });
-		outside.focus();
-		await expect(outside).toHaveFocus();
+		const outside = canvas.getByRole("button", { name: "Show example" });
 		await userEvent.click(outside);
-		await expect(screen.getByRole("dialog", { name: "Send feedback" })).toBeVisible();
+		await expect(outside).toHaveFocus();
+		await expect(canvas.getByText(/We cache the result/u)).toBeVisible();
+		await expect(dialog).toBeVisible();
 
-		within(dialog).getByRole("textbox", { name: "Your feedback" }).focus();
+		await userEvent.click(note);
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(trigger).toHaveFocus());
 		await expect(screen.queryByRole("dialog")).toBeNull();
+		await userEvent.click(trigger);
+		await expect(await screen.findByRole("textbox", { name: "Your note" })).toHaveValue(
+			"Describe the cache lifetime.",
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Close" }));
+		await waitFor(async () => expect(trigger).toHaveFocus());
 	},
 });
 
-/** The docked panel fits at 320 px. */
+/** The docked panel keeps both sides of the focused field visible at 320 px. */
 export const DockedReflow = meta.story({
-	render: () => <DockedPanel />,
+	...Docked.input,
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Send feedback" }));
-		const dialog = await screen.findByRole("dialog", { name: "Send feedback" });
+		await userEvent.click(canvas.getByRole("button", { name: "Add note" }));
+		const dialog = await screen.findByRole("dialog", { name: "Practice note" });
+		await expectSettledVisible(dialog);
 		const { left, right } = dialog.getBoundingClientRect();
+		const field = within(dialog)
+			.getByRole("textbox", { name: "Your note" })
+			.getBoundingClientRect();
+		await expect(field.left - left).toBeGreaterThanOrEqual(12);
+		await expect(right - field.right).toBeGreaterThanOrEqual(12);
 		await expect(left).toBeGreaterThanOrEqual(0);
 		await expect(right).toBeLessThanOrEqual(document.documentElement.clientWidth);
 		await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
 			document.documentElement.clientWidth,
+		);
+	},
+});
+
+const contentRef = fn<(element: HTMLElement | null) => void>();
+
+/** A hidden form field and a caller's ref leave initial focus on the first editable field. */
+export const InitialField = meta.story({
+	render: (args) => (
+		<Dialog {...args}>
+			<DialogTrigger render={<Button />}>Rename workspace</DialogTrigger>
+			<DialogContent ref={contentRef}>
+				<DialogHeader>
+					<DialogTitle>Rename workspace</DialogTitle>
+				</DialogHeader>
+				<DialogBody>
+					<input type="hidden" name="workspace" value="atlas" />
+					<Input aria-label="Workspace name" defaultValue="Atlas" />
+				</DialogBody>
+			</DialogContent>
+		</Dialog>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.tab();
+		await expect(canvas.getByRole("button", { name: "Rename workspace" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		const dialog = await screen.findByRole("dialog", { name: "Rename workspace" });
+		await expect(contentRef).toHaveBeenCalledWith(dialog);
+		await waitFor(async () =>
+			expect(within(dialog).getByRole("textbox", { name: "Workspace name" })).toHaveFocus(),
 		);
 	},
 });

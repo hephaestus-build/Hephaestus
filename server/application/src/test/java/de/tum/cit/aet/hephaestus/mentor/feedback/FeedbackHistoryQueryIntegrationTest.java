@@ -1270,7 +1270,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         readBack(later, laterNote);
         var rows = new TeamReviewRows(JdbcClient.create(jdbc));
         rows.readBy(earlierReview, rows.team(workspace.getId(), developerId));
-        assertThat(feedback.findShown(race.other().getFeedbackId(), workspace.getId()))
+        assertThat(feedback.findShownIds(workspace.getId(), List.of(race.other().getFeedbackId())))
                 .as("control: today's readers call the other piece unknown")
                 .isEmpty();
 

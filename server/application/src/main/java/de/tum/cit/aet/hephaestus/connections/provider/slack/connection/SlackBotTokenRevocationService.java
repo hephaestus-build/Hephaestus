@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.St
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackToke
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import java.io.Serial;
 import java.time.Clock;

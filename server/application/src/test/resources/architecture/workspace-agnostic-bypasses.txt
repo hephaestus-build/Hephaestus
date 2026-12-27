@@ -1,6 +1,9 @@
 # Every @WorkspaceAgnostic bypass, one per line, sorted: a type by its name, a method by its full name (WorkspaceAgnosticRatchetTest).
 de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService
+de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementRepository
 de.tum.cit.aet.hephaestus.accounts.privacy.ErasedAddressHashes
+de.tum.cit.aet.hephaestus.accounts.restore.DatabaseRestoreRepository
+de.tum.cit.aet.hephaestus.accounts.restore.RestoreNoticeController
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiSettingsService
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.deleteTargetEvents(java.lang.String, long)
@@ -183,8 +186,8 @@ de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.findKeptByIdempo
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.findRefRow(java.util.UUID, java.util.Collection)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.findStale(java.util.Collection, java.lang.String, int)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.holds(java.util.UUID, long)
-de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.insertAdmitted(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String, java.lang.String)
-de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.insertExecuting(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String, java.lang.String)
+de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.insertAdmitted(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String, java.lang.String)
+de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.insertExecuting(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.lastAttempt(java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.lockHeld(java.util.UUID, long)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.lockLive(java.util.UUID, java.lang.String)
@@ -224,7 +227,7 @@ de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.lift()
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.lockForLift()
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.lockIfHolds(java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.lockIfLifted(java.time.Instant, java.time.Instant)
-de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.mark(java.time.Instant, java.util.Collection, java.lang.String)
+de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.mark(java.time.Instant, java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.raise(java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.unknown(java.util.UUID, java.util.UUID, long)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks
@@ -312,10 +315,7 @@ de.tum.cit.aet.hephaestus.platform.security.SystemKeyRotation.rotate()
 de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeRepository
 de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeService
 de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository
-de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService
-de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementService
 de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService
-de.tum.cit.aet.hephaestus.operations.settings.RestoreNoticeController
 de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsController
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService.workspacesHoldingSources(java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService.workspacesWithSources(java.util.Collection, java.util.Collection)
@@ -699,6 +699,7 @@ de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository.findPrivateIdsOf(long)
 de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository.modelDigest(java.lang.String)
 de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository.workspacesWithExpiredProof(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.reviews.review.ReviewStagedPayloadRepository.discardUnusable(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressHub.heartbeat()
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchDriver
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchRepository.findByStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus, de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchRepository.findByStatusOrderByUpdatedAtAscIdAsc(de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus, org.springframework.data.domain.Pageable)

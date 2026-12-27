@@ -1,11 +1,12 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { DRAFT_PLAN, MEMBERS, PUBLISHED_PLAN } from "./fixtures";
 import { PlanAudienceDialog } from "./PlanAudienceDialog";
 
 const meta = preview.meta({
 	component: PlanAudienceDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: {
 		plan: DRAFT_PLAN,

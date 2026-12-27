@@ -1,5 +1,6 @@
 import { checkPattern } from "@ui-sdk/core/testing";
-import { FolderXIcon } from "lucide-react";
+import { FileIcon, FolderIcon, FolderOpenIcon, FolderXIcon, RefreshCwIcon } from "lucide-react";
+import { type ComponentProps, useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -32,13 +33,32 @@ const COVERAGE: Record<string, string> = {
 
 const meta = preview.meta({
 	component: Tree,
+	tags: ["autodocs"],
+	subcomponents: { TreeSkeleton },
 	parameters: { layout: "padded" },
-	args: { "aria-label": "Files", items: files, defaultExpanded: ["src", "src/review"] },
-	decorators: [(Story) => <div className="max-w-80">{Story()}</div>],
+	args: {
+		"aria-label": "Files",
+		items: files,
+		defaultExpanded: ["src", "src/review"],
+		renderIcon: (item, { expanded }) => {
+			if (!item.children) {
+				return <FileIcon />;
+			}
+			return expanded ? <FolderOpenIcon /> : <FolderIcon />;
+		},
+	},
+	decorators: [
+		(Story) => (
+			<div className="mx-auto max-w-sm">
+				<Story />
+			</div>
+		),
+	],
 });
 
 /** The WAI-ARIA tree pattern, checked on the tree with every branch closed. */
 export const FollowsTheTreePattern = meta.story({
+	tags: ["!dev", "!autodocs"],
 	args: { defaultExpanded: [] },
 	play: async ({ canvas }) => {
 		await checkPattern(canvas.getByRole("tree", { name: "Files" }), "tree");
@@ -47,6 +67,7 @@ export const FollowsTheTreePattern = meta.story({
 
 /** One tab stop, arrow keys between rows, Right opens a branch and Left closes it. */
 export const Default = meta.story({
+	args: { defaultValue: "src/review/pipeline.ts" },
 	play: async ({ canvas, userEvent }) => {
 		const review = canvas.getByRole("treeitem", { name: "review" });
 		await expect(review).toHaveAttribute("aria-expanded", "true");
@@ -172,33 +193,107 @@ export const EmptyState = meta.story({
 	},
 });
 
-/** The files could not load: the caller shows an alert with a way to try again. */
-export const Error = meta.story({
-	render: () => (
+function RecoverFiles(props: ComponentProps<typeof Tree>) {
+	const [loaded, setLoaded] = useState(false);
+	if (loaded) {
+		return <Tree {...props} />;
+	}
+	return (
 		<Alert variant="destructive">
+			<FolderXIcon aria-hidden />
 			<AlertTitle>We could not load the files</AlertTitle>
-			<AlertDescription>Check your connection, then try again.</AlertDescription>
+			<AlertDescription>Check your connection and try again.</AlertDescription>
 			<AlertAction>
-				<Button size="sm" variant="outline">
+				<Button size="sm" variant="outline" onClick={() => setLoaded(true)}>
+					<RefreshCwIcon aria-hidden />
 					Retry
 				</Button>
 			</AlertAction>
 		</Alert>
-	),
-	play: async ({ canvas }) => {
+	);
+}
+
+/** Retry replaces the failed request with the file tree. */
+export const Error = meta.story({
+	render: (args) => <RecoverFiles {...args} />,
+});
+
+export const Retry = meta.story({
+	...Error.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load the files");
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(canvas.queryByRole("alert")).toBeNull();
+		await expect(canvas.getByRole("tree", { name: "Files" })).toBeVisible();
 	},
 });
 
-export const DarkMode = meta.story({ globals: { theme: "dark" } });
+/** Space checks a whole folder, including its collapsed descendants. */
+export const Checkable = meta.story({
+	args: {
+		checkable: true,
+		mode: "none",
+		defaultChecked: ["src/review/pipeline.ts"],
+		renderIcon: undefined,
+	},
+	play: async ({ canvas, userEvent }) => {
+		const folder = canvas.getByRole("treeitem", { name: "review" });
+		await expect(folder).toHaveAttribute("aria-checked", "mixed");
+		folder.focus();
+		await userEvent.keyboard(" ");
+		await expect(folder).toHaveAttribute("aria-checked", "true");
+		await expect(canvas.getByRole("treeitem", { name: "delivery" })).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		await userEvent.keyboard(" ");
+		await expect(folder).toHaveAttribute("aria-checked", "false");
+	},
+});
+
+export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 
 /** The padded story frame and the expanded tree both fit a 320 px screen. */
 export const Reflow = meta.story({
+	...WithTrailingContent.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const tree = canvas.getByRole("tree", { name: "Files" });
 		const page = document.documentElement;
 		await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
 		await expect(tree.scrollWidth).toBeLessThanOrEqual(tree.clientWidth);
+		const name = canvas.getByText("pipeline.ts");
+		const count = canvas.getByText("12 of 14 lines");
+		await expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(
+			count.getBoundingClientRect().left,
+		);
+	},
+});
+
+/** A controlled branch keeps its row description until its owner accepts the change. */
+export const Controlled = meta.story({
+	tags: ["!dev", "!autodocs"],
+	args: {
+		defaultExpanded: undefined,
+		expanded: [],
+		onExpandedChange: fn(),
+		renderEnd: (item, state) => item.children && (state.expanded ? "Expanded" : "Folded"),
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		const folder = canvas.getByRole("treeitem", { name: "src" });
+		folder.focus();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(args.onExpandedChange).toHaveBeenCalledWith(
+			["src"],
+			expect.objectContaining({ reason: "list-navigation" }),
+		);
+		await expect(folder).toHaveAttribute("aria-expanded", "false");
+		await expect(folder).toHaveAccessibleDescription("Folded");
 	},
 });

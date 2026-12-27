@@ -12,6 +12,7 @@
             "accounts::event",
             "accounts::identity",
             "accounts::person-data",
+            "accounts::restore-hold",
             "connections::connection",
             "connections::contract",
             "connections::github",

@@ -1,11 +1,11 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
-/** Text fields use the destructive border at half opacity in the dark theme. */
+/** The error edge keeps the same contrast as the error text in both themes. */
 export async function expectInvalidFieldBorder(field: HTMLElement) {
 	const probe = field.ownerDocument.createElement("span");
 	probe.hidden = true;
-	probe.className = "border-destructive dark:border-destructive/50";
+	probe.className = "border-destructive";
 	field.after(probe);
 	const expected = getComputedStyle(probe).borderTopColor;
 	probe.remove();

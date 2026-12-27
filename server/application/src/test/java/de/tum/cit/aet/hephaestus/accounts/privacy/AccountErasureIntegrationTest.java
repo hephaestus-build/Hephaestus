@@ -2426,9 +2426,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 modelFixtures.feedback(result, FeedbackDestination.ON_WORK, FeedbackState.READY, "Prepared feedback");
         var job = work.job();
         jdbc.update("""
-            INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
+            INSERT INTO agent_action(id,workspace_id,kind,operation,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
               max_attempts,next_attempt_at,created_at,updated_at, wanted, seen)
-            SELECT uuidv7(),f.workspace_id,'DELIVER_FEEDBACK','feedback:' || f.id,'feedback:' || f.id || ':1:POST',
+            SELECT uuidv7(),f.workspace_id,'WORK_COMMENT','POST','feedback:' || f.id,'feedback:' || f.id || ':1:POST',
               'v0:' || gen_random_uuid(), 'ADMITTED',jsonb_build_object('feedbackId',f.id),f.person_account_id,8,CURRENT_TIMESTAMP + INTERVAL '1 day',
               CURRENT_TIMESTAMP,CURRENT_TIMESTAMP, 'PRESENT', 'NOTHING'
               FROM feedback f WHERE f.workspace_id=? AND f.id=?
@@ -2842,10 +2842,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.update("""
                         INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(r)
                           || jsonb_build_object('id', ?::text, 'kind', 'TRIAL', 'origin', 'TRIAL', 'event_id', NULL, 'batch_id', NULL,
-                                                'request_key', NULL, 'request_digest', NULL, 'requested_by_id', NULL, 'status', 'COMPLETE',
+                                                'request_key', NULL, 'request_digest', NULL, 'requested_by_id', ?::bigint, 'status', 'COMPLETE',
                                                 'stop_reason', NULL, 'report', '{"schemaVersion":1,"candidates":[]}'::jsonb))).*
                           FROM review r WHERE r.id = ?
-                        """, trial.toString(), source)).isOne();
+                        """, trial.toString(), targetAccount.getId(), source))
+                .isOne();
         assertThat(jdbc.update("""
                         INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
                           || jsonb_build_object('review_id', ?::text))).*
@@ -3035,6 +3036,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(3L);
         assertThat(counts.get("conversation_entry_feedback_copy")).isEqualTo(2L);
         // A person export holds only the person's own data.
+        assertThat(export.path("stores").path("review"))
+                .filteredOn(row -> row.path("id").asString().equals(trial.toString()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("kind").asString()).isEqualTo("TRIAL");
+                    assertThat(row.has("report")).isFalse();
+                });
         assertThat(export.path("stores").path("trial"))
                 .isNotEmpty()
                 .allSatisfy(row -> assertThat(row.has("report")).isFalse());
@@ -3159,6 +3167,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         .findById(mixed.messageId())
                         .orElseThrow()
                         .isRedacted())
+                .isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT requested_by_id IS NULL AND report IS NULL FROM review WHERE id=?",
+                        Boolean.class,
+                        trial))
                 .isTrue();
         worker.removeErasedFolders();
         targetFolders.forEach(path -> assertThat(path).doesNotExist());

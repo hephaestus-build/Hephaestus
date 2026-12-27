@@ -28,6 +28,7 @@ import {
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Progress } from "@/components/ui/progress";
 import {
+	requireSelection,
 	Select,
 	SelectContent,
 	SelectItem,
@@ -208,7 +209,11 @@ function EstimateSection({
 							One kind at a time, so the estimate means one thing.
 						</FieldDescription>
 					</FieldContent>
-					<Select items={ITEM_KIND_ITEMS} value={itemKind} onValueChange={setItemKind}>
+					<Select
+						items={ITEM_KIND_ITEMS}
+						value={itemKind}
+						onValueChange={requireSelection(setItemKind)}
+					>
 						<SelectTrigger id="batch-kind" className="w-full @md/field-group:w-56">
 							<SelectValue />
 						</SelectTrigger>
@@ -229,7 +234,7 @@ function EstimateSection({
 						<FieldLabel id="batch-window-label">How far back</FieldLabel>
 						<FieldDescription>Counted from when the work was opened.</FieldDescription>
 					</FieldContent>
-					<Select items={WINDOWS} value={days} onValueChange={setDays}>
+					<Select items={WINDOWS} value={days} onValueChange={requireSelection(setDays)}>
 						<SelectTrigger id="batch-window" className="w-full @md/field-group:w-56">
 							<SelectValue />
 						</SelectTrigger>
@@ -444,7 +449,7 @@ function HistorySection({
 								{": "}
 								{formatWindow(batch)}
 							</ItemTitle>
-							<ItemDescription className="line-clamp-none">
+							<ItemDescription>
 								{batch.status === "CANCELLED"
 									? `Stopped after reviewing ${countOf(batch.submittedCount, batch.itemKind)}.`
 									: `Reviewed ${countOf(batch.submittedCount, batch.itemKind)}.`}
@@ -453,9 +458,7 @@ function HistorySection({
 									: ""}
 							</ItemDescription>
 							{batch.skippedCount > 0 && (
-								<ItemDescription className="line-clamp-none">
-									{reviewBatchSkipSummary(batch)}
-								</ItemDescription>
+								<ItemDescription>{reviewBatchSkipSummary(batch)}</ItemDescription>
 							)}
 						</ItemContent>
 						<ItemActions>

@@ -156,10 +156,11 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
         for (var row : List.of(
                 new Change(
                         teamReview, "audience = 'OPERATIONAL', audience_team_id = NULL", "a review keeps the audience"),
+                // The foreign key of the review's progress refuses this before the guard does.
                 new Change(
                         teamReview,
                         "workspace_id = " + id(otherCourse) + ", item_id = " + item(otherCourse, "scm.repository"),
-                        "a review keeps the audience"),
+                        "sfk_review_progress_review"),
                 new Change(teamReview, "audience_team_id = '" + secondTeam + "'", "a review keeps the audience"),
                 new Change(
                         teamReview,

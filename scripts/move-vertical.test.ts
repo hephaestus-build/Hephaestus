@@ -148,7 +148,7 @@ void test("each class of the former frameworks has the owner that uses it", () =
 	assert.equal(home("work/framework/IntegrationManifestRegistry"), "work/registry");
 	assert.equal(home("work/framework/CronSchedules"), "work/sync");
 	assert.equal(home("workspaces/framework/SyncSchedulerProperties"), "workspaces/resource");
-	assert.equal(home("workspaces/handler/IntegrationDispatchScope"), "workspaces/resource");
+	assert.equal(home("workspaces/handler/IntegrationDispatchScope"), "connections/inbox");
 });
 
 void test("a class that moved twice follows each step to its last place", () => {

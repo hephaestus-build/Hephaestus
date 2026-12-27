@@ -82,7 +82,7 @@ class FeedbackCopyCleanupCustodyTest {
         when(actions.newestWithKeyPrefix(WORKSPACE, prefix))
                 .thenReturn(Optional.of(new LaneAction(
                         SEND,
-                        ActionKind.DELIVER_FEEDBACK,
+                        ActionKind.WORK_COMMENT,
                         prefix + key,
                         state,
                         8,

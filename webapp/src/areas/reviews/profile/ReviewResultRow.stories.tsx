@@ -173,7 +173,7 @@ export const ListedResult = meta.story({
 		).toHaveTextContent("Not met · 3 problems");
 		const problems = canvas.getByRole("list", { name: "Problems" });
 		await expect(within(problems).getAllByRole("listitem")).toHaveLength(3);
-		// Each problem carries its number in a small circle before its title, on a raised card.
+		// Each problem carries its number in a small circle before its title.
 		const numbers = [...problems.querySelectorAll("[data-problem-number]")];
 		await expect(numbers.map((number) => number.textContent)).toStrictEqual(["1", "2", "3"]);
 		const [first] = numbers;
@@ -187,9 +187,11 @@ export const ListedResult = meta.story({
 			0,
 		);
 		const card = first.closest("li")?.firstElementChild;
-		await expect(
-			card === null || card === undefined ? "none" : getComputedStyle(card).boxShadow,
-		).not.toBe("none");
+		if (!card) {
+			throw new Error("Missing problem card");
+		}
+		await expect(getComputedStyle(card).borderTopWidth).toBe("1px");
+		await expect(getComputedStyle(card).boxShadow).toBe("none");
 		await expect(canvas.queryByText("Why it was noted")).toBeNull();
 		await expect(canvas.queryByText("Feedback from this observation")).toBeNull();
 		await expect(canvas.queryByRole("group")).toBeNull();

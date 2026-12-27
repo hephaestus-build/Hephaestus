@@ -13,7 +13,15 @@ import {
 
 const meta = preview.meta({
 	component: Pagination,
-	parameters: { layout: "centered" },
+	subcomponents: {
+		PaginationEllipsis,
+		PaginationItem,
+		PaginationLink,
+		PaginationList,
+		PaginationNext,
+		PaginationPrevious,
+	},
+	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { pageCount: 10, onPageChange: fn() },
 	render: (args) => (
@@ -39,7 +47,7 @@ const meta = preview.meta({
 	),
 });
 
-/** The current page wears `Button`'s outline look, every other page the ghost look. */
+/** Next moves the current-page marker and reports which step made the change. */
 export const Default = meta.story({
 	args: { defaultPage: 1 },
 	play: async ({ args, canvas, userEvent }) => {
@@ -77,6 +85,7 @@ export const Ellipsis = meta.story({
 
 /** A step at its end keeps focus, says it is disabled, and does nothing. */
 export const FirstPage = meta.story({
+	tags: ["!dev", "!autodocs"],
 	args: { defaultPage: 1 },
 	play: async ({ args, canvas, userEvent }) => {
 		const previous = canvas.getByRole("button", { name: "Go to previous page" });
@@ -88,6 +97,7 @@ export const FirstPage = meta.story({
 	},
 });
 
+/** Next stays focusable when a reader reaches the end. */
 export const LastPage = meta.story({
 	args: { defaultPage: 10 },
 	play: async ({ args, canvas, userEvent }) => {
@@ -117,11 +127,83 @@ export const Links = meta.story({
 	},
 });
 
+async function expectCenteredArrow(step: HTMLElement) {
+	const icon = step.querySelector("svg");
+	if (!icon) {
+		throw new Error("Missing pagination arrow");
+	}
+	const buttonBox = step.getBoundingClientRect();
+	const iconBox = icon.getBoundingClientRect();
+	await expect(iconBox.left + iconBox.width / 2).toBeCloseTo(buttonBox.left + buttonBox.width / 2);
+	await expect(iconBox.top + iconBox.height / 2).toBeCloseTo(buttonBox.top + buttonBox.height / 2);
+}
+
+/** At 320 px both arrows stay centered and on the same row as a full range of pages. */
 export const Narrow = meta.story({
 	args: { pageCount: 30, defaultPage: 15 },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Next")).not.toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Go to next page" })).toBeVisible();
+		const previous = canvas.getByRole("button", { name: "Go to previous page" });
+		const next = canvas.getByRole("button", { name: "Go to next page" });
+		await expectCenteredArrow(previous);
+		await expectCenteredArrow(next);
+		await expect(next.getBoundingClientRect().top).toBe(previous.getBoundingClientRect().top);
+	},
+});
+
+/** In a narrow column the steps share one row with the pages, even on a wide screen. */
+export const NarrowColumn = meta.story({
+	args: { pageCount: 3, defaultPage: 2 },
+	decorators: [
+		(Story) => (
+			<div className="w-full max-w-52">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const previous = canvas.getByRole("button", { name: "Go to previous page" });
+		const next = canvas.getByRole("button", { name: "Go to next page" });
+		await expect(canvas.getByText("Next")).not.toBeVisible();
+		await expect(next.getBoundingClientRect().top).toBe(previous.getBoundingClientRect().top);
+	},
+});
+
+/** While results refresh the page buttons keep their names and block activation. */
+export const Disabled = meta.story({
+	args: { disabled: true, defaultPage: 2 },
+	play: async ({ canvas, userEvent, args }) => {
+		const page = canvas.getByRole("button", { name: "Go to page 3" });
+		await expect(page).toHaveAttribute("aria-disabled", "true");
+		page.focus();
+		await expect(page).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onPageChange).not.toHaveBeenCalled();
+		await expect(canvas.getByRole("button", { name: "Go to page 2" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+	},
+});
+
+/** In a right-to-left list Next still advances the page number. */
+export const RightToLeft = meta.story({
+	args: { dir: "rtl", pageCount: 3, defaultPage: 2 },
+	decorators: NarrowColumn.input.decorators,
+	globals: { theme: "dark" },
+	play: async ({ canvas, userEvent }) => {
+		const previous = canvas.getByRole("button", { name: "Go to previous page" });
+		const next = canvas.getByRole("button", { name: "Go to next page" });
+		await expectCenteredArrow(previous);
+		await expectCenteredArrow(next);
+		await expect(previous.getBoundingClientRect().left).toBeGreaterThan(
+			next.getBoundingClientRect().left,
+		);
+		await userEvent.click(next);
+		await expect(canvas.getByRole("button", { name: "Go to page 3" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
 	},
 });

@@ -2,11 +2,12 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
+import { ButtonGroup, ButtonGroupText, ButtonGroupSeparator } from "@/components/ui/button-group";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 const meta = preview.meta({
 	component: ButtonGroup,
+	subcomponents: { ButtonGroupText, ButtonGroupSeparator },
 	parameters: { layout: "padded" },
 	globals: { viewport: { value: "reflow" } },
 	tags: ["autodocs"],
@@ -88,4 +89,28 @@ export const RightToLeft = meta.story({
 		await expect(done).toHaveFocus();
 		await expectNoPageOverflow();
 	},
+});
+
+/** Long commands wrap inside a single joined outline. */
+export const LongLabels = meta.story({
+	args: {
+		children: (
+			<>
+				<Button variant="outline">Previous repository</Button>
+				<Button variant="outline">Next repository</Button>
+				<Button variant="outline">Finish review</Button>
+			</>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		for (const action of canvas.getAllByRole("button")) {
+			await expect(action.scrollWidth).toBeLessThanOrEqual(action.clientWidth);
+		}
+	},
+});
+
+export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
 });

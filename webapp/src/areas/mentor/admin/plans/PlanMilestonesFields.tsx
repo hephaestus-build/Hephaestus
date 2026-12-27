@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import {
+	requireSelection,
 	Select,
 	SelectContent,
 	SelectItem,
@@ -150,7 +151,7 @@ function MilestoneFields({
 							id={`${id}.kind`}
 							items={WHEN_OPTIONS}
 							value={milestone.when}
-							onValueChange={(when) => onChange({ ...milestone, when })}
+							onValueChange={requireSelection((when) => onChange({ ...milestone, when }))}
 						>
 							<SelectTrigger className="w-full">
 								<SelectValue />

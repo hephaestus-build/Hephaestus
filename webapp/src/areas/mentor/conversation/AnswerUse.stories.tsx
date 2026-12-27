@@ -1,16 +1,13 @@
 import { expect, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { minutesBefore } from "@/stories/story-clock";
-
 import { AnswerUse } from "./AnswerUse";
 
 const meta = preview.meta({
 	component: AnswerUse,
 	parameters: { layout: "padded" },
 	args: {
-		answeredAt: minutesBefore(5),
-		text: "Your last pull request states how to verify it, but the retry has no test.",
+		subject: "Hephaestus, 10:42, message 2",
 		used: {
 			recorded: true,
 			cited: true,
@@ -35,7 +32,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const trigger = canvas.getByRole("button", {
-			name: /^What Hephaestus used \(Hephaestus, .+: Your last pull request states how to verify it, but the retry has no test\.\)$/u,
+			name: "What Hephaestus used (Hephaestus, 10:42, message 2)",
 		});
 		await expect(canvas.queryByText("Observations of your work")).toBeNull();
 		await userEvent.click(trigger);

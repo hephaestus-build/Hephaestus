@@ -93,15 +93,19 @@ void test("PR and enqueue checks reject stale migration names before the downstr
 		git("commit", "-qm", file);
 		return git("rev-parse", "HEAD");
 	};
-	const check = (event: Record<string, unknown>, eventName: string) => {
+	const check = (event: Record<string, unknown>, eventName: string, base = "") => {
 		const github = { event_name: eventName, event };
-		const steps = { group_base: { outputs: { sha: git("merge-base", "main", "HEAD") } } };
+		const steps = {
+			group_base: { outputs: { sha: git("merge-base", "main", "HEAD") } },
+			opt_in: { outputs: { base } },
+		};
 		const expressions = { github, steps };
 		assert.equal(expandExpressions(`\${{ ${String(order.get("if"))} }}`, expressions), "true");
 		const variables = {
 			...env,
 			EVENT_BASE: expandExpressions(order.getIn(["env", "EVENT_BASE"]), expressions),
 			QUEUE_PARENT: expandExpressions(order.getIn(["env", "QUEUE_PARENT"]), expressions),
+			PR_BASE_REF: expandExpressions(order.getIn(["env", "PR_BASE_REF"]), expressions),
 			ORDER_SCRIPT: path.resolve("scripts/reorder-migrations.ts"),
 		};
 		return spawnSync(
@@ -136,6 +140,31 @@ void test("PR and enqueue checks reject stale migration names before the downstr
 	git("mv", older, migrationFile("04-pr"));
 	git("commit", "-qm", "rename");
 	assert.equal(check(pr, "pull_request").status, 0);
+
+	// Main has 03 now. Only an integration branch that the pull request names as its base sets another order.
+	git("switch", "-qc", "integration/one", originalMain);
+	const integrated = await add(migrationFile("01-integrated"));
+	git("switch", "-qc", "into-integration");
+	await add(migrationFile("02-late-enough"));
+	const into = (ref: string) =>
+		// A re-run after a retarget has the old base in its event, so only the live base may count.
+		check(
+			{ pull_request: { base: { sha: integrated, ref: "integration/one" } } },
+			"pull_request",
+			ref,
+		);
+	const accepted = into("integration/one");
+	assert.equal(accepted.status, 0, accepted.stderr);
+	assert.match(accepted.stdout, /compared with origin\/integration\/one\./u);
+	for (const ref of ["main", "feat/layer-below", ""]) {
+		const refused = into(ref);
+		assert.equal(refused.status, 1, refused.stdout);
+		assert.match(refused.stdout, /compared with origin\/main\./u);
+	}
+	await add(migrationFile("01-early"));
+	const early = into("integration/one");
+	assert.equal(early.status, 1, early.stdout);
+	assert.ok(early.stderr.includes("latest migration on origin/integration/one."), early.stderr);
 
 	git("switch", "-qc", "queue", "main");
 	const ahead = await add(migrationFile("05-ahead"));

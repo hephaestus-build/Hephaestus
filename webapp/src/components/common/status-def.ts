@@ -76,7 +76,7 @@ export function isKnownValue<TKey extends string>(
 
 /** Icon colour matching a badge variant, for the places an icon appears outside a badge. */
 const TONE_CLASS: Record<BadgeVariant, string> = {
-	default: "text-primary",
+	default: "text-foreground",
 	secondary: "text-muted-foreground",
 	destructive: "text-destructive",
 	outline: "text-muted-foreground",

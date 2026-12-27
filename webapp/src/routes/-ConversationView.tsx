@@ -222,6 +222,7 @@ export function ThreadConversation({
 						<div className="flex flex-col gap-4">
 							<ConversationMessage
 								message={parent}
+								subject="Thread starter"
 								developer={developer}
 								workspaceSlug={workspaceSlug}
 							/>

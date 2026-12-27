@@ -525,6 +525,11 @@ export function watchDocument() {
 			.map(
 				(child) => `<${child.localName}${child.id === "" ? "" : ` id="${child.id}"`}> in <body>`,
 			),
+		// `mount` and `checkDirection` of UI SDK's test helpers add a style for jsdom and keep it. In a browser its
+		// `display: block !important` puts an open drawer at the wrong edge.
+		...[...document.head.querySelectorAll("style[data-ui-sdk-testing]")].map(
+			() => "<style data-ui-sdk-testing> in <head>",
+		),
 	];
 	let clean: readonly string[] | undefined;
 	const onPrepared = () => {

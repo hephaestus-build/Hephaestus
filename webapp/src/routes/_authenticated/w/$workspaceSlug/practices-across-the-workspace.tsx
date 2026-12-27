@@ -123,7 +123,6 @@ function PracticesAcrossTheWorkspace() {
 	const pathAt = levelPathAt(stack, {
 		pageLabel: ACROSS_THE_WORKSPACE,
 		labelOf: (entry) => groupOf(entry.id)?.groupName ?? "Group",
-		onClose: stackControls.close,
 	});
 
 	return (
@@ -162,7 +161,7 @@ function PracticesAcrossTheWorkspace() {
 				{(entry, level) => (
 					<WorkspaceGroupLevel
 						nested={level.nested}
-						path={pathAt(level.depth)}
+						path={pathAt(level)}
 						state={levelState(state, groupOf(entry.id))}
 						focusPracticeSlug={practice}
 						onGoToPractice={(practiceSlug) =>

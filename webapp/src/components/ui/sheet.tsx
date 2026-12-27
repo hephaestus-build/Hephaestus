@@ -17,13 +17,13 @@ import { Button } from "@/components/ui/button";
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
 /**
- * **Use it** to show details in a panel at the edge of the page.
+ * **Use it** to inspect a single record beside the page. Put long content in SheetBody so the title and actions stay in reach.
  * **Not for** a panel that people drag between positions. Use Drawer.
  *
  * **Do** give the panel a title and an obvious way to close it.
  * **Don't** hide the close button without providing another close action.
  *
- * [UI SDK](https://ui-sdk.dev/docs/components/dialog) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/dialog) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
  */
 function Sheet(props: React.ComponentProps<typeof DialogPrimitive>) {
 	return <DialogPrimitive {...props} />;
@@ -50,14 +50,13 @@ const SHEET_MOTION = {
 		"transition-[opacity,translate] duration-200 ease-exit data-open:duration-280 data-open:ease-enter data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-[side=bottom]:data-ending-style:translate-y-10 motion-safe:data-[side=bottom]:data-starting-style:translate-y-10 motion-safe:data-[side=left]:data-ending-style:-translate-x-10 motion-safe:data-[side=left]:data-starting-style:-translate-x-10 motion-safe:data-[side=right]:data-ending-style:translate-x-10 motion-safe:data-[side=right]:data-starting-style:translate-x-10 motion-safe:data-[side=top]:data-ending-style:-translate-y-10 motion-safe:data-[side=top]:data-starting-style:-translate-y-10",
 } as const;
 
-/*
- * Deliberate choices:
- *
- * 1. The backdrop matches the detail drawer,
- *    `bg-scrim` and never blurred (`ui/drawer.tsx`, point 6). A sheet is a side panel like a detail
- *    level, and the page beside it stays as readable as it does beside one.
- * 2. The panel takes the side panel timings of `webapp/DESIGN.md` § Motion, not `ease-in-out`.
- */
+const sheetSides = {
+	left: "inset-y-0 left-0 h-dvh w-full max-w-sm sm:border-r",
+	right: "inset-y-0 right-0 h-dvh w-full max-w-sm sm:border-l",
+	top: "inset-x-0 top-0 border-b",
+	bottom: "inset-x-0 bottom-0 border-t",
+};
+
 /** Positions the panel at the chosen edge and supplies a close button by default. */
 function SheetContent({
 	className,
@@ -67,7 +66,7 @@ function SheetContent({
 	...props
 }: Omit<Styled<React.ComponentProps<typeof DialogContent>>, "children"> & {
 	children?: React.ReactNode;
-	side?: "top" | "right" | "bottom" | "left";
+	side?: keyof typeof sheetSides;
 	showCloseButton?: boolean;
 }) {
 	return (
@@ -75,9 +74,12 @@ function SheetContent({
 			<DialogBackdrop className={cn("fixed inset-0 z-50 bg-scrim", SHEET_MOTION.backdrop)} />
 			<DialogContent
 				data-side={side}
+				initialFocus={showCloseButton ? "content" : "auto"}
 				className={cn(
-					"fixed z-50 flex flex-col gap-4 bg-background bg-clip-padding text-sm shadow-lg data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm",
+					"fixed z-50 flex max-h-dvh min-w-0 flex-col overflow-y-auto overscroll-contain bg-background bg-clip-padding text-sm text-popover-foreground shadow-lg surface-raised focus-visible:outline-hidden",
+					sheetSides[side],
 					SHEET_MOTION.panel,
+					showCloseButton && "[&>[data-slot=sheet-header]]:pe-12",
 					className,
 				)}
 				{...props}
@@ -85,7 +87,7 @@ function SheetContent({
 				{children}
 				{showCloseButton && (
 					<DialogClose
-						render={<Button variant="ghost" className="absolute top-3 right-3" size="icon-sm" />}
+						render={<Button variant="quiet" className="absolute end-2 top-2" size="icon" />}
 					>
 						<XIcon />
 						<span className="sr-only">Close</span>
@@ -101,7 +103,27 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="sheet-header"
-			className={cn("flex flex-col gap-0.5 p-4", className)}
+			className={cn("flex shrink-0 flex-col gap-1.5 p-4", className)}
+			{...props}
+		/>
+	);
+}
+
+/** Keeps a long record keyboard-scrollable between the title and actions. Name the region for its contents. */
+function SheetBody({
+	className,
+	tabIndex = 0,
+	...props
+}: React.ComponentProps<"div"> & { "aria-label": string }) {
+	return (
+		<div
+			data-slot="sheet-body"
+			role="region"
+			tabIndex={tabIndex}
+			className={cn(
+				"min-h-12 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-4 wrap-anywhere focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -112,7 +134,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="sheet-footer"
-			className={cn("mt-auto flex flex-col gap-2 p-4", className)}
+			className={cn("mt-auto flex shrink-0 flex-col gap-2 px-4 py-4", className)}
 			{...props}
 		/>
 	);
@@ -121,7 +143,13 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 /** Gives the dialog its accessible name. */
 function SheetTitle({ className, ...props }: Styled<React.ComponentProps<typeof DialogTitle>>) {
 	return (
-		<DialogTitle className={cn("text-base font-medium text-foreground", className)} {...props} />
+		<DialogTitle
+			className={cn(
+				"text-base leading-snug font-semibold wrap-anywhere text-foreground",
+				className,
+			)}
+			{...props}
+		/>
 	);
 }
 
@@ -131,12 +159,16 @@ function SheetDescription({
 	...props
 }: Styled<React.ComponentProps<typeof DialogDescription>>) {
 	return (
-		<DialogDescription className={cn("text-sm text-muted-foreground", className)} {...props} />
+		<DialogDescription
+			className={cn("text-sm leading-relaxed wrap-anywhere text-muted-foreground", className)}
+			{...props}
+		/>
 	);
 }
 
 export {
 	Sheet,
+	SheetBody,
 	SheetClose,
 	SheetContent,
 	SheetDescription,

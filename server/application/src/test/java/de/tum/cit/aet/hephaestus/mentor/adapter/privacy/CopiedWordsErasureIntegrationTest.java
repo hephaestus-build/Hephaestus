@@ -31,19 +31,26 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -60,6 +67,7 @@ import tools.jackson.databind.JsonNode;
  */
 class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private static final String SUBJECT = "4242";
+    private static final long PRACTICE_VERSION_ID = 271_828;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -338,10 +346,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
+                INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key, state,
                   stop_reason, subject_account_id, attempts, max_attempts, write_started_at, next_attempt_at, ended_at,
                   created_at, updated_at, wanted, seen)
-                VALUES (?, ?, 'DELIVER_FEEDBACK', 'work-target:' || ? || ':gitlab:1#1', 'feedback:' || ? || ':1:POST',
+                VALUES (?, ?, 'WORK_COMMENT', 'POST', 'work-target:' || ? || ':gitlab:1#1', 'feedback:' || ? || ':1:POST',
                   'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', ?, 8, 8, now(), now(), now(), now(), now(), 'PRESENT', 'UNKNOWN')
                 """,
                 id,
@@ -371,19 +379,28 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     /** A merger or an assignee wrote nothing there, so the developer keeps the result and its feedback (#7709). */
     @ParameterizedTest
-    @ValueSource(strings = {"merger-login", "tool", "pull_request"})
-    void shouldKeepAResultAndFeedbackThatOnlyNameThePerson(String login) {
+    @MethodSource("namesOutsideTheWords")
+    void shouldKeepAResultAndFeedbackThatOnlyNameThePerson(BiFunction<Result, UUID, String> login) {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
         named(result);
         receiptThatOnlyNamesThePerson();
+        // The sequence starts low, and a digit of a low id is also in the words of the fixture.
+        asOwnerOfHistory(() ->
+                jdbc.update("UPDATE result SET practice_version_id=? WHERE id=?", PRACTICE_VERSION_ID, result.getId()));
         UUID feedback = feedback();
         record(feedback, null, List.of(result.getId()));
+        fileNote(feedback, "Ask the maintainer before you merge.");
+        shownIn(answer(UUID.randomUUID()), feedback);
         assertThat(copies.recorded(result.getWorkspaceId(), List.of(feedback)).get(feedback))
                 .containsExactly(identity().named());
-        var person = mirrored(login, "Erika Muster");
+        var person = mirrored(login.apply(result, feedback), "Erika Muster");
 
-        assertThat(export(person).get("feedback"))
+        var exported = export(person);
+        assertThat(exported.get("feedback"))
                 .noneMatch(row -> row.path("id").asString().equals(feedback.toString()));
+        assertThat(exported.get("result"))
+                .noneMatch(
+                        row -> row.path("id").asString().equals(result.getId().toString()));
         erase(person);
 
         assertThat(resultIsKept()).isTrue();
@@ -399,6 +416,160 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(custody.copiedIdentities()).isEmpty();
         assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE subject=?", SUBJECT))
                 .isZero();
+    }
+
+    static Stream<Named<BiFunction<Result, UUID, String>>> namesOutsideTheWords() {
+        return Stream.of(
+                outside("no place", "merger-login"),
+                outside("the tool of the item", "tool"),
+                outside("the kind of the item", "pull_request"),
+                outside("a column of the result", "evidence"),
+                outside("a column of the problem", "citations"),
+                outside("a column of the feedback", "composition"),
+                outside("a column of the copy", "chat_state"),
+                outside("a key in the evidence", "quote"),
+                outside("a key in the answer", "arguments"),
+                outside("the outcome", "not_met"),
+                outside("a source kind", "pull-request"),
+                outside("the source of the coverage", "host"),
+                outside("the type of the basis", "introduced"),
+                outside("the destination of the feedback", "practice_page"),
+                outside("the audience of the feedback", "open"),
+                outside("the role of the answer", "assistant"),
+                outside("the tool that the answer called", "show_feedback"),
+                outside("the type of a block of the answer", "thinking"),
+                outside("the thinking level", "medium"),
+                outside("the thinking level of the provider", "high"),
+                outside("a part of an id that the answer names", "D9CD"),
+                outside("a numeric id", Long.toString(PRACTICE_VERSION_ID)),
+                Named.of(
+                        "a year",
+                        (of, feedback) -> Integer.toString(
+                                of.getRecordedAt().atZone(ZoneOffset.UTC).getYear())),
+                Named.of(
+                        "a part of the id of the result",
+                        (of, feedback) -> of.getId().toString().substring(9, 13)),
+                Named.of(
+                        "a part of the id of the feedback",
+                        (of, feedback) -> feedback.toString().substring(9, 13)));
+    }
+
+    private static Named<BiFunction<Result, UUID, String>> outside(String place, String login) {
+        return Named.of(place, (of, feedback) -> login);
+    }
+
+    /** A place for words. {@code path} leads to it in a JSON column, and {@code value} is then JSON. */
+    private record Words(
+            String table, String column, @Nullable String path, String value) {}
+
+    /** At least one case for each searched column. {@link #shouldSearchEachTextColumnOrNameItAsUnsearched} reads the columns. */
+    static Stream<Words> searchedWords() {
+        return Stream.of(
+                new Words("result", "summary", null, "Ask merger-login."),
+                new Words("result", "explanation", null, "The change is merger-logins work."),
+                new Words("result", "evidence", "{citations,0,quote}", "\"Reviewed by\\nmerger-login\""),
+                new Words("result", "evidence", "{citations,0,anchor}", "{\"elementId\":\"merger-login\"}"),
+                new Words("result", "example", "{note}", "\"_merger-login_\""),
+                new Words(
+                        "result", "coverage", "{receipts}", "[{\"status\":\"SEARCHED\",\"pattern\":\"merger-login\"}]"),
+                new Words("problem", "key", null, "ask-merger-login"),
+                new Words("problem", "summary", null, "Ask merger-login."),
+                new Words("problem", "explanation", null, "Ask\nErika\r\nMuster."),
+                new Words("problem", "citations", "{0,quote}", "\"Reviewed-by: MERGER-LOGIN\""),
+                new Words("problem", "basis", "{explanation}", "\"The change is Erika Musters work.\""),
+                new Words("problem", "next_step", null, "Ask _merger-login_."),
+                new Words("feedback", "body", null, "Ask Erika Muster before you merge."),
+                new Words(
+                        "feedback",
+                        "composition",
+                        "{readback}",
+                        "[{\"status\":\"FOUND\",\"body\":\"Ask\\nErika Muster.\"}]"),
+                new Words("feedback_copy", "body", null, "Ask Erika Muster before you merge."),
+                new Words("conversation_entry", "text", null, "Ask Erika Muster before you merge."),
+                new Words(
+                        "conversation_entry",
+                        "payload",
+                        "{message,content,1,arguments,text}",
+                        "\"The change is\\nmerger-logins work.\""),
+                new Words(
+                        "conversation_entry",
+                        "payload",
+                        "{message,content,1,arguments,feedbackId}",
+                        "\"the one for merger-login\""),
+                new Words("conversation_entry", "payload", "{message,content,1,id}", "\"merger-login:0\""),
+                new Words("conversation_entry", "payload", "{message,responseId}", "\"merger-login-1\""),
+                new Words(
+                        "conversation_entry",
+                        "payload",
+                        "{message,content,0,thinkingSignature}",
+                        "\"[{\\\"type\\\":\\\"reasoning.summary\\\",\\\"summary\\\":\\\"Ask merger-login.\\\"}]\""));
+    }
+
+    @ParameterizedTest
+    @MethodSource("searchedWords")
+    void shouldSelectAResultOrFeedbackThatOnlyNamesThePersonWhenAnyStoredTextRepeatsTheirName(Words words) {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        named(result);
+        UUID feedback = feedback();
+        record(feedback, List.of(identity().named()), List.of(result.getId()));
+        fileNote(feedback, "Ask the maintainer before you merge.");
+        UUID answer = answer(UUID.randomUUID());
+        shownIn(answer, feedback);
+        boolean ofResult = Set.of("result", "problem").contains(words.table());
+        asOwnerOfHistory(() -> assertThat(jdbc.update(
+                        "UPDATE " + words.table() + " SET " + words.column() + "="
+                                + (words.path() == null
+                                        ? "?"
+                                        : "jsonb_set(COALESCE(" + words.column() + ",'{}'),'" + words.path()
+                                                + "',CAST(? AS jsonb))")
+                                + " WHERE "
+                                + switch (words.table()) {
+                                    case "problem" -> "result_id=?";
+                                    case "feedback_copy" -> "kind='FILE_NOTE' AND feedback_id=?";
+                                    default -> "id=?";
+                                },
+                        words.value(),
+                        switch (words.table()) {
+                            case "result", "problem" -> result.getId();
+                            case "conversation_entry" -> answer;
+                            default -> feedback;
+                        }))
+                .isOne());
+        // The profile and the text can space a name in different ways.
+        var person = mirrored("merger-login", "Erika  Muster");
+
+        var exported = export(person);
+        assertThat(exported.get("result")).hasSize(ofResult ? 1 : 0);
+        // The feedback rests on the result and goes with it.
+        assertThat(exported.get("feedback"))
+                .extracting(row -> row.path("id").asString())
+                .containsExactly(feedback.toString());
+        erase(person);
+
+        assertThat(resultIsKept()).isEqualTo(!ofResult);
+        assertThat(feedbackIsKept(feedback)).isFalse();
+    }
+
+    /** Add a new column to {@link #searchedWords}, or to {@link SearchedText} if it holds no words. */
+    @ParameterizedTest
+    @EnumSource(SearchedText.class)
+    void shouldSearchEachTextColumnOrNameItAsUnsearched(SearchedText searched) {
+        String table = searched.name().toLowerCase(Locale.ROOT);
+        var columns = jdbc.queryForList(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=?"
+                        + " AND data_type NOT IN ('uuid','bigint','integer','smallint','boolean')",
+                String.class,
+                table);
+
+        assertThat(columns)
+                .containsExactlyInAnyOrderElementsOf(Stream.concat(
+                                searchedWords()
+                                        .filter(words -> words.table().equals(table))
+                                        .map(Words::column)
+                                        .distinct(),
+                                searched.unsearched().stream()
+                                        .filter(place -> !place.contains(".") && !place.contains("[")))
+                        .toList());
     }
 
     @Test
@@ -527,24 +698,13 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
             record(each, List.of(identity().named()), List.of(result.getId()));
         fileNote(note, "Ask Erika Muster before you merge.");
         fileNote(other, "Ask the maintainer before you merge.");
-        UUID answer = UUID.randomUUID();
         UUID turn = UUID.randomUUID();
+        UUID answer = answer(turn);
+        shownIn(answer, card);
         asOwnerOfHistory(() -> {
             jdbc.update(
-                    "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,"
-                            + "text,payload,created_at) VALUES(?,?,?,?,?,1,'ANSWER','APP','Here it is.',"
-                            + "jsonb_build_object('arguments',jsonb_build_object('text','Ask\nErika Muster.')),now())",
-                    answer,
-                    result.getWorkspaceId(),
-                    UUID.randomUUID(),
-                    result.getDeveloperId(),
-                    turn);
-            jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_entry_id,"
-                            + "created_at) VALUES(?,?,?,'CHAT_TURN',0,'FAILED',?,now())",
-                    UUID.randomUUID(),
-                    result.getWorkspaceId(),
-                    card,
+                    "UPDATE conversation_entry SET payload=jsonb_set(payload,'{message,content,1,arguments,text}',"
+                            + "to_jsonb(CAST('Ask' || chr(10) || 'Erika Muster.' AS text))) WHERE id=?",
                     answer);
             jdbc.update(
                     "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_turn_id,"
@@ -562,6 +722,38 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackIsKept(unconfirmed)).isFalse();
         assertThat(feedbackIsKept(other)).isTrue();
         assertThat(resultIsKept()).isTrue();
+    }
+
+    /** An answer of the turn that thinks and calls a link tool, as Pi stores it. The model can write an id in capitals. */
+    private UUID answer(UUID turn) {
+        UUID id = UUID.randomUUID();
+        asOwnerOfHistory(() -> jdbc.update(
+                "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,"
+                        + "text,payload,created_at) VALUES(?,?,?,?,?,1,'ANSWER','APP','Here it is.',CAST(? AS jsonb),now())",
+                id,
+                result.getWorkspaceId(),
+                UUID.randomUUID(),
+                result.getDeveloperId(),
+                turn,
+                """
+                {"type":"message","id":"a1b2c3d4","parentId":null,"timestamp":"2026-01-02T03:04:05.000Z","message":{
+                 "role":"assistant","api":"openai-completions","provider":"gateway","model":"served-model",
+                 "thinkingLevel":"medium","providerThinkingLevel":"high","stopReason":"toolUse","content":[
+                  {"type":"thinking","thinking":"I look at it first.","thinkingSignature":"reasoning_content"},
+                  {"type":"toolCall","id":"call_1","name":"show_feedback",
+                  "arguments":{"feedbackId":"0F8FAD5B-D9CD-469F-A165-70867728950E","text":"Look at this."}}]}}
+                """));
+        return id;
+    }
+
+    private void shownIn(UUID answer, UUID feedback) {
+        asOwnerOfHistory(() -> jdbc.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_entry_id,"
+                        + "created_at) VALUES(?,?,?,'CHAT_TURN',1,'FAILED',?,now())",
+                UUID.randomUUID(),
+                result.getWorkspaceId(),
+                feedback,
+                answer));
     }
 
     private void fileNote(UUID feedback, String body) {

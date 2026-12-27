@@ -844,7 +844,7 @@ function PracticeFeedbackModeRow({
 				/>
 			</ItemMedia>
 			<ItemContent className="min-w-0 gap-0.5">
-				<ItemTitle className="line-clamp-none w-full min-w-0">
+				<ItemTitle className="w-full min-w-0">
 					<WorkspacePracticeDetailHoverCard practice={practice}>
 						<Link
 							to="/w/$workspaceSlug/admin/practices"

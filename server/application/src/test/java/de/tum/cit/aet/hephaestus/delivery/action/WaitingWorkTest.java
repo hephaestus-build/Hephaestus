@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.MessageRule.Step;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyFixture;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
@@ -286,7 +287,7 @@ class WaitingWorkTest extends BaseUnitTest {
     @ParameterizedTest(name = "{0} attempt {1}, mark {2}, before {3}, {4}")
     @CsvSource(textBlock = """
             FILE_ISSUE,          1, NOW,     NOTHING, DONE,         PRESENT
-            RETRACT_FEEDBACK,    1, NOW,     NOTHING, DONE,         PRESENT
+            WORK_COMMENT,        1, NOW,     NOTHING, DONE,         PRESENT
             # The provider refused the only write, so nothing is there
             FILE_ISSUE,          1, NOW,     NOTHING, RETRY,        NOTHING
             FILE_ISSUE,          1, NOW,     NOTHING, NOT_WRITTEN,  NOTHING
@@ -529,7 +530,7 @@ class WaitingWorkTest extends BaseUnitTest {
                             .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     // Its copies record a refusal and an absence. The action only says that the send is over.
-                    new Sent(ActionKind.DELIVER_FEEDBACK, "work:v1:<developer>:<work>:<problems>:<generation>")
+                    new Sent(FeedbackSendAction.POST, "work:v1:<developer>:<work>:<problems>:<generation>")
                             .notFound(new ActionResult.Done(null))
                             .lost(0, COMPLETED)
                             .never(new ActionResult.Done(null), COMPLETED),
@@ -537,11 +538,11 @@ class WaitingWorkTest extends BaseUnitTest {
                             .through(AnswersOnTheWork::new)
                             .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN), "CANCELLED WITHDRAWN"),
-                    new Sent(ActionKind.EDIT_FEEDBACK, "work:v1:<developer>:<work>:<problems>:<generation>")
+                    new Sent(FeedbackSendAction.EDIT, "work:v1:<developer>:<work>:<problems>:<generation>")
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Done(null), COMPLETED),
-                    new Sent(ActionKind.RETRACT_FEEDBACK, "<feedback>:<time>:RETRACT")
+                    new Sent(FeedbackSendAction.RETRACT, "<feedback>:<time>:RETRACT")
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Done(null), COMPLETED),
@@ -577,8 +578,11 @@ class WaitingWorkTest extends BaseUnitTest {
     void shouldHaveOneRowForEachKindOfMessage() {
         assertThat(WORK)
                 .extracting(Work::name)
-                .containsAll(
-                        Arrays.stream(ActionKind.values()).map(ActionKind::name).toList())
+                .containsAll(Arrays.stream(ActionKind.values())
+                        .filter(kind -> kind != ActionKind.WORK_COMMENT)
+                        .map(ActionKind::name)
+                        .toList())
+                .contains("WORK_COMMENT POST", "WORK_COMMENT EDIT", "WORK_COMMENT RETRACT")
                 .doesNotHaveDuplicates();
         assertThat(WORK).allSatisfy(work -> assertThat(work.expected()).containsOnlyKeys(Happens.values()));
     }
@@ -658,6 +662,7 @@ class WaitingWorkTest extends BaseUnitTest {
     /** One message as plain values, taken from its adapter. */
     private static final class Sent {
         private final ActionKind kind;
+        private final @Nullable FeedbackSendAction operation;
         private final String key;
         /** Writing it again changes nothing. */
         private boolean repeats;
@@ -670,7 +675,17 @@ class WaitingWorkTest extends BaseUnitTest {
         private Function<Tool, Adapter> through = tool -> new Described(this, tool);
 
         Sent(ActionKind kind, String key) {
+            this(kind, null, key);
+        }
+
+        /** A comment on the work. */
+        Sent(FeedbackSendAction operation, String key) {
+            this(ActionKind.WORK_COMMENT, operation, key);
+        }
+
+        private Sent(ActionKind kind, @Nullable FeedbackSendAction operation, String key) {
             this.kind = kind;
+            this.operation = operation;
             this.key = key;
         }
 
@@ -707,7 +722,7 @@ class WaitingWorkTest extends BaseUnitTest {
             var once = new Expected(1, COMPLETED);
             var arrived = kind.atMostOnce() ? new Expected(1, "UNCERTAIN LEASE_LOST_AFTER_WRITE") : once;
             return new Work(
-                    kind.name(),
+                    operation == null ? kind.name() : kind + " " + operation,
                     column -> play(column, new Tool(column, repeats)),
                     MAX_ATTEMPTS,
                     Map.of(
@@ -836,7 +851,14 @@ class WaitingWorkTest extends BaseUnitTest {
                     message.key,
                     JsonNodeFactory.instance.objectNode(),
                     new ActionRequest.Options(
-                            null, MAX_ATTEMPTS, null, null, ActionTestSupport.fixtureScope(message.kind)));
+                            null,
+                            MAX_ATTEMPTS,
+                            null,
+                            null,
+                            message.operation == null
+                                    ? ActionTestSupport.fixtureScope(message.kind)
+                                    : ActionTestSupport.fixtureScope(message.operation),
+                            message.operation));
         }
 
         @Override

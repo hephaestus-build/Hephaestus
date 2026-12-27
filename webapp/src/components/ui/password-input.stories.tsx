@@ -68,7 +68,10 @@ export const Default = meta.story({
 	},
 });
 
-export const DarkMode = meta.story({ globals: { theme: "dark" } });
+export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 
 /** No text yet: the placeholder shows the shape of the token. */
 export const Empty = meta.story({ args: { defaultValue: "" } });
@@ -83,7 +86,11 @@ export const Shown = meta.story({
 	},
 });
 
-export const ShownDark = meta.story({ ...Shown.input, globals: { theme: "dark" } });
+export const ShownDark = meta.story({
+	...Shown.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 
 const submit = fn();
 

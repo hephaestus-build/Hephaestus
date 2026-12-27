@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -266,20 +267,21 @@ public class ScanReportService implements ScanReferenceErasure {
         var pins = practices.versions(review.getWorkspaceId(), versionIds);
         var practiceReports = new ArrayList<ScanPracticeReportDTO>();
         var comparisons = new HashMap<Long, Comparison>();
+        var matched = new HashSet<Long>();
         for (var assignment : assigned) {
             var version = Objects.requireNonNull(
                     PracticeVersionFacts.pinned(pins, assignment.getPracticeId(), assignment.getPracticeVersionId()),
                     "A scan assignment names a pinned version of its practice in this workspace");
             var definition = json.convertValue(version.definition(), PracticeDefinition.class);
             var prior = previous.get(assignment.getPracticeId());
+            boolean listed = prior != null
+                    && Boolean.TRUE.equals(prior.getListingComplete())
+                    && baseline != null
+                    && !expired(baseline);
             var comparable = ProblemComparison.comparability(
-                    standard(prior, pins),
-                    Objects.requireNonNull(standard(assignment, pins)),
-                    prior != null
-                            && Boolean.TRUE.equals(prior.getListingComplete())
-                            && baseline != null
-                            && !expired(baseline));
+                    standard(prior, pins), Objects.requireNonNull(standard(assignment, pins)), listed);
             comparisons.put(assignment.getPracticeId(), comparable);
+            if (listed && ProblemComparison.matches(comparable)) matched.add(assignment.getPracticeId());
             practiceReports.add(new ScanPracticeReportDTO(
                     Long.toString(assignment.getPracticeId()),
                     Long.toString(version.id()),
@@ -295,7 +297,7 @@ public class ScanReportService implements ScanReferenceErasure {
                     assignment.getReason()));
         }
         var changes = close
-                ? pairComparison.compare(review, baseline, comparisons)
+                ? pairComparison.compare(review, baseline, comparisons, matched)
                 : new EnumMap<ProblemBaselineState, Integer>(ProblemBaselineState.class);
         var kinds = comparisons.values().stream().distinct().toList();
         var comparable = !close

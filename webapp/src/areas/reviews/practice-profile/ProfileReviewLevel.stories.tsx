@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 import type { FeedbackAfterReview } from "@/api/types.gen";
 
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
@@ -51,7 +51,7 @@ async function settledReviewPanel() {
 /** Always stacked on the reviews list, so every story mounts it as a drawer's second level. */
 const meta = preview.meta({
 	component: ProfileReviewLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		path: {

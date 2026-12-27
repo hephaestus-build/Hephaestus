@@ -1,7 +1,7 @@
 import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { eventLabel, untouchedItemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
@@ -132,6 +132,7 @@ const meta = preview.meta({
 	component: TraceLevel,
 	loaders: [feedbackMarkdownLoader],
 	parameters: {
+		docs: modalDocs,
 		layout: "fullscreen",
 		router: { initialUrl: `/?detail=trace:review:${LINEAGE_REVIEW_ID}` },
 	},

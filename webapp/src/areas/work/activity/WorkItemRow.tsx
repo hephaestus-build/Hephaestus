@@ -58,7 +58,7 @@ export function WorkItemRow({ work, providerType, login, reviewNow }: WorkItemRo
 						{work.title}
 					</InlineLink>
 				</ItemTitle>
-				<ItemDescription className="line-clamp-none text-xs">
+				<ItemDescription className="text-xs">
 					<MetaRow
 						captions={[
 							workReference(providerType, work),
