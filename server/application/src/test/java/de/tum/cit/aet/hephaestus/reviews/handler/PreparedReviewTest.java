@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,7 +54,7 @@ class PreparedReviewTest extends BaseUnitTest {
             composition);
     private final UUID problemId = UUID.randomUUID();
     private final Support support = new Support(UUID.randomUUID(), problemId);
-    private final CommentAnchor location = new CommentAnchor("Menu.java", 3, 3, CitationSide.NEW);
+    private final CommentAnchor location = new CommentAnchor("Menu.java", 3, 3, CommentAnchor.Side.NEW);
 
     @BeforeEach
     void setup() {

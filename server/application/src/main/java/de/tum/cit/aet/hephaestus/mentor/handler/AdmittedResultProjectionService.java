@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.handler;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchors;
@@ -165,10 +166,10 @@ public class AdmittedResultProjectionService {
                                         Objects.requireNonNull(citation.path()),
                                         citation.startLine(),
                                         citation.endLine(),
-                                        Objects.requireNonNull(placement)
+                                        CommentSides.forComment(Objects.requireNonNull(placement)
                                                 .placementSide(problem.candidate()
                                                         .citations()
-                                                        .get(citation.index())))));
+                                                        .get(citation.index()))))));
             }
         return Map.copyOf(anchors);
     }

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.spi;
+package de.tum.cit.aet.hephaestus.delivery.spi;
 
 /** The result of checking whether the reviewed version is still the provider's head. */
 public enum LiveHead {

@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.RequestAnswerText;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
-import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
@@ -51,7 +50,7 @@ public class ScmCommentFormatter implements RequestAnswerText {
     }
 
     /** Resolve links once, before a copy fence or provider request. */
-    public Footer footer(ItemRef item) {
+    public Footer footer(CommentTarget.Item item) {
         String disclosure = "This feedback is AI-generated and can be inaccurate. " + respondLink(item);
         String settings = "<sub>[Why you see this and how to stop it](" + preferencesUrl + ")</sub>\n";
         return new Footer(
@@ -80,7 +79,7 @@ public class ScmCommentFormatter implements RequestAnswerText {
         }
     }
 
-    private String respondLink(ItemRef item) {
+    private String respondLink(CommentTarget.Item item) {
         return "Answer or disagree in [Hephaestus](" + feedbackAddress(item.workspaceId(), item.itemId()) + ").";
     }
 
@@ -88,7 +87,7 @@ public class ScmCommentFormatter implements RequestAnswerText {
      * Marks an answer to a request comment. The answer has no feedback-copy receipt, so capture keeps the marker and
      * treats the comment's authorship as uncertain.
      */
-    public static final String REQUEST_ANSWER_MARKER = WorkspaceScmProjection.HEPHAESTUS_MARKER + "-request-answer -->";
+    public static final String REQUEST_ANSWER_MARKER = "<!-- hephaestus-request-answer -->";
 
     /**
      * The body of an answer to a request comment: plain text, a link to the work's page, and its marker. Everyone who can

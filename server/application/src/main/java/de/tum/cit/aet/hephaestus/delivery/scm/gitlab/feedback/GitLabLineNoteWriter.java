@@ -28,11 +28,9 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -203,7 +201,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
             var place = target.reachable();
             if (place.base() == null
                     && publication.notes().stream()
-                            .anyMatch(note -> note.anchor().side() == CitationSide.OLD))
+                            .anyMatch(note -> note.anchor().side() == CommentAnchor.Side.OLD))
                 return InlineCommentWriter.notSent(
                         this, target, publication, CopyNotSentReason.ANCHOR_VERSION_MISSING, Level.WARN);
             String revision = place.head();
@@ -251,8 +249,9 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
                                 this, target, publication, CopyNotSentReason.ANCHOR_SIDE_MISSING, Level.WARN);
                 }
                 var position = version == null ? null : GitLabDiffPositions.build(version, note.anchor());
-                String anchorVersion =
-                        note.anchor().side() == CitationSide.OLD ? Objects.requireNonNull(place.base()) : revision;
+                String anchorVersion = note.anchor().side() == CommentAnchor.Side.OLD
+                        ? Objects.requireNonNull(place.base())
+                        : revision;
                 var linked = Map.<String, Object>of(
                         "note", locationBody(footer, project, anchorVersion, note.anchor(), note));
                 if (position == null) {
@@ -616,7 +615,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
                                     mr,
                                     Objects.requireNonNull(expected.get(entry.getKey())),
                                     entry.getValue()));
-                    return new Scan(copies, GitLabSyncConstants.extractNumericId(currentUserId), command);
+                    return new Scan(copies, GitLabCalls.extractNumericId(currentUserId), command);
                 }
                 if (!Boolean.TRUE.equals(hasNextPage)
                         || page == MAX_DISCUSSION_PAGES
@@ -708,7 +707,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
                 : "";
         if (!GitLabDiscussionNotes.SEGMENT.matcher(segment).matches())
             throw new FeedbackDeliveryException("A GitLab range thread has no readable identity");
-        long noteId = GitLabSyncConstants.extractNumericId(copy.noteId());
+        long noteId = GitLabCalls.extractNumericId(copy.noteId());
         GitLabNotesApi.Answer answer =
                 http.exchange(HttpMethod.GET, GitLabNotesApi.discussion(gitlab, mr, segment), null);
         JsonNode thread = answer.json();
@@ -719,7 +718,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
             if (candidate.path("id").isIntegralNumber() && candidate.path("id").longValue() == noteId) note = candidate;
         if (note == null) throw new FeedbackDeliveryException("A GitLab range thread was not read completely");
         CommentAnchor anchor = item.anchor();
-        String side = anchor.side() == CitationSide.OLD ? "old_line" : "new_line";
+        String side = anchor.side() == CommentAnchor.Side.OLD ? "old_line" : "new_line";
         JsonNode range = note.path("position").path("line_range");
         return copy.confirmed(Objects.equals(anchor.startLine(), GitLabDiscussionNotes.line(range.path("start"), side))
                 && Objects.equals(anchor.endLine(), GitLabDiscussionNotes.line(range.path("end"), side)));
@@ -808,7 +807,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
                     if (!item.writeKey().equals(ScmCommentFormatter.lastDeliveryKey(original))) return null;
                     if ("DiffNote".equals(type)) return lineBody(footer, item);
                     var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
-                    String revision = item.anchor().side() == CitationSide.OLD
+                    String revision = item.anchor().side() == CommentAnchor.Side.OLD
                             ? target.reachable().base()
                             : target.reachable().reviewedHead();
                     return revision == null
@@ -831,7 +830,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
                     if (!edit.previousWriteKey().equals(ScmCommentFormatter.lastDeliveryKey(original))) return null;
                     if ("DiffNote".equals(type)) return lineBody(footer, edit.note());
                     var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
-                    String revision = edit.note().anchor().side() == CitationSide.OLD
+                    String revision = edit.note().anchor().side() == CommentAnchor.Side.OLD
                             ? target.reachable().base()
                             : target.reachable().reviewedHead();
                     return revision == null

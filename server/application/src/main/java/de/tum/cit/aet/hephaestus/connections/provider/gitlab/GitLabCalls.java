@@ -24,6 +24,12 @@ import org.springframework.http.ResponseEntity;
  * ways, but leaves at most once.
  */
 public interface GitLabCalls {
+
+    /** The numeric part of a GitLab global ID. */
+    static long extractNumericId(String globalId) {
+        return GitLabGlobalId.extractNumericId(globalId);
+    }
+
     /** The configured address for links and identity checks. It can be blank or end in a slash. */
     String defaultServerUrl();
 

@@ -748,7 +748,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                 target.version());
         prepare(true);
         var note = children().get(1);
-        var anchor = new CommentAnchor("src/A.java", 10, 12, note.getSide());
+        var anchor = new CommentAnchor("src/A.java", 10, 12, CommentSides.forComment(note.getSide()));
         String oldKey = DeliveryKeys.key(DeliveryKeys.Kind.WORK, workspaceId, "lost note");
         String oldMarker = DeliveryKeys.workMarker(lane(), 5, oldKey, "line-1");
         String url = "https://example.test/notes/42";
