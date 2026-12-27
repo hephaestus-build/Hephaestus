@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A Slack disconnect also deletes failed events and events that a handler holds.
+A Slack disconnect deletes the stored Slack events that wait, that failed or that a handler holds.
