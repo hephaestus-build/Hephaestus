@@ -24,12 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
  * back. It holds the workspace's context fence first ({@link ConversationContextFence}), so it waits for every
  * handoff that binds a source and then sees its rows. It then revokes the conversations of the accounts whose turns
  * still read a document or whose entries it erased. Every other turn of the workspace runs on. The answers that read an
- * item that is too old stay.
+ * item that is too old stay. When the connection ends, the Mentor's own owner of derived rows calls it instead of Work.
  */
 @Component
 @Order(2) // After Reviews: the reviews come before the conversation rows.
 @RequiredArgsConstructor
-class ConversationSourceErasure implements ItemErasure {
+public class ConversationSourceErasure implements ItemErasure {
     private static final ItemKind DOCUMENT = new ItemKind("docs.document");
     private static final ItemKind THREAD = new ItemKind("chat.thread");
 

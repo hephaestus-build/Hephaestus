@@ -26,9 +26,12 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -115,6 +118,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConnectionRepository connections;
 
     @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private List<ConnectionStrategy> strategies;
+
+    @Autowired
     private IdentityProviderRepository providers;
 
     @Autowired
@@ -190,13 +199,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     @Test
     void shouldBindAReviewedDocumentOfTheReviewAttemptsWhenTheContextIsServed() {
         OutlineDocument document = document("Release guide");
-        var work = reviews.work(workspace, "on-document", "docs.document", document.getId());
-        reviews.result(work, conversation.getAccountId(), "The guide names each step.");
-        // The review names whose work it read, so the attempts list it for this person.
-        jdbc.update(
-                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint) WHERE review_id = ?",
-                conversation.getAccountId(),
-                work.review().getId());
+        review(document);
         ConversationTurn turn = ask("How do we release?");
         TurnSandboxRunKind kind = kind(ConversationTurnFixtures.contexts(beans));
 
@@ -351,6 +354,46 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(sandboxState(later)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
+    }
+
+    /**
+     * The Mentor erases the answers before Work deletes the documents, and it does not look again. So from the end of the
+     * connection no attempt may read a document that is still stored.
+     */
+    @Test
+    void shouldLetNoTurnReadAStoredDocumentOnceTheConnectionEnded() {
+        OutlineDocument document = document("Release guide");
+        review(document);
+        TurnSandboxRunKind kind = kind(ConversationTurnFixtures.contexts(beans));
+        Conversation other = colleagueConversation();
+        ask(other, "How do we release?");
+        SandboxRun earlier = claim(kind, other);
+        kind.context(earlier);
+
+        lifecycle.disconnect(
+                connections.findById(connection.getId()).orElseThrow(),
+                new Cause("DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
+                strategies.stream()
+                        .filter(strategy -> strategy.kind() == IntegrationKind.OUTLINE)
+                        .findFirst()
+                        .orElseThrow());
+        ConversationTurn later = ask("How do we release?");
+        kind.context(claim(kind));
+
+        assertThat(documents.existsById(document.getId())).isTrue();
+        assertThat(sandboxState(earlier)).isEqualTo("DELETING");
+        assertThat(sources(later.getId()))
+                .noneMatch(source -> Objects.requireNonNull(source).startsWith("OUTLINE_DOCUMENT"));
+    }
+
+    private void review(OutlineDocument document) {
+        var work = reviews.work(workspace, "on-document", "docs.document", document.getId());
+        reviews.result(work, conversation.getAccountId(), "The guide names each step.");
+        // The review names whose work it read, so the attempts list it for this person.
+        jdbc.update(
+                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint) WHERE review_id = ?",
+                conversation.getAccountId(),
+                work.review().getId());
     }
 
     private Conversation colleagueConversation() {
