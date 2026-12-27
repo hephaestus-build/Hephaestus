@@ -105,19 +105,15 @@ class FeedbackThreadResolver {
                     .orElseThrow();
             if (created == 0 && !row.ask(true, thread.getCopyId(), now)) return;
         } else {
-            int asked = row.getGeneration();
-            // A reopen that would write where the provider cannot tell it from a person's is never asked: the thread
-            // stays resolved, and a problem that came back reaches the developer through a new note.
+            // After a resolve that may be in effect, no reopen is asked where the provider cannot tell it from a
+            // person's: the thread stays resolved, and a problem that came back reaches the developer through a new
+            // note. Without such a resolve the reopen is asked, and its attempt writes nothing on such a provider.
             if (!resolve && row.isResolveWritten() && !Boolean.TRUE.equals(row.getReopens())) {
                 // A resolve that still waits, also one that began and was deferred, must not land now.
                 if (row.withdrawPending(now)) actions.withdraw(workspaceId, LANE + row.getId());
                 return;
             }
-            if (!row.ask(resolve, thread.getCopyId(), now)) {
-                // A withdrawn resolve that never started leaves nothing to undo: its waiting action goes too.
-                if (row.getGeneration() != asked) actions.withdraw(workspaceId, LANE + row.getId());
-                return;
-            }
+            if (!row.ask(resolve, thread.getCopyId(), now)) return;
         }
         String lane = LANE + row.getId();
         actions.withdraw(workspaceId, lane);

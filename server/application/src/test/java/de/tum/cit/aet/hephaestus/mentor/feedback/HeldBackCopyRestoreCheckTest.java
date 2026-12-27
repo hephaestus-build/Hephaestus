@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -13,8 +15,10 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -31,6 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTest {
     private static final String TARGET = "github:123#31";
+    private static final String EARLIER_WORDS = "The words that are on the work";
 
     @Test
     void shouldPostOnlyTheNoteThatWasNeverPostedWhenTheCheckFindsTheOtherCopies() {
@@ -200,7 +205,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
     @ParameterizedTest
     @EnumSource(
             value = ActionStopReason.class,
-            names = {"WORKSPACE_INACTIVE", "SUPERSEDED"})
+            names = {"WORKSPACE_INACTIVE", "EXPIRED", "RESTORE_HELD", "SUPERSEDED"})
     void shouldTakeBackAFoundCommentWhenItsEditEndsUnsent(ActionStopReason reason) {
         var other = negativeResult();
         prepareSeparateSupport(other);
@@ -290,6 +295,29 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         assertThat(after.getRemovalAskedAt() == null).isEqualTo(notSent);
     }
 
+    /** The mark is removed while nobody can read the work, so the waiting edit is withdrawn. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRemoveAFoundCommentWhenItsWorkCanBeReadAgain(boolean askedWhileTheEditWaits) {
+        prepare(true);
+        findOnlyLaterComments(basis.findProblemIds(workspace.getId(), feedbackId));
+        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        UUID markId = mark(supportingResult.getId());
+        var note = children().get(1);
+        if (askedWhileTheEditWaits) askToRemove(note);
+        workIs(itemId, null);
+        remove(markId);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
+        assertThat(liveSends()).isEmpty();
+        if (!askedWhileTheEditWaits) askToRemoveCard();
+
+        workIs(itemId, TARGET);
+        feedbackMarks.reconsider(workspace.getId(), feedbackId);
+        for (int send = 0; send < 3; send++) sendIfQueued();
+
+        assertThat(provider.deleted).contains(note.getId());
+    }
+
     private void askToRemoveCard() {
         long ws = workspace.getId();
         var removal = context.getBean(CommentRemoval.class);
@@ -337,6 +365,89 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
 
         assertThat(provider.deleted).isEmpty();
         assertThat(children()).extracting(FeedbackCopy::getWanted).containsOnly("PRESENT");
+    }
+
+    @Test
+    void shouldLeaveTheWordsOfACommentThatOtherFeedbackRecords() {
+        UUID ref = UUID.randomUUID();
+        recordInOtherFeedback(ref);
+        prepare(false);
+        findEdited(List.of(ref));
+
+        editTheFoundComments();
+
+        assertThat(provider.physical).containsEntry(ref, EARLIER_WORDS);
+        assertThat(provider.updates).isZero();
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
+        assertThat(children().getFirst().getStopReason()).isEqualTo(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
+        assertThat(liveSends()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void shouldEditItsOwnFoundCommentBesideOneThatOtherFeedbackRecords(int recorded) {
+        var refs = List.of(UUID.randomUUID(), UUID.randomUUID());
+        recordInOtherFeedback(refs.get(recorded));
+        prepare(true);
+        findEdited(refs);
+
+        editTheFoundComments();
+
+        int own = 1 - recorded;
+        assertThat(provider.physical)
+                .containsOnly(
+                        entry(refs.get(recorded), EARLIER_WORDS),
+                        entry(
+                                refs.get(own),
+                                List.of("Add a focused regression test.", "Cover the failure case.")
+                                        .get(own)));
+        assertThat(children().get(recorded).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(children().get(recorded).getStopReason()).isEqualTo(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
+        assertThat(children().get(own).getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(liveSends()).isEmpty();
+    }
+
+    /** The composer knows this other feedback, so its record of the comment does not outdate what is prepared. */
+    private void recordInOtherFeedback(UUID ref) {
+        long ws = workspace.getId();
+        summary(onAnotherReview(FeedbackState.DELIVERED), FeedbackCopyState.POSTED, null, ref.toString());
+        jdbc.update(
+                "UPDATE review SET checks = COALESCE(checks, '{}'::jsonb) || jsonb_build_object('feedbackComposition',"
+                        + " jsonb_build_object(?::text, jsonb_build_object('publicationContext', ?::text)))"
+                        + " WHERE id = ? AND workspace_id = ?",
+                feedbackId.toString(),
+                context.getBean(FeedbackPublicationContext.class).issue(ws, itemId, reviewId, List.of(developerId)),
+                reviewId,
+                ws);
+    }
+
+    /** The check finds one comment for each copy. A later edit gave the comments a key that no row stores. */
+    private void findEdited(List<UUID> refs) {
+        int later = Objects.requireNonNull(onTheWork(children().getFirst()).gen()) + 1;
+        String key = DeliveryKeys.key(DeliveryKeys.Kind.WORK, workspace.getId(), "later edit");
+        var found = new ArrayList<DeliveryMarkers.Marker>();
+        for (var copy : children()) {
+            UUID ref = refs.get(copy.getPosition());
+            String part = WorkCopyDelivery.part(copy);
+            // The check takes an anchored note only with its thread.
+            String thread = copy.getPath() == null ? null : "discussion-" + part;
+            provider.physical.put(ref, EARLIER_WORDS);
+            provider.markers.put(ref, DeliveryKeys.workMarker(lane(TARGET), later, key, part));
+            found.add(new DeliveryMarkers.Marker(
+                    key, ref.toString(), thread, lane(TARGET), later, part, null, List.of(), false));
+        }
+        assertThat(action(findOnly(found))).containsEntry("restore_outcome", "LOCATED");
+        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+    }
+
+    /** The second attempt reads back what the first one wrote. */
+    private void editTheFoundComments() {
+        for (int attempt = 0; attempt < 2 && !liveSends().isEmpty(); attempt++) {
+            due();
+            newSender(provider, mock(SilentModeQuery.class), markerEditor()).send(workspace.getId(), feedbackId);
+        }
     }
 
     @Test
@@ -470,17 +581,20 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
 
     /** Ends the check of the waiting send, which finds each comment from a later send about these problems. */
     private UUID findOnlyLaterComments(List<UUID> problemIds) {
-        UUID send = liveSends().getFirst();
-        barrier(false);
-        markPending(send);
         int later = Objects.requireNonNull(onTheWork(children().getFirst()).gen()) + 1;
         String key = new WorkCopyDelivery(workspace.getId(), TARGET, developerId)
                 .key(FeedbackSendAction.POST, problemIds, later);
-        markHistory(
-                TARGET,
-                children().stream()
-                        .map(copy -> marker(TARGET, key, later, WorkCopyDelivery.part(copy)))
-                        .toList());
+        return findOnly(children().stream()
+                .map(copy -> marker(TARGET, key, later, WorkCopyDelivery.part(copy)))
+                .toList());
+    }
+
+    /** Checks the send that waits against a work that holds only these comments. */
+    private UUID findOnly(List<DeliveryMarkers.Marker> comments) {
+        UUID send = liveSends().getFirst();
+        barrier(false);
+        markPending(send);
+        markHistory(TARGET, comments);
         settle(send, markerReader, context.getBean(WorkCopyGenerations.class), () -> {})
                 .run();
         return send;
