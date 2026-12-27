@@ -75,5 +75,11 @@ public enum ReviewStopReason {
      * No owner attributes the kind of a source that the review reads, so nobody could prove that it holds no restricted
      * person's data, and no model read it. Nothing was erased, and it says nothing about the work.
      */
-    PERSON_ATTRIBUTION_UNKNOWN;
+    PERSON_ATTRIBUTION_UNKNOWN,
+    /** The workflow package gave two different answers for the practice, so none of them counts. */
+    ANSWER_CONFLICT,
+    /** The workflow package ran to its end and gave no answer for the practice. */
+    ANSWER_MISSING,
+    /** The workflow package gave an answer for the practice that is not what its review of the practice returned. */
+    ANSWER_INVALID;
 }

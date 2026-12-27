@@ -202,7 +202,7 @@ type ScriptedTool = z.infer<typeof scriptedToolSchema>;
  * What one practice's session does, and what admission answers it, in place of the run-wide PI_HOST_* value. Practices
  * with their own script can then share one runner, because the runner judges each of them alone.
  */
-const sessionScriptSchema = z.strictObject({
+export const sessionScriptSchema = z.strictObject({
 	/** What the session submits, in turn. With one entry, a refusal ends the session, as PI_HOST_SESSION_CANDIDATE's. */
 	submits: z.array(z.unknown()).min(1).optional(),
 	/** Whether the session drafts each problem on its own, then submits the result by their keys. */
@@ -221,6 +221,18 @@ const sessionScriptSchema = z.strictObject({
 	 */
 	calls: z
 		.array(z.union([z.literal("hang"), scriptedToolSchema, z.array(scriptedToolSchema)]))
+		.optional(),
+	/**
+	 * On the real SDK: how the model proxy refuses each call of the practice, with the rule that it names, if any. The
+	 * calls before `after` get their answer.
+	 */
+	refusedCalls: z
+		.object({
+			status: z.number(),
+			rule: z.string().optional(),
+			text: z.string(),
+			after: z.number().int().optional(),
+		})
 		.optional(),
 	/** What admission would refuse of a checked result. */
 	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
@@ -313,6 +325,22 @@ export default definePracticeScript({
 `;
 }
 
+/** The toolkit beside the programs, as the agent image links it. */
+export function linkToolkit(cwd: string, practiceScripts = PRACTICES_DIR): void {
+	writeFileSync(nodePath.join(cwd, "package.json"), '{"type":"module"}\n');
+	const beside = nodePath.join(cwd, nodePath.dirname(practiceScripts));
+	mkdirSync(beside, { recursive: true });
+	symlinkSync(LIB, nodePath.join(beside, "lib"));
+	symlinkSync(nodePath.resolve(LIB, "../kits"), nodePath.join(beside, "kits"));
+}
+
+/** What each practice's session does, for the run of `runRunner` in this workspace. */
+export function scriptSessions(cwd: string, scripts: Record<string, SessionScript>): void {
+	const file = nodePath.join(cwd, SESSION_SCRIPTS);
+	mkdirSync(nodePath.dirname(file), { recursive: true });
+	writeFileSync(file, JSON.stringify(scripts));
+}
+
 export function stagePractices(
 	cwd: string,
 	practices: readonly StagedPractice[],
@@ -331,12 +359,7 @@ export function stagePractices(
 		mkdirSync(nodePath.dirname(nodePath.join(cwd, file)), { recursive: true });
 		writeFileSync(nodePath.join(cwd, file), text);
 	};
-	write("package.json", '{"type":"module"}\n');
-	symlinkSync(LIB, nodePath.join(cwd, nodePath.dirname(practiceScripts), "lib"));
-	symlinkSync(
-		nodePath.resolve(LIB, "../kits"),
-		nodePath.join(cwd, nodePath.dirname(practiceScripts), "kits"),
-	);
+	linkToolkit(cwd, practiceScripts);
 	write(
 		"catalog/practices/index.json",
 		JSON.stringify(
@@ -351,6 +374,7 @@ export function stagePractices(
 					name: "Authentication review",
 					readsSources,
 					exhaustiveSources: ["scm.pull-request.diff"],
+					practiceId: "17",
 					versionId: "7",
 					...(contextPaths === undefined ? {} : { contextPaths }),
 					...(questions === undefined ? {} : { questions }),
@@ -362,7 +386,7 @@ export function stagePractices(
 		session === undefined ? [] : [[slug, session] as const],
 	);
 	if (scripts.length > 0) {
-		write(SESSION_SCRIPTS, JSON.stringify(Object.fromEntries(scripts)));
+		scriptSessions(cwd, Object.fromEntries(scripts));
 	}
 	for (const { slug, program, inputs = true, itemKind = GOLDEN_INPUTS.kind } of practices) {
 		write(`catalog/practices/${slug}.md`, AUTHENTICATION_PRACTICE);
@@ -641,6 +665,29 @@ function toolCallStream(id: string, tools: ScriptedTool | readonly ScriptedTool[
 	);
 }
 
+const urlOf = (input: string | URL | Request) =>
+	input instanceof Request ? input.url : String(input);
+
+/** The step that a model call names, or null. */
+const stepHeaderOf = (init?: RequestInit) => new Headers(init?.headers).get("x-agent-step");
+
+/** How the proxy refuses a model call, for one practice or for all of them; undefined when it takes the call. */
+function refusalOf(script: SessionScript | undefined, calls: number): Response | undefined {
+	const refused = script?.refusedCalls;
+	if (refused !== undefined && calls >= (refused.after ?? 0)) {
+		return Response.json(
+			{ error: { message: refused.text } },
+			{
+				status: refused.status,
+				headers: refused.rule === undefined ? {} : { "Hephaestus-Proxy-Refusal": refused.rule },
+			},
+		);
+	}
+	return process.env.PI_HOST_MODEL === "refuses"
+		? Response.json({ error: { message: "refused" } }, { status: 400 })
+		: undefined;
+}
+
 /**
  * pi-session-dispatch.spec.ts runs the runner on the real SDK, so that every way to build a session is the real one. It
  * counts each Pi session where the SDK constructs it, which of them a call to the factory returned, and each model
@@ -662,6 +709,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	const answersOf = new Map(
 		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.answers ?? [])]]),
 	);
+	const callCounts = new Map<string, number>();
 	const callsOf = new Map(
 		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.calls ?? [])]]),
 	);
@@ -669,8 +717,10 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	const clock = hangs ? startTestClock() : undefined;
 	const clockStart = Date.now();
 	let called = 0;
-	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
-		const url = input instanceof Request ? input.url : String(input);
+	const send = globalThis.fetch;
+	const stepsUrl = process.env.SANDBOX_STEPS_URL;
+	const gateway = async (input: string | URL | Request, init?: RequestInit) => {
+		const url = urlOf(input);
 		assert.ok(url.startsWith(proxy), `the runner reached only the proxy, not ${url}`);
 		const request: unknown = typeof init?.body === "string" ? parseJson(init.body) : {};
 		if (url.endsWith("/start-practice")) {
@@ -712,9 +762,12 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		}
 		capture("model-asked", true);
 		const asked = seenByProvider(request);
-		capture("model-requests", asked);
-		if (process.env.PI_HOST_MODEL === "refuses") {
-			return Response.json({ error: { message: "refused" } }, { status: 400 });
+		capture("model-requests", { ...asked, step: stepHeaderOf(init) });
+		const before = callCounts.get(asked.slug) ?? 0;
+		callCounts.set(asked.slug, before + 1);
+		const refusal = refusalOf(scripts[asked.slug], before);
+		if (refusal !== undefined) {
+			return refusal;
 		}
 		const sessions = nodePath.join(cwd, ".sessions");
 		capture("tool-replies", {
@@ -736,7 +789,13 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 				: toolCallStream(`call-${called}`, call);
 		armFailingRead();
 		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
-	});
+	};
+	// The steps of a workflow go to the server of the test.
+	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
+		stepsUrl !== undefined && urlOf(input).startsWith(stepsUrl)
+			? send(input, init)
+			: gateway(input, init),
+	);
 
 	const sdk = await import("@earendil-works/pi-coding-agent");
 	const built: object[] = [];
@@ -1091,8 +1150,13 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			refusals,
 		});
 	};
+	// PI_HOST_REAL_SERVER: LLM_PROXY_URL names a server that answers the runner itself.
+	const answersItself = hasText(process.env.PI_HOST_REAL_SERVER);
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
+		if (answersItself) {
+			return realFetch(input, init);
+		}
 		if (url.endsWith("/start-practice")) {
 			assert.ok(typeof init?.body === "string");
 			const request = parseJson(init.body);
@@ -1109,7 +1173,9 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 					throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
 				}
 			}
-			return Response.json({ practiceSlug: request.practiceSlug, current: true });
+			// PI_HOST_REPLACED: the practice whose review a newer one replaced.
+			const current = slug !== process.env.PI_HOST_REPLACED;
+			return Response.json({ practiceSlug: slug, current });
 		}
 		if (url.endsWith("/check-result")) {
 			return checkResult(init);

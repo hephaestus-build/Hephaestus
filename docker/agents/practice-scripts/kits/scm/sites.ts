@@ -1,6 +1,9 @@
 import { noMatchDirections, sampleNote } from "../../lib/core/bounded-text.ts";
-import type { PracticeInputs } from "../../lib/core/contract.ts";
-import { captureFailure, type ReviewLead } from "../../lib/core/practice-script.ts";
+import {
+	captureFailure,
+	type ReadingContext,
+	type ReviewLead,
+} from "../../lib/core/practice-script.ts";
 import { blockExtents, enclosingDeclaration, declarations, maskSource } from "./declarations.ts";
 import type { Files } from "./index.ts";
 import { isTestPath, languageOf } from "./languages.ts";
@@ -243,18 +246,19 @@ export function sourceFile(
 }
 
 export async function selectedSources(
-	inputs: Pick<PracticeInputs, "scope">,
+	inputs: Pick<ReadingContext, "scope">,
 	files: Files | null,
 	select: (file: { path: string; language: string | null }) => boolean,
 ): Promise<readonly SourceFile[]> {
 	if (files === null) {
 		throw captureFailure("unavailable", "the pinned file tree was not captured");
 	}
-	const scan = inputs.scope.kind === "SCAN";
+	const { scope } = inputs;
+	const scan = scope.kind === "SCAN";
 	if (!scan && files.change === null) {
 		throw captureFailure("unavailable", "the change was not captured");
 	}
-	const paths = scan ? [inputs.scope.item.path] : [...(files.change?.files.keys() ?? [])];
+	const paths = scan ? [scope.item.path] : [...(files.change?.files.keys() ?? [])];
 	const sources: SourceFile[] = [];
 	for (const path of paths) {
 		if (path === undefined) {
@@ -294,7 +298,7 @@ function rulesFor(rules: SiteRules, language: string | null): readonly SiteRule[
 
 /** Search the selected source files in full, and keep the sites on the lines that the review reads. */
 export async function findSites(
-	inputs: Pick<PracticeInputs, "scope">,
+	inputs: Pick<ReadingContext, "scope">,
 	files: Files | null,
 	rules: SiteRules,
 	options: SitesOptions = {},

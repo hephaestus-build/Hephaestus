@@ -4,13 +4,16 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -21,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings.RequesterAiRefu
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecks;
@@ -40,6 +44,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,6 +52,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -69,6 +76,7 @@ class ReviewPlanner {
     private final ReviewRepository reviews;
     private final OwedPractices owed;
     private final ReviewPracticeQueries practices;
+    private final PracticeWorkflows workflows;
     private final ProductItemQuery items;
     private final PracticeReviewCoverageService coverage;
     private final ReviewGate gate;
@@ -89,19 +97,25 @@ class ReviewPlanner {
             Map<Long, ReviewMethod> methods,
             ObjectNode checks) {}
 
-    /** A workflow package can list the purposes of its practices, but reviews do not read that list yet. Each practice gets the review agent. */
-    static List<String> namedPurposes(PracticeVersionFacts version) {
-        return List.of(PracticeModelPurpose.REVIEW_AGENT.purpose());
+    /**
+     * The model purposes that the package lists for the practice. Only an item review runs the package: without a run of
+     * one, an agent reviews with the practice, so it needs that purpose too.
+     */
+    static List<String> namedPurposes(@Nullable PinnedWorkflow pinned, ReviewKind kind) {
+        var agent = PracticeModelPurpose.REVIEW_AGENT.purpose();
+        if (pinned == null) return List.of(agent);
+        var listed = Objects.requireNonNull(pinned.workflow().modelPurposes().get(pinned.practiceKey()));
+        return kind == ReviewKind.ITEM
+                ? listed
+                : Stream.concat(Stream.of(agent), listed.stream()).distinct().toList();
     }
 
-    /** @param purposes the names of the model purposes that a practice version needs, none for a practice without a model */
     Plan plan(
             ReviewRequest request,
             ReviewWorkspace workspace,
             ItemRef ref,
             ItemSnapshot pinned,
-            Map<UUID, Currentness> currentness,
-            Function<PracticeVersionFacts, List<String>> purposes) {
+            Map<UUID, Currentness> currentness) {
         var occasion = ReviewServiceImpl.occasion(request);
         Instant occurredAt = null;
         var occasions = new HashSet<>(request.occasions());
@@ -205,10 +219,13 @@ class ReviewPlanner {
                 : ItemChecks.SETTLED;
         // Read once for every practice: the review scope, the eligible members, the item's repository and its people.
         var itemCoverage = request.kind().checksOneItem() ? itemCoverage(workspace, pinned) : null;
+        var packages = workflows.pinned(
+                request.workspaceId(),
+                selected.stream().map(p -> versionFor.apply(p).id()).collect(Collectors.toSet()));
         var planned = selected.stream()
                 .map(p -> {
                     var version = versionFor.apply(p);
-                    var models = PracticeModels.of(purposes.apply(version));
+                    var models = PracticeModels.of(namedPurposes(packages.get(version.id()), request.kind()));
                     return selection(
                             p, version, models, request.kind(), pinned, itemCoverage, checksSource, headChecks);
                 })
@@ -264,6 +281,10 @@ class ReviewPlanner {
                     .put("kind", answer.kind().name())
                     .put("commentId", answer.commentId())
                     .put("address", answer.address());
+        if (request.kind() == ReviewKind.ITEM) {
+            var invocations = invocations(planned, packages, this::definition);
+            if (!invocations.isEmpty()) checks.set(Review.INVOCATIONS, json.valueToTree(invocations));
+        }
         if (request.kind() == ReviewKind.SCAN) {
             var branch = pinned.state().get("defaultBranch");
             if (branch == null || branch.isBlank())
@@ -453,6 +474,56 @@ class ReviewPlanner {
         return authoredWork && !holders.isEmpty() && holders.stream().allMatch(RoleHolder::bot)
                 ? role == AboutRole.REVIEWER ? ReviewWithholdings.BOT_REVIEWER : ReviewWithholdings.BOT_AUTHOR
                 : ReviewWithholdings.ROLE_UNAVAILABLE;
+    }
+
+    /** What the practices of one run share, so that one read of the work is right for each of them. */
+    private record Shared(
+            long workflowId,
+            @Nullable AboutRole about,
+            @Nullable Long developerId,
+            PracticeReads reads) {}
+
+    /**
+     * Decides which practices of a planned item review one run of a workflow package checks. A withheld practice is in
+     * none, and neither is one whose version names no package. No run has two practices that name the same check: the
+     * steps of a run have one place for each check, so the second practice gets a run of its own.
+     *
+     * @param workflows the package of each practice version that names one
+     */
+    static List<WorkflowInvocation> invocations(
+            Collection<SelectedPractice> planned,
+            Map<Long, PinnedWorkflow> workflows,
+            Function<PracticeVersionFacts, PracticeDefinition> definitionOf) {
+        var together = new LinkedHashMap<Map.Entry<Shared, Integer>, List<Long>>();
+        var invocations = new ArrayList<WorkflowInvocation>();
+        var named = new HashMap<Map.Entry<Shared, String>, Integer>();
+        planned.stream()
+                .filter(selected -> selected.reason() == null)
+                .sorted(Comparator.comparingLong(selected -> selected.practice().id()))
+                .forEach(selected -> {
+                    var pinned = workflows.get(selected.version().id());
+                    if (pinned == null) return;
+                    long practiceId = selected.practice().id();
+                    var workflow = pinned.workflow();
+                    if (!workflow.runsTogether()) {
+                        invocations.add(new WorkflowInvocation(workflow.id(), List.of(practiceId)));
+                        return;
+                    }
+                    var definition = definitionOf.apply(selected.version());
+                    var roles = selected.roles();
+                    var shared = new Shared(
+                            workflow.id(),
+                            definition.about(),
+                            roles.isEmpty() ? null : roles.getFirst(),
+                            definition.reads());
+                    int place = named.merge(Map.entry(shared, pinned.practiceKey()), 1, Integer::sum);
+                    together.computeIfAbsent(Map.entry(shared, place), ignored -> new ArrayList<>())
+                            .add(practiceId);
+                });
+        together.forEach((run, practiceIds) ->
+                invocations.add(new WorkflowInvocation(run.getKey().workflowId(), practiceIds)));
+        invocations.sort(Comparator.comparingLong(run -> run.practiceIds().getFirst()));
+        return List.copyOf(invocations);
     }
 
     record SelectedPractice(

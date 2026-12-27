@@ -21,7 +21,8 @@ For a practice review, the server renders one disposable folder for an owned exe
 │   └── people/                      # Permitted account context.
 ├── repos/                           # Read-only repository working copies.
 ├── inputs/
-│   └── practices/                   # Pinned practices and criteria.
+│   ├── practices/                   # Pinned practices and criteria.
+│   └── workflows/                   # <n>/ holds one run of a workflow package.
 ├── work/
 │   ├── practice-scripts/
 │   │   ├── lib/                     # Installed core and host toolkit.
@@ -71,6 +72,80 @@ For ITEM, scope names the reviewed item.
 For SCAN, scope names an assigned file at the frozen default-branch commit.
 The product review's item is the repository, while About remains null.
 No authored-person history or blame is inferred from repository file content.
+
+## Runs of workflow packages
+
+An item review stores which of its practices [run together](../practice-catalog.mdx#workflow-packages).
+Each stored run with at least one ready practice gets `inputs/workflows/<n>/`.
+`<n>` is the place of the run in the stored list, thus it is the same in each attempt.
+The folder holds the files of the package and `run.json`.
+A practice without a package adds no file here.
+
+`run.json` is for the host only:
+
+| Field | Meaning |
+| --- | --- |
+| `packageKey`, `packageDigest` | The key and the digest of the pinned package. |
+| `identity` | The SHA-256 of the package version and all practices of the stored run. It does not change when a practice ends. |
+| `steps` | The names of the steps in the manifest. No step inside the run can have another name. |
+| `assignments` | The practices that are still open. Each has a `key`, its `practice` key in the package and its `slug`. |
+
+The `key` is made from the job, the practice and the item, thus it is the same in each attempt of the job.
+The start fails if the package is unavailable.
+
+### How the runner runs a package
+
+The runner reads all runs before it opens the first session. It hands the code to the program's process with its job.
+`inputs/` is read-only only by its file modes, and a session runs as the same user. Thus, the process never loads a file from that folder.
+
+A run takes one session slot, and its steps run one after the other.
+`pi-workflow.ts` asks `/start-practice` for all practices of the run first.
+Each step goes through `review-steps.ts`.
+The runner refuses a step that `steps` does not list, as a failure of that step.
+The server stores a step only for a run that the review stored, with the digest of its package:
+
+- The outermost step stands for the run. Its name is the key of the package, and its loop key is `identity`.
+- A step inside the run needs that outermost step, opened by the same claim and still running. Each name in its path is in the manifest, and its kind is not `WORKFLOW`.
+
+The manifest gives no kinds, thus the server does not compare the kind of a listed step.
+
+The steps of a run are:
+
+| Step | Stored | Later attempt |
+| --- | --- | --- |
+| The run | How many practices got an answer | Its place and input use only the package and `identity`, thus a run with fewer open practices is the same run |
+| `ctx.read` | The sources, how each read ended, and digests, in an order that does not depend on the reads. No text | The host reads the captured files again. Another digest ends the run |
+| `ctx.review` | The candidate, and the captured files that its session got text of, with their digests, and whether that list is complete | No model is asked. If a file has another digest, or the list is not complete, the practice has no result |
+
+The input of a `ctx.review` step holds the key of its assignment, thus no practice gets the stored answer to another one.
+When two practices of a review name the same check of a package, the second one gets a run of its own.
+
+A practice with questions gets the options of `ctx.review` in the turn of each question.
+
+The list of captured files names only the files that the host could recognise in the calls of the session.
+A search of a directory adds no file to the list, and the list stays complete.
+
+The program gets the candidate without its read receipts.
+Its own reads count for each practice that they were made for. A read outside `ctx.each` counts for all.
+
+The runner stages each answer when the program ends, also after a failure, a deadline or a lost gateway. Only a cancel stages nothing.
+The run's own step succeeds only when each practice in `assignments` has its end, also one whose inputs the runner could not read.
+
+A staged answer names the step of the `ctx.review` call that gave it. A practice that a run checks can stage no result without that step.
+The server accepts only an `AGENT` step of the run that checks this practice, which succeeded for this job on its current copy of the work. It stores the step beside the practice.
+
+An answer that does not count ends its practice alone, with a stop reason:
+
+| Stop reason | What the program did |
+| --- | --- |
+| `ANSWER_CONFLICT` | It gave two different answers. The runner keeps no more than two |
+| `ANSWER_MISSING` | It ended without a failure and gave no answer |
+| `ANSWER_INVALID` | It gave something else than what `ctx.review` returned for this practice |
+
+A practice stays open for another attempt if the program throws, the provider does not answer or the time ends.
+A program that throws in each attempt uses the job's retries. A step that succeeded is not paid again.
+If an attempt that stages no result ends this way, the runner exits with 1 and the job fails without a retry.
+A changed, expired or repeated step gets the same refusal in each attempt. Thus, it ends the open practices of the run.
 
 ## Evidence and read receipts
 

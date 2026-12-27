@@ -141,6 +141,13 @@ An earlier answer is used again only if the version names the same package and k
 The table records no author. A practice version records who saved it, also when it names a package.
 A package that no practice version names stays until the workspace is purged.
 
+An item review stores which of its practices run together (`checks.invocations`).
+The practices of one run name the same version of a package that says `runsTogether`.
+They have the same role, the same person and the same reads.
+Every other practice with a package gets its own run.
+At the start of an attempt, the server stages each run that still has a practice to check ([workspace ABI](agent/agent-workspace-abi.mdx#runs-of-workflow-packages)).
+The review runner then starts the program of the run ([how it runs](agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package)).
+
 Another module asks `PracticeWorkflows` for the package of a version and for its files, and never reads the table.
 Row security shows the table only to a transaction that is bound to the workspace.
 Thus these reads use a database function that takes the workspace.

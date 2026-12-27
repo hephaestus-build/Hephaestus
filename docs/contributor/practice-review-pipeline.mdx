@@ -388,8 +388,11 @@ The [review glossary](./practice-review-glossary.mdx#origins) owns origin names.
 
 A practice names the purposes for which it needs a model, zero or more.
 `PracticeModelPurpose` lists the names that the server knows. Today that is `review-agent`, the model of the agent that reviews the work.
-A workflow package can list the purposes of its practices, but reviews do not read that list yet.
-Thus, the server uses `review-agent` for each practice.
+The manifest of a workflow package lists the purposes of each of its practices.
+For a practice without a package, the server uses `review-agent`.
+
+Only an item review runs a package. Thus a scan or a trial of a practice with a package also uses `review-agent`.
+In an item review, the runner opens no session for a practice whose package does not list `review-agent`.
 
 The frozen method of a practice holds only the models that its purposes need.
 A practice that names no purpose has a method without models.

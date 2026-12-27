@@ -2,11 +2,15 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Row;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
@@ -20,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
- * The one read of a review's steps, for staff of its workspace. When the review is about a person's own work, it keeps
+ * What others read of a review's steps. Staging asks whether a step checked a practice. Staff of the workspace read them all. When the review is about a person's own work, it keeps
  * from them the contents, the error and the start of a step, and the digests that are made from the contents: a round of
  * a loop has a number there. The caller has admitted the reader to the review.
  */
@@ -34,6 +38,7 @@ public class ReviewStepQuery {
 
     private final ReviewStepRepository steps;
     private final OwnerScope owners;
+    private final PracticeWorkflows workflows;
     private final JsonMapper json;
 
     /** Every try of every step, in the order in which they began, without their contents. */
@@ -44,6 +49,29 @@ public class ReviewStepQuery {
     /** One try with its contents. */
     public Optional<ReviewStepView> one(long workspaceId, UUID reviewId, UUID stepId) {
         return read(workspaceId, reviewId, stepId).stream().findFirst();
+    }
+
+    /**
+     * Whether an agent step of this run checked the practice and ended well for the job, on the copy of the work that
+     * the job has now. Another run of the review can check another practice with the same check of the package.
+     */
+    public boolean checked(ReviewJob job, WorkflowInvocation run, String path, long practiceVersionId) {
+        var practice = workflows
+                .pinned(job.getWorkspaceId(), Set.of(practiceVersionId))
+                .get(practiceVersionId);
+        UUID copy = job.getEvidenceCopyId();
+        if (practice == null
+                || copy == null
+                || ReviewStepPath.parse(path)
+                        .filter(parsed -> parsed.isRoundOf(practice.practiceKey())
+                                && parsed.root()
+                                        .equals(ReviewStepPath.root(
+                                                practice.workflow().key(), run.identity())))
+                        .isEmpty()) return false;
+        owners.ofWorkspaceJob(job.getWorkspaceId());
+        return steps.findSuccesses(job.getWorkspaceId(), job.getId(), copy, new String[] {path}).stream()
+                .anyMatch(step -> step.getKind().equals(ReviewStepKind.AGENT.name())
+                        && step.getWorkflowDigest().equals(practice.workflow().digest()));
     }
 
     private List<ReviewStepView> read(long workspaceId, UUID reviewId, @Nullable UUID stepId) {

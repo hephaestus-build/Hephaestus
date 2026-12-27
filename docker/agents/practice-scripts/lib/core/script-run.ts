@@ -18,7 +18,7 @@ import {
 import type { EvidenceReader } from "./evidence-reader.ts";
 import {
 	childMessageSchema,
-	MAX_IPC_MESSAGE_BYTES,
+	messageValue,
 	type AbortReason,
 	type ChildMessage,
 	type HostMessage,
@@ -38,7 +38,8 @@ export const SCRIPT_HEAP_BYTES = CHILD_HEAP_MB * 1024 * 1024;
 export class ProgramSettlementError extends Error {
 	override name = "ProgramSettlementError";
 }
-const MAX_IN_FLIGHT = 32;
+/** The most requests that one program can have open. */
+export const MAX_IN_FLIGHT = 32;
 export const MAX_ERROR_CHARS = 2000;
 const MAX_OUTPUT_CHARS = 64 * 1024;
 
@@ -124,15 +125,42 @@ export function forkedProgram(start: ProgramStart): ProgramProcess {
 	};
 }
 
-interface ProcessClose {
+export interface ProcessClose {
 	signal: string | null;
 }
 
-const CLOSE_FAILURE =
+export const CLOSE_FAILURE =
 	"the program did not close after IPC exit, IPC disconnect, SIGTERM, and SIGKILL";
 
+/** The Node flags of a program's process: it reads the given folders, writes nothing and has a bounded heap. */
+export const programFlags = (readable: readonly string[]): string[] => [
+	"--permission",
+	...readable.map((dir) => `--allow-fs-read=${dir}`),
+	`--max-old-space-size=${CHILD_HEAP_MB}`,
+];
+
+/** Logs what the process prints, line by line and up to a bound. */
+export function logOutput(child: ProgramProcess, name: string, log: (line: string) => void): void {
+	let output = 0;
+	child.onOutput((chunk) => {
+		if (output >= MAX_OUTPUT_CHARS) {
+			return;
+		}
+		const text = chunk.toString().slice(0, MAX_OUTPUT_CHARS - output);
+		output += text.length;
+		for (const line of text.split("\n")) {
+			if (line !== "") {
+				log(`  [${name}] ${line}`);
+			}
+		}
+		if (output >= MAX_OUTPUT_CHARS) {
+			log(`  [${name}] (more output is not logged)`);
+		}
+	});
+}
+
 /** The container can deny signals. Try the two child-owned exits before sending a signal. */
-async function stopScript(
+export async function stopScript(
 	child: ProgramProcess,
 	closed: Promise<ProcessClose>,
 ): Promise<ProcessClose | null> {
@@ -202,8 +230,9 @@ interface OpenRequest {
 	call: AbortController;
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const cut = (text: string) => text.slice(0, MAX_ERROR_CHARS).toWellFormed();
+export const messageOf = (error: unknown) =>
+	error instanceof Error ? error.message : String(error);
+export const cut = (text: string) => text.slice(0, MAX_ERROR_CHARS).toWellFormed();
 
 export const noCalls = (): ProgramExecution["calls"] => ({ review: 0 });
 
@@ -275,30 +304,10 @@ export async function runCustomProgram(
 	const readable = readableRoots([modulePath, path.join(staged, "lib"), path.join(staged, "kits")]);
 	services.step?.("start_child");
 	const child = services.start({
-		execArgv: [
-			"--permission",
-			...readable.map((dir) => `--allow-fs-read=${dir}`),
-			`--max-old-space-size=${CHILD_HEAP_MB}`,
-		],
+		execArgv: programFlags(readable),
 		timeoutMs: Math.max(0, job.deadline - Date.now()) + RETURN_MS,
 	});
-	let output = 0;
-	const prefix = (chunk: Buffer) => {
-		if (output >= MAX_OUTPUT_CHARS) {
-			return;
-		}
-		const text = chunk.toString().slice(0, MAX_OUTPUT_CHARS - output);
-		output += text.length;
-		for (const line of text.split("\n")) {
-			if (line !== "") {
-				services.log(`  [${slug}] ${line}`);
-			}
-		}
-		if (output >= MAX_OUTPUT_CHARS) {
-			services.log(`  [${slug}] (more output is not logged)`);
-		}
-	};
-	child.onOutput(prefix);
+	logOutput(child, slug, services.log);
 
 	const stopped = new AbortController();
 	let ended = false;
@@ -510,21 +519,12 @@ export async function runCustomProgram(
 		if (settled !== undefined && aborted === undefined && !finished) {
 			return;
 		}
-		if (typeof raw !== "string") {
-			fail("error", "the program's process must send JSON text");
+		const read = messageValue(raw);
+		if ("error" in read) {
+			fail("error", read.error);
 			return;
 		}
-		if (Buffer.byteLength(raw) > MAX_IPC_MESSAGE_BYTES) {
-			fail("error", `the program sent a message larger than ${MAX_IPC_MESSAGE_BYTES} bytes`);
-			return;
-		}
-		let value: unknown;
-		try {
-			value = JSON.parse(raw);
-		} catch {
-			fail("error", "the program sent a message that is not JSON");
-			return;
-		}
+		const { value } = read;
 		if (finished && isJsonObject(value) && (value.kind === "result" || value.kind === "failed")) {
 			settled = {
 				failure: { stopReason: "error", error: "the program sent a second final message" },

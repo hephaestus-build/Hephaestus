@@ -19600,6 +19600,9 @@ export const ReviewStopReasonSchema = {
 		"PRACTICES_DISABLED",
 		"TEAM_AI_NOT_PERMITTED",
 		"PERSON_ATTRIBUTION_UNKNOWN",
+		"ANSWER_CONFLICT",
+		"ANSWER_MISSING",
+		"ANSWER_INVALID",
 	],
 } as const;
 

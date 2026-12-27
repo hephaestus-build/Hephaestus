@@ -1013,7 +1013,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: The review stored too many steps, or the path had too many tries (STEP_LIMIT), or the step has a wrong form (STEP_REFUSED). The program ends
+          description: The review stored too many steps, or the path had too many tries (STEP_LIMIT), or no run of the review can have this step (STEP_REFUSED). The program ends
         "429":
           content:
             application/problem+json:
@@ -4084,6 +4084,9 @@ components:
         - PRACTICES_DISABLED
         - TEAM_AI_NOT_PERMITTED
         - PERSON_ATTRIBUTION_UNKNOWN
+        - ANSWER_CONFLICT
+        - ANSWER_MISSING
+        - ANSWER_INVALID
     RuntimeNonResultDTO:
       type: object
       description: An assigned practice that runtime execution could not complete, without an outcome about the work.
@@ -4279,6 +4282,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReadReceipt"
+        stepPath:
+          type: string
+          description: the step of the workflow package that gave the result; absent when no package ran
       required:
         - candidate
         - itemId

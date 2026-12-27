@@ -658,7 +658,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 .put("complete", true)
                 .set("receipts", mapper.valueToTree(receipts));
         return new SubmittedResultDTO(
-                review.practiceSlug(), Long.toString(review.itemId()), review.itemVersion(), candidate, receipts);
+                review.practiceSlug(), Long.toString(review.itemId()), review.itemVersion(), candidate, receipts, null);
     }
 
     private AdmissionResponseDTO admitStaged(Claimed review, SubmittedResultDTO result) {

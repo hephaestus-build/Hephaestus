@@ -350,6 +350,11 @@ export class SessionReads {
 		);
 	}
 
+	/** The files that this session got text of, relative to its root: from the brief, or from a read of its own. */
+	get files(): string[] {
+		return [...new Set([...this.#supplied, ...this.#opened])];
+	}
+
 	/**
 	 * The checkout's own proof of what this session read: each search of the whole checkout's contents that ran to
 	 * the end, with its pattern and the digest of the checkout that it searched, and then each file read to its last

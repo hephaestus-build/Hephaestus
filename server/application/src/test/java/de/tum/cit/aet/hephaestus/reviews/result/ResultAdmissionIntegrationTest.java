@@ -370,6 +370,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         "a".repeat(64),
                         candidate,
                         json.createObjectNode(),
+                        null,
                         null));
 
         assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
@@ -1375,6 +1376,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         "a".repeat(64),
                         candidate,
                         evidence,
+                        null,
                         null));
     }
 

@@ -46,20 +46,18 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
+import de.tum.cit.aet.hephaestus.testconfig.NodeScript;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -267,24 +265,11 @@ public final class ComposeRunGateway implements AutoCloseable {
     }
 
     private String node(Path script, String token) throws Exception {
-        Path output = Files.createTempFile("review-compose-driver-", ".out");
-        try {
-            var process = new ProcessBuilder("node", script.toString(), "http://localhost:" + port, token)
-                    .redirectError(ProcessBuilder.Redirect.INHERIT)
-                    .redirectOutput(output.toFile())
-                    .start();
-            try {
-                if (!process.waitFor(2, TimeUnit.MINUTES))
-                    throw new IllegalStateException("The sandbox driver did not finish within two minutes");
-                if (process.exitValue() != 0)
-                    throw new IllegalStateException("The sandbox driver failed: exit " + process.exitValue());
-                return Files.readString(output, StandardCharsets.UTF_8);
-            } finally {
-                if (process.isAlive()) process.destroyForcibly();
-            }
-        } finally {
-            Files.deleteIfExists(output);
-        }
+        var ended = NodeScript.run(script, new byte[0], "http://localhost:" + port, token);
+        if (ended.exitCode() != 0)
+            throw new IllegalStateException(
+                    "The sandbox driver failed: exit " + ended.exitCode() + System.lineSeparator() + ended.errors());
+        return ended.output();
     }
 
     @Override
