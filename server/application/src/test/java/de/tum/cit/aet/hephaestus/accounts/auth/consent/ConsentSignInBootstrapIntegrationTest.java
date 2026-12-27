@@ -39,7 +39,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** The browser may carry another account's unfinished onboarding into an installed-client sign-in. */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
+// Sign-in on an instance without a study: the test profile names one.
+@TestPropertySource(
+        properties = {"hephaestus.auth.dev-login-enabled=true", "hephaestus.consent.research-organization="})
 @Import(ConsentSignInBootstrapIntegrationTest.ConsentGateConfiguration.class)
 class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
 

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import java.time.Instant;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -12,6 +13,14 @@ import org.jspecify.annotations.Nullable;
  * this port exists to prevent.
  */
 public interface SyncExecutionHandle {
+    /**
+     * When the job started, also when another server started it. A source that was read after this time needs no second
+     * read in the same job. Null when the caller does not know it.
+     */
+    default @Nullable Instant startedAt() {
+        return null;
+    }
+
     boolean isCancellationRequested();
 
     void reportCancelled();

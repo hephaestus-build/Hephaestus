@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
-import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -57,13 +57,13 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     private OutlineConnectionResolver deliveries;
 
     @Mock
-    private OutlineDocumentSyncScheduler syncScheduler;
+    private OutlineDocumentSyncService syncService;
 
     @Mock
     private OutlineMirrorRetentionService retention;
 
     private OutlineWebhookEventHandler handler() {
-        return new OutlineWebhookEventHandler(deliveries, new OutlineMirrorChanges(syncScheduler, retention));
+        return new OutlineWebhookEventHandler(deliveries, new OutlineMirrorChanges(syncService, retention));
     }
 
     private static ProviderEvent message(String subscriptionId, String event, @Nullable String payloadId) {
@@ -120,8 +120,8 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
         handle(handler, message("sub-1", "documents.update", "doc-9"));
 
-        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(UNDATED), any());
-        verify(syncScheduler, never()).syncWorkspaceNow(any(), any());
+        verify(syncService).refreshDocument(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(UNDATED), any());
+        verify(syncService, never()).syncWorkspace(any(), any());
     }
 
     @Test
@@ -130,7 +130,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
         handle(handler(), message("sub-1", "documents.delete", "doc-9"));
 
-        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.delete"), eq("doc-9"), eq(UNDATED), any());
+        verify(syncService).refreshDocument(eq(GRANT), eq("documents.delete"), eq("doc-9"), eq(UNDATED), any());
         verifyNoInteractions(retention);
     }
 
@@ -151,7 +151,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
                                 OutlineEventType.DOCUMENT, "doc-9", Instant.parse("2026-12-23T12:00:00.123Z"))),
                         any());
         verify(deliveries, never()).forDelivery(any(), any());
-        verifyNoInteractions(syncScheduler);
+        verifyNoInteractions(syncService);
     }
 
     @Test
@@ -160,8 +160,8 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
         handle(handler(), message("sub-1", "documents.update", null));
 
-        verify(syncScheduler).syncWorkspaceNow(eq(GRANT), any());
-        verify(syncScheduler, never()).refreshDocumentNow(any(), anyString(), anyString(), any(), any());
+        verify(syncService).syncWorkspace(eq(GRANT), any());
+        verify(syncService, never()).refreshDocument(any(), anyString(), anyString(), any(), any());
         // No document id → nothing to attribute an event row to.
     }
 
@@ -169,7 +169,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     void shouldGiveTheEventBackToTheInboxWhenOutlineLimitsTheReconcile() {
         when(deliveries.forDelivery("sub-1", ROUTE)).thenReturn(Optional.of(GRANT));
         var limited = new ThrottleException(Instant.now().plusSeconds(600));
-        doThrow(limited).when(syncScheduler).syncWorkspaceNow(eq(GRANT), any());
+        doThrow(limited).when(syncService).syncWorkspace(eq(GRANT), any());
 
         assertThatThrownBy(() -> handle(handler(), message("sub-1", "documents.update", null)))
                 .isSameAs(limited);
@@ -187,7 +187,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
                         eq(new OutlineDeletion(
                                 OutlineEventType.COLLECTION, "col-3", Instant.parse("2026-12-23T12:00:00Z"))),
                         any());
-        verifyNoInteractions(syncScheduler);
+        verifyNoInteractions(syncService);
     }
 
     @ParameterizedTest
@@ -208,7 +208,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
         handle(handler(), message("sub-1", "collections.update", null));
 
-        verify(syncScheduler).refreshCollectionCatalogNow(eq(GRANT), any());
+        verify(syncService).refreshCollectionCatalog(eq(GRANT), any());
     }
 
     @Test
@@ -217,7 +217,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
         handle(handler(), message("sub-1", "webhookSubscriptions.update", "x"));
 
-        verifyNoInteractions(syncScheduler);
+        verifyNoInteractions(syncService);
     }
 
     @ParameterizedTest
@@ -228,7 +228,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
         handle(handler(), message("gone", event, "id-1"));
 
-        verifyNoInteractions(syncScheduler, retention);
+        verifyNoInteractions(syncService, retention);
     }
 
     @Test
@@ -240,8 +240,8 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
                  "model":{"collectionId":"col-1","updatedAt":"2026-01-02T00:00:00.123Z",
                  "archivedAt":"2026-01-02T00:00:00Z"}}}"""));
 
-        verify(syncScheduler)
-                .refreshDocumentNow(
+        verify(syncService)
+                .refreshDocument(
                         eq(GRANT),
                         eq("documents.archive"),
                         eq("doc-9"),
@@ -269,6 +269,6 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
                         "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\",\"payload\":{\"id\":\"doc-9\","
                                 + field + "}}"));
 
-        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(UNDATED), any());
+        verify(syncService).refreshDocument(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(UNDATED), any());
     }
 }

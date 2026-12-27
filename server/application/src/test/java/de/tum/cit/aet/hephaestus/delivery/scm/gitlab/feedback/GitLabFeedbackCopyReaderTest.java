@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsF
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.FeedbackReadbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.time.Duration;
@@ -56,7 +56,7 @@ class GitLabFeedbackCopyReaderTest {
     private static final String MARKER = "<!-- hephaestus-feedback-copy:" + COPY + " -->";
     private static final String HEAD = "b".repeat(40);
     private static final String SERVER = "https://gitlab.example.test";
-    private static final FeedbackAnchor CITED = new FeedbackAnchor("src/actual.ts", 12, 14, CitationSide.NEW);
+    private static final CommentAnchor CITED = new CommentAnchor("src/actual.ts", 12, 14, CitationSide.NEW);
     // GitLab writes one time in two ways: its REST answer keeps the milliseconds, its GraphQL answer cuts them off.
     private static final String REST_TIME = "2026-01-01T00:00:00.749Z";
     private static final String GRAPHQL_TIME = "2026-01-01T00:00:00Z";
@@ -67,7 +67,7 @@ class GitLabFeedbackCopyReaderTest {
         assertThat(actual.status()).isEqualTo(CopyReadback.Status.FOUND);
         assertThat(actual.body()).isEqualTo("Actual provider text\n" + MARKER);
         assertThat(actual.renderedBody()).isEqualTo("<p>Actual rendered text</p>");
-        assertThat(actual.anchor()).isEqualTo(new FeedbackAnchor("src/actual.ts", 12, 14, CitationSide.NEW));
+        assertThat(actual.anchor()).isEqualTo(new CommentAnchor("src/actual.ts", 12, 14, CitationSide.NEW));
     }
 
     @Test
@@ -163,7 +163,7 @@ class GitLabFeedbackCopyReaderTest {
                 .put("new_line", 6)
                 .putNull("line_range");
 
-        assertFoundAt(data(note), rest, new FeedbackAnchor("src/actual.ts", line, line, side));
+        assertFoundAt(data(note), rest, new CommentAnchor("src/actual.ts", line, line, side));
     }
 
     /** GitLab 19.5 gives both ends of an unchanged range the type {@code old}, so the type does not name the side. */
@@ -179,7 +179,7 @@ class GitLabFeedbackCopyReaderTest {
         range.putObject("start").put("type", "old").put("old_line", 6).put("new_line", 7);
         range.putObject("end").put("type", "old").put("old_line", 7).put("new_line", 8);
 
-        assertFoundAt(data(note), rest, new FeedbackAnchor("src/actual.ts", start, end, side));
+        assertFoundAt(data(note), rest, new CommentAnchor("src/actual.ts", start, end, side));
     }
 
     @Test
@@ -281,7 +281,7 @@ class GitLabFeedbackCopyReaderTest {
         var copy = new CopyReadRequest(COPY, "gid://gitlab/Note/1", "gid://gitlab/Discussion/1", MARKER, null);
         var target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1, null, 1L), "group/repo!3", HEAD);
-        var command = new FeedbackTarget(target.item(), target.integration(), target.version(), 87L, target.place());
+        var command = new CommentTarget(target.item(), target.integration(), target.version(), 87L, target.place());
         var reader = reader(data(note), request -> Mono.just(answer(rest())));
         assertThat(reader.read(command, List.of(copy)).getFirst().status()).isEqualTo(CopyReadback.Status.FOUND);
         var restored = new CopyReadRequest(COPY, "gid://gitlab/Note/1", null, MARKER, null);
@@ -340,7 +340,7 @@ class GitLabFeedbackCopyReaderTest {
         });
     }
 
-    private static void assertFoundAt(ObjectNode data, ObjectNode rest, FeedbackAnchor cited) {
+    private static void assertFoundAt(ObjectNode data, ObjectNode rest, CommentAnchor cited) {
         assertThat(read(data, rest, false, List.of(request(COPY, 1, cited))))
                 .singleElement()
                 .satisfies(actual -> {
@@ -357,7 +357,7 @@ class GitLabFeedbackCopyReaderTest {
         return read(data, rest, issue, List.of(request(COPY, 1, CITED))).getFirst();
     }
 
-    private static CopyReadRequest request(UUID copy, int note, FeedbackAnchor cited) {
+    private static CopyReadRequest request(UUID copy, int note, CommentAnchor cited) {
         return new CopyReadRequest(copy, "gid://gitlab/Note/" + note, "gid://gitlab/Discussion/1", MARKER, cited);
     }
 
@@ -403,7 +403,7 @@ class GitLabFeedbackCopyReaderTest {
         return reader(data, rest).read(target(issue), copies);
     }
 
-    private static FeedbackTarget target(boolean issue) {
+    private static CommentTarget target(boolean issue) {
         return ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1, "https://scm.example.test", 1L),
                 issue ? "group/repo#3" : "group/repo!3",

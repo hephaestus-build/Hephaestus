@@ -609,9 +609,9 @@ A staff read replaces it with a reason that also has other causes:
 | --- | --- | --- |
 | The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
-| A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage and item traces |
+| A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage, item traces and `get_review` in AI clients |
 | The script error of a personal review | No error | Reviews and review detail |
-| The start of a script run of a personal review | No start | Reviews and review detail |
+| The start and finish times of a script run in a personal review | Neither time | Reviews and review detail |
 | `MEMBER_AI_DECLINED` of an event from an earlier release | `NO_ACTIVE_PRACTICE` | Item traces and review events |
 | `CONSENT_WITHHELD` of an event | `NO_ACTIVE_PRACTICE` and the state `WITHHELD` | Item traces and review events |
 | `ITEM_NOT_VISIBLE` of an event | `NO_ACTIVE_PRACTICE` | Item traces and review events |
@@ -1346,27 +1346,39 @@ A check that fails leaves the result to staging, and it is no server error of th
 If the server granted the correction but neither answer arrived, the grant is spent.
 Staging then admits or withholds the original result, as it would without the check.
 
-The session then gets one correction in the same turn, with the refusal codes, their messages and what each asks.
+The session then gets a first correction in the same turn, with the refusal codes, their messages and what each asks.
 After a completeness refusal, the session can submit a Met that claims only what the cited elements show.
 That Met leaves out the words that speak for the whole.
 Or the session can submit Could not determine, with an open question that names the left-out kinds as a limit of this review.
 
 The checked result stays the session's result until the session sends another.
 So a session that sends nothing more is staged with the checked result.
-The correction spends none of the runner's refusal allowance, and the same result sent again reaches staging.
-The runner does not check the corrected result again.
-Staging admits it, or withholds it with its first refusal.
+A correction spends none of the runner's refusal allowance.
+
+After `absence_not_searched`, `consulted_source_unread` or `absence_hits_unexplained`, the runner checks the next result once more.
+A question session keeps its single correction.
+For a final correction, each returned refusal must have one of those three codes.
+The result must be Not met and each problem must have the basis `introduced`.
+
+The session must remove the unsupported statement, including in `evidence.search`.
+It keeps the problem, cited lines and next step if those lines support the problem alone.
+Otherwise it submits Could not determine.
+Staging admits the last result or withholds it with its first refusal.
 
 Only a review gets the correction. A conversation answer does not use the check.
 
-In an attempt, the server grants a practice at most one correction for each [pass](#passes-over-a-teams-work) that the runner can make over it.
-So a practice of a team's work gets at most three, and every other practice gets one.
-In each pass, the runner gives the session at most one. The server counts the grants and does not know the pass.
-If the answer to a check is lost, the runner can check another result in the same pass.
+In an attempt, the server grants a practice at most one first correction for each [pass](#passes-over-a-teams-work) that the runner can make over it.
+Each first correction for one of the three codes permits one follow-up.
+The server records a follow-up with `followUp: true`. An entry without that field is a first correction.
+The runner asks for a follow-up with `?followUp=true`.
+A follow-up cannot use a first correction, and a first check cannot use a follow-up.
+
+If the first check gets no answer after its retry, the runner checks the next submission as a first result.
 On a team's work, that check can use another grant, and a later pass can then find none left.
+If a follow-up gets no answer after its retry, the runner makes no more checks in that pass.
 
 It records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
-A check of a result that has a correction gets the same answer and uses no other one.
+A repeat of the same check gets the same answer and uses no other grant.
 So an answer that a timeout lost does not cost the correction.
 The runner also records the codes of each correction in `runner-debug.json`, under `corrections`.
 
@@ -1432,7 +1444,7 @@ On a team's work, the `ctx.review` of a practice's program runs two passes, one 
 On every other kind of work, it runs one review.
 A program that decides without `ctx.review` runs no pass.
 
-A **pass** is one complete review of the practice, with new sessions, its own budget, its own count of refusals and at most one correction.
+A **pass** is one complete review of the practice, with new sessions, its own budget, its own count of refusals and at most two corrections.
 The runner gives no pass the text or the result of an earlier one.
 
 A later pass has a shell in the same workspace.
@@ -1793,11 +1805,11 @@ The guardrails are these:
    So the sanitizer repeats its pass until the output does not change, at most eight times.
    A part that still changes is refused (`MARKDOWN_UNSETTLED`). So sanitizing a sanitized copy gives the same copy.
    Only `CopyMarkdown.addressed` adds a mention.
-   A part that is empty after sanitization is refused. Delivery still writes each copy for its provider (`PostedText`).
+   A part that is empty after sanitization is refused. Delivery still writes each copy for its provider (`CommentText`).
 
 GitHub and GitLab take a copy on the work, so the guardrails apply to them.
 On GitLab, a soft line break joins two lines, so a hard break made soft after a final pipe joins them.
-Nobody sees this today, because `PostedText` removes hard breaks before it posts.
+Nobody sees this today, because `CommentText` removes hard breaks before it posts.
 Slack and Outline get no copy on the work.
 `practice_copy_guardrail_checks_total` counts each check by `outcome` ([Metrics](/admin/metrics)).
 

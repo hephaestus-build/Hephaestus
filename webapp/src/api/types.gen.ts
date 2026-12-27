@@ -6593,7 +6593,10 @@ export type PracticeScriptRun = {
 	attempt: number;
 	durationMs: null | number;
 	error: string | null;
-	finishedAt: Date;
+	/**
+	 * When the practice finished. Absent in the review of a person's own work.
+	 */
+	finishedAt: Date | null;
 	jobId: string;
 	/**
 	 * Why a run that stopped as OFF_FORMAT has no result, when the runner's counts or the built-in's contract prove it. Absent otherwise; then the stop reason stands alone.
@@ -6821,12 +6824,10 @@ export type ProblemChanges = {
 
 export type ProblemDetail = {
 	activeReviewId?: string;
-	by?: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
 	 */
 	callbackError?: string;
-	connectionId?: number;
 	currentVersion?: string;
 	currentVersionId?: string;
 	declaredTier?: string;
@@ -6837,9 +6838,8 @@ export type ProblemDetail = {
 	errors?: {
 		[key: string]: Array<string>;
 	};
-	field?: string;
 	instance?: string;
-	jobId?: number;
+	keepUntil?: Date;
 	label?: Label;
 	maxAgeSeconds?: number;
 	minPeople?: number;
@@ -6848,7 +6848,7 @@ export type ProblemDetail = {
 	 */
 	problems?: Array<PracticeFileProblem>;
 	/**
-	 * Which refusal of a team submission this is, such as ITEM_UNAVAILABLE
+	 * Why the request failed, such as ITEM_UNAVAILABLE
 	 */
 	reason?: string;
 	/**
@@ -6862,16 +6862,15 @@ export type ProblemDetail = {
 	retryAfterSeconds?: number;
 	reviewId?: string;
 	slackError?: string;
-	state?: string;
 	status: number;
 	stop?: string;
 	supportedRef?: string;
 	title: string;
 	type?: ProblemType;
+	versionsEndedNow?: number;
+	versionsShortened?: number;
 	what?: string;
-	withholdingReason?: string;
-	workspaceByteBudget?: number;
-	workspaceBytes?: number;
+	withheldReason?: string;
 };
 
 export type ProblemSummary = {

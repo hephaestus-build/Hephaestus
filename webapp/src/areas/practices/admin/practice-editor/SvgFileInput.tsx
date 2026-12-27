@@ -1,38 +1,41 @@
 import { type ComponentProps, useLayoutEffect, useRef } from "react";
 
-import type { PracticeGuide, PracticeVisual } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 
 import { readSvgFile } from "./practice-guidance-draft";
 
-/** Read one practice picture into the current draft. The editor displays errors beside its action. */
+/**
+ * Read one practice picture into the current draft. The editor displays errors beside its action.
+ * An edit made during the read stays: the picture goes to the `onRead` of the latest render. A new
+ * `key` drops a file that is still being read.
+ */
 export function SvgFileInput({
 	disabled,
-	draft,
 	onRead,
 	onError,
 	...trigger
 }: Pick<ComponentProps<typeof Button>, "children" | "aria-describedby" | "disabled"> & {
-	/** A new draft supersedes a pending upload. */
-	draft: PracticeGuide | PracticeVisual;
 	onRead: (svg: string, name: string) => void;
 	onError: (message: string | undefined) => void;
 }) {
 	const picker = useRef<HTMLInputElement>(null);
 	const pending = useRef<ReturnType<typeof readSvgFile> | undefined>(undefined);
-	const currentDraft = useRef<typeof draft | undefined>(draft);
+	const latestOnRead = useRef(onRead);
 	useLayoutEffect(() => {
-		currentDraft.current = draft;
-		return () => {
-			currentDraft.current = undefined;
-		};
-	}, [draft]);
+		latestOnRead.current = onRead;
+	}, [onRead]);
+	useLayoutEffect(
+		() => () => {
+			pending.current = undefined;
+		},
+		[],
+	);
 
 	async function read(file: File) {
 		const request = readSvgFile(file);
 		pending.current = request;
 		const result = await request;
-		if (pending.current !== request || currentDraft.current !== draft) {
+		if (pending.current !== request) {
 			return;
 		}
 		pending.current = undefined;
@@ -41,7 +44,7 @@ export function SvgFileInput({
 			return;
 		}
 		onError(undefined);
-		onRead(result.svg, file.name);
+		latestOnRead.current(result.svg, file.name);
 	}
 
 	return (

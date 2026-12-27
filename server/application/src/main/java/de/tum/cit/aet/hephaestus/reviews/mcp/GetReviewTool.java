@@ -53,7 +53,8 @@ class GetReviewTool implements McpTool {
                 "get_review",
                 "Get a review",
                 "Returns where one practice review stands: its status, its stop reason, and for each practice its"
-                        + " status and reason code, such as a practice readiness reason. It never returns outcomes or feedback.",
+                        + " status and reason code. Where the page shows coverage, it gives the number of items listed and"
+                        + " finished. It never returns outcomes or feedback.",
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);
     }
@@ -79,17 +80,18 @@ class GetReviewTool implements McpTool {
                 reviewId,
                 SecurityUtils.getCurrentAccountId()
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)));
+        var live = review.live();
         return McpTools.result(new Result(
                 review.id().toString(),
                 review.contentState().name(),
                 review.kind().name(),
                 review.origin().name(),
-                review.status().name(),
+                live.status().name(),
                 review.createdAt().toString(),
                 McpTool.time(review.completedAt()),
                 review.stopReason() == null ? null : review.stopReason().name(),
                 ItemReference.of(review.item()),
-                ReviewStatusProjection.all(review.practices()),
+                live.practices().stream().map(ReviewStatusProjection::of).toList(),
                 review.jobCount(),
                 review.activeJobCount()));
     }

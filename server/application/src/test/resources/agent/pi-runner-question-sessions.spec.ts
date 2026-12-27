@@ -202,7 +202,7 @@ const PRACTICES: StagedPractice[] = [
 		slug: admissionCase(index),
 		session: {
 			// The first answer holds, so the correction is still left when the no is kept.
-			answers: [ANSWERS[1], ANSWERS[2], ANSWERS[2]],
+			answers: [ANSWERS[1], ANSWERS[2], { ...ANSWERS[2], summary: "The draft flag is false." }],
 			checkRefusals: [{ reason, message: "The claim says too much." }],
 		},
 	})),
@@ -415,6 +415,7 @@ void test("an answer of no about a part that the review did not read asks only f
 for (const [index, reason] of ADMISSION_REASONS.entries()) {
 	void test(`admission's ${reason} asks a question session only for what an answer can do`, () => {
 		const slug = admissionCase(index);
+		assert.equal(checkedOf(cwd, slug).length, 1, exit.stderr);
 		assert.deepEqual(
 			asked(cwd, slug),
 			[

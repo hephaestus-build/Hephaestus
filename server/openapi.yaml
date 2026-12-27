@@ -35293,8 +35293,12 @@ components:
           - string
           - "null"
         finishedAt:
-          type: string
+          type:
+          - string
+          - "null"
           format: date-time
+          description: When the practice finished. Absent in the review of a person's
+            own work.
         jobId:
           type: string
           format: uuid
@@ -35799,8 +35803,6 @@ components:
         activeReviewId:
           type: string
           format: uuid
-        by:
-          type: string
         callbackError:
           type: string
           description: "Extensible enum: a client accepts a value that the examples\
@@ -35834,9 +35836,6 @@ components:
           - not_confirmed
           - other_account
           - installation_unusable
-        connectionId:
-          type: integer
-          format: int64
         currentVersion:
           type: string
         currentVersionId:
@@ -35852,14 +35851,12 @@ components:
             items:
               type: string
           description: Validation messages for each field that needs a change
-        field:
-          type: string
         instance:
           type: string
           format: uri-reference
-        jobId:
-          type: integer
-          format: int64
+        keepUntil:
+          type: string
+          format: date-time
         label:
           $ref: "#/components/schemas/Label"
         maxAgeSeconds:
@@ -35867,7 +35864,7 @@ components:
           format: int64
         minPeople:
           type: integer
-          format: int64
+          format: int32
         problems:
           type: array
           description: "Why a practice folder cannot become a practice: each problem\
@@ -35876,7 +35873,7 @@ components:
             $ref: "#/components/schemas/PracticeFileProblem"
         reason:
           type: string
-          description: "Which refusal of a team submission this is, such as ITEM_UNAVAILABLE"
+          description: "Why the request failed, such as ITEM_UNAVAILABLE"
         refusal:
           type: string
           description: "Why the indexer refused the submitted document, such as TOO_LARGE"
@@ -35892,8 +35889,6 @@ components:
           format: uuid
         slackError:
           type: string
-        state:
-          type: string
         status:
           type: integer
           format: int32
@@ -35905,16 +35900,16 @@ components:
           type: string
         type:
           $ref: "#/components/schemas/ProblemType"
+        versionsEndedNow:
+          type: integer
+          format: int64
+        versionsShortened:
+          type: integer
+          format: int64
         what:
           type: string
-        withholdingReason:
+        withheldReason:
           type: string
-        workspaceByteBudget:
-          type: integer
-          format: int64
-        workspaceBytes:
-          type: integer
-          format: int64
       required:
       - status
       - title

@@ -36,13 +36,14 @@ public class SyncedWorkspacesAdapter implements SyncedWorkspaces {
         return workspaces.findByAccountLoginIgnoreCase(accountLogin).map(Workspace::getId);
     }
 
-    private static SyncedWorkspace synced(Workspace workspace) {
+    static SyncedWorkspace synced(Workspace workspace) {
         return new SyncedWorkspace(
                 workspace.getId(),
                 workspace.getWorkspaceSlug(),
                 workspace.getDisplayName(),
                 workspace.getAccountLogin(),
                 workspace.getOrganizationId(),
-                workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
+                workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE,
+                workspace.isPersonal());
     }
 }

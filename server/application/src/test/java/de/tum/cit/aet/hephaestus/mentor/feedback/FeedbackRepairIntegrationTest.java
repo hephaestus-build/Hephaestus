@@ -20,13 +20,13 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
@@ -132,7 +132,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     private @Nullable Runnable duringRead;
 
     /** Where the provider shows an anchored note; {@code null} while it is where Hephaestus placed it. */
-    private @Nullable FeedbackAnchor movedTo;
+    private @Nullable CommentAnchor movedTo;
 
     @Test
     void shouldCommitOneEditOfTheSamePostedCopiesAndReadBackTheRevision() {
@@ -1621,7 +1621,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .pieces()
                 .getFirst()
                 .feedbackId();
-        movedTo = new FeedbackAnchor(
+        movedTo = new CommentAnchor(
                 Objects.requireNonNull(posted.getPath()),
                 Objects.requireNonNull(posted.getStartLine()) - 1,
                 posted.getEndLine(),
@@ -1738,7 +1738,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     private record Transport(Sender sender, FeedbackProviderReadback readback) {}
 
     private Transport transport(boolean humanEdited) {
-        var reader = mock(FeedbackCopyReader.class);
+        var reader = mock(CommentCopyReader.class);
         when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
         when(reader.read(any(), any())).thenAnswer(call -> {
             List<CopyReadRequest> requested = call.getArgument(1);

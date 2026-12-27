@@ -166,13 +166,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "connections.connection.ConnectionUpkeep.checkMissing",
                             true)),
             Map.entry(
-                    "work.outline.collection.OutlineCollectionAdminService.onCollectionResumed",
-                    new Repair(
-                            RepairKind.POLL,
-                            "OutlineDocumentSyncScheduler.catchUp polls enabled PENDING collections and syncAll also revisits them.",
-                            "work.outline.sync.OutlineDocumentSyncScheduler.catchUp",
-                            true)),
-            Map.entry(
                     "work.scm.github.commit.CommitEnrichmentEventListener.onCommitCreated",
                     new Repair(
                             RepairKind.POLL,

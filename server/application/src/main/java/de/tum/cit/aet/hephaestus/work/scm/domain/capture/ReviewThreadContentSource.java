@@ -143,7 +143,7 @@ public class ReviewThreadContentSource {
 
             ArrayNode threadArray = objectMapper.createArrayNode();
             for (PullRequestReviewThread t : threads) {
-                if (t == null || isHephaestusThread(t, posted.inline())) {
+                if (t == null || t.getComments().isEmpty() || isHephaestusThread(t, posted.inline())) {
                     continue;
                 }
                 threadArray.add(toThread(t));

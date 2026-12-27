@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -52,7 +52,7 @@ public final class ScriptedGitLabNotes {
     private final ScriptedCommentThreads threads = new ScriptedCommentThreads("gid://gitlab/Note/");
     private final Map<String, Set<String>> commandDiscussions = new ConcurrentHashMap<>();
     private final Set<String> personNotes = ConcurrentHashMap.newKeySet();
-    private final SummaryWriter channel;
+    private final SummaryCommentWriter channel;
     private boolean rejectPositions;
     private final List<Map<String, Object>> drafts = new ArrayList<>();
     // GitLab CE 19.5 answers a draft created without a position with this position, not with null.
@@ -234,7 +234,7 @@ public final class ScriptedGitLabNotes {
         this(egressGuard, ScmFeedbackFixtures.resolver());
     }
 
-    ScriptedGitLabNotes(OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
+    ScriptedGitLabNotes(OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {
         // The scripted client sends no request, so it asks no write guard.
         when(graphQl.graphQl(any())).thenReturn(client);
         when(graphQl.graphQl(any(), any())).thenReturn(client);
@@ -243,14 +243,14 @@ public final class ScriptedGitLabNotes {
 
     /** A summary writer for a test outside this package, whose provider refuses no edit: it makes no REST call. */
     public static GitLabSummaryWriter summaryWriter(
-            GitLabCalls.Access graphQl, OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
+            GitLabCalls.Access graphQl, OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {
         return summaryWriter(graphQl, egressGuard, targets, new ScriptedGitLabRest());
     }
 
     private static GitLabSummaryWriter summaryWriter(
             GitLabCalls.Access graphQl,
             OutboundEgressGuard egressGuard,
-            ScmFeedbackTargetResolver targets,
+            ScmCommentTargetResolver targets,
             ScriptedGitLabRest rest) {
         return new GitLabSummaryWriter(
                 new GitLabNotesApi(egressGuard),
@@ -307,7 +307,7 @@ public final class ScriptedGitLabNotes {
                 .toList();
     }
 
-    public SummaryWriter channel() {
+    public SummaryCommentWriter channel() {
         return channel;
     }
 

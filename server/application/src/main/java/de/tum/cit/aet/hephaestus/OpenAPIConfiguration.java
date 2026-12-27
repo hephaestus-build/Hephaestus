@@ -409,37 +409,27 @@ public class OpenAPIConfiguration {
                         .items(new Schema<>().$ref("#/components/schemas/PracticeFileProblem"))
                         .description("Why a practice folder cannot become a practice: each problem with its file and,"
                                 + " where known, its line and column"));
-        for (String number : List.of(
-                "maxAgeSeconds",
-                "retryAfterSeconds",
-                "connectionId",
-                "jobId",
-                "workspaceBytes",
-                "workspaceByteBudget",
-                "minPeople")) {
+        for (String number : List.of("maxAgeSeconds", "retryAfterSeconds", "versionsShortened", "versionsEndedNow")) {
             members.put(number, new IntegerSchema().format("int64"));
         }
+        members.put("minPeople", new IntegerSchema().format("int32"));
+        members.put("keepUntil", new StringSchema().format("date-time"));
         for (String id : List.of("reviewId", "activeReviewId")) {
             members.put(id, new StringSchema().format("uuid"));
         }
-        members.put(
-                "reason",
-                new StringSchema().description("Which refusal of a team submission this is, such as ITEM_UNAVAILABLE"));
+        members.put("reason", new StringSchema().description("Why the request failed, such as ITEM_UNAVAILABLE"));
         members.put(
                 "refusal",
                 new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
         for (String text : List.of(
-                "by",
-                "field",
                 "currentVersion",
                 "currentVersionId",
                 "declaredTier",
                 "slackError",
-                "state",
                 "stop",
                 "supportedRef",
                 "what",
-                "withholdingReason")) {
+                "withheldReason")) {
             members.put(text, new StringSchema());
         }
         members.forEach(problem::addProperty);

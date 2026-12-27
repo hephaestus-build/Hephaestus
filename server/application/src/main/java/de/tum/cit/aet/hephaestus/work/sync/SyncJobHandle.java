@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessException;
 
@@ -30,6 +31,7 @@ public final class SyncJobHandle implements SyncExecutionHandle {
     interface ProgressWriter {
         void writeProgress(
                 long jobId,
+                UUID hold,
                 @Nullable Integer itemsProcessed,
                 @Nullable Integer itemsTotal,
                 Map<String, Object> progressDetail);
@@ -43,6 +45,11 @@ public final class SyncJobHandle implements SyncExecutionHandle {
      * controllable clock rather than sleeping real wall-clock time; {@code Clock.systemUTC()} in production.
      */
     private final Clock clock;
+
+    /** The claim that this handle runs under, or null before the claim. */
+    private volatile @Nullable UUID hold;
+
+    private volatile @Nullable Instant startedAt;
 
     private volatile boolean cancellationRequested;
     private volatile boolean cancelledReported;
@@ -81,6 +88,21 @@ public final class SyncJobHandle implements SyncExecutionHandle {
         this.jobId = jobId;
         this.writer = writer;
         this.clock = clock;
+    }
+
+    void claimed(UUID hold, @Nullable Instant startedAt) {
+        this.hold = hold;
+        this.startedAt = startedAt;
+    }
+
+    @Nullable
+    UUID hold() {
+        return hold;
+    }
+
+    @Override
+    public @Nullable Instant startedAt() {
+        return startedAt;
     }
 
     @Override
@@ -158,8 +180,11 @@ public final class SyncJobHandle implements SyncExecutionHandle {
      * flush. It never reaches the runner: progress is a report about the sync, not part of it.
      */
     private boolean persist(Write write) {
+        // Its own claim: this server can hold the same job again under a later one.
+        UUID claim = hold;
+        if (claim == null) return false;
         try {
-            write.apply(writer, jobId);
+            write.apply(writer, jobId, claim);
             return true;
         } catch (DataAccessException refused) {
             synchronized (writeLock) {
@@ -199,8 +224,8 @@ public final class SyncJobHandle implements SyncExecutionHandle {
     /** Immutable snapshot of the buffered triple, so the DB write happens outside {@link #writeLock}. */
     private record Write(
             @Nullable Integer itemsProcessed, @Nullable Integer itemsTotal, Map<String, Object> progressDetail) {
-        void apply(ProgressWriter writer, long jobId) {
-            writer.writeProgress(jobId, itemsProcessed, itemsTotal, progressDetail);
+        void apply(ProgressWriter writer, long jobId, UUID hold) {
+            writer.writeProgress(jobId, hold, itemsProcessed, itemsTotal, progressDetail);
         }
     }
 

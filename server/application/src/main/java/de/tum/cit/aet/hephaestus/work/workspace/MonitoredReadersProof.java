@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -10,8 +9,7 @@ import org.jspecify.annotations.Nullable;
  * fills it, which gives the name of an enum value and not the value.
  */
 public record MonitoredReadersProof(
-        String workspaceStatus,
-        String accountLogin,
+        long workspaceId,
         String nameWithOwner,
         String visibilityClass,
         String proofState,
@@ -24,8 +22,7 @@ public record MonitoredReadersProof(
      * proof waits as much as a pending one: once its age passes the maximum, readers treat it as unproven.
      */
     boolean isWaiting() {
-        return WorkspaceStatus.ACTIVE.name().equals(workspaceStatus)
-                && !ProofState.FAILED.name().equals(proofState);
+        return !ProofState.FAILED.name().equals(proofState);
     }
 
     /** A proven proof waits since the provider read that last renewed it, any other one since it last changed. */

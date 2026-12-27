@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMemb
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
@@ -96,12 +95,10 @@ class GitLabSelectionSnapshots {
                 providerAccounts.providerAccount(workspaceId).orElse(null);
         ActiveConnection source =
                 sources.findActive(workspaceId, IntegrationKind.GITLAB).orElse(null);
-        Workspace workspace = workspaceLookup.find(workspaceId).orElse(null);
+        var workspace = workspaceLookup.refreshTeam(workspaceId).orElse(null);
         if (policy == null || source == null || workspace == null || !states.followsSelectedOnly(workspaceId)) {
             return Capture.skip(Outcome.NOT_SELECTED);
         }
-        EntityManager em = Objects.requireNonNull(entityManager);
-        em.refresh(workspace);
         Optional<Long> providerId = actorSelector.connectedProviderId(workspaceId);
         Optional<Map<Long, Monitored>> monitored = monitored(workspaceId, policy.accountLogin());
         if (providerId.isEmpty() || monitored.isEmpty()) {
@@ -115,7 +112,7 @@ class GitLabSelectionSnapshots {
                 source.serverUrl(),
                 providerId.get(),
                 policy.accountLogin(),
-                workspace.getOrganizationId(),
+                workspace.organizationId(),
                 monitored.get()));
     }
 
@@ -143,7 +140,7 @@ class GitLabSelectionSnapshots {
      * Whether the connection, the selection, the group link and every monitor are still as the snapshot read them. The
      * connection stays so until the caller's transaction ends. The caller holds the workspace row first.
      */
-    boolean unchanged(Snapshot snapshot, Workspace workspace) {
+    boolean unchanged(Snapshot snapshot) {
         long workspaceId = snapshot.workspaceId();
         if (locks.holdActive(workspaceId, IntegrationKind.GITLAB)
                 .filter(held -> held.fencingToken().connectionId() == snapshot.connectionId()
@@ -151,7 +148,8 @@ class GitLabSelectionSnapshots {
                 .isEmpty()) {
             return false;
         }
-        Objects.requireNonNull(entityManager).refresh(workspace);
+        var workspace = workspaceLookup.refreshTeam(workspaceId).orElse(null);
+        if (workspace == null) return false;
         return sources.findActive(workspaceId, IntegrationKind.GITLAB)
                         .filter(source -> source.serverUrl().equals(snapshot.serverUrl()))
                         .isPresent()
@@ -164,7 +162,7 @@ class GitLabSelectionSnapshots {
                         .connectedProviderId(workspaceId)
                         .filter(providerId -> providerId == snapshot.providerId())
                         .isPresent()
-                && Objects.equals(workspace.getOrganizationId(), snapshot.organizationId())
+                && Objects.equals(workspace.organizationId(), snapshot.organizationId())
                 && monitored(workspaceId, snapshot.group())
                         .filter(snapshot.monitors()::equals)
                         .isPresent();

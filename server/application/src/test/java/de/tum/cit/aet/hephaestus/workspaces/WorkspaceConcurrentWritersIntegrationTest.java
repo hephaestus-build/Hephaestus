@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -164,6 +165,27 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(second.get(30, SECONDS)).isNull();
         assertThat(settings.isAdminPasskeyRequired(workspaceId)).isFalse();
+    }
+
+    @Test
+    void shouldKeepAnAdminsChoiceWhenARosterSyncReadTheWorkspaceBeforeIt() {
+        var workspace = workspaceRepository.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
+                "race-" + UUID.randomUUID().toString().substring(0, 8)));
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(workspaceRepository.findById(workspaceId)).isPresent();
+            CompletableFuture.runAsync(() -> settings.updatePasskeyPolicy(workspaceId, true), threads)
+                    .join();
+            ProviderSyncs.sync(transactions, providerSyncLocks, providerMembers, workspace, Map.of());
+        });
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT admin_passkey_required, members_synced_at IS NOT NULL AS synced FROM workspace"
+                                + " WHERE id = ?",
+                        workspaceId))
+                .containsEntry("admin_passkey_required", true)
+                .containsEntry("synced", true);
     }
 
     @Test
