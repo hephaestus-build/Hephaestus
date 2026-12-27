@@ -60,26 +60,29 @@ class WorkspaceSummaryQueryAdapter implements WorkspaceSummaryQuery {
     @Override
     @Transactional(readOnly = true)
     public Optional<WorkspaceState> findState(long workspaceId) {
-        return workspaceRepository.findListDataByIds(List.of(workspaceId)).stream()
-                .findFirst()
-                .map(row -> stateOf(row.id(), row.workspaceSlug(), row.status()));
+        return storedState(workspaceId);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<WorkspaceState> findStateForUpdate(long workspaceId) {
-        return workspaceRepository.findByIdForUpdate(workspaceId).flatMap(this::storedState);
+        return workspaceRepository.findByIdForUpdate(workspaceId).flatMap(locked -> storedState(locked.getId()));
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<WorkspaceState> findTeamStateForUpdate(String slug) {
-        return workspaceRepository.findByWorkspaceSlugForUpdate(slug).flatMap(this::storedState);
+        return workspaceRepository.findByWorkspaceSlugForUpdate(slug).flatMap(locked -> storedState(locked.getId()));
     }
 
-    /** The locking read returns the entity that the transaction read before the lock, with the status of that time. */
-    private Optional<WorkspaceState> storedState(Workspace locked) {
-        return findState(locked.getId());
+    /**
+     * Reads values, not the entity: a locking read returns the entity that the transaction read before the lock, with the
+     * status of that time.
+     */
+    private Optional<WorkspaceState> storedState(long workspaceId) {
+        return workspaceRepository.findListDataByIds(List.of(workspaceId)).stream()
+                .findFirst()
+                .map(row -> stateOf(row.id(), row.workspaceSlug(), row.status()));
     }
 
     private static WorkspaceState stateOf(long id, String slug, Workspace.WorkspaceStatus status) {
