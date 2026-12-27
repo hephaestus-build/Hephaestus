@@ -81,7 +81,7 @@ class WorkflowInvocationsTest extends BaseUnitTest {
     }
 
     private List<WorkflowInvocation> invocations(SelectedPractice... planned) {
-        return WorkflowInvocations.of(
+        return ReviewPlanner.invocations(
                 List.of(planned),
                 packages,
                 version -> json.convertValue(version.definition(), PracticeDefinition.class));

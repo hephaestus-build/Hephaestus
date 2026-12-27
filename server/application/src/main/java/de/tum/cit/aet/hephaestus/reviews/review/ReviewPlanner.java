@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings.RequesterAiRefu
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecks;
@@ -39,6 +42,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -242,7 +246,7 @@ class ReviewPlanner {
             var pinnedWorkflows = workflows.pinned(
                     request.workspaceId(),
                     planned.stream().map(plan -> plan.version().id()).collect(Collectors.toSet()));
-            var invocations = WorkflowInvocations.of(planned, pinnedWorkflows, this::definition);
+            var invocations = invocations(planned, pinnedWorkflows, this::definition);
             if (!invocations.isEmpty()) checks.set(Review.INVOCATIONS, json.valueToTree(invocations));
         }
         if (request.kind() == ReviewKind.SCAN) {
@@ -417,6 +421,53 @@ class ReviewPlanner {
         return authoredWork && !holders.isEmpty() && holders.stream().allMatch(RoleHolder::bot)
                 ? role == AboutRole.REVIEWER ? ReviewWithholdings.BOT_REVIEWER : ReviewWithholdings.BOT_AUTHOR
                 : ReviewWithholdings.ROLE_UNAVAILABLE;
+    }
+
+    /** What the practices of one run share, so that one read of the work is right for each of them. */
+    private record Shared(
+            long workflowId,
+            @Nullable AboutRole about,
+            @Nullable Long developerId,
+            PracticeReads reads) {}
+
+    /**
+     * Decides which practices of a planned item review one run of a workflow package checks. A withheld practice is in
+     * none, and neither is one whose version names no package.
+     *
+     * @param workflows the package of each practice version that names one
+     */
+    static List<WorkflowInvocation> invocations(
+            Collection<SelectedPractice> planned,
+            Map<Long, PinnedWorkflow> workflows,
+            Function<PracticeVersionFacts, PracticeDefinition> definitionOf) {
+        var together = new LinkedHashMap<Shared, List<Long>>();
+        var invocations = new ArrayList<WorkflowInvocation>();
+        planned.stream()
+                .filter(selected -> selected.reason() == null)
+                .sorted(Comparator.comparingLong(selected -> selected.practice().id()))
+                .forEach(selected -> {
+                    var pinned = workflows.get(selected.version().id());
+                    if (pinned == null) return;
+                    long practiceId = selected.practice().id();
+                    var workflow = pinned.workflow();
+                    if (!workflow.runsTogether()) {
+                        invocations.add(new WorkflowInvocation(workflow.id(), List.of(practiceId)));
+                        return;
+                    }
+                    var definition = definitionOf.apply(selected.version());
+                    var roles = selected.roles();
+                    var shared = new Shared(
+                            workflow.id(),
+                            definition.about(),
+                            roles.isEmpty() ? null : roles.getFirst(),
+                            definition.reads());
+                    together.computeIfAbsent(shared, ignored -> new ArrayList<>())
+                            .add(practiceId);
+                });
+        together.forEach(
+                (shared, practiceIds) -> invocations.add(new WorkflowInvocation(shared.workflowId(), practiceIds)));
+        invocations.sort(Comparator.comparingLong(run -> run.practiceIds().getFirst()));
+        return List.copyOf(invocations);
     }
 
     record SelectedPractice(
