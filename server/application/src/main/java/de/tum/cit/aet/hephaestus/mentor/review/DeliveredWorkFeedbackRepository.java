@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackCopyDT
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackAudience;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.time.Instant;
 import java.util.Collection;
@@ -64,7 +64,7 @@ interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
         SELECT f.id,COALESCE(f.delivered_at,min(cp.posted_at)) AS deliveredAt
         FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
         WHERE f.workspace_id=:ws AND f.person_account_id=:developer AND f.item_id=:item AND f.destination='ON_WORK'
-          AND f.state<>'REPLACED' AND cp.state='POSTED' AND cp.seen<>'GONE' AND cp.posted_at IS NOT NULL AND\s""" + TeamAudience.FEEDBACK + """
+          AND f.state<>'REPLACED' AND cp.state='POSTED' AND cp.seen<>'GONE' AND cp.posted_at IS NOT NULL AND\s""" + FeedbackAudience.SHOWN + """
         GROUP BY f.id,f.delivered_at ORDER BY COALESCE(f.delivered_at,min(cp.posted_at)) DESC,f.id::text DESC LIMIT 50
         """, nativeQuery = true)
     List<DeliveredRow> delivered(long ws, long developer, long item);

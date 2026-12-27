@@ -10,6 +10,7 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamQuestionWithdrawals;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -42,8 +43,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.Repository;
 
 /**
- * Every read of a table that holds a {@code TEAM} review's content is either guarded by a {@link TeamAudience} fragment
- * in its own query, or listed in {@code team-audience-readers.txt} with a class and a reason (ADR 0167 decision 3).
+ * Every read of a table that holds a {@code TEAM} review's content is either guarded by a {@link TeamAudience} or
+ * {@link FeedbackAudience} fragment in its own query, or listed in {@code team-audience-readers.txt} with a class and a reason (ADR 0167 decision 3).
  *
  * <p>A read is any of these:
  *
@@ -79,7 +80,8 @@ import org.springframework.data.repository.Repository;
 class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
     private static final Path LIST = Path.of("src/test/resources/architecture/team-audience-readers.txt");
     private static final Set<String> CLASSES = Set.of("ONE_REVIEW", "CHECKED_IN_JAVA", "ALL_ROWS");
-    // The only reasons a read may see every row. A read that none of them fits takes a TeamAudience fragment.
+    // The only reasons a read may see every row. A read that none of them fits takes a TeamAudience or FeedbackAudience
+    // fragment.
     private static final Set<String> ALL_ROWS_REASONS =
             Set.of("NEVER_SERVED", "NEVER_TEAM", "AGGREGATE_NO_TEXT", "OWN_EXPORT_E2");
     private static final Set<String> ENTITIES = Set.of(
@@ -123,14 +125,20 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
             "deleteAllInBatch",
             "deleteAllByIdInBatch",
             "flush");
+    // FeedbackAudience.SHOWN names the one audience that every reader may see, and a blanked literal would accept any
+    // other. So each query gets this name for it before its literals are blanked.
+    private static final String OPEN_FEEDBACK = "feedback_audience_open";
     // Normalized as the annotation SQL is: its string literals are blanked, so 'TEAM' reads as ''. That is why
     // TeamAudience.REVIEW_Q and its siblings are not here: blanked, they would accept a filter on any audience. The
     // others carry the alias team_audience_review, which nothing else uses, and name the alias of the row they guard:
     // r or f.
     private static final List<String> RESULT_FRAGMENTS = normalized(
             TeamAudience.RESULT, TeamAudience.RESULT_READABLE, TeamAudience.STAFF_RESULT, TeamAudience.JPQL_RESULT);
-    private static final List<String> FEEDBACK_FRAGMENTS =
-            normalized(TeamAudience.FEEDBACK, TeamAudience.FEEDBACK_READABLE, TeamAudience.JPQL_FEEDBACK);
+    private static final List<String> FEEDBACK_FRAGMENTS = Stream.concat(
+                    normalized(TeamAudience.FEEDBACK, TeamAudience.FEEDBACK_READABLE, TeamAudience.JPQL_FEEDBACK)
+                            .stream(),
+                    Stream.of(OPEN_FEEDBACK))
+            .toList();
 
     @Test
     void shouldGuardOrListEveryReadOfTeamContent() {
@@ -143,7 +151,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
         assertThat(Map.of("unlisted", unlisted, "stale", stale))
                 .as(
                         "Reads of TEAM review content in production code against %s. Add a TeamAudience"
-                                + " fragment to an unlisted read, or list it with ONE_REVIEW, CHECKED_IN_JAVA or"
+                                + " or FeedbackAudience fragment to an unlisted read, or list it with ONE_REVIEW, CHECKED_IN_JAVA or"
                                 + " ALL_ROWS and a reason; remove the line of a read that is now guarded or gone",
                         LIST)
                 .isEqualTo(Map.of("unlisted", Set.of(), "stale", Set.of()));
@@ -174,6 +182,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
         var fixtures = new ClassFileImporter()
                 .importClasses(
                         TeamAudienceReaderFixtures.Results.class,
+                        TeamAudienceReaderFixtures.Pieces.class,
                         TeamAudienceReaderFixtures.Lookup.class,
                         TeamAudienceReaderFixtures.Joined.class,
                         TeamAudienceReaderFixtures.JoinedImpl.class,
@@ -186,6 +195,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
                         "Results#besideAUnion",
                         "Results#onAnotherAlias",
                         "Results#joined",
+                        "Pieces#ofATeam",
                         "TeamAudienceReaderFixtures$Store#count",
                         "TeamAudienceReaderFixtures$Store#criteria",
                         "Lookup#findById");
@@ -218,7 +228,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
                 if (isFramework(owner) || (!owner.equals(repository) && owner.isAssignableTo(Repository.class)))
                     continue;
                 if (method.isAnnotatedWith(Modifying.class) || WRITES.contains(method.getName())) continue;
-                var sql = String.join("\n", SourceSql.annotationSql(method, false));
+                var sql = String.join("\n", sqlOf(SourceSql.annotationQueries(method, false)));
                 // A method without SQL is a derived query of its own entity, unless a fragment implementation answers
                 // it; a default method only delegates.
                 boolean derived =
@@ -339,7 +349,7 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
                                 }
 
                                 private void add(String method, String text) {
-                                    var sql = SourceSql.normalized(text);
+                                    var sql = sqlOf(text);
                                     if (QUERY.matcher(sql).find())
                                         queries.computeIfAbsent(method, any -> new ArrayList<>())
                                                 .add(sql);
@@ -437,6 +447,14 @@ class TeamAudienceReadersArchTest extends HephaestusArchitectureTest {
             if (piece.contains(fragment)
                     && FEEDBACK_ALIAS.matcher(piece.replace(fragment, " ")).find()) return true;
         return false;
+    }
+
+    private static List<String> sqlOf(List<String> queries) {
+        return queries.stream().map(TeamAudienceReadersArchTest::sqlOf).toList();
+    }
+
+    private static String sqlOf(String query) {
+        return SourceSql.normalized(query.replace(FeedbackAudience.SHOWN, OPEN_FEEDBACK));
     }
 
     private static List<String> normalized(String... fragments) {

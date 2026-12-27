@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798341469065-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="feedback" columnName="review_id"/>
+            <columnExists tableName="review" columnName="audience"/>
+            <columnExists tableName="review" columnName="audience_team_id"/>
+            <columnExists tableName="review" columnName="version_kind"/>
+            <columnExists tableName="review" columnName="item_id"/>
+            <columnExists tableName="text_source" columnName="result_id"/>
+        </preConditions>
+        <comment>Copy to each feedback who may read its review, and the work that the review is about. The database refuses a change of the audience of a review, and no code changes its work. Feedback of an open review that rests on a closed one becomes PRIVATE, so nobody reads more than before. An audience or a version kind that no case names gives no value, and NOT NULL refuses the row.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- One lock before all changes, so that the change set never waits for a stronger lock while a send holds a row.
+LOCK TABLE public.feedback IN ACCESS EXCLUSIVE MODE;
+
+ALTER TABLE public.feedback
+    ADD COLUMN audience VARCHAR(16),
+    ADD COLUMN audience_team_id UUID,
+    ADD COLUMN reviewed_item_id BIGINT;
+
+CREATE FUNCTION public.copy_review_facts_to_feedback() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    SELECT CASE WHEN r.audience = 'TEAM' THEN 'TEAM'
+                WHEN r.audience = 'PERSONAL' AND r.version_kind = 'SUBMITTED_VERSION' THEN 'PRIVATE'
+                WHEN r.audience = 'OPERATIONAL'
+                     OR (r.audience = 'PERSONAL' AND r.version_kind IN ('ITEM_REVISION', 'REPOSITORY_COMMIT')) THEN 'OPEN'
+           END,
+           r.audience_team_id, r.item_id
+      INTO NEW.audience, NEW.audience_team_id, NEW.reviewed_item_id
+      FROM public.review r WHERE r.id = NEW.review_id AND r.workspace_id = NEW.workspace_id;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER feedback_review_facts BEFORE INSERT ON public.feedback
+    FOR EACH ROW EXECUTE FUNCTION public.copy_review_facts_to_feedback();
+
+UPDATE public.feedback f
+   SET audience = CASE WHEN r.audience = 'TEAM' THEN 'TEAM'
+                       WHEN (r.audience = 'PERSONAL' AND r.version_kind = 'SUBMITTED_VERSION') OR EXISTS (
+                           SELECT 1 FROM public.text_source b
+                           JOIN public.result s ON s.id = b.result_id AND s.workspace_id = b.workspace_id
+                           JOIN public.review v ON v.id = s.review_id AND v.workspace_id = s.workspace_id
+                           WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id
+                             AND (v.audience = 'TEAM'
+                                  OR (v.audience = 'PERSONAL' AND v.version_kind = 'SUBMITTED_VERSION'))) THEN 'PRIVATE'
+                       WHEN r.audience = 'OPERATIONAL'
+                            OR (r.audience = 'PERSONAL' AND r.version_kind IN ('ITEM_REVISION', 'REPOSITORY_COMMIT')) THEN 'OPEN'
+                  END,
+       audience_team_id = r.audience_team_id,
+       reviewed_item_id = r.item_id
+  FROM public.review r
+ WHERE r.id = f.review_id AND r.workspace_id = f.workspace_id;
+
+ALTER TABLE public.feedback
+    ALTER COLUMN audience SET NOT NULL,
+    ALTER COLUMN reviewed_item_id SET NOT NULL,
+    ADD CONSTRAINT ck_feedback_audience CHECK (audience IN ('OPEN','TEAM','PRIVATE')),
+    ADD CONSTRAINT ck_feedback_audience_team CHECK ((audience = 'TEAM') = (audience_team_id IS NOT NULL));
+
+CREATE OR REPLACE FUNCTION public.admit_feedback_basis_audience() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    PERFORM 1
+    FROM public.feedback f
+    JOIN public.review fr ON fr.id = f.review_id AND fr.workspace_id = f.workspace_id
+    JOIN public.result s ON s.id = NEW.result_id AND s.workspace_id = NEW.workspace_id
+    JOIN public.review sr ON sr.id = s.review_id AND sr.workspace_id = s.workspace_id
+    WHERE f.id = NEW.feedback_id AND f.workspace_id = NEW.workspace_id
+        AND sr.audience_team_id IS NOT DISTINCT FROM fr.audience_team_id
+        AND (f.audience <> 'OPEN' OR sr.audience = 'OPERATIONAL'
+             OR (sr.audience = 'PERSONAL' AND sr.version_kind IN ('ITEM_REVISION', 'REPOSITORY_COMMIT')));
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'feedback rests only on results that its readers may read'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+        ]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.feedback IN ACCESS EXCLUSIVE MODE;
+CREATE OR REPLACE FUNCTION public.admit_feedback_basis_audience() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    PERFORM 1
+    FROM public.feedback f
+    JOIN public.review fr ON fr.id = f.review_id AND fr.workspace_id = f.workspace_id
+    JOIN public.result s ON s.id = NEW.result_id AND s.workspace_id = NEW.workspace_id
+    JOIN public.review sr ON sr.id = s.review_id AND sr.workspace_id = s.workspace_id
+    WHERE f.id = NEW.feedback_id AND f.workspace_id = NEW.workspace_id
+        AND sr.audience_team_id IS NOT DISTINCT FROM fr.audience_team_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'feedback rests only on observations of its own team, or of no team'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+DROP TRIGGER feedback_review_facts ON public.feedback;
+DROP FUNCTION public.copy_review_facts_to_feedback();
+ALTER TABLE public.feedback
+    DROP CONSTRAINT ck_feedback_audience,
+    DROP CONSTRAINT ck_feedback_audience_team,
+    DROP COLUMN audience,
+    DROP COLUMN audience_team_id,
+    DROP COLUMN reviewed_item_id;
+        ]]></sql></rollback>
+    </changeSet>
+</databaseChangeLog>

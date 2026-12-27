@@ -36,7 +36,6 @@
             "work::contract",
             "workspaces::context",
             "workspaces::event",
-            "workspaces::operator-statement",
             "work::spi",
             "workspaces::spi",
             "workspaces::webapp-config",
