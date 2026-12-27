@@ -19,7 +19,8 @@ class FeedbackThreadResolutionService implements MessageOwner.Threads {
     private final Evidence work;
 
     @Override
-    public boolean mayGo(long workspaceId, UUID id, MessageOwner.ThreadPlace place, boolean resolved, int generation) {
+    public MessageOwner.Permission mayGo(
+            long workspaceId, UUID id, MessageOwner.ThreadPlace place, boolean resolved, int generation) {
         return steps.mayGo(workspaceId, id, place, resolved, generation);
     }
 

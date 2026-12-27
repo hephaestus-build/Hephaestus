@@ -64,6 +64,14 @@ public interface FeedbackThreadResolutionRepository extends JpaRepository<Feedba
     @Query("SELECT r FROM FeedbackThreadResolution r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<FeedbackThreadResolution> lockById(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
+    /** Locate the current owner without loading the copy before the feedback lock. */
+    @Query(value = """
+        SELECT c.feedback_id FROM feedback_thread_resolution r
+        JOIN feedback_copy c ON c.workspace_id=r.workspace_id AND c.id=r.copy_id
+        WHERE r.workspace_id=:workspaceId AND r.id=:id
+        """, nativeQuery = true)
+    Optional<UUID> feedbackId(long workspaceId, UUID id);
+
     /** Records a first ask to resolve the thread, unless a row for it exists. 1 when this call recorded it. */
     @Modifying(flushAutomatically = true)
     @Query(value = """

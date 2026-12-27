@@ -88,8 +88,12 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
         // A short lease rolls the proof back too. Only a committed owner decision can end the action.
         var refusal = new AtomicReference<ActionResult>(new ActionResult.Abandoned());
         boolean begun = attempt.fence().beginWrite(() -> {
-            if (messages.begin(workspace, ask, place, writer.reopensThreads(), actor, resolved, owner)) return true;
-            TransactionCallbacks.afterCommit(() -> refusal.set(cancelled));
+            var permission = messages.begin(workspace, ask, place, writer.reopensThreads(), actor, resolved, owner);
+            if (permission == MessageOwner.Permission.GO) return true;
+            TransactionCallbacks.afterCommit(() -> refusal.set(
+                    permission == MessageOwner.Permission.REPLAN
+                            ? new ActionResult.Defer(Duration.ofSeconds(1))
+                            : cancelled));
             return false;
         });
         if (!begun) return refusal.get();

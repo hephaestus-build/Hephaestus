@@ -101,7 +101,7 @@ public class ThreadMessages implements Messages.Threads {
                 .orElse(null);
     }
 
-    public boolean begin(
+    public MessageOwner.Permission begin(
             long workspaceId,
             Payload ask,
             MessageOwner.ThreadPlace place,
@@ -109,11 +109,12 @@ public class ThreadMessages implements Messages.Threads {
             String actor,
             boolean resolve,
             MessageOwner.Threads owner) {
-        if (!owner.mayGo(workspaceId, ask.resolutionId(), place, resolve, ask.generation())) return false;
+        var permission = owner.mayGo(workspaceId, ask.resolutionId(), place, resolve, ask.generation());
+        if (permission != MessageOwner.Permission.GO) return permission;
         var row = rows.lock(workspaceId, ask.resolutionId()).orElseThrow();
-        if (!row.current(ask.generation()) || resolve != row.resolved()) return false;
+        if (!row.current(ask.generation()) || resolve != row.resolved()) return MessageOwner.Permission.STOP;
         row.begin(place.tool(), reopens, actor);
-        return true;
+        return MessageOwner.Permission.GO;
     }
 
     public void hold(long workspaceId, UUID id, MessageOwner.Threads owner) {

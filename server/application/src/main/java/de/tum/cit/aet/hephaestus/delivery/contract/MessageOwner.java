@@ -47,14 +47,20 @@ public interface MessageOwner {
         FAILED
     }
 
+    enum Permission {
+        GO,
+        REPLAN,
+        STOP
+    }
+
     interface Threads {
         Destination place(long workspaceId, UUID id, int generation, boolean resolved, boolean check);
 
         /** Refreshes the address from stored work after the write fence, without contacting the tool. */
         Destination current(ThreadPlace pinned);
 
-        /** Locks the person and the work before the owner row. */
-        boolean mayGo(long workspaceId, UUID id, ThreadPlace place, boolean resolved, int generation);
+        /** Locks the person and the work before the owner row. REPLAN keeps the request open for a new address. */
+        Permission mayGo(long workspaceId, UUID id, ThreadPlace place, boolean resolved, int generation);
 
         boolean hold(long workspaceId, UUID id);
 

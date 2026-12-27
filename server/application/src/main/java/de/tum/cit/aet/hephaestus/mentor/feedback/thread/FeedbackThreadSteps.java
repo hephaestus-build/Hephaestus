@@ -84,25 +84,25 @@ class FeedbackThreadSteps {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean mayGo(long workspaceId, UUID id, MessageOwner.ThreadPlace place, boolean resolved, int generation) {
+    public MessageOwner.Permission mayGo(
+            long workspaceId, UUID id, MessageOwner.ThreadPlace place, boolean resolved, int generation) {
         boolean allowed = removals.holdForAccount(place.accountId(), Removals.AccountWrite.CONTENT);
         items.lock(workspaceId, place.itemId());
-        var copy = copies.findByIdAndWorkspaceId(place.address().copyId(), workspaceId)
+        var owner = resolutions
+                .feedbackId(workspaceId, id)
+                .flatMap(feedbackId -> feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId))
                 .orElse(null);
-        var owner = copy == null
-                ? null
-                : feedback.lockByIdAndWorkspaceId(copy.getFeedbackId(), workspaceId)
-                        .orElse(null);
         var row = resolutions.lockById(id, workspaceId).orElse(null);
-        if (row == null || row.getStopReason() != null || !messages.current(workspaceId, id, generation)) return false;
+        if (row == null || row.getStopReason() != null || !messages.current(workspaceId, id, generation))
+            return MessageOwner.Permission.STOP;
+        var copy = boundCopy(row);
         if (owner == null
                 || copy == null
+                || !owner.getId().equals(copy.getFeedbackId())
                 || row.getItemId() != place.itemId()
-                || !row.getCopyId().equals(copy.getId())
-                || owner.getDeveloperId() != place.accountId()
-                || !copy.hasPostingReceipt()
-                || !row.getThreadRef().equals(copy.getThreadRef())
-                || !Objects.equals(place.address().externalRef(), copy.getExternalRef()))
+                || !Objects.equals(owner.getItemId(), place.itemId())
+                || !row.getThreadRef().equals(place.address().threadRef())
+                || owner.getDeveloperId() != place.accountId())
             return stop(row, resolved, FeedbackThreadStopReason.WITHDRAWN);
         var refusal = refusal(row, copy);
         if (refusal != null) return stop(row, resolved, refusal);
@@ -112,8 +112,11 @@ class FeedbackThreadSteps {
         if (!permitted(workspaceId, owner, standing))
             return stop(row, resolved, FeedbackThreadStopReason.NOT_PERMITTED);
         if (!allowed) return stop(row, resolved, FeedbackThreadStopReason.PERSON_SUPPRESSED);
+        if (!copy.getId().equals(place.address().copyId())
+                || !Objects.equals(copy.getExternalRef(), place.address().externalRef()))
+            return MessageOwner.Permission.REPLAN;
         row.record(null, clock.instant());
-        return true;
+        return MessageOwner.Permission.GO;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -148,10 +151,11 @@ class FeedbackThreadSteps {
         threadStates.protect(workspaceId, item, row.getThreadRef());
     }
 
-    private boolean stop(FeedbackThreadResolution row, boolean resolved, FeedbackThreadStopReason reason) {
+    private MessageOwner.Permission stop(
+            FeedbackThreadResolution row, boolean resolved, FeedbackThreadStopReason reason) {
         row.record(reason, clock.instant());
         meters.record(resolved, reason);
-        return false;
+        return MessageOwner.Permission.STOP;
     }
 
     /** Why the thread must not change now: a person took it over, or its feedback was withdrawn, removed or marked incorrect. */

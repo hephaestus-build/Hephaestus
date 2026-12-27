@@ -494,6 +494,36 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @Test
+    void shouldPlanAgainWhenAnotherRevisionOwnsTheSamePendingChange() {
+        var first = sealed("m1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("m2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        long workspace = scenario.workspace().getId();
+        var pending = resolution(thread);
+        var original = copies.findByIdAndWorkspaceId(copyOf(thread), workspace).orElseThrow();
+        provider.duringActor = () -> {
+            var replacement =
+                    postNote(first, problems(first), thread, Objects.requireNonNull(original.getExternalRef()));
+            transactions.executeWithoutResult(status -> {
+                var row = resolutions.lockById(pending.getId(), workspace).orElseThrow();
+                assertThat(messages.want(workspace, row.getId(), developer, true, false))
+                        .isEqualTo(Messages.Threads.Change.WAITING);
+                row.follow(replacement, Instant.now());
+            });
+        };
+
+        assertThat(run(pending)).containsInstanceOf(ActionResult.Defer.class);
+        assertThat(resolution(thread)).isEqualTo(pending);
+        assertThat(provider.writtenCopies).isEmpty();
+        var current =
+                resolutions.findByIdAndWorkspaceId(pending.getId(), workspace).orElseThrow();
+        assertThat(current.getCopyId()).isNotEqualTo(original.getId());
+        assertThat(run(pending)).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.writtenCopies).containsExactly(current.getCopyId());
+        assertThat(provider.changes).containsExactly(thread);
+    }
+
+    @Test
     void shouldRefreshThePlaceWithoutPinningTheWorkAgainAfterTheFence() {
         var first = sealed("f1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
@@ -1267,6 +1297,12 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     /** Posts a delivered note on the work whose composition cites {@code problems}, and returns its thread. */
     private String note(UUID resultId, List<UUID> problems) {
+        String thread = "PRRT_" + UUID.randomUUID();
+        postNote(resultId, problems, thread, "PRRC_" + UUID.randomUUID());
+        return thread;
+    }
+
+    private UUID postNote(UUID resultId, List<UUID> problems, String thread, String externalRef) {
         Result result = results.findById(resultId).orElseThrow();
         long workspaceId = scenario.workspace().getId();
         var now = Instant.now();
@@ -1292,7 +1328,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                     .developerId(developer)
                     .ordinal(index)
                     .build());
-        String thread = "PRRT_" + UUID.randomUUID();
         UUID copyId = FeedbackIds.copy(row.getId(), FeedbackCopyKind.LINE_NOTE, 0);
         copies.saveAndFlush(FeedbackCopy.builder()
                 .id(copyId)
@@ -1310,7 +1345,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .writeStartedAt(now)
                 .postedAt(now)
-                .externalRef("PRRC_" + UUID.randomUUID())
+                .externalRef(externalRef)
                 .threadRef(thread)
                 .createdAt(now)
                 .build());
@@ -1326,7 +1361,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                   COALESCE(checks->'feedbackComposition', '{}'::jsonb) || jsonb_build_object(?::text, ?::jsonb))
                 WHERE id = ?
                 """, row.getId().toString(), trace, result.getReviewId());
-        return thread;
+        return copyId;
     }
 
     private UUID copyOf(String thread) {
@@ -1399,6 +1434,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
         final Map<String, Boolean> threads = new HashMap<>();
         final List<String> changes = new ArrayList<>();
+        final List<UUID> writtenCopies = new ArrayList<>();
         final List<String> reads = new ArrayList<>();
 
         /** Threads where a person replied after the owned note. */
@@ -1441,6 +1477,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         @Override
         public ThreadChange resolveThread(
                 MessageOwner.ThreadPlace target, MessageOwner.Address copy, boolean resolved, String actor) {
+            writtenCopies.add(copy.copyId());
             place = target.subject();
             var hook = during;
             during = null;
