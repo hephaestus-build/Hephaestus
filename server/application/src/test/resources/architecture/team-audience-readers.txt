@@ -51,6 +51,7 @@ FeedbackCopyRows#otherFeedbackRecords ALL_ROWS NEVER_SERVED the end of a send as
 FeedbackCopyRows#otherWriteMarkers ALL_ROWS NEVER_SERVED a restore check reads other feedback's stored write-marker keys on the same work to skip their copies; keys only, no row reaches a reader
 FeedbackCopyRows#removalAskedCopyIds ALL_ROWS NEVER_SERVED the send transaction and the posted-copy corrector find the copies of their piece that the developer asked to remove; ids only
 FeedbackCopyRows#removalAskedOfComment ALL_ROWS NEVER_SERVED an edit asks whether its comment is to be removed; a boolean
+FeedbackCopyRows#threadsOfCopies ALL_ROWS NEVER_SERVED erasure locks the threads of the copies it deletes; ids only
 FeedbackCopyRows#withRemovableCopy CHECKED_IN_JAVA FeedbackCardService passes the developer's own cards that findShownByIds or findPracticePageOnTheSameWork returned; ids of these cards and of their work only
 FeedbackCopyRows#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate and the purge ask which pieces have a copy being written; ids only
 FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded reads (findReadablePracticePage, the history and list reads under feedbackShown, and the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under FeedbackAudience.SHOWN)) and only drop withdrawn ones or name who withdrew; decisions, never text
