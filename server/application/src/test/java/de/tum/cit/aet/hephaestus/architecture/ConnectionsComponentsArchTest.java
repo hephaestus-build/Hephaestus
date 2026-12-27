@@ -53,7 +53,7 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
     /** What the parts decide, as plain code. It is no part of the picture, because it loads, stores and calls nothing. */
     private static final String RULES = "rules";
 
-    /** The interfaces and values of any part that are plain. The table names the parts that may use each of them. */
+    /** Plain interfaces and values that other modules use too. The table names the parts that may use each of them. */
     private static final String CONTRACT = "contract";
 
     private static final Set<String> PARTS = Set.of(CONNECTION, CLEANUP, WEBHOOK, INBOX, PROVIDER, RULES, CONTRACT);
