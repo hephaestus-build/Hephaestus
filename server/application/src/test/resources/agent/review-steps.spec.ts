@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+
+import { GatewayUnavailableError } from "../../../main/resources/agent/gateway-connection.ts";
+import {
+	reviewSteps,
+	StepError,
+	STEP_LIMITS,
+	type StepAt,
+} from "../../../main/resources/agent/review-steps.ts";
+import { z } from "../../../main/resources/agent/work/practice-scripts/lib/core/practice-script.ts";
+
+const STEP = "3f0c1e1a-6a35-4bb0-9b0e-0d6b6b8d1c11";
+const PACKAGE = "a".repeat(64);
+
+type Answer = () => Response | Promise<Response>;
+
+const run: Answer = () => Response.json({ stepId: STEP, done: false, tryNumber: 1 });
+const stored =
+	(output: unknown): Answer =>
+	() =>
+		Response.json({ stepId: STEP, done: true, output });
+const ended: Answer = () => new Response(null, { status: 204 });
+const lost: Answer = () => {
+	throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+};
+const refused =
+	(status: number, detail: string): Answer =>
+	() =>
+		Response.json({ detail }, { status });
+
+/** A gateway that gives the answers in their order and keeps what was sent. */
+function gateway(answers: Answer[], signal = new AbortController().signal) {
+	const sent: { route: string; body: Record<string, unknown> }[] = [];
+	const steps = reviewSteps({
+		url: "http://server/steps",
+		headers: { authorization: "Bearer sandbox-token" },
+		signal,
+		redact: (body) => body.replaceAll("sandbox-token", "***"),
+		transport: async (input, init) => {
+			assert.ok(typeof input === "string" && typeof init?.body === "string");
+			sent.push({
+				route: input.replace("http://server/steps/", ""),
+				body: z.record(z.string(), z.unknown()).parse(JSON.parse(init.body)),
+			});
+			const answer = answers.shift();
+			assert.ok(answer, "a call that the test does not expect");
+			return answer();
+		},
+	});
+	return { steps, sent };
+}
+
+function at(change: Partial<StepAt> = {}): StepAt {
+	return { name: "read", kind: "READ", input: null, workflowDigest: PACKAGE, ...change };
+}
+
+void test("a step runs once, stores its output, and gives it back without running", async () => {
+	const first = gateway([run, ended]);
+	const done = await first.steps.step(at(), async () => ({ files: ["a.ts"] }));
+
+	assert.deepEqual(done, { path: "read", output: { files: ["a.ts"] } });
+	assert.deepEqual(
+		first.sent.map((call) => call.route),
+		["begin", `${STEP}/finish`],
+	);
+	assert.deepEqual(first.sent[1]?.body, { status: "SUCCEEDED", output: { files: ["a.ts"] } });
+
+	const again = gateway([stored({ files: ["a.ts"] })]);
+	const replayed = await again.steps.step(at(), async (): Promise<{ files: string[] }> => {
+		throw new Error("a finished step does not run again");
+	});
+	assert.deepEqual(replayed, done);
+});
+
+void test("a path tells rounds, votes and parents apart and holds no word of the work", async () => {
+	const { steps, sent } = gateway([run, ended, run, ended, run, ended]);
+	const parent = await steps.step(at({ name: "check-files", kind: "WORKFLOW" }), async () => null);
+	const round = await steps.step(
+		at({ parent: parent.path, key: "src/Ana Lee.ts" }),
+		async () => null,
+	);
+	const vote = await steps.step(
+		at({ parent: round.path, name: "judge", vote: 2, dependsOn: [round.path, round.path] }),
+		async () => null,
+	);
+
+	const digest = createHash("sha256").update("src/Ana Lee.ts").digest("hex").slice(0, 32);
+	assert.equal(round.path, `check-files/read[${digest}]`);
+	assert.equal(vote.path, `check-files/read[${digest}]/judge~2`);
+	assert.equal(sent[2]?.body.loopKey, "src/Ana Lee.ts");
+	assert.deepEqual(sent[4]?.body.dependsOn, [round.path]);
+});
+
+void test("the order of keys in an input changes no digest, and a value does", async () => {
+	const { steps, sent } = gateway([run, ended, run, ended, run, ended]);
+	await steps.step(at({ key: "1", input: { a: 1, b: { c: 2, d: 3 } } }), async () => null);
+	await steps.step(at({ key: "2", input: { b: { d: 3, c: 2 }, a: 1 } }), async () => null);
+	await steps.step(at({ key: "3", input: { a: 1, b: { c: 2, d: 4 } } }), async () => null);
+
+	assert.equal(sent[0]?.body.inputDigest, sent[2]?.body.inputDigest);
+	assert.notEqual(sent[0]?.body.inputDigest, sent[4]?.body.inputDigest);
+});
+
+void test("a name that could hold work, and a place used twice, are refused before a call", async () => {
+	const { steps, sent } = gateway([run, ended]);
+	for (const name of ["Read", "read ana", "read_file", "-read", "", "a".repeat(65)]) {
+		await assert.rejects(
+			steps.step(at({ name }), async () => null),
+			StepError,
+		);
+	}
+	await steps.step(at(), async () => null);
+	await assert.rejects(
+		steps.step(at(), async () => null),
+		(error) => error instanceof StepError && error.stops && error.code === "STEP_REPEATED",
+	);
+	assert.equal(sent.length, 2);
+});
+
+void test("a failed step names its reason and keeps the error of the work", async () => {
+	const failure = new StepError("READ_DENIED", "no access, sandbox-token");
+	const { steps, sent } = gateway([run, ended, run, ended, run, ended]);
+
+	await assert.rejects(
+		steps.step(at({ key: "1" }), async () => {
+			throw failure;
+		}),
+		(error) => error === failure,
+	);
+	assert.deepEqual(sent[1]?.body, {
+		status: "FAILED",
+		reason: "READ_DENIED",
+		error: "no access, ***",
+	});
+	await assert.rejects(
+		steps.step(at({ key: "2" }), async () => {
+			throw new TypeError("x".repeat(600));
+		}),
+		TypeError,
+	);
+	assert.equal(sent[3]?.body.reason, "PROGRAM_FAILED");
+	assert.equal(String(sent[3].body.error).length, 500);
+	await assert.rejects(
+		steps.step(at({ key: "3" }), async () => "x".repeat(STEP_LIMITS.outputBytes)),
+		(error) => error instanceof StepError && !error.stops && error.code === "LIMIT",
+	);
+	assert.equal(sent[5]?.body.reason, "LIMIT");
+});
+
+void test("an output that the server cannot store ends the step as failed", async () => {
+	const { steps, sent } = gateway([run, refused(422, "INVALID_OUTPUT"), ended]);
+	await assert.rejects(
+		steps.step(at(), async () => "\u0000"),
+		(error) => error instanceof StepError && !error.stops && error.code === "INVALID_OUTPUT",
+	);
+	assert.equal(sent[2]?.body.reason, "INVALID_OUTPUT");
+});
+
+void test("a refusal stops the program with the server's code, and its work never runs", async () => {
+	for (const code of ["ATTEMPT_ENDED", "STEP_CHANGED", "STEP_EXPIRED"]) {
+		const { steps } = gateway([refused(409, code)]);
+		await assert.rejects(
+			steps.step(at(), async () => assert.fail("the work ran")),
+			(error) => error instanceof StepError && error.stops && error.code === code,
+		);
+	}
+	const unknown = gateway([refused(400, "src/Ana Lee.ts is wrong")]);
+	await assert.rejects(
+		unknown.steps.step(at(), async () => null),
+		(error) =>
+			error instanceof StepError && error.code === "STEP_REFUSED" && !error.message.includes("Ana"),
+	);
+});
+
+void test("a busy server and a lost answer are asked again with the same call", async () => {
+	const { steps, sent } = gateway([() => new Response("busy", { status: 503 }), lost, run, ended]);
+
+	await steps.step(at(), async () => null);
+
+	assert.deepEqual(sent[0], sent[1]);
+	assert.deepEqual(sent[1], sent[2]);
+	const gone = gateway([lost, lost, lost]);
+	await assert.rejects(
+		gone.steps.step(at(), async () => null),
+		GatewayUnavailableError,
+	);
+});
+
+void test("a step that the end of the work cut off stays open for the next attempt", async () => {
+	const work = new AbortController();
+	const { steps, sent } = gateway([run], work.signal);
+	await assert.rejects(
+		steps.step(at(), async (signal) => {
+			work.abort(new Error("the lease ended"));
+			signal.throwIfAborted();
+			return null;
+		}),
+		/the lease ended/u,
+	);
+	assert.deepEqual(
+		sent.map((call) => call.route),
+		["begin"],
+	);
+});
