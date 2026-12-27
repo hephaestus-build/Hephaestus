@@ -201,12 +201,16 @@ CROSS JOIN (VALUES
 WHERE p.type = 'GITHUB' AND p.server_url = 'https://github.com'
 ON CONFLICT (id) DO NOTHING;
 
--- Public reads require a current confirmation from a public observation of the same monitor.
+-- Public reads require a current confirmation from a public observation of the same monitor, through the current access.
 INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, native_id, generated_paths,
-  repository_visibility_confirmed_at, public_observation_at)
-SELECT id, name_with_owner, 9, native_id, '[]'::jsonb, statement_timestamp(), statement_timestamp()
-FROM repository WHERE id IN (930001, 930002, 930003)
+  repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
+SELECT r.id, r.name_with_owner, 9, r.native_id, '[]'::jsonb, statement_timestamp(), statement_timestamp(),
+  source.connection_id, source.repository_access_generation
+FROM repository r JOIN workspace_source_provider source ON source.workspace_id = 9
+WHERE r.id IN (930001, 930002, 930003)
 ON CONFLICT (id) DO UPDATE SET
+  proof_connection_id = EXCLUDED.proof_connection_id,
+  proof_access_generation = EXCLUDED.proof_access_generation,
   repository_visibility_confirmed_at = EXCLUDED.repository_visibility_confirmed_at,
   public_observation_at = EXCLUDED.public_observation_at;
 

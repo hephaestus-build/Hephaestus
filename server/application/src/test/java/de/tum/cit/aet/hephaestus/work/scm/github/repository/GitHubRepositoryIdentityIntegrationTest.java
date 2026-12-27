@@ -420,8 +420,8 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     private String proof(long monitorId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM repository_to_monitor"
-                        + " WHERE id = ?",
+                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM repository_proof"
+                        + " WHERE monitor_id = ?",
                 String.class,
                 monitorId));
     }
