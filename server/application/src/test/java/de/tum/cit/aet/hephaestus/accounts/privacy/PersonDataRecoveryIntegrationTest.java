@@ -224,7 +224,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         recover(restoreManifest("2026-01-01T00:00:00Z"), service);
 
-        var row = jdbc.queryForMap("SELECT restored_at, restore_point FROM instance_settings WHERE id = 1");
+        var row = jdbc.queryForMap("SELECT restored_at, restore_point FROM database_restore WHERE id = 1");
         assertThat(((Timestamp) Objects.requireNonNull(row.get("restored_at"))).toInstant())
                 .isAfter(before);
         assertThat(((Timestamp) Objects.requireNonNull(row.get("restore_point"))).toInstant())
@@ -237,7 +237,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         recover(restoreManifest("2026-01-01T00:00:00.1234560Z"), service);
 
-        var point = jdbc.queryForObject("SELECT restore_point FROM instance_settings WHERE id = 1", Timestamp.class);
+        var point = jdbc.queryForObject("SELECT restore_point FROM database_restore WHERE id = 1", Timestamp.class);
         assertThat(Objects.requireNonNull(point).toInstant()).isEqualTo(Instant.parse("2026-01-01T00:00:00.123456Z"));
     }
 
@@ -264,7 +264,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         assertThat(restoredAt()).isAfter(first);
         assertThat(Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT restore_point FROM instance_settings WHERE id = 1", Timestamp.class))
+                                "SELECT restore_point FROM database_restore WHERE id = 1", Timestamp.class))
                         .toInstant())
                 .isEqualTo(Instant.parse("2026-01-02T00:00:00Z"));
     }
@@ -277,8 +277,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
                 """));
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM instance_settings WHERE id = 1 AND restored_at IS NOT NULL", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM database_restore WHERE id = 1", Long.class))
                 .isZero();
     }
 
@@ -3425,15 +3424,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void clearRestore() {
-        jdbc.update("""
-            INSERT INTO instance_settings (id) VALUES (1)
-            ON CONFLICT (id) DO UPDATE SET restored_at = NULL, restore_point = NULL
-            """);
+        jdbc.update("DELETE FROM database_restore WHERE id = 1");
     }
 
     private Timestamp restoredAt() {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT restored_at FROM instance_settings WHERE id = 1", Timestamp.class));
+                jdbc.queryForObject("SELECT restored_at FROM database_restore WHERE id = 1", Timestamp.class));
     }
 
     private Path manifest(String content) throws Exception {

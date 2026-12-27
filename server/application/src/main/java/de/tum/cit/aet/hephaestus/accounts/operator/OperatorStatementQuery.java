@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.instance;
+package de.tum.cit.aet.hephaestus.accounts.operator;
 
 import org.springframework.modulith.NamedInterface;
 

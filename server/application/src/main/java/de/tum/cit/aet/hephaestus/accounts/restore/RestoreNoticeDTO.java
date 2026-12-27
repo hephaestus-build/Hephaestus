@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.accounts.restore;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
