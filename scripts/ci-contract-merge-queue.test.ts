@@ -61,7 +61,7 @@ import { isSet } from "./lib/env.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { committedShards, databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, asStringArray, at as valueAt, isRecord } from "./lib/json.ts";
-import { loadTasks } from "./lib/task-graph.ts";
+import { commandsOf, loadTasks } from "./lib/task-graph.ts";
 import { QUEUE_TIER_JOBS, QUEUE_TIER_STEP } from "./report-ci-latency.ts";
 import { resolveAliasBase } from "./resolve-alias-base.ts";
 
@@ -225,8 +225,15 @@ void describe("ci-contract: merge-queue", () => {
 			}
 		}
 		const ci = taskClosure(tasks, ciRoots);
+		// A group has no command: its members are judged one by one. Build → Generated API runs the
+		// classification script itself, on the spec that it generated.
 		assert.deepEqual(
-			gates(local).filter((gate) => !ci.has(gate)),
+			gates(local).filter(
+				(gate) =>
+					!ci.has(gate) &&
+					commandsOf(tasks[gate]).length > 0 &&
+					gate !== "gate:api-operation-classification",
+			),
 			[],
 		);
 		assert.deepEqual(

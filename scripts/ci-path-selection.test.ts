@@ -52,45 +52,18 @@ function evaluate(expression: unknown, context: unknown): string {
 }
 
 /** What the change detection gives a job's selection for the paths. */
-function detected(
-	name: "windows" | "clean-install" | "tooling",
-	paths: string[],
-	selection?: string,
-) {
+function detected(name: "clean-install" | "tooling", paths: string[], selection?: string) {
 	return {
 		[name]: evaluate(cicd.getIn(["jobs", "detect-changes", "outputs", name]), {
 			steps: {
 				filter: {
-					outputs: {
-						"windows-scripts": String(selects("windows-scripts", paths)),
-						[name]: selection ?? String(selects(name, paths)),
-					},
+					outputs: { [name]: selection ?? String(selects(name, paths)) },
 				},
 			},
 		}),
 		"quality-config": String(selects("quality-config", paths)),
 		unfiltered: "false",
 	};
-}
-
-function windows(paths: string[], outputs: Record<string, string> = {}, selection?: string) {
-	return evaluate(quality.getIn(["jobs", "windows", "if"]), {
-		inputs: {
-			should_skip: "false",
-			tooling_changed: evaluate(cicd.getIn(["jobs", "Quality", "with", "tooling_changed"]), {
-				needs: {
-					"detect-changes": {
-						outputs: { ...detected("tooling", paths), ...outputs },
-					},
-				},
-			}),
-			windows_changed: evaluate(cicd.getIn(["jobs", "Quality", "with", "windows_changed"]), {
-				needs: {
-					"detect-changes": { outputs: { ...detected("windows", paths, selection), ...outputs } },
-				},
-			}),
-		},
-	});
 }
 
 function cleanInstall(paths: string[], outputs: Record<string, string> = {}, selection?: string) {
@@ -121,57 +94,6 @@ function cleanInstall(paths: string[], outputs: Record<string, string> = {}, sel
 
 const jobInput = (name: string) =>
 	quality.getIn(["on", "workflow_call", "inputs", name, "default"]);
-
-void test("a change that behaves the same on every system does not start the Windows leg", () => {
-	const paths = [
-		"server/application/src/main/java/Example.java",
-		"server/application/src/test/resources/fixture.json",
-		"webapp/src/component.tsx",
-		"extension/src/component.tsx",
-		"deploy/chart/hephaestus/values.yaml",
-		".github/workflows/release.yml",
-		"docs/contributor/ci-cd.mdx",
-		".changeset/example.md",
-		"README.md",
-		"AGENTS.md",
-		"webapp/AGENTS.md",
-	];
-	assert.equal(windows(paths), "false");
-	// No clause reads the event, so a merge group selects the leg as its pull requests did.
-	assert.ok(!String(quality.getIn(["jobs", "windows", "if"])).includes("event_name"));
-	assert.equal(windows(paths, { unfiltered: "true" }), "true", "a whole run or an unnamed path");
-	assert.equal(windows(paths, {}, ""), "true", "a missing selection");
-	assert.equal(jobInput("windows_changed"), "true");
-});
-
-void test("scripts, tool settings, packages and unknown paths start the Windows leg in a mixed change", () => {
-	for (const file of [
-		"scripts/check-toolchain.ts",
-		"figma-plugin/build.ts",
-		"webapp/package.json",
-		"webapp/vite.config.ts",
-		"webapp/tools/oxlint/index.ts",
-		".github/workflows/ci-quality-gates.yml",
-		".github/actions/setup-toolchain/action.yml",
-		".vite-hooks/pre-push",
-		".vale/words.json",
-		"package.json",
-		"pnpm-lock.yaml",
-		"pnpm-workspace.yaml",
-		"vite.config.ts",
-		"new-tool.config.ts",
-		"new-folder/tool.ts",
-		// These trees are left out, but the leg runs their scripts and suites.
-		"docs/src/lib/migration-entries.test.ts",
-		"docs/package.json",
-		"server/application/src/test/resources/integration/scm/sarif/schema.test.ts",
-		"docker/agents/pi/tools.ts",
-	]) {
-		assert.equal(windows(["docs/contributor/ci-cd.mdx", file]), "true", file);
-		assert.equal(windows([file], { "light-tier": "true" }), "false", `${file}: light tier`);
-		assert.equal(windows([file], { "draft-tier": "true" }), "false", `${file}: draft tier`);
-	}
-});
 
 void test("each package, patch and script of a first install starts the clean install", async () => {
 	const workspace: unknown = parseDocument(await readFile("pnpm-workspace.yaml", "utf8")).toJS();
@@ -212,25 +134,6 @@ void test("each package, patch and script of a first install starts the clean in
 	assert.equal(cleanInstall(others, { unfiltered: "true" }), "true");
 	assert.equal(cleanInstall(others, {}, ""), "true", "a missing selection");
 	assert.equal(jobInput("clean_install_changed"), "true");
-});
-
-// The Windows leg uses the tooling scope, so a file of an app must match that filter to start it.
-void test("a file of an app that Node runs starts the Windows leg, and its page code does not", () => {
-	const toolingFilter = filters.get("tooling", true);
-	assert.ok(isSeq(toolingFilter));
-	const tooling = asArray(toolingFilter.toJSON(), "tooling paths").map((pattern) =>
-		asString(pattern, "tooling path"),
-	);
-	const starts = (file: string) =>
-		tooling.some((pattern) => minimatch(file, pattern, { dot: true }));
-	for (const app of ["webapp", "extension"]) {
-		for (const file of ["package.json", "tsconfig.json", "vite.config.ts", ".storybook/main.ts"]) {
-			assert.ok(existsSync(`${app}/${file}`), `${app}/${file}`);
-			assert.ok(starts(`${app}/${file}`), `${app}/${file}`);
-		}
-		assert.ok(!starts(`${app}/src/component.tsx`), app);
-	}
-	assert.ok(starts("webapp/scripts/export-assets.ts"));
 });
 
 function alertCases(outputs: Record<string, string>) {

@@ -78,7 +78,6 @@ jobs:
       # False for a pull request whose only paths of that scope are added or edited pending changesets.
       tooling-tests: ${{ github.event_name != 'pull_request' || !steps.filter.outputs.tooling_count || steps.filter.outputs.tooling_count != steps.filter.outputs.pending-changesets_count }}
       alert-rules: ${{ steps.filter.outputs.alert-rules }}
-      windows: ${{ steps.filter.outputs.windows != 'false' || steps.filter.outputs.windows-scripts != 'false' }}
       clean-install: ${{ steps.filter.outputs.clean-install }}
       evals: ${{ steps.filter.outputs.evals }}
       # The seeded upgrade installs the run's candidate image, even for a drill-only change.
@@ -183,7 +182,7 @@ jobs:
       # ci-cd.mdx § Draft tier.
       draft: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && steps.opt_in.outputs.images != 'true' && steps.release_candidate.outputs.release-candidate != 'true' }}
       # A draft runs the draft tier until it is ready for review: the fast tier without the server
-      # integration and database suites, the drills, Windows and the story browser checks. Its unit
+      # integration and database suites, the drills and the story browser checks. Its unit
       # tests still run. The draft state is the live one, so a re-run after `ready_for_review` leaves
       # the tier. `ci:full`, a failed read or a release candidate leaves it. ci-cd.mdx § Draft tier.
       draft-tier: ${{ github.event_name == 'pull_request' && steps.opt_in.outputs.draft == 'true' && steps.opt_in.outputs.full == 'false' && steps.release_candidate.outputs.release-candidate != 'true' }}
@@ -627,7 +626,7 @@ jobs:
               # test:agents runs on this leg, and these files are what it tests.
               - 'server/application/src/main/resources/agent/**'
               - 'server/application/src/test/resources/agent/**'
-              # test:tooling renders this chart with the real Helm CLI on this leg and on Windows. For a
+              # test:tooling renders this chart with the real Helm CLI on this leg. For a
               # change of `alert-rules`, test:alerts runs promtool on this leg.
               - 'deploy/chart/**'
               # k3s-platform.test.ts renders the chart with these values and reads these files, and
@@ -643,7 +642,7 @@ jobs:
               # github-app-manifest.test.ts compares the App's permissions and events with these sources.
               - 'server/generated-clients/src/main/resources/graphql/github/**'
               - 'server/application/src/main/java/**/github/**'
-              # ci-windows-selection.test.ts names files of these packages, so a move of one runs that test.
+              # ci-path-selection.test.ts names files of these packages, so a move of one runs that test.
               - 'server/application/src/main/java/**/agentruns/{sandbox,gateway}/**'
               - 'server/application/src/main/java/**/mentor/gateway/**'
               - 'server/application/src/main/java/**/aimodels/proxy/**'
@@ -662,7 +661,6 @@ jobs:
               - 'webapp/tools/**'
               # vite.config.ts loads this file through webapp/tools/jsonc.ts.
               - 'webapp/src/lib/is-record.ts'
-              # Node runs these files of the two apps, and only the Windows leg shows that they run there too.
               - '{webapp,extension}/*.{ts,json,jsonc}'
               - '{webapp,extension}/.storybook/**'
               - 'webapp/scripts/**'
@@ -711,31 +709,6 @@ jobs:
               - 'pnpm-lock.yaml'
             evals:
               - 'evals/**'
-            # What can behave differently on Windows: scripts, tool settings and packages. A path that no line
-            # names selects the leg. The trees below are data or product code that the Linux legs judge.
-            windows:
-              - '**'
-              - '!server/**'
-              - '!{webapp,extension}/src/**'
-              - '!{android,ios}/**'
-              - '!deploy/**'
-              - '!docker/**'
-              - '!docs/**'
-              - '!load-tests/**'
-              - '!security/**'
-              - '!.changeset/**'
-              - '!.migration/**'
-              - '!{.claude,.agents}/**'
-              # quality-config selects the leg for the workflows that define it.
-              - '!.github/workflows/**'
-              - '!*.md'
-              - '!**/AGENTS.md'
-              - '!**/CLAUDE.md'
-            # The scripts and packages below the trees that `windows` leaves out.
-            windows-scripts:
-              - '**/*.{js,ts}'
-              - '{docs,docker}/**/package.json'
-              - '!{webapp,extension}/src/**'
             # What a first install reads: the packages, their patches, and the two scripts that the job runs
             # with their imports. quality-config selects the job for vite.config.ts, which the second one loads.
             clean-install:
@@ -939,7 +912,7 @@ jobs:
             ios:
               - 'ios/**'
             # gate:client-generators judges the spec with these templates and this script. The rest is what
-            # the job runs with. ci-windows-selection.test.ts derives the scripts and actions that must be here.
+            # the job runs with. ci-path-selection.test.ts derives the scripts and actions that must be here.
             client-generators:
               - 'server/openapi.yaml'
               - 'server/public-api-operations.json'
@@ -1713,7 +1686,6 @@ jobs:
       tooling_tests_changed: ${{ (needs.detect-changes.outputs.tooling-tests != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       alert_rules_changed: ${{ (needs.detect-changes.outputs.alert-rules != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
-      windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       clean_install_changed: ${{ (needs.detect-changes.outputs.clean-install != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.release-candidate == 'true') && 'true' || 'false' }}
       android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}

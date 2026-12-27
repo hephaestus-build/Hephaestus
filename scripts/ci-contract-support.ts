@@ -744,10 +744,6 @@ export const HELM_ARCHIVES = new Map([
 		"macOS/ARM64",
 		["darwin-arm64", "tar.gz", "f9159afca8952e25e7fd4f9b74b07cb402b11a6c38c5366f930cfd2ef27f5462"],
 	],
-	[
-		"Windows/X64",
-		["windows-amd64", "zip", "ba71dfd72058f833fdbda342c8679afe934e5685b453c8adb5eea32ed56b8d18"],
-	],
 ] as const);
 
 /** A workflow step that runs Helm, directly or through the chart release script. */

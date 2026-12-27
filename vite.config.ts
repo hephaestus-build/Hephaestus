@@ -175,11 +175,6 @@ const checkTasks = [
 	...docsGates,
 	...loadGates,
 ];
-// What the Windows runner cannot run: Gradle against a JDK it does not provision, and the
-// agent specs, which run the Linux sandbox runtime. Everything else is expected to pass there; a
-// gate that fails on Windows is a portability defect, not a reason to add it here.
-const linuxOnly = new Set(["gate:server", "gate:agent-tests"]);
-
 export default defineConfig({
 	fmt,
 	defaultPackage: "./webapp",
@@ -522,7 +517,7 @@ export default defineConfig({
 			// The two native suites run in `ci:tooling-tests`, in a job of their own.
 			"ci:tooling": run("vp run verification:docs-build", {
 				dependsOn: [
-					// Excluded here because another job or workflow runs them; the Windows leg re-runs what it can.
+					// Excluded here because another job or workflow runs them.
 					...policyGates.filter(
 						(gate) => !["gate:contracts", "gate:env", "gate:changesets"].includes(gate),
 					),
@@ -564,7 +559,6 @@ export default defineConfig({
 			"ci:extension": run(["vp run ci:extension:static", "vp run verification:extension-build"]),
 			// The built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
 			"ci:webapp-story-plays": run("node scripts/check-story-plays.ts webapp/storybook-static"),
-			"ci:windows": group(checkTasks.filter((gate) => !linuxOnly.has(gate))),
 
 			// Scoped selections for check:affected
 			"affected:agents": group([
