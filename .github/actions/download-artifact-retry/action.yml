@@ -63,6 +63,12 @@ runs:
             fail "GitHub recorded no SHA-256 digest for artifact $id"
           fetch "$work/artifact.zip" "artifacts/$id/zip"
           echo "$digest  $work/artifact.zip" | sha256sum --check --quiet || fail "Artifact $id does not match its digest"
+          # One download can unpack into a directory inside the destination of another. `unzip` fails when a
+          # directory appears between its check and its mkdir, so the background downloads unpack in turn.
+          if [ "$PHASE" = start ]; then
+            exec 8>"$RUNNER_TEMP/artifact-unpack.lock"
+            flock 8
+          fi
           mkdir -p "$DESTINATION"
           unzip -q -o "$work/artifact.zip" -d "$DESTINATION"
           echo "Downloaded artifact $id (sha256:$digest)"

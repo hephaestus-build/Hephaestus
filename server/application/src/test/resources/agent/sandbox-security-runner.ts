@@ -209,10 +209,7 @@ const server = createServer((request, response) => {
 				assert.ok(typeof practiceSlug === "string");
 				response.writeHead(200, { "content-type": "application/json" });
 				response.end(JSON.stringify({ practiceSlug, current: true }));
-			} else if (
-				request.url === "/v1/check-result" ||
-				request.url === "/v1/check-result?followUp=true"
-			) {
+			} else if (request.url === "/v1/check-result") {
 				response
 					.writeHead(200, { "content-type": "application/json" })
 					.end(JSON.stringify(nothingRefused(body)));

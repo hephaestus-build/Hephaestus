@@ -22,10 +22,9 @@ export interface SearchJob {
 }
 
 /**
- * For each claim, whether it stands, and the checkout digest of the bytes that the proof searched. A command in the
- * sandbox can change the checkout, so admission accepts a search only when this digest equals the one that the server
- * records from its own copy when it captures the checkout (`JobEvidenceFiles.checkoutDigests`). Null when the proof read nothing to
- * the end.
+ * For each claim, whether it stands, and the checkout digest of the bytes that the proof searched. The server
+ * computes the same digest of its own copy when it captures the checkout (`JobEvidenceFiles.checkoutDigests`). Null when
+ * the proof read nothing to the end.
  */
 export interface SearchProof {
 	proved: boolean[];

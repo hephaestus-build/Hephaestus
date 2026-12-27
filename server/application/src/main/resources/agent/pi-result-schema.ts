@@ -32,7 +32,7 @@ export function resultToolSchemas(availableSourceKindValues: readonly string[]) 
 				type: "string",
 				minLength: 1,
 				description:
-					"The specific behavior whose absence you report, matching the behavior assessed in the summary and explanation. When consulted names scm.repository.tree, grep for a plain word of this behavior, such as the changed symbol, and write that word here. A search backs only a claim that holds a word it searched for; never add a word that you searched for something else.",
+					"The specific behavior whose absence you report, matching the behavior assessed in the summary and explanation.",
 			},
 			boundary: {
 				type: "string",
@@ -44,7 +44,7 @@ export function resultToolSchemas(availableSourceKindValues: readonly string[]) 
 				type: "string",
 				minLength: 1,
 				description:
-					"What the matches of your search are, and why they do not show the behavior you report as absent. Required when a search that names your claim found any match.",
+					"What the matches of your search are, and why they do not show the behavior you report as absent.",
 			},
 		},
 	} as const;
@@ -63,8 +63,7 @@ export function resultToolSchemas(availableSourceKindValues: readonly string[]) 
 			prerequisite: {
 				type: "string",
 				minLength: 1,
-				description:
-					"The subject this practice's criteria judge. When consulted names scm.repository.tree, grep for a plain word of this subject, such as the changed symbol, and write that word here; never add a word that you searched for something else.",
+				description: "The subject this practice's criteria judge.",
 			},
 			ruledOutBy: {
 				type: "string",
@@ -75,7 +74,7 @@ export function resultToolSchemas(availableSourceKindValues: readonly string[]) 
 				type: "string",
 				minLength: 1,
 				description:
-					"What the matches of your search are, and why they do not establish the prerequisite. Required when a search that names your claim found any match.",
+					"What the matches of your search are, and why they do not establish the prerequisite.",
 			},
 		},
 	} as const;
@@ -203,7 +202,7 @@ export function resultToolSchemas(availableSourceKindValues: readonly string[]) 
 			},
 			basis: {
 				description:
-					"All indexes are zero-based positions in THIS problem's citations array: with one citation, use 0. Why the problem belongs to this work. introduced: the change adds it (head: the index of a citation of the NEW side or the reviewed head). worsened: the change makes it worse (base: the index of the OLD side's citation, head: the NEW side's). duty: the criteria require an event that this work lacks (criterionQuote: the criteria's exact words, event: the index of the citation that shows the event). state: the problem exists in the pinned file; its citations witness that state at the reviewed version.",
+					"All indexes are zero-based positions in THIS problem's citations array: with one citation, use 0. Why the problem belongs to this work. introduced: the change adds it (head: the index of a citation of the NEW side or the reviewed head). worsened: the change makes it worse (base: the index of the OLD side's citation, head: the NEW side's). duty: the criteria require an event that this work lacks (criterionQuote: the part of the criteria that the problem rests on, event: the index of the citation that shows the event). state: the problem exists in the pinned file; its citations witness that state at the reviewed version.",
 				anyOf: [
 					{
 						type: "object",

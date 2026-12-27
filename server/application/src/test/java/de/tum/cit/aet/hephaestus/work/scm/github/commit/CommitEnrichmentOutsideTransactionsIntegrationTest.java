@@ -137,7 +137,11 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
             }
             return answers.get(requestedSha(path));
         });
-        service = new CommitMetadataEnrichmentService(
+        service = service(context.getBean(ErasedCommitActors.class));
+    }
+
+    private CommitMetadataEnrichmentService service(ErasedCommitActors erasedActors) {
+        return new CommitMetadataEnrichmentService(
                 commits,
                 context.getBean(CommitContributorRepository.class),
                 clients,
@@ -146,7 +150,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 SourceWritesFixture.over(
                         new TransactionTemplate(transactionManager),
                         () -> new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, credentialGeneration)),
-                context.getBean(ErasedCommitActors.class));
+                erasedActors);
     }
 
     private Repository newRepository() {
@@ -524,13 +528,38 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 .isEmpty();
     }
 
+    /** An erasure waits for the writes that are open when it starts, so only a check inside the write cannot miss it. */
+    @Test
+    void shouldCheckTheAuthorsOfEachPageInTheTransactionThatStoresThem() {
+        String sha = sha();
+        long id = commit(sha);
+        var data = new HashMap<>(commitData(sha, "VALID"));
+        data.put("authors", more(Map.of("email", author), "more"));
+        data.put("committer", Map.of("name", "Committer"));
+        answer(sha, data);
+        pages.put("repository.object.authors/more", field(lastPage(List.of(Map.of("email", "second@example.com")))));
+        var actors = context.getBean(ErasedCommitActors.class);
+        var checks = new ArrayList<String>();
+        service = service(mock(ErasedCommitActors.class, call -> {
+            if (call.getMethod().getName().equals("erased")) {
+                checks.add(call.getArgument(2) + " " + TransactionSynchronizationManager.isActualTransactionActive());
+            }
+            return call.getMethod().invoke(actors, call.getArguments());
+        }));
+
+        sync();
+
+        assertThat(checks).contains(author + " true", "second@example.com true").noneMatch(it -> it.endsWith("false"));
+        assertThat(contributors(id)).containsExactly(author, "second@example.com");
+    }
+
     @Test
     void shouldReadOnlyUntrackedCommitsWithoutContributorsAndKeepTheResult() {
         String missing = sha();
         long missingId = commit(missing);
         long stored = commit(sha());
+        // An earlier release read this commit, and an erasure then removed its only contributor.
         long erased = commit(sha());
-        commits.markErased(erased, true, false, false);
         jdbc.update("UPDATE git_commit SET parent_count = 1 WHERE id = ?", erased);
         context.getBean(CommitContributorRepository.class).upsertContributor(stored, null, "AUTHOR", null, author, 0);
         jdbc.update("UPDATE git_commit SET metadata_state = NULL WHERE repository_id = ?", repository.getId());

@@ -9,8 +9,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
@@ -25,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -43,9 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.authentication.TestingAuthenticationToken;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -127,37 +122,12 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAskForAFollowUpOnlyWhenTheRunnerRequestsIt() throws Exception {
-        var corrections = mock(ResultCorrections.class);
-        var controller = new ResultAdmissionController(
-                mock(CompositionAdmissions.class),
-                mock(AttemptCaptureFailures.class),
-                mock(AttemptServerErrors.class),
-                mock(AgentRunAuthority.class),
-                corrections);
-        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
-        var jwt = reviewToken(UUID.randomUUID());
-        var request = new AdmissionRequestDTO(3, UUID.randomUUID(), jwt.id(), 0, List.of(), List.of(), null);
-        var body = JsonMapper.builder().build().writeValueAsBytes(request);
-        for (boolean followUp : List.of(false, true)) {
-            when(corrections.check(any(), eq(request), eq(followUp)))
-                    .thenReturn(new ResultCheckResponseDTO("clear-names", false, List.of()));
-            mvc.perform(post("/internal/llm/check-result" + (followUp ? "?followUp=true" : ""))
-                            .principal(JobTokens.signedIn(jwt))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(body))
-                    .andExpect(status().isOk());
-            verify(corrections).check(any(), eq(request), eq(followUp));
-        }
-    }
-
-    @Test
     void shouldRecordNoServerErrorWhenACheckFails() {
         var corrections = mock(ResultCorrections.class);
         var serverErrors = mock(AttemptServerErrors.class);
         var jwt = reviewToken(UUID.randomUUID());
         var failure = new IllegalStateException("The check failed");
-        when(corrections.check(any(), any(), eq(false))).thenThrow(failure);
+        when(corrections.check(any(), any())).thenThrow(failure);
         var controller = new ResultAdmissionController(
                 mock(CompositionAdmissions.class),
                 mock(AttemptCaptureFailures.class),
@@ -167,7 +137,6 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
 
         // The runner keeps its result when a check fails, so the failure is no terminal error of the attempt.
         assertThatThrownBy(() -> controller.checkResult(
-                        false,
                         new AdmissionRequestDTO(3, UUID.randomUUID(), jwt.id(), 0, List.of(), List.of(), null),
                         JobTokens.signedIn(jwt)))
                 .isSameAs(failure);

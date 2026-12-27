@@ -141,10 +141,5 @@ public class ReviewJobOutput {
                 JobFolderIndex manifest, List<ReadReceipt> receipts, ClasspathSourceCatalogRegistry catalogs) {
             return files.registerReadReceipts(job, manifest, receipts, catalogs);
         }
-
-        @Override
-        public Optional<String> capturedCheckoutDigest(ReadReceipt search) {
-            return files.capturedCheckoutDigest(job, search);
-        }
     }
 }

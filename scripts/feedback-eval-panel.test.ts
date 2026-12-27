@@ -32,11 +32,8 @@ void test("a secret reaches a step only through its environment", async () => {
 	}
 });
 
-void test("a configured endpoint is probed before any job composes, in the panel and in the decision", async () => {
-	for (const file of [
-		".github/workflows/feedback-eval-panel.yml",
-		".github/workflows/feedback-eval-decision.yml",
-	]) {
+void test("a configured endpoint is probed before any job composes", async () => {
+	for (const file of [".github/workflows/feedback-eval-panel.yml"]) {
 		const jobs = asRecord(asRecord(parse(await readFile(file, "utf8")), file).jobs, `${file} jobs`);
 		const provider = asRecord(jobs.provider, `${file} provider`);
 		const probe = asArray(provider.steps, `${file} provider steps`)

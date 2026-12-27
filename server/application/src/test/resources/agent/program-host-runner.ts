@@ -213,8 +213,6 @@ const sessionScriptSchema = z.strictObject({
 	answers: z.array(z.unknown()).optional(),
 	/** What admission would refuse of a checked result. */
 	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
-	/** The server's decision on the next candidate, or a failed check. */
-	followUp: z.union([z.literal("failed"), z.boolean()]).optional(),
 	/** How many checks the server answers but the runner never receives. */
 	checkFailures: z.number().int().nonnegative().optional(),
 });
@@ -1001,32 +999,21 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	const refusedSince = new Map<string, number>();
 	const grantedCorrections = new Map<string, string>();
 	const lostChecks = new Map<string, number>();
-	const checkResult = (followUp: boolean, init?: RequestInit): Response => {
-		// A repeated check keeps its first grant. A script can also grant a follow-up on a revised result.
+	const checkResult = (init?: RequestInit): Response => {
+		// A repeated check keeps its first grant.
 		assert.ok(typeof init?.body === "string");
 		const request = parseJson(init.body);
 		assert.ok(isJsonObject(request));
 		const { results } = request;
 		assert.ok(Array.isArray(results) && results.length === 1);
 		const practiceSlug = String(field(results[0], "practiceSlug"));
-		capture("checked", { body: request, followUp });
+		capture("checked", { body: request });
 		const checked = JSON.stringify(field(results[0], "candidate"));
 		const script = scripts[practiceSlug];
 		const refusals = script?.checkRefusals ?? [];
 		const refused = refusals.length > 0;
 		if (refused && !grantedCorrections.has(practiceSlug)) {
 			grantedCorrections.set(practiceSlug, checked);
-		}
-		if (followUp && script?.followUp !== undefined) {
-			if (script.followUp === "failed") {
-				return new Response(null, { status: 503 });
-			}
-			return Response.json({
-				practiceSlug,
-				correctable: script.followUp,
-
-				refusals,
-			});
 		}
 		const lost = lostChecks.get(practiceSlug) ?? 0;
 		if (lost < (script?.checkFailures ?? 0)) {
@@ -1060,7 +1047,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			return Response.json({ practiceSlug: request.practiceSlug, current: true });
 		}
 		if (new URL(url).pathname.endsWith("/check-result")) {
-			return checkResult(url.endsWith("?followUp=true"), init);
+			return checkResult(init);
 		}
 		if (url.endsWith("/stage-result")) {
 			assert.ok(typeof init?.body === "string");

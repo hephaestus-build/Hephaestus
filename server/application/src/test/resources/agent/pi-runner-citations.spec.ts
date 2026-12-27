@@ -239,54 +239,6 @@ const AT_AN_OLDER_COMMIT = cites({
 	commit: OLDER,
 });
 
-const remark = "I found no check elsewhere.";
-const introduced = {
-	summary: "The call skips authentication",
-	explanation: "The added line calls insecure().",
-	nextStep: "Call checked() here.",
-	severity: "MAJOR",
-	citations: [
-		{
-			sourcePath: "work/change/diff.patch",
-			path: "src/Auth.java",
-			startLine: 5,
-			quote: "+ insecure();",
-		},
-	],
-	basis: { type: "introduced", head: 0, explanation: "The change adds the call." },
-};
-const clean = {
-	outcome: "NOT_MET",
-	summary: introduced.summary,
-	explanation: introduced.explanation,
-	citations: [],
-	evidence: {},
-	problems: [introduced],
-};
-const revised = { ...clean, explanation: `${clean.explanation} ${remark}` };
-function absenceCorrection(slug: string, followUp: SessionScript["followUp"], last?: typeof clean) {
-	citing.push({
-		slug,
-		session: {
-			submits: [
-				{ ...clean, explanation: "I found no guard elsewhere." },
-				revised,
-				...(last === undefined ? [] : [last]),
-			],
-			checkRefusals: [{ reason: "absence_not_searched", message: remark }],
-			followUp,
-		},
-	});
-	return { slug, twice: followUp === true, expected: last ?? revised };
-}
-const corrected = absenceCorrection("kept-problem", true, clean);
-const refusedAgain = absenceCorrection("still-unsupported", true, {
-	...revised,
-	explanation: "I found no other guard.",
-});
-const failedCheck = absenceCorrection("failed-check", "failed");
-const noGrant = absenceCorrection("no-grant", false);
-
 stagePractices(cwd, citing);
 writeIn(cwd, "repos/primary/.git/HEAD", HEAD);
 writeIn(
@@ -523,14 +475,6 @@ const UNANCHORED = teamReview([labelled([teamCitation(7, 7, "Lunch box outline")
 		},
 	],
 });
-const UNFOUND_QUOTE = teamReview([labelled(BOUNDED.citations), BOUNDED], {
-	checkRefusals: [
-		{
-			reason: "duty_quote_unverified",
-			message: "problems.1.basis.criterionQuote is absent from the pinned criteria and questions",
-		},
-	],
-});
 const ADMITTED = teamReview([labelled(BOUNDED.citations)]);
 const LIVE_MET = liveCandidate("e79c4683-c91d-45d3-8cd6-382e9c4664d6");
 const BOUNDED_AFTER = teamReview([LIVE_MET, BOUNDED], { checkRefusals: INCOMPLETE_CAPTURE });
@@ -544,48 +488,14 @@ const CHECK_LOST_TWICE = teamReview([BOUNDED], {
 	checkRefusals: INCOMPLETE_CAPTURE,
 	checkFailures: 2,
 });
-/** Without its search, a claim must go as a whole: another named source would keep it. */
-const WITHOUT_THE_SEARCH =
-	/remove what only it could show, whatever source you name\. Keep the outcome only if the cited lines carry it; otherwise submit COULD_NOT_DETERMINE\./u;
-const LACKS_A_HANDLER = "The result says the checkout lacks a handler";
-const ABSENCES = [
+const UNBOUNDED_ABSENCE = teamReview(
+	[BOUNDED, { ...BOUNDED, explanation: "The Button reads Borrow." }],
 	{
-		reason: "consulted_source_unread",
-		message: LACKS_A_HANDLER,
-		asks: [
-			/Call the grep tool, not grep in bash, on the root of the checkout/u,
-			WITHOUT_THE_SEARCH,
+		checkRefusals: [
+			{ reason: "absence_unbounded", message: "The result says the board lacks an image" },
 		],
 	},
-	{
-		reason: "absence_not_searched",
-		message:
-			'The result says the repository lacks something beyond its citations, but no search of the whole checkout names what it says is absent: "No design record exists in the repository". The search "charts/base|design record" does not count, because it holds a slash and a space',
-		asks: [
-			// The refusal names the search that did not count, and the correction asks for one that does.
-			/"charts\/base\|design record" does not count, because it holds a slash and a space\. .*Search again with single words/u,
-			/names a whole category, do not search again: reword it/u,
-			// The shared vectors hold this sentence, so the runner and admission judge it as a claim that needs its search.
-			/"no file in the repository contains the words persisted, contract or auth"/u,
-			WITHOUT_THE_SEARCH,
-		],
-	},
-	{
-		reason: "absence_hits_unexplained",
-		message: LACKS_A_HANDLER,
-		asks: [/Say in the result what the matches of the search are/u],
-	},
-	{
-		reason: "absence_unbounded",
-		message: LACKS_A_HANDLER,
-		asks: [/name that content as the limit in evidence\.search\.boundary/u],
-	},
-].map((absence) => ({
-	...absence,
-	slug: teamReview([BOUNDED, { ...BOUNDED, explanation: "The Button reads Borrow." }], {
-		checkRefusals: [{ reason: absence.reason, message: absence.message }],
-	}),
-}));
+);
 
 const team = newWorkspace("pi-team-citation-");
 stagePractices(team, teamPractices);
@@ -841,7 +751,7 @@ for (const { reviewId, slug } of LIVE_METS) {
 	});
 }
 
-void test("only an absence correction gets another check, so staging decides on a corrected Met for incomplete capture", () => {
+void test("a corrected result gets no second check, so staging decides on a corrected Met for incomplete capture", () => {
 	const ended = teamOutcome(REFUSED_TWICE);
 
 	assert.equal(ended.checks.length, 1, "a practice has one correction");
@@ -879,15 +789,6 @@ void test("a citation that admission cannot anchor on one element is corrected o
 			},
 		},
 	]);
-});
-
-void test("a criteria quote that admission cannot find is corrected once, with the words to quote", () => {
-	const ended = teamOutcome(UNFOUND_QUOTE);
-
-	assert.match(ended.said, /`duty_quote_unverified`: problems\.1\.basis\.criterionQuote/u);
-	assert.match(ended.said, /exact words of the practice's criteria/u);
-	assert.equal(ended.checks.length, 1, "a practice has one correction");
-	assert.deepEqual(ended.corrections, [["duty_quote_unverified"]]);
 });
 
 void test("a result that admission would admit is kept at once", () => {
@@ -955,58 +856,13 @@ void test("a check that gets no answer twice leaves the result to staging", () =
 	assert.partialDeepStrictEqual(ended.results, [{ candidate: { outcome: "MET" } }]);
 });
 
-for (const { reason, asks, message, slug } of ABSENCES) {
-	void test(`an absence refused as ${reason} gets its own correction`, () => {
-		const ended = teamOutcome(slug);
+void test("an absence that the capture cannot show gets its own correction", () => {
+	const ended = teamOutcome(UNBOUNDED_ABSENCE);
 
-		assert.ok(ended.said.includes(`\`${reason}\`: ${message}`), ended.said);
-		for (const ask of asks) {
-			assert.match(ended.said, ask);
-		}
-		assert.deepEqual(ended.corrections, [[reason]]);
-	});
-}
-
-for (const { slug, twice, expected } of [corrected, refusedAgain, failedCheck, noGrant]) {
-	void test(`an absence correction checks the revision once: ${slug}`, () => {
-		const { said, results } = outcomeOf(slug);
-		const checks = capturedLines(cwd, "checked").filter((check) => {
-			const entries = field(field(check, "body"), "results");
-			return Array.isArray(entries) && field(entries[0], "practiceSlug") === slug;
-		});
-		assert.equal(checks.length, 2, said);
-		assert.deepEqual(
-			checks.map((check) => field(check, "followUp")),
-			[false, true],
-		);
-		const codes = ["absence_not_searched"];
-		assert.deepEqual(
-			field(field(readJsonFile(cwd, "out/runner-debug.json"), "corrections"), slug),
-			twice ? [codes, codes] : [codes],
-		);
-		assert.doesNotMatch(said, /This is the one correction/u);
-		if (twice) {
-			assert.ok(said.includes(remark));
-			assert.match(said, /same problem with the same cited lines and the same next step/u);
-			assert.match(said, /including in evidence.search.*COULD_NOT_DETERMINE/u);
-		} else {
-			assert.doesNotMatch(said, /last correction/u);
-		}
-		// Staging still decides whether to withhold the submitted result when the claim remains.
-		assert.partialDeepStrictEqual(results, [
-			{
-				candidate: {
-					outcome: "NOT_MET",
-					explanation: expected.explanation,
-					problems: [
-						{
-							summary: introduced.summary,
-							nextStep: introduced.nextStep,
-							citations: [{ startLine: 10 }],
-						},
-					],
-				},
-			},
-		]);
-	});
-}
+	assert.ok(
+		ended.said.includes("`absence_unbounded`: The result says the board lacks an image"),
+		ended.said,
+	);
+	assert.match(ended.said, /name that content as the limit in evidence\.search\.boundary/u);
+	assert.deepEqual(ended.corrections, [["absence_unbounded"]]);
+});

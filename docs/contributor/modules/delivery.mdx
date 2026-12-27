@@ -44,7 +44,7 @@ The two border interfaces of the Tool Writer are at the right, where a message l
 | **Notices** | `delivery.notices` | Who must hear that something needs them, if they also get an email, and when it is over. |
 | **Tool Writer** | `delivery.tool` | How a message is written, found and removed at one tool. It has one folder each for GitHub, GitLab, Slack and email, and no table. |
 
-None of these packages is on main yet.
+The package `delivery.notices` lists [connection notices](/user/integrations#connection-notices) for workspace admins and owners.
 The Tool Writer is the other half of the Tool Reader in [Work](./work.mdx): Work only reads at a tool. Delivery only writes there and looks for its own messages.
 
 ## Why each interface exists
@@ -53,11 +53,11 @@ The Tool Writer is the other half of the Tool Reader in [Work](./work.mdx): Work
 
 | Interface | A case that needs it | On main |
 | --- | --- | --- |
-| Delivery API | An instance admin turns on silent mode. An admin tries a message again. A person chooses which emails they get. | **Yes** for silent mode and the emails. The list of what did not arrive: **not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505), [#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)) |
+| Delivery API | An instance admin turns on silent mode. An admin tries a message again. A person chooses which emails they get. | **Yes** for silent mode, emails and connection notices. The list of what did not arrive: **not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505), [#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)) |
 | Provider Write Guard | A copy of production starts from a backup. Connections asks before each write leaves. | **Yes** |
 | Messages | The Mentor wants one comment under a pull request. Just before the text is written, the Outbox asks the Mentor if it may still go. | **Yes** for the answer to a review command. **Changes** for the rest ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
 | Active Connections | GitHub refuses our credential. The comment waits and does not fail. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)) |
-| Notices | The budget for AI is used up. AI opens one notice for the admins, and closes it when there is a new budget. | **Not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505)). Emails for single cases exist |
+| Notices | The budget for AI is used up. AI opens one notice for the admins, and closes it when there is a new budget. | **Yes** for connections. Budget notices remain open ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505)) |
 | Connection Events | GitHub refuses our credential, and the admins hear it once. | **Yes** |
 | Account Events | Somebody adds a new sign-in method to an account. Its owner gets an email that no setting can turn off. | **Yes** |
 | Workspace Events | Ada becomes an admin of a workspace and gets an email about it. | **Yes**, as an event of Accounts |

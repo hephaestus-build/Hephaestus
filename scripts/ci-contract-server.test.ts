@@ -724,14 +724,7 @@ void describe("ci-contract: server", () => {
 		assert.equal(cache.getIn(["with", "cache-write"]), undefined);
 	});
 
-	void test("OpenAPI generation uses the read-only Gradle setup but runtime-only E2E does not", async () => {
-		const api = parseDocument(await readFile(".github/workflows/openapi-autocommit.yml", "utf8"));
-		const setup = namedStep(api, ["jobs", "generate"], "Set up Java build");
-		assert.equal(setup.get("uses"), "./.github/actions/setup-caches");
-		assert.notEqual(setup.getIn(["with", "cache-write"]), "true");
-		assert.equal(api.getIn(["jobs", "generate", "permissions", "contents"]), "read");
-		assert.doesNotMatch(job(String(api), "generate"), /actions\/setup-java@/u);
-		assert.doesNotMatch(job(String(api), "commit"), /setup-caches|gradlew|vp run/u);
+	void test("runtime-only E2E sets up Java without Gradle", async () => {
 		const browserSource = await readFile(".github/workflows/ci-browser-tests.yml", "utf8");
 		const build =
 			(await readFile(".github/workflows/ci-build.yml", "utf8")) +

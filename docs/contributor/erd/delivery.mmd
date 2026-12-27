@@ -72,6 +72,17 @@ erDiagram
         TIMESTAMPTZ posted_at
     }
 
+    Notice {
+        BIGINT workspace_id PK,FK
+        VARCHAR(48) tool PK
+        VARCHAR(48) cause PK
+        VARCHAR(48) action "NOT NULL"
+        TIMESTAMPTZ closed_at
+        BIGINT connection_id FK "NOT NULL"
+        TIMESTAMPTZ opened_at "NOT NULL"
+        BIGINT revision "NOT NULL"
+    }
+
     NotificationSubscription {
         UUID id PK
         BIGINT account_id FK,UK "NOT NULL"
@@ -99,6 +110,7 @@ erDiagram
     }
 
     Account["Account · Accounts"]
+    Connection["Connection · Connections"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -106,6 +118,7 @@ erDiagram
     Account ||--o{ AgentAction : has
     Workspace ||--o{ AgentAction : has
     Workspace ||--o{ CommentPlacement : commented_on
+    Connection ||--o{ Notice : has
     Account ||--o{ NotificationSubscription : has
     Account ||--o{ SilentMode : has
 
@@ -116,4 +129,5 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class Connection referenceEntity
     class Workspace referenceEntity
