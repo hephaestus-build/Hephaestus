@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.IssueErasure;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.ReportIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -47,7 +48,9 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         400),
-                new JdbcPersonDataStore(
+                // Another admin can resolve the report again while the erasure runs. Then the row names that admin.
+                // The same is true for the destinations.
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "product_feedback_resolver",
@@ -56,7 +59,8 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "id,kind,resolved_at,resolved_by_account_id",
                         "id",
                         "resolved_by_account_id=NULL",
-                        400),
+                        400,
+                        true),
                 // The outbox has the issues of a report. Before the filings go, erasure turns these actions into
                 // removals.
                 new JdbcPersonDataStore(
@@ -104,7 +108,7 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         400),
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "product_feedback_destination",
@@ -113,6 +117,7 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "id,updated_at,updated_by_account_id",
                         "id",
                         "updated_by_account_id=NULL",
-                        400));
+                        400,
+                        true));
     }
 }
