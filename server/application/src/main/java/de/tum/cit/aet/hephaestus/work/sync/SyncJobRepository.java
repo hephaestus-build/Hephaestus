@@ -219,13 +219,21 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
             + "FROM SyncJob j WHERE j.id IN :ids")
     List<CancelFlagProjection> findCancelFlags(@Param("ids") Collection<Long> ids);
 
-    /** Keep the newest jobs in the same order as the history page. An active one is never history. */
+    /**
+     * Keep the newest jobs in the same order as the history page. An active one is never history, and the schedule
+     * needs the newest full request.
+     */
     @Modifying
     @Query(value = """
             DELETE FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId
               AND status NOT IN ('PENDING', 'RUNNING') AND id NOT IN (
                 SELECT id FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId
                 ORDER BY created_at DESC, id DESC LIMIT :limit)
+              AND id NOT IN (
+                SELECT id FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId
+                  AND
+            """ + SyncRunRepository.FULL_REQUEST + """
+                ORDER BY created_at DESC, id DESC LIMIT 1)
             """, nativeQuery = true)
     int pruneOldJobs(
             @Param("workspaceId") long workspaceId,

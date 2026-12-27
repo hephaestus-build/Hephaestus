@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -95,14 +97,17 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @BeforeEach
     void setUp() {
         workspace = createWorkspace("sync-runs", "Sync runs", "sync-runs-org", AccountType.ORG, persistUser("owner"));
-        connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                new OutlineConfig("https://outline.example.test", "team-1"));
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connection = connectionRepository.saveAndFlush(connection);
+        connection = connectOutline(workspace, "team-1");
+    }
+
+    private Connection connectOutline(Workspace owner, String team) {
+        var created = new Connection(
+                owner.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.test", team));
+        ConnectionFixtures.reachState(created, ConnectionState.ACTIVE);
+        created = connectionRepository.saveAndFlush(created);
         // The fixture connects long ago, so the first read would be due by the schedule.
-        jdbc.update("UPDATE connection SET activated_at = now() WHERE id = ?", connection.getId());
+        jdbc.update("UPDATE connection SET activated_at = now() WHERE id = ?", created.getId());
+        return created;
     }
 
     private final class Server {
@@ -114,6 +119,10 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         boolean busy;
 
         Server(Consumer<SyncExecutionHandle> body) {
+            this(body, requests);
+        }
+
+        Server(Consumer<SyncExecutionHandle> body, SyncRequests admission) {
             var executor = new TaskExecutorAdapter(task -> {
                 if (busy) throw new TaskRejectedException("busy");
                 task.run();
@@ -123,7 +132,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     rows,
                     jobRows,
                     connections,
-                    requests,
+                    admission,
                     events,
                     transactions,
                     executor,
@@ -515,6 +524,33 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldTakeTheNextJobWhenOneCannotBeTaken() {
+        var other = createWorkspace(
+                "sync-runs-other", "Other", "sync-runs-other-org", AccountType.ORG, persistUser("other-owner"));
+        var otherConnection = connectOutline(other, "team-2");
+        requests.request(request(SyncJobTrigger.MANUAL), null);
+        requests.request(
+                new SyncJobRequest(
+                        other.getId(),
+                        otherConnection.getId(),
+                        IntegrationKind.OUTLINE,
+                        SyncJobType.RECONCILIATION,
+                        SyncJobTrigger.MANUAL,
+                        null),
+                null);
+        var admission = spy(requests);
+        doThrow(new IllegalStateException("unexpected"))
+                .when(admission)
+                .holdActiveSource(workspace.getId(), connection.getId());
+
+        var server = new Server(handle -> {}, admission);
+        server.runs.tick();
+
+        assertThat(server.reads).containsExactly(FULL);
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.PENDING);
+    }
+
+    @Test
     void shouldPurgeAWorkspaceWhoseJobWaits() {
         var busy = server();
         busy.busy = true;
@@ -555,6 +591,23 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jobs())
                 .extracting(SyncJob::getStatus)
                 .containsExactly(SyncJobStatus.SUCCEEDED, SyncJobStatus.PENDING);
+    }
+
+    /** The schedule counts from the last full read, so many reads of waiting sources must not push it out. */
+    @Test
+    void shouldKeepTheLastFullReadWhenTheHistoryIsPruned() {
+        var server = server();
+        server.runs.request(request(SyncJobTrigger.MANUAL), null);
+        server.runs.request(request(SyncJobTrigger.SYSTEM), null);
+        server.runs.request(request(SyncJobTrigger.SYSTEM), null);
+
+        transactions.executeWithoutResult(
+                status -> assertThat(jobRows.pruneOldJobs(workspace.getId(), connection.getId(), 1))
+                        .isOne());
+
+        assertThat(jobs())
+                .extracting(SyncJob::getTrigger)
+                .containsExactly(SyncJobTrigger.MANUAL, SyncJobTrigger.SYSTEM);
     }
 
     /** The schedule fires at three each night. */

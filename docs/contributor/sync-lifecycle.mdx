@@ -456,7 +456,8 @@ The gauge `integration_sync_oldest_waiting_seconds` leaves out a job that no ser
 
 For all four integration kinds, a disconnect keeps `sync_job`, `connection_activity` and `connection_audit`.
 A workspace purge deletes these rows (ADR 0094, rule 12).
-The sync-job pruner keeps the newest runs of each connection, and each job that waits or runs.
+The sync-job pruner keeps the newest runs of each connection, its newest full request, and each job that waits or runs.
+The schedule counts from that request.
 After 365 days, the audit loses the actor and detail of each row.
 Both operations keep the global identity rows (`user`, `organization`, `identity_provider`) that workspaces share.
 

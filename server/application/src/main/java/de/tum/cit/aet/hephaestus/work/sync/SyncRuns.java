@@ -36,6 +36,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -89,7 +90,13 @@ public class SyncRuns {
         this.events = events;
         this.transactions = transactions;
         this.executor = executor;
-        for (var runner : runners) if (runner.schedule().isPresent()) this.runners.put(runner.kind(), runner);
+        for (var runner : runners) {
+            runner.schedule().ifPresent(cron -> {
+                this.runners.put(runner.kind(), runner);
+                // An invalid schedule stops the start, as Spring does for a scheduled method.
+                if (!Scheduled.CRON_DISABLED.equals(cron)) CronExpression.parse(cron);
+            });
+        }
         Gauge.builder(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS, oldestWaitingSeconds, AtomicLong::get)
                 .description(
                         "Seconds that the oldest sync job that a server can take now has waited; 0 when none waits")
@@ -268,6 +275,8 @@ public class SyncRuns {
                 if (claim != null) return claim;
             } catch (SyncStateConflictException | EntityNotFoundException waits) {
                 // The workspace, the connection or its provider is paused. The job waits for its end.
+            } catch (RuntimeException e) {
+                log.warn("Sync job {} not taken: {}", waiting.getId(), e.toString());
             }
         }
         return null;

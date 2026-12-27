@@ -20,6 +20,9 @@ public interface SyncRunRepository extends Repository<SyncJob, Long> {
     /** A server beats once a minute, so three missed beats mean that it disappeared. */
     String LOST = "status = 'RUNNING' AND COALESCE(heartbeat_at, created_at) < now() - interval '3 minutes'";
 
+    /** Somebody asked for a read of the whole connection. The schedule counts from the newest such job. */
+    String FULL_REQUEST = "type <> 'BACKFILL' AND trigger_source <> 'SYSTEM'";
+
     interface Waiting {
         long getId();
 
@@ -95,8 +98,10 @@ public interface SyncRunRepository extends Repository<SyncJob, Long> {
             long workspaceId, long connectionId);
 
     /** When somebody last asked for a read of the whole connection. */
-    @Query("SELECT MAX(j.createdAt) FROM SyncJob j WHERE j.workspaceId = :workspaceId "
-            + "AND j.connectionId = :connectionId AND j.type <> BACKFILL AND j.trigger <> SYSTEM")
+    @Query(
+            value = "SELECT MAX(created_at) FROM sync_job WHERE workspace_id = :workspaceId "
+                    + "AND connection_id = :connectionId AND " + FULL_REQUEST,
+            nativeQuery = true)
     Optional<Instant> findLastFullRequest(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 

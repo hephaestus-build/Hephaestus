@@ -8,7 +8,8 @@ So do not run both releases at the same time.
 
 The migration adds the columns `held_by`, `lost` and `again` to the table `sync_job`. You run no SQL.
 A sync that runs when you stop the servers ends as canceled or failed, as before. Its next scheduled sync runs as usual, or select **Sync now**.
-Only an Outline sync whose server was killed can still show as running. It continues on the new release about three minutes after its last sign of life.
+A sync whose server was killed can still show as running. If it is an Outline sync, it continues on the new release about three minutes after its last sign of life.
+If it is a sync of another tool, the new release ends it as failed within about an hour.
 
 A collection whose read failed is read again at the next scheduled sync or with **Sync now**, no longer after five minutes.
 
