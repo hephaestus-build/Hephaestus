@@ -220,8 +220,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithMentorUser
-    void anyAuthenticatedUserCanCreateWorkspace() {
-        persistUser("mentor");
+    void shouldCreateAWorkspaceWithATokenOnlyAfterARecentSignIn() {
+        long creator = accountId(persistUser("mentor"));
 
         var request = new CreateWorkspaceRequestDTO(
                 "mentor-space",
@@ -233,6 +233,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 null,
                 null,
                 null);
+
+        assertCredentialRefusal(
+                webTestClient.post().uri("/workspaces").bodyValue(request), creator, "WORKSPACE_CREATION_WITH_TOKEN");
+        assertThat(workspaceRepository.findByWorkspaceSlug("mentor-space")).isEmpty();
 
         webTestClient
                 .post()

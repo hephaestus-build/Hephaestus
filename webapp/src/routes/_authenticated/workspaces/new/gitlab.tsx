@@ -11,7 +11,13 @@ import {
 	useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { z } from "zod";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { toast } from "@/lib/toast";
+import {
+	useCredentialConfirmation,
+	useSignInDraft,
+} from "@/routes/_authenticated/-credential-confirmation";
 
 import {
 	createWorkspaceMutation,
@@ -47,7 +53,7 @@ import { usePagedChoices } from "@/areas/workspaces/hooks/use-paged-choices";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { pageHead } from "@/lib/page-title";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -255,8 +261,20 @@ function GitLabWizardPage() {
 	return <GitLabWizard serverUrl={serverUrl} />;
 }
 
+const workspaceDraft = z.object({
+	groupId: z.number().int().positive(),
+	details: z.object({
+		displayName: z.string(),
+		workspaceSlug: z.string(),
+		slugManuallyEdited: z.boolean(),
+		projectScope: z.enum(["ALL", "SELECTED"]),
+		selectedProjectIds: z.array(z.number().int().positive()),
+	}),
+});
+
 /** Mounted once the server has named its GitLab instance, so no request goes anywhere else. */
 function GitLabWizard({ serverUrl }: { serverUrl: string }) {
+	const saved = useSignInDraft(`gitlab:${serverUrl}`, workspaceDraft);
 	const [state, dispatch] = useReducer(wizardReducer, serverUrl, createInitialWizardState);
 	const [showDetailErrors, setShowDetailErrors] = useState(false);
 	const detailsFormId = useId();
@@ -303,11 +321,29 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 			});
 		},
 		onError: (error) => {
+			if (stepUpChallengeOf(error)) {
+				return;
+			}
 			toast.error(problemDetailOf(error, "We could not create the workspace. Try again."));
 		},
 		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
+	});
+
+	const confirmation = useCredentialConfirmation(createWorkspace, () => {
+		if (state.selectedGroup) {
+			saved.save({
+				groupId: state.selectedGroup.id,
+				details: {
+					displayName: state.displayName,
+					workspaceSlug: state.workspaceSlug,
+					slugManuallyEdited: state.slugManuallyEdited,
+					projectScope: state.projectScope,
+					selectedProjectIds: state.selectedProjectIds,
+				},
+			});
+		}
 	});
 
 	const canAdvanceFromStep1 = state.tokenValidationResult !== null;
@@ -330,8 +366,19 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 				serverUrl: state.serverUrl,
 			};
 			groups.readFirstPage(request, () => dispatch({ type: "ADVANCE_TO_GROUPS", request }));
-		} else if (state.step === 2 && canAdvanceFromStep2) {
-			dispatch({ type: "ADVANCE_TO_CONFIGURE" });
+		} else if (state.step === 2 && state.selectedGroup) {
+			// The new token must first list the same group. A similar name is not enough.
+			const draft =
+				saved.draft?.groupId === state.selectedGroup.id ? saved.draft.details : undefined;
+			dispatch({ type: "ADVANCE_TO_CONFIGURE", draft });
+			saved.setDraft(undefined);
+			if (draft?.projectScope === "SELECTED") {
+				projects.readFirstPage({
+					accessToken: state.accessToken,
+					serverUrl,
+					groupFullPath: state.selectedGroup.fullPath,
+				});
+			}
 		}
 	};
 
@@ -376,6 +423,10 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 			},
 		});
 	};
+
+	if (confirmation.open) {
+		return <ConfirmAccessDialog {...confirmation} />;
+	}
 
 	const meta = STEP_META[state.step];
 	const wizardContextValue = { state, dispatch };

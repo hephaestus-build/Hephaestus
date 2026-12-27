@@ -1,8 +1,11 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { authClient } from "@/runtime/auth/auth-client";
+import { dismissConfirmAccess } from "@/test/confirm-access";
+import { serve, signInAgain } from "@/test/serve";
 
 import {
 	getConnectionSyncStatusQueryKey,
@@ -204,6 +207,77 @@ async function openInOtherWorkspace(
 ) {
 	await act(async () => router.navigate({ to: `/w/other/admin/integrations/${integration}` }));
 }
+
+describe("Confirm access", () => {
+	it.each([
+		{
+			action: "Replace token",
+			state: SYNCS,
+			method: "put",
+			path: "*/workspaces/acme/connections/7/token",
+		},
+		{
+			action: "Reconnect GitLab",
+			state: RECONNECTS,
+			method: "post",
+			path: "*/workspaces/acme/connections",
+		},
+	] as const)(
+		"asks before $action and never replays the write",
+		async ({ action, state, method, path }) => {
+			const { entry } = mockConnection("GITLAB");
+			Object.assign(entry, state);
+			const writes = serve(method, path, signInAgain);
+			renderRouteAtWithRouter(scmUrl);
+			const user = userEvent.setup();
+			await user.type(
+				await screen.findByLabelText("New access token", {}, ROUTE_RENDER_WAIT),
+				"new-token",
+			);
+			await press(user, action);
+			await screen.findByRole("dialog", { name: "Confirm access" });
+			expect(screen.queryByLabelText("New access token")).toBeNull();
+			await dismissConfirmAccess();
+			await expect(screen.findByLabelText("New access token")).resolves.toHaveProperty("value", "");
+			expect(writes.requests).toHaveLength(1);
+		},
+	);
+
+	it("restores only the Outline address after sign-in", async () => {
+		const { entry } = mockConnection("GITHUB");
+		Object.assign(entry, {
+			kind: "OUTLINE",
+			displayName: "Outline",
+			connectionState: "DISCONNECTED",
+			nextAction: "CONNECT",
+		});
+		serve("get", "*/workspaces/acme/connections", () => HttpResponse.json([]));
+		const writes = serve("post", "*/workspaces/acme/connections", signInAgain);
+		const login = vi.spyOn(authClient, "login").mockReturnValue(undefined);
+		try {
+			renderRouteAtWithRouter(outlineUrl);
+			const user = userEvent.setup();
+			await user.type(
+				await screen.findByLabelText("Server URL", {}, ROUTE_RENDER_WAIT),
+				"https://wiki.example.com",
+			);
+			await user.type(screen.getByLabelText("API key"), "example-key");
+			await press(user, "Connect Outline");
+			await press(user, "Continue with GitLab");
+			expect(login).toHaveBeenCalledOnce();
+			expect(JSON.stringify(sessionStorage)).not.toContain("example-key");
+			cleanup();
+			renderRouteAtWithRouter(outlineUrl);
+			await expect(
+				screen.findByLabelText("Server URL", {}, ROUTE_RENDER_WAIT),
+			).resolves.toHaveProperty("value", "https://wiki.example.com");
+			expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
+			expect(writes.requests).toHaveLength(1);
+		} finally {
+			login.mockRestore();
+		}
+	});
+});
 
 describe("GitLab", () => {
 	it("replaces a refused token, keeps the draft when the server refuses it, and drops the old problem only once the server does", async () => {
@@ -1170,6 +1244,12 @@ describe("Outline", () => {
 		};
 		await enter("first-key");
 		await press(user, "Connect Outline");
+		const replacements = serve("put", "*/workspaces/acme/connections/7/token", signInAgain);
+		await user.type(await screen.findByLabelText("Replace API key"), "replacement-key");
+		await press(user, "Replace key");
+		await dismissConfirmAccess();
+		expect(screen.getByLabelText("Replace API key")).toHaveProperty("value", "");
+		expect(replacements.requests).toHaveLength(1);
 		await press(user, "Disconnect Outline…");
 		expect(connects).toStrictEqual([
 			{ kind: "OUTLINE", serverUrl: "https://o.test", apiKey: "first-key" },

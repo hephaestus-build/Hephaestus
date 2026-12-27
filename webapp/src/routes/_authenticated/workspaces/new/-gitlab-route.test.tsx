@@ -1,7 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, type PathParams } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { authClient } from "@/runtime/auth/auth-client";
+import { serve, signInAgain } from "@/test/serve";
 
 import type {
 	CreateWorkspaceRequest,
@@ -220,6 +222,48 @@ function serveNoncontiguousProjectPages() {
 }
 
 describe("GitLab workspace wizard", () => {
+	it("restores the draft for the same group after confirmation without saving or replaying the token", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		const writes = serve("post", "*/workspaces", signInAgain);
+		const login = vi.spyOn(authClient, "login").mockReturnValue(undefined);
+		try {
+			renderRouteAt("/workspaces/new/gitlab");
+			await configure(user);
+			await user.type(screen.getByRole("textbox", { name: "Display name" }), " Team");
+			await user.type(screen.getByRole("textbox", { name: "Short name" }), "-one");
+			await user.click(screen.getByRole("radio", { name: /^Selected projects/u }));
+			await user.click(await screen.findByRole("checkbox", { name: "API" }));
+			await user.click(createButton());
+			const confirm = await screen.findByRole("dialog", { name: "Confirm access" });
+			expect(screen.queryByRole("textbox", { name: "Display name" })).toBeNull();
+			await user.click(
+				await within(confirm).findByRole("button", { name: "Continue with GitLab" }),
+			);
+			expect(login).toHaveBeenCalledOnce();
+			expect(JSON.stringify(sessionStorage)).not.toContain("glpat-secret");
+			cleanup();
+			renderRouteAt("/workspaces/new/gitlab");
+			await expect(
+				screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT),
+			).resolves.toHaveProperty("value", "");
+			await configure(user);
+			expect(screen.getByRole("textbox", { name: "Display name" })).toHaveProperty(
+				"value",
+				"Hephaestus Team",
+			);
+			expect(screen.getByRole("textbox", { name: "Short name" })).toHaveProperty(
+				"value",
+				"hephaestus-team-one",
+			);
+			const restoredProject = await screen.findByRole("checkbox", { name: "API" });
+			expect(restoredProject.getAttribute("aria-checked")).toBe("true");
+			expect(writes.requests).toHaveLength(1);
+		} finally {
+			login.mockRestore();
+		}
+	});
+
 	it("creates the workspace on the server's GitLab instance", async () => {
 		const user = userEvent.setup();
 		const requests = serveGitLab();

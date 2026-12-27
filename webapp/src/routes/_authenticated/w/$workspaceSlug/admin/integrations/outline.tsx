@@ -1,5 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import {
+	useCredentialConfirmation,
+	useSignInDraft,
+} from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
@@ -29,9 +34,36 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 	},
 );
 
+const outlineAddress = z
+	.string()
+	.max(512)
+	.refine((address) => {
+		if (!URL.canParse(address)) {
+			return false;
+		}
+		const url = new URL(address);
+		return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
+	});
+
 function OutlineIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
 	const outline = useOutlineIntegration(slug);
+	const address = useSignInDraft(`outline:${slug}`, outlineAddress);
+	const { serverUrl } = outline.credentialWrite;
+	const confirmation = useCredentialConfirmation(
+		{
+			error: outline.credentialWrite.error,
+			reset: () => {
+				address.setDraft(serverUrl);
+				outline.credentialWrite.reset();
+			},
+		},
+		() => {
+			if (serverUrl !== undefined) {
+				address.save(serverUrl);
+			}
+		},
+	);
 	const cleanupId = Route.useSearch().cleanupConnection ?? outline.cleanupConnectionId;
 	const { connectionId, hasConnection } = outline;
 	const notEnabled = outline.connectCardProps.noActionReason === "NOT_ENABLED";
@@ -95,7 +127,18 @@ function OutlineIntegrationPage() {
 						</Card>
 					)}
 
-					<OutlineConnectCard key={connectionId ?? "new"} {...outline.connectCardProps} />
+					<ConfirmAccessDialog {...confirmation} />
+					{!confirmation.open && (
+						<OutlineConnectCard
+							key={connectionId ?? "new"}
+							initialServerUrl={address.draft}
+							{...outline.connectCardProps}
+							onConnect={(input) => {
+								address.setDraft(undefined);
+								outline.connectCardProps.onConnect(input);
+							}}
+						/>
+					)}
 
 					{outline.collectionsProps && <OutlineCollectionsSection {...outline.collectionsProps} />}
 				</>

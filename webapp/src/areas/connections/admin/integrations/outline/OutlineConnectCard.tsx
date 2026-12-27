@@ -33,6 +33,8 @@ export interface OutlineConnectInput {
 }
 
 export interface OutlineConnectCardProps {
+	/** The address the same admin entered before confirming access. */
+	initialServerUrl?: string;
 	connected: boolean;
 	/**
 	 * The connection's lifecycle state. A newer server can name a state that this build does not know:
@@ -85,6 +87,7 @@ const OUTLINE_HEADING_ID = "outline-connection-heading";
  * managed in `OutlineCollectionsSection` below it. Pure presentation.
  */
 export function OutlineConnectCard({
+	initialServerUrl = "",
 	connected,
 	connectionState,
 	connectionLabel,
@@ -103,7 +106,7 @@ export function OutlineConnectCard({
 	replaceTokenError,
 	onReplaceToken,
 }: OutlineConnectCardProps) {
-	const [serverUrl, setServerUrl] = useState("");
+	const [serverUrl, setServerUrl] = useState(initialServerUrl);
 	const [token, setToken] = useState("");
 	const notEnabled = noActionReason === "NOT_ENABLED";
 	const isConnectionActive = connectionState === "ACTIVE" && !notEnabled;

@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { WebhookIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { useCredentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
@@ -126,6 +128,7 @@ function ScmIntegrationPage() {
 			);
 		},
 	});
+	const confirmation = useCredentialConfirmation(scm.tokenWrite);
 	// Only GitHub connects at the provider. GitLab connects with a token on this page.
 	useConnectResult("GitHub", search, scm.connectionStored);
 	const { syncStatusHeaderProps: header, jobHistoryProps: history, connectionId } = scm;
@@ -210,12 +213,16 @@ function ScmIntegrationPage() {
 
 			{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_CONNECTION_HEADING_ID} />}
 
-			{(isConnectionActive || scm.reconnectsWithToken) && kind && !isManagedAtProvider && (
-				<WorkspaceScmTokenSettings
-					key={`${slug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.reconnectsWithToken}`}
-					{...scm.tokenSettingsProps}
-				/>
-			)}
+			<ConfirmAccessDialog {...confirmation} />
+			{!confirmation.open &&
+				(isConnectionActive || scm.reconnectsWithToken) &&
+				kind &&
+				!isManagedAtProvider && (
+					<WorkspaceScmTokenSettings
+						key={`${slug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.reconnectsWithToken}`}
+						{...scm.tokenSettingsProps}
+					/>
+				)}
 
 			{scm.gitHubReconnectProps && <WorkspaceGitHubReconnect {...scm.gitHubReconnectProps} />}
 

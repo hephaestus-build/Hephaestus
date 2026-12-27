@@ -94,6 +94,17 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         byte[] firstToken = connection().getCredentialsEncrypted();
         assertThat(gitHubInTheCatalog().nextAction()).isEqualTo(IntegrationNextAction.RECONNECT);
 
+        long admin = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
+        assertCredentialRefusal(
+                webTestClient
+                        .post()
+                        .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
+                        .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, "ghp_second")),
+                admin,
+                "WORKSPACE_TOKEN_CONNECTION");
+        assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(connection().getCredentialsEncrypted()).isEqualTo(firstToken);
+
         var connected = reconnect("ghp_second")
                 .expectStatus()
                 .isOk()
@@ -107,6 +118,23 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(connection().getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(connection().getCredentialsEncrypted()).isNotNull().isNotEqualTo(firstToken);
         assertThat(gitHubInTheCatalog().nextAction()).isEqualTo(IntegrationNextAction.SYNC);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldReachTheInstallationCheckWithoutARecentSignInWhenNoTokenWasEntered() {
+        long admin = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
+        webTestClient
+                .post()
+                .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-stale-member-" + admin))
+                .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, null))
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.detail")
+                .value(String.class, detail -> assertThat(detail).contains("GitHub App installation"));
     }
 
     @Test

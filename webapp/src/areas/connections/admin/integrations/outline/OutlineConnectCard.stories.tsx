@@ -55,6 +55,15 @@ export const Disconnected = meta.story({
 	},
 });
 
+export const AfterSignIn = meta.story({
+	args: { initialServerUrl: "https://wiki.acme.dev" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByLabelText(/server url/iu)).toHaveValue("https://wiki.acme.dev");
+		await expect(canvas.getByLabelText("API key")).toHaveValue("");
+		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
+	},
+});
+
 /** Both fields have to be filled — the key alone leaves connect disabled. Enter then connects. */
 export const DisconnectedReadyToConnect = meta.story({
 	args: { connected: false },

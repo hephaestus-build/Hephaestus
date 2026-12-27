@@ -51,7 +51,17 @@ export type WizardAction =
 	  }
 	| { type: "ADVANCE_TO_GROUPS"; request: GitLabTokenValidationRequest }
 	| { type: "SELECT_GROUP"; group: GitLabGroup }
-	| { type: "ADVANCE_TO_CONFIGURE" }
+	| {
+			type: "ADVANCE_TO_CONFIGURE";
+			draft?: Pick<
+				WizardState,
+				| "displayName"
+				| "workspaceSlug"
+				| "slugManuallyEdited"
+				| "projectScope"
+				| "selectedProjectIds"
+			>;
+	  }
 	| { type: "SET_DISPLAY_NAME"; value: string }
 	| { type: "SET_SLUG"; value: string; manual: boolean }
 	| { type: "SET_PROJECT_SCOPE"; scope: ProjectScope }
@@ -136,6 +146,9 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
 		case "ADVANCE_TO_CONFIGURE": {
 			if (state.step !== 2 || !state.selectedGroup) {
 				return state;
+			}
+			if (action.draft) {
+				return { ...state, ...action.draft, step: 3 };
 			}
 			// Auto-populate display name and slug from group name on first entry
 			const { name } = state.selectedGroup;

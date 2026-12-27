@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipRows;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
@@ -77,6 +78,13 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     @WithAdminUser
     void shouldStoreTheNewTokenAndRecordTheRotationWhenAnAdminReplacesIt() {
         Workspace workspace = patWorkspace("pat-token-rotated", "ghp_original_token");
+
+        assertCredentialRefusal(
+                tokenRequest(workspace, scmConnection(workspace).getId(), "ghp_replacement_token"),
+                Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId()),
+                "WORKSPACE_TOKEN_REPLACEMENT");
+        assertThat(credentialReader.credentialsOf(scmConnection(workspace)))
+                .contains(new BearerToken("ghp_original_token", null));
 
         replaceToken(workspace, "ghp_replacement_token")
                 .expectStatus()
