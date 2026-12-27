@@ -589,3 +589,11 @@ The review records both outcomes. An internal review starts no delivery.
 
 `ProblemLineageIdentityMigrationTest` and `ProblemIdentityMigrationTest` were removed with the upgrade floor of 1.0.0-rc.26.
 They covered only the conversion of rows from before their change sets. No other decision or confirmation changes.
+
+## Update — 2026-12-27: model calls for each person in a review
+
+This changes the model call limit in decision 13.
+A review can cover several people. Each person needs separate sessions so that private feedback uses only their results.
+In each attempt, the review on the work and the first person's private sessions share 12 model calls.
+Each further person's private sessions share 8 model calls.
+The limit of one notifying write and 3 edits stays the same.

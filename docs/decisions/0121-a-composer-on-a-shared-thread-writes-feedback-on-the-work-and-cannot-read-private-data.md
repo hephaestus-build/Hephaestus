@@ -340,3 +340,10 @@ A command was one more way to correct a comment, beside the mark and the disagre
 - The withdrawals and the restorations in `feedback_decision` stay, and withdrawn feedback stays hidden. A send that runs during the upgrade ends as before.
 - The upgrade ends each open command in `card_command` with the state `ENDED`. The rows stay for the person's export, and nothing writes the table.
 - **Retry removal** replaces **Retry withdrawal**. It tries again to take back comments on an incorrect observation, or on feedback that an earlier release withdrew. It says nothing of a removal that the person asked for.
+
+## Update — 2026-12-27: model calls for private feedback
+
+The [update to ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-12-27-model-calls-for-each-person-in-a-review) changes the call limit in decision 13 of that ADR.
+Each person needs separate private sessions because the review on the work cannot read private feedback.
+In each attempt, the review on the work and the first person's private sessions share 12 model calls.
+Each further person's private sessions share 8 model calls.
