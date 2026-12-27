@@ -107,6 +107,18 @@ final class ListedCopies {
             PersonScope scope) {
         if (request.getSelectedAgainAt() == null)
             return Objects.requireNonNullElse(recorded(mapper, request), List.of());
+        return asFrozen(
+                PersonDataService.Snapshot.deliveries(
+                        listed(registry, replies, frozen, request.getId(), scope, ListedCopies::withAnswer)),
+                frozen);
+    }
+
+    /**
+     * The copies without each line of unconfirmed answers that the frozen rows of the reply store do not hold. Other
+     * rows give such a line too, as it is now, so they do not say that an earlier listing had it.
+     */
+    static List<PersonDataContributor.ExternalDelivery> asFrozen(
+            List<PersonDataContributor.ExternalDelivery> copies, Map<String, PersonDataSelection> frozen) {
         var frozenReplies = frozen.get(SlackReplyDeletion.STORE);
         Set<PersonDataContributor.ExternalDelivery> lines = frozenReplies == null
                 ? Set.of()
@@ -116,9 +128,7 @@ final class ListedCopies {
                                         Objects.requireNonNull(row.columns().get("workspace_id"))),
                                 SlackReplyRows.locator(row)))
                         .collect(Collectors.toSet());
-        return PersonDataService.Snapshot.deliveries(
-                        listed(registry, replies, frozen, request.getId(), scope, ListedCopies::withAnswer))
-                .stream()
+        return copies.stream()
                 .filter(copy -> SlackReplyDeletion.unconfirmedDm(copy.locator()) == null || lines.contains(copy))
                 .toList();
     }

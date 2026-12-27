@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -1615,6 +1616,127 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
         assertComplete(request);
         assertThat(deleted).isEmpty();
+    }
+
+    /**
+     * The request selected again, waited for a send and stopped at a store. The send ends without Slack's confirmation.
+     * A Resume refuses once and lists the line, also when it carries a resolution. The next Resume confirms it.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldListTheLineOfASendThatEndedSinceBeforeAResumeConfirmsIt(boolean confirmedLine) {
+        var stopped = stoppedAfterItSelectedAgain(confirmedLine);
+        UUID request = stopped.request();
+
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, true))
+                .isInstanceOf(ExternalCopiesFoundOnResume.class);
+
+        assertListsOnly(stopped);
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
+                .as("the line needs a resolution")
+                .isInstanceOf(ResponseStatusException.class);
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(deleted).isEmpty();
+    }
+
+    /** The same request in a restored database: recovery leaves the line to the administrator, whose Resume confirms it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLeaveTheLineOfASendThatEndedSinceToTheAdministratorInARecovery(boolean confirmedLine) {
+        var stopped = stoppedAfterItSelectedAgain(confirmedLine);
+        UUID request = stopped.request();
+
+        recovery().resume(request);
+
+        assertListsOnly(stopped);
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(deleted).isEmpty();
+    }
+
+    /** With no send since, the line that the administrator confirmed stops neither a Resume nor a recovery again. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldGoOnWithTheLineThatTheAdministratorConfirmed(boolean recovery) {
+        Asked earlier = ended(main, CHANNEL);
+        post(earlier, Duration.ofHours(2));
+        endPost(earlier, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, true);
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED',"
+                        + "selected_again_at=now(),listed_copies_json=NULL WHERE id=?",
+                request);
+
+        if (recovery) recovery().resume(request);
+        else personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+    }
+
+    /** Once the reply step has passed, the reply store freezes no new line, so a Resume does not stop for one again. */
+    @Test
+    void shouldNotStopAResumeForALineAfterTheReplyStepPassed() {
+        var stopped = stoppedAfterItSelectedAgain(false);
+        settledReplies(stopped.request());
+
+        personData.requestErasure(stopped.request(), administrator, false, true);
+        personData.run(stopped.request());
+
+        assertComplete(stopped.request());
+    }
+
+    /** @param line the DM's line of unconfirmed answers, which counts the send that ended since */
+    private record Stopped(UUID request, String line) {}
+
+    /** The request selected again, waited for a send and stopped at a store. Then the send ends unconfirmed. */
+    private Stopped stoppedAfterItSelectedAgain(boolean confirmedLine) {
+        @Nullable Asked earlier = null;
+        if (confirmedLine) {
+            earlier = ended(main, CHANNEL);
+            post(earlier, Duration.ofHours(2));
+            endPost(earlier, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        }
+        Asked onItsWay = ended(main, CHANNEL);
+        post(onItsWay, Duration.ZERO);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, confirmedLine);
+        personData.run(request);
+        assertThat(personData.get(request).request().getSelectedAgainAt()).isNotNull();
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED',waiting_for=NULL,"
+                        + "waiting_since=NULL,next_check_at=NULL WHERE id=?",
+                request);
+        endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        return new Stopped(request, earlier == null ? unconfirmedAnswers(onItsWay, 1) : unconfirmedAnswers(earlier, 2));
+    }
+
+    /** Erasure recovery's part that resumes a stopped request. Its profile is off in this context. */
+    private RestoredPersonErasures recovery() {
+        return new RestoredPersonErasures(
+                personData,
+                context.getBean(PersonDataRequestRepository.class),
+                jdbc,
+                context.getBean(AccountDeletion.class),
+                transactions,
+                context.getBean(PersonDataScopeResolver.class),
+                context.getBean(PersonDataRegistry.class),
+                context.getBean(RestoredPeople.class));
+    }
+
+    private void assertListsOnly(Stopped erasure) {
+        var stopped = personData.get(erasure.request());
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.copies())
+                .containsExactly(new ListedCopy(workspace.getId(), erasure.line(), CopyHandler.ADMINISTRATOR));
     }
 
     /** #5842: a send that ended badly before the admission, found between the preview and it, needs a new preview. */
