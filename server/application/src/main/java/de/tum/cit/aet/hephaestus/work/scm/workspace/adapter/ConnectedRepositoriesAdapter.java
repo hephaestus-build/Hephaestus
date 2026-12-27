@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccount;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.InstalledRepositories;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery.MonitoredReposi
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.LinkedHashSet;
 import java.util.List;

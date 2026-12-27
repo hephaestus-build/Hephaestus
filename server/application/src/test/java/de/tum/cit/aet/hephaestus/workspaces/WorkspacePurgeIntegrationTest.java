@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;

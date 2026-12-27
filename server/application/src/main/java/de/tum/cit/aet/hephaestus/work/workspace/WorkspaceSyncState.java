@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

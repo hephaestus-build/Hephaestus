@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.web.ReadableName;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.validation.ScmServerUrl;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;

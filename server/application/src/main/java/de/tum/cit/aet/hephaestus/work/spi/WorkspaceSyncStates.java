@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import java.time.Instant;
 import java.util.Collection;
 import org.jspecify.annotations.Nullable;

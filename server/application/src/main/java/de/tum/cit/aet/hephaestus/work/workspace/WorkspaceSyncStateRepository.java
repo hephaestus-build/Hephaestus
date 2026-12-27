@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates.Times;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

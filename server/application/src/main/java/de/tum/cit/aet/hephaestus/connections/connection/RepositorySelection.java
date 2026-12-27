@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 /**
  * Which projects of its group a GitLab workspace follows. GitLab has no such choice of its own. The installation of the
