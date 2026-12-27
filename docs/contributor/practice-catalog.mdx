@@ -37,7 +37,10 @@ The web app saves an admin's edits directly.
 An MCP client creates a draft and puts it in use in a second step.
 No trial is mandatory, because a mandatory trial invites empty runs.
 The app and the MCP client say if the practice was tried, and if a trial gave an answer.
-Both read `PracticeTrials.tried`: a trial counts for each version of its practice with the same [review digest](#review-identity) and [workflow package](#workflow-packages), and only an accepted answer ends the warning.
+
+Both read `PracticeTrials.tried`.
+A trial counts for each version of its practice with the same [review digest](#review-identity) and [workflow package](#workflow-packages).
+Only an accepted answer ends the warning.
 
 For a practice in use, the client saves changes to the review criteria, the name or `guidance.whyItMatters` beside the current version.
 The admin can save that definition as a new current version.
