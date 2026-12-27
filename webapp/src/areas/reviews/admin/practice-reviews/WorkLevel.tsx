@@ -22,6 +22,7 @@ import {
 	REVIEW_STATUS_DEFS,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { formatDateTime } from "@/lib/dates";
 import { itemKindLabel, itemName } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
@@ -323,6 +324,12 @@ function itemEvent(
 					<DotSeparator inline />
 					{definitionFor(ITEM_EVENT_STATE_DEFS, event.state).label}
 				</span>
+				{event.retryAt != null && (
+					<span className="block">
+						Next check due{" "}
+						<time dateTime={event.retryAt.toISOString()}>{formatDateTime(event.retryAt)}</time>
+					</span>
+				)}
 				{event.reason !== null && (
 					<span className="block">
 						<span>{itemEventReasonSentence(event.reason, "event")} </span>

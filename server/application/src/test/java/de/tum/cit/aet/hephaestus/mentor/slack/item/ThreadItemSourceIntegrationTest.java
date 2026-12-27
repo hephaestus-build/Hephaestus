@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
@@ -50,6 +51,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
@@ -61,7 +64,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -89,6 +91,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -108,6 +111,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional
 @TestPropertySource(properties = "hephaestus.integration.slack.enabled=true")
 class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
+    @BeforeEach
+    void startReviews(@Autowired ReviewStarts reviewStarts) {
+        when(reviewStarts.enabled()).thenReturn(true);
+    }
+
     @Autowired
     private ThreadItemSource source;
 
@@ -695,7 +703,15 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(waiting.getState()).isEqualTo(ItemEventState.RECORDED);
             assertThat(waiting.getReason()).isNull();
             assertNoReviewOrResult(recording);
-            assertThat(incompletePublication(recording)).hasSize(1);
+            assertThat(incompletePublication(recording)).isEmpty();
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT event_id FROM review_occasion WHERE workspace_id=? AND event_id=?"
+                                            + " AND wake_id IS NOT NULL AND wake_retry_at IS NOT NULL",
+                                    UUID.class,
+                                    recording.item().workspaceId(),
+                                    recording.eventId()))
+                    .containsExactly(recording.eventId());
 
             jdbc.update(
                     "UPDATE slack_message SET text='Second turn' WHERE workspace_id=? AND"
@@ -829,8 +845,11 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             null)));
         }
 
-        private ItemEvent occasion(ItemRef item, UUID eventId) {
-            return occasions.findByIdAndWorkspaceId(eventId, item.workspaceId()).orElseThrow();
+        private OccasionHistory occasion(ItemRef item, UUID eventId) {
+            return occasions
+                    .findByIdAndWorkspaceId(eventId, item.workspaceId())
+                    .map(OccasionHistory::of)
+                    .orElseThrow();
         }
 
         private void offer(Recording recording) {
