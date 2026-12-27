@@ -694,13 +694,15 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         listed(person, OrganizationMemberRole.ADMIN);
         assertThat(currentRoles(workspace)).as("a higher role").containsExactly("MEMBER");
 
+        // The former member below was an admin, so the provider's role is lower than the one that the row keeps.
+        jdbc.update("UPDATE membership SET role = 'ADMIN' WHERE workspace_id = ?", workspace.getId());
         membershipRepository.deleteByOrganizationIdAndUserIdIn(
                 required(testOrganization.getId()), List.of(required(person.getId())));
         membershipListener.onMemberRemoved(removalOf(person));
         assertThat(currentRoles(workspace)).as("a removal").isEmpty();
 
         listed(person, OrganizationMemberRole.MEMBER);
-        assertThat(currentRoles(workspace)).as("a former member").isEmpty();
+        assertThat(currentRoles(workspace)).as("a former admin").isEmpty();
     }
 
     /** GitHub lists the person with this role, and the workspace hears of the change. */
