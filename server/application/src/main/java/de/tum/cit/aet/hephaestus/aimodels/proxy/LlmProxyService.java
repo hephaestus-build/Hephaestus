@@ -438,7 +438,8 @@ class LlmProxyService {
                     .body("This attempt already has its most model calls in flight.");
         }
         // A scan call may wait for its attempt's previous call, at most until the work deadline.
-        var lease = attemptCalls.acquire(routing, body);
+        Long practiceId = ProxyCallLedger.namedPractice(incomingHeaders);
+        var lease = attemptCalls.acquire(routing, body, practiceId);
         CallRow row = null;
         try {
             Long outputBound;
@@ -454,7 +455,7 @@ class LlmProxyService {
             } catch (JacksonException unreadable) {
                 return ResponseEntity.badRequest().body("Request body must be valid JSON");
             }
-            row = new CallRow(routing, body.length, outputBound, call, ProxyCallLedger.namedPractice(incomingHeaders));
+            row = new CallRow(routing, body.length, outputBound, call, practiceId);
             if (workTimeOver(routing)) return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
             // A provider's limit should slow a call, not fail it. It must still be heard: past this, or when the
             // provider

@@ -336,6 +336,39 @@ public class ScanReportTestData {
     }
 
     /**
+     * Adds to {@code review} another practice that reviews its files, with the method that the scan's first practice has:
+     * done without a file, or withheld for {@code reason} and not listed yet, as planning leaves it.
+     */
+    @Transactional
+    public Practice filePractice(Scenario scenario, Review review, @Nullable String reason) {
+        var like = scenario.owner().practice();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                review.getWorkspaceId(),
+                "files-" + UUID.randomUUID().toString().substring(0, 8),
+                like.getKind(),
+                versions.definitionOf(like.getCurrentVersion()),
+                null,
+                0,
+                null));
+        assignments.saveAndFlush(ReviewPractice.builder()
+                .reviewId(review.getId())
+                .workspaceId(review.getWorkspaceId())
+                .practiceId(practice.getId())
+                .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.MEMBER)
+                .status(reason == null ? ReviewPracticeStatus.DONE : ReviewPracticeStatus.WITHHELD)
+                .reason(reason)
+                .itemsListed(reason == null ? 0 : null)
+                .listingComplete(reason == null ? true : null)
+                .method(assignments
+                        .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(review.getWorkspaceId(), review.getId())
+                        .getFirst()
+                        .getMethod())
+                .build());
+        return practice;
+    }
+
+    /**
      * Adds to {@code review} a practice of the repository itself with its one pair on the repository at the commit.
      * When {@code notMet}, the pair is judged Not met with one keyed problem; otherwise it stays listed.
      */
