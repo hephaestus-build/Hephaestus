@@ -9,10 +9,8 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
-		seq: ANSWER.seq,
 		used: ANSWER.answerUse,
-		answeredAt: ANSWER.createdAt,
-		text: ANSWER.body ?? "",
+		subject: "Team discussion message 3",
 	},
 });
 

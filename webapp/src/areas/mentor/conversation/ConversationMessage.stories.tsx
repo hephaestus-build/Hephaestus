@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { expect, userEvent } from "storybook/test";
+import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
+import { formatTime } from "@/lib/dates";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { ConversationMessage, type ConversationMessageProps } from "./ConversationMessage";
+import { ConversationTimeline } from "./ConversationTimeline";
 import {
+	ready,
 	ANSWER,
 	ANSWER_WITH_FEEDBACK,
 	DEVELOPER,
@@ -57,7 +60,6 @@ export const LinkOnlyAnswers = meta.story({
 		workspaceSlug: WORKSPACE_SLUG,
 		message: {
 			...ANSWER_WITH_FEEDBACK,
-			seq: 2,
 			text: "",
 			links: ANSWER_WITH_FEEDBACK.links.filter((link) => link.kind === "FEEDBACK"),
 			used: {
@@ -76,26 +78,32 @@ export const LinkOnlyAnswers = meta.story({
 			...ANSWER_WITH_FEEDBACK,
 			...args.message,
 			id: "2da6c819-75a8-4c84-bb79-dc051f4cead1",
-			seq: 4,
+			seq: ANSWER_WITH_FEEDBACK.seq + 2,
 			turnId: "7d57316d-1eb8-43d3-ab40-373bed931d80",
 		};
 		return (
-			<>
-				<ConversationMessage {...args} />
-				<ConversationMessage {...args} message={second} />
-			</>
+			<div className="h-96">
+				<ConversationTimeline
+					label="Your conversation"
+					workspaceSlug={WORKSPACE_SLUG}
+					developer={DEVELOPER}
+					state={ready({ entries: [{ ...ANSWER_WITH_FEEDBACK, ...args.message }, second] })}
+					onCopy={fn()}
+				/>
+			</div>
 		);
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("link", { name: "Your feedback on this work" })).toHaveLength(
 			2,
 		);
-		await expect(
-			canvas.getByRole("button", { name: /^What Hephaestus used \(conversation message 2,/u }),
-		).toBeVisible();
-		await expect(
-			canvas.getByRole("button", { name: /^What Hephaestus used \(conversation message 4,/u }),
-		).toBeVisible();
+		for (const position of [1, 2]) {
+			const subject = `Hephaestus, ${formatTime(ANSWER_WITH_FEEDBACK.createdAt)}, message ${position}`;
+			await expect(
+				canvas.getByRole("button", { name: `What Hephaestus used (${subject})` }),
+			).toBeVisible();
+			await expect(canvas.getByRole("button", { name: `Copy message (${subject})` })).toBeEnabled();
+		}
 	},
 });
 

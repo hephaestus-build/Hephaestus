@@ -107,7 +107,6 @@ export type TeamMentorMessageStatus = "COMPOSED" | "NOT_COMPOSED" | "STALE";
 
 /** Hephaestus in a team place thread: the feedback posted at a review's seal, or an answer to a member's question. */
 export interface TeamMentorMessageData {
-	seq: number;
 	id: string;
 	kind: "REVIEW_FEEDBACK" | "ANSWER";
 	createdAt: Date;

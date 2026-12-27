@@ -83,7 +83,6 @@ export const DELETED_QUESTION: TeamMemberMessageData = {
 
 export const ANSWER: TeamMentorMessageData = {
 	id: "a1000000-0000-4000-8000-000000000002",
-	seq: 3,
 	kind: "ANSWER",
 	status: "COMPOSED",
 	body: [
@@ -114,7 +113,6 @@ export const DISCUSSION: readonly TeamEntryData[] = [
 		message: {
 			...ANSWER,
 			id: "a1000000-0000-4000-8000-000000000010",
-			seq: 1,
 			kind: "REVIEW_FEEDBACK",
 			createdAt: minutesBefore(130),
 		},
@@ -137,7 +135,6 @@ export const DISCUSSION: readonly TeamEntryData[] = [
 		message: {
 			...STALE_ANSWER,
 			id: "a1000000-0000-4000-8000-000000000012",
-			seq: 6,
 			createdAt: minutesBefore(40),
 		},
 	},
@@ -156,7 +153,6 @@ export const CHOICE_POINT: TeamChoicePoint = {
 export const CHOICE_MESSAGE: TeamMentorMessageData = {
 	...ANSWER,
 	id: "a1000000-0000-4000-8000-000000000013",
-	seq: 2,
 	kind: "REVIEW_FEEDBACK",
 	createdAt: minutesBefore(125),
 	choicePoint: CHOICE_POINT,

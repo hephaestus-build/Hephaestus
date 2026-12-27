@@ -3,24 +3,9 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { formatDateTime } from "@/lib/dates";
-import { formatNumber } from "@/lib/numbers";
-
-function excerpt(text: string): string {
-	const words = text.replaceAll(/\s+/gu, " ").trim();
-	if (words.length <= 96) {
-		return words;
-	}
-	return `${words.slice(0, 47).trimEnd()} … ${words.slice(-40).trimStart()}`;
-}
 
 export interface AnswerUseDisclosureProps {
-	/** When the answer was written, to the second. */
-	answeredAt: Date;
-	/** Message numbers start again in each thread. */
-	scope: "conversation" | "thread" | "team discussion";
-	seq: number;
-	text: string;
+	subject: string;
 	/** The groups of what the answer used, from rows. */
 	children: ReactNode;
 }
@@ -29,19 +14,11 @@ export interface AnswerUseDisclosureProps {
  * The closed "What Hephaestus used" disclosure under an answer (ADR 0157 decision 8). Each kind of conversation fills
  * it from its own rows, so the private and the team conversation show one control.
  */
-export function AnswerUseDisclosure({
-	scope,
-	seq,
-	answeredAt,
-	text,
-	children,
-}: AnswerUseDisclosureProps) {
-	const words = excerpt(text);
-	const subject = `${scope} message ${formatNumber(seq)}, ${formatDateTime(answeredAt)}`;
+export function AnswerUseDisclosure({ subject, children }: AnswerUseDisclosureProps) {
 	return (
 		<Collapsible>
 			<CollapsibleTrigger
-				aria-label={`What Hephaestus used (${subject}${words ? `: ${words}` : ""})`}
+				aria-label={`What Hephaestus used (${subject})`}
 				render={
 					<Button variant="ghost" size="xs" className="group -ml-2 w-fit text-muted-foreground" />
 				}
