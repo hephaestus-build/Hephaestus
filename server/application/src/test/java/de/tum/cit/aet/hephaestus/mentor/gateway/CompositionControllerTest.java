@@ -153,6 +153,28 @@ class CompositionControllerTest {
     }
 
     @Test
+    void shouldRefuseAValidSessionIdWithAnotherPersonsScopeBeforeConsumingTheCall() {
+        when(kind.prepare(run)).thenReturn(prepared);
+        String first = "a".repeat(64);
+        String second = "b".repeat(64);
+        String firstId = "1".repeat(64);
+        String secondId = "2".repeat(64);
+        when(transcript.issuedTo(fence, firstId, "CONVERSATION", first)).thenReturn(true);
+        when(transcript.issuedTo(fence, secondId, "CONVERSATION", second)).thenReturn(true);
+        var arguments = JsonNodeFactory.instance.objectNode();
+        var mixed = new CompositionController.ToolRequest(
+                FeedbackDestination.CONVERSATION, "call-1", arguments, null, RUN_ENDS, first, secondId);
+
+        assertThatThrownBy(() -> controller.tool(run, "check_package", mixed))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(transcript).issuedTo(fence, secondId, "CONVERSATION", first);
+        verify(transcript, never()).useCall(any(), any(), any(), any(), any());
+        verifyNoInteractions(sessions);
+    }
+
+    @Test
     void shouldKeepOneWorkDeadlineAndReserveTimeToClose() {
         when(kind.prepare(run)).thenReturn(prepared);
         when(sessions.next(composing.job(), composing.identity(), Set.of()))
