@@ -154,6 +154,8 @@ A script can import nothing else, also no Node module and no package.
 | `@hephaestus/practice-scripts/docs` | `docs` |
 | `@hephaestus/practice-scripts/team` | `team` |
 
+The first entry also exports `defineWorkflow`. It is for workflow packages, which no practice can use yet. A practice script cannot use it.
+
 The `work` object from `scm` has `kind`, `item`, `head`, `change`, `changedFiles`, `sources`, `sites`, `commits`, `linkedIssues`, `inlineComments`, `conversationComments`, `reviewRecord`, and `checks`.
 The `board` object from `team` has `kind`, `item`, `elements`, `tree`, `table`, `connectors`, `limitations`, and `cite`.
 A read that returns null means that the source was not captured. It never means empty.

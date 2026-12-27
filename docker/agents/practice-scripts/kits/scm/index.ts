@@ -2,7 +2,7 @@ import type { z } from "zod";
 
 import type { Citation } from "../../lib/core/contract.ts";
 import { domainAccess } from "../../lib/core/domain-access.ts";
-import { captureFailure, type ScriptContext } from "../../lib/core/practice-script.ts";
+import { captureFailure, type ReadingContext } from "../../lib/core/practice-script.ts";
 import { readCapturedCommits } from "./change.ts";
 import type { GrepMatch, GrepOptions } from "./grep.ts";
 import {
@@ -135,7 +135,7 @@ function recordOf<K extends ScmKind>(kind: K, item: unknown): ScmRecords[K] {
  * script with an error: a script states what it can review.
  */
 export function scm<K extends ScmKind>(
-	ctx: Pick<ScriptContext, "kind" | "item" | "scope" | "evidence">,
+	ctx: ReadingContext,
 	...kinds: readonly [K, ...K[]]
 ): ScmWork<K> {
 	const kind = kinds.find((candidate) => candidate === ctx.kind);

@@ -6,6 +6,7 @@ import type {
 	ReviewOptions,
 	SessionCandidate,
 	PracticeInputs,
+	ItemRef,
 } from "./contract.ts";
 import { isJsonObject } from "./json.ts";
 
@@ -43,6 +44,12 @@ export interface Evidence {
 	record: (name: string) => Promise<{ status: "FOUND"; text: string } | { status: "ABSENT" }>;
 	citeRecord: (name: string, startLine: number, endLine?: number) => Promise<Citation>;
 }
+/** What a kit reads of a review's scope: a scan reads its one file, any other review the change. */
+export type ReadingScope = { kind: "ITEM" } | { kind: "SCAN"; item: Pick<ItemRef, "path"> };
+/** What a kit needs to read the work. A script's whole context has it, and so does a read step of a workflow. */
+export type ReadingContext = Pick<ScriptContext, "kind" | "item" | "evidence"> & {
+	scope: ReadingScope;
+};
 /** The inputs that a script gets. The host passes each by name, so a new wire field stays with the host. */
 export type DeclaredInputs = Pick<
 	PracticeInputs,

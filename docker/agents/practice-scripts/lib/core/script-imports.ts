@@ -1,5 +1,6 @@
 /**
- * What a practice script can import: the names in the toolkit's export map, and nothing else. An
+ * What a practice script can import: the names in the toolkit's export map, and nothing else. A
+ * workflow package can also import the code files of its own `lib` folder. An
  * export map alone stops a deep import by name, but a relative or an absolute path still reaches any
  * file. The refusal is the error line of a stored script from before this API.
  */
@@ -39,6 +40,33 @@ const isScript = (parentURL: string | undefined) =>
 
 /** Resolve a stored script's imports through the export map. Other modules resolve as usual. */
 export function guardScriptImports(): void {
+	guardImports(isScript, "A practice script can import only", "Rewrite the script for this API.");
+}
+
+/** The same guard for the workflow package in `root`, which can also import its own `lib/<name>.ts`. */
+export function guardWorkflowImports(root: string): void {
+	const inside = pathToFileURL(root + path.sep).href;
+	const own = pathToFileURL(path.join(root, "lib") + path.sep).href;
+	guardImports(
+		(parentURL) => parentURL?.startsWith(inside) === true,
+		"A workflow package can import only its own lib/<name>.ts,",
+		"",
+		(specifier, parentURL) => {
+			if (!/^\.{1,2}\//u.test(specifier)) {
+				return false;
+			}
+			const { href } = new URL(specifier, parentURL);
+			return href.startsWith(own) && /^[^/]+\.ts$/u.test(href.slice(own.length));
+		},
+	);
+}
+
+function guardImports(
+	isGuarded: (parentURL: string | undefined) => boolean,
+	allowed: string,
+	advice: string,
+	isOwn: (specifier: string, parentURL: string | undefined) => boolean = () => false,
+): void {
 	const entries = publicEntries();
 	registerHooks({
 		resolve(specifier, context, nextResolve) {
@@ -46,11 +74,11 @@ export function guardScriptImports(): void {
 			if (url !== undefined) {
 				return nextResolve(url, context);
 			}
-			if (!isScript(context.parentURL)) {
+			if (!isGuarded(context.parentURL) || isOwn(specifier, context.parentURL)) {
 				return nextResolve(specifier, context);
 			}
 			throw new Error(
-				`A practice script can import only ${[...entries.keys()].join(", ")}, not ${specifier}. Rewrite the script for this API.`,
+				`${allowed} ${[...entries.keys()].join(", ")}, not ${specifier}. ${advice}`.trim(),
 			);
 		},
 	});

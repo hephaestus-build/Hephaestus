@@ -7,7 +7,13 @@ import { z } from "zod";
 
 import type { GrepMatch } from "../../kits/scm/grep.ts";
 import type { DiffFile } from "../../kits/scm/types.ts";
-import { REASONS, CANDIDATE_LIMITS, type Citation, type PracticeInputs } from "./contract.ts";
+import {
+	REASONS,
+	CANDIDATE_LIMITS,
+	type Candidate,
+	type Citation,
+	type PracticeInputs,
+} from "./contract.ts";
 import type { DeclaredInputs, UnratedReason } from "./practice-script.ts";
 
 /** The trees and the change of the reviewed work, as the host pinned them. Null without a captured tree. */
@@ -29,6 +35,25 @@ export interface ProgramJob {
 export interface ChildJob extends Omit<ProgramJob, "inputs"> {
 	inputs: DeclaredInputs;
 	modulePath: string;
+}
+
+/** One practice that a run of a workflow package answers. The key is the host's and tells nothing about the work. */
+export interface Assignment {
+	readonly key: string;
+	/** The key of the practice in the package. */
+	readonly practice: string;
+}
+
+/** One run of a workflow package. Its process gets all of it, so it holds no id of a person, workspace or version. */
+export interface WorkflowJob {
+	/** The absolute folder of the package's files. */
+	root: string;
+	kind: PracticeInputs["kind"];
+	item: PracticeInputs["item"];
+	files: JobFiles | null;
+	assignments: readonly Assignment[];
+	/** Epoch milliseconds at which the run ends. */
+	deadline: number;
 }
 
 export interface ReadValues {
@@ -53,7 +78,12 @@ export type HostMessage =
 	| { kind: "read-result"; id: number; value: ReadValue }
 	| { kind: "read-failed"; id: number; reason: UnratedReason; message: string }
 	| { kind: "review-failed"; id: number; reason: UnratedReason; message: string }
-	| { kind: "abort"; reason: AbortReason };
+	| { kind: "abort"; reason: AbortReason }
+	| { kind: "workflow"; job: WorkflowJob }
+	/** The read step is open: the program can read the work. */
+	| { kind: "step-ready"; id: number }
+	| { kind: "step-done"; id: number; value?: Candidate }
+	| { kind: "step-failed"; id: number; reason: UnratedReason; message: string };
 
 /** The longest log line a child may send. */
 export const MAX_LOG_CHARS = 2000;
@@ -129,3 +159,53 @@ export const childMessageSchema = z.discriminatedUnion("kind", [
 	}),
 ]);
 export type ChildMessage = z.infer<typeof childMessageSchema>;
+
+const stepName = z.string().min(1).max(64);
+const assignmentKey = z.string().min(1).max(64);
+const failureReason = z.enum([...REASONS, "cancelled"]);
+
+export const workflowMessageSchema = z.discriminatedUnion("kind", [
+	/** The package is loaded, and its program starts. */
+	z.strictObject({ kind: z.literal("started") }),
+	z.strictObject({ kind: z.literal("read-step"), id: callId, step: stepName }),
+	z.strictObject({ kind: z.literal("read"), id: callId, request: readRequestSchema }),
+	z.strictObject({
+		kind: z.literal("read-done"),
+		id: callId,
+		failure: z.strictObject({ reason: failureReason, message: z.string() }).optional(),
+	}),
+	/** The options are parsed with the review input's own schema when the host answers the request. */
+	z.strictObject({
+		kind: z.literal("review"),
+		id: callId,
+		step: stepName,
+		key: assignmentKey,
+		options: z.unknown(),
+	}),
+	z.strictObject({ kind: z.literal("each"), id: callId, key: assignmentKey }),
+	z.strictObject({ kind: z.literal("each-done"), id: callId, error: z.string().optional() }),
+	z.strictObject({ kind: z.literal("answer"), key: z.string(), value: z.unknown().optional() }),
+	z.strictObject({ kind: z.literal("log"), text: z.string().max(MAX_LOG_CHARS) }),
+	z.strictObject({ kind: z.literal("result") }),
+	z.strictObject({
+		kind: z.literal("failed"),
+		message: z.string(),
+		reason: failureReason.optional(),
+	}),
+]);
+export type WorkflowMessage = z.infer<typeof workflowMessageSchema>;
+
+/** The JSON value of a message as it came from a program's process, or why the host does not read it. */
+export function messageValue(raw: unknown): { value: unknown } | { error: string } {
+	if (typeof raw !== "string") {
+		return { error: "the program's process must send JSON text" };
+	}
+	if (Buffer.byteLength(raw) > MAX_IPC_MESSAGE_BYTES) {
+		return { error: `the program sent a message larger than ${MAX_IPC_MESSAGE_BYTES} bytes` };
+	}
+	try {
+		return { value: JSON.parse(raw) };
+	} catch {
+		return { error: "the program sent a message that is not JSON" };
+	}
+}

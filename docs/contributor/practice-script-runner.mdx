@@ -72,6 +72,38 @@ A code-decided result uses a known outcome. The host refuses any other.
 Records ignore unknown fields. A string with a closed list of values is open in the type.
 A script reads a value that it does not know as unknown, never as false.
 
+## The program of a workflow package
+
+A [workflow package](./practice-catalog.mdx#workflow-packages) has its program in `workflow.ts`. No review runs one yet.
+`lib/core/workflow-host.ts` runs it in the same type of process as a custom script, and it stays alive during its reviews.
+
+```ts
+import { defineWorkflow } from "@hephaestus/practice-scripts";
+import { scm } from "@hephaestus/practice-scripts/scm";
+
+export default defineWorkflow(async (ctx) => {
+	const linked = await ctx.read("read-linked-issue", (from) =>
+		scm(from, "scm.pull_request").linkedIssues(),
+	);
+	await ctx.each(ctx.assignments, async (assignment) => {
+		const candidate = await ctx.review("check-practice", assignment, {
+			context: [{ label: "Linked issues", value: linked?.items.map((i) => i.title) ?? null }],
+		});
+		ctx.answer(assignment, candidate);
+	});
+});
+```
+
+An assignment has a key and the key of the practice in the package. The program gets no ID of a person, a workspace or a version from the host.
+The captured record of the work can still name a person.
+
+- **Steps.** A program runs one step at a time. It can read the work only inside `ctx.read`.
+- **Failures.** A failed step inside `ctx.each` ends the work on that practice, and the next one starts. A failed step outside it ends the program. The program cannot catch such a failure: the host takes no more steps and answers after it.
+- **Answers.** `ctx.answer` hands over what `ctx.review` returned for the same assignment. The host refuses a changed answer, two different answers and an answer to an unknown key.
+- **End.** The answers that the program gave before a failure or the deadline count. After a cancel, none counts.
+- **Same calls again.** The current time and random numbers throw, because a program must make the same calls when it runs again.
+- **Imports.** A package can import the script API and its own `lib/<name>.ts`.
+
 ## Context and trust
 
 The core context has practice identity, scope, review metadata and About.
