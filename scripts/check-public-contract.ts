@@ -28,6 +28,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 
 const CHART_SCHEMA = "deploy/chart/hephaestus/values.schema.json";
 const ALERT_RULES = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
+const API_SPEC = "server/openapi.yaml";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const SCRIPT_CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
 const ROUTE_TREE = "webapp/src/routeTree.gen.ts";
@@ -61,6 +62,7 @@ export const DEEP_LINKS = [
 const CONTRACT_FILES = [
 	CHART_SCHEMA,
 	ALERT_RULES,
+	API_SPEC,
 	CATALOG,
 	SCRIPT_CONTRACT,
 	PROBLEM_TYPES,
@@ -109,6 +111,12 @@ export function alertNames(rules: string): Set<string> {
 	}
 	return names;
 }
+
+/** The practice definition of the API, with the schemas that it names. */
+const definitionSchema = (spec: string) => ({
+	$ref: "#/$defs/PracticeDefinition",
+	$defs: asRecord(asRecord(parse(spec), API_SPEC).components, "components").schemas,
+});
 
 /** Each group and practice slug of the bundled catalog. */
 export function catalogSlugs(catalog: string): Set<string> {
@@ -487,6 +495,14 @@ export function findings(
 		...newlyRequiredSecretKeys(templatesIn(base), templatesIn(head)).map(
 			(key) => `The chart now requires the Secret key ${key}`,
 		),
+		...removedChartValues(
+			definitionSchema(baseOf(API_SPEC)),
+			definitionSchema(headOf(API_SPEC)),
+		).map((name) => `The practice definition lost ${name}`),
+		...narrowedChartValues(
+			definitionSchema(baseOf(API_SPEC)),
+			definitionSchema(headOf(API_SPEC)),
+		).map((line) => `The practice definition narrowed ${line}`),
 		...lost(problemSlugs(baseOf(PROBLEM_TYPES)), problemSlugs(headOf(PROBLEM_TYPES))).map(
 			(slug) => `The problem type ${slug} is gone`,
 		),

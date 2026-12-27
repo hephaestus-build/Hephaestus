@@ -1,13 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
-import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
-import de.tum.cit.aet.hephaestus.practices.definition.DefinitionSize;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
@@ -33,7 +29,6 @@ class PracticeFilesTest extends BaseUnitTest {
 
     private final JsonMapper json = JsonMapper.builder().build();
     private final PracticeDefinitionValidator validator = new PracticeDefinitionValidator(
-            json,
             new ClasspathSourceCatalogRegistry(json, Clock.systemUTC()),
             new ItemDescriptorRegistry(List.of(
                     new PullRequestItemDescriptor(),
@@ -290,39 +285,6 @@ class PracticeFilesTest extends BaseUnitTest {
         assertThat(problems(folder))
                 .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
                 .containsExactly(tuple("figures/step.svg", "FILE_INVALID"));
-    }
-
-    @Test
-    void shouldAcceptExactlyOneMiBAndRefuseOneMoreByte() {
-        var document = ShippedCatalogFixture.sized(json, DefinitionSize.MAX_BYTES);
-        assertThat(json.writeValueAsBytes(document.definition())).hasSize(1_048_576);
-        validator.validate(document.kind(), document.definition());
-        assertThat(files.read("large", files.write(document)).document()).isEqualTo(document);
-        var large = ShippedCatalogFixture.sized(json, DefinitionSize.MAX_BYTES + 1);
-        assertThatThrownBy(() -> validator.validate(large.kind(), large.definition()))
-                .isInstanceOf(InvalidInputException.class)
-                .hasMessageContaining("1048577")
-                .hasMessageContaining("1048576");
-        assertThatThrownBy(() -> validator.validateBundled(large.kind(), large.definition()))
-                .isInstanceOf(InvalidInputException.class)
-                .hasMessageContaining("1048577");
-        assertThat(problems(files.write(large)))
-                .extracting(PracticeFileProblemDTO::code)
-                .containsExactly("DEFINITION_INVALID");
-    }
-
-    @Test
-    void shouldCheckBytesAndCountBeforeParsing() {
-        var exact = "ä".repeat(PracticeFiles.MAX_FILE_BYTES / 2);
-        assertThat(problems(Map.of("practice.md", exact + "x")))
-                .extracting(PracticeFileProblemDTO::code)
-                .contains("FILE_TOO_LARGE");
-        assertThat(problems(Map.of("practice.md", exact, "guide.md", "x")))
-                .extracting(PracticeFileProblemDTO::code)
-                .containsExactly("FOLDER_TOO_LARGE");
-        var folder = new HashMap<String, String>();
-        for (int i = 0; i <= PracticeFiles.MAX_FILES; i++) folder.put("file" + i, "x");
-        assertThat(problems(folder)).extracting(PracticeFileProblemDTO::code).containsExactly("FOLDER_TOO_LARGE");
     }
 
     private Map<String, String> bundled() {

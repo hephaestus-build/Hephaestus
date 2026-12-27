@@ -3,9 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.practice.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -40,7 +38,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import tools.jackson.databind.json.JsonMapper;
 
 /** The practice tools of the workspace MCP endpoint, called with a real MCP client token. */
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
@@ -61,27 +58,6 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
     private static final String CHECK_PRACTICE_FILES = """
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "check_practice_files", "arguments": {"slug": "any-practice", "files": {"practice.md": "x"}}}}
             """;
-
-    @Autowired
-    private PracticeFiles files;
-
-    @Autowired
-    private JsonMapper json;
-
-    @Test
-    void shouldCheckOneMiBOfPracticeTextThroughTheTool() {
-        for (var bytes : List.of(1_048_576, 1_048_577)) {
-            var document = ShippedCatalogFixture.sized(json, bytes);
-            var call = CHECK_PRACTICE_FILES.replace(
-                    "{\"practice.md\": \"x\"}", json.writeValueAsString(files.write(document)));
-            flow.callTool(accessToken, workspace.getWorkspaceSlug(), call)
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.result.structuredContent.valid")
-                    .isEqualTo(bytes == 1_048_576);
-        }
-    }
 
     private static final String LIST_MEMBERS = """
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_members", "arguments": {}}}

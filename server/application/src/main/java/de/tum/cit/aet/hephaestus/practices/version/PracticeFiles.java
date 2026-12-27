@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
-import de.tum.cit.aet.hephaestus.practices.definition.DefinitionSize;
 import de.tum.cit.aet.hephaestus.practices.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -45,11 +44,8 @@ public class PracticeFiles {
     public static final String VISUAL = "visual.svg";
     public static final String SCRIPT = "script.ts";
     private static final String FIGURES = "figures/";
-    public static final int MAX_FILES = 16;
-    // The compact flow header below needs at most the stored JSON plus the format, kind, group and delimiters.
-    // The next whole MiB leaves room for block indentation in the usual, readable export.
-    public static final int MAX_FILE_BYTES = 2 * DefinitionSize.MAX_BYTES;
-    public static final int MAX_FOLDER_BYTES = MAX_FILE_BYTES;
+    private static final int MAX_FILE_BYTES = 128 * 1024;
+    private static final int MAX_FOLDER_BYTES = 256 * 1024;
     private static final Pattern FIGURE = PracticeGuidanceRules.FIGURE_SOURCE;
     private static final Set<String> KEYS = Set.of(
             "format",
@@ -142,12 +138,6 @@ public class PracticeFiles {
             guidance.guide().figures().forEach((name, svg) -> files.put(FIGURES + name + ".svg", svg));
         }
         if (definition.script() != null) files.put(SCRIPT, definition.script());
-        // Deeply indented literal lines can expand beyond the folder budget. JSON flow syntax is also YAML.
-        if (files.values().stream()
-                        .mapToLong(value -> value.getBytes(StandardCharsets.UTF_8).length)
-                        .sum()
-                > MAX_FOLDER_BYTES)
-            files.put(PRACTICE, "---\n" + json.writeValueAsString(front) + "\n---\n" + definition.criteria() + "\n");
         return files;
     }
 
@@ -159,13 +149,6 @@ public class PracticeFiles {
                     PRACTICE,
                     PracticeFileProblemDTO.SLUG_INVALID,
                     "Name the folder with a lowercase slug with single hyphens."));
-        if (files.size() > MAX_FILES)
-            return new Read(
-                    null,
-                    List.of(problem(
-                            PRACTICE,
-                            PracticeFileProblemDTO.FOLDER_TOO_LARGE,
-                            "Use at most " + MAX_FILES + " files.")));
         long total = 0;
         var normalized = new HashMap<String, String>();
         for (var file : files.entrySet()) {

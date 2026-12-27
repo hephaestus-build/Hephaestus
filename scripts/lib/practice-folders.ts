@@ -2,14 +2,24 @@ import { parse } from "yaml";
 import { z } from "zod";
 
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
-const index = z.object({
+// The server ignores a key that it does not know, so a mistyped key is refused here.
+const identity = z.strictObject({
+	domain: z.string().optional(),
+	key: z.string().optional(),
+	classes: z.array(z.array(z.string())).optional(),
+	related: z.array(z.string()).optional(),
+	formerly: z.array(z.string()).optional(),
+});
+const index = z.strictObject({
+	version: z.string(),
 	groups: z.array(
-		z.object({
+		z.strictObject({
 			slug,
 			name: z.string(),
-			practices: z.array(
-				z.object({ slug, identity: z.record(z.string(), z.unknown()).optional() }),
-			),
+			description: z.string().nullish(),
+			icon: z.string().nullish(),
+			color: z.string().nullish(),
+			practices: z.array(z.strictObject({ slug, identity: identity.optional() })),
 		}),
 	),
 	retiredIdentities: z.array(z.unknown()).optional(),

@@ -83,7 +83,8 @@ class AgentVocabularySyncTest extends BaseUnitTest {
                 Stream<Path> practices =
                         Files.walk(resolveResource("practices/catalog.yaml").getParent())) {
             instructions = Stream.concat(
-                            agent.filter(Files::isRegularFile), practices.filter(file -> file.endsWith("practice.md")))
+                            agent.filter(Files::isRegularFile),
+                            practices.filter(file -> file.endsWith("practice.md") || file.endsWith("catalog.yaml")))
                     .toList();
         }
         assertThat(instructions)

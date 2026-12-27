@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asArray, asRecord } from "./lib/json.ts";
+import { practiceIndex } from "./lib/practice-folders.ts";
 import { shippedPractices } from "./lib/shipped-practices.ts";
 
 const catalogue = shippedPractices;
@@ -44,3 +45,16 @@ await test("no shipped text carries a review output field or a name a code ident
 		}
 	}
 });
+
+for (const [name, text] of [
+	["the catalog", "version: 2.1.0\ngroups: []\nretiredIdentites: []\n"],
+	["a group", "version: 2.1.0\ngroups: [{ slug: a, name: A, colour: sky, practices: [] }]\n"],
+	[
+		"an identity",
+		"version: 2.1.0\ngroups: [{ slug: a, name: A, practices: [{ slug: b, identity: { clases: [] } }] }]\n",
+	],
+] as const) {
+	void test(`a mistyped key of ${name} is refused`, () => {
+		assert.throws(() => practiceIndex(text), /unrecognized_keys/u);
+	});
+}

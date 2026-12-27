@@ -36,7 +36,7 @@ public class ResearchDisclosureService {
 
     static final int MAX_WINDOW_DAYS = 400;
     /** The bundled catalogue's location in the public source tree, resolvable at the exporting release. */
-    static final String CATALOG_RESOURCE = "server/application/src/main/resources/practices/catalog.yaml";
+    static final String CATALOG_RESOURCE = "server/application/src/main/resources/practices";
 
     private final ResearchDatasetReader source;
     private final ResearchDisclosureRecorder recorder;

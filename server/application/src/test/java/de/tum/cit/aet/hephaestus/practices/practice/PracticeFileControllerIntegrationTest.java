@@ -2,15 +2,16 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeFileCheckDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeFileCheckRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -25,7 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import tools.jackson.databind.json.JsonMapper;
 
 class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -34,17 +34,19 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     PracticeVersionService versions;
 
-    @Autowired
-    JsonMapper json;
-
     @Test
     @WithAdminUser
     void shouldDownloadThePracticeFolderAndCheckItBackAsValid() throws IOException {
         var owner = persistUser("admin");
         var workspace = createWorkspace("files-roundtrip", "Files", "files-org", AccountType.ORG, owner);
-        var document = ShippedCatalogFixture.sized(json, 1_048_576);
         versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "files-definition", document.kind(), document.definition(), null, 0, null));
+                workspace.getId(),
+                "files-definition",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null));
 
         byte[] zip = Objects.requireNonNull(client.get()
                 .uri("/workspaces/{workspace}/practices/files-definition/files", workspace.getWorkspaceSlug())
@@ -72,7 +74,7 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .returnResult()
                 .getResponseBody());
         assertThat(check.valid()).isTrue();
-        assertThat(check.name()).isEqualTo(document.definition().name());
+        assertThat(check.name()).isEqualTo(DefinitionTestFixtures.definition().name());
         assertThat(check.problems()).isEmpty();
     }
 

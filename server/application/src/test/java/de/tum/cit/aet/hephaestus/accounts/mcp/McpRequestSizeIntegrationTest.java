@@ -84,7 +84,7 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRefuseABodyOverTheLimitWithAProblemWhenTheLengthIsDeclaredOrNot(boolean declared) {
-        send(slug, paddedTo(LIMIT + 1, escapedFolder()), declared)
+        send(slug, paddedTo(LIMIT + 1, largestFolder()), declared)
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONTENT_TOO_LARGE)
                 .expectHeader()
@@ -96,11 +96,11 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("The request body is larger than " + LIMIT + " bytes. Send a smaller one.");
     }
 
-    /** The request reaches the transport limit after JSON escaping and padding. */
+    /** The folder is the largest that a practice may have, with each byte in the longest form that JSON has for it. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldReachTheToolWithAnEscapedFolderInABodyAtTheLimit(boolean declared) {
-        send(slug, paddedTo(LIMIT, escapedFolder()), declared)
+    void shouldReachTheToolWithTheLargestFolderInABodyAtTheLimit(boolean declared) {
+        send(slug, paddedTo(LIMIT, largestFolder()), declared)
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -120,7 +120,7 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
         String other = slug + "-o";
         joinAsAdmin(other);
 
-        send(other, paddedTo(LIMIT + 1, escapedFolder()), true)
+        send(other, paddedTo(LIMIT + 1, largestFolder()), true)
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
@@ -175,8 +175,8 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
         return request.body(BodyInserters.fromDataBuffers(buffers)).exchange();
     }
 
-    /** A call with two files of 128 KiB before JSON escaping. */
-    private static String escapedFolder() {
+    /** A call with two files of 128 KiB, the limit of a file, which together are the limit of a folder. */
+    private static String largestFolder() {
         String file = "\\u0021".repeat(128 * 1024);
         return """
                 {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "check_practice_files",

@@ -212,8 +212,8 @@ The upgrade to this schema fills both columns from a copy of the catalog in its 
 
 1. Export a practice of the same kind. Use the [practice file format](/user/practice-files).
 2. Put the folder in `server/application/src/main/resources/practices/<group>/<slug>/`.
-   Set `group` in `practice.md` to the group slug. Write the full criteria below the front matter.
-   Keep the script in `script.ts` and the guide in `guide.md`.
+   Set `group` in `<slug>/practice.md` to the group slug. Write the full criteria below the front matter.
+   Keep the script in `<slug>/script.ts` and the guide in `<slug>/guide.md`.
 3. In `practices/catalog.yaml`, add `- slug: <slug>` to the group's `practices` list.
    The order of the groups and the order of the practices in each group set their positions.
    For a new group, supply the slug, name, description, icon and color. An empty group has `practices: []`.

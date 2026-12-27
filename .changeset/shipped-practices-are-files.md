@@ -1,7 +1,6 @@
 ---
-"hephaestus": minor
+"hephaestus": patch
 ---
 
-When you save a practice, its definition must fit in 1 MiB of UTF-8 JSON.
-You can still read and export larger versions that you saved before the upgrade.
-Each file and the whole folder can now use up to 2 MiB.
+A research export now names the folder of the shipped practices in the source code as their source.
+Each shipped practice is a folder there with its full text. The practices, groups and texts in your workspaces do not change.

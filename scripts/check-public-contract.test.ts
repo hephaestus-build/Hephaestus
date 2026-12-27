@@ -32,6 +32,7 @@ import { parseJson } from "./lib/json.ts";
 
 const CHART = "deploy/chart/hephaestus/values.schema.json";
 const ALERTS = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
+const API_SPEC = "server/openapi.yaml";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
 const ENTRY = "docker/agents/practice-scripts/lib/api.ts";
@@ -51,6 +52,16 @@ const chart = (worker: object) =>
 		properties: { worker: { type: "object", properties: worker } },
 	});
 
+const spec = (properties: object, clause: object) =>
+	JSON.stringify({
+		components: {
+			schemas: {
+				PracticeDefinition: { type: "object", properties },
+				AppliesWhen: { type: "object", properties: clause },
+			},
+		},
+	});
+
 const RELEASE = new Map([
 	[
 		CHART,
@@ -68,7 +79,13 @@ const RELEASE = new Map([
         expr: max(agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
 `,
 	],
-
+	[
+		API_SPEC,
+		spec({
+			criteria: { type: "string" },
+			appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
+		}),
+	],
 	[
 		CATALOG,
 		JSON.stringify({ groups: [{ slug: "reviews", practices: [{ slug: "clear-comments" }] }] }),
@@ -192,7 +209,28 @@ for (const [name, head, expected] of [
 		after(PROBLEMS, "public enum ProblemType {\n    STEP_UP_REQUIRED;\n}\n"),
 		/problem type sync-not-supported is gone/u,
 	],
-
+	[
+		"a narrowed definition field",
+		after(
+			API_SPEC,
+			spec({
+				criteria: { type: "array" },
+				appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
+			}),
+		),
+		/practice definition narrowed criteria: type string is gone/u,
+	],
+	[
+		"a lost condition behind a reference",
+		after(
+			API_SPEC,
+			spec(
+				{ criteria: { type: "string" }, appliesWhen: { $ref: "#/components/schemas/AppliesWhen" } },
+				{ merged: {} },
+			),
+		),
+		/practice definition lost appliesWhen\.diffContains/u,
+	],
 	[
 		"a lost alert",
 		after(ALERTS, "groups:\n  - name: hephaestus\n    rules: []\n"),
@@ -206,7 +244,6 @@ for (const [name, head, expected] of [
 		),
 		/lost metric agent_run_oldest_due_age_seconds/u,
 	],
-
 	[
 		"a lost practice slug",
 		after(CATALOG, JSON.stringify({ groups: [{ slug: "reviews", practices: [] }] })),

@@ -21,8 +21,11 @@ import org.springframework.web.servlet.function.ServerResponse;
 final class McpRequestSizeFilter implements HandlerFilterFunction<ServerResponse, ServerResponse> {
 
     /**
-     * JSON escaping and YAML indentation can take a practice folder over the transport limit.
-     * The HTTP file import remains available for these folders.
+     * The largest calls carry one practice. A tool that takes a practice folder accepts at most 256 KiB of files, and
+     * JSON writes a byte of text as at most six, which makes 1.5 MiB. A tool that takes a definition has no limit for the
+     * whole of it, only for each field. All fields but {@code appliesWhen} fit together as plain UTF-8, each at its
+     * limit. The limits of {@code appliesWhen} alone allow 2,000,000 characters of paths or diff texts, so some valid
+     * definitions do not fit.
      */
     static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
 

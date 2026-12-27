@@ -68,7 +68,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 .when(descriptor.reviewCapabilities())
                 .thenReturn(
                         new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of(), false));
-        validator = new PracticeDefinitionValidator(JsonMapper.builder().build(), sources, options);
+        validator = new PracticeDefinitionValidator(sources, options);
     }
 
     /** An admin who brings back a retired seed practice saves it as Hephaestus again, against the real catalog. */
@@ -76,7 +76,6 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     void shouldAcceptARetiredSeedPracticeAsNobodyAndAgainAsHephaestus() throws Exception {
         var mapper = JsonMapper.builder().build();
         var real = new PracticeDefinitionValidator(
-                JsonMapper.builder().build(),
                 new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()),
                 new ItemDescriptorRegistry(
                         List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor())));
@@ -157,7 +156,6 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     @Test
     void shouldRefuseEventsAndRolesThatTheExactItemDescriptorDoesNotOffer() {
         var registered = new PracticeDefinitionValidator(
-                JsonMapper.builder().build(),
                 sources,
                 new ItemDescriptorRegistry(
                         List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor())));
