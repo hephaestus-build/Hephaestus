@@ -133,12 +133,12 @@ describe("practice review levels", () => {
 	 * A row opens its record over the list rather than instead of it, so closing the record is the
 	 * list exactly as the reader left it, filters and focus included.
 	 */
-	it("opens an observation over its filtered list, and closes back to its row", async () => {
+	it("opens a result over its filtered list, and closes back to its row", async () => {
 		turnOffThinControllers();
 		const result = summarized((row) => row.severity === "MAJOR");
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}/results?severity=["MAJOR"]`);
 		await userEvent.click(
-			await screen.findByRole("link", openRow("observation", result.summary), ROUTE_RENDER_WAIT),
+			await screen.findByRole("link", openRow("result", result.summary), ROUTE_RENDER_WAIT),
 		);
 
 		const level = await screen.findByRole("dialog", { name: result.summary }, ROUTE_RENDER_WAIT);
@@ -152,7 +152,7 @@ describe("practice review levels", () => {
 		expect(router.state.location.searchStr).toBe("?severity=MAJOR");
 		await waitFor(() =>
 			expect(document.activeElement).toBe(
-				screen.getByRole("link", openRow("observation", result.summary)),
+				screen.getByRole("link", openRow("result", result.summary)),
 			),
 		);
 
@@ -168,7 +168,7 @@ describe("practice review levels", () => {
 	 * problem's place as a step of its own: Back returns to the problem, and Escape then closes to the
 	 * list with focus on the row the problem was opened from.
 	 */
-	it("opens a problem from its row, its observation in its place, and the trace of the observation", async () => {
+	it("opens a problem from its row, its result in its place, and the trace of the result", async () => {
 		const problem = reviewProblems.find((row) => !row.evidenceHidden);
 		assert(problem);
 		const resultName = problemDetail(problem.id).result.summary;
@@ -214,7 +214,7 @@ describe("practice review levels", () => {
 			),
 		);
 
-		// A trace has no step per problem, so it stands on the observation that records it.
+		// A trace has no step per problem, so it stands on the result that records it.
 		await act(async () =>
 			router.history.push(`${REVIEWS}/problems?detail=trace:problem:${problem.id}`),
 		);
@@ -229,9 +229,9 @@ describe("practice review levels", () => {
 				).toBe(`result:${problem.resultId}`),
 			ROUTE_RENDER_WAIT,
 		);
-		within(trace).getByText(/The trace of the observation that records this problem\./u);
+		within(trace).getByText(/The trace of the result that records this problem\./u);
 		const lists = await within(trace).findAllByRole("list", {
-			name: /^Problems of observation \d+$/u,
+			name: /^Problems of result \d+$/u,
 		});
 		const listed = lists.find((list) => list.textContent.includes(problem.summary));
 		assert(listed);
@@ -707,7 +707,7 @@ it("shows the answer of this practice test only while the trial read allows it",
 	await screen.findByText("This was a test of a practice.", {}, ROUTE_RENDER_WAIT);
 	await screen.findByText("The timeout has no unit.");
 	screen.getByText("Not met · 1 problem");
-	expect(screen.queryByText("No observation")).toBeNull();
+	expect(screen.queryByText("No result")).toBeNull();
 	server.use(
 		http.get(`*/workspaces/acme/practice-trials/${id}`, () =>
 			HttpResponse.json({ status: 404, detail: "Private trial" }, { status: 404 }),

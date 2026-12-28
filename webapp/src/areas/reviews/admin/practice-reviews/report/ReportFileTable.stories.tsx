@@ -71,10 +71,10 @@ export const Default = meta.story({
 		// A row with this review's result opens it over Practice reviews; earlier evidence opens nothing.
 		await expect(
 			within(judged).getByRole("link", {
-				name: "Open observation server/src/ScanService.java, Errors are handled where they occur",
+				name: "Open result server/src/ScanService.java, Errors are handled where they occur",
 			}),
 		).toHaveAttribute("href", "/w/aet/admin/practices/reviews/results?detail=result:r-1");
-		await expect(within(reused).getByRole("link", { name: /^Open observation /u })).toHaveAttribute(
+		await expect(within(reused).getByRole("link", { name: /^Open result /u })).toHaveAttribute(
 			"href",
 			"/w/aet/admin/practices/reviews/results?detail=result:r-2",
 		);
@@ -191,7 +191,7 @@ export const RepositoryItself = meta.story({
 		await expect(row.getByText("Repository ls1intum/hephaestus")).toBeVisible();
 		await expect(
 			row.getByRole("link", {
-				name: "Open observation Repository ls1intum/hephaestus, The repository states its license",
+				name: "Open result Repository ls1intum/hephaestus, The repository states its license",
 			}),
 		).toBeVisible();
 	},
