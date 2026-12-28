@@ -12995,7 +12995,7 @@ export const getTeamVersion = <ThrowOnError extends boolean = false>(
 /**
  * List teams
  *
- * Workspace admins can list all teams. The team list for members omits hidden teams, secret GitHub teams and their subteams.
+ * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Where the code host has secret teams, it omits them and their subteams too.
  */
 export const getAllTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetAllTeamsData, ThrowOnError>,
@@ -13109,6 +13109,8 @@ export const updateRepositoryVisibility = <ThrowOnError extends boolean = false>
 
 /**
  * List workspace users and the teams they belong to
+ *
+ * Workspace admins can list users and their teams.
  */
 export const getUsersWithTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetUsersWithTeamsData, ThrowOnError>,

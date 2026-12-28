@@ -16,6 +16,8 @@ export const getUsersWithTeamsQueryKey = (options: Options<GetUsersWithTeamsData
 
 /**
  * List workspace users and the teams they belong to
+ *
+ * Workspace admins can list users and their teams.
  */
 export const getUsersWithTeamsOptions = (options: Options<GetUsersWithTeamsData>) =>
 	queryOptions<

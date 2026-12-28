@@ -24216,7 +24216,8 @@ paths:
   /workspaces/{workspaceSlug}/teams:
     get:
       description: "Workspace admins can list all teams. The team list for members\
-        \ omits hidden teams, secret GitHub teams and their subteams."
+        \ omits hidden teams and their subteams. Where the code host has secret teams,\
+        \ it omits them and their subteams too."
       operationId: getAllTeams
       parameters:
       - description: Workspace slug
@@ -24439,6 +24440,7 @@ paths:
       - Teams
   /workspaces/{workspaceSlug}/users:
     get:
+      description: Workspace admins can list users and their teams.
       operationId: getUsersWithTeams
       parameters:
       - description: Workspace slug
