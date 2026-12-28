@@ -30,6 +30,7 @@ const failure = z.strictObject({
 const request = z.discriminatedUnion("op", [
 	z.strictObject({
 		op: z.literal("agent"),
+		decides: z.literal(true).optional(),
 		prompt: text,
 		label: title.optional(),
 		phase: title.max(128).optional(),

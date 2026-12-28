@@ -58,7 +58,7 @@ export const parallel: Parallel = async (thunks) => {
 	const outcomes = await Promise.allSettled(
 		thunks.map(async (run, index) => branch.run(index, run)),
 	);
-	branch.join();
+	branch.joinBranches();
 	return outcomes.map((outcome) => {
 		if (outcome.status === "rejected") {
 			throw outcome.reason;
@@ -125,8 +125,9 @@ function pack<T extends Json>(items: readonly T[], max: number): T[][] {
 	let size = 2;
 	for (const item of items) {
 		const sizeOfItem = jsonBytes(item) + 24;
-		if (sizeOfItem + 2 > max)
+		if (sizeOfItem + 2 > max) {
 			throw new Error(`One item needs ${sizeOfItem} bytes, above the data limit of ${max} bytes.`);
+		}
 		if (size + sizeOfItem > max) {
 			groups.push(group);
 			group = [];
@@ -135,14 +136,16 @@ function pack<T extends Json>(items: readonly T[], max: number): T[][] {
 		group.push(item);
 		size += sizeOfItem;
 	}
-	if (group.length > 0) groups.push(group);
+	if (group.length > 0) {
+		groups.push(group);
+	}
 	return groups;
 }
 
 function dataRoom(beside: { prompt: string; schema?: z.ZodType; work?: AgentOptions["work"] }) {
 	const { prompt, schema } = beside;
-	const work = beside.work ?? [];
-	const parts = "title" in work ? [work] : work;
+	const selected = beside.work ?? [];
+	const parts = "title" in selected ? [selected] : selected;
 	const schemaBytes =
 		schema === undefined
 			? 0
@@ -162,45 +165,56 @@ export const decideEach: DecideEach = async <T extends Json, S extends z.ZodType
 	items: readonly T[],
 	options: AgentOptions & { schema: S },
 ) => {
-	if (items.length === 0) return [];
-	const { schema, data, work } = options;
+	if (items.length === 0) {
+		return [];
+	}
+	const { schema, data, work: material } = options;
 	const numbered = items.map((item, index) => ({ number: index + 1, item }));
-	type Verdicts = { verdicts: { number: number; verdict: z.output<S> }[] };
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Each verdict is parsed by the supplied schema.
-	const answer = z.object({
+	interface Verdicts {
+		verdicts: { number: number; verdict: z.output<S> }[];
+	}
+	const shape: unknown = z.object({
 		verdicts: z.array(z.object({ number: z.int().positive(), verdict: schema })),
-	}) as unknown as z.ZodType<Verdicts>;
+	});
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Each verdict is parsed by the supplied schema.
+	const answer = shape as z.ZodType<Verdicts>;
 	const instruction = `${prompt}\nGive one verdict for each numbered item. Keep the numbers as given.`;
 	const groups = pack(
 		numbered,
-		dataRoom({ prompt: instruction, schema: answer, work }) - jsonBytes(data ?? null),
+		dataRoom({ prompt: instruction, schema: answer, work: material }) - jsonBytes(data ?? null),
 	);
 	const run = async (group: (typeof numbered)[number][]) => {
 		const requested = new Set(group.map(({ number }) => number));
-		const { verdicts } = await agent(instruction, {
+		const request = {
 			...options,
 			schema: answer,
-			data: { items: group, context: data ?? null },
-			check: (value) => {
+			data: data === undefined ? group : { items: group, context: data },
+			decides: true as const,
+			check: (value: Verdicts) => {
 				const seen = new Set(value.verdicts.map(({ number }) => number));
-				if (
+				const wrong =
 					value.verdicts.length !== requested.size ||
 					seen.size !== requested.size ||
-					[...seen].some((number) => !requested.has(number))
-				) {
-					return `Give exactly one verdict for each of these numbers: ${[...requested].join(", ")}.`;
-				}
-				return undefined;
+					[...seen].some((number) => !requested.has(number));
+				return wrong
+					? `Give exactly one verdict for each of these numbers: ${[...requested].join(", ")}.`
+					: undefined;
 			},
-		});
+		};
+		const { verdicts } = await agent(instruction, request);
 		const byNumber = new Map(verdicts.map(({ number, verdict }) => [number, verdict]));
 		return group.map(({ item, number }) => {
 			// Each requested number was checked before the answer was accepted.
 			const verdict = byNumber.get(number);
-			if (verdict === undefined) throw new Error(`No verdict for item ${number}.`);
+			if (verdict === undefined) {
+				throw new Error(`No verdict for item ${number}.`);
+			}
 			return { item, verdict };
 		});
 	};
-	if (groups.length === 1 && groups[0] !== undefined) return run(groups[0]);
-	return (await parallel(groups.map((group) => async () => run(group)))).flat();
+	if (groups.length === 1 && groups[0] !== undefined) {
+		return run(groups[0]);
+	}
+	const verdicts = await parallel(groups.map((group) => async () => run(group)));
+	return verdicts.flat();
 };

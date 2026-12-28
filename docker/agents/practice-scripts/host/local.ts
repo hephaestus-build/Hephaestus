@@ -1,7 +1,14 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { result, type Result } from "../lib/result.ts";
 import { openCapture } from "./capture.ts";
-import type { BegunCall, CallEnd, ReviewInput, Server, SourcesRead } from "./contract.ts";
+import type {
+	BegunCall,
+	CallEnd,
+	CheckedEvidence,
+	ReviewInput,
+	Server,
+	SourcesRead,
+} from "./contract.ts";
 
 /** The measurement checks captured quotes and read coverage. Production admission stays in the server. */
 export async function localServer(input: ReviewInput, folder: string) {
@@ -24,7 +31,7 @@ export async function localServer(input: ReviewInput, folder: string) {
 			value.outcome === "NOT_MET" && value.problems.some(({ missing }) => missing !== undefined);
 		const sources = getPractice(key).sources.filter(({ kind, required }) => {
 			if (kind === "scm.repository.tree" && input.scope !== "SCAN") {
-				return absence && required && !read[kind]?.searched?.length;
+				return absence && required && (read[kind]?.searched?.length ?? 0) === 0;
 			}
 			return (
 				(read[kind] !== undefined || (required && value.outcome !== "DOES_NOT_APPLY")) &&
@@ -53,7 +60,7 @@ export async function localServer(input: ReviewInput, folder: string) {
 				answer: { value: stored.answer, searched: stored.searched, tokens: stored.tokens ?? 0 },
 			};
 		},
-		start: async () => {},
+		start: async () => undefined,
 		end: async (id, value) => {
 			calls.set(id, value);
 			return "answer" in value
@@ -63,8 +70,18 @@ export async function localServer(input: ReviewInput, folder: string) {
 		log: async (id, value) => {
 			logs.set(id, value);
 		},
-		evidence: async (key, values) =>
-			Promise.all(values.map(async (value) => capture.checkEvidence(getPractice(key), value))),
+		evidence: async (key, values) => {
+			const practice = getPractice(key);
+			const read = new Map<string, Promise<CheckedEvidence>>();
+			return Promise.all(
+				values.map(async (value) => {
+					const identity = JSON.stringify(value);
+					const found = read.get(identity) ?? capture.checkEvidence(practice, value);
+					read.set(identity, found);
+					return found;
+				}),
+			);
+		},
 		check: async () => undefined,
 		save: async (key, value) => {
 			if ("failure" in value) {

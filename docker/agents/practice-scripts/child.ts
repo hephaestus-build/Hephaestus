@@ -120,8 +120,9 @@ child.on("message", (message: HostMessage) => {
 });
 
 function enter(context: Invocation) {
-	if (context.open.active)
+	if (context.open.active) {
 		throw new Error("Two calls are open in the same branch. Put them into parallel().");
+	}
 	context.open.active = true;
 }
 
@@ -278,10 +279,11 @@ const port: WorkPort = {
 	parts: async (options) => {
 		const sources = options.sources === undefined ? undefined : [...options.sources];
 		const rule = options.files;
-		const paths =
-			rule === undefined
-				? undefined
-				: (await request<string[]>({ op: "paths", sources })).filter((path) => rule(path));
+		let paths: string[] | undefined;
+		if (rule !== undefined) {
+			const candidates = await request<string[]>({ op: "paths", sources });
+			paths = candidates.filter((path) => rule(path));
+		}
 		const found = await request<(Part & { id: string; bytes: number })[]>({
 			op: "parts",
 			sources,
@@ -314,7 +316,12 @@ async function invoke(file: string, args: Json, context: Invocation, root = fals
 			throw notRead;
 		}
 		if (context.agents.size > 0) {
-			throw new Error("agent() was called without await.");
+			const failure = workflowFailure(
+				new Error("agent() was called without await."),
+				`${file}:1:1`,
+			);
+			post({ kind: "failed", failure });
+			throw errorWith(failure);
 		}
 		return asJson(value);
 	});
@@ -357,8 +364,8 @@ try {
 						run,
 					);
 				},
-				join() {
-					parent.cost.value += costs.reduce((sum, child) => sum + child.value - before, 0);
+				joinBranches() {
+					parent.cost.value += costs.reduce((sum, branch) => sum + branch.value - before, 0);
 				},
 			};
 		},
@@ -369,11 +376,16 @@ try {
 			options?: { label?: string; phase?: string; schema?: S },
 		) => {
 			const parent = current();
-			if (job.root || job.run === true || parent.session !== undefined)
+			if (job.root || job.run === true || parent.session !== undefined) {
 				throw new Error("A practice may call a workflow one level deep.");
-			if (!/^[\w-]+$/u.test(name)) throw new Error(`Invalid workflow name ${name}.`);
+			}
+			if (!/^[\w-]+$/u.test(name)) {
+				throw new Error(`Invalid workflow name ${name}.`);
+			}
 			const file = `workflows/${name}/workflow.ts`;
-			if (!Object.hasOwn(job.code, file)) throw new Error(`The package has no workflow ${name}.`);
+			if (!Object.hasOwn(job.code, file)) {
+				throw new Error(`The package has no workflow ${name}.`);
+			}
 			enter(parent);
 			const before = parent.cost.value;
 			const cost = { value: before };
@@ -408,7 +420,11 @@ try {
 		},
 		agent: async (prompt, options) => {
 			const context = current();
-			if (job.run === true || context.meta?.models !== undefined) {
+			if (
+				job.run === true ||
+				initial.meta?.models !== undefined ||
+				context.meta?.models !== undefined
+			) {
 				throw new Error("This workflow cannot call an agent.");
 			}
 			const schema = options?.schema;
@@ -426,6 +442,7 @@ try {
 			const pendingAnswer = request<{ value: Json; tokens: number }>(
 				{
 					op: "agent",
+					decides: options?.decides,
 					prompt,
 					label: options?.label,
 					phase: options?.phase,

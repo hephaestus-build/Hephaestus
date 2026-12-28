@@ -1,7 +1,7 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
-import paths from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -105,10 +105,10 @@ const EXTENTS = {
 export async function openCapture(folder: string) {
 	const root = await realpath(folder);
 	async function inside(file: string) {
-		const full = await realpath(paths.join(root, stagedPath.parse(file)));
+		const full = await realpath(nodePath.join(root, stagedPath.parse(file)));
 		if (
-			!full.startsWith(root + paths.sep) ||
-			paths.relative(root, full).split(paths.sep).includes(".git")
+			!full.startsWith(root + nodePath.sep) ||
+			nodePath.relative(root, full).split(nodePath.sep).includes(".git")
 		) {
 			throw new Error(`${file} lies outside the captured work.`);
 		}
@@ -167,8 +167,9 @@ export async function openCapture(folder: string) {
 			entry.source !== DIFF_SOURCE ||
 			entry.side !== "NEW" ||
 			!entry.stagedPath.startsWith("context/citable/new/")
-		)
+		) {
 			return;
+		}
 		patchFiles ??= (async () => {
 			const patch = all.find(
 				(candidate) =>
@@ -598,7 +599,8 @@ export async function openCapture(folder: string) {
 			},
 			grep: programSearch,
 			async paths(wanted?: readonly Source[]) {
-				return [...new Set((await sectionsFor(wanted)).map((item) => item.file ?? item.path))];
+				const sections = await sectionsFor(wanted);
+				return [...new Set(sections.map((item) => item.file ?? item.path))];
 			},
 			markChange(paths: readonly string[]) {
 				if (patch === undefined) {
@@ -689,7 +691,7 @@ export async function openCapture(folder: string) {
 			},
 			searches: () => [...searches],
 			snapshot(): SourcesRead {
-				const entries: [Source, SourcesRead[string]][] = [];
+				const reads: [Source, SourcesRead[string]][] = [];
 				for (const source of sources) {
 					const units = unitsOf.get(source) ?? [];
 					const cut = opened.has(source);
@@ -697,6 +699,8 @@ export async function openCapture(folder: string) {
 					const programRead = [...observations].some((entry) => readUnits.get(entry) === source);
 					const searched = source === TREE_SOURCE ? [...searches] : [];
 					const readDiff = source === DIFF_SOURCE && readChange;
+					const hasReadChange = readChange;
+					const knownChangePaths = changePaths;
 					if (
 						!cut &&
 						!programRead &&
@@ -721,12 +725,14 @@ export async function openCapture(folder: string) {
 							}
 							return (
 								observations.has(entry.path) ||
-								(entry === patch && changePaths.every((path) => changeRead.has(path))) ||
+								(entry === patch &&
+									hasReadChange &&
+									knownChangePaths.every((path) => changeRead.has(path))) ||
 								(kind === "chat.thread" && primary !== undefined && observations.has(primary.path))
 							);
 						});
 					const gaps = availability.get(source)?.limitations;
-					entries.push([
+					reads.push([
 						source,
 						{
 							state:
@@ -737,7 +743,7 @@ export async function openCapture(folder: string) {
 						},
 					]);
 				}
-				return Object.fromEntries(entries);
+				return Object.fromEntries(reads);
 			},
 		};
 	}

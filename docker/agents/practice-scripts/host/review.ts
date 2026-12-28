@@ -1,17 +1,17 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { addAbortListener } from "node:events";
-import { extname } from "node:path";
+import nodePath from "node:path";
 
 import { json } from "../lib/core/ipc.ts";
 import { canonicalJson } from "../lib/core/json.ts";
 import { errorWith, workflowFailure } from "../lib/core/workflow-failure.ts";
 import { result } from "../lib/result.ts";
 import type { Effort, Json } from "../lib/workflow.ts";
-import { answerTo, promptFor } from "./answers.ts";
+import { answerTo, keepOrigins, promptFor } from "./answers.ts";
 import { hash, openCapture, type Capture } from "./capture.ts";
 import {
 	AttemptEndedError,
-	AwayError,
+	type AwayError,
 	type AgentTask,
 	type Call,
 	type CallEnd,
@@ -59,6 +59,7 @@ export const runReview: RunReview = async (input, outside) => {
 	const ordinal = new Map<string, number>();
 	const practices = new Map(input.practices.map((practice) => [practice.key, practice]));
 	const trialFailures = new Map<string, Failure>();
+	const origins = new Map<string, Set<string>>();
 	const handled = new Map<string, { scope: Scope; result?: Json }>();
 	let calls = 0;
 	const dataBytes = Math.max(1000, sizes.prompt - 4096);
@@ -105,7 +106,7 @@ export const runReview: RunReview = async (input, outside) => {
 			throw new Error("Expected an agent request.");
 		}
 		const model = request.model ?? "strong";
-		if (message.meta.models !== undefined) {
+		if (message.meta.models !== undefined || message.practiceMeta.models !== undefined) {
 			throw new Error("This workflow cannot call an agent.");
 		}
 		const phase = phaseOf(message, request.phase);
@@ -144,7 +145,11 @@ export const runReview: RunReview = async (input, outside) => {
 			model,
 			asked: {
 				prompt: request.prompt,
-				data: request.data,
+				data:
+					request.data === undefined
+						? undefined
+						: keepOrigins(request.data, origins.get(practice.key)),
+				decides: request.decides,
 				parts: parts.map(({ title, sources, paths, characters }) => ({
 					title,
 					sources,
@@ -153,6 +158,8 @@ export const runReview: RunReview = async (input, outside) => {
 				})),
 			},
 		};
+		const acceptedIds = origins.get(practice.key) ?? new Set<string>();
+		origins.set(practice.key, acceptedIds);
 		const journal = await server.begin(call);
 		let searched = new Set<string>();
 		let tokens = 0;
@@ -183,6 +190,7 @@ export const runReview: RunReview = async (input, outside) => {
 					value,
 					server,
 					practice: practice.key,
+					row: journal.id,
 					result: request.result,
 					size: input.limits.answerBytes,
 					searched: [...scope.searches(), ...searched],
@@ -211,6 +219,7 @@ export const runReview: RunReview = async (input, outside) => {
 				const checked = await validate(journal.answer.value);
 				if ("accepted" in checked) {
 					scope.observeParts(parts, [...searched]);
+					acceptedIds.add(journal.id);
 					return { value: checked.accepted, tokens: journal.answer.tokens };
 				}
 				searched.clear();
@@ -266,6 +275,7 @@ export const runReview: RunReview = async (input, outside) => {
 				throw new Error("The server returned no stored answer.");
 			}
 			scope.observeParts(parts, stored.searched ?? []);
+			acceptedIds.add(journal.id);
 			return stored;
 		} catch (error) {
 			if (endsAttempt(error)) {
@@ -344,19 +354,21 @@ export const runReview: RunReview = async (input, outside) => {
 						throw new Error("The review has no such practice.");
 					}
 					const parsed = result.safeParse(request.result);
-					await server.save(
-						request.practice,
-						request.failure === undefined
-							? parsed.success && read !== undefined
-								? { result: parsed.data, read: read.scope.snapshot() }
-								: {
-										failure: {
-											reason: "WORKFLOW_FAILED",
-											message: "The workflow returned an invalid result.",
-										},
-									}
-							: { failure: request.failure },
-					);
+					if (request.failure !== undefined) {
+						await server.save(request.practice, { failure: request.failure });
+					} else if (parsed.success && read !== undefined) {
+						await server.save(request.practice, {
+							result: parsed.data,
+							read: read.scope.snapshot(),
+						});
+					} else {
+						await server.save(request.practice, {
+							failure: {
+								reason: "WORKFLOW_FAILED",
+								message: "The workflow returned an invalid result.",
+							},
+						});
+					}
 					return null;
 				}
 				case "workflow": {
@@ -392,7 +404,7 @@ export const runReview: RunReview = async (input, outside) => {
 					await close(
 						child,
 						request.failure === undefined
-							? { answer: request.result ?? null }
+							? { answer: keepOrigins(request.result ?? null, origins.get(child.practice.key)) }
 							: { failure: request.failure },
 					);
 					sessions.delete(request.session);
@@ -472,7 +484,9 @@ export const runReview: RunReview = async (input, outside) => {
 		label?: string,
 	) {
 		const rejected = trialFailures.get(practice.workflow);
-		if (rejected !== undefined) throw errorWith(rejected);
+		if (rejected !== undefined) {
+			throw errorWith(rejected);
+		}
 		const frozen = Object.hasOwn(input.workflows, practice.workflow)
 			? input.workflows[practice.workflow]
 			: undefined;
@@ -494,7 +508,8 @@ export const runReview: RunReview = async (input, outside) => {
 		const frame: Frame = { call, id: row.id, scope, practice, logs: [] };
 		try {
 			await server.start(row.id);
-			const answer = await program(frozen, json.parse({ practice }), message.signal, frame);
+			const value = await program(frozen, json.parse({ practice }), message.signal, frame);
+			const answer = keepOrigins(value, origins.get(practice.key));
 			await close(frame, { answer });
 			return answer;
 		} catch (error) {
@@ -508,8 +523,10 @@ export const runReview: RunReview = async (input, outside) => {
 		}
 	}
 	async function checkTrial() {
-		if (!input.trial) return;
-		const module: unknown = await import(`./type-check${extname(import.meta.filename)}`);
+		if (!input.trial) {
+			return;
+		}
+		const module: unknown = await import(`./type-check${nodePath.extname(import.meta.filename)}`);
 		if (
 			typeof module !== "object" ||
 			module === null ||
@@ -522,7 +539,9 @@ export const runReview: RunReview = async (input, outside) => {
 		const checkTypes = module.checkTypes as (files: WorkflowPackage) => Failure | undefined;
 		for (const [name, files] of Object.entries(input.workflows)) {
 			const failure = checkTypes(files);
-			if (failure !== undefined) trialFailures.set(name, failure);
+			if (failure !== undefined) {
+				trialFailures.set(name, failure);
+			}
 		}
 	}
 
@@ -595,8 +614,13 @@ export const runReview: RunReview = async (input, outside) => {
 	}
 };
 
-function phaseOf(message: ProgramRequest, phase: string | undefined) {
-	if (phase !== undefined && !message.meta.phases.some(({ title }) => title === phase)) {
+function phaseOf(message: ProgramRequest, requested: string | undefined) {
+	const { phases } = message.meta;
+	const phase = requested ?? (phases.length === 1 ? phases[0]?.title : undefined);
+	if (phase === undefined && phases.length > 1) {
+		throw new Error("Choose a phase from meta.");
+	}
+	if (phase !== undefined && !phases.some(({ title }) => title === phase)) {
 		throw new Error(`The phase ${phase} is absent from meta.`);
 	}
 	return phase;
