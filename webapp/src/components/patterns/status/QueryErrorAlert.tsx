@@ -54,7 +54,7 @@ function classifyError(status: number | undefined): ErrorLook & ProblemCopy {
 	return { ...LOOK[kind], ...PROBLEM_COPY[kind] };
 }
 
-const LOAD_TITLE = /^(?:(?:Hephaestus|We) could not|Couldn’t) load (?<what>.+)$/u;
+const LOAD_TITLE = /^(?:We could not|Couldn’t) load (?<what>.+)$/u;
 
 /**
  * The server's generic not-found detail (`EntityNotFoundException`). The title already says "We
