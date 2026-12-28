@@ -61,7 +61,6 @@ mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobService
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobType
 mentor -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses
-practices -> de.tum.cit.aet.hephaestus.workspaces.Workspace
 reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
 reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
 reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
