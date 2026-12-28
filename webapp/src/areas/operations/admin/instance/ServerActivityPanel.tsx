@@ -210,7 +210,7 @@ function ActivityTimeline({ activity }: { activity: ServerActivity }) {
 				</LineChart>
 			</ChartContainer>
 			<div className="grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] items-center gap-y-2 text-center text-xs">
-				<span className="sr-only">Day of month</span>
+				<span aria-hidden />
 				{buckets.map(({ date, label }) => (
 					<time
 						key={date}
