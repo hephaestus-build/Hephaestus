@@ -53,8 +53,8 @@ it("keeps the result counts and case links the same from the workspace list to t
 	const windows = new Set<number>();
 	const reviewing = http.get("*/workspaces/orbit/practices/reviews/overview", ({ request }) => {
 		const query = new URL(request.url).searchParams;
-		const from = query.get("from") ?? "";
-		const to = query.get("to") ?? "";
+		const from = String(query.get("from"));
+		const to = String(query.get("to"));
 		windows.add((Date.parse(to) - Date.parse(from)) / 86_400_000);
 		return HttpResponse.json({
 			bucket: "DAY",
@@ -63,7 +63,7 @@ it("keeps the result counts and case links the same from the workspace list to t
 			from,
 			results: null,
 			resultsMarkedIncorrect: null,
-			reviews: null,
+			reviews: { cancelled: 0, complete: 0, failed: 0, partial: 0, queued: 0, running: 0 },
 			to,
 			practices: [
 				{
@@ -84,7 +84,7 @@ it("keeps the result counts and case links the same from the workspace list to t
 	const href = link.getAttribute("href");
 	expect(href).toContain(slug);
 	expect(href).toContain("NOT_MET");
-	expect(await screen.findAllByText("No results in 30 days")).not.toHaveLength(0);
+	await expect(screen.findAllByText("No results in 30 days")).resolves.not.toHaveLength(0);
 	await userEvent.click(screen.getByRole("link", { name }));
 	const periods = await screen.findAllByRole(
 		"link",
@@ -92,8 +92,8 @@ it("keeps the result counts and case links the same from the workspace list to t
 		ROUTE_RENDER_WAIT,
 	);
 	expect(periods).toHaveLength(2);
-	expect(periods[0]).toHaveAttribute("href", href);
-	expect(windows).toEqual(new Set([30]));
+	expect(periods[0]?.getAttribute("href")).toBe(href);
+	expect(windows).toStrictEqual(new Set([30]));
 });
 
 it("opens the admin practice list for an instance admin without reading member data", async () => {
