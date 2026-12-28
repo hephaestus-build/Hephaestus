@@ -29,6 +29,8 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
+import { previewWorkspaces } from "../workspace-list";
+
 type OverviewCourse = typeof orbitCourse | typeof studioCourse;
 
 function outcomes(results: readonly Pick<ReviewResult, "outcome">[]): ReviewResultCounts {
@@ -885,7 +887,12 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
 	const canAdminister = instanceAdmin || role === "ADMIN" || role === "OWNER";
-	return [orbitCourse, studioCourse, seminarCourse].flatMap((course) =>
-		courseReads(course, canAdminister),
-	);
+	return [
+		...(instanceAdmin
+			? []
+			: [http.get("*/workspaces", () => HttpResponse.json(previewWorkspaces))]),
+		...[orbitCourse, studioCourse, seminarCourse].flatMap((course) =>
+			courseReads(course, canAdminister),
+		),
+	];
 }

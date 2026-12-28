@@ -9,15 +9,15 @@ import { Button } from "@/components/ui/button";
 import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 
 import { finishedInRange } from "./overview-counts";
-import { PracticeCountsTable } from "./PracticeCountsTable";
 import { reviewLevel } from "./review-levels";
 import type { OutcomeScope } from "./review-outcomes";
 import { REVIEW_RANGE_DEFS, REVIEW_RANGE_OPTIONS, type ReviewRange } from "./review-range";
 import type { PreviousReviewPeriodState, ReviewOverviewState } from "./review-states";
-import { ReviewPipeline } from "./ReviewPipeline";
 import { ReviewQueueCard } from "./ReviewQueueCard";
 import type { ReviewQueueState } from "./ReviewQueueNow";
 import type { ReviewTimingState } from "./ReviewTimeCard";
+import { WorkspacePracticeCounts } from "./WorkspacePracticeCounts";
+import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
 export interface WorkspaceReviewActivityProps {
 	workspaceSlug: string;
@@ -76,9 +76,7 @@ export function WorkspaceReviewActivity({
 						onRetry={overview.onRetry}
 					/>
 				) : (
-					<ReviewPipeline
-						aria-label="Review activity by date"
-						layout="calendar"
+					<WorkspaceReviewCalendar
 						stages={feedbackSupported ? undefined : ["reviews", "results"]}
 						state={overview}
 						previous={previous}
@@ -102,12 +100,12 @@ export function WorkspaceReviewActivity({
 				}
 			>
 				{overview.status !== "error" && (
-					<PracticeCountsTable
+					<WorkspacePracticeCounts
 						state={overview}
 						workspaceSlug={workspaceSlug}
 						scope={scope}
 						practices={practices}
-						summary={range}
+						range={range}
 					/>
 				)}
 			</Section>

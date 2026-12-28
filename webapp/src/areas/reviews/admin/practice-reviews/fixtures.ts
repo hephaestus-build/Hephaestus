@@ -3089,6 +3089,7 @@ export const withheldByReasonCounts: ReasonCount[] = [
 
 export const quietPracticeReviewOverview: ShownReviewOverview = {
 	...practiceReviewOverview,
+	workKinds: {},
 	buckets: overviewBuckets({
 		reviews: NOTHING_PER_DAY,
 		results: NOTHING_PER_DAY,
@@ -3107,6 +3108,7 @@ export const quietPracticeReviewOverview: ShownReviewOverview = {
  */
 export const withheldReviewOverview: ReviewOverview = {
 	...practiceReviewOverview,
+	workKinds: {},
 	buckets: practiceReviewOverview.buckets.map((bucket, day) =>
 		day % 4 === 1 ? { ...bucket, reviews: null, results: null, feedback: null } : bucket,
 	),

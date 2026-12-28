@@ -1,6 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { ScanSearchIcon, TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
 import type { ReviewPracticeCounts } from "@/api/types.gen";
@@ -12,13 +11,11 @@ import {
 import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
-import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { Badge } from "@/components/ui/badge";
 import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -48,7 +45,6 @@ import {
 	scopeSearch,
 	slotsTotal,
 } from "./review-outcomes";
-import type { ReviewRange } from "./review-range";
 import type { ResultsSearch } from "./review-search";
 import type { OverviewRegionState } from "./review-states";
 import { ReviewListLink } from "./ReviewListLink";
@@ -59,8 +55,8 @@ export interface PracticeCountsTableProps {
 	state: OverviewRegionState;
 	workspaceSlug?: string;
 	scope?: OutcomeScope;
-	/** The period carried when a practice opens its detail from the workspace snapshot. */
-	summary?: ReviewRange;
+	/** A five-row summary with its own practice links and result strips. */
+	summary?: (counts: ReviewPracticeCounts, links?: CountLinks) => ReactNode;
 	/**
 	 * The workspace's practices, to tell which are turned off today; absent while they load, when
 	 * none is hidden.
@@ -145,7 +141,7 @@ const TABLE_LABELS: Record<PracticeSort, string> = {
  * A practice's row has no time to stand beside, so on a narrow screen its name heads the row and each
  * count, named by its column, takes a line of its own across the row.
  */
-const STACKED_FULL_WIDTH =
+export const STACKED_FULL_WIDTH =
 	"@max-2xl:[&>td]:col-span-2! @max-2xl:[&>td]:col-start-1! @max-2xl:[&>td]:row-span-1!";
 
 export function PracticeCountsTable({
@@ -289,7 +285,7 @@ export function PracticeCountsTable({
 						summary === undefined ? (
 							<PracticeCountsRow counts={counts} links={links} />
 						) : (
-							<PracticeSummaryRow counts={counts} links={links} range={summary} />
+							summary(counts, links)
 						)
 					}
 					empty={
@@ -343,7 +339,7 @@ function WithheldCells({ columns }: { columns: number }) {
 /** How many columns count results, before the one that counts feedback. */
 const RESULT_COLUMNS = 5;
 
-interface CountLinks {
+export interface CountLinks {
 	workspaceSlug: string;
 	scope: OutcomeScope;
 }
@@ -367,7 +363,7 @@ function countTarget(label: string, scope: OutcomeScope): ReviewListTarget {
 }
 
 /** The six counts of a row or of the totals, in the order of the columns. */
-function CountCells({
+export function CountCells({
 	results,
 	feedback,
 	className,
@@ -498,7 +494,7 @@ function ColumnInfo({ label, children }: { label: string; children: string }) {
  * The one marker a practice earns, beside its name on the same line, its reason with the numbers
  * read out and on hover.
  */
-function Marker({ counts }: { counts: ReviewPracticeCounts }) {
+export function Marker({ counts }: { counts: ReviewPracticeCounts }) {
 	const found = practiceMarker(counts.results);
 	if (found === undefined) {
 		return null;
@@ -515,7 +511,7 @@ function Marker({ counts }: { counts: ReviewPracticeCounts }) {
 }
 
 /** A practice's counts as the cells draw them; a withheld row has neither. */
-function rowCounts({
+export function rowCounts({
 	results,
 	resultsMarkedIncorrect,
 	feedback,
@@ -574,59 +570,5 @@ function PracticeCountsRow({
 				links={links && { ...links, scope: { ...links.scope, practiceSlug: counts.practiceSlug } }}
 			/>
 		</PracticeTableRow>
-	);
-}
-
-function PracticeSummaryRow({
-	counts,
-	links,
-	range,
-}: {
-	counts: ReviewPracticeCounts;
-	links?: CountLinks;
-	range: ReviewRange;
-}) {
-	const scope = links && { ...links.scope, practiceSlug: counts.practiceSlug };
-	return (
-		<TableRow variant="static" className={STACKED_FULL_WIDTH}>
-			<TableCell className="space-y-2 whitespace-normal @2xl:min-w-56">
-				{links ? (
-					<InlineLink
-						render={
-							<Link
-								to="/w/$workspaceSlug/admin/practices/reviews/overview"
-								params={{ workspaceSlug: links.workspaceSlug }}
-								search={{ range, detail: [detailStackKey(practiceLevel(counts.practiceSlug))] }}
-							/>
-						}
-						className="wrap-break-word"
-					>
-						<span className="font-semibold">{counts.practiceName}</span>
-					</InlineLink>
-				) : (
-					<span className="font-semibold wrap-break-word">{counts.practiceName}</span>
-				)}
-				<div>
-					<Marker counts={counts} />
-				</div>
-				{counts.results !== null && (
-					<OutcomeStrip
-						label={`${counts.practiceName} results by outcome`}
-						slots={resultSlots(counts.results, scope).map((slot) => ({
-							...slot,
-							label: slot.def.label.toLowerCase(),
-							link: links && slot.target && (
-								<ReviewListLink workspaceSlug={links.workspaceSlug} destination={slot.target} />
-							),
-						}))}
-					/>
-				)}
-			</TableCell>
-			<CountCells
-				{...rowCounts(counts)}
-				met={shownFigure(counts.results?.met ?? null)}
-				links={links && scope && { ...links, scope }}
-			/>
-		</TableRow>
 	);
 }

@@ -5,6 +5,7 @@
  */
 import { HttpResponse, http } from "msw";
 import { handlers as overviewHandlers } from "./areas/overview";
+import { focusedCourses, previewWorkspaces } from "./workspace-list";
 
 import type {
 	ConnectionSyncStatus,
@@ -41,7 +42,7 @@ import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { ownMembership } from "@/mocks/fixtures/workspaces";
 
 import {
 	NOW,
@@ -50,8 +51,6 @@ import {
 	harbourCourse,
 	minutesAgo,
 	orbitCourse,
-	seminarCourse,
-	studioCourse,
 	story,
 } from "#screenshot-story";
 
@@ -386,14 +385,6 @@ const conversation: Conversation = {
 	threads: [],
 };
 
-const workspace = workspaceListItem(WORKSPACE, {
-	accountLogin: "orbit-labs",
-	createdAt: new Date(daysAgo(120)),
-	displayName: story.workspaces.orbit.name,
-	practicesEnabled: true,
-	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
-});
-
 const membership = (role: WorkspaceMembership["role"]) =>
 	ownMembership(role, {
 		account: {
@@ -548,7 +539,7 @@ const feedbackModes = buildFeedbackModeFixture({
 		...(group.slug === "acting-on-review-feedback" ? { override: "OFF" as const } : {}),
 		practices: orbitCourse.practices
 			.filter((practice) => practice.group.slug === group.slug)
-			.map((practice) => ({ name: practice.name })),
+			.map((practice) => ({ name: practice.name, kind: practice.itemKind })),
 	})),
 });
 
@@ -641,8 +632,6 @@ const noReviewFeedback: Wire<OffsetPageDtoReviewFeedback> = {
 };
 
 const ws = `*/workspaces/${WORKSPACE}`;
-const focusedCourses = [studioCourse, seminarCourse];
-
 function courseWorkspaceHandlers(role: WorkspaceMembership["role"]) {
 	return focusedCourses.flatMap((course, index) => {
 		const coursePath = `*/workspaces/${course.slug}`;
@@ -747,20 +736,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get("*/user/features", () => HttpResponse.json(features)),
 		// Never restored: no banner shows.
 		http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
-		http.get("*/workspaces", () =>
-			HttpResponse.json([
-				workspace,
-				workspaceListItem(harbourCourse.slug, { displayName: harbourCourse.name, id: 2 }),
-				...focusedCourses.map((course, index) =>
-					workspaceListItem(course.slug, {
-						displayName: course.name,
-						id: 40 + index,
-						providerType: undefined,
-						practicesEnabled: true,
-					}),
-				),
-			]),
-		),
+		http.get("*/workspaces", () => HttpResponse.json(previewWorkspaces)),
 		http.get(`*/workspaces/${harbourCourse.slug}`, () =>
 			HttpResponse.json({
 				...workspaceDetail,
