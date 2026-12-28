@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import {
 	getMyHomeActivityQueryKey,
@@ -29,11 +29,19 @@ export function PlanStepLink({ row, label }: { row: HomePlan; label: string }) {
 	);
 }
 
+const publicationKey = (plan: HomePlan["plan"]) => `${plan.id}/${plan.publishedVersion}`;
+
 export function useSeenPlans(rows: readonly HomePlan[]) {
 	const queryClient = useQueryClient();
 	const mark = useMutation(markOwnPlanSeenMutation()).mutateAsync;
+	const displayed = useRef(new Set<string>());
 	useEffect(() => {
-		const publications = rows.filter(({ plan }) => plan.homeNew);
+		const publications = rows.filter(({ plan }) => {
+			const key = publicationKey(plan);
+			if (!plan.homeNew || displayed.current.has(key)) return false;
+			displayed.current.add(key);
+			return true;
+		});
 		if (publications.length === 0) {
 			return;
 		}
@@ -42,7 +50,7 @@ export function useSeenPlans(rows: readonly HomePlan[]) {
 				await mark({
 					path: { workspaceSlug: workspace.slug, planId: plan.id, version: plan.publishedVersion },
 				});
-				return `${plan.id}/${plan.publishedVersion}`;
+				return publicationKey(plan);
 			}),
 		).then((results) => {
 			const seen = new Set(
@@ -55,7 +63,7 @@ export function useSeenPlans(rows: readonly HomePlan[]) {
 						current && {
 							...current,
 							plans: current.plans.map((row) =>
-								seen.has(`${row.plan.id}/${row.plan.publishedVersion}`)
+								seen.has(publicationKey(row.plan))
 									? { ...row, plan: { ...row.plan, homeNew: false } }
 									: row,
 							),

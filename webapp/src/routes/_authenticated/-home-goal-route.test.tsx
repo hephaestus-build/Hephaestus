@@ -6,7 +6,9 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
 	getOwnPracticeProfileOverviewQueryKey,
 	getPersonalGoalQueryKey,
+	listMyHomePlansQueryKey,
 } from "@/api/@tanstack/react-query.gen";
+import { OWN_PLAN } from "@/areas/mentor/plans/fixtures";
 import { problemType } from "@/lib/problem-detail";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -82,6 +84,43 @@ it.each([
 	}
 	await userEvent.click(retry);
 	await screen.findByText(empty, undefined, ROUTE_RENDER_WAIT);
+});
+
+it("marks each displayed plan version once, even when the first write fails", async () => {
+	let version = 1;
+	let name = "Garden planner";
+	const writes: string[] = [];
+	server.use(
+		http.get("*/user/home/plans", () =>
+			HttpResponse.json({
+				plans: [
+					{
+						workspace: { slug: "garden", name },
+						plan: { ...OWN_PLAN, homeNew: true, publishedVersion: version },
+						state: "RUNNING",
+					},
+				],
+				unavailable: [],
+			}),
+		),
+		http.post(
+			`*/workspaces/garden/mentoring-plans/${OWN_PLAN.id}/versions/:version/seen`,
+			({ params }) => {
+				writes.push(String(params.version));
+				return new HttpResponse(null, { status: params.version === "1" ? 503 : 204 });
+			},
+		),
+	);
+	const client = renderRouteAt("/home/plans");
+	await waitFor(() => expect(writes).toStrictEqual(["1"]), ROUTE_RENDER_WAIT);
+	const refresh = () => client.invalidateQueries({ queryKey: listMyHomePlansQueryKey() });
+	name = "New garden";
+	await act(refresh);
+	await screen.findByText(name);
+	version = 2;
+	await act(refresh);
+	await waitFor(() => expect(writes).toStrictEqual(["1", "2"]));
+	await waitFor(() => expect(screen.queryByText("New")).toBeNull());
 });
 
 it("does not describe unreadable review history as a first day", async () => {
