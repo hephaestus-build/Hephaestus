@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import environment from "@/environment";
 import { pageBridge } from "@/lib/page-tools/bridge";
 import { toolsOnPage } from "@/lib/page-tools/tools-on-page";
 import { server } from "@/mocks/server";
@@ -73,12 +74,16 @@ const CONSENTS_AND_GRANTS = [
 ];
 
 describe("consents, grants and the AI choice", () => {
+	const pageTools = environment.pageTools;
+
 	afterEach(() => {
+		environment.pageTools = pageTools;
 		delete document.modelContext;
 	});
 
 	it("stay out of the page tools on User settings", async () => {
 		// A browser that offers page tools, so that User settings shows Browser assistant.
+		environment.pageTools = true;
 		installModelContext();
 		server.use(...accountHandlers, ...workspaceHandlers());
 		renderRouteAt(ACCOUNT_ROUTES["/_authenticated/settings"].url);

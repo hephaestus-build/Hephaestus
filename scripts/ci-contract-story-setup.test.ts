@@ -33,7 +33,12 @@ async function storyProject(ci: string | undefined): Promise<Record<string, unkn
 		// A fresh module per environment: the config reads it when the module loads.
 		url.search = `ci=${ci ?? ""}`;
 		const loaded: unknown = await import(url.href);
-		const config = asRecord(asRecord(loaded, "webapp/vite.config.ts").default, "the config");
+		const configExport = asRecord(loaded, "webapp/vite.config.ts").default;
+		const evaluated: unknown =
+			typeof configExport === "function"
+				? await configExport({ command: "serve", mode: "test" })
+				: configExport;
+		const config = asRecord(evaluated, "the config");
 		const projects = asArray(asRecord(config.test, "config.test").projects, "test.projects");
 		const stories = projects
 			.map((project) => (isRecord(project) && isRecord(project.test) ? project.test : undefined))
