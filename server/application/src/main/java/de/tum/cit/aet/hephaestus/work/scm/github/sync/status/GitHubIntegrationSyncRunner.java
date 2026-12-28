@@ -65,9 +65,10 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
 
     @Override
     public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
-        for (var target : syncTargetProvider.waitingRepositories(ref.workspaceId(), ref.connectionId(), kind())) {
+        for (var target : syncTargetProvider.waitingRepositories(
+                ref.workspaceId(), ref.connectionId(), kind(), handle.startedAt())) {
             if (handle.stopsHere()) return;
-            if (!dataSync.syncAddedTarget(target)) {
+            if (target.readSince(handle.startedAt()) || !dataSync.syncAddedTarget(target)) {
                 handle.reportWarnings(SyncProgress.ofResource(
                         SyncPhase.REPOSITORIES,
                         "Repository refresh did not complete.",

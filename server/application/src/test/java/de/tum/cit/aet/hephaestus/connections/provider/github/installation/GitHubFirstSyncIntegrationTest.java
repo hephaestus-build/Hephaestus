@@ -100,9 +100,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @MockitoBean
     private GitHubDataSyncService dataSync;
 
-    @Autowired
-    private GitHubDeletionSweepService deletionSweep;
-
     @MockitoBean
     private GitLabInitializationService gitLabInitialization;
 
@@ -292,13 +289,10 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL);
         assertThat(monitored()).containsExactly(login + "/app");
 
-        doReturn(new GitHubDeletionSweepService.SweepOutcome(0, 0, false, 0))
-                .when(deletionSweep)
-                .sweepScope(eq(connected()), any());
         lifecycle.resumeWorkspace(slug);
 
-        assertJobs(connected(), INITIAL, "RECONCILIATION");
-        verify(deletionSweep).sweepScope(eq(connected()), any());
+        assertJobs(connected(), INITIAL, INITIAL);
+        verify(dataSync, times(2)).syncAllRepositories(eq(connected()), any());
         assertThat(monitored()).containsExactly(login + "/website");
     }
 

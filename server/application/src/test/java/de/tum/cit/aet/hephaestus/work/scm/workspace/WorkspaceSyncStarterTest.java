@@ -80,7 +80,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLeaveAStoredJobToItsServerAndAskForAReadOnResume() {
+    void shouldLeaveAStoredJobToItsServerAndAskForAnInitialGitHubReadOnResume() {
         var runs = mock(SyncRuns.class);
         var beans = new StaticListableBeanFactory(Map.of("runs", runs));
         var stored = new WorkspaceSyncStarter(sources, List.of(), beans.getBeanProvider(SyncRuns.class));
@@ -98,7 +98,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
                                 WORKSPACE,
                                 app.connectionId(),
                                 IntegrationKind.GITHUB,
-                                SyncJobType.RECONCILIATION,
+                                SyncJobType.INITIAL,
                                 SyncJobTrigger.LIFECYCLE,
                                 null),
                         null);

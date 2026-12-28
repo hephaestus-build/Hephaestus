@@ -107,7 +107,8 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         var removed = pendingTarget(1, "acme/removed");
         var added = pendingTarget(2, "acme/new");
         when(syncTargetProvider.waitingRepositories(WORKSPACE_ID, ref.connectionId(), ref.kind()))
-                .thenReturn(List.of(removed))
+                .thenReturn(List.of(removed));
+        when(syncTargetProvider.waitingRepositories(WORKSPACE_ID, ref.connectionId(), ref.kind(), null))
                 .thenReturn(List.of(added));
         when(dataSync.syncAddedTarget(added)).thenReturn(true);
 

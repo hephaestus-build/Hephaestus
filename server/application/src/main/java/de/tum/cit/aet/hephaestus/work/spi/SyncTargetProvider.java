@@ -32,7 +32,13 @@ public interface SyncTargetProvider
     List<SyncTarget> getSyncTargetsForScope(Long scopeId);
 
     /** Repositories of this connection that still need their first read. A failed read waits for the scheduled sync. */
-    List<SyncTarget> waitingRepositories(long workspaceId, long connectionId, IntegrationKind kind);
+    default List<SyncTarget> waitingRepositories(long workspaceId, long connectionId, IntegrationKind kind) {
+        return waitingRepositories(workspaceId, connectionId, kind, null);
+    }
+
+    /** Repositories waiting for a read, and saved warnings from this job when it restarts. */
+    List<SyncTarget> waitingRepositories(
+            long workspaceId, long connectionId, IntegrationKind kind, @Nullable Instant jobStartedAt);
 
     /**
      * Checks if a scope is active and eligible for synchronization: not SUSPENDED or PURGED, and
@@ -47,6 +53,9 @@ public interface SyncTargetProvider
                 .filter(target -> !isRepositoryUnavailable(scopeId, target.id()))
                 .toList();
     }
+
+    /** Store the outcome of a recent repository read together with the time of that read. */
+    void finishRecentRead(Long syncTargetId, Instant readAt, @Nullable String error);
 
     void updateSyncTimestamp(Long syncTargetId, SyncType syncType, Instant syncedAt);
 
@@ -159,6 +168,7 @@ public interface SyncTargetProvider
      * @param lastPullRequestsSyncedAt            last pull requests sync timestamp
      * @param lastCollaboratorsSyncedAt           last collaborators sync timestamp
      * @param lastFullSyncAt                      last full repository sync timestamp
+     * @param recentSyncError                     warning saved by the recent repository read
      * @param issueBackfillHighWaterMark          highest issue number at issue backfill start
      * @param issueBackfillCheckpoint             current issue backfill position (counts down to 0)
      * @param pullRequestBackfillHighWaterMark    highest PR number at PR backfill start
@@ -187,6 +197,7 @@ public interface SyncTargetProvider
             @Nullable Instant lastPullRequestsSyncedAt,
             @Nullable Instant lastCollaboratorsSyncedAt,
             @Nullable Instant lastFullSyncAt,
+            @Nullable String recentSyncError,
             @Nullable Integer issueBackfillHighWaterMark,
             @Nullable Integer issueBackfillCheckpoint,
             @Nullable Integer pullRequestBackfillHighWaterMark,
@@ -197,15 +208,20 @@ public interface SyncTargetProvider
             @Nullable RecentWindow issueRecentWindow,
             @Nullable RecentWindow pullRequestRecentWindow,
             Long nativeId) {
-        /** Both recent reads finished in this job. An unfinished window keeps the repository in the next pass. */
+        /** A complete outcome from this job can be used again after a takeover. */
         public boolean readSince(@Nullable Instant start) {
-            return start != null
-                    && issueRecentWindow == null
-                    && pullRequestRecentWindow == null
-                    && lastIssuesSyncedAt != null
-                    && !lastIssuesSyncedAt.isBefore(start)
-                    && lastPullRequestsSyncedAt != null
-                    && !lastPullRequestsSyncedAt.isBefore(start);
+            return start != null && lastFullSyncAt != null && !lastFullSyncAt.isBefore(start);
+        }
+
+        /** A watermark can be saved before the repository repairs and outcome. */
+        public boolean hasUnfinishedRecentRead() {
+            return lastFullSyncAt == null
+                    || issueRecentWindow != null
+                    || pullRequestRecentWindow != null
+                    || lastIssuesSyncedAt == null
+                    || lastPullRequestsSyncedAt == null
+                    || lastIssuesSyncedAt.isAfter(lastFullSyncAt)
+                    || lastPullRequestsSyncedAt.isAfter(lastFullSyncAt);
         }
 
         /** @return true if issue backfill has been initialized (high water mark captured) */

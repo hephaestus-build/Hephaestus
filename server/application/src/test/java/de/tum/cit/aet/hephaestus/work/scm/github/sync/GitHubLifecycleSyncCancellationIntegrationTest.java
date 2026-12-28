@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -317,6 +318,72 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void shouldRepairARepositoryAfterTakeoverWithBothWatermarksSaved(boolean waitingOnly) {
+        var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
+        Run run = connect(false, old, 15);
+        monitorRepository.delete(monitor(second));
+        doAnswer(invocation -> {
+                    loseJob(run);
+                    old.stop();
+                    syncTargets.updateSyncTimestamp(
+                            monitor(first).getId(), SyncTargetProvider.SyncType.LABELS, Instant.now());
+                    return null;
+                })
+                .doNothing()
+                .when(pullRequests)
+                .readUnknownCounts(workspace.getId(), first);
+
+        run.start(waitingOnly);
+
+        assertThat(monitor(first).getIssuesSyncedAt()).isNotNull();
+        assertThat(monitor(first).getPullRequestsSyncedAt()).isNotNull();
+        verifyNoInteractions(ledger);
+
+        server(jobs, run.runner()).tick();
+
+        verify(ledger).reconcileRepository(workspace.getId(), first.getId());
+        assertCompleted(first);
+        assertSuccessful(run);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepACompletedRepositoryWarningAfterTakeover(boolean waitingOnly) {
+        var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
+        Run run = connect(false, old, 15);
+        doThrow(new IllegalStateException("First ledger repair failed"))
+                .doNothing()
+                .when(ledger)
+                .reconcileRepository(eq(workspace.getId()), anyLong());
+        doAnswer(invocation -> {
+                    if (processed.size() == 2) {
+                        Repository repository = invocation.getArgument(1);
+                        loseJob(run);
+                        old.stop();
+                        syncTargets.updateSyncTimestamp(
+                                monitor(repository).getId(), SyncTargetProvider.SyncType.LABELS, Instant.now());
+                    }
+                    return null;
+                })
+                .when(pullRequests)
+                .readUnknownCounts(eq(workspace.getId()), any());
+
+        run.start(waitingOnly);
+
+        assertThat(processed).hasSize(2);
+        Long warned = processed.getFirst();
+        Repository warnedRepository = warned.equals(first.getId()) ? first : second;
+        assertThat(monitor(warnedRepository).getRecentSyncError()).isEqualTo("Activity ledger repair failed");
+
+        server(jobs, run.runner()).tick();
+
+        verify(ledger).reconcileRepository(workspace.getId(), warned);
+        assertThat(monitor(warnedRepository).getRecentSyncError()).isEqualTo("Activity ledger repair failed");
+        assertThat(lastJob(run.connection()).getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void shouldContinueOnTheNextServerWithoutReadingTheCompletedRepositoryAgain(boolean app) {
         var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         // With no cooldown, only the start time of this job keeps the next server from repeating the first read.
@@ -604,6 +671,11 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     private record Run(
             Connection connection, SyncRuns runs, GitHubIntegrationSyncRunner runner, Instant previousSuccessfulAt) {
+        void start(boolean waitingOnly) {
+            if (waitingOnly) runs.sourceAdded(connection.getWorkspaceId(), connection.getId(), IntegrationKind.GITHUB);
+            else initial();
+        }
+
         void initial() {
             runs.request(
                     new SyncJobRequest(

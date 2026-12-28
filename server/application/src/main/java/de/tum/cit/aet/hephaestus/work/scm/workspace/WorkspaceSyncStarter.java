@@ -99,7 +99,7 @@ class WorkspaceSyncStarter implements WorkspaceSyncStart {
                             workspaceId,
                             source.connectionId(),
                             source.kind(),
-                            SyncJobType.RECONCILIATION,
+                            source.kind() == IntegrationKind.GITHUB ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION,
                             SyncJobTrigger.LIFECYCLE,
                             null),
                     null);

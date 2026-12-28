@@ -52,7 +52,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.sync.RecentWindows;
@@ -279,7 +278,8 @@ public class GitHubDataSyncService {
             } catch (Exception e) {
                 exceptionClassifier.recordFailure(e);
                 syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
-                syncTargetProvider.updateSyncError(syncTarget.id(), SyncPass.RECENT, "Repository metadata sync failed");
+                syncTargetProvider.finishRecentRead(
+                        syncTarget.id(), readersRead.requestedAt(), "Repository metadata sync failed");
                 return false;
             }
             if (syncedRepository.isEmpty()) {
@@ -290,7 +290,8 @@ public class GitHubDataSyncService {
                         "Skipped sync (transient): reason=syncReturnedEmpty, scopeId={}, repoName={}",
                         scopeId,
                         safeNameWithOwner);
-                syncTargetProvider.updateSyncError(syncTarget.id(), SyncPass.RECENT, "Repository metadata sync failed");
+                syncTargetProvider.finishRecentRead(
+                        syncTarget.id(), readersRead.requestedAt(), "Repository metadata sync failed");
                 return false;
             }
             repository = syncedRepository.get();
@@ -313,8 +314,8 @@ public class GitHubDataSyncService {
                     log.debug("Synced repository metadata: scopeId={}, repoId={}", scopeId, repositoryId);
                 } else {
                     syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
-                    syncTargetProvider.updateSyncError(
-                            syncTarget.id(), SyncPass.RECENT, "Repository metadata sync failed");
+                    syncTargetProvider.finishRecentRead(
+                            syncTarget.id(), readersRead.requestedAt(), "Repository metadata sync failed");
                     return false;
                 }
             }
@@ -324,7 +325,6 @@ public class GitHubDataSyncService {
                     syncTarget.id(), repository.getNativeId(), repository.getNameWithOwner());
             // The metadata read stored its answer; a public repository's readers need no listing.
             boolean repositoryPublic = repository.isPublicOnProvider();
-            syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.FULL_REPOSITORY, Instant.now());
 
             // Backfill commits from local git clone. Uses local git, not the GitHub API, so
             // there is no rate limit concern. The backfill service has its own short-circuit
@@ -467,7 +467,7 @@ public class GitHubDataSyncService {
                 log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
                 if (error == null) error = "Activity ledger repair failed";
             }
-            syncTargetProvider.updateSyncError(syncTarget.id(), SyncPass.RECENT, error);
+            syncTargetProvider.finishRecentRead(syncTarget.id(), readersRead.requestedAt(), error);
             return error == null;
         } catch (StaleRepositoryMetadataException e) {
             return false;
@@ -483,8 +483,6 @@ public class GitHubDataSyncService {
                     : exceptionClassifier.classifyWithDetails(e);
             Category category = classification.category();
             exceptionClassifier.recordFailure(category);
-
-            syncTargetProvider.updateSyncError(syncTarget.id(), SyncPass.RECENT, "Repository sync failed: " + category);
 
             if (category != Category.NOT_FOUND) {
                 syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
@@ -543,6 +541,8 @@ public class GitHubDataSyncService {
                             classification.message(),
                             e);
             }
+            syncTargetProvider.finishRecentRead(
+                    syncTarget.id(), readersRead.requestedAt(), "Repository sync failed: " + category);
             return false;
         }
     }
@@ -611,6 +611,7 @@ public class GitHubDataSyncService {
                     break;
                 }
                 if (target.readSince(handle.startedAt())) {
+                    if (target.recentSyncError() != null) reportIncomplete(target, handle);
                     reposProcessed++;
                     continue;
                 }
@@ -1030,7 +1031,7 @@ public class GitHubDataSyncService {
                 || target.lastIssuesSyncedAt().isBefore(staleThreshold);
         boolean prsStale = target.lastPullRequestsSyncedAt() == null
                 || target.lastPullRequestsSyncedAt().isBefore(staleThreshold);
-        return issuesStale || prsStale;
+        return target.hasUnfinishedRecentRead() || issuesStale || prsStale;
     }
 
     /**

@@ -67,21 +67,44 @@ public class RepositorySyncTargets implements SyncTargetProvider {
 
     @Override
     @Transactional(readOnly = true)
-    public List<SyncTarget> waitingRepositories(long workspaceId, long connectionId, IntegrationKind kind) {
+    public List<SyncTarget> waitingRepositories(
+            long workspaceId, long connectionId, IntegrationKind kind, @Nullable Instant jobStartedAt) {
         if (sources.findActive(workspaceId, kind)
                 .filter(source -> source.connectionId() == connectionId)
                 .isEmpty()) return List.of();
         return scope.syncScope(workspaceId, kind).stream()
                 .flatMap(workspace -> scope.allowedMonitors(workspace).stream())
-                .filter(monitor -> monitor.getRecentSyncError() == null && monitor.getUnavailableSince() == null)
-                .filter(monitor -> monitor.getIssuesSyncedAt() == null || monitor.getPullRequestsSyncedAt() == null)
+                .filter(monitor -> waitsForRead(monitor, kind, jobStartedAt))
                 .flatMap(monitor -> SyncTargetFactory.create(monitor, sources).stream())
                 .toList();
+    }
+
+    private static boolean waitsForRead(
+            RepositoryToMonitor monitor, IntegrationKind kind, @Nullable Instant jobStartedAt) {
+        Instant completion = monitor.getRepositorySyncedAt();
+        String error = monitor.getRecentSyncError();
+        if (jobStartedAt != null && completion != null && !completion.isBefore(jobStartedAt)) {
+            return error != null;
+        }
+        if (error != null || monitor.getUnavailableSince() != null) return false;
+        Instant issues = monitor.getIssuesSyncedAt();
+        Instant pulls = monitor.getPullRequestsSyncedAt();
+        if (issues == null || pulls == null) return true;
+        return kind == IntegrationKind.GITHUB
+                && (completion == null || issues.isAfter(completion) || pulls.isAfter(completion));
     }
 
     @Override
     public boolean isScopeActiveForSync(Long scopeId) {
         return scope.activeForSync(scopeId);
+    }
+
+    @Override
+    @Transactional
+    public void finishRecentRead(Long syncTargetId, Instant readAt, @Nullable String error) {
+        writeCheck.checkWithConnection();
+        scope.recordSynced(syncTargetId, SyncedPart.FULL_REPOSITORY, readAt);
+        scope.recordSyncError(syncTargetId, ErrorPass.RECENT, error);
     }
 
     @Override

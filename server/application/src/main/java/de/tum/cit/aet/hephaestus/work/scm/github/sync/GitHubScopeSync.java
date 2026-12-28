@@ -135,6 +135,7 @@ public class GitHubScopeSync {
                         break;
                     }
                     if (target.readSince(handle.startedAt())) {
+                        if (target.recentSyncError() != null) handle.reportWarnings();
                         reposProcessed++;
                         continue;
                     }

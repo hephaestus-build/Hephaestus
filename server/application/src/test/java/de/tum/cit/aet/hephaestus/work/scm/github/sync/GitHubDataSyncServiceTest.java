@@ -72,7 +72,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
@@ -480,7 +479,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(repositorySyncService, times(unavailable ? 0 : 1))
                 .syncRepository(eq(SCOPE_ID), eq(REPO_NAME), anyLong(), eq(NATIVE_ID), any());
         verify(syncTargetProvider).reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, "owner/renamed");
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @Test
@@ -735,7 +734,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .readCommits(eq(SCOPE_ID), any(), eq(target.lastPullRequestsSyncedAt()));
         order.verify(commitAuthorEnrichmentService).enrichCommitAuthors(any(), any(), any(), any(), any());
         order.verify(commitMetadataEnrichmentService).enrichCommitMetadata(any(), any(), any());
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @Test
@@ -751,7 +750,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), any(), any());
         verify(pullRequestSyncService).readUnknownCounts(eq(SCOPE_ID), any());
         assertThat(result).isTrue();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @ParameterizedTest
@@ -766,7 +765,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         }
 
         assertThatThrownBy(() -> service.syncSyncTarget(syncTarget(null, null))).isSameAs(failure);
-        verify(syncTargetProvider, never()).updateSyncError(eq(SYNC_TARGET_ID), eq(SyncPass.RECENT), any());
+        verify(syncTargetProvider, never()).finishRecentRead(eq(SYNC_TARGET_ID), any(), any());
         if (commentRepair) verifyNoInteractions(activityLedgerRepair);
     }
 
@@ -777,7 +776,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenThrow(new IllegalStateException("Database unavailable"));
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Activity ledger repair failed");
+        verify(syncTargetProvider)
+                .finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Activity ledger repair failed");
     }
 
     @Test
@@ -789,10 +789,10 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                         new RecentSyncResult(SyncResult.completed(3), null));
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Issue sync: ABORTED_ERROR");
+        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Issue sync: ABORTED_ERROR");
 
         assertThat(service.syncSyncTarget(target)).isTrue();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @Test
@@ -805,10 +805,10 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncSyncTarget(target)).isFalse();
         verify(syncTargetProvider)
-                .updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Commit backfill failed (IllegalStateException)");
+                .finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Commit backfill failed (IllegalStateException)");
 
         assertThat(service.syncSyncTarget(target)).isTrue();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
         verify(issueSyncService, times(2)).syncForRepository(any(), any(), any(), any());
     }
 
@@ -824,14 +824,14 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncSyncTarget(target)).isFalse();
         verify(syncTargetProvider)
-                .updateSyncError(
+                .finishRecentRead(
                         SYNC_TARGET_ID,
-                        SyncPass.RECENT,
+                        REPOSITORY_READ_AT,
                         "Could not fetch commits: this connection can use the API but not Git. Check the permission"
                                 + " \"Contents: read\"");
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Issue sync: ABORTED_ERROR");
+        verify(syncTargetProvider).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Issue sync: ABORTED_ERROR");
     }
 
     /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */
@@ -879,7 +879,10 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         var pulls = ArgumentCaptor.forClass(Instant.class);
         verify(syncTargetProvider).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.ISSUES), issues.capture());
         verify(syncTargetProvider).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.PULL_REQUESTS), pulls.capture());
+        var completion = ArgumentCaptor.forClass(Instant.class);
+        verify(syncTargetProvider).finishRecentRead(eq(SYNC_TARGET_ID), completion.capture(), isNull());
         var completed = recentlySynced()
+                .lastFullSyncAt(completion.getValue())
                 .lastIssuesSyncedAt(issues.getValue())
                 .lastPullRequestsSyncedAt(pulls.getValue())
                 .build();
