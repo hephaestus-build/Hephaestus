@@ -39,6 +39,9 @@ import { useHiddenContributors } from "@/areas/workspaces/hooks/use-hidden-contr
 import { HiddenContributors } from "@/areas/workspaces/people/HiddenContributors";
 import { PeopleTeams } from "@/areas/workspaces/people/PeopleTeams";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess, workspaceAdminState } from "@/hooks/use-workspace-access";
@@ -91,6 +94,7 @@ function MemberPageLink({
 export function PeopleAdmin() {
 	const router = useRouter();
 	const search = Route.useSearch();
+	const teamTree = search.tree === true;
 	const params = Route.useParams();
 	const setSearch = useSearchState();
 	const access = useWorkspaceAccess();
@@ -125,7 +129,7 @@ export function PeopleAdmin() {
 	const membersQueryOptions = membersRead(workspaceSlug ?? "", view, search);
 	const membersQuery = useQuery({
 		...membersQueryOptions,
-		enabled: access.isAdmin && hasText(workspaceSlug),
+		enabled: !teamTree && access.isAdmin && hasText(workspaceSlug),
 		// A new search, sort or page of the same workspace and team keeps the rows on screen until
 		// it answers; another workspace's or team's members never stand in.
 		placeholderData: keepSameSubject({
@@ -423,6 +427,29 @@ export function PeopleAdmin() {
 		<>
 			<WorkspaceMembersPage
 				workspaceSlug={params.workspaceSlug}
+				viewControl={
+					teams.length > 0 || teamTree ? (
+						<SegmentedControl
+							aria-label="People view"
+							value={teamTree ? "teams" : "people"}
+							onValueChange={(next) => {
+								void setSearch(
+									(previous) => ({ ...previous, tree: next === "teams" || undefined }),
+									{ replace: true },
+								);
+							}}
+						>
+							<SegmentedControlItem value="teams">Teams</SegmentedControlItem>
+							<SegmentedControlItem value="people">All people</SegmentedControlItem>
+						</SegmentedControl>
+					) : undefined
+				}
+				teamDirectory={
+					(teamTree && (
+						<TeamDirectory workspaceSlug={params.workspaceSlug} teams={teams} state={teamsState} />
+					)) ||
+					undefined
+				}
 				members={members}
 				onBulkChange={
 					workspaceSlug === undefined
@@ -496,8 +523,9 @@ export function PeopleAdmin() {
 					),
 				}}
 			>
-				{search.hidden === true && <HiddenPeople workspaceSlug={params.workspaceSlug} />}
-				{teams.length > 0 && <PeopleTeams workspaceSlug={params.workspaceSlug} teams={teams} />}
+				{!teamTree && search.hidden === true && (
+					<HiddenPeople workspaceSlug={params.workspaceSlug} />
+				)}
 			</WorkspaceMembersPage>
 			<WorkspaceChangeRoleDialog
 				change={roleChange}
@@ -524,6 +552,24 @@ export function PeopleAdmin() {
 			/>
 		</>
 	);
+}
+
+function TeamDirectory({
+	workspaceSlug,
+	teams,
+	state,
+}: {
+	workspaceSlug: string;
+	teams: Parameters<typeof PeopleTeams>[0]["teams"];
+	state: ReturnType<typeof queryLoadState>;
+}) {
+	if (state.status === "loading") {
+		return <Skeleton className="h-28 w-full" aria-label="Loading teams" />;
+	}
+	if (state.status === "error") {
+		return <QueryErrorAlert title="We could not load teams" {...state} />;
+	}
+	return <PeopleTeams workspaceSlug={workspaceSlug} teams={teams} />;
 }
 
 function HiddenPeople({ workspaceSlug }: { workspaceSlug: string }) {

@@ -8,6 +8,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -89,6 +91,9 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             + " ELSE concat('work:', cast((" + WORK_ID + ") AS String)) END AS id,"
             + """
                 e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId
+            """ + ActivityQueryRepository.ACTIVITY_SOURCE;
+
+    String ACTIVITY_SOURCE = """
             FROM ActivityEvent e
             LEFT JOIN PullRequestReview review ON e.targetType = 'review' AND review.id = e.targetId
             LEFT JOIN Issue reviewedWork ON reviewedWork.id = review.pullRequest.id
@@ -97,6 +102,34 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
                 ON e.targetType = 'review_comment' AND codeComment.id = e.targetId
             WHERE
             """;
+
+    String WORK_EVENT = "SELECT e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId "
+            + ACTIVITY_SOURCE + COUNTED;
+    String EVENT_ORDER = " AND (" + WORK_ID + ") = :workId ORDER BY e.occurredAt, e.id";
+
+    @Query(WORK_EVENT + EVENT_ORDER)
+    Slice<WorkEvent> findWorkEvents(
+            @Param("scope") ActivityScope scope,
+            @Param("eventTypes") Collection<ActivityEventType> eventTypes,
+            @Param("range") TimeRange range,
+            @Param("workId") long workId,
+            Pageable page);
+
+    @Query(WORK_EVENT + IN_TEAMS + EVENT_ORDER)
+    Slice<WorkEvent> findWorkEventsInTeams(
+            @Param("scope") ActivityScope scope,
+            @Param("eventTypes") Collection<ActivityEventType> eventTypes,
+            @Param("range") TimeRange range,
+            @Param("workId") long workId,
+            Pageable page);
+
+    interface WorkEvent {
+        Instant getOccurredAt();
+
+        ActivityEventType getEventType();
+
+        Long getActorId();
+    }
 
     String EVENT = "de.tum.cit.aet.hephaestus.work.activity.ActivityEventType.";
 

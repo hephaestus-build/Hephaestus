@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCountsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCoverageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.ActivityWorkReferenceDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
@@ -518,6 +519,74 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                     AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()})
         """, nativeQuery = true)
     List<Long> findActorIds(@Param("scope") ActivityScope scope, @Param("range") TimeRange range);
+
+    @Query(
+            value = "WITH " + HIDDEN_ACTORS + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE_HEAD + """
+              AND u.type = 'USER'
+              AND e.actor_id IN (:#{#scope.actorIds()})
+        """ + COUNTED_EVENTS
+                    + NORMALIZED_EVENTS_END + """
+        SELECT week,
+            count(DISTINCT target_id) FILTER (WHERE event_type = 'PULL_REQUEST_OPENED') AS opened,
+            count(DISTINCT target_id) FILTER (WHERE event_type = 'PULL_REQUEST_MERGED') AS merged,
+            count(DISTINCT reviewed_id) AS reviewed,
+            count(DISTINCT target_id) FILTER (WHERE event_type = 'ISSUE_CREATED') AS issues,
+            count(DISTINCT (event_type, target_id)) FILTER (WHERE event_type IN ('COMMENT_CREATED', 'REVIEW_COMMENT_CREATED')) AS comments,
+            """ + TYPE_COUNTS + """
+            grouping(week) AS total
+        FROM normalized
+        GROUP BY GROUPING SETS ((), (week))
+        ORDER BY total DESC, week ASC
+        """,
+            nativeQuery = true)
+    List<SummaryRow> summarize(@Param("scope") ActivityScope scope, @Param("range") TimeRange range);
+
+    interface SummaryRow {
+        @Nullable
+        Instant getWeek();
+
+        long getOpened();
+
+        long getMerged();
+
+        long getReviewed();
+
+        long getIssues();
+
+        long getComments();
+
+        int getClosed();
+
+        int getApprovals();
+
+        int getChanges();
+
+        int getCommentReviews();
+
+        int getDiscussionComments();
+
+        int getCodeComments();
+
+        int getIssuesClosed();
+
+        default ActivitySummaryDTO.Count toCount() {
+            return new ActivitySummaryDTO.Count(
+                    getWeek(),
+                    getOpened(),
+                    getMerged(),
+                    getReviewed(),
+                    getIssues(),
+                    getComments(),
+                    new ActivityBreakdownDTO(
+                            getClosed(),
+                            getApprovals(),
+                            getChanges(),
+                            getCommentReviews(),
+                            getDiscussionComments(),
+                            getCodeComments(),
+                            getIssuesClosed()));
+        }
+    }
 
     /** The repositories in which Hephaestus stores work of {@code :person}. */
     String STORED_WORK = """

@@ -5,14 +5,18 @@ import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.WorkGroup;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityBreakdownDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ActivityService {
+
+    private static final int EVENT_PAGE_SIZE = 50;
+    private static final ActivitySummaryDTO.Count ZERO_WORK =
+            new ActivitySummaryDTO.Count(null, 0, 0, 0, 0, 0, new ActivityBreakdownDTO(0, 0, 0, 0, 0, 0, 0));
 
     private final ActivityQueryRepository queries;
     private final ActivityScopeResolver scopes;
@@ -105,6 +113,51 @@ public class ActivityService {
     private ActivityScope workspaceScope(long workspaceId, @Nullable String team, Set<String> repositoryKeys) {
         var facets = people.facets(workspaceId);
         return people.select(workspaceId, team, repositoryKeys, facets.teams(), facets.repositories());
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ActivitySummaryDTO summary(
+            long workspaceId, @Nullable String team, Set<String> repositoryKeys, ActivityPeopleRangeParams params) {
+        var scope = workspaceScope(workspaceId, team, repositoryKeys);
+        var range = params.resolve(clock, () -> peopleQueries.findEarliest(scope));
+        var coverage = peopleQueries.coverage(scope);
+        var counted = scope.of(actors(scope, range));
+        if (counted.actorIds().isEmpty() || counted.repositoryIds().isEmpty()) {
+            return new ActivitySummaryDTO(range.from(), range.to(), coverage, ZERO_WORK, List.of());
+        }
+        var buckets = peopleQueries.summarize(counted, range);
+        return new ActivitySummaryDTO(
+                range.from(),
+                range.to(),
+                coverage,
+                buckets.getFirst().toCount(),
+                buckets.stream()
+                        .skip(1)
+                        .map(ActivityPeopleQueryRepository.SummaryRow::toCount)
+                        .toList());
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ActivityWorkEventsDTO workEvents(
+            long workspaceId,
+            long workId,
+            @Nullable String team,
+            Set<String> repositoryKeys,
+            ActivityPeopleRangeParams params,
+            int page) {
+        var scope = workspaceScope(workspaceId, team, repositoryKeys);
+        var range = params.resolve(clock, () -> peopleQueries.findEarliest(scope));
+        var counted = scope.of(actors(scope, range));
+        if (counted.actorIds().isEmpty() || counted.repositoryIds().isEmpty()) {
+            return new ActivityWorkEventsDTO(List.of(), null);
+        }
+        var types = ActivityKind.eventTypes(Set.of());
+        var paging = PageRequest.of(page, EVENT_PAGE_SIZE);
+        var events = counted.inTeams()
+                ? queries.findWorkEventsInTeams(counted, types, range, workId, paging)
+                : queries.findWorkEvents(counted, types, range, workId, paging);
+        return new ActivityWorkEventsDTO(
+                workAssembler.assembleEvents(events.getContent()), events.hasNext() ? page + 1 : null);
     }
 
     private Set<Long> actors(ActivityScope scope, TimeRange range) {

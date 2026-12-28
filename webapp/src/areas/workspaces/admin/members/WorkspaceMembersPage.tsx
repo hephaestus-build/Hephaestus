@@ -20,6 +20,8 @@ import type { WorkspaceRole } from "@/lib/workspace-roles";
 interface WorkspaceMembersPageProps {
 	workspaceSlug: string;
 	children?: ReactNode;
+	viewControl?: ReactNode;
+	teamDirectory?: ReactNode;
 	onBulkChange?: (members: readonly WorkspaceMemberRow[], change: BulkMemberChange) => void;
 	savingBulk?: boolean;
 	showHidden?: boolean;
@@ -54,6 +56,8 @@ interface WorkspaceMembersPageProps {
 export function WorkspaceMembersPage({
 	workspaceSlug,
 	children,
+	viewControl,
+	teamDirectory,
 	onBulkChange,
 	savingBulk,
 	showHidden,
@@ -106,45 +110,47 @@ export function WorkspaceMembersPage({
 					</>
 				}
 			/>
-			{state.status === "error" ? (
-				<QueryErrorAlert title="We could not load members" {...state} />
-			) : (
-				<div className="space-y-4">
-					{teamsState.status === "error" && (
-						<QueryErrorAlert title="We could not load teams" {...teamsState} />
-					)}
-					<WorkspaceMembersTable
-						workspaceSlug={workspaceSlug}
-						members={members}
-						onBulkChange={onBulkChange}
-						savingBulk={savingBulk}
-						showHidden={showHidden}
-						showFormer={showFormer}
-						onShowFormer={onShowFormer}
-						grouped={grouped}
-						onGroup={onGroup}
-						onShowHidden={onShowHidden}
-						rowCount={rowCount}
-						teams={teams}
-						loading={state.status === "loading"}
-						updating={updating}
-						onToggleHidden={onToggleHidden}
-						onRoleChange={onRoleChange}
-						assignableRoles={assignableRoles}
-						pendingRoleAccountId={pendingRoleAccountId}
-						providerLabel={providerLabel}
-						onFollowProvider={onFollowProvider}
-						pendingFollowAccountId={pendingFollowAccountId}
-						onRemove={onRemove}
-						removingAccountIds={removingAccountIds}
-						onAddBack={onAddBack}
-						readerAccountId={readerAccountId}
-						view={view}
-						onViewChange={onViewChange}
-						pageLinks={pageLinks}
-					/>
-				</div>
-			)}
+			{viewControl}
+			{teamDirectory ??
+				(state.status === "error" ? (
+					<QueryErrorAlert title="We could not load members" {...state} />
+				) : (
+					<div className="space-y-4">
+						{teamsState.status === "error" && (
+							<QueryErrorAlert title="We could not load teams" {...teamsState} />
+						)}
+						<WorkspaceMembersTable
+							workspaceSlug={workspaceSlug}
+							members={members}
+							onBulkChange={onBulkChange}
+							savingBulk={savingBulk}
+							showHidden={showHidden}
+							showFormer={showFormer}
+							onShowFormer={onShowFormer}
+							grouped={grouped}
+							onGroup={onGroup}
+							onShowHidden={onShowHidden}
+							rowCount={rowCount}
+							teams={teams}
+							loading={state.status === "loading"}
+							updating={updating}
+							onToggleHidden={onToggleHidden}
+							onRoleChange={onRoleChange}
+							assignableRoles={assignableRoles}
+							pendingRoleAccountId={pendingRoleAccountId}
+							providerLabel={providerLabel}
+							onFollowProvider={onFollowProvider}
+							pendingFollowAccountId={pendingFollowAccountId}
+							onRemove={onRemove}
+							removingAccountIds={removingAccountIds}
+							onAddBack={onAddBack}
+							readerAccountId={readerAccountId}
+							view={view}
+							onViewChange={onViewChange}
+							pageLinks={pageLinks}
+						/>
+					</div>
+				))}
 			{children}
 		</PageLayout>
 	);

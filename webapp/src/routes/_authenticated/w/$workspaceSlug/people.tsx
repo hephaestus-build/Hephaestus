@@ -30,6 +30,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")(
 			.catch(undefined),
 		grouped: z.boolean().optional().catch(undefined),
 		all: z.boolean().optional().catch(undefined),
+		tree: z.boolean().optional().catch(undefined),
 		former: z.boolean().optional().catch(undefined),
 		hidden: z.boolean().optional().catch(undefined),
 		sort: z.enum(["name", "username"]).optional().catch(undefined),
@@ -43,8 +44,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")(
 		const membership =
 			context.workspace && (await resolveWorkspaceMembership(queryClient, workspaceSlug));
 		if (
-			context.administrationWorkspace !== undefined ||
-			hasMinimumWorkspaceRole(membership?.role, "ADMIN")
+			peopleSearch.tree !== true &&
+			(context.administrationWorkspace !== undefined ||
+				hasMinimumWorkspaceRole(membership?.role, "ADMIN"))
 		) {
 			prefetchPageRead(queryClient, membersRead(workspaceSlug, viewOf(peopleSearch), peopleSearch));
 		}
@@ -101,7 +103,9 @@ function MemberDirectory() {
 			team={search.team}
 			grouped={search.grouped === true}
 			showAll={search.all === true}
-			onShowAll={(all) => setFilter({ all: all || undefined, grouped: undefined })}
+			onShowAll={(all) =>
+				setFilter({ all: all || undefined, grouped: undefined, q: undefined, team: undefined })
+			}
 			page={search.page ?? 0}
 			pageCount={people.data?.totalPages ?? 0}
 			pageLinks={{

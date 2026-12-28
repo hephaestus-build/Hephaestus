@@ -25,8 +25,7 @@ import {
 } from "@/areas/work/activity/activity-search";
 import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
 import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
-import { ActivityTiles } from "@/areas/work/activity/ActivityTiles";
-import { PersonWeeklyContributions } from "@/areas/work/activity/ActivityWeeklySummary";
+import { ActivityWeeklySummary } from "@/areas/work/activity/ActivityWeeklySummary";
 import { HidePersonAction } from "@/areas/work/activity/HidePersonAction";
 import {
 	memberRepositoryState,
@@ -193,13 +192,12 @@ function Person() {
 								level={3}
 								period={period}
 								summary={
-									<div className="space-y-5">
-										<PersonWeeklyContributions
-											state={overview}
-											week={{ day: search.week, onChange: changeWeek }}
-										/>
-										<ActivityTiles state={overview} providerType={providerType} />
-									</div>
+									<ActivityWeeklySummary
+										state={overview}
+										week={{ day: search.week, onChange: changeWeek }}
+										providerType={providerType}
+										showContributions
+									/>
 								}
 								repositories={memberRepositoryState(overview)}
 								repositoryLink={(repo, selectedCategory) => (

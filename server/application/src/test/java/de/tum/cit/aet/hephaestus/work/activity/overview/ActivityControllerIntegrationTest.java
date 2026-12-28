@@ -53,7 +53,9 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO;
@@ -2281,6 +2283,61 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     class EveryMemberReads {
 
         @Test
+        void shouldReadEventsAndSummaryOnlyForRepositoriesEveryMemberMayRead() {
+            Repository restrictedRepository = repository("activity-org/events-restricted", true);
+            restricted.add(restrictedRepository.getId());
+            listed(restrictedRepository, "READ", List.of(owner, ada, zoe));
+            var allowed = issue(monitored, Issue.State.OPEN, zoe);
+            var denied = issue(restrictedRepository, Issue.State.OPEN, ada);
+            var reply = comment(allowed, ada);
+            record(
+                    ada,
+                    ActivityEventType.COMMENT_CREATED,
+                    ActivityTargetType.ISSUE_COMMENT,
+                    reply.getId(),
+                    DAY.plusSeconds(60),
+                    monitored);
+            record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, allowed.getId(), DAY, monitored);
+            record(
+                    ada,
+                    ActivityEventType.ISSUE_CREATED,
+                    ActivityTargetType.ISSUE,
+                    denied.getId(),
+                    DAY,
+                    restrictedRepository);
+
+            get("/work/" + allowed.getId() + "/events", uri -> uri)
+                    .isOk()
+                    .expectBody(ActivityWorkEventsDTO.class)
+                    .value(result -> {
+                        assertThat(result.events())
+                                .extracting(ActivityWorkEventsDTO.Event::kind)
+                                .containsExactly(ActivityKind.ISSUE_OPENED, ActivityKind.COMMENTED);
+                        assertThat(result.events())
+                                .extracting(event -> event.person().id())
+                                .containsExactly(zoe.getId(), ada.getId());
+                    });
+            get("/work/" + denied.getId() + "/events", uri -> uri)
+                    .isOk()
+                    .expectBody(ActivityWorkEventsDTO.class)
+                    .value(result -> assertThat(result.events()).isEmpty());
+            get("/summary", uri -> uri)
+                    .isOk()
+                    .expectBody(ActivitySummaryDTO.class)
+                    .value(result -> assertThat(result.total().issuesOpened()).isEqualTo(1));
+
+            listed(restrictedRepository, "READ", List.of(caller));
+            get("/work/" + denied.getId() + "/events", uri -> uri)
+                    .isOk()
+                    .expectBody(ActivityWorkEventsDTO.class)
+                    .value(result -> assertThat(result.events()).hasSize(1));
+            get("/summary", uri -> uri)
+                    .isOk()
+                    .expectBody(ActivitySummaryDTO.class)
+                    .value(result -> assertThat(result.total().issuesOpened()).isEqualTo(2));
+        }
+
+        @Test
         void shouldReadOnlyTheGitHubRepositoriesThatEveryMemberMayRead() {
             Repository restrictedRepository = repository("activity-org/restricted", true);
             assertOnlyCommonlyReadableWorkShows(
@@ -3058,6 +3115,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "/people/" + ada.getId(),
                 "/people/" + ada.getId() + "/work",
                 "/work",
+                "/summary",
+                "/work/1/events",
                 "/me/open-work")) {
             webTestClient
                     .get()
@@ -3801,6 +3860,41 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Nested
     class Work {
+
+        @Test
+        void shouldCountAReviewedChangeOnceInEachWeekAndOnceInTheWholeRange() {
+            var change = pullRequest(owner, monitored, work -> work);
+            var first = review(change, ada, PullRequestReview.State.APPROVED);
+            var second = review(change, zoe, PullRequestReview.State.CHANGES_REQUESTED);
+            record(ada, ActivityEventType.REVIEW_APPROVED, ActivityTargetType.REVIEW, first.getId(), DAY, monitored);
+            record(
+                    zoe,
+                    ActivityEventType.REVIEW_CHANGES_REQUESTED,
+                    ActivityTargetType.REVIEW,
+                    second.getId(),
+                    DAY.plusSeconds(60),
+                    monitored);
+            var later = review(change, caller, PullRequestReview.State.APPROVED);
+            record(
+                    caller,
+                    ActivityEventType.REVIEW_APPROVED,
+                    ActivityTargetType.REVIEW,
+                    later.getId(),
+                    DAY.minus(Duration.ofDays(7)),
+                    monitored);
+
+            get("/summary", uri -> uri)
+                    .isOk()
+                    .expectBody(ActivitySummaryDTO.class)
+                    .value(result -> {
+                        assertThat(result.total().pullRequestsReviewed()).isEqualTo(1);
+                        assertThat(result.total().breakdown().approvals()).isEqualTo(2);
+                        assertThat(result.total().breakdown().changeRequests()).isEqualTo(1);
+                        assertThat(result.weeks())
+                                .extracting(ActivitySummaryDTO.Count::pullRequestsReviewed)
+                                .containsExactly(1L, 1L);
+                    });
+        }
 
         @Test
         void shouldListTheWholeRangeAtOnceForEveryoneAPersonAndTheReader() {

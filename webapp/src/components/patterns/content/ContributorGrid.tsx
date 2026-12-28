@@ -28,7 +28,7 @@ export function ContributorGrid({
 }: ContributorGridProps) {
 	const compact = layout === "compact";
 	const grid = compact
-		? "grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
+		? "grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
 		: "grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8";
 	const tile = cn("flex min-w-0 flex-col items-center", compact ? "gap-1 p-1" : "gap-2 p-2");
 	const avatar = compact ? "size-12" : "size-16";
@@ -63,11 +63,19 @@ export function ContributorGrid({
 					<>
 						<PersonAvatar className={avatar} person={person} />
 						<span className="flex w-full flex-col gap-0.5 px-1 text-center text-xs leading-tight wrap-anywhere">
-							<span className={cn("font-medium", !compact && "text-sm leading-tight")}>
+							<span
+								title={compact ? person.name : undefined}
+								className={cn("font-medium", compact ? "truncate" : "text-sm leading-tight")}
+							>
 								{person.name}
 								{mark}
 							</span>
-							<span className="text-muted-foreground">@{person.login}</span>
+							<span
+								title={compact ? `@${person.login}` : undefined}
+								className={cn("text-muted-foreground", compact && "truncate")}
+							>
+								@{person.login}
+							</span>
 						</span>
 					</>
 				);

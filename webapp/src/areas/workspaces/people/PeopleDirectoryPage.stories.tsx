@@ -53,7 +53,8 @@ export const Teams = meta.story({
 			"href",
 			"/w/orbit/teams/21",
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "All people" }));
+		await expect(canvas.queryByRole("table", { name: "People" })).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("radio", { name: "All people" }));
 		await expect(args.onShowAll).toHaveBeenCalledWith(true);
 	},
 });

@@ -49,56 +49,98 @@ export function ActivityWeeklySummary({
 	state,
 	providerType,
 	week,
+	showContributions = false,
+	categoryLink,
 }: {
 	state: ActivityOverviewState;
 	providerType: ProviderType;
 	week: ActivityWeekPicker;
+	showContributions?: boolean;
+	categoryLink?: (category: (typeof ACTIVITY_CATEGORIES)[number], label: ReactNode) => ReactNode;
 }) {
 	if (state.status !== "ready" || state.stale || state.overview.weeks.length === 0) {
 		return <ActivityTiles state={state} providerType={providerType} />;
 	}
-	const series = ACTIVITY_CATEGORIES.map((category): WeeklySeries => {
+	const series: WeeklySeries[] = ACTIVITY_CATEGORIES.flatMap((category) => {
 		const def: ActivityCategoryDef = ACTIVITY_CATEGORY_DEFS[category];
 		const Icon = def.icon(providerType);
 		const total = def.headline.count(state.overview.tally);
 		const label = def.label(providerType);
 		const actions = tallyActions(state.overview.tally, def.chips);
-		return {
-			label,
+		if (total === 0 && actions.length === 0) {
+			return [];
+		}
+		const categoryLabel = (
+			<>
+				<Icon size={16} className={ACTIVITY_TONES[def.tone].text} />
+				{label}
+			</>
+		);
+		return [
+			{
+				label,
+				caption: (
+					<>
+						{categoryLink ? (
+							categoryLink(category, categoryLabel)
+						) : (
+							<DetailStackLink
+								entry={categoryLevel(category)}
+								className={cn(
+									"inline-flex w-fit items-center gap-1.5 rounded-sm font-medium underline-offset-4 hover:underline",
+									FOCUS_RING,
+								)}
+							>
+								{categoryLabel}
+							</DetailStackLink>
+						)}
+						<span className="text-sm text-muted-foreground">
+							<strong className="text-xl text-foreground tabular-nums">
+								{formatNumber(total)}
+							</strong>{" "}
+							{def.headline.qualifier}
+						</span>
+					</>
+				),
+				description: (
+					<>
+						{state.previous && (
+							<div>
+								{deltaPhrase(total, def.headline.count(state.previous.tally), state.previous.name)}
+							</div>
+						)}
+						{actions.length > 0 && (
+							<ActionChips actions={actions} providerType={providerType} display="labelled" />
+						)}
+					</>
+				),
+				counts: weekRows(state.overview.weeks, def.headline.count),
+				fill: ACTIVITY_TONES[def.tone].fill,
+			},
+		];
+	});
+	if (showContributions && state.overview.tally.contributions > 0) {
+		series.unshift({
+			label: "Contributions",
 			caption: (
 				<>
-					<DetailStackLink
-						entry={categoryLevel(category)}
-						className={cn(
-							"inline-flex w-fit items-center gap-1.5 rounded-sm font-medium underline-offset-4 hover:underline",
-							FOCUS_RING,
-						)}
-					>
-						<Icon size={16} className={ACTIVITY_TONES[def.tone].text} />
-						{label}
-					</DetailStackLink>
-					<span className="text-sm text-muted-foreground">
-						<strong className="text-xl text-foreground tabular-nums">{formatNumber(total)}</strong>{" "}
-						{def.headline.qualifier}
-					</span>
+					<span className="text-sm font-medium">Contributions</span>
+					<strong className="text-xl tabular-nums">
+						{formatNumber(state.overview.tally.contributions)}
+					</strong>
 				</>
 			),
-			description: (
-				<>
-					{state.previous && (
-						<div>
-							{deltaPhrase(total, def.headline.count(state.previous.tally), state.previous.name)}
-						</div>
-					)}
-					{actions.length > 0 && (
-						<ActionChips actions={actions} providerType={providerType} display="labelled" />
-					)}
-				</>
-			),
-			counts: weekRows(state.overview.weeks, def.headline.count),
-			fill: ACTIVITY_TONES[def.tone].fill,
-		};
-	});
+			description:
+				state.previous &&
+				deltaPhrase(
+					state.overview.tally.contributions,
+					state.previous.tally.contributions,
+					state.previous.name,
+				),
+			counts: weekRows(state.overview.weeks, (tally) => tally.contributions),
+			fill: ACTIVITY_TONES.accent.fill,
+		});
+	}
 	return <WeeklyWorkSeries series={series} span={state.span} week={week} />;
 }
 
@@ -222,39 +264,5 @@ export function WeeklyWorkSeries({
 				</Table>
 			</details>
 		</div>
-	);
-}
-
-export function PersonWeeklyContributions({
-	state,
-	week,
-}: {
-	state: ActivityOverviewState;
-	week: ActivityWeekPicker;
-}) {
-	if (state.status !== "ready" || state.stale) {
-		return null;
-	}
-	return (
-		<WeeklyWorkSeries
-			span={state.span}
-			week={week}
-			series={[
-				{
-					label: "Contributions",
-					caption: (
-						<>
-							<span className="text-sm font-medium">Contributions</span>
-							<strong className="text-xl tabular-nums">
-								{formatNumber(state.overview.tally.contributions)}
-							</strong>
-						</>
-					),
-					description: "Opened and reviewed changes, and opened issues",
-					counts: weekRows(state.overview.weeks, (tally) => tally.contributions),
-					fill: ACTIVITY_TONES.accent.fill,
-				},
-			]}
-		/>
 	);
 }

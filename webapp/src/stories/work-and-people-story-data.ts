@@ -119,14 +119,84 @@ const courseWork = orbitCourse.work.map(({ item, person }, index) => {
 	);
 });
 
-const reviewedBy = (row: Wire<ActivityWork>, reviewer: PersonKey): Wire<ActivityWork> => ({
+const reviewedBy = (row: Wire<ActivityWork>, reviewer: CoursePerson): Wire<ActivityWork> => ({
 	...row,
-	people: [personForWork(reviewer)],
+	people: [providerPerson(reviewer)],
 	actions: [
 		{ kind: approved, count: 1 },
 		{ kind: comment, count: 1 },
 	],
 });
+
+const changeSubjects = [
+	"Reduce retries after reconnecting",
+	"Keep the last successful response",
+	"Handle requests that arrive together",
+	"Show the last successful refresh",
+	"Preserve filters after reopening the page",
+	"Keep delayed samples in the correct order",
+	"Explain expired data in the status message",
+	"Add a test for interrupted requests",
+];
+const issueSubjects = [
+	"Check the result when a service restarts",
+	"Record an example with missing timestamps",
+	"Reproduce the delay after reconnecting",
+	"Check why some records stay in the queue",
+	"Describe what happens when the source is empty",
+	"Confirm when a retry becomes visible",
+];
+
+/** Use the course's teams and repositories for the work leading up to its shared pull requests. */
+function courseHistory(): Wire<ActivityWork>[] {
+	const history: Wire<ActivityWork>[] = [];
+	let nextChangeNumber = 200;
+	for (let week = 0; week < 12; week += 1) {
+		for (const [index, person] of orbitCourse.people.entries()) {
+			const teamIndex = orbitCourse.teams.findIndex((team) =>
+				team.people.some(({ id }) => id === person.id),
+			);
+			const repo = (teamIndex === -1 ? week : teamIndex) % repositories.length;
+			const day = week * 7 + (week === 0 ? 1 : ((index + week) % 4) + 2);
+			const sequence = week * orbitCourse.people.length + index;
+			if ((index + 2 * week) % 3 !== 0) {
+				history.push(
+					workRow(
+						1000 + sequence,
+						issueSubjects[(index + week) % issueSubjects.length] ?? "Check source history",
+						person,
+						repo,
+						day,
+						[issue, comment, "ISSUE_CLOSED"],
+						"CLOSED",
+					),
+				);
+			}
+			if (week < 3 || (index + week) % 5 === 0) {
+				continue;
+			}
+			const work = workRow(
+				nextChangeNumber,
+				changeSubjects[(index + week) % changeSubjects.length] ?? "Check recorded work",
+				person,
+				repo,
+				day,
+				[opened, merged],
+				"MERGED",
+			);
+			nextChangeNumber -= 1;
+			const peers = orbitCourse.teams[teamIndex]?.people ?? orbitCourse.people;
+			const reviewer = peers
+				.filter(({ id }) => id !== person.id)
+				.at((index + week) % (peers.length - 1));
+			history.push(work);
+			if (reviewer !== undefined) {
+				history.push(reviewedBy(work, reviewer));
+			}
+		}
+	}
+	return history;
+}
 
 const sourceWork = [
 	...courseWork,
@@ -134,26 +204,27 @@ const sourceWork = [
 		switch (row.work?.number ?? 0) {
 			case 231:
 			case 241: {
-				return [reviewedBy(row, "alex")];
+				return [reviewedBy(row, story.people.alex)];
 			}
 			case 214: {
-				return [reviewedBy(row, "mina"), reviewedBy(row, "jonas")];
+				return [reviewedBy(row, story.people.mina), reviewedBy(row, story.people.jonas)];
 			}
 			case 219: {
-				return [reviewedBy(row, "priya")];
+				return [reviewedBy(row, story.people.priya)];
 			}
 			default: {
 				return [];
 			}
 		}
 	}),
+	...courseHistory(),
 	workRow(257, "Show which tenant has an empty dashboard", story.people.lea, 1, 6, [
 		issue,
 		comment,
 	]),
 	workRow(259, "Track jobs that retry without a delay", story.people.alex, 0, 5, [issue, comment]),
 	workRow(
-		172,
+		3,
 		"Record how long the client waits",
 		story.people.alex,
 		0,

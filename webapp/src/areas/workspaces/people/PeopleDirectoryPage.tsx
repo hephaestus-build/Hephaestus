@@ -13,6 +13,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/input-group";
 import { Pagination, type PaginationLinks } from "@/components/ui/pagination";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
 	Table,
@@ -151,36 +152,41 @@ export function PeopleDirectoryPage({
 	return (
 		<PageLayout>
 			<PageHeader title="People" />
-			<FilterToolbar hasFilter={hasFilter} onReset={onReset}>
-				<SearchInput
-					aria-label="Search people"
-					placeholder="Search people…"
-					value={search}
-					onChange={(event) => onSearch(event.target.value)}
-				/>
-				{teams.length > 0 && (
-					<>
-						<Select
-							value={team ?? "all"}
-							items={[
-								{ value: "all", label: "All teams" },
-								...teams.map(({ id, name }) => ({ value: String(id), label: name })),
-							]}
-							onValueChange={(value) => onTeam(value === "all" ? undefined : (value ?? undefined))}
-						>
-							<SelectTrigger aria-label="Team">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent aria-label="Teams" />
-						</Select>
-						<Toggle
-							variant="outline"
-							pressed={showAll === true}
-							onPressedChange={(pressed) => onShowAll?.(pressed)}
-						>
-							All people
-						</Toggle>
-						{!browsingTeams && (
+			{teams.length > 0 && (
+				<SegmentedControl
+					aria-label="People view"
+					value={browsingTeams ? "teams" : "people"}
+					onValueChange={(view) => onShowAll?.(view === "people")}
+				>
+					<SegmentedControlItem value="teams">Teams</SegmentedControlItem>
+					<SegmentedControlItem value="people">All people</SegmentedControlItem>
+				</SegmentedControl>
+			)}
+			{!browsingTeams && (
+				<FilterToolbar hasFilter={hasFilter} onReset={onReset}>
+					<SearchInput
+						aria-label="Search people"
+						placeholder="Search people…"
+						value={search}
+						onChange={(event) => onSearch(event.target.value)}
+					/>
+					{teams.length > 0 && (
+						<>
+							<Select
+								value={team ?? "all"}
+								items={[
+									{ value: "all", label: "All teams" },
+									...teams.map(({ id, name }) => ({ value: String(id), label: name })),
+								]}
+								onValueChange={(value) =>
+									onTeam(value === "all" ? undefined : (value ?? undefined))
+								}
+							>
+								<SelectTrigger aria-label="Team">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent aria-label="Teams" />
+							</Select>
 							<Toggle
 								variant="outline"
 								pressed={grouped}
@@ -188,12 +194,14 @@ export function PeopleDirectoryPage({
 							>
 								Group by team
 							</Toggle>
-						)}
-					</>
-				)}
-			</FilterToolbar>
+						</>
+					)}
+				</FilterToolbar>
+			)}
 			{state.status === "loading" && !browsingTeams && <PeopleTable loading />}
-			{state.status === "error" && <QueryErrorAlert title="We could not load people" {...state} />}
+			{!browsingTeams && state.status === "error" && (
+				<QueryErrorAlert title="We could not load people" {...state} />
+			)}
 			{state.status === "ready" &&
 				!browsingTeams &&
 				(people.length === 0 && (!grouped || groups.length === 0) ? (
