@@ -132,7 +132,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         long itemId = Objects.requireNonNull(scenario.item().getId());
         long reader = Objects.requireNonNull(scenario.account().getId());
-        var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
+        var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null, null);
 
         var scan = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now());
         scans.result(scanned, scan);

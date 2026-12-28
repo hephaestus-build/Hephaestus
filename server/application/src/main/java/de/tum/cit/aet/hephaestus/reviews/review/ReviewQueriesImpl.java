@@ -84,6 +84,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
         params.put("reader", trialRequesterId);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
+        add(where, params, "q.item_kind=:itemKind", "itemKind", filter.itemKind());
         add(where, params, "q.setup_id=:setup", "setup", setupId);
         add(
                 where,

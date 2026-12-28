@@ -85,7 +85,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         var history = summaries
                 .list(
                         upstream.workspace().getId(),
-                        new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null),
+                        new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null, null),
                         setup,
                         accountId(upstream.admin()),
                         PageRequest.of(0, 20))
@@ -176,7 +176,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         return summaries
                 .list(
                         scan.workspaceId(),
-                        new ReviewFilterParams(null, null, scan.id(), null, null, null, null, null, null, null),
+                        new ReviewFilterParams(null, null, scan.id(), null, null, null, null, null, null, null, null),
                         null,
                         reader,
                         PageRequest.of(0, 1))

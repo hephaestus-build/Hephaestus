@@ -23,10 +23,10 @@ import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeRol
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewHealthService;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -41,12 +41,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 @Service
 @ConditionalOnServerRole
+@Slf4j
 @RequiredArgsConstructor
 class WorkspaceOverviewService {
 
@@ -60,12 +62,12 @@ class WorkspaceOverviewService {
             null,
             null,
             null,
+            null,
             null);
 
     private final WorkspaceQueries workspaces;
     private final WorkspaceReviewRepositories sources;
     private final ReviewHealthService reviewHealth;
-    private final ReviewOverviewService reviewOverview;
     private final ReviewSummaryQueryService reviewSummaries;
     private final ReviewPracticeQueries practices;
     private final PracticeReleaseService releases;
@@ -85,7 +87,6 @@ class WorkspaceOverviewService {
     WorkspaceOverviewDTO overview(WorkspaceContext workspace, long reader) {
         long id = workspace.id();
         var now = clock.instant();
-        var since = now.truncatedTo(ChronoUnit.DAYS).minus(29, ChronoUnit.DAYS);
         return new WorkspaceOverviewDTO(
                 now,
                 check("reviews", () -> reviews(workspace, reader)),
@@ -93,15 +94,17 @@ class WorkspaceOverviewService {
                 check("models", () -> models(workspace, true)),
                 check("integrations", () -> integrations(id)),
                 check("silent_mode", silentMode::isSilentModeEngaged),
-                check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(id)),
+                check("comment_delivery", () -> commentDelivery(id, now)),
                 check("practices", () -> !practices.inUse(id).isEmpty()),
                 check("first_review", () -> reviewSummaries.count(id, FIRST_WORKSPACE_REVIEW, reader) > 0),
-                check("practice_updates", () -> practiceUpdates(workspace)),
-                check("reviews", () -> {
-                    var activity = reviewOverview.recent(id, since, now);
-                    return new WorkspaceOverviewDTO.OverviewReviewActivity(activity.getTotal(), activity.getLatest());
-                }),
-                check("feedback", () -> delivery.countSent(id, since, now)));
+                check("practice_updates", () -> practiceUpdates(workspace)));
+    }
+
+    private WorkspaceOverviewDTO.OverviewCommentDelivery commentDelivery(long workspaceId, Instant now) {
+        var since = now.truncatedTo(ChronoUnit.DAYS).minus(29, ChronoUnit.DAYS);
+        return new WorkspaceOverviewDTO.OverviewCommentDelivery(
+                delivery.hasCommentDeliveryState(workspaceId, FeedbackState.FAILED, since, now),
+                delivery.hasCommentDeliveryState(workspaceId, FeedbackState.UNCONFIRMED, since, now));
     }
 
     private WorkspaceOverviewDTO.OverviewPracticeUpdates practiceUpdates(WorkspaceContext workspace) {
@@ -117,8 +120,8 @@ class WorkspaceOverviewService {
         var reviews = check("reviews", () -> reviews(workspace, reader));
         var integrations = check("integrations", () -> integrations(workspace.id()));
         var models = check("models", () -> models(workspace, false));
-        return Boolean.TRUE.equals(
-                        check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(workspace.id())))
+        var deliveryState = check("comment_delivery", () -> commentDelivery(workspace.id(), clock.instant()));
+        return (deliveryState != null && (deliveryState.failed() || deliveryState.unconfirmed()))
                 || (reviews != null && !reviews.faults().isEmpty())
                 || (integrations != null && !integrations.faults().isEmpty())
                 || (models != null
@@ -233,6 +236,10 @@ class WorkspaceOverviewService {
         } catch (AccessDeniedException denied) {
             throw denied;
         } catch (RuntimeException failure) {
+            log.warn(
+                    "Workspace overview check failed: part={}, failureType={}",
+                    part,
+                    failure.getClass().getName());
             metrics.counter("hephaestus.workspace.overview.check.failures", "part", part)
                     .increment();
             return null;

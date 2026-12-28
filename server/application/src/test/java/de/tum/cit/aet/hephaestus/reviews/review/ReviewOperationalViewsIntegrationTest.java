@@ -107,6 +107,30 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFilterTheReviewListAndItsTabCountByWorkKind() {
+        data.operationalResult(scenario, ResultOutcome.MET, FROM.plusSeconds(1));
+
+        get("?itemKind=scm.pull_request")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1);
+        get("?itemKind=docs.document")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(0);
+        get("/tab-counts?itemKind=docs.document")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reviews")
+                .isEqualTo(0);
+    }
+
+    @Test
     void shouldCountReportedFeedbackStatesOnceAndBindPracticeCounts() {
         for (int i = 0; i < 5; i++) {
             var result = data.operationalResult(
