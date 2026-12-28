@@ -62,6 +62,24 @@ public final class CapturedEvidence {
         return available;
     }
 
+    /** A cut in a list of records could hide an entry. Drawings and past decisions are limited by design. */
+    public boolean entriesCutOff(SourceKind kind) {
+        return manifest.sources().stream()
+                .anyMatch(source -> source.kind().equals(kind)
+                        && source.state() instanceof SourceCaptureState.Available available
+                        && entriesCutOff(available));
+    }
+
+    public static boolean entriesCutOff(SourceCaptureState.Available available) {
+        return available.completeness() != SourceCompleteness.COMPLETE
+                && (available.limitations().isEmpty()
+                        || available.limitations().stream()
+                                .anyMatch(code -> !(code.contains("PICTURE")
+                                        || code.contains("IMAGE")
+                                        || code.contains("DRAWING")
+                                        || code.equals("DECISION_HISTORY_INCOMPLETE"))));
+    }
+
     /** Whether {@code kind} was captured whole: a partial capture leaves files out of it. */
     public boolean capturedWhole(SourceKind kind) {
         return whole(kind) != null;

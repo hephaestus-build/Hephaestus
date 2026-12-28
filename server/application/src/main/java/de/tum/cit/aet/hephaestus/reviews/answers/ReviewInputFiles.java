@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.answers;
 
-import com.google.common.base.Splitter;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
@@ -45,7 +45,7 @@ public class ReviewInputFiles {
     private final ObjectMapper mapper;
 
     public Map<String, byte[]> build(
-            ReviewJob job, PreparedJobInputs inputs, Instant deadline, int sessions, int contextTokens) {
+            ReviewJob job, PreparedJobInputs inputs, Instant deadline, int sessions, @Nullable FrozenRunModel model) {
         var readiness = Objects.requireNonNull(inputs.automatedReviewReadinessReport());
         var open = assignments.open(job).stream()
                 .filter(assignment -> readiness.decisions().stream()
@@ -77,7 +77,6 @@ public class ReviewInputFiles {
             var definition = assignment.practice().definition();
             long version = assignment.practice().practiceVersionId();
             var workflow = Objects.requireNonNull(byVersion.get(version));
-            var meta = Objects.requireNonNull(workflow.meta(), "A workflow must be rewritten before it runs");
             boolean usesDefault = workflow.digest().equals(standard.digest());
             String name = usesDefault ? "default" : assignment.practiceSlug();
             if (!usesDefault) {
@@ -86,18 +85,26 @@ public class ReviewInputFiles {
             }
             var value = practices.addObject();
             value.put("key", assignment.practiceSlug())
-                    .put("slug", assignment.practiceSlug())
                     .put("name", definition.name())
-                    .put("criteria", definition.criteria())
                     .put("workflow", name);
-            value.set("limits", mapper.valueToTree(definition.reviewedBy().limits()));
-            value.set("models", mapper.valueToTree(meta.models()));
+            var practiceText = new StringBuilder(definition.name()).append("\n\n");
             var about = definition.about();
-            if (about == null || assignment.developerId() == null) value.putNull("about");
-            else
-                value.putObject("about")
-                        .put("role", about.name())
-                        .put("name", nameOf(record, inputs, assignment, about.name()));
+            if (about == null || assignment.developerId() == null) value.putNull("person");
+            else {
+                String role = about.name();
+                String person = nameOf(record, inputs, assignment, role);
+                value.putObject("person").put("role", role).put("name", person);
+            }
+            practiceText.append(definition.criteria());
+            if (!definition.reviewedBy().limits().isEmpty())
+                practiceText
+                        .append("\n\nOutside the practice:\n")
+                        .append(definition.reviewedBy().limits().stream()
+                                .map(limit -> limit.description())
+                                .collect(Collectors.joining("\n")));
+            var budget = job.getConfigSnapshot().path(ReviewJob.PLANNING_BUDGET);
+            value.set("budget", budget.isIntegralNumber() ? budget : mapper.nullNode());
+            value.put("text", practiceText.toString());
             var sources = value.putArray("sources");
             for (var source : definition.reads(assignment.practice().level()).sources())
                 sources.addObject()
@@ -116,14 +123,26 @@ public class ReviewInputFiles {
         root.set("item", record);
         root.put("scope", assignments.review(job).kind() == ReviewKind.SCAN ? "SCAN" : "ITEM");
         root.put("deadline", deadline.toEpochMilli());
-        root.putNull("budget"); // The server holds money, which the provider bills at its token rates.
+        root.put("trial", assignments.review(job).kind() == ReviewKind.TRIAL);
+        var strong = root.putObject("models").putNull("quick").putObject("strong");
+        strong.put("id", model == null ? "program" : model.upstreamModelId());
+        int contextTokens = model == null ? 128_000 : Objects.requireNonNullElse(model.contextWindow(), 128_000);
+        strong.put("contextTokens", contextTokens);
+        var efforts = strong.putArray("efforts");
+        if (model != null && model.reasoningEffort() != null) {
+            switch (model.reasoningEffort()) {
+                case LOW, MINIMAL -> efforts.add("low");
+                case MEDIUM -> efforts.add("medium");
+                case HIGH, XHIGH, MAX -> efforts.add("high");
+                case NONE -> {}
+            }
+        }
         var limit = ReviewCallLimits.STANDARD;
         root.putObject("limits")
                 .put("agentsAtOnce", sessions == 0 ? limit.agentsAtOnce() : Math.min(sessions, limit.agentsAtOnce()))
                 .put("calls", limit.calls())
                 .put("modelCallsOfAgent", limit.modelCallsOfAgent())
-                .put("answerBytes", limit.answerBytes())
-                .put("contextTokens", contextTokens);
+                .put("answerBytes", limit.answerBytes());
         root.set("review", earlier == null ? mapper.valueToTree(review()) : earlier.path("review"));
         root.set("workflows", mapper.valueToTree(packages));
         return Map.of(FILE, mapper.writeValueAsBytes(root));
@@ -168,8 +187,7 @@ public class ReviewInputFiles {
         files.properties().stream()
                 .filter(entry -> entry.getKey().matches("workflows/[^/]+/workflow\\.ts"))
                 .forEach(entry -> meta.set(
-                        name + "/"
-                                + Splitter.on('/').splitToList(entry.getKey()).get(1),
+                        name + "/" + entry.getKey().split("/", -1)[1],
                         mapper.valueToTree(workflows.meta(entry.getValue().asString()))));
     }
 

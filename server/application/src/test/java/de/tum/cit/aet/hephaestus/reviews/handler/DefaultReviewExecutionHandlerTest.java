@@ -1231,7 +1231,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 List.of("The capture did not include every comment."));
         var job = prepare(ReadNeed.COMPLETE, partial);
         handler.prepareInputs(job).close();
-        assertDecision(job, ReviewPracticeStatus.WITHHELD);
+        assertThat(assertDecision(job, ReviewPracticeStatus.WITHHELD).reason())
+                .isEqualTo(ReviewStopReason.EVIDENCE_NOT_READ.name());
     }
 
     @Test

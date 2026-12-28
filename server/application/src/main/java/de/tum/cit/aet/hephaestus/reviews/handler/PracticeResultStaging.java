@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
@@ -57,12 +56,9 @@ public class PracticeResultStaging {
     private final ReviewJobRepository jobs;
     private final FeedbackProducerSelection producers;
 
-    boolean alreadySaved(ReviewJob job, ReviewAssignmentSnapshot assignment, String digest) {
-        var prior = staging.receipt(job.getWorkspaceId(), job.getReviewId(), job.getId(), assignment.id());
-        if (prior.isEmpty()) return false;
-        if (!digest.equals(prior.orElseThrow().digest()))
-            throw new JobDeliveryException("Keep the practice answer that this review already saved.");
-        return true;
+    boolean alreadySaved(ReviewJob job, ReviewAssignmentSnapshot assignment) {
+        return staging.receipt(job.getWorkspaceId(), job.getReviewId(), job.getId(), assignment.id())
+                .isPresent();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -91,6 +87,7 @@ public class PracticeResultStaging {
                     job.getWorkspaceId(),
                     job.getId(),
                     new StagedPractice(assignment.id(), job.getAttempt(), digest, null, evidence, null, null));
+            markProgress(job);
             return;
         }
         var original = reads.originalCompositionInputs(identity).orElseThrow(StaleAttemptException::new);
@@ -123,6 +120,10 @@ public class PracticeResultStaging {
                 job.getId(),
                 new StagedPractice(assignment.id(), job.getAttempt(), digest, candidate, evidence, null, null));
         storeCompositionInputs(job, copy, expires, original);
+        markProgress(job);
+    }
+
+    private static void markProgress(ReviewJob job) {
         var capture = (ObjectNode) Objects.requireNonNull(job.getCapture()).deepCopy();
         job.setCapture(capture.put("answerAttempt", job.getAttempt()));
     }

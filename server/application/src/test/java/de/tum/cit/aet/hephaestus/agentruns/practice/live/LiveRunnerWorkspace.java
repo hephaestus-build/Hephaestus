@@ -30,9 +30,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -306,8 +308,8 @@ final class LiveRunnerWorkspace {
                 .put("kind", kind)
                 .put("name", record.path("title").asString(kind))
                 .put("scope", "ITEM")
-                .put("deadline", Instant.now().plusSeconds(TIMEOUT_SECONDS).toEpochMilli())
-                .putNull("budget");
+                .put("trial", false)
+                .put("deadline", Instant.now().plusSeconds(TIMEOUT_SECONDS).toEpochMilli());
         input.set("item", record);
         var practices = input.putArray("practices");
         definitions.forEach((slug, value) -> {
@@ -315,13 +317,11 @@ final class LiveRunnerWorkspace {
             var practice = practices
                     .addObject()
                     .put("key", slug)
-                    .put("slug", slug)
                     .put("name", definition.name())
-                    .put("criteria", definition.criteria())
+                    .put("text", definition.name() + "\n\n" + definition.criteria())
                     .put("workflow", "default")
-                    .putNull("about");
-            practice.set("limits", MAPPER.valueToTree(definition.reviewedBy().limits()));
-            practice.putArray("models").add("strong");
+                    .putNull("budget")
+                    .putNull("person");
             var sources = practice.putArray("sources");
             definition
                     .reads()
@@ -336,8 +336,13 @@ final class LiveRunnerWorkspace {
                 .put("agentsAtOnce", 1)
                 .put("calls", 1_000)
                 .put("modelCallsOfAgent", 40)
-                .put("answerBytes", 128 * 1024)
-                .put("contextTokens", 128_000);
+                .put("answerBytes", 128 * 1024);
+        input.putObject("models")
+                .putNull("quick")
+                .putObject("strong")
+                .put("id", "review")
+                .put("contextTokens", 128_000)
+                .putArray("efforts");
         return input;
     }
 

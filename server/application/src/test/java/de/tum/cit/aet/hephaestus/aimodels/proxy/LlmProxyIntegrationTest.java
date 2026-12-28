@@ -2073,7 +2073,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var service = proxyService();
         var headers = stepHeaders(session);
         var another = reviewJob("http://127.0.0.1:9/v1");
-        var otherStep = session(another, true);
+        var otherStep = session(another);
         assertRefusal(service, another, headers, ProxyRefusal.STEP_REFUSED);
         // The job no longer holds the copy that the step opened on.
         jdbc.update(

@@ -266,25 +266,21 @@ public class ReviewAttemptResults {
             return reviewRuns.requeue(
                     job.getId(), fence, AgentRuns.Charge.FREE, AgentRuns.backoff(job.getAttempt() + 1), hold);
         }
-        var stop = switch (cause) {
-            case "PROVIDER_UNAVAILABLE" -> ReviewStopReason.PROVIDER_UNAVAILABLE;
-            case "BUDGET" -> ReviewStopReason.BUDGET;
-            default -> ReviewStopReason.EXECUTION_FAILED;
-        };
         if (admission.hasStaged(job)) {
             admission.finishInterrupted(
                     new ResultAdmissionService.AdmissionIdentity(
                             job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
-                    stop);
+                    ReviewStopReason.TIMED_OUT);
             reviewRuns.completeAnswers(preparation.owned(job.getId(), fence), fence);
             return true;
         }
-        if (stop == ReviewStopReason.PROVIDER_UNAVAILABLE)
-            return terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null) != 0;
-        var error = stop == ReviewStopReason.BUDGET
-                ? "The review window ended while it waited for the model budget."
-                : "The review window ended while it waited for the server.";
-        return terminal.transition(job.getId(), fence, ReviewJobStatus.FAILED, Instant.now(), error) != 0;
+        return terminal.transition(
+                        job.getId(),
+                        fence,
+                        ReviewJobStatus.TIMED_OUT,
+                        Instant.now(),
+                        "The review's waiting window ended.")
+                != 0;
     }
 
     /**

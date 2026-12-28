@@ -257,7 +257,8 @@ public class ReviewSandboxRuns implements SandboxRunKind {
                         RunnerEnd.PROGRAM_FAILURE_KEY,
                         diagnosis)
                 == 0) return false;
-        return reviewRuns.requeue(job.getId(), fence, AgentRuns.Charge.SPEND, Duration.ZERO, null);
+        var charge = reviewRuns.progressed(job) ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
+        return reviewRuns.requeue(job.getId(), fence, charge, Duration.ZERO, null);
     }
 
     @Override

@@ -206,6 +206,19 @@ public class ReviewJobCompletionService {
                                                                         SandboxLayout.EXIT_WORKSPACE_UNPREPARED)
                                                         ? ReviewStopReason.PREPARATION_FAILED
                                                         : ReviewStopReason.EXECUTION_FAILED;
+        var prepared = job.getCapture();
+        if (job.getStatus() == ReviewJobStatus.FAILED
+                && prepared != null
+                && "WORKSPACE"
+                        .equals(prepared.path("preparationFailure")
+                                .path("stage")
+                                .asString(""))) ended = ReviewStopReason.PREPARATION_FAILED;
+        if (job.getStatus() == ReviewJobStatus.FAILED
+                && ReviewStopReason.TIMED_OUT
+                        .name()
+                        .equals(job.getConfigSnapshot()
+                                .path(ReviewJob.MEASUREMENT_STOP)
+                                .asString(""))) ended = ReviewStopReason.TIMED_OUT;
         var reason = teamRefused ? ReviewStopReason.TEAM_AI_NOT_PERMITTED : ended;
         // A refusal before measuring has its own reason: too little evidence, or more than a sandbox holds. The review
         // and each practice that the job leaves open take it, so the next edge selects that practice again.
