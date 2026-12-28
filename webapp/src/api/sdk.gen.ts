@@ -284,7 +284,6 @@ export { getTeamReview } from "./sdk/getTeamReview.gen.js";
 export { getTeamReviewFileCoverage } from "./sdk/getTeamReviewFileCoverage.gen.js";
 export { getTeamVersion } from "./sdk/getTeamVersion.gen.js";
 export { getTeamWorkRetention } from "./sdk/getTeamWorkRetention.gen.js";
-export { getUserFeatures } from "./sdk/getUserFeatures.gen.js";
 export { getUserSettings } from "./sdk/getUserSettings.gen.js";
 export { getUsersWithTeams } from "./sdk/getUsersWithTeams.gen.js";
 export { getWorkspace } from "./sdk/getWorkspace.gen.js";
