@@ -76,7 +76,7 @@ describe("a script the app needs to start fails to load", () => {
 
 		failScript("module");
 
-		expect(app.querySelector("h1")?.textContent).toBe("Hephaestus could not load this page");
+		expect(app.querySelector("h1")?.textContent).toBe("Couldn’t load this page");
 		expect(app.querySelector("p")?.textContent).toBe(
 			"Check your connection, then reload the page.",
 		);

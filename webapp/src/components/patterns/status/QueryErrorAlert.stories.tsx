@@ -205,7 +205,7 @@ export const NotFound = meta.story({
  */
 export const NotFoundGenericDetail = meta.story({
 	args: {
-		title: "Hephaestus could not load the sync history",
+		title: "Couldn’t load the sync history",
 		error: {
 			status: 404,
 			detail:

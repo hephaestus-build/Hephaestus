@@ -24,7 +24,7 @@ export const Default = meta.story({
 	args: { onRetry: fn() },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("heading", { level: 1, name: "Hephaestus could not load this page" }),
+			canvas.getByRole("heading", { level: 1, name: "Couldn’t load this page" }),
 		).toBeVisible();
 		await expect(
 			canvas.getByText("Try again. If it keeps failing, contact your instance operator."),
@@ -87,7 +87,7 @@ export const FailedForGood = meta.story({
 	args: { cause: "failed", onRetry: undefined },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("heading", { level: 1, name: "Hephaestus could not load this page" }),
+			canvas.getByRole("heading", { level: 1, name: "Couldn’t load this page" }),
 		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "Go to the home page" })).toHaveAttribute(

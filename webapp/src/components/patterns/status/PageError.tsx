@@ -45,7 +45,7 @@ function copyOf(props: PageErrorProps) {
 		case "failed": {
 			return {
 				icon: <AlertCircleIcon />,
-				title: "Hephaestus could not load this page",
+				title: "Couldn’t load this page",
 				// A failure that a retry cannot fix, such as a refused request, sends the reader on instead.
 				description:
 					props.onRetry === undefined

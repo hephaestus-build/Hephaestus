@@ -334,7 +334,7 @@ test("a cold identity outage shows the existing retry screen instead of signing 
 	await page.route("**/user", async (route) => route.fulfill({ status: 503 }));
 	await page.goto(ACCOUNT_PAGE);
 	await expect(
-		page.getByRole("heading", { name: "Hephaestus could not load this page", exact: true }),
+		page.getByRole("heading", { name: "Couldn’t load this page", exact: true }),
 	).toBeVisible();
 	await expect(page).toHaveURL((url) => url.pathname === ACCOUNT_PAGE);
 	await page.unroute("**/user");
