@@ -92,14 +92,15 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
     private McpAuthorizationFlow flow;
     private Workspace workspace;
     private long accountId;
+    private String loginCookie;
     private String accessToken;
 
     @BeforeEach
     void connectAnAdminsClient() {
         flow = new McpAuthorizationFlow(webTestClient, cookieName);
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        String cookie = flow.signIn("mcp-tools-" + suffix);
-        accountId = McpAuthorizationFlow.accountId(cookie);
+        loginCookie = flow.signIn("mcp-tools-" + suffix);
+        accountId = McpAuthorizationFlow.accountId(loginCookie);
         workspace = new Workspace();
         workspace.setWorkspaceSlug("mcp-tools-" + suffix);
         workspace.setDisplayName("MCP tools");
@@ -111,7 +112,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
         membership.setId(new Membership.Id(workspace.getId(), accountId));
         membership.setRole(Membership.WorkspaceRole.ADMIN);
         membershipRepository.save(membership);
-        accessToken = flow.connect(cookie, workspace.getWorkspaceSlug()).accessToken();
+        accessToken = flow.connect(loginCookie, workspace.getWorkspaceSlug()).accessToken();
     }
 
     @Test
@@ -135,9 +136,10 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(1);
     }
 
-    /** A raw path would add one tag value per workspace until the URI-tag budget is spent. */
     @Test
     void shouldRefuseInvalidPageSizesAndCursorsForSavedCases() {
+        var writeToken = flow.connect(loginCookie, workspace.getWorkspaceSlug(), "practices:read practices:write")
+                .accessToken();
         for (var arguments : List.of(
                 "{\"size\":0}",
                 "{\"size\":51}",
@@ -146,7 +148,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                 "{\"cursor\":\"\"}",
                 "{\"cursor\":\"   \"}",
                 "{\"cursor\":2}")) {
-            flow.callTool(accessToken, workspace.getWorkspaceSlug(), """
+            flow.callTool(writeToken, workspace.getWorkspaceSlug(), """
                             {"jsonrpc":"2.0","id":2,"method":"tools/call",
                              "params":{"name":"list_practice_cases","arguments":%s}}
                             """.formatted(arguments))
@@ -160,6 +162,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
         }
     }
 
+    /** A raw path would add one tag value per workspace until the URI-tag budget is spent. */
     @Test
     void shouldTagTheRequestMetricWithTheEndpointTemplateNotTheWorkspace() {
         long before = endpointRequests();
@@ -209,7 +212,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                                         "publish_practice",
                                         "use_practice_version",
                                         "set_practice_state",
-                                        "review setup"));
+                                        "list_practice_cases"));
     }
 
     /** A client follows the tool names in the instructions and descriptions, so each one must be a tool it can call. */

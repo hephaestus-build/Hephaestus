@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -140,7 +141,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                 UPDATE result SET ended_at=GREATEST(recorded_at,:at), end_reason='WORK_CHANGED'
                 WHERE workspace_id=:ws AND id=:id
                 """)
-                .param("at", now.minusSeconds(25))
+                .param("at", Timestamp.from(now.minusSeconds(25)))
                 .param("ws", ws)
                 .param("id", earlier.getId())
                 .update();
