@@ -1892,6 +1892,7 @@ export const zHostBoardProblem = z.object({
  */
 export const zHostBoardObservation = z.object({
 	citations: z.array(zHostBoardCitation),
+	notReadText: z.string().optional(),
 	observationId: z.uuid(),
 	outcome: zHostObservationOutcome,
 	outcomeText: z.string(),
@@ -3700,7 +3701,6 @@ export const zProblemDetail = z.object({
 	detail: z.string().optional(),
 	errors: z.record(z.string(), z.array(z.string())).optional(),
 	instance: z.string().optional(),
-	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	label: zLabel.optional(),
 	maxAgeSeconds: z.int().optional(),
 	minPeople: z

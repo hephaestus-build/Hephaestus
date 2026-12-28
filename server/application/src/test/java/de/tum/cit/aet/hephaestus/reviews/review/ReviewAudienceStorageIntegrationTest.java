@@ -139,7 +139,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                 new Change(
                         boardReview,
                         "audience = 'OPERATIONAL', version_kind = 'ITEM_REVISION'",
-                        "a review keeps the audience"),
+                        "a review keeps its audience"),
                 // The foreign key of the review's progress refuses this before the guard does.
                 new Change(
                         boardReview,
@@ -150,8 +150,8 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                 new Change(
                         personal,
                         "audience = 'BOARD', version_kind = 'SUBMITTED_VERSION'",
-                        "a review keeps the audience"),
-                new Change(personal, "audience = 'OPERATIONAL'", "a review keeps the audience"))) {
+                        "a review keeps its audience"),
+                new Change(personal, "audience = 'OPERATIONAL'", "a review keeps its audience"))) {
             assertThatThrownBy(() -> jdbc.update("UPDATE review SET " + row.change() + " WHERE id = ?", row.review()))
                     .as(row.change())
                     .isInstanceOf(DataIntegrityViolationException.class)

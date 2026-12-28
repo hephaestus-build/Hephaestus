@@ -157,7 +157,7 @@ class CapturedWorkService implements BoardCaptures {
     @Override
     @Transactional(readOnly = true)
     public Optional<Long> boardWithKey(PersonAct act, long workspaceId, UUID boardKey) {
-        members.require(act, workspaceId);
+        members.requireMember(act, workspaceId);
         return captures.findWork(workspaceId, KIND.value(), boardKey);
     }
 

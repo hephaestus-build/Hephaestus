@@ -6376,6 +6376,11 @@ export const HostBoardObservationSchema = {
 				$ref: "#/components/schemas/HostBoardCitation",
 			},
 		},
+		notReadText: {
+			type: "string",
+			description:
+				"What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.",
+		},
 		observationId: {
 			type: "string",
 			format: "uuid",
@@ -12836,10 +12841,6 @@ export const ProblemDetailSchema = {
 		instance: {
 			type: "string",
 			format: "uri-reference",
-		},
-		keepUntil: {
-			type: "string",
-			format: "date-time",
 		},
 		label: {
 			$ref: "#/components/schemas/Label",

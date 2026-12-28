@@ -172,7 +172,7 @@ public final class HostSessionClient {
     /** The problem without the per-request reference and instance, which differ by design. */
     public static Map<String, @Nullable Object> stable(Map<String, Object> problem) {
         Map<String, @Nullable Object> stable = new HashMap<>();
-        for (String key : List.of("status", "type", "title", "detail")) {
+        for (String key : List.of("status", "type", "title", "detail", "reason")) {
             stable.put(key, problem.get(key));
         }
         return stable;

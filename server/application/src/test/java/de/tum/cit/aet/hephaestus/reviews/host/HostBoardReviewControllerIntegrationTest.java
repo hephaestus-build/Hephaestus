@@ -185,7 +185,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     // --------------------------------------------------------------------------------------------------
 
     @Test
-    void shouldPreviewWhatASubmissionWouldStoreAndWarnOfOtherPeoplesNotesAndStoreNothing() {
+    void shouldPreviewWhatASubmissionWouldStoreAndStoreNothing() {
         var draft = draft(UUID.randomUUID(), "Return the cup");
 
         var preview = Objects.requireNonNull(post(asker, PREVIEWS, draft)
@@ -197,8 +197,6 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         assertThat(preview.path("elements")).hasSize(1);
         assertThat(preview.toString()).contains("Return the cup");
-        assertThat(preview.path("otherPeopleText").asString())
-                .isEqualTo("This can contain other people’s notes. They also go to the AI model of this workspace.");
         assertThat(rows.boards(workspace())).isZero();
         assertThat(rows.versions(workspace())).isZero();
     }

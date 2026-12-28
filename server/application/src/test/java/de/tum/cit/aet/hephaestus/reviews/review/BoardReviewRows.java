@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -22,10 +23,11 @@ public final class BoardReviewRows {
     }
 
     /**
-     * Turns the workspace's board reviews on or off, as an admin does. While they are off, nobody reads a board review,
-     * so a test that reads board content turns them on first.
+     * Turns the workspace's board reviews on or off, as an admin does, with a default that lets practices give feedback
+     * on the work: a practice whose feedback is private does not review a board.
      */
     public void takesBoardReviews(long workspaceId, boolean on) {
+        PracticeSettingsFixtures.automaticWithWorkCopy(workspaceId);
         jdbc.sql("UPDATE workspace SET board_reviews_enabled = :on WHERE id = :ws")
                 .param("on", on)
                 .param("ws", workspaceId)

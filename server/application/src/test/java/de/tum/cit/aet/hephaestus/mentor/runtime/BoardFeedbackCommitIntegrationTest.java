@@ -183,7 +183,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         student = MentorReviewFixture.linkedAccount(accounts, identities, providers);
         owner.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", student);
         memberships.createMembership(scenario.workspace(), student, WorkspaceRole.MEMBER);
-        owner.update("UPDATE workspace SET board_reviews_enabled = true WHERE id = ?", workspace);
+        submitted.takesBoardReviews(scenario.workspace(), true);
         board = new ReviewScope.Board(workspace, BoardRows.board(workspace));
         version = submitted.version(scenario.workspace(), board.boardId(), student);
         item = submitted.item(scenario.workspace(), board.boardId());
@@ -336,7 +336,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(feedback()).isEmpty();
         assertThat(written()).isEmpty();
 
-        owner.update("UPDATE workspace SET board_reviews_enabled = true WHERE id = ?", workspace);
+        submitted.takesBoardReviews(scenario.workspace(), true);
 
         assertThat(claim())
                 .singleElement()

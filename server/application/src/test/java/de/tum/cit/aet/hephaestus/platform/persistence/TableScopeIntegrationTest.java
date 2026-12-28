@@ -128,7 +128,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             // A payer funds a call. Payment never grants access to the request.
             boolean ownerFirst = privateRows
                     ? key.startsWith("account_id,")
-                            || key.startsWith("team_id,workspace_id,")
+                            || key.startsWith("board_id,workspace_id,")
                             || key.startsWith("work_place_id,workspace_id,")
                     : key.startsWith("workspace_id,");
             assertThat(ownerFirst || SOURCE_KEYS.contains(table + ":" + key))

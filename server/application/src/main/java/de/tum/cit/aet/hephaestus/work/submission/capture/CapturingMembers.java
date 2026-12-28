@@ -28,9 +28,18 @@ class CapturingMembers {
     private final Removals removals;
     private final OwnerScope owners;
 
-    /** Binds the owner and checks the member, for a read. */
+    /** Checks the member and binds the owner, for a read of what the member sent. */
     long require(PersonAct act, long workspaceId) {
-        long accountId = owners.fromPrincipal(act);
+        requireMember(act, workspaceId);
+        return owners.fromPrincipal(act);
+    }
+
+    /**
+     * Only checks the member. A read of what everybody on a board sees goes on in the same transaction, and the rows of
+     * a workspace stay closed to a transaction that binds an account.
+     */
+    void requireMember(PersonAct act, long workspaceId) {
+        long accountId = act.requireSelf();
         boolean member = workspaces
                         .findById(workspaceId)
                         .filter(WorkspaceQueries.ReviewWorkspace::active)
@@ -38,7 +47,6 @@ class CapturingMembers {
                 && accounts.find(accountId).filter(People.AccountView::active).isPresent()
                 && members.activeRole(workspaceId, accountId).isPresent();
         if (!member) throw new CaptureRefusedException(WORKSPACE_UNAVAILABLE);
-        return accountId;
     }
 
     /**

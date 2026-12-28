@@ -3314,6 +3314,10 @@ export type HostBoardFeedback = {
  */
 export type HostBoardObservation = {
 	citations: Array<HostBoardCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
 	observationId: string;
 	outcome: HostObservationOutcome;
 	outcomeText: string;
@@ -6442,7 +6446,6 @@ export type ProblemDetail = {
 		[key: string]: Array<string>;
 	};
 	instance?: string;
-	keepUntil?: Date;
 	label?: Label;
 	maxAgeSeconds?: number;
 	minPeople?: number;

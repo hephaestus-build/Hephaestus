@@ -820,7 +820,7 @@ final class PersonErasureAllStoresFixture {
                 """, boardFeedback, workspace, work, review, CANARY);
         owner.update("""
                 INSERT INTO board_feedback_source(feedback_id, ordinal, workspace_id, version_id, cited)
-                VALUES (?, 0, ?, ?, TRUE)
+                VALUES (?, 0, ?, ?, FALSE)
                 """, boardFeedback, workspace, version);
         seeded.add(new SeededRow("board_feedback", Map.of("id", boardFeedback)));
     }

@@ -104,7 +104,7 @@ public class ReviewAdmissionData {
 
     /**
      * A pending review created with its kind of version and audience. A review keeps both, so no test changes them
-     * later. Only a board review names a requester: the scenario's account.
+     * later. Only a requested board review and a trial of one name a requester: the scenario's account.
      */
     @Transactional
     public Pending pending(
@@ -119,7 +119,9 @@ public class ReviewAdmissionData {
                 null,
                 itemVersion,
                 origin,
-                audience == ReviewAudience.BOARD ? scenario.account().getId() : null,
+                audience == ReviewAudience.BOARD && (origin == ReviewOrigin.REQUEST || origin == ReviewOrigin.TRIAL)
+                        ? scenario.account().getId()
+                        : null,
                 versionKind,
                 audience);
     }

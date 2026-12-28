@@ -394,9 +394,9 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
         owner.update("""
                 INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
                     lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
-                SELECT ?, account_id, id, 1, 'INTERACTIVE', 'QUEUED', 0, 0, now(), now() + interval '1 hour', now(),
+                SELECT ?, ?, id, 1, 'INTERACTIVE', 'QUEUED', 0, 0, now(), now() + interval '1 hour', now(),
                     ?, ?, ? FROM mentor_request WHERE id = ?
-                """, attempt, ownerKind, board, workspace, request);
+                """, attempt, ownerKind.equals("PERSONAL") ? member : null, ownerKind, board, workspace, request);
         return attempt;
     }
 

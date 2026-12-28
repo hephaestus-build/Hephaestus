@@ -168,7 +168,7 @@ BEGIN
     IF teams THEN
         PERFORM pg_temp.put('feedback', base || jsonb_build_object('id', pg_temp.key(502), 'review_id', pg_temp.key(13),
             'person_account_id', 979801, 'destination', 'ON_WORK', 'state', 'READY', 'body', 'goes', 'audience', 'TEAM', 'audience_team_id', pg_temp.key(1),
-            'reviewed_item_id', 979803));
+            'reviewed_item_id', 979803, 'item_id', 979803));
     END IF;
     FOR n IN 1..CASE WHEN teams THEN 2 ELSE 1 END LOOP
         PERFORM pg_temp.put('feedback_copy', base || jsonb_build_object('id', pg_temp.key(510 + n),
