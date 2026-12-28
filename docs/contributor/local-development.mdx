@@ -264,6 +264,8 @@ To run the page that ships, build it with `vp run build:webapp` before you start
 
 The app has no Vite-level environment variables: the config sets no `envPrefix`, and nothing in `src/` reads `import.meta.env` beyond `DEV`.
 A `webapp/.env` file has no effect.
+The development server reads `BROWSER_FAULT_REPORTS`, `PAGE_EXPERIENCE_METRICS`, and `PAGE_TOOLS` from the shell or `server/.env`.
+Restart the development server and reload the page after you change a switch.
 
 ### Email
 
@@ -277,36 +279,7 @@ The quickest end-to-end check is the **Send test email** button on the instance 
 Templates live in `server/application/src/main/resources/templates/email/` — `html/` and `text/`
 hold the two parts of one message, and `messages.properties` holds the subjects.
 
-### GitHub configuration
-
-Hephaestus supports two GitHub authentication modes. Pick the one that fits your workflow:
-
-| Mode           | Best for                     | Workspace creation             | Repository monitors                  |
-| -------------- | ---------------------------- | ------------------------------ | ------------------------------------ |
-| **PAT**        | Quick local development      | Manual (from config)           | Manual (you list them)               |
-| **GitHub App** | Testing webhooks, production | Automatic (from installations) | Automatic (from installation events) |
-
-#### Option A: Personal Access Token (simpler)
-
-1. [Create a Personal Access Token](https://github.com/settings/tokens) with scopes: `repo`, `read:org`, `read:user`.
-
-2. Create `application-local.yml`:
-
-   ```yaml
-   hephaestus:
-     workspace:
-       init-default: true
-       default:
-         login: your-github-org # e.g., "ls1intum" or "HephaestusTest"
-         token: ghp_your_token
-         repositories-to-monitor:
-           - your-github-org/repo1
-           - your-github-org/repo2
-   ```
-
-3. Leave `hephaestus.integration.github.app.id` unset or set to `0`.
-
-#### Option B: GitHub App
+### Create a workspace
 
 1. [Create a GitHub App](https://docs.github.com/en/apps/creating-github-apps) with appropriate permissions.
 
@@ -322,11 +295,15 @@ Hephaestus supports two GitHub authentication modes. Pick the one that fits your
              -----BEGIN RSA PRIVATE KEY-----
              ...
              -----END RSA PRIVATE KEY-----
-     workspace:
-       init-default: false # Workspaces created from installations
    ```
 
-3. Install the app on your organization. Hephaestus creates workspaces and monitors automatically.
+3. Sign in, link your GitHub account, and install the app on your organization.
+   With the default `ADMIN_ONLY` policy, an instance admin adopts the installation to create the workspace.
+   For local self-service, set `HEPHAESTUS_WORKSPACE_CREATIONPOLICY=SELF_SERVICE` before you start the server.
+   The workspace follows the repositories that the installation can read.
+
+For GitLab, link your account on the configured GitLab server.
+As an instance admin, or with the `SELF_SERVICE` policy, open **Create workspace**, select GitLab, and choose the group and projects to follow.
 
 ### Limiting sync scope (development filters)
 
@@ -365,7 +342,7 @@ Declare its price or explicitly mark it as having no metered API cost.
 Activate it.
 Bind it to a purpose (`PRACTICE_REVIEW` or `CONVERSATION`) on the workspace's **AI models** page.
 
-For an automated local end-to-end setup, use `vp run dev:e2e:setup`. It creates the connection, model, and model assignment through the application API.
+For an automated local end-to-end setup, use `vp run dev:e2e:setup`. It creates the connection for GitLab and uses an existing connection for GitHub. It sets up the model and its assignment through the application API.
 It reads provider credentials from `E2E_*` environment variables.
 Thus, they stay outside source control and command-line history.
 

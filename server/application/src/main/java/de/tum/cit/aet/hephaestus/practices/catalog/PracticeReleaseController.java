@@ -57,7 +57,7 @@ public class PracticeReleaseController {
     @Operation(summary = "List pending practice releases", operationId = "listPracticeReleases")
     public ResponseEntity<List<PracticeReleaseProposalDTO>> list(
             WorkspaceContext ctx, @RequestParam(defaultValue = "false") boolean includeDeclined) {
-        return ResponseEntity.ok(releases.list(ctx, includeDeclined));
+        return ResponseEntity.ok(releases.list(ctx.id(), includeDeclined));
     }
 
     @GetMapping("/{slug}")

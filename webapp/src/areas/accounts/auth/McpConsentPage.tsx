@@ -89,15 +89,6 @@ const SCOPE_WORDS: Record<string, { label: string; description: string }> = {
 		description:
 			"Publish a draft, even without a test, and choose which version Hephaestus uses for new reviews. Add practices and groups from the catalog, accept or decline catalog updates, and reset practices to the catalog.",
 	},
-	"plans:read": {
-		label: "Read plans",
-		description: "See the workspace’s mentoring plans.",
-	},
-	"plans:draft": {
-		label: "Draft plans",
-		description:
-			"Create and edit mentoring plan drafts. Only an admin can publish them in Hephaestus.",
-	},
 };
 
 const REFUSALS: Record<McpConsentRefusal, string> = {

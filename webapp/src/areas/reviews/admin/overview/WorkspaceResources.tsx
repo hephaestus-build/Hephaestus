@@ -9,6 +9,7 @@ import type {
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
 import { ActivityRow } from "@/components/patterns/metrics/ActivityRow";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Meter } from "@/components/ui/meter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { durationText } from "@/lib/dates";
@@ -214,105 +215,111 @@ export function WorkspaceResources({
 	const period = usage.status === "ready" ? usage.usage : undefined;
 
 	return (
-		<section aria-label="Resources" className="@container">
-			<h3 className="font-semibold">Resources</h3>
-			<div className="divide-y">
-				{timing.status === "error" && (
-					<QueryErrorAlert title="We could not load review time" {...timing} />
-				)}
-				{usage.status === "error" && <QueryErrorAlert title="We could not load usage" {...usage} />}
-				{(timing.status === "loading" || usage.status === "loading") && (
-					<Skeleton className="h-10 w-full" />
-				)}
+		<Card size="sm" render={<section aria-label="Resources" />}>
+			<CardHeader>
+				<CardTitle render={<h3>Resources</h3>} />
+			</CardHeader>
+			<CardContent className="@container">
+				<div className="divide-y">
+					{timing.status === "error" && (
+						<QueryErrorAlert title="We could not load review time" {...timing} />
+					)}
+					{usage.status === "error" && (
+						<QueryErrorAlert title="We could not load usage" {...usage} />
+					)}
+					{(timing.status === "loading" || usage.status === "loading") && (
+						<Skeleton className="h-10 w-full" />
+					)}
 
-				{period && models.length > 0 && (
-					<>
-						<ActivityRow
-							align="start"
-							label="AI spend"
-							icon={CoinsIcon}
-							value={cost(period.totals)}
-							comparison={spendChange(period, previousUsage, previousName)}
-							timeline={timeline}
-							rows={timeline && usageSeries(timeline, period, "usd")}
-							formatValue={formatCostUsd}
-						>
-							<section aria-label="AI spend" className="space-y-2">
-								<Shares label="measured spend" rows={spendShares} />
-								<div className="space-y-2 border-t pt-2">
-									<h4 className="text-xs font-medium text-muted-foreground">Spend by model</h4>
-									<Shares label="model spend" rows={modelShares(models)} />
+					{period && models.length > 0 && (
+						<>
+							<ActivityRow
+								align="start"
+								label="AI spend"
+								icon={CoinsIcon}
+								value={cost(period.totals)}
+								comparison={spendChange(period, previousUsage, previousName)}
+								timeline={timeline}
+								rows={timeline && usageSeries(timeline, period, "usd")}
+								formatValue={formatCostUsd}
+							>
+								<section aria-label="AI spend" className="space-y-2">
+									<Shares label="measured spend" rows={spendShares} />
+									<div className="space-y-2 border-t pt-2">
+										<h4 className="text-xs font-medium text-muted-foreground">Spend by model</h4>
+										<Shares label="model spend" rows={modelShares(models)} />
+									</div>
+								</section>
+							</ActivityRow>
+							<ActivityRow
+								align="start"
+								label="Tokens"
+								icon={BlocksIcon}
+								timeline={timeline}
+								value={measuredTokens(models)?.toLocaleString() ?? "Unavailable"}
+								formatValue={(n) => n.toLocaleString()}
+								rows={timeline && usageSeries(timeline, period, "tokens")}
+							>
+								<div className="space-y-1">
+									<Shares label="tokens" rows={tokenShares(models)} />
+									{reasoning > 0 && (
+										<div className="ms-2 flex items-center justify-between gap-2 border-s ps-3 text-xs text-muted-foreground">
+											<span>Reasoning within output</span>
+											<span>{reasoning.toLocaleString()}</span>
+										</div>
+									)}
 								</div>
-							</section>
-						</ActivityRow>
+							</ActivityRow>
+						</>
+					)}
+					{(timeShares.length > 0 || comment?.medianSeconds != null) && (
 						<ActivityRow
 							align="start"
-							label="Tokens"
-							icon={BlocksIcon}
-							timeline={timeline}
-							value={measuredTokens(models)?.toLocaleString() ?? "Unavailable"}
-							formatValue={(n) => n.toLocaleString()}
-							rows={timeline && usageSeries(timeline, period, "tokens")}
+							accessory={
+								days.some((row) => row.waiting !== undefined)
+									? `Total wait ${seconds(days, "waiting")}`
+									: undefined
+							}
+							label="Run time"
+							icon={ClockIcon}
+							value={seconds(days, "elapsed")}
+							comparison={timeChange(days, previousActivity?.days, previousName)}
+							timeline={hasRunTime ? timeline : undefined}
+							rows={timeline && activity && timeSeries(timeline, days)}
+							formatValue={durationText}
 						>
-							<div className="space-y-1">
-								<Shares label="tokens" rows={tokenShares(models)} />
-								{reasoning > 0 && (
-									<div className="ms-2 flex items-center justify-between gap-2 border-s ps-3 text-xs text-muted-foreground">
-										<span>Reasoning within output</span>
-										<span>{reasoning.toLocaleString()}</span>
+							<div className="space-y-3">
+								{timeShares.length > 0 && <Shares label="run time" rows={timeShares} />}
+								{comment?.medianSeconds != null && (
+									<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 not-first:border-t not-first:pt-2">
+										<h4 className="font-medium">Time to first comment</h4>
+										<dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+											<div className="flex items-baseline gap-1">
+												<dt className="text-muted-foreground">Median</dt>
+												<dd className="font-medium">{durationText(comment.medianSeconds)}</dd>
+											</div>
+											{comment.p90Seconds != null && (
+												<div className="flex items-baseline gap-1">
+													<dt className="text-muted-foreground">Usually under</dt>
+													<dd className="font-medium">{durationText(comment.p90Seconds)}</dd>
+												</div>
+											)}
+										</dl>
 									</div>
 								)}
 							</div>
 						</ActivityRow>
-					</>
+					)}
+					{budget}
+				</div>
+				{period && models.length === 0 && (
+					<p className="text-sm text-muted-foreground">No usage recorded.</p>
 				)}
-				{(timeShares.length > 0 || comment?.medianSeconds != null) && (
-					<ActivityRow
-						align="start"
-						accessory={
-							days.some((row) => row.waiting !== undefined)
-								? `Total wait ${seconds(days, "waiting")}`
-								: undefined
-						}
-						label="Run time"
-						icon={ClockIcon}
-						value={seconds(days, "elapsed")}
-						comparison={timeChange(days, previousActivity?.days, previousName)}
-						timeline={hasRunTime ? timeline : undefined}
-						rows={timeline && activity && timeSeries(timeline, days)}
-						formatValue={durationText}
-					>
-						<div className="space-y-3">
-							{timeShares.length > 0 && <Shares label="run time" rows={timeShares} />}
-							{comment?.medianSeconds != null && (
-								<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 not-first:border-t not-first:pt-2">
-									<h4 className="font-medium">Time to first comment</h4>
-									<dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-										<div className="flex items-baseline gap-1">
-											<dt className="text-muted-foreground">Median</dt>
-											<dd className="font-medium">{durationText(comment.medianSeconds)}</dd>
-										</div>
-										{comment.p90Seconds != null && (
-											<div className="flex items-baseline gap-1">
-												<dt className="text-muted-foreground">90% within</dt>
-												<dd className="font-medium">{durationText(comment.p90Seconds)}</dd>
-											</div>
-										)}
-									</dl>
-								</div>
-							)}
-						</div>
-					</ActivityRow>
+				{period?.partialHistory === true && (
+					<p className="text-sm text-muted-foreground">Earlier usage may have expired.</p>
 				)}
-				{budget}
-			</div>
-			{period && models.length === 0 && (
-				<p className="text-sm text-muted-foreground">No usage recorded.</p>
-			)}
-			{period?.partialHistory === true && (
-				<p className="text-sm text-muted-foreground">Earlier usage may have expired.</p>
-			)}
-		</section>
+			</CardContent>
+		</Card>
 	);
 }
 

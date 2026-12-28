@@ -52,12 +52,6 @@ function allowedWords(scopes: string[]) {
 	if (scopes.includes("practices:publish")) {
 		words.push("Publishes and uses practice versions");
 	}
-	if (scopes.includes("plans:read")) {
-		words.push("Reads plans");
-	}
-	if (scopes.includes("plans:draft")) {
-		words.push("Drafts plans");
-	}
 	return words.join(". ");
 }
 

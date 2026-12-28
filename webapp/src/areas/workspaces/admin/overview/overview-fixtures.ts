@@ -12,7 +12,7 @@ export const healthy = {
 		unpricedUsage: false,
 		reviewUnavailable: false,
 		chatUnavailable: false,
-		reviewModel: "GPT-4o mini",
+		reviewModel: "GPT-5.4 mini",
 		budget: { spentUsd: 41, budgetUsd: 100 },
 	},
 	integrations: { connected: ["GITHUB", "SLACK"], faults: [] },

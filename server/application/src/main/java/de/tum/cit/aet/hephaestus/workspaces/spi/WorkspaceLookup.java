@@ -27,10 +27,4 @@ public interface WorkspaceLookup {
 
     /** The workspaces whose source account has this login, ignoring case. */
     List<SyncedWorkspace> findByAccountLogin(String accountLogin);
-
-    /** Whether the instance has any team workspace. */
-    boolean anyExists();
-
-    /** For a single-workspace setup, the named team workspace or the first team workspace. */
-    Optional<Workspace> findDefault(String slug);
 }

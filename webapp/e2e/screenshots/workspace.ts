@@ -15,7 +15,6 @@ import type {
 	CatalogPracticeRelease,
 	CurrentUserView,
 	CursorPageDtoConversationEntry,
-	FeatureFlags,
 	IntegrationCatalogEntry,
 	ItemRef,
 	ModelAssignment,
@@ -430,10 +429,6 @@ const consent: ConsentStatus = {
 	completed: true,
 	noticeVersion: "2026-10-04",
 	participateInResearch: false,
-};
-const features: FeatureFlags = {
-	PAGE_EXPERIENCE_METRICS: false,
-	PAGE_TOOLS: false,
 };
 
 const workspaceDetail: Wire<Workspace> = {
@@ -1020,7 +1015,6 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
 		http.get(`${ws}/practices/releases`, () => HttpResponse.json([update])),
 		http.get("*/user/consent", () => HttpResponse.json(consent)),
-		http.get("*/user/features", () => HttpResponse.json(features)),
 		// Never restored: no banner shows.
 		http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 		http.get("*/workspaces", () => HttpResponse.json(previewWorkspaces)),
@@ -1101,6 +1095,18 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			}
 			return new HttpResponse(null, { status: 400 });
 		}),
+		http.get(`${ws}/passkey-policy`, () =>
+			HttpResponse.json({ required: false, assuranceEnforced: true, instanceRequired: false }),
+		),
+		http.get(`${ws}/public-activity`, () =>
+			HttpResponse.json({
+				enabled: false,
+				allowSearchEngines: false,
+				contributorsWithoutAccount: false,
+			}),
+		),
+		http.get(`${ws}/activity/hidden-contributors`, () => HttpResponse.json([])),
+		http.get(`${ws}/support-resources`, () => HttpResponse.json({})),
 		http.get(`${ws}/work-options`, () => HttpResponse.json(orbitWorkOptions)),
 		http.get(`${ws}/setup`, () => HttpResponse.json(role === "ADMIN" ? { open: false } : {})),
 		http.get(`${ws}/practices/reviewed`, () => HttpResponse.json(reviewedPractices)),

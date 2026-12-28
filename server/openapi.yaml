@@ -2119,81 +2119,6 @@ paths:
       summary: Count the accounts that sign in only through a login provider
       tags:
       - Admin
-  /admin/overview:
-    get:
-      operationId: adminGetInstanceOverview
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/InstanceOverview"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read the server overview
-      tags:
-      - Admin
-  /admin/overview/activity:
-    get:
-      operationId: adminGetServerActivity
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ServerActivity"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read server activity and review queue aggregates
-      tags:
-      - Admin
-  /admin/overview/operations:
-    get:
-      operationId: adminGetServerOperations
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ServerOperations"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Compare review flow and service delays across team workspaces
-      tags:
-      - Admin
   /admin/person-data/erased-namespaces:
     post:
       operationId: adminEraseNamespace
@@ -3611,31 +3536,6 @@ paths:
       summary: Release and download one consented research dataset
       tags:
       - Research
-  /admin/research-disclosures/availability:
-    get:
-      operationId: adminHasResearch
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: boolean
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Check whether the server runs research or has an open dataset
-      tags:
-      - Admin
   /admin/research-disclosures/removal-checks:
     post:
       description: "Records newly detected obligations and returns every open disclosure,\
@@ -4617,140 +4517,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List all workspaces (metadata only)
-      tags:
-      - Admin
-  /admin/workspaces/health:
-    get:
-      operationId: adminGetWorkspaceHealth
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminWorkspaceHealth"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Find workspaces with a refused integration or an unchosen budget
-      tags:
-      - Admin
-  /admin/workspaces/{workspaceId}:
-    get:
-      operationId: adminGetWorkspaceDetails
-      parameters:
-      - in: path
-        name: workspaceId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminWorkspaceDetails"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a workspace from instance administration
-      tags:
-      - Admin
-  /admin/workspaces/{workspaceId}/owner-candidates:
-    get:
-      operationId: adminListWorkspaceOwnerCandidates
-      parameters:
-      - in: path
-        name: workspaceId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: query
-        name: q
-        required: false
-        schema:
-          type: string
-          maxLength: 200
-          minLength: 0
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OffsetPageDTOOwnerCandidate"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Find candidates to appoint as owner
-      tags:
-      - Admin
-  /admin/workspaces/{workspaceId}/usage:
-    get:
-      operationId: adminGetWorkspaceUsage
-      parameters:
-      - in: path
-        name: workspaceId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: query
-        name: month
-        required: false
-        schema:
-          type: string
-          pattern: "\\d{4}-(0[1-9]|1[0-2])"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceLlmUsageReport"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a workspace's model usage totals by use and day
       tags:
       - Admin
   /admin/workspaces/{workspaceSlug}/llm/budget:
@@ -6754,32 +6520,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Download the data-export bundle
-      tags:
-      - Account
-  /user/features:
-    get:
-      description: Returns the operational feature flags from the server configuration.
-      operationId: getUserFeatures
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeatureFlags"
-          description: Feature flags evaluated successfully
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get feature flags for the current user
       tags:
       - Account
   /user/host-pairings/{pairingId}:
@@ -23942,27 +23682,6 @@ components:
       required:
       - appRole
       - status
-    AdminIntegrationHealth:
-      type: object
-      properties:
-        kind:
-          $ref: "#/components/schemas/IntegrationKind"
-        problems:
-          type: array
-          items:
-            $ref: "#/components/schemas/ConnectionProblemType"
-        refused:
-          type: boolean
-        refusedSince:
-          type: string
-          format: date-time
-        state:
-          $ref: "#/components/schemas/ConnectionState"
-      required:
-      - kind
-      - problems
-      - refused
-      - state
     AdminLlmUsageReport:
       type: object
       description: Monthly installation and workspace spending for instance administrators
@@ -23995,53 +23714,6 @@ components:
       - NOT_CHOSEN
       - UPGRADE
       - ADMIN
-    AdminWorkspaceDetails:
-      type: object
-      properties:
-        integrations:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdminIntegrationHealth"
-        lastSuccessfulSyncAt:
-          type: string
-          format: date-time
-        month:
-          type: string
-        sharedModels:
-          type: array
-          items:
-            $ref: "#/components/schemas/SharedAdminModel"
-        usage:
-          $ref: "#/components/schemas/AdminWorkspaceLlmUsage"
-        workspace:
-          $ref: "#/components/schemas/AdminWorkspaceView"
-      required:
-      - integrations
-      - month
-      - sharedModels
-      - usage
-      - workspace
-    AdminWorkspaceHealth:
-      type: object
-      properties:
-        refusedWorkspaceIds:
-          type: array
-          items:
-            type: integer
-            format: int64
-        unchosenBudgetWorkspaceIds:
-          type: array
-          items:
-            type: integer
-            format: int64
-        workspaces:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkspaceOperationalStatus"
-      required:
-      - refusedWorkspaceIds
-      - unchosenBudgetWorkspaceIds
-      - workspaces
     AdminWorkspaceLlmUsage:
       type: object
       description: "One workspace's month of spend, as an instance admin sees it"
@@ -24158,8 +23830,9 @@ components:
           format: int64
         memberCount:
           type: integer
-          format: int64
-          description: Members on the workspace member list
+          format: int32
+          description: Members the workspace's member list shows. Absent for 1 to
+            4
         ownerLogin:
           type: string
         providerType:
@@ -24174,17 +23847,8 @@ components:
       - displayName
       - hasOwner
       - id
-      - memberCount
       - status
       - workspaceSlug
-    AgentRunHold:
-      type: string
-      enum:
-      - BUDGET
-      - SANDBOX_ROOM
-      - MODEL_POOL
-      - SOURCE
-      - SOURCE_PAUSED
     AiChoice:
       type: string
       enum:
@@ -24314,34 +23978,6 @@ components:
       required:
       - accountId
       - role
-    AuthActivity:
-      type: object
-      properties:
-        account:
-          $ref: "#/components/schemas/AuthAuditAccount"
-        accountId:
-          type: integer
-          format: int64
-        actingAccountId:
-          type: integer
-          format: int64
-        actor:
-          $ref: "#/components/schemas/AuthAuditAccount"
-        eventType:
-          type: string
-        id:
-          type: integer
-          format: int64
-        occurredAt:
-          type: string
-          format: date-time
-        result:
-          type: string
-      required:
-      - eventType
-      - id
-      - occurredAt
-      - result
     AuthAuditAccount:
       type: object
       description: |-
@@ -27840,20 +27476,6 @@ components:
       - id
       - provider
       - receivedAt
-    FeatureFlags:
-      type: object
-      description: Feature flags evaluated for the current user
-      properties:
-        PAGE_EXPERIENCE_METRICS:
-          type: boolean
-          description: The browser measures and reports how page visits feel to the
-            reader
-        PAGE_TOOLS:
-          type: boolean
-          description: Shows the Browser assistant setting and its page tools
-      required:
-      - PAGE_EXPERIENCE_METRICS
-      - PAGE_TOOLS
     FeedbackAccountRef:
       type: object
       description: "Who produced a record, as an administrator sees it; absent once\
@@ -29896,63 +29518,6 @@ components:
           example: "api.openai.com, llm-gateway.example.com"
       required:
       - allowWorkspaceConnections
-    InstanceOverview:
-      type: object
-      properties:
-        activeWorkspaces:
-          type: integer
-          format: int64
-        catalogUpdates:
-          type: integer
-          format: int64
-        checkedAt:
-          type: string
-          format: date-time
-        configuration:
-          type: array
-          items:
-            $ref: "#/components/schemas/ConfigurationFact"
-        email:
-          $ref: "#/components/schemas/EmailStatus"
-        feedbackToCleanUp:
-          type: integer
-          format: int64
-        feedbackToRetry:
-          type: integer
-          format: int64
-        installationsAwaitingApproval:
-          type: integer
-          format: int64
-        models:
-          $ref: "#/components/schemas/SharedModelOverview"
-        ownerlessWorkspaces:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkspaceRepair"
-        recentActivity:
-          type: array
-          items:
-            $ref: "#/components/schemas/AuthActivity"
-        refusedConnections:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkspaceConnectionFault"
-        refusedWorkspaces:
-          type: integer
-          format: int64
-        release:
-          $ref: "#/components/schemas/ReleaseStatus"
-        visibleMemberships:
-          type: integer
-          format: int64
-        workspaceCount:
-          type: integer
-          format: int64
-        workspacesWithoutBudget:
-          type: integer
-          format: int64
-      required:
-      - checkedAt
     IntegrationCatalogEntry:
       type: object
       description: Integration kind availability + connection status for this workspace
@@ -31972,36 +31537,6 @@ components:
       - size
       - totalElements
       - totalPages
-    OffsetPageDTOOwnerCandidate:
-      type: object
-      description: One numbered page of a list
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/OwnerCandidate"
-        page:
-          type: integer
-          format: int32
-          description: "This page's number, from 0"
-        size:
-          type: integer
-          format: int32
-          description: The most rows a page holds
-        totalElements:
-          type: integer
-          format: int64
-          description: Rows in the whole list
-        totalPages:
-          type: integer
-          format: int32
-          description: Pages in the whole list
-      required:
-      - content
-      - page
-      - size
-      - totalElements
-      - totalPages
     OffsetPageDTOProfileReview:
       type: object
       description: One numbered page of a list
@@ -32828,16 +32363,6 @@ components:
       required:
       - connectionId
       - workspaceSlug
-    OwnerCandidate:
-      type: object
-      properties:
-        account:
-          $ref: "#/components/schemas/AccountRef"
-        role:
-          $ref: "#/components/schemas/MembershipWorkspaceRole"
-      required:
-      - account
-      - role
     PackageRef:
       type: object
       properties:
@@ -33378,22 +32903,8 @@ components:
         id:
           type: string
           pattern: "^[1-9][0-9]*$"
-        identity:
-          anyOf:
-          - $ref: "#/components/schemas/PracticeIdentity"
-            description: "The identity of the current version. The upgrade and every\
-              \ write give each version one, so it is null only for a version written\
-              \ outside them"
-          - type: "null"
-          description: "The identity of the current version. The upgrade and every\
-            \ write give each version one, so it is null only for a version written\
-            \ outside them"
         kind:
           type: string
-        portable:
-          type: boolean
-          description: "Whether the identity comes from the catalog, so it means the\
-            \ same in other workspaces"
         position:
           type: integer
           format: int32
@@ -33416,9 +32927,7 @@ components:
       - feedbackMode
       - groupSlug
       - id
-      - identity
       - kind
-      - portable
       - position
       - slug
       - state
@@ -33952,22 +33461,6 @@ components:
       required:
       - figures
       - markdown
-    PracticeIdentity:
-      type: object
-      description: "What the practice's current version judges (ADR 0130). Two versions\
-        \ with one key and one comparability class judge the same thing, in any workspace."
-      properties:
-        comparabilityClass:
-          type: string
-          description: The comparability class. An edit that changes the judgement
-            starts a new class
-        key:
-          type: string
-          description: "The domain-qualified key: <domain>/<key> from the catalog,\
-            \ or local/<workspace>/<practice> for a practice of this workspace"
-      required:
-      - comparabilityClass
-      - key
     PracticeItemTypeOption:
       type: object
       properties:
@@ -38681,9 +38174,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReviewFlowStage"
-        timeouts:
-          type: integer
-          format: int64
         verdict:
           $ref: "#/components/schemas/ReviewPaceVerdict"
       required:
@@ -38691,27 +38181,30 @@ components:
       - holds
       - pace
       - stages
-      - timeouts
       - verdict
     ReviewFlowHold:
       type: object
+      description: "Changes still on hold, grouped by the hour they occurred. The\
+        \ six counts follow the pace timeline."
       properties:
         amount:
           type: integer
           format: int64
+        hourly:
+          type: array
+          items:
+            type: integer
+            format: int64
         oldest:
           type: string
           format: date-time
         reason:
           type: string
-        recent:
-          type: integer
-          format: int64
       required:
       - amount
+      - hourly
       - oldest
       - reason
-      - recent
     ReviewFlowHour:
       type: object
       description: One hour. Open counts reviews at the end of the hour. Finished
@@ -38723,6 +38216,10 @@ components:
         failed:
           type: integer
           format: int64
+        failedTimeouts:
+          type: integer
+          format: int64
+          description: Failures in this hour caused by a time limit.
         finished:
           type: integer
           format: int64
@@ -38735,13 +38232,18 @@ components:
         start:
           type: string
           format: date-time
+        timeouts:
+          type: integer
+          format: int64
       required:
       - arrived
       - failed
+      - failedTimeouts
       - finished
       - open
       - other
       - start
+      - timeouts
     ReviewFlowRun:
       type: object
       properties:
@@ -38761,9 +38263,18 @@ components:
       description: Duration in seconds at the 50th and 90th percentiles of successful
         first attempts over 30 days.
       properties:
+        aboveUsual:
+          type: integer
+          format: int64
+          description: Current count above the stage's usual 90th percentile. Absent
+            without a baseline.
         amount:
           type: integer
           format: int64
+        delayed:
+          type: boolean
+          description: The longest duration is at least twice the 90th percentile
+            and at least ten minutes above it.
         median:
           type: number
           format: double
@@ -38777,6 +38288,7 @@ components:
           format: double
       required:
       - amount
+      - delayed
       - name
     ReviewHealth:
       type: object
@@ -41938,490 +41450,6 @@ components:
             \ what the result calls absent"
         lookedFor:
           type: string
-    ServerActivity:
-      type: object
-      properties:
-        asOf:
-          type: string
-          format: date-time
-        budgetStops:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerActivityBudgetStop"
-        connectionFaults:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerActivityConnectionFault"
-        current:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerActivityDay"
-        previous:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerActivityDay"
-        queue:
-          $ref: "#/components/schemas/ServerActivityQueue"
-        timing:
-          $ref: "#/components/schemas/ServerActivityTiming"
-      required:
-      - asOf
-      - budgetStops
-      - connectionFaults
-      - current
-      - previous
-      - queue
-      - timing
-    ServerActivityBudgetStop:
-      type: object
-      properties:
-        day:
-          type: string
-          format: date-time
-        workspaceId:
-          type: integer
-          format: int64
-        workspaceName:
-          type: string
-      required:
-      - day
-      - workspaceName
-    ServerActivityConnectionFault:
-      type: object
-      properties:
-        action:
-          $ref: "#/components/schemas/ConnectionProblemAction"
-        cause:
-          $ref: "#/components/schemas/ConnectionProblemType"
-        closedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        kind:
-          $ref: "#/components/schemas/IntegrationKind"
-        openedAt:
-          type: string
-          format: date-time
-        workspaceId:
-          type: integer
-          format: int64
-        workspaceName:
-          type: string
-      required:
-      - action
-      - cause
-      - closedAt
-      - kind
-      - openedAt
-      - workspaceId
-      - workspaceName
-    ServerActivityDay:
-      type: object
-      properties:
-        feedback:
-          type:
-          - "null"
-          - integer
-          format: int64
-        from:
-          type: string
-          format: date-time
-        incoming:
-          type:
-          - "null"
-          - integer
-          format: int64
-        reviews:
-          type:
-          - "null"
-          - integer
-          format: int64
-        stoppedForBudget:
-          type:
-          - "null"
-          - integer
-          format: int64
-      required:
-      - feedback
-      - from
-      - incoming
-      - reviews
-      - stoppedForBudget
-    ServerActivityQueue:
-      type: object
-      properties:
-        heldForBudget:
-          type:
-          - "null"
-          - integer
-          format: int64
-        oldestWaitingSince:
-          type:
-          - string
-          - "null"
-          format: date-time
-        running:
-          type:
-          - "null"
-          - integer
-          format: int64
-        waiting:
-          type:
-          - "null"
-          - integer
-          format: int64
-      required:
-      - heldForBudget
-      - oldestWaitingSince
-      - running
-      - waiting
-    ServerActivityTiming:
-      type: object
-      properties:
-        executionShare:
-          type:
-          - number
-          - "null"
-          format: double
-        medianSeconds:
-          type:
-          - number
-          - "null"
-          format: double
-        preparationShare:
-          type:
-          - number
-          - "null"
-          format: double
-        queueShare:
-          type:
-          - number
-          - "null"
-          format: double
-        samples:
-          type:
-          - "null"
-          - integer
-          format: int64
-      required:
-      - executionShare
-      - medianSeconds
-      - preparationShare
-      - queueShare
-      - samples
-    ServerHold:
-      type: object
-      properties:
-        amount:
-          type: integer
-          format: int64
-        cause:
-          type: string
-        oldest:
-          type: string
-          format: date-time
-      required:
-      - amount
-      - cause
-    ServerHour:
-      type: object
-      properties:
-        arrived:
-          type: integer
-          format: int64
-        failed:
-          type: integer
-          format: int64
-        finished:
-          type: integer
-          format: int64
-        open:
-          type: integer
-          format: int64
-        other:
-          type: integer
-          format: int64
-        start:
-          type: string
-          format: date-time
-      required:
-      - arrived
-      - failed
-      - finished
-      - open
-      - other
-      - start
-    ServerInbox:
-      type: object
-      properties:
-        failed:
-          type: integer
-          format: int64
-        lastEventAt:
-          type: string
-          format: date-time
-        medianSeconds:
-          type: number
-          format: double
-        oldest:
-          type: string
-          format: date-time
-        pending:
-          type: integer
-          format: int64
-        provider:
-          $ref: "#/components/schemas/IntegrationKind"
-        received:
-          type: integer
-          format: int64
-        syncedAt:
-          type: string
-          format: date-time
-        workspaceId:
-          type: integer
-          format: int64
-      required:
-      - failed
-      - pending
-      - provider
-      - received
-      - workspaceId
-    ServerModel:
-      type: object
-      properties:
-        calls:
-          type: integer
-          format: int64
-        failed:
-          type: integer
-          format: int64
-        lastFailureAt:
-          type: string
-          format: date-time
-        medianSeconds:
-          type: number
-          format: double
-        modelId:
-          type: integer
-          format: int64
-        name:
-          type: string
-      required:
-      - calls
-      - failed
-      - name
-    ServerOperations:
-      type: object
-      description: "Work and service clocks at one observation, without item, account\
-        \ or conversation content."
-      properties:
-        asOf:
-          type: string
-          format: date-time
-        databaseBytes:
-          type: integer
-          format: int64
-        days:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerReviewDay"
-        inboxes:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerInbox"
-        lastBackupAt:
-          type: string
-          format: date-time
-        models:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerModel"
-        pools:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerPool"
-        sandboxes:
-          $ref: "#/components/schemas/ServerSandboxes"
-        stages:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerStage"
-        volumeBytes:
-          type: integer
-          format: int64
-        workspaces:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerWorkspaceFlow"
-      required:
-      - asOf
-      - days
-      - inboxes
-      - models
-      - pools
-      - stages
-      - workspaces
-    ServerPool:
-      type: object
-      properties:
-        active:
-          type: integer
-          format: int64
-        name:
-          type: string
-        oldest:
-          type: string
-          format: date-time
-        waiting:
-          type: integer
-          format: int64
-      required:
-      - active
-      - name
-      - waiting
-    ServerReviewDay:
-      type: object
-      properties:
-        calls:
-          type: integer
-          format: int64
-        completed:
-          type: integer
-          format: int64
-        confirmedUsd:
-          type: number
-          format: decimal
-        failed:
-          type: integer
-          format: int64
-        medianSeconds:
-          type: number
-          format: double
-        requested:
-          type: integer
-          format: int64
-        start:
-          type: string
-          format: date-time
-        unmeasured:
-          type: integer
-          format: int64
-        waitSeconds:
-          type: number
-          format: double
-      required:
-      - calls
-      - completed
-      - confirmedUsd
-      - failed
-      - requested
-      - start
-      - unmeasured
-    ServerRun:
-      type: object
-      properties:
-        attempt:
-          type: integer
-          format: int32
-        confirmedUsd:
-          type: number
-          format: decimal
-        hold:
-          $ref: "#/components/schemas/AgentRunHold"
-        kind:
-          $ref: "#/components/schemas/ReviewKind"
-        requestedAt:
-          type: string
-          format: date-time
-        since:
-          type: string
-          format: date-time
-        stage:
-          type: string
-      required:
-      - attempt
-      - kind
-      - requestedAt
-      - since
-      - stage
-    ServerSandboxes:
-      type: object
-      properties:
-        limit:
-          type: integer
-          format: int32
-        used:
-          type: integer
-          format: int32
-      required:
-      - limit
-      - used
-    ServerStage:
-      type: object
-      properties:
-        active:
-          type: integer
-          format: int64
-        since:
-          type: string
-          format: date-time
-        slow:
-          type: number
-          format: double
-        stage:
-          type: string
-        typical:
-          type: number
-          format: double
-      required:
-      - active
-      - stage
-    ServerWorkspaceFlow:
-      type: object
-      properties:
-        days:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerReviewDay"
-        holds:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerHold"
-        hours:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerHour"
-        lastCompletedAt:
-          type: string
-          format: date-time
-        lastFeedbackAt:
-          type: string
-          format: date-time
-        lastRequestAt:
-          type: string
-          format: date-time
-        longest:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerRun"
-        name:
-          type: string
-        stages:
-          type: array
-          items:
-            $ref: "#/components/schemas/ServerStage"
-        workspaceId:
-          type: integer
-          format: int64
-      required:
-      - days
-      - holds
-      - hours
-      - longest
-      - name
-      - stages
-      - workspaceId
     SessionClient:
       type: string
       enum:
@@ -42583,38 +41611,6 @@ components:
       - MAJOR
       - MINOR
       - TRIVIAL
-    SharedAdminModel:
-      type: object
-      properties:
-        id:
-          type: integer
-          format: int64
-        name:
-          type: string
-        refusedAt:
-          type: string
-          format: date-time
-      required:
-      - id
-      - name
-    SharedModelOverview:
-      type: object
-      properties:
-        configured:
-          type: integer
-          format: int64
-        confirmedCostUsd:
-          type: number
-          format: decimal
-        costUnavailable:
-          type: boolean
-        refused:
-          type: array
-          items:
-            $ref: "#/components/schemas/SharedAdminModel"
-      required:
-      - configured
-      - refused
     SharedWorkflowTarget:
       type: object
       description: Another practice that uses the same workflow package and gets a
@@ -45003,23 +43999,6 @@ components:
       - conversationReady
       - models
       - practiceReviewsReady
-    WorkspaceConnectionFault:
-      type: object
-      properties:
-        kind:
-          $ref: "#/components/schemas/IntegrationKind"
-        since:
-          type: string
-          format: date-time
-        workspaceId:
-          type: integer
-          format: int64
-        workspaceName:
-          type: string
-      required:
-      - kind
-      - workspaceId
-      - workspaceName
     WorkspaceGroupSplit:
       type: object
       description: "One practice group: how the developers with a standing split across\
@@ -45642,22 +44621,6 @@ components:
       - enabled
       - requiredConnectionIds
       - revision
-    WorkspaceOperationalStatus:
-      type: object
-      properties:
-        integrations:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdminIntegrationHealth"
-        lastSuccessfulSyncAt:
-          type: string
-          format: date-time
-        workspaceId:
-          type: integer
-          format: int64
-      required:
-      - integrations
-      - workspaceId
     WorkspaceOverview:
       type: object
       properties:
@@ -45831,17 +44794,6 @@ components:
       required:
       - displayName
       - slug
-    WorkspaceRepair:
-      type: object
-      properties:
-        id:
-          type: integer
-          format: int64
-        name:
-          type: string
-      required:
-      - id
-      - name
     WorkspaceReviewScope:
       type: object
       properties:

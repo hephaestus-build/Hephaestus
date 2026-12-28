@@ -17,8 +17,14 @@ const meta = preview.meta({
 			other: 0,
 		})),
 		stages: [
-			{ name: "WAITING", amount: 6, oldest: new Date(NOW.getTime() - 600_000), p90: 120 },
-			{ name: "REVIEW", amount: 0 },
+			{
+				name: "WAITING",
+				amount: 6,
+				oldest: new Date(NOW.getTime() - 600_000),
+				p90: 120,
+				delayed: false,
+			},
+			{ name: "REVIEW", amount: 0, delayed: false },
 		],
 	},
 });

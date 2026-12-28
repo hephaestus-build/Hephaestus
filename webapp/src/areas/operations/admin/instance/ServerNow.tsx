@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon, CircleCheckIcon, ClockIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type {
-	ReviewFlowHour,
+	ServerHour,
 	ServerQueueEntry,
 	ServerOperations,
 	ServerStage,
@@ -37,7 +37,7 @@ export type OperationsState = PanelState<{
 
 function combined(flows: ServerWorkspaceFlow[]) {
 	return (flows[0]?.hours ?? []).map((hour, index) => {
-		const point: ReviewFlowHour = {
+		const point: ServerHour = {
 			start: hour.start,
 			arrived: 0,
 			finished: 0,
@@ -58,7 +58,7 @@ function combined(flows: ServerWorkspaceFlow[]) {
 		return point;
 	});
 }
-function total(hours: ReviewFlowHour[], key: "arrived" | "finished" | "failed") {
+function total(hours: ServerHour[], key: "arrived" | "finished" | "failed") {
 	return hours.reduce((sum, h) => sum + h[key], 0);
 }
 function open(flow: ServerWorkspaceFlow) {
@@ -67,7 +67,7 @@ function open(flow: ServerWorkspaceFlow) {
 function outsideRange(stages: ServerStage[]) {
 	return stages.some((s) => s.delayed);
 }
-function growing(hours: ReviewFlowHour[], stages: ServerStage[]) {
+function growing(hours: ServerHour[], stages: ServerStage[]) {
 	const recent = hours.slice(-2);
 	return (
 		stages.some((s) => s.stage === "WAITING" && s.active > 0) &&
@@ -75,7 +75,7 @@ function growing(hours: ReviewFlowHour[], stages: ServerStage[]) {
 		recent.every((h) => h.arrived > h.finished + h.failed + h.other)
 	);
 }
-function stalled(hours: ReviewFlowHour[], stages: ServerStage[], asOf: Date) {
+function stalled(hours: ServerHour[], stages: ServerStage[], asOf: Date) {
 	const recent = hours.slice(-2);
 	return (
 		recent.length === 2 &&

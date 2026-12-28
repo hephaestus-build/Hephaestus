@@ -1,17 +1,17 @@
 import { cn } from "cn";
 import { ArrowRightIcon, ChevronRightIcon, ClockAlertIcon } from "lucide-react";
 import type { ReactNode, ReactElement } from "react";
-import type { ReviewFlowHour, ReviewFlowStage } from "@/api/types.gen";
+import type { ServerHour, ReviewFlowStage } from "@/api/types.gen";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatNumber } from "@/lib/numbers";
-import { elapsedTime, labels, longerThanUsual, stageTime } from "@/lib/review-flow";
+import { elapsedTime, labels, stageTime } from "@/lib/review-flow";
 
 const clock = (date: Date) =>
 	date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
-function HourBars({ p, max }: { p: ReviewFlowHour; max: number }) {
+function HourBars({ p, max }: { p: ServerHour; max: number }) {
 	return (
 		<span className="flex h-6 flex-1 items-end justify-center gap-px border-b">
 			<span
@@ -35,7 +35,7 @@ function HourBars({ p, max }: { p: ReviewFlowHour; max: number }) {
 		</span>
 	);
 }
-function OpenReviews({ pace, scale }: { pace: ReviewFlowHour[]; scale?: number }) {
+function OpenReviews({ pace, scale }: { pace: ServerHour[]; scale?: number }) {
 	const peak = scale ?? Math.max(1, ...pace.map((p) => p.open));
 	const line = pace.map((p, i) => [i * 100 + 50, 30 - (28 * p.open) / peak].join(",")).join(" ");
 	return (
@@ -56,7 +56,7 @@ function History({
 	growingSince,
 	failuresLink,
 }: {
-	pace: ReviewFlowHour[];
+	pace: ServerHour[];
 	growingSince?: Date;
 	failuresLink?: ReactElement;
 }) {
@@ -235,9 +235,16 @@ function History({
 		</Card>
 	);
 }
-type ChartStage = ReviewFlowStage & { delayed?: boolean };
 
-function Stages({ stages, asOf, blocked }: { stages: ChartStage[]; asOf: Date; blocked: boolean }) {
+function Stages({
+	stages,
+	asOf,
+	blocked,
+}: {
+	stages: ReviewFlowStage[];
+	asOf: Date;
+	blocked: boolean;
+}) {
 	return (
 		<ol
 			aria-label="Review stages"
@@ -249,7 +256,7 @@ function Stages({ stages, asOf, blocked }: { stages: ChartStage[]; asOf: Date; b
 				const amount = stage?.amount ?? 0;
 				const since = stage?.oldest;
 				const high = stage?.p90;
-				const slow = stage?.delayed ?? (since != null && longerThanUsual(since, asOf, high));
+				const slow = stage?.delayed === true;
 				const stalled = wait && blocked;
 				const tone = cn(
 					amount === 0 && "text-muted-foreground",
@@ -316,8 +323,8 @@ export function ReviewFlowChart({
 	title,
 	children,
 }: {
-	pace: ReviewFlowHour[];
-	stages: ChartStage[];
+	pace: ServerHour[];
+	stages: ReviewFlowStage[];
 	asOf: Date;
 	growingSince?: Date;
 	blocked?: boolean;

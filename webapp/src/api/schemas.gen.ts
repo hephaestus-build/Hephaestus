@@ -747,32 +747,6 @@ export const AdminAccountViewSchema = {
 	required: ["appRole", "status"],
 } as const;
 
-export const AdminIntegrationHealthSchema = {
-	type: "object",
-	properties: {
-		kind: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		problems: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ConnectionProblemType",
-			},
-		},
-		refused: {
-			type: "boolean",
-		},
-		refusedSince: {
-			type: "string",
-			format: "date-time",
-		},
-		state: {
-			$ref: "#/components/schemas/ConnectionState",
-		},
-	},
-	required: ["kind", "problems", "refused", "state"],
-} as const;
-
 export const AdminLlmUsageReportSchema = {
 	type: "object",
 	description: "Monthly installation and workspace spending for instance administrators",
@@ -806,65 +780,6 @@ export const AdminLlmUsageReportSchema = {
 export const AdminLlmUsageReportInstallationBudgetChoiceSchema = {
 	type: "string",
 	enum: ["NOT_CHOSEN", "UPGRADE", "ADMIN"],
-} as const;
-
-export const AdminWorkspaceDetailsSchema = {
-	type: "object",
-	properties: {
-		integrations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/AdminIntegrationHealth",
-			},
-		},
-		lastSuccessfulSyncAt: {
-			type: "string",
-			format: "date-time",
-		},
-		month: {
-			type: "string",
-		},
-		sharedModels: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/SharedAdminModel",
-			},
-		},
-		usage: {
-			$ref: "#/components/schemas/AdminWorkspaceLlmUsage",
-		},
-		workspace: {
-			$ref: "#/components/schemas/AdminWorkspaceView",
-		},
-	},
-	required: ["integrations", "month", "sharedModels", "usage", "workspace"],
-} as const;
-
-export const AdminWorkspaceHealthSchema = {
-	type: "object",
-	properties: {
-		refusedWorkspaceIds: {
-			type: "array",
-			items: {
-				type: "integer",
-				format: "int64",
-			},
-		},
-		unchosenBudgetWorkspaceIds: {
-			type: "array",
-			items: {
-				type: "integer",
-				format: "int64",
-			},
-		},
-		workspaces: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkspaceOperationalStatus",
-			},
-		},
-	},
-	required: ["refusedWorkspaceIds", "unchosenBudgetWorkspaceIds", "workspaces"],
 } as const;
 
 export const AdminWorkspaceLlmUsageSchema = {
@@ -998,8 +913,8 @@ export const AdminWorkspaceViewSchema = {
 		},
 		memberCount: {
 			type: "integer",
-			format: "int64",
-			description: "Members on the workspace member list",
+			format: "int32",
+			description: "Members the workspace's member list shows. Absent for 1 to 4",
 		},
 		ownerLogin: {
 			type: "string",
@@ -1020,15 +935,9 @@ export const AdminWorkspaceViewSchema = {
 		"displayName",
 		"hasOwner",
 		"id",
-		"memberCount",
 		"status",
 		"workspaceSlug",
 	],
-} as const;
-
-export const AgentRunHoldSchema = {
-	type: "string",
-	enum: ["BUDGET", "SANDBOX_ROOM", "MODEL_POOL", "SOURCE", "SOURCE_PAUSED"],
 } as const;
 
 export const AiChoiceSchema = {
@@ -1193,41 +1102,6 @@ export const AssignRoleRequestSchema = {
 		},
 	},
 	required: ["accountId", "role"],
-} as const;
-
-export const AuthActivitySchema = {
-	type: "object",
-	properties: {
-		account: {
-			$ref: "#/components/schemas/AuthAuditAccount",
-		},
-		accountId: {
-			type: "integer",
-			format: "int64",
-		},
-		actingAccountId: {
-			type: "integer",
-			format: "int64",
-		},
-		actor: {
-			$ref: "#/components/schemas/AuthAuditAccount",
-		},
-		eventType: {
-			type: "string",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		occurredAt: {
-			type: "string",
-			format: "date-time",
-		},
-		result: {
-			type: "string",
-		},
-	},
-	required: ["eventType", "id", "occurredAt", "result"],
 } as const;
 
 export const AuthAuditAccountSchema = {
@@ -5386,22 +5260,6 @@ export const FailedEventSchema = {
 	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
-export const FeatureFlagsSchema = {
-	type: "object",
-	description: "Feature flags evaluated for the current user",
-	properties: {
-		PAGE_EXPERIENCE_METRICS: {
-			type: "boolean",
-			description: "The browser measures and reports how page visits feel to the reader",
-		},
-		PAGE_TOOLS: {
-			type: "boolean",
-			description: "Shows the Browser assistant setting and its page tools",
-		},
-	},
-	required: ["PAGE_EXPERIENCE_METRICS", "PAGE_TOOLS"],
-} as const;
-
 export const FeedbackAccountRefSchema = {
 	type: "object",
 	description:
@@ -7757,86 +7615,6 @@ export const InstanceLlmSettingsSchema = {
 		},
 	},
 	required: ["allowWorkspaceConnections"],
-} as const;
-
-export const InstanceOverviewSchema = {
-	type: "object",
-	properties: {
-		activeWorkspaces: {
-			type: "integer",
-			format: "int64",
-		},
-		catalogUpdates: {
-			type: "integer",
-			format: "int64",
-		},
-		checkedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		configuration: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ConfigurationFact",
-			},
-		},
-		email: {
-			$ref: "#/components/schemas/EmailStatus",
-		},
-		feedbackToCleanUp: {
-			type: "integer",
-			format: "int64",
-		},
-		feedbackToRetry: {
-			type: "integer",
-			format: "int64",
-		},
-		installationsAwaitingApproval: {
-			type: "integer",
-			format: "int64",
-		},
-		models: {
-			$ref: "#/components/schemas/SharedModelOverview",
-		},
-		ownerlessWorkspaces: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkspaceRepair",
-			},
-		},
-		recentActivity: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/AuthActivity",
-			},
-		},
-		refusedConnections: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkspaceConnectionFault",
-			},
-		},
-		refusedWorkspaces: {
-			type: "integer",
-			format: "int64",
-		},
-		release: {
-			$ref: "#/components/schemas/ReleaseStatus",
-		},
-		visibleMemberships: {
-			type: "integer",
-			format: "int64",
-		},
-		workspaceCount: {
-			type: "integer",
-			format: "int64",
-		},
-		workspacesWithoutBudget: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["checkedAt"],
 } as const;
 
 export const IntegrationCatalogEntrySchema = {
@@ -10251,40 +10029,6 @@ export const OffsetPageDTOLlmModelPriceSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
-export const OffsetPageDTOOwnerCandidateSchema = {
-	type: "object",
-	description: "One numbered page of a list",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/OwnerCandidate",
-			},
-		},
-		page: {
-			type: "integer",
-			format: "int32",
-			description: "This page's number, from 0",
-		},
-		size: {
-			type: "integer",
-			format: "int32",
-			description: "The most rows a page holds",
-		},
-		totalElements: {
-			type: "integer",
-			format: "int64",
-			description: "Rows in the whole list",
-		},
-		totalPages: {
-			type: "integer",
-			format: "int32",
-			description: "Pages in the whole list",
-		},
-	},
-	required: ["content", "page", "size", "totalElements", "totalPages"],
-} as const;
-
 export const OffsetPageDTOProfileReviewSchema = {
 	type: "object",
 	description: "One numbered page of a list",
@@ -11263,19 +11007,6 @@ export const OwnerSchema = {
 	required: ["connectionId", "workspaceSlug"],
 } as const;
 
-export const OwnerCandidateSchema = {
-	type: "object",
-	properties: {
-		account: {
-			$ref: "#/components/schemas/AccountRef",
-		},
-		role: {
-			$ref: "#/components/schemas/MembershipWorkspaceRole",
-		},
-	},
-	required: ["account", "role"],
-} as const;
-
 export const PackageRefSchema = {
 	type: "object",
 	properties: {
@@ -11928,27 +11659,8 @@ export const PracticeSchema = {
 			type: "string",
 			pattern: "^[1-9][0-9]*$",
 		},
-		identity: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/PracticeIdentity",
-					description:
-						"The identity of the current version. The upgrade and every write give each version one, so it is null only for a version written outside them",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"The identity of the current version. The upgrade and every write give each version one, so it is null only for a version written outside them",
-		},
 		kind: {
 			type: "string",
-		},
-		portable: {
-			type: "boolean",
-			description:
-				"Whether the identity comes from the catalog, so it means the same in other workspaces",
 		},
 		position: {
 			type: "integer",
@@ -11975,9 +11687,7 @@ export const PracticeSchema = {
 		"feedbackMode",
 		"groupSlug",
 		"id",
-		"identity",
 		"kind",
-		"portable",
 		"position",
 		"slug",
 		"state",
@@ -12683,24 +12393,6 @@ export const PracticeGuideSchema = {
 		},
 	},
 	required: ["figures", "markdown"],
-} as const;
-
-export const PracticeIdentitySchema = {
-	type: "object",
-	description:
-		"What the practice's current version judges (ADR 0130). Two versions with one key and one comparability class judge the same thing, in any workspace.",
-	properties: {
-		comparabilityClass: {
-			type: "string",
-			description: "The comparability class. An edit that changes the judgement starts a new class",
-		},
-		key: {
-			type: "string",
-			description:
-				"The domain-qualified key: <domain>/<key> from the catalog, or local/<workspace>/<practice> for a practice of this workspace",
-		},
-	},
-	required: ["comparabilityClass", "key"],
 } as const;
 
 export const PracticeItemTypeOptionSchema = {
@@ -18558,23 +18250,28 @@ export const ReviewFlowSchema = {
 				$ref: "#/components/schemas/ReviewFlowStage",
 			},
 		},
-		timeouts: {
-			type: "integer",
-			format: "int64",
-		},
 		verdict: {
 			$ref: "#/components/schemas/ReviewPaceVerdict",
 		},
 	},
-	required: ["active", "holds", "pace", "stages", "timeouts", "verdict"],
+	required: ["active", "holds", "pace", "stages", "verdict"],
 } as const;
 
 export const ReviewFlowHoldSchema = {
 	type: "object",
+	description:
+		"Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.",
 	properties: {
 		amount: {
 			type: "integer",
 			format: "int64",
+		},
+		hourly: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
 		},
 		oldest: {
 			type: "string",
@@ -18583,12 +18280,8 @@ export const ReviewFlowHoldSchema = {
 		reason: {
 			type: "string",
 		},
-		recent: {
-			type: "integer",
-			format: "int64",
-		},
 	},
-	required: ["amount", "oldest", "reason", "recent"],
+	required: ["amount", "hourly", "oldest", "reason"],
 } as const;
 
 export const ReviewFlowHourSchema = {
@@ -18603,6 +18296,11 @@ export const ReviewFlowHourSchema = {
 		failed: {
 			type: "integer",
 			format: "int64",
+		},
+		failedTimeouts: {
+			type: "integer",
+			format: "int64",
+			description: "Failures in this hour caused by a time limit.",
 		},
 		finished: {
 			type: "integer",
@@ -18620,8 +18318,21 @@ export const ReviewFlowHourSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		timeouts: {
+			type: "integer",
+			format: "int64",
+		},
 	},
-	required: ["arrived", "failed", "finished", "open", "other", "start"],
+	required: [
+		"arrived",
+		"failed",
+		"failedTimeouts",
+		"finished",
+		"open",
+		"other",
+		"start",
+		"timeouts",
+	],
 } as const;
 
 export const ReviewFlowRunSchema = {
@@ -18646,9 +18357,20 @@ export const ReviewFlowStageSchema = {
 	description:
 		"Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.",
 	properties: {
+		aboveUsual: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Current count above the stage's usual 90th percentile. Absent without a baseline.",
+		},
 		amount: {
 			type: "integer",
 			format: "int64",
+		},
+		delayed: {
+			type: "boolean",
+			description:
+				"The longest duration is at least twice the 90th percentile and at least ten minutes above it.",
 		},
 		median: {
 			type: "number",
@@ -18666,7 +18388,7 @@ export const ReviewFlowStageSchema = {
 			format: "double",
 		},
 	},
-	required: ["amount", "name"],
+	required: ["amount", "delayed", "name"],
 } as const;
 
 export const ReviewHealthSchema = {
@@ -22493,552 +22215,6 @@ export const SearchWarrantSchema = {
 	},
 } as const;
 
-export const ServerActivitySchema = {
-	type: "object",
-	properties: {
-		asOf: {
-			type: "string",
-			format: "date-time",
-		},
-		budgetStops: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerActivityBudgetStop",
-			},
-		},
-		connectionFaults: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerActivityConnectionFault",
-			},
-		},
-		current: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerActivityDay",
-			},
-		},
-		previous: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerActivityDay",
-			},
-		},
-		queue: {
-			$ref: "#/components/schemas/ServerActivityQueue",
-		},
-		timing: {
-			$ref: "#/components/schemas/ServerActivityTiming",
-		},
-	},
-	required: ["asOf", "budgetStops", "connectionFaults", "current", "previous", "queue", "timing"],
-} as const;
-
-export const ServerActivityBudgetStopSchema = {
-	type: "object",
-	properties: {
-		day: {
-			type: "string",
-			format: "date-time",
-		},
-		workspaceId: {
-			type: "integer",
-			format: "int64",
-		},
-		workspaceName: {
-			type: "string",
-		},
-	},
-	required: ["day", "workspaceName"],
-} as const;
-
-export const ServerActivityConnectionFaultSchema = {
-	type: "object",
-	properties: {
-		action: {
-			$ref: "#/components/schemas/ConnectionProblemAction",
-		},
-		cause: {
-			$ref: "#/components/schemas/ConnectionProblemType",
-		},
-		closedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		kind: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		openedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		workspaceId: {
-			type: "integer",
-			format: "int64",
-		},
-		workspaceName: {
-			type: "string",
-		},
-	},
-	required: ["action", "cause", "closedAt", "kind", "openedAt", "workspaceId", "workspaceName"],
-} as const;
-
-export const ServerActivityDaySchema = {
-	type: "object",
-	properties: {
-		feedback: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
-		from: {
-			type: "string",
-			format: "date-time",
-		},
-		incoming: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
-		reviews: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
-		stoppedForBudget: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
-	},
-	required: ["feedback", "from", "incoming", "reviews", "stoppedForBudget"],
-} as const;
-
-export const ServerActivityQueueSchema = {
-	type: "object",
-	properties: {
-		heldForBudget: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
-		oldestWaitingSince: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		running: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
-		waiting: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
-	},
-	required: ["heldForBudget", "oldestWaitingSince", "running", "waiting"],
-} as const;
-
-export const ServerActivityTimingSchema = {
-	type: "object",
-	properties: {
-		executionShare: {
-			type: ["number", "null"],
-			format: "double",
-		},
-		medianSeconds: {
-			type: ["number", "null"],
-			format: "double",
-		},
-		preparationShare: {
-			type: ["number", "null"],
-			format: "double",
-		},
-		queueShare: {
-			type: ["number", "null"],
-			format: "double",
-		},
-		samples: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
-	},
-	required: ["executionShare", "medianSeconds", "preparationShare", "queueShare", "samples"],
-} as const;
-
-export const ServerHoldSchema = {
-	type: "object",
-	properties: {
-		amount: {
-			type: "integer",
-			format: "int64",
-		},
-		cause: {
-			type: "string",
-		},
-		oldest: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["amount", "cause"],
-} as const;
-
-export const ServerHourSchema = {
-	type: "object",
-	properties: {
-		arrived: {
-			type: "integer",
-			format: "int64",
-		},
-		failed: {
-			type: "integer",
-			format: "int64",
-		},
-		finished: {
-			type: "integer",
-			format: "int64",
-		},
-		open: {
-			type: "integer",
-			format: "int64",
-		},
-		other: {
-			type: "integer",
-			format: "int64",
-		},
-		start: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["arrived", "failed", "finished", "open", "other", "start"],
-} as const;
-
-export const ServerInboxSchema = {
-	type: "object",
-	properties: {
-		failed: {
-			type: "integer",
-			format: "int64",
-		},
-		lastEventAt: {
-			type: "string",
-			format: "date-time",
-		},
-		medianSeconds: {
-			type: "number",
-			format: "double",
-		},
-		oldest: {
-			type: "string",
-			format: "date-time",
-		},
-		pending: {
-			type: "integer",
-			format: "int64",
-		},
-		provider: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		received: {
-			type: "integer",
-			format: "int64",
-		},
-		syncedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		workspaceId: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["failed", "pending", "provider", "received", "workspaceId"],
-} as const;
-
-export const ServerModelSchema = {
-	type: "object",
-	properties: {
-		calls: {
-			type: "integer",
-			format: "int64",
-		},
-		failed: {
-			type: "integer",
-			format: "int64",
-		},
-		lastFailureAt: {
-			type: "string",
-			format: "date-time",
-		},
-		medianSeconds: {
-			type: "number",
-			format: "double",
-		},
-		modelId: {
-			type: "integer",
-			format: "int64",
-		},
-		name: {
-			type: "string",
-		},
-	},
-	required: ["calls", "failed", "name"],
-} as const;
-
-export const ServerOperationsSchema = {
-	type: "object",
-	description:
-		"Work and service clocks at one observation, without item, account or conversation content.",
-	properties: {
-		asOf: {
-			type: "string",
-			format: "date-time",
-		},
-		databaseBytes: {
-			type: "integer",
-			format: "int64",
-		},
-		days: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerReviewDay",
-			},
-		},
-		inboxes: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerInbox",
-			},
-		},
-		lastBackupAt: {
-			type: "string",
-			format: "date-time",
-		},
-		models: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerModel",
-			},
-		},
-		pools: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerPool",
-			},
-		},
-		sandboxes: {
-			$ref: "#/components/schemas/ServerSandboxes",
-		},
-		stages: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerStage",
-			},
-		},
-		volumeBytes: {
-			type: "integer",
-			format: "int64",
-		},
-		workspaces: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerWorkspaceFlow",
-			},
-		},
-	},
-	required: ["asOf", "days", "inboxes", "models", "pools", "stages", "workspaces"],
-} as const;
-
-export const ServerPoolSchema = {
-	type: "object",
-	properties: {
-		active: {
-			type: "integer",
-			format: "int64",
-		},
-		name: {
-			type: "string",
-		},
-		oldest: {
-			type: "string",
-			format: "date-time",
-		},
-		waiting: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["active", "name", "waiting"],
-} as const;
-
-export const ServerReviewDaySchema = {
-	type: "object",
-	properties: {
-		calls: {
-			type: "integer",
-			format: "int64",
-		},
-		completed: {
-			type: "integer",
-			format: "int64",
-		},
-		confirmedUsd: {
-			type: "number",
-			format: "decimal",
-		},
-		failed: {
-			type: "integer",
-			format: "int64",
-		},
-		medianSeconds: {
-			type: "number",
-			format: "double",
-		},
-		requested: {
-			type: "integer",
-			format: "int64",
-		},
-		start: {
-			type: "string",
-			format: "date-time",
-		},
-		unmeasured: {
-			type: "integer",
-			format: "int64",
-		},
-		waitSeconds: {
-			type: "number",
-			format: "double",
-		},
-	},
-	required: ["calls", "completed", "confirmedUsd", "failed", "requested", "start", "unmeasured"],
-} as const;
-
-export const ServerRunSchema = {
-	type: "object",
-	properties: {
-		attempt: {
-			type: "integer",
-			format: "int32",
-		},
-		confirmedUsd: {
-			type: "number",
-			format: "decimal",
-		},
-		hold: {
-			$ref: "#/components/schemas/AgentRunHold",
-		},
-		kind: {
-			$ref: "#/components/schemas/ReviewKind",
-		},
-		requestedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		since: {
-			type: "string",
-			format: "date-time",
-		},
-		stage: {
-			type: "string",
-		},
-	},
-	required: ["attempt", "kind", "requestedAt", "since", "stage"],
-} as const;
-
-export const ServerSandboxesSchema = {
-	type: "object",
-	properties: {
-		limit: {
-			type: "integer",
-			format: "int32",
-		},
-		used: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["limit", "used"],
-} as const;
-
-export const ServerStageSchema = {
-	type: "object",
-	properties: {
-		active: {
-			type: "integer",
-			format: "int64",
-		},
-		since: {
-			type: "string",
-			format: "date-time",
-		},
-		slow: {
-			type: "number",
-			format: "double",
-		},
-		stage: {
-			type: "string",
-		},
-		typical: {
-			type: "number",
-			format: "double",
-		},
-	},
-	required: ["active", "stage"],
-} as const;
-
-export const ServerWorkspaceFlowSchema = {
-	type: "object",
-	properties: {
-		days: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerReviewDay",
-			},
-		},
-		holds: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerHold",
-			},
-		},
-		hours: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerHour",
-			},
-		},
-		lastCompletedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		lastFeedbackAt: {
-			type: "string",
-			format: "date-time",
-		},
-		lastRequestAt: {
-			type: "string",
-			format: "date-time",
-		},
-		longest: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerRun",
-			},
-		},
-		name: {
-			type: "string",
-		},
-		stages: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ServerStage",
-			},
-		},
-		workspaceId: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["days", "holds", "hours", "longest", "name", "stages", "workspaceId"],
-} as const;
-
 export const SessionClientSchema = {
 	type: "string",
 	enum: ["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"],
@@ -23230,48 +22406,6 @@ export const SetReviewScheduleEnabledRequestSchema = {
 export const SeveritySchema = {
 	type: "string",
 	enum: ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"],
-} as const;
-
-export const SharedAdminModelSchema = {
-	type: "object",
-	properties: {
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		name: {
-			type: "string",
-		},
-		refusedAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["id", "name"],
-} as const;
-
-export const SharedModelOverviewSchema = {
-	type: "object",
-	properties: {
-		configured: {
-			type: "integer",
-			format: "int64",
-		},
-		confirmedCostUsd: {
-			type: "number",
-			format: "decimal",
-		},
-		costUnavailable: {
-			type: "boolean",
-		},
-		refused: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/SharedAdminModel",
-			},
-		},
-	},
-	required: ["configured", "refused"],
 } as const;
 
 export const SharedWorkflowTargetSchema = {
@@ -26060,27 +25194,6 @@ export const WorkspaceAiOptionSchema = {
 	required: ["choice", "conversationReady", "models", "practiceReviewsReady"],
 } as const;
 
-export const WorkspaceConnectionFaultSchema = {
-	type: "object",
-	properties: {
-		kind: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		since: {
-			type: "string",
-			format: "date-time",
-		},
-		workspaceId: {
-			type: "integer",
-			format: "int64",
-		},
-		workspaceName: {
-			type: "string",
-		},
-	},
-	required: ["kind", "workspaceId", "workspaceName"],
-} as const;
-
 export const WorkspaceGroupSplitSchema = {
 	type: "object",
 	description:
@@ -26810,27 +25923,6 @@ export const WorkspaceOnboardingSettingsSchema = {
 	required: ["enabled", "requiredConnectionIds", "revision"],
 } as const;
 
-export const WorkspaceOperationalStatusSchema = {
-	type: "object",
-	properties: {
-		integrations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/AdminIntegrationHealth",
-			},
-		},
-		lastSuccessfulSyncAt: {
-			type: "string",
-			format: "date-time",
-		},
-		workspaceId: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["integrations", "workspaceId"],
-} as const;
-
 export const WorkspaceOverviewSchema = {
 	type: "object",
 	properties: {
@@ -27051,20 +26143,6 @@ export const WorkspaceRefSchema = {
 		},
 	},
 	required: ["displayName", "slug"],
-} as const;
-
-export const WorkspaceRepairSchema = {
-	type: "object",
-	properties: {
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		name: {
-			type: "string",
-		},
-	},
-	required: ["id", "name"],
 } as const;
 
 export const WorkspaceReviewScopeSchema = {
