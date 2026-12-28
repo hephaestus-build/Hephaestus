@@ -584,6 +584,32 @@ void test("an answer suppresses other tool calls beside it", async (t) => {
 	assert.deepEqual(result.answer, { value: "only" });
 });
 
+void test("the task selects four tools without changing the next task's six", async (t) => {
+	const { run } = await agent(t, [
+		(request) => {
+			assert.deepEqual(
+				getCurrentTools(request.messages)
+					.map(({ name }) => name)
+					.toSorted(),
+				["answer", "find", "grep", "read", "run"],
+			);
+			return answer("four");
+		},
+		(request) => {
+			assert.deepEqual(
+				getCurrentTools(request.messages)
+					.map(({ name }) => name)
+					.toSorted(),
+				["answer", "bash", "codemode", "find", "grep", "ls", "read"],
+			);
+			return answer("six");
+		},
+	]);
+	const four = { ...fixture, toolSet: "four" as const };
+	await run(four);
+	await run(fixture);
+});
+
 void test("the four-tool model runs a program through the task", async (t) => {
 	const { run } = await agent(
 		t,
