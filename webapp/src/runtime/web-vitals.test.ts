@@ -81,6 +81,7 @@ async function land(...routeIds: string[]) {
 	const stub = routerAt(...routeIds);
 	reportVisitVitals(stub.router);
 	stub.resolve();
+	await vi.dynamicImportSettled();
 	return stub;
 }
 

@@ -30,6 +30,7 @@ function readConfigRecord(): z.infer<typeof configRecord> | undefined {
 }
 
 const record = readConfigRecord();
+const devFlags = typeof __DEV_FLAGS__ === "undefined" ? undefined : __DEV_FLAGS__;
 
 /** The CSRF double-submit cookie of a deployment, which the `prod` profile requires to be secure. */
 const SECURE_XSRF_COOKIE_NAME = "__Host-XSRF-TOKEN";
@@ -67,11 +68,11 @@ const environment = {
 	/** The operator's switch for browser fault reports. Anonymous pages read it here, not from the reader's flags. */
 	browserFaultReports: record
 		? (record.browserFaultReports ?? false)
-		: __DEV_FLAGS__.browserFaultReports,
+		: (devFlags?.browserFaultReports ?? false),
 	pageExperienceMetrics: record
 		? (record.pageExperienceMetrics ?? false)
-		: __DEV_FLAGS__.pageExperienceMetrics,
-	pageTools: record ? (record.pageTools ?? false) : __DEV_FLAGS__.pageTools,
+		: (devFlags?.pageExperienceMetrics ?? false),
+	pageTools: record ? (record.pageTools ?? false) : (devFlags?.pageTools ?? false),
 
 	/** Whether Hephaestus in numbers was on when the server wrote this page. */
 	publicUsage: record?.publicUsage ?? false,
