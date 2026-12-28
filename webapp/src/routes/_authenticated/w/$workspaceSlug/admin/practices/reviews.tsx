@@ -13,7 +13,6 @@ import {
 	getFeedbackSettingsOptions,
 	getPracticeSettingsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { FeedbackSendingStatus } from "@/areas/practices/admin/practices/FeedbackSendingStatus";
 import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
 import { recordLevel, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
@@ -33,6 +32,7 @@ import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSearchState } from "@/lib/search-params";
 

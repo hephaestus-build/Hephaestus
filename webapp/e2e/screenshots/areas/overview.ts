@@ -3,8 +3,10 @@ import { HttpResponse, http } from "msw";
 import type { WorkspaceMembership, WorkspaceOverview } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
+import { NOW, WORKSPACE, story } from "../story";
+
 const orbitOverview = {
-	checkedAt: "2026-10-20T09:30:00Z",
+	checkedAt: NOW.toISOString(),
 	reviews: { automatic: true, onRequest: true, sourceReady: true, faults: [] },
 	feedback: { paused: false, automatic: true, onRequest: false, workCopyEnabled: true },
 	models: {
@@ -23,7 +25,7 @@ const orbitOverview = {
 				tool: "SLACK",
 				cause: "CREDENTIAL_REFUSED",
 				action: "RECONNECT",
-				openedAt: "2026-10-19T09:30:00Z",
+				openedAt: story.slackRefusedSince,
 			},
 		],
 	},
@@ -36,7 +38,7 @@ const orbitOverview = {
 
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
 	const canAdminister = instanceAdmin || role === "ADMIN" || role === "OWNER";
-	const base = "*/workspaces/orbit/overview";
+	const base = `*/workspaces/${WORKSPACE}/overview`;
 	return [
 		http.get(base, () =>
 			canAdminister ? HttpResponse.json(orbitOverview) : new HttpResponse(null, { status: 403 }),

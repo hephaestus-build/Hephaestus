@@ -3992,11 +3992,8 @@ components:
       type: object
       description: |-
         What a read-only check of one submitted result found that a correction can answer. A check stores no result and
-         withholds nothing. <code>correctable</code> is true when the attempt grants this candidate a correction, or did before.
-         Staging checks the result again.
+         withholds nothing. Staging checks the result again.
       properties:
-        correctable:
-          type: boolean
         practiceSlug:
           type: string
         refusals:
@@ -4004,7 +4001,6 @@ components:
           items:
             $ref: "#/components/schemas/Refusal"
       required:
-        - correctable
         - practiceSlug
         - refusals
     ResultCoverage:
