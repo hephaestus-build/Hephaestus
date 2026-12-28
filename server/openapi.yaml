@@ -135,6 +135,7 @@ tags:
 - description: "Workspace-scoped \"bring your own\" AI provider connections, models\
     \ and settings"
   name: Workspace LLM
+- name: Workspace People
 - description: What an admin still has to set up in a workspace
   name: Workspace Setup
 - description: Problems that need a workspace admin
@@ -8661,6 +8662,14 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: repo
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
       responses:
         "200":
           content:
@@ -14976,6 +14985,18 @@ paths:
         schema:
           type: boolean
           default: false
+      - in: query
+        name: hidden
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: former
+        required: false
+        schema:
+          type: boolean
+          default: false
       - description: Zero-based page index (0..N)
         in: query
         name: page
@@ -16509,6 +16530,119 @@ paths:
       summary: Update workspace admin passkey policy
       tags:
       - workspace-passkey-policy
+  /workspaces/{workspaceSlug}/people:
+    get:
+      operationId: listWorkspacePeople
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 0
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+          exclusiveMinimum: 0
+      - description: Zero-based page index (0..N)
+        in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - description: The size of the page to be returned
+        in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          default: 30
+          minimum: 1
+      - description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        in: query
+        name: sort
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffsetPageDTOWorkspacePerson"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List people in the workspace
+      tags:
+      - Workspace People
+  /workspaces/{workspaceSlug}/people/{personId}:
+    get:
+      operationId: getWorkspacePerson
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: personId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspacePerson"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a person in the workspace
+      tags:
+      - Workspace People
   /workspaces/{workspaceSlug}/practice-catalog/adoption:
     get:
       operationId: listAdoptablePractices
@@ -18699,6 +18833,55 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List items in the workspace
+      tags:
+      - item
+  /workspaces/{workspaceSlug}/practices/items/own-feedback-links:
+    get:
+      operationId: getOwnWorkFeedbackLinks
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: workId
+        required: true
+        schema:
+          type: array
+          items:
+            type: integer
+            format: int64
+            exclusiveMinimum: 0
+          maxItems: 250
+          minItems: 0
+          uniqueItems: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OwnWorkFeedbackLink"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Find your feedback on the listed work
       tags:
       - item
   /workspaces/{workspaceSlug}/practices/items/{itemId}/facts:
@@ -24973,6 +25156,47 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Update team visibility
+      tags:
+      - Teams
+  /workspaces/{workspaceSlug}/teams/{teamId}:
+    get:
+      operationId: getWorkspaceTeam
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamInfo"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a team in the workspace
       tags:
       - Teams
   /workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}:
@@ -34445,6 +34669,36 @@ components:
       - size
       - totalElements
       - totalPages
+    OffsetPageDTOWorkspacePerson:
+      type: object
+      description: One numbered page of a list
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspacePerson"
+        page:
+          type: integer
+          format: int32
+          description: "This page's number, from 0"
+        size:
+          type: integer
+          format: int32
+          description: The most rows a page holds
+        totalElements:
+          type: integer
+          format: int64
+          description: Rows in the whole list
+        totalPages:
+          type: integer
+          format: int32
+          description: Pages in the whole list
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
     OmissionReason:
       type: string
       enum:
@@ -34872,6 +35126,18 @@ components:
       - OPEN
       - DONE
       - LEFT_OUT
+    OwnWorkFeedbackLink:
+      type: object
+      properties:
+        itemId:
+          type: string
+          pattern: "^[1-9][0-9]*$"
+        workId:
+          type: integer
+          format: int64
+      required:
+      - itemId
+      - workId
     Owner:
       type: object
       properties:
@@ -44841,6 +45107,17 @@ components:
       - COMPOSED
       - NOT_COMPOSED
       - STALE
+    TeamName:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+      required:
+      - id
+      - name
     TeamPrivacy:
       type: string
       enum:
@@ -47616,6 +47893,35 @@ components:
       - assuranceEnforced
       - instanceRequired
       - required
+    WorkspacePerson:
+      type: object
+      properties:
+        avatarUrl:
+          type: string
+        formerMember:
+          type: boolean
+        id:
+          type: string
+        login:
+          type: string
+        name:
+          type: string
+        profileUrl:
+          type: string
+        teams:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamName"
+        workAuthorId:
+          type: integer
+          format: int64
+        workKind:
+          $ref: "#/components/schemas/ActivityContributorKind"
+      required:
+      - formerMember
+      - id
+      - name
+      - teams
     WorkspacePracticeSplit:
       type: object
       description: "One practice of a group: how the developers with a standing split,\

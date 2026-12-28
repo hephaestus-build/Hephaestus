@@ -629,6 +629,9 @@ import type {
 	GetOwnReviewData,
 	GetOwnReviewErrors,
 	GetOwnReviewResponses,
+	GetOwnWorkFeedbackLinksData,
+	GetOwnWorkFeedbackLinksErrors,
+	GetOwnWorkFeedbackLinksResponses,
 	GetPasskeyRegistrationOptionsData,
 	GetPasskeyRegistrationOptionsErrors,
 	GetPasskeyRegistrationOptionsResponses,
@@ -814,6 +817,9 @@ import type {
 	GetWorkspacePasskeyPolicyData,
 	GetWorkspacePasskeyPolicyErrors,
 	GetWorkspacePasskeyPolicyResponses,
+	GetWorkspacePersonData,
+	GetWorkspacePersonErrors,
+	GetWorkspacePersonResponses,
 	GetWorkspacePublicActivitySettingsData,
 	GetWorkspacePublicActivitySettingsErrors,
 	GetWorkspacePublicActivitySettingsResponses,
@@ -827,6 +833,9 @@ import type {
 	GetWorkspaceSyncProgressData,
 	GetWorkspaceSyncProgressErrors,
 	GetWorkspaceSyncProgressResponses,
+	GetWorkspaceTeamData,
+	GetWorkspaceTeamErrors,
+	GetWorkspaceTeamResponses,
 	GrantSlackPersonalContextData,
 	GrantSlackPersonalContextErrors,
 	GrantSlackPersonalContextResponses,
@@ -1049,6 +1058,9 @@ import type {
 	ListWorkspaceNoticesData,
 	ListWorkspaceNoticesErrors,
 	ListWorkspaceNoticesResponses,
+	ListWorkspacePeopleData,
+	ListWorkspacePeopleErrors,
+	ListWorkspacePeopleResponses,
 	ListWorkspacesData,
 	ListWorkspacesErrors,
 	ListWorkspacesResponses,
@@ -9802,6 +9814,50 @@ export const updateWorkspacePasskeyPolicy = <ThrowOnError extends boolean = fals
 	});
 
 /**
+ * List people in the workspace
+ */
+export const listWorkspacePeople = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkspacePeopleData, ThrowOnError>,
+): RequestResult<ListWorkspacePeopleResponses, ListWorkspacePeopleErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListWorkspacePeopleResponses,
+		ListWorkspacePeopleErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people",
+		...options,
+	});
+
+/**
+ * Read a person in the workspace
+ */
+export const getWorkspacePerson = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspacePersonData, ThrowOnError>,
+): RequestResult<GetWorkspacePersonResponses, GetWorkspacePersonErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetWorkspacePersonResponses,
+		GetWorkspacePersonErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people/{personId}",
+		...options,
+	});
+
+/**
  * List practices available for adoption
  */
 export const listAdoptablePractices = <ThrowOnError extends boolean = false>(
@@ -10826,6 +10882,28 @@ export const listReviewItems = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/items",
+		...options,
+	});
+
+/**
+ * Find your feedback on the listed work
+ */
+export const getOwnWorkFeedbackLinks = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnWorkFeedbackLinksData, ThrowOnError>,
+): RequestResult<GetOwnWorkFeedbackLinksResponses, GetOwnWorkFeedbackLinksErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOwnWorkFeedbackLinksResponses,
+		GetOwnWorkFeedbackLinksErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/items/own-feedback-links",
 		...options,
 	});
 
@@ -13359,6 +13437,24 @@ export const updateTeamVisibility = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Read a team in the workspace
+ */
+export const getWorkspaceTeam = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceTeamData, ThrowOnError>,
+): RequestResult<GetWorkspaceTeamResponses, GetWorkspaceTeamErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkspaceTeamResponses, GetWorkspaceTeamErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/teams/{teamId}",
+		...options,
 	});
 
 /**

@@ -10981,6 +10981,40 @@ export const OffsetPageDTOWorkspaceMembershipSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
+export const OffsetPageDTOWorkspacePersonSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspacePerson",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
 export const OmissionReasonSchema = {
 	type: "string",
 	enum: [
@@ -11469,6 +11503,21 @@ export const OwnMilestoneSchema = {
 export const OwnMilestoneStatusSchema = {
 	type: "string",
 	enum: ["OPEN", "DONE", "LEFT_OUT"],
+} as const;
+
+export const OwnWorkFeedbackLinkSchema = {
+	type: "object",
+	properties: {
+		itemId: {
+			type: "string",
+			pattern: "^[1-9][0-9]*$",
+		},
+		workId: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["itemId", "workId"],
 } as const;
 
 export const OwnerSchema = {
@@ -23654,6 +23703,20 @@ export const TeamMentorMessageStatusSchema = {
 	enum: ["COMPOSED", "NOT_COMPOSED", "STALE"],
 } as const;
 
+export const TeamNameSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["id", "name"],
+} as const;
+
 export const TeamPrivacySchema = {
 	type: "string",
 	enum: ["SECRET", "VISIBLE"],
@@ -26882,6 +26945,44 @@ export const WorkspacePasskeyPolicySchema = {
 		},
 	},
 	required: ["assuranceEnforced", "instanceRequired", "required"],
+} as const;
+
+export const WorkspacePersonSchema = {
+	type: "object",
+	properties: {
+		avatarUrl: {
+			type: "string",
+		},
+		formerMember: {
+			type: "boolean",
+		},
+		id: {
+			type: "string",
+		},
+		login: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+		profileUrl: {
+			type: "string",
+		},
+		teams: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamName",
+			},
+		},
+		workAuthorId: {
+			type: "integer",
+			format: "int64",
+		},
+		workKind: {
+			$ref: "#/components/schemas/ActivityContributorKind",
+		},
+	},
+	required: ["formerMember", "id", "name", "teams"],
 } as const;
 
 export const WorkspacePracticeSplitSchema = {

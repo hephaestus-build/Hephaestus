@@ -561,6 +561,10 @@ export {
 } from "./react-query/getOwnPracticeStandings.gen.js";
 export { getOwnResultOptions, getOwnResultQueryKey } from "./react-query/getOwnResult.gen.js";
 export { getOwnReviewOptions, getOwnReviewQueryKey } from "./react-query/getOwnReview.gen.js";
+export {
+	getOwnWorkFeedbackLinksOptions,
+	getOwnWorkFeedbackLinksQueryKey,
+} from "./react-query/getOwnWorkFeedbackLinks.gen.js";
 export { getPasskeyRegistrationOptionsMutation } from "./react-query/getPasskeyRegistrationOptions.gen.js";
 export {
 	getPasskeyStatusOptions,
@@ -772,6 +776,10 @@ export {
 	getWorkspacePasskeyPolicyQueryKey,
 } from "./react-query/getWorkspacePasskeyPolicy.gen.js";
 export {
+	getWorkspacePersonOptions,
+	getWorkspacePersonQueryKey,
+} from "./react-query/getWorkspacePerson.gen.js";
+export {
 	getWorkspacePublicActivitySettingsOptions,
 	getWorkspacePublicActivitySettingsQueryKey,
 } from "./react-query/getWorkspacePublicActivitySettings.gen.js";
@@ -787,6 +795,10 @@ export {
 	getWorkspaceSyncProgressOptions,
 	getWorkspaceSyncProgressQueryKey,
 } from "./react-query/getWorkspaceSyncProgress.gen.js";
+export {
+	getWorkspaceTeamOptions,
+	getWorkspaceTeamQueryKey,
+} from "./react-query/getWorkspaceTeam.gen.js";
 export { grantSlackPersonalContextMutation } from "./react-query/grantSlackPersonalContext.gen.js";
 export { joinTeamProjectMutation } from "./react-query/joinTeamProject.gen.js";
 export { keepMyProductFeedbackPrivateMutation } from "./react-query/keepMyProductFeedbackPrivate.gen.js";
@@ -1099,6 +1111,12 @@ export {
 	listWorkspaceNoticesOptions,
 	listWorkspaceNoticesQueryKey,
 } from "./react-query/listWorkspaceNotices.gen.js";
+export {
+	listWorkspacePeopleInfiniteOptions,
+	listWorkspacePeopleInfiniteQueryKey,
+	listWorkspacePeopleOptions,
+	listWorkspacePeopleQueryKey,
+} from "./react-query/listWorkspacePeople.gen.js";
 export { listWorkspacesOptions, listWorkspacesQueryKey } from "./react-query/listWorkspaces.gen.js";
 export { logoutMutation } from "./react-query/logout.gen.js";
 export { logoutClientSessionMutation } from "./react-query/logoutClientSession.gen.js";

@@ -5786,6 +5786,29 @@ export type OffsetPageDtoWorkspaceMembership = {
 	totalPages: number;
 };
 
+/**
+ * One numbered page of a list
+ */
+export type OffsetPageDtoWorkspacePerson = {
+	content: Array<WorkspacePerson>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
 export type OmissionReason =
 	| "selection"
 	| "truncated"
@@ -6071,6 +6094,11 @@ export type OwnMilestone = {
 };
 
 export type OwnMilestoneStatus = "OPEN" | "DONE" | "LEFT_OUT";
+
+export type OwnWorkFeedbackLink = {
+	itemId: string;
+	workId: number;
+};
 
 export type Owner = {
 	connectionId: number;
@@ -10907,6 +10935,11 @@ export type TeamLeftOut = {
 
 export type TeamMentorMessageStatus = "COMPOSED" | "NOT_COMPOSED" | "STALE";
 
+export type TeamName = {
+	id: number;
+	name: string;
+};
+
 export type TeamPrivacy = "SECRET" | "VISIBLE";
 
 /**
@@ -12859,6 +12892,18 @@ export type WorkspacePasskeyPolicy = {
 	assuranceEnforced: boolean;
 	instanceRequired: boolean;
 	required: boolean;
+};
+
+export type WorkspacePerson = {
+	avatarUrl?: string;
+	formerMember: boolean;
+	id: string;
+	login?: string;
+	name: string;
+	profileUrl?: string;
+	teams: Array<TeamName>;
+	workAuthorId?: number;
+	workKind?: ActivityContributorKind;
 };
 
 /**
@@ -20697,7 +20742,9 @@ export type GetOpenWorkData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		repo?: Array<string>;
+	};
 	url: "/workspaces/{workspaceSlug}/activity/me/open-work";
 };
 
@@ -25407,6 +25454,8 @@ export type ListMembershipsData = {
 		 * Only current members whose account is active
 		 */
 		active?: boolean;
+		hidden?: boolean;
+		former?: boolean;
 		/**
 		 * Zero-based page index (0..N)
 		 */
@@ -26696,6 +26745,92 @@ export type UpdateWorkspacePasskeyPolicyResponses = {
 
 export type UpdateWorkspacePasskeyPolicyResponse =
 	UpdateWorkspacePasskeyPolicyResponses[keyof UpdateWorkspacePasskeyPolicyResponses];
+
+export type ListWorkspacePeopleData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		q?: string;
+		team?: string;
+		/**
+		 * Zero-based page index (0..N)
+		 */
+		page?: number;
+		/**
+		 * The size of the page to be returned
+		 */
+		size?: number;
+		/**
+		 * Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.
+		 */
+		sort?: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/people";
+};
+
+export type ListWorkspacePeopleErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkspacePeopleError = ListWorkspacePeopleErrors[keyof ListWorkspacePeopleErrors];
+
+export type ListWorkspacePeopleResponses = {
+	/**
+	 * OK
+	 */
+	200: OffsetPageDtoWorkspacePerson;
+};
+
+export type ListWorkspacePeopleResponse =
+	ListWorkspacePeopleResponses[keyof ListWorkspacePeopleResponses];
+
+export type GetWorkspacePersonData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		personId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/people/{personId}";
+};
+
+export type GetWorkspacePersonErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspacePersonError = GetWorkspacePersonErrors[keyof GetWorkspacePersonErrors];
+
+export type GetWorkspacePersonResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspacePerson;
+};
+
+export type GetWorkspacePersonResponse =
+	GetWorkspacePersonResponses[keyof GetWorkspacePersonResponses];
 
 export type ListAdoptablePracticesData = {
 	body?: never;
@@ -28500,6 +28635,44 @@ export type ListReviewItemsResponses = {
 };
 
 export type ListReviewItemsResponse = ListReviewItemsResponses[keyof ListReviewItemsResponses];
+
+export type GetOwnWorkFeedbackLinksData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		workId: Array<number>;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/items/own-feedback-links";
+};
+
+export type GetOwnWorkFeedbackLinksErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOwnWorkFeedbackLinksError =
+	GetOwnWorkFeedbackLinksErrors[keyof GetOwnWorkFeedbackLinksErrors];
+
+export type GetOwnWorkFeedbackLinksResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<OwnWorkFeedbackLink>;
+};
+
+export type GetOwnWorkFeedbackLinksResponse =
+	GetOwnWorkFeedbackLinksResponses[keyof GetOwnWorkFeedbackLinksResponses];
 
 export type GetItemFactsData = {
 	body?: never;
@@ -33167,6 +33340,41 @@ export type UpdateTeamVisibilityResponses = {
 	 */
 	200: unknown;
 };
+
+export type GetWorkspaceTeamData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/teams/{teamId}";
+};
+
+export type GetWorkspaceTeamErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceTeamError = GetWorkspaceTeamErrors[keyof GetWorkspaceTeamErrors];
+
+export type GetWorkspaceTeamResponses = {
+	/**
+	 * OK
+	 */
+	200: TeamInfo;
+};
+
+export type GetWorkspaceTeamResponse = GetWorkspaceTeamResponses[keyof GetWorkspaceTeamResponses];
 
 export type RemoveLabelFromTeamData = {
 	body?: never;

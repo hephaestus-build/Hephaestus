@@ -3388,6 +3388,11 @@ export const zOwnMilestone = z.object({
 	status: zOwnMilestoneStatus,
 });
 
+export const zOwnWorkFeedbackLink = z.object({
+	itemId: z.string().regex(/^[1-9][0-9]*$/),
+	workId: z.int(),
+});
+
 export const zOwner = z.object({
 	connectionId: z.int(),
 	workspaceSlug: z.string(),
@@ -7466,6 +7471,11 @@ export const zTeamDiscussion = z.object({
 	threadId: z.uuid().optional(),
 });
 
+export const zTeamName = z.object({
+	id: z.int(),
+	name: z.string(),
+});
+
 export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
 
 /**
@@ -9668,6 +9678,38 @@ export const zWorkspacePasskeyPolicy = z.object({
 	assuranceEnforced: z.boolean(),
 	instanceRequired: z.boolean(),
 	required: z.boolean(),
+});
+
+export const zWorkspacePerson = z.object({
+	avatarUrl: z.string().optional(),
+	formerMember: z.boolean(),
+	id: z.string(),
+	login: z.string().optional(),
+	name: z.string(),
+	profileUrl: z.string().optional(),
+	teams: z.array(zTeamName),
+	workAuthorId: z.int().optional(),
+	workKind: zActivityContributorKind.optional(),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoWorkspacePerson = z.object({
+	content: z.array(zWorkspacePerson),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zWorkspacePropertiesCreationPolicy = z.enum(["ADMIN_ONLY", "SELF_SERVICE"]);

@@ -102,7 +102,7 @@ public class WorkspaceTeamSettingsService {
                 .findById(new WorkspaceTeamSettings.Id(workspaceId, teamId))
                 .orElseGet(() -> new WorkspaceTeamSettings(workspaceId, team));
 
-        auditVisibility(workspaceId, "team-" + teamId, settings.isHidden(), hidden);
+        auditVisibility(workspaceId, "team-" + teamId, !settings.isHidden(), !hidden);
         settings.setHidden(hidden);
         WorkspaceTeamSettings saved = teamSettingsRepository.save(settings);
 
@@ -156,8 +156,8 @@ public class WorkspaceTeamSettingsService {
         auditVisibility(
                 workspaceId,
                 "team-" + teamId + "-repository-" + repositoryId,
-                settings.isHiddenFromContributions(),
-                hiddenFromContributions);
+                !settings.isHiddenFromContributions(),
+                !hiddenFromContributions);
         settings.setHiddenFromContributions(hiddenFromContributions);
         WorkspaceTeamRepositorySettings saved = repositorySettingsRepository.save(settings);
 
@@ -224,6 +224,7 @@ public class WorkspaceTeamSettingsService {
 
         WorkspaceTeamLabelFilter.Id filterId = new WorkspaceTeamLabelFilter.Id(workspaceId, teamId, labelId);
         if (labelFilterRepository.existsById(filterId)) {
+            auditVisibility(workspaceId, "team-" + teamId + "-label-" + labelId, true, true);
             log.debug(
                     "Skipped label filter addition: reason=filterAlreadyExists, teamId={},"
                             + " labelId={}, workspaceId={}",
@@ -246,7 +247,9 @@ public class WorkspaceTeamSettingsService {
     public boolean removeLabelFilter(long workspaceId, Long teamId, Long labelId) {
         WorkspaceTeamLabelFilter.Id filterId = new WorkspaceTeamLabelFilter.Id(workspaceId, teamId, labelId);
 
-        if (locks.lockActive(workspaceId).isEmpty() || !labelFilterRepository.existsById(filterId)) {
+        if (locks.lockActive(workspaceId).isEmpty()) return false;
+        if (!labelFilterRepository.existsById(filterId)) {
+            auditVisibility(workspaceId, "team-" + teamId + "-label-" + labelId, false, false);
             log.debug(
                     "Skipped label filter removal: reason=filterNotExists, teamId={}, labelId={}," + " workspaceId={}",
                     teamId,
@@ -264,7 +267,6 @@ public class WorkspaceTeamSettingsService {
     }
 
     private void auditVisibility(long workspaceId, String subject, boolean previous, boolean next) {
-        if (previous == next) return;
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_VISIBILITY,
                 subject,
@@ -273,5 +275,5 @@ public class WorkspaceTeamSettingsService {
                 new ActivityScopeSnapshot(next)));
     }
 
-    record ActivityScopeSnapshot(boolean selected) implements ConfigAuditSnapshot {}
+    record ActivityScopeSnapshot(boolean included) implements ConfigAuditSnapshot {}
 }

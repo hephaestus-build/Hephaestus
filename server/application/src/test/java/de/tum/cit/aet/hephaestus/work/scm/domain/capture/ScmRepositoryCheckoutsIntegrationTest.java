@@ -283,15 +283,17 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListAndLoadNoRepositoryWhenTheReadersRoleDoesNotReadCode() {
+    void shouldOmitARepositoryWhenTheReadersRoleDoesNotReadCode() {
         monitored.setDefaultBranch("main");
         repositories.save(monitored);
         listed(monitored, RepositoryCollaborator.Permission.READ);
 
         assertThat(loader.index(workspace.getId(), reader))
-                .contains(ScmContextLoader.NONE_CONFIRMED)
+                .contains("owner/hidden")
                 .doesNotContain("owner/repo");
-        assertThat(loader.situation(workspace.getId(), reader)).isEmpty();
+        assertThat(loader.situation(workspace.getId(), reader))
+                .contains("owner/hidden")
+                .doesNotContain("owner/repo");
         assertThatThrownBy(() -> loader.load(
                         workspace.getId(), reader, "repos/gitlab.checkouts.example/owner/repo", () -> false))
                 .isInstanceOfSatisfying(
