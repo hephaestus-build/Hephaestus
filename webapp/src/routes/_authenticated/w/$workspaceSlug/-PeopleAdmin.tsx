@@ -125,7 +125,7 @@ export function PeopleAdmin() {
 	const membersQueryOptions = membersRead(workspaceSlug ?? "", view, search);
 	const membersQuery = useQuery({
 		...membersQueryOptions,
-		enabled: hasText(workspaceSlug),
+		enabled: access.isAdmin && hasText(workspaceSlug),
 		// A new search, sort or page of the same workspace and team keeps the rows on screen until
 		// it answers; another workspace's or team's members never stand in.
 		placeholderData: keepSameSubject({
@@ -145,7 +145,7 @@ export function PeopleAdmin() {
 	});
 	const teamsQuery = useQuery({
 		...teamsQueryOptions,
-		enabled: Boolean(workspaceSlug) && (teamsQueryOptions.enabled ?? true),
+		enabled: access.isAdmin && hasText(workspaceSlug) && (teamsQueryOptions.enabled ?? true),
 	});
 	useQueryReadRefusal(teamsQueryOptions.queryKey, teamsQuery.isError, teamsQuery.error);
 

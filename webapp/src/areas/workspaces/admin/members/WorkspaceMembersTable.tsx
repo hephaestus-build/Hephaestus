@@ -337,6 +337,8 @@ function AccountStatus({ row }: { row: WorkspaceMemberRow }) {
 	);
 }
 
+const NO_SELECTION: readonly WorkspaceMemberRow[] = [];
+
 export function WorkspaceMembersTable({
 	workspaceSlug,
 	onBulkChange,
@@ -375,8 +377,8 @@ export function WorkspaceMembersTable({
 	} | null>(null);
 	const visible = useMemo(
 		() =>
-			loading || updating
-				? []
+			!editing || loading || updating
+				? NO_SELECTION
 				: members.filter(
 						({ membership }) =>
 							membership.account.id !== readerAccountId &&
@@ -384,7 +386,7 @@ export function WorkspaceMembersTable({
 							!hasMinimumWorkspaceRole(membership.role, "OWNER") &&
 							assignableRoles.includes(membership.role),
 					),
-		[assignableRoles, loading, members, readerAccountId, updating],
+		[assignableRoles, editing, loading, members, readerAccountId, updating],
 	);
 	const chosen = visible.filter(({ membership }) => chosenIds.has(membership.account.id));
 	const activeMembers = chosen.filter(({ membership }) => membership.leftAt === null);
@@ -697,6 +699,7 @@ export function WorkspaceMembersTable({
 		manualFiltering: true,
 		manualSorting: true,
 		manualPagination: true,
+		getRowId: ({ membership }) => membership.account.id,
 		columns,
 		autoResetPageIndex: false,
 		onSortingChange: (updater) => {

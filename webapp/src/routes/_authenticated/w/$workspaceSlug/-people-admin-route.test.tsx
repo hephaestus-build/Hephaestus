@@ -165,9 +165,24 @@ function rowOf(name: string): HTMLElement {
 	return row;
 }
 
+function mockSettingsReads() {
+	server.use(
+		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/model-assignments", () => HttpResponse.json({}, { status: 503 })),
+		http.get("*/workspaces/acme/practices/feedback-modes", () =>
+			HttpResponse.json({}, { status: 503 }),
+		),
+		http.get("*/workspaces/acme/practices/reviews", () =>
+			HttpResponse.json({ content: [], totalElements: 0, totalPages: 0 }),
+		),
+		http.get("*/workspaces/acme/public-activity", () => HttpResponse.json({}, { status: 503 })),
+	);
+}
+
 describe("workspace members route", () => {
 	it("does not trap sidebar navigation", async () => {
 		mockMembersRoute();
+		mockSettingsReads();
 		const { router } = renderRouteAtWithRouter("/w/acme/people");
 
 		await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
@@ -856,6 +871,7 @@ it("renders the verified nonmember target's members without adding that target t
 it("reads the rows of the address a link points at, and opens on them", async () => {
 	const requests: Record<string, string>[] = [];
 	mockMembersRoute();
+	mockSettingsReads();
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/members", ({ request }) => {
 			const params = Object.fromEntries(new URL(request.url).searchParams);

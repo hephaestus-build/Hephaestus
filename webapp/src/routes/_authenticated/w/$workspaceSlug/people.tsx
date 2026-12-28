@@ -7,14 +7,22 @@ import { PeopleDirectoryPage } from "@/areas/workspaces/people/PeopleDirectoryPa
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { pageHead } from "@/lib/page-title";
 import { queryLoadState } from "@/lib/panel-state";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
+import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
+import { membersRead, viewOf } from "./-members-read";
 import { PeopleAdmin } from "./-PeopleAdmin";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")({
 	head: pageHead("People"),
+	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	validateSearch: z.object({
-		q: z.string().max(200).optional().catch(undefined),
+		q: z
+			.union([z.string().max(200), z.number().transform(String)])
+			.optional()
+			.catch(undefined),
 		team: z.coerce
 			.string()
 			.regex(/^[1-9][0-9]*$/u)
@@ -29,13 +37,28 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")(
 		page: z.coerce.number().int().min(0).optional().catch(undefined),
 		size: z.coerce.number().int().min(10).max(50).optional().catch(undefined),
 	}),
+	beforeLoad: ({ search }) => ({ peopleSearch: search }),
+	loader: async ({ context, params: { workspaceSlug } }) => {
+		const { queryClient, peopleSearch } = context;
+		const membership =
+			context.workspace && (await resolveWorkspaceMembership(queryClient, workspaceSlug));
+		if (
+			context.administrationWorkspace !== undefined ||
+			hasMinimumWorkspaceRole(membership?.role, "ADMIN")
+		) {
+			prefetchPageRead(queryClient, membersRead(workspaceSlug, viewOf(peopleSearch), peopleSearch));
+		}
+	},
 	staticData: { workspaceAccess: { role: "MEMBER", instanceAdmin: true } },
 	component: People,
 });
 
 function People() {
 	const access = useWorkspaceAccess();
-	return access.isAdmin ? <PeopleAdmin /> : <MemberDirectory />;
+	if (access.isAdmin || access.administrationWorkspaceSlug !== undefined) {
+		return <PeopleAdmin />;
+	}
+	return <MemberDirectory />;
 }
 
 function MemberDirectory() {
@@ -48,9 +71,10 @@ function MemberDirectory() {
 		path,
 		query: { q: search.q, team: search.team, page: search.page ?? 0, size: search.size ?? 10 },
 	});
+	const { role } = useWorkspaceAccess();
 	const teamsOptions = getAllTeamsOptions({ path });
-	const people = useQuery(peopleOptions);
-	const teams = useQuery(teamsOptions);
+	const people = useQuery({ ...peopleOptions, enabled: role !== undefined });
+	const teams = useQuery({ ...teamsOptions, enabled: role !== undefined });
 	useQueryReadRefusal(peopleOptions.queryKey, people.isError, people.error);
 	useQueryReadRefusal(teamsOptions.queryKey, teams.isError, teams.error);
 	const setFilter = (patch: Partial<typeof search>) => {
