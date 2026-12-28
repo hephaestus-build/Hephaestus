@@ -249,10 +249,9 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	BUDGET: "A budget limit stopped the review of this practice.",
 	BOT_AUTHOR: BOT_REVIEW_REFUSAL_SENTENCE,
 	BOT_REVIEWER: BOT_REVIEW_REFUSAL_SENTENCE,
+	EARLIER_RESULT: "An earlier review of this work has the result.",
 	ROLE_UNAVAILABLE:
 		"Not reviewed. Hephaestus does not show the reason here. It says nothing about the work.",
-	ROLE_AMBIGUOUS:
-		"More than one eligible person holds the role that this practice is about, and Hephaestus does not guess which one.",
 	OUTSIDE_REVIEW_SCOPE: "This work or this person is outside the workspace’s review scope.",
 	CHECKS_PENDING:
 		"Not reviewed yet: this practice needs the checks of this commit, and they had not finished.",

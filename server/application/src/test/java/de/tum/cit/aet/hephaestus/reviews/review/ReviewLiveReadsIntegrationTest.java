@@ -248,7 +248,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     void shouldSayOnlyThatTheResultOfAFinishedPracticeFollows() {
         change(practiceOfFirst, "RUNNING");
         change(practiceOfSecond, "RUNNING");
-        end(practiceOfFirst, "STAGED", null);
+        end(practiceOfFirst, "JUDGED", null);
 
         var personal = read(staffPath(), admin);
         assertThat(statuses(personal.path("practices"))).containsExactlyInAnyOrder("RESULT_PENDING", "RUNNING");

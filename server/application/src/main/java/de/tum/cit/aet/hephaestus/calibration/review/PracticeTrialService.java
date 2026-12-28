@@ -42,7 +42,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -260,13 +259,7 @@ public class PracticeTrialService {
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
         if (review.audience() == ReviewAudience.TEAM || item.kind().isTeamWork())
             return targets.mayReadTeamDetail(workspaceId, review, accountId);
-        var developers = trials.items(workspaceId, trialId).stream()
-                .map(TrialReviews.TrialItem::detail)
-                .filter(Objects::nonNull)
-                .map(detail -> detail.path("developerId"))
-                .filter(JsonNode::isIntegralNumber)
-                .map(JsonNode::longValue)
-                .collect(Collectors.toSet());
+        var developers = Set.copyOf(trials.people(workspaceId, trialId));
         return removals.removedAccounts(developers).isEmpty();
     }
 

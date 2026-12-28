@@ -44,10 +44,10 @@ class ResultItemDatabaseTest {
             VALUES('00000000-0000-0000-0000-000000999811',978001,978004,999831,'READY',1,true,'MEMBER');
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
             VALUES('00000000-0000-0000-0000-000000999811',978001,978004,999841,'file-head');
-            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,outcome,coverage,recorded_at)
+            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,outcome,facts,recorded_at)
             VALUES('00000000-0000-0000-0000-000000999851',978001,'00000000-0000-0000-0000-000000999811',
                    978004,999831,999841,'file-head','MET','{}',now());
-            UPDATE review_item SET state='JUDGED',result_id='00000000-0000-0000-0000-000000999851'
+            UPDATE review_item SET state='JUDGED'
             WHERE workspace_id=978001 AND item_id=999841;
             UPDATE item SET removed_at=now() WHERE workspace_id=978001 AND id=999841;
             COMMIT;
@@ -97,7 +97,7 @@ class ResultItemDatabaseTest {
             assertThat(column(database, """
                 SELECT m.item_kind || '|' || m.item_path || '|' || m.item_version || '|' ||
                        r.item_kind || '|' || r.item_path || '|' || r.item_version
-                FROM review_item m JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
+                FROM review_item m JOIN result r ON (r.review_id,r.practice_id,r.item_id)=(m.review_id,m.practice_id,m.item_id) AND r.workspace_id=m.workspace_id
                 JOIN item i ON i.id=m.item_id AND i.workspace_id=m.workspace_id
                 WHERE m.workspace_id=978001 AND m.item_id=999841 AND i.removed_at IS NOT NULL
                 """))

@@ -128,7 +128,6 @@ public class PracticeAssessments implements AssessmentPort {
                                 || reason == ReviewStopReason.EVIDENCE_TOO_LARGE)
                         && counts != null
                         && counts.judged() == 0
-                        && counts.reused() == 0
                         && counts.pending() == 0
                 ? CheckStatus.COULD_NOT_CHECK
                 : null;
@@ -137,8 +136,7 @@ public class PracticeAssessments implements AssessmentPort {
                 reason == null ? null : reason.name(),
                 counts == null
                         ? null
-                        : new CheckCounts(
-                                counts.total(), counts.judged(), counts.reused(), counts.withheld(), counts.pending()),
+                        : new CheckCounts(counts.total(), counts.judged(), counts.withheld(), counts.pending()),
                 status);
     }
 
@@ -194,7 +192,7 @@ public class PracticeAssessments implements AssessmentPort {
                 entry.explanation(),
                 entry.evidence(),
                 entry.example(),
-                entry.coverage(),
+                entry.facts(),
                 entry.criteria(),
                 new HistoryCustody(
                         entry.copyAuthorityComplete(),

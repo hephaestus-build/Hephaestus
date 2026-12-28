@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRunDetails;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -58,13 +59,16 @@ public class ReviewStepsService {
     private final ReviewSummaryQueryService reviews;
     private final ReviewContentStates contentStates;
     private final ReviewStepQuery steps;
+    private final ReviewItemRepository people;
     private final ResultSourceAuthorization sources;
     private final OwnItemTraceQueryService own;
 
     /** Every step. A trial that {@code readerAccountId} did not start reads as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
-        var found = ReviewRunDetails.of(review, () -> steps.ofReview(workspaceId, reviewId));
+        var found = ReviewRunDetails.of(
+                review,
+                () -> people.multiplePeople(workspaceId, reviewId) ? null : steps.ofReview(workspaceId, reviewId));
         if (found == null) return new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of());
         var workflows = steps.workflows(workspaceId, reviewId, null);
         var state = contentState(workspaceId, review);
@@ -83,6 +87,9 @@ public class ReviewStepsService {
      */
     public ReviewCallsDTO ofOwnReview(long workspaceId, long itemId, UUID reviewId) {
         var shown = practicesWithSteps(own.followed(workspaceId, itemId, reviewId));
+        // A call may contain prompts and answers about every holder of the role.
+        if (people.multiplePeople(workspaceId, reviewId))
+            return new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of());
         var found = steps.ofPractices(workspaceId, reviewId, shown);
         var workflows = steps.workflows(workspaceId, reviewId, shown);
         boolean stillShown =
@@ -119,7 +126,10 @@ public class ReviewStepsService {
     public ReviewCallDetailDTO one(long workspaceId, UUID reviewId, UUID stepId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
         var step = ReviewRunDetails.of(
-                review, () -> steps.one(workspaceId, reviewId, stepId).orElse(null));
+                review,
+                () -> people.multiplePeople(workspaceId, reviewId)
+                        ? null
+                        : steps.one(workspaceId, reviewId, stepId).orElse(null));
         if (step == null || contentState(workspaceId, review) != ReviewContentState.SHOWN) throw unknown(stepId);
         var contents = contents(step, mayOpen(workspaceId, review, List.of(step)));
         var content = contents == ContentState.KEPT

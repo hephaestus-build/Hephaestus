@@ -61,6 +61,11 @@ class TrialReviewsService implements TrialReviews {
     }
 
     @Override
+    public List<Long> people(long workspaceId, UUID reviewId) {
+        return items.people(workspaceId, reviewId);
+    }
+
+    @Override
     public List<TrialItem> items(long workspaceId, UUID reviewId) {
         return items.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId).stream()
                 .map(item -> new TrialItem(item.getState(), item.getReason(), item.getDetail()))

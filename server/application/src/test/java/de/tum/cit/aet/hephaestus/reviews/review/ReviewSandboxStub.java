@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -357,25 +358,25 @@ final class ReviewSandboxStub implements SandboxClaims {
                 var callBase = base + "/review/calls";
                 var root = mapper.createObjectNode()
                         .put("key", callDigest("workflow:" + slug))
-                        .put("input", callDigest("workflow input:" + slug))
-                        .put("kind", "WORKFLOW")
-                        .put("practice", slug);
+                        .put("kind", "WORKFLOW");
+                var asked = root.putObject("asked")
+                        .put("workflow", practice.path("workflow").asString());
+                asked.putArray("practices").add(slug);
+                asked.set("people", practice.path("people"));
                 String parent =
                         mapper.readTree(post(callBase, token, root)).path("id").asString();
                 put(callBase + "/" + parent + "/start", token, mapper.createObjectNode());
                 var call = mapper.createObjectNode()
                         .put("key", callDigest("agent:" + slug))
-                        .put("input", callDigest("agent input:" + slug))
                         .put("kind", "AGENT")
                         .put("parent", parent)
-                        .put("practice", slug)
                         .put("model", "strong");
+                call.putObject("asked").put("prompt", "Review " + slug).putArray("parts");
                 var started = mapper.readTree(post(callBase, token, call));
                 String id = started.path("id").asString();
                 if (!started.has("answer")) {
                     put(callBase + "/" + id + "/start", token, mapper.createObjectNode());
                     var session = new HashMap<>(token);
-                    session.put("X-Agent-Practice", slug);
                     session.put("X-Agent-Step", id);
                     complete(proxy, session, slug);
                     put(callBase + "/" + id, token, mapper.createObjectNode().put("answer", "Measured"));
@@ -394,11 +395,15 @@ final class ReviewSandboxStub implements SandboxClaims {
                         path == null ? repository.apply(slug) : scan.apply(slug, path),
                         mapper.createArrayNode());
             }
-            var answer = ReviewAnswerFixtures.result(slug, fixture);
-            var end = (ObjectNode) mapper.valueToTree(answer.end());
-            var read = end.withObject("read");
-            for (var source : practice.path("sources"))
-                read.putObject(source.path("kind").asString()).put("state", "WHOLE");
+            var end = mapper.createObjectNode();
+            var results = end.putArray("results");
+            if (practice.path("people").isEmpty())
+                results.add(ReviewAnswerFixtures.result(slug, fixture).result());
+            else
+                for (var person : practice.path("people"))
+                    results.add(ReviewAnswerFixtures.result(slug, fixture, person.asLong())
+                            .result());
+            end.set("facts", mapper.valueToTree(WorkflowFacts.empty()));
             put(base + "/review/results/" + slug, token, end);
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE, null)) return Loss.AFTER_FIRST_STAGE;
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE_AT_DEADLINE, null)) {

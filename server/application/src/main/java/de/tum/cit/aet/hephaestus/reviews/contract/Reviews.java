@@ -29,7 +29,7 @@ public interface Reviews {
     enum Figure {
         /** The practices of each review, counted once for each review. */
         PRACTICE_REVIEWS,
-        /** Pull requests with a judged or reused practice, counted in each workspace. */
+        /** Pull requests with a judged practice, counted in each workspace. */
         REVIEWED_WORK,
         /** People with a result, counted in each workspace. */
         REVIEWED_PEOPLE,

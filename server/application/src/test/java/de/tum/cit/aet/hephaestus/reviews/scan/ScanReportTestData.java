@@ -36,9 +36,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -50,6 +47,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -298,23 +296,7 @@ public class ScanReportTestData {
                 .summary("Two proved problems")
                 .explanation("The captured file has two problems.")
                 .evidence(json.valueToTree(new ResultEvidence(List.of(citation), null, null, List.of())))
-                .coverage(json.valueToTree(new HostCoverage(
-                        true,
-                        List.of(),
-                        1,
-                        0,
-                        0,
-                        List.of(new ReadReceipt(
-                                source,
-                                "inputs/sources/tree",
-                                "src/Main.java",
-                                version(),
-                                ReadReceiptStatus.COMPLETE,
-                                hash,
-                                1,
-                                1,
-                                null,
-                                null)))))
+                .facts(json.valueToTree(WorkflowFacts.empty()))
                 .recordedAt(review.getCreatedAt())
                 .build());
         for (int position = 0; position < 2; position++)
@@ -334,7 +316,7 @@ public class ScanReportTestData {
                         review.getWorkspaceId(), review.getId(), result.getPracticeId(), result.getItemId())
                 .orElseThrow();
         var job = data.job(result);
-        member.judge(result.getId());
+        member.judge();
         member.setJobId(job);
         member.setDetail(json.createObjectNode()
                 .putNull("developerId")
@@ -457,7 +439,7 @@ public class ScanReportTestData {
                 .summary("The tests do not run")
                 .explanation("No workflow runs the tests.")
                 .evidence(json.valueToTree(new ResultEvidence(List.of(citation), null, null, List.of())))
-                .coverage(json.createObjectNode())
+                .facts(json.createObjectNode())
                 .recordedAt(review.getCreatedAt())
                 .build());
         problems.save(Problem.builder()
@@ -472,7 +454,7 @@ public class ScanReportTestData {
                 .citations(json.valueToTree(List.of(citation)))
                 .basis(json.valueToTree(new StateBasis("No workflow runs the tests.")))
                 .build());
-        member.judge(result.getId());
+        member.judge();
         members.saveAndFlush(member);
         return practice;
     }

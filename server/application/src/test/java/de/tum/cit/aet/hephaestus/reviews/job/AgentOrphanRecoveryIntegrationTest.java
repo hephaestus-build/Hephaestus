@@ -1329,7 +1329,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .explanation("The captured event loses its failure context.")
                     .evidence(evidence)
                     .evidenceVersion((short) 1)
-                    .coverage(
+                    .facts(
                             objectMapper.readTree(
                                     "{\"source\":\"host\",\"complete\":true,\"reads\":1,\"truncatedReads\":0,\"failedReads\":0,\"receipts\":[]}"))
                     .recordedAt(Instant.now())
@@ -1350,10 +1350,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                             .put("explanation", "The captured change introduces the gap."))
                     .build());
             jdbc.update(
-                    "UPDATE review_item SET state='JUDGED',result_id=?,job_id=?,"
+                    "UPDATE review_item SET state='JUDGED',job_id=?,"
                             + " detail=jsonb_build_object('developerId',?,'admissionAttempt',0)"
                             + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                    row.getId(),
                     job.getId(),
                     accountId,
                     job.getWorkspaceId(),
@@ -2298,16 +2297,15 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .summary("Stored result")
                     .explanation("The recorded quote supports it.")
                     .evidence(AdmittedResultFixtures.evidence("scm.pull-request.core"))
-                    .coverage(
+                    .facts(
                             objectMapper.readTree(
                                     "{\"source\":\"host\",\"complete\":true,\"reads\":1,\"truncatedReads\":0,\"failedReads\":0,\"receipts\":[]}"))
                     .recordedAt(Instant.now())
                     .build();
             practiceResultRepository.saveAndFlush(row);
             jdbc.update(
-                    "UPDATE review_item SET state='JUDGED',result_id=?,job_id=? WHERE workspace_id=? AND review_id=?"
+                    "UPDATE review_item SET state='JUDGED',job_id=? WHERE workspace_id=? AND review_id=?"
                             + " AND practice_id=? AND item_id=?",
-                    row.getId(),
                     job.getId(),
                     job.getWorkspaceId(),
                     job.getReviewId(),

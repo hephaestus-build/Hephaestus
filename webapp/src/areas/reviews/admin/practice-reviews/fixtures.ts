@@ -686,21 +686,10 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				practiceSlug: "errors-carry-context",
 				outcome: "NOT_MET",
 				recordedAt: "2026-07-28T13:39:00Z",
-				coverage: {
-					source: "HostCoverage",
-					complete: true,
-					reads: 4,
-					failedReads: 0,
-					truncatedReads: 0,
-					omitted: [],
-					receipts: [
-						{
-							sourceKind: "scm.pull-request.diff",
-							path: "ReviewQueryService.java",
-							status: "COMPLETE",
-							version: HEAD_COMMIT,
-						},
-					],
+				facts: {
+					read: [{ source: "scm.pull-request.diff", read: 1, of: 1 }],
+					agents: { asked: 1, failed: 0 },
+					notCaptured: [],
 				},
 				evidence: [
 					cited(
@@ -794,14 +783,10 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				practiceSlug: "tests-name-the-behaviour",
 				outcome: "NOT_MET",
 				recordedAt: "2026-07-28T13:38:00Z",
-				coverage: {
-					source: "HostCoverage",
-					complete: false,
-					reads: 2,
-					truncatedReads: 0,
-					failedReads: 0,
-					receipts: [],
-					omitted: [{ reason: "budget", what: "test files", count: 1 }],
+				facts: {
+					read: [{ source: "scm.pull-request.diff", read: 1, of: 1 }],
+					agents: { asked: 1, failed: 0 },
+					notCaptured: [],
 				},
 				marks: [
 					{
@@ -2322,14 +2307,12 @@ export function coverageOf(practices: ReviewPractice[]): ReviewCoverage[] {
 		const sum = byLevel.get(level) ?? {
 			listed: 0,
 			reviewed: 0,
-			reused: 0,
 			withheld: 0,
 			notReviewed: 0,
 		};
 		byLevel.set(level, {
 			listed: sum.listed + itemCounts.listed,
 			reviewed: sum.reviewed + itemCounts.reviewed,
-			reused: sum.reused + itemCounts.reused,
 			withheld: sum.withheld + itemCounts.withheld,
 			notReviewed: sum.notReviewed + itemCounts.notReviewed,
 		});
@@ -2357,7 +2340,6 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 			itemCounts: {
 				listed: Math.max(items, 1),
 				reviewed: items,
-				reused: 0,
 				withheld: 0,
 				notReviewed: results.length === 0 && review.status !== "RUNNING" ? 1 : 0,
 			},
@@ -2372,7 +2354,7 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 		number: practiceOf(practiceSlug).currentVersion.number,
 		status: "WITHHELD",
 		reason,
-		itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 1, notReviewed: 0 },
+		itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
 		results: resultCounts([]),
 		level: levelOf(review),
 	}));

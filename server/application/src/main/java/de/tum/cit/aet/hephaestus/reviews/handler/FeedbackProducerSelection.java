@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
@@ -66,6 +67,7 @@ public class FeedbackProducerSelection {
     }
 
     private final ReviewProducerPin pins;
+    private final ReviewAssignmentQuery assignments;
     private final ApplicationEventPublisher events;
     private final ReviewSnapshotQuery reviews;
     private final WorkspaceLocks workspaceLocks;
@@ -188,6 +190,9 @@ public class FeedbackProducerSelection {
         if (!PERSON_WORK_KINDS.contains(kind)) return decideTeam(job, review, admissionDigest, team);
         if (review.origin() == ReviewOrigin.BACKFILL) return observations(FeedbackProducerReason.BACKFILL);
         if (OBSERVATIONS_KINDS.contains(kind)) return observations(FeedbackProducerReason.NO_FEEDBACK_ROUTE);
+        // The composer reads the whole review. Its private draft must have only one possible recipient.
+        if (assignments.people(job.getWorkspaceId(), job.getReviewId()).size() > 1)
+            return observations(FeedbackProducerReason.SEVERAL_AUTHORS);
         return new Choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED);
     }
 

@@ -26,7 +26,7 @@ function pair(
 	return { practiceSlug, status, reason: null, resultId };
 }
 
-const COUNTS = { listed: 0, notReviewed: 0, reused: 0, reviewed: 0, withheld: 0 };
+const COUNTS = { listed: 0, notReviewed: 0, reviewed: 0, withheld: 0 };
 
 const TESTS: ReviewCoveragePractice = {
 	practiceSlug: "tests",
@@ -50,7 +50,7 @@ const LICENSE: ReviewCoveragePractice = {
 
 const PIPELINE: ReviewCoverageFile = {
 	path: "src/review/pipeline.ts",
-	pairs: [pair("tests", "JUDGED", "r1"), pair("docs", "REUSED", "r2")],
+	pairs: [pair("tests", "JUDGED", "r1"), pair("docs", "JUDGED", "r2")],
 };
 
 const COVERAGE: ReviewFileCoverage = {

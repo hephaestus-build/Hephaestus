@@ -1,31 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
-import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
-import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
@@ -65,35 +50,6 @@ class JobEvidenceFilesCheckoutDigestTest extends BaseUnitTest {
         Files.writeString(file, text, StandardCharsets.UTF_8);
     }
 
-    private ReviewJob job(Map<String, String> checkouts) {
-        var job = RuntimeReviewTestData.job();
-        var capture = mapper.createObjectNode();
-        capture.set("directories", mapper.valueToTree(List.of(ROOT)));
-        capture.set(JobEvidenceFiles.CHECKOUTS, mapper.valueToTree(checkouts));
-        job.setCapture(capture);
-        return job;
-    }
-
-    private JobEvidenceFiles files() {
-        return new JobEvidenceFiles(
-                new FabricLayout(root.toString()),
-                mock(ReviewJobRepository.class),
-                Clock.systemUTC(),
-                mock(EvidenceFolderPersonDataCatalog.class),
-                mock(EvidenceReceipts.class),
-                mock(EvidenceCaptures.class),
-                mock(AttemptInputs.class));
-    }
-
-    private EvidenceFileReads reads() {
-        return new EvidenceFileReads(files(), new FabricLayout(root.toString()), mock(ReviewJobRepository.class));
-    }
-
-    private static ReadReceipt search(String path) {
-        return new ReadReceipt(
-                TREE, ROOT + ".git/HEAD", path, "commit", ReadReceiptStatus.SEARCHED, PINNED, null, null, "absent", 0);
-    }
-
     @Test
     void shouldRecordTheDigestThatTheLoopNamesForTheSameCheckout() throws Exception {
         assertThat(JobEvidenceFiles.checkoutDigests(List.of(new EvidenceDirectory(ROOT, checkout()))))
@@ -115,15 +71,5 @@ class JobEvidenceFilesCheckoutDigestTest extends BaseUnitTest {
         // The checkout holds 4 + 4 + 4 + 7 bytes outside .git; the proof stops as the total passes its bound.
         assertThat(JobEvidenceFiles.checkoutDigest(checkout(), 18)).isEmpty();
         assertThat(JobEvidenceFiles.checkoutDigest(checkout(), 19)).contains(PINNED);
-    }
-
-    @Test
-    void shouldNotTakeASearchDigestForAFileRead() {
-        var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
-        var manifest = Objects.requireNonNull(new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())
-                .build(new ItemKind("scm.pull_request"), Map.of(TREE, CaptureContribution.empty()))
-                .manifest());
-        assertThat(reads().registerReadReceipts(job(Map.of(ROOT, PINNED)), manifest, List.of(search(".")), catalogs))
-                .isEqualTo(manifest);
     }
 }

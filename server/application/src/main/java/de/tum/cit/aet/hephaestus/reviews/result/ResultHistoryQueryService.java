@@ -283,7 +283,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
                     permitted ? result.getExplanation() : null,
                     permitted ? result.getEvidence() : null,
                     permitted ? result.getExample() : null,
-                    permitted ? result.getCoverage() : null,
+                    permitted ? result.getFacts() : null,
                     permitted ? criteria : null,
                     result.getEvidenceVersion(),
                     facts.sourceJobIds(),

@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.SourceFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ReusedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.OutcomeVectorDTO;
@@ -34,7 +33,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -48,7 +46,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PracticeProfileReviewService {
-    private final ReusedResultQuery reusedResults;
     private final CurrentDeveloperLookup developer;
     private final ResultRepository results;
     private final ResultViewQuery views;
@@ -153,10 +150,7 @@ public class PracticeProfileReviewService {
         long account = developer.currentDeveloperIdElseThrow();
         var review = reviews.require(ws.id(), id);
         if (!TeamAudience.shown(review)) throw new EntityNotFoundException("Review", id.toString());
-        // A reused result keeps the id of the review that recorded it, so this review's list adds what it reused.
-        var rows = Stream.concat(
-                        results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream(),
-                        reusedResults.of(ws.id(), id).stream())
+        var rows = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream()
                 .filter(r -> Objects.equals(r.getDeveloperId(), account))
                 .toList();
         var facts = rows.stream().map(Result::facts).toList();

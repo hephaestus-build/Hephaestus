@@ -337,10 +337,10 @@ class StoredTransitionQualificationTest {
                     INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)
                         VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'scm.pull_request',NULL,'native-v1');
                     INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
-                            person_account_id,lineage_setup_id,outcome,summary,coverage,recorded_at)
+                            person_account_id,lineage_setup_id,outcome,summary,facts,recorded_at)
                         SELECT '00000000-0000-0000-0000-000000978022',workspace_id,
                             '00000000-0000-0000-0000-000000978012',practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
-                            person_account_id,'00000000-0000-0000-0000-000000978031',outcome,summary,coverage,recorded_at
+                            person_account_id,'00000000-0000-0000-0000-000000978031',outcome,summary,facts,recorded_at
                         FROM result WHERE id = '00000000-0000-0000-0000-000000978021'""",
                     "DELETE FROM review_setup WHERE id = '00000000-0000-0000-0000-000000978031'",
                     """

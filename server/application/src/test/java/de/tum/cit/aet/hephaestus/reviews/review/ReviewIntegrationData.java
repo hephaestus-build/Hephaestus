@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
@@ -43,6 +42,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
@@ -236,7 +236,7 @@ public class ReviewIntegrationData {
                 "The captured work supports this result.",
                 new ResultEvidence(List.of(), null, null, List.of()),
                 null,
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 List.of());
         return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
     }
@@ -255,7 +255,7 @@ public class ReviewIntegrationData {
                 at,
                 at,
                 "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 null,
@@ -271,8 +271,7 @@ public class ReviewIntegrationData {
 
     @Transactional
     public Result result(Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt, String itemVersion) {
-        return result(
-                s, outcome, orderedAt, recordedAt, itemVersion, new HostCoverage(true, List.of(), 1, 0, 0, List.of()));
+        return result(s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty());
     }
 
     @Transactional
@@ -283,15 +282,7 @@ public class ReviewIntegrationData {
     @Transactional
     public Result result(
             Scenario s, ResultOutcome outcome, Instant at, ReviewStatus status, @Nullable ReviewStopReason reason) {
-        return result(
-                s,
-                outcome,
-                at,
-                at,
-                "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
-                status,
-                reason);
+        return result(s, outcome, at, at, "version-" + UUID.randomUUID(), WorkflowFacts.empty(), status, reason);
     }
 
     @Transactional
@@ -301,7 +292,7 @@ public class ReviewIntegrationData {
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
-            HostCoverage coverage) {
+            WorkflowFacts coverage) {
         return result(s, outcome, orderedAt, recordedAt, itemVersion, coverage, ReviewStatus.COMPLETE, null);
     }
 
@@ -318,7 +309,7 @@ public class ReviewIntegrationData {
                 at,
                 at,
                 "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 kinds,
@@ -333,7 +324,7 @@ public class ReviewIntegrationData {
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
-            HostCoverage coverage,
+            WorkflowFacts coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason) {
         return result(
@@ -374,7 +365,7 @@ public class ReviewIntegrationData {
                 at,
                 at,
                 itemVersion,
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 null,
@@ -392,7 +383,7 @@ public class ReviewIntegrationData {
                 at,
                 at,
                 "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 null,
@@ -407,7 +398,7 @@ public class ReviewIntegrationData {
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
-            HostCoverage coverage,
+            WorkflowFacts coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason,
             @Nullable Set<SourceKind> declaredSources,
@@ -476,11 +467,8 @@ public class ReviewIntegrationData {
                 .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
-                .detail(
-                        person == null
-                                ? json.createObjectNode()
-                                : json.createObjectNode().put("developerId", person))
                 .build());
+        freeze(review, person, s.practice());
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(s.workspace().getId())
@@ -498,7 +486,7 @@ public class ReviewIntegrationData {
                 .explanation("The captured change supports this result.")
                 .severity(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null)
                 .evidence(evidence)
-                .coverage(json.valueToTree(coverage))
+                .facts(json.valueToTree(coverage))
                 .recordedAt(recordedAt)
                 .build();
         results.saveAndFlush(result);
@@ -516,7 +504,7 @@ public class ReviewIntegrationData {
                     .basis(json.valueToTree(new IntroducedBasis(0, "The change introduces this problem.")))
                     .nextStep("Adjust the changed branch.")
                     .build());
-        member.judge(result.getId());
+        member.judge();
         member.setAttemptedAt(recordedAt);
         reviewItems.saveAndFlush(member);
         return result;
@@ -595,7 +583,6 @@ public class ReviewIntegrationData {
                 .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
-                .detail(json.createObjectNode().put("developerId", subject))
                 .build());
         return review;
     }
@@ -640,7 +627,6 @@ public class ReviewIntegrationData {
                     .itemPath(s.item().getPath())
                     .itemVersion(review.getItemVersion())
                     .state(ReviewItemState.LISTED)
-                    .detail(json.createObjectNode().put("developerId", subject))
                     .build());
         }
         var job = UUID.randomUUID();
@@ -664,7 +650,7 @@ public class ReviewIntegrationData {
                 .param("review", review.getId())
                 .update();
         jdbc.sql("""
-            UPDATE review_item SET state='STAGED' WHERE workspace_id=:ws AND review_id=:review AND practice_id IN (
+            UPDATE review_item SET state='WITHHELD',reason='NOT_RUN',attempted_at=now() WHERE workspace_id=:ws AND review_id=:review AND practice_id IN (
               SELECT practice_id FROM review_item WHERE workspace_id=:ws AND review_id=:review
               ORDER BY practice_id LIMIT :ended)
             """)
@@ -672,6 +658,7 @@ public class ReviewIntegrationData {
                 .param("review", review.getId())
                 .param("ended", ended)
                 .update();
+        freeze(review, subject, s.practice());
         return review;
     }
 
@@ -901,5 +888,17 @@ public class ReviewIntegrationData {
 
     public static String memberToken(Scenario scenario) {
         return "mock-jwt-member-" + scenario.account().getId();
+    }
+
+    public void freeze(Review review, @Nullable Long person, Practice practice) {
+        if (person == null) return;
+        var role = practice.getCurrentVersion().getDefinition().path("about").asString("AUTHOR");
+        jdbc.sql(
+                        "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (:ws,:review,:account,:role) ON CONFLICT DO NOTHING")
+                .param("ws", review.getWorkspaceId())
+                .param("review", review.getId())
+                .param("account", person)
+                .param("role", role)
+                .update();
     }
 }

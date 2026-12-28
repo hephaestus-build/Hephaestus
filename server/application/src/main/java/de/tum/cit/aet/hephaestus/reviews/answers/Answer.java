@@ -3,14 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.answers;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
 public final class Answer {
@@ -20,7 +19,7 @@ public final class Answer {
             @NotBlank String path,
             @Positive @Nullable Integer line,
             @NotBlank String quote,
-            @Nullable Boolean removed) {}
+            @Nullable String call) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Place(
@@ -29,51 +28,25 @@ public final class Answer {
             int endLine,
             String quote,
             String source,
-            @Nullable Boolean removed,
-            @Nullable String label,
-            boolean added) {}
+            @Nullable String change,
+            @Nullable String by,
+            @Nullable String call,
+            @Nullable String label) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record CheckedEvidence(
             @Nullable Place place, @Nullable String refused) {}
 
     public record EvidenceRequest(
-            @NotBlank String practice, @NotNull List<@NotNull @Valid Evidence> values) {}
-
-    public enum Read {
-        WHOLE,
-        PART,
-        LISTED
-    }
-
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record SourceRead(
-            @NotNull Read state,
-            @Nullable String leftOut,
-            @Nullable List<@NotNull String> gaps,
-            @Nullable List<@NotNull String> searched) {
-        List<String> patterns() {
-            return searched == null ? List.of() : searched;
-        }
-    }
-
-    public record Check(
-            @NotBlank String practice,
-            @NotNull @Valid Result result,
-            @NotNull List<@NotNull String> searched) {}
+            @NotBlank String call, @NotNull List<@NotNull @Valid Evidence> values) {}
 
     public record End(
-            @Valid @Nullable Result result,
-            @Nullable Map<String, @NotNull @Valid SourceRead> read,
-            @Valid @Nullable Failure failure) {
-        public End {
-            read = read == null ? null : Collections.unmodifiableMap(new TreeMap<>(read));
-        }
-    }
+            @Nullable List<@NotNull @Valid Result> results,
+            @Nullable @Valid WorkflowFacts facts,
+            @Nullable @Valid Failure failure) {}
 
     public enum FailureReason {
         NOT_CAPTURED,
-        NOT_READ,
         NO_ACCESS,
         MODEL_FAILED,
         TIME,
@@ -88,6 +61,8 @@ public final class Answer {
             @Nullable String at) {}
 
     public record Result(
+            @NotBlank String practice,
+            @Nullable String person,
             @NotNull ResultOutcome outcome,
             @NotBlank String reason,
             @Nullable List<@NotNull @Valid Evidence> evidence,
@@ -110,12 +85,12 @@ public final class Answer {
     public record Example(
             @NotNull @Valid Evidence evidence, @NotBlank String note) {}
 
-    public record Open(@NotBlank String question, @NotBlank String settledBy) {}
+    public record Open(@NotBlank String question, @Nullable String settledBy) {}
 
     public record Problem(
             @NotBlank String what,
             @Nullable String why,
             @NotNull Severity severity,
-            @NotNull List<@NotNull @Valid Evidence> evidence,
+            @NotEmpty List<@NotNull @Valid Evidence> evidence,
             @Nullable String missing) {}
 }

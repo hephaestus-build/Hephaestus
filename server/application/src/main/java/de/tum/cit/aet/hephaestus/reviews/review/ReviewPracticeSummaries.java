@@ -127,13 +127,12 @@ class ReviewPracticeSummaries {
      */
     static ReviewItemCountsDTO itemCounts(
             Review review, ReviewPracticeStage stage, ReviewItemRepository.@Nullable PracticeCounts stored) {
-        if (stored == null) return new ReviewItemCountsDTO(0, 0, 0, 0, 0);
+        if (stored == null) return new ReviewItemCountsDTO(0, 0, 0, 0);
         return stage == ReviewPracticeStage.RESULT_PENDING
-                ? new ReviewItemCountsDTO(Math.toIntExact(stored.getListed()), 0, 0, 0, 0)
+                ? new ReviewItemCountsDTO(Math.toIntExact(stored.getListed()), 0, 0, 0)
                 : new ReviewItemCountsDTO(
                         Math.toIntExact(stored.getListed()),
                         Math.toIntExact(stored.getReviewed()),
-                        Math.toIntExact(stored.getReused()),
                         Math.toIntExact(stored.getWithheld()),
                         review.getStatus().isTerminal() ? Math.toIntExact(stored.getPending()) : 0);
     }

@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
@@ -85,11 +84,6 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                 SELECT id,workspace_id,feedback_id,'PRESENT','UNKNOWN',
                        state,write_started_at FROM sample JOIN stored USING(id)
                 """, UUID.randomUUID(), workspace, unresolved, Timestamp.from(days(now, 401)));
-        // A running review reuses this one, so it stays until that review ends; a completed review's reuse does not.
-        UUID readByRunning = result(scenario, days(now, 403));
-        reuse(scenario, readByRunning, now, true);
-        UUID readByCompleted = result(scenario, days(now, 403));
-        reuse(scenario, readByCompleted, now, false);
         // No feedback cites these: their recording counts, whether a later result replaced them or not.
         UUID unreferencedYoung = result(scenario, days(now, 399));
         UUID unreferencedOld = current(scenario, days(now, 401));
@@ -102,8 +96,6 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("feedback", undeliveredYoung)).isTrue();
         assertThat(exists("result", youngResult)).isTrue();
         assertThat(exists("result", unreferencedYoung)).isTrue();
-        assertThat(exists("result", readByRunning)).isTrue();
-        assertThat(exists("result", readByCompleted)).isFalse();
         assertThat(exists("feedback", unresolved)).isTrue();
         assertThat(exists("result", unresolvedResult)).isTrue();
 
@@ -386,17 +378,6 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A newer review of the same item that reused {@code resultId}, still running or completed. */
-    private void reuse(Scenario scenario, UUID resultId, Instant now, boolean running) {
-        var review = data.result(
-                scenario, ResultOutcome.NOT_MET, now, running ? ReviewStatus.RUNNING : ReviewStatus.COMPLETE);
-        data.end(review, now);
-        jdbc.update(
-                "UPDATE review_item SET state='REUSED',result_id=? WHERE review_id=? AND workspace_id=?",
-                resultId,
-                review.getReviewId(),
-                scenario.workspace().getId());
-    }
-
     private boolean exists(String table, UUID id) {
         return Boolean.TRUE.equals(
                 jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM " + table + " WHERE id = ?)", Boolean.class, id));

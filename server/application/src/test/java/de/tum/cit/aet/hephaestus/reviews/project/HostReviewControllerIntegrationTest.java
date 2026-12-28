@@ -434,7 +434,7 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
                 Timestamp.from(RECORDED),
                 Timestamp.from(RECORDED),
                 review);
-        jdbc.update("UPDATE review_item SET result_id = ?, state = 'JUDGED' WHERE review_id = ?", result, review);
+        jdbc.update("UPDATE review_item SET state = 'JUDGED' WHERE review_id = ?", review);
         jdbc.update("""
                 UPDATE review_item
                 SET detail = jsonb_set(detail, '{custody}', jsonb_build_object(

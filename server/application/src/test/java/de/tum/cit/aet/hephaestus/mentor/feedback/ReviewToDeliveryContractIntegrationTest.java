@@ -156,13 +156,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
@@ -215,7 +213,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.io.BufferedReader;
@@ -252,7 +249,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -455,9 +451,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private ApplicationEventPublisher events;
 
     @Autowired
-    private PracticeStagingStore stagingStore;
-
-    @Autowired
     private ReviewRunKind reviewRuns;
 
     @Autowired
@@ -653,58 +646,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.reviewId(),
                             review.practiceId(),
                             review.item().itemId()))
-                    .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.STAGED));
-        }
-    }
-
-    @Test
-    void shouldKeepStagingPrivateAndSealAfterAnInterruptedAttemptWithoutItsFolder() throws Exception {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var request = request(review);
-            saveAnswers(review.identity(), request);
-            saveAnswers(review.identity(), request);
-            assertThat(resultIds(review)).isEmpty();
-            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.practiceId(),
-                            review.item().itemId()))
-                    .hasValueSatisfying(member -> {
-                        assertThat(member.getState()).isEqualTo(ReviewItemState.STAGED);
-                        assertThat(member.getResultId()).isNull();
-                    });
-            saveAnswers(review.identity(), request(review, "A changed candidate"));
-            var before = jobs.findById(review.identity().jobId()).orElseThrow();
-            var directory = files.renderingDirectory(before);
-            review.inputs().close();
-            FileUtils.deleteDirectory(directory.toFile());
-            RuntimeJobTestData.reclaim(jdbc, before);
-            var identity = new ResultAdmissionService.AdmissionIdentity(
-                    before.getId(), review.workspaceId(), 1, before.getRunId());
-            assertThatThrownBy(() -> saveAnswers(review.identity(), request))
-                    .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-            var captured = capturedFiles(review);
-            assertThat(captured).isNotEmpty();
-            transactions.executeWithoutResult(status -> {
-                assertThat(admission.sealIfComplete(identity)).isTrue();
-                assertThat(capturedFiles(review))
-                        .as("the seal ends the captured work in its own transaction")
-                        .isEmpty();
-                status.setRollbackOnly();
-            });
-            assertThat(capturedFiles(review))
-                    .as("a seal that does not commit leaves the captured work as it was")
-                    .isEqualTo(captured);
-            assertThat(admission.sealIfComplete(identity)).isTrue();
-            assertThat(capturedFiles(review)).isEmpty();
-            assertThat(admission.sealIfComplete(identity)).isFalse();
-            var sealed = jobs.findById(before.getId()).orElseThrow();
-            assertThat(resultIds(review)).hasSize(1);
-            assertThat(sealed.getAdmissionAttempt()).isEqualTo(1);
-            assertThat(continuation.retainedInputs(sealed)).anySatisfy((path, bytes) -> {
-                assertThat(path).startsWith("context/staged/");
-                assertThat(new String(bytes, StandardCharsets.UTF_8)).contains(QUOTE);
-            });
+                    .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED));
         }
     }
 
@@ -995,8 +937,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .orElseThrow();
             assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED);
             assertThat(member.getReason()).isNull();
-            assertThat(results.findById(Objects.requireNonNull(member.getResultId()))
-                            .orElseThrow()
+            assertThat(results.ofAssignment(
+                                    member.getWorkspaceId(),
+                                    member.getReviewId(),
+                                    member.getPracticeId(),
+                                    member.getItemId())
+                            .getFirst()
                             .getOutcome())
                     .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
             assertThat(resultIds(review)).hasSize(2);
@@ -1094,64 +1040,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.practiceId()))
                     .isEqualTo("WITHHELD/WORKFLOW_FAILED");
             assertThat(resultIds(review)).hasSize(1);
-        }
-    }
-
-    void shouldSealTheValidPracticeWhenItsSiblingEvidenceExpired() {
-        double recordedBefore = recorded();
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var scenario = review.pending().scenario();
-            var sibling = versions.create(new PracticeVersionService.NewPractice(
-                    scenario.workspace().getId(),
-                    "retained-sibling",
-                    scenario.item().getKind(),
-                    DefinitionTestFixtures.definition(),
-                    null,
-                    1,
-                    review.developerId()));
-            admissions.assigned(review.pending(), sibling);
-            var original = request(review);
-            var sent = original.getFirst();
-            saveAnswers(review.identity(), original);
-            var firstBasis = compositionBases
-                    .findByWorkspaceIdAndJobId(
-                            review.workspaceId(), review.identity().jobId())
-                    .orElseThrow();
-            assertThat(firstBasis.getAdmissionDigest()).isNull();
-            assertThatThrownBy(() -> continuation.retainedInputs(
-                            jobs.findById(review.identity().jobId()).orElseThrow()))
-                    .isInstanceOf(ReviewCompositionContinuation.InputsUnavailableException.class);
-            saveAnswers(
-                    review.identity(),
-                    ReviewAnswerFixtures.answers(List.of(sent.forPractice(sibling.getSlug())), List.of()));
-            assertThat(compositionBases
-                            .findByWorkspaceIdAndJobId(
-                                    review.workspaceId(), review.identity().jobId())
-                            .orElseThrow()
-                            .getBasisDigest())
-                    .isEqualTo(firstBasis.getBasisDigest());
-            jdbc.update(
-                    "UPDATE review_item SET staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
-                            + " WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                    Instant.now().minusSeconds(1).toString(),
-                    review.workspaceId(),
-                    review.reviewId(),
-                    review.practiceId());
-            var sealed = compositionAdmissions.admit(
-                    review.identity(),
-                    new SealResultsRequestDTO(
-                            3, review.reviewId(), review.identity().jobId(), 0),
-                    () -> {});
-            assertThat(sealed.admitted())
-                    .singleElement()
-                    .satisfies(value -> assertThat(value.practiceSlug()).isEqualTo(sibling.getSlug()));
-            assertThat(sealed.withheld())
-                    .singleElement()
-                    .satisfies(value -> assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE"));
-            assertThat(resultIds(review)).hasSize(1);
-            assertThat(recorded())
-                    .as("the sealed result counts once its review commits")
-                    .isEqualTo(recordedBefore + 1);
         }
     }
 
@@ -1857,7 +1745,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         List<UUID> jobs = jdbc
                 .queryForList(
                         "SELECT DISTINCT m.job_id FROM review_item m WHERE m.workspace_id = ? AND m.job_id IS NOT NULL"
-                                + " AND (m.review_id = ? OR m.result_id IN (SELECT b.result_id FROM text_source b"
+                                + " AND (m.review_id = ? OR (m.workspace_id,m.review_id,m.practice_id,m.item_id) IN (SELECT r.workspace_id,r.review_id,r.practice_id,r.item_id FROM text_source b JOIN result r ON (r.workspace_id,r.id)=(b.workspace_id,b.result_id)"
                                 + " WHERE b.workspace_id = ? AND b.feedback_id = ?))",
                         UUID.class,
                         workspaceId,
@@ -2052,108 +1940,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }));
     }
 
-    @Test
-    void shouldWithholdARevokedCopyAndNeverRestoreItsCompositionInputs() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            saveAnswers(review.identity(), request(review));
-            var retained = stagingStore
-                    .staged(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.identity().jobId())
-                    .getFirst();
-            jdbc.update(
-                    "UPDATE person_evidence_copy SET state='ERASED',payload='{}'::jsonb WHERE workspace_id=? AND id=?",
-                    review.workspaceId(),
-                    UUID.fromString(retained.evidence().path("copyId").asString()));
-            assertThat(admission.sealIfComplete(review.identity())).isTrue();
-            assertThat(resultIds(review)).isEmpty();
-            assertThat(stagingStore.staged(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.identity().jobId()))
-                    .singleElement()
-                    .satisfies(value -> {
-                        assertThat(value.candidate()).isNull();
-                        assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
-                        assertThat(value.evidence().isEmpty()).isTrue();
-                    });
-            assertThat(compositionBases.findByWorkspaceIdAndJobId(
-                            review.workspaceId(), review.identity().jobId()))
-                    .isEmpty();
-        }
-    }
-
-    @Test
-    void shouldClearStagingWithItsCancellationCauseAtTerminalSettlement() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC);
-                var logs = new LogCapture("de.tum.cit.aet.hephaestus.reviews.review.ReviewOutcomeMeters")) {
-            Map<Meter.Id, Double> endedBefore = meters.find(PracticeMetrics.REVIEW_ENDED).counters().stream()
-                    .collect(Collectors.toMap(Counter::getId, Counter::count));
-            double withheldBefore = count(
-                    PracticeMetrics.REVIEW_ITEMS_ENDED, "kind", "item", "state", "withheld", "reason", "cancelled");
-            saveAnswers(review.identity(), request(review));
-            RuntimeJobTestData.updateJobs(
-                    jdbc,
-                    "UPDATE review_job SET status='CANCELLED',started_at=NULL,completed_at=now(),cancellation_reason='CANCELLED_BY_REQUESTER' WHERE id=?",
-                    review.identity().jobId());
-            await().untilAsserted(() -> {
-                ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-                completion.tick();
-                assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                                review.workspaceId(),
-                                review.reviewId(),
-                                review.practiceId(),
-                                review.item().itemId()))
-                        .hasValueSatisfying(value -> {
-                            assertThat(value.getState()).isEqualTo(ReviewItemState.WITHHELD);
-                            assertThat(value.getReason()).isEqualTo("CANCELLED");
-                            assertThat(value.getStagedAttempt()).isNull();
-                        });
-            });
-            assertThat(jdbc.queryForObject(
-                            "SELECT staged_payload IS NULL FROM review_item WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                            Boolean.class,
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.practiceId(),
-                            review.item().itemId()))
-                    .isTrue();
-            assertThat(resultIds(review)).isEmpty();
-            var ended = jdbc.queryForMap(
-                    "SELECT lower(status) AS status,lower(stop_reason) AS reason FROM review WHERE workspace_id=? AND id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-            // The counter is global: another review's composition may end while this test runs (its release resumes a
-            // waiting repair after commit). The log below proves that this review ends once.
-            assertThat(meters.find(PracticeMetrics.REVIEW_ENDED).counters().stream()
-                            .filter(counter -> String.valueOf(ended.get("status"))
-                                            .equals(counter.getId().getTag("status"))
-                                    && String.valueOf(ended.get("reason"))
-                                            .equals(counter.getId().getTag("reason")))
-                            .map(counter -> counter.count() - endedBefore.getOrDefault(counter.getId(), 0.0))
-                            .filter(delta -> delta != 0.0))
-                    .as("the review ends with its own status and stop reason")
-                    .containsExactly(1.0);
-            assertThat(logs.events("practice_review.ended"))
-                    .filteredOn(fields -> review.reviewId().toString().equals(fields.get("review.id")))
-                    .singleElement()
-                    .satisfies(fields -> {
-                        assertThat(fields).containsEntry("review.status", String.valueOf(ended.get("status")));
-                        assertThat(fields).containsEntry("review.reason", String.valueOf(ended.get("reason")));
-                    });
-            assertThat(count(
-                            PracticeMetrics.REVIEW_ITEMS_ENDED,
-                            "kind",
-                            "item",
-                            "state",
-                            "withheld",
-                            "reason",
-                            "cancelled"))
-                    .isEqualTo(withheldBefore + 1);
-        }
-    }
-
     private long firstDeliveries() {
         return meters.find(FeedbackMetrics.REVIEW_FIRST_DELIVERY).timers().stream()
                 .mapToLong(Timer::count)
@@ -2169,74 +1955,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private double count(String name, String... tags) {
         var counter = meters.find(name).tags(tags).counter();
         return counter == null ? 0 : counter.count();
-    }
-
-    @Test
-    void shouldDiscardExpiredCitationsWhileRunningAndKeepItsRefusalForTheSeal() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            saveAnswers(review.identity(), request(review));
-            jdbc.update(
-                    "UPDATE review_item SET staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
-                            + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                    Instant.now().minusSeconds(1).toString(),
-                    review.workspaceId(),
-                    review.reviewId(),
-                    review.practiceId(),
-                    review.item().itemId());
-            stagingStore.discardUnusable(Instant.now(), 1000);
-            assertThat(stagingStore.staged(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.identity().jobId()))
-                    .singleElement()
-                    .satisfies(value -> {
-                        assertThat(value.candidate()).isNull();
-                        assertThat(value.evidence().isEmpty()).isTrue();
-                        assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
-                    });
-            var sealed = compositionAdmissions.admit(
-                    review.identity(),
-                    new SealResultsRequestDTO(
-                            3, review.reviewId(), review.identity().jobId(), 0),
-                    () -> {});
-            assertThat(sealed.admitted()).isEmpty();
-            assertThat(sealed.withheld())
-                    .singleElement()
-                    .satisfies(value -> assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE"));
-        }
-    }
-
-    /** The job keeps its captured work while it waits, and that does not keep a finished practice's own citations. */
-    @Test
-    void shouldKeepTheRefusalOfExpiredCitationsWhenTheirJobWaitedForItsNextAttempt() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            saveAnswers(review.identity(), request(review));
-            UUID jobId = review.identity().jobId();
-            RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='QUEUED' WHERE id=?", jobId);
-            jdbc.update(
-                    "UPDATE review_item SET staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
-                            + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
-                    Instant.now().minusSeconds(1).toString(),
-                    review.workspaceId(),
-                    review.reviewId(),
-                    review.practiceId(),
-                    review.item().itemId());
-            RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='RUNNING' WHERE id=?", jobId);
-            var next = jobs.findById(jobId).orElseThrow();
-            assertThat(next.getAttempt()).isEqualTo(1);
-
-            assertThat(admission.sealIfComplete(new ResultAdmissionService.AdmissionIdentity(
-                            jobId, review.workspaceId(), next.getAttempt(), next.getRunId())))
-                    .isTrue();
-
-            assertThat(resultIds(review)).isEmpty();
-            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), jobId))
-                    .singleElement()
-                    .satisfies(value -> {
-                        assertThat(value.candidate()).isNull();
-                        assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
-                    });
-        }
     }
 
     /** The recorded files of the review's job, by path and digest. */
@@ -2376,8 +2094,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(() -> admission.sealIfComplete(review.identity()))
                     .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
             assertThat(resultIds(review)).isEmpty();
-            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), job.getId()))
-                    .isEmpty();
         }
     }
 
@@ -2393,9 +2109,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var retry = jobs.findById(job.getId()).orElseThrow();
             assertThat(retry.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(RuntimeJobTestData.nextAttempt(jdbc, retry)).isEqualTo(1);
-            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), job.getId()))
-                    .singleElement()
-                    .satisfies(staged -> assertThat(staged.attempt()).isZero());
+            assertThat(resultIds(review)).hasSize(1);
             assertThat(jdbc.queryForMap(
                             "SELECT call_state,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens"
                                     + " FROM llm_usage_event WHERE workspace_id=? AND source_id=? AND source_attempt=0",
@@ -2495,10 +2209,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(RuntimeJobTestData.runState(jdbc, orphan))
                     .as("nothing in the killed process released its lease")
                     .isEqualTo("LEASED");
-            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), jobId))
-                    .as("the practice the lost server staged before it died")
-                    .singleElement()
-                    .satisfies(staged -> assertThat(staged.attempt()).isZero());
+            assertThat(resultIds(review)).hasSize(1);
 
             Instant deadline = Instant.now().plus(KILLED_SERVER_LEASE).plusSeconds(30);
             while (jobs.findById(jobId).orElseThrow().getStatus() == ReviewJobStatus.RUNNING
@@ -2511,11 +2222,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(retry.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(RuntimeJobTestData.nextAttempt(jdbc, retry)).isEqualTo(1);
             assertThat(RuntimeJobTestData.runState(jdbc, retry)).isEqualTo("QUEUED");
-            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), jobId))
-                    .as("the next attempt starts with the practice already staged")
-                    .singleElement()
-                    .satisfies(staged -> assertThat(staged.attempt()).isZero());
-            assertThat(resultIds(review)).isEmpty();
+            assertThat(resultIds(review)).hasSize(1);
         }
     }
 
@@ -2674,11 +2381,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     review.identity().runId()),
                             request(review)))
                     .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-            assertThat(stagingStore.staged(
-                            review.workspaceId() + 1000000,
-                            review.reviewId(),
-                            review.identity().jobId()))
-                    .isEmpty();
             assertThat(resultIds(review)).isEmpty();
         }
     }
@@ -2756,7 +2458,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.item().itemId()))
                     .hasValueSatisfying(member -> {
                         assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED);
-                        assertThat(member.getResultId()).isEqualTo(resultId);
                     });
         }
     }
@@ -2826,7 +2527,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .hasValueSatisfying(member -> {
                         assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
                         assertThat(member.getReason()).isEqualTo("WORKFLOW_FAILED");
-                        assertThat(member.getResultId()).isNull();
                     });
             var admitted = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
                     review.workspaceId(), review.reviewId());
@@ -3081,7 +2781,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.item().itemId()))
                     .hasValueSatisfying(member -> {
                         assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED);
-                        assertThat(member.getResultId()).isEqualTo(result.getId());
                     });
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             assertThat(job.getAdmissionAttempt()).isZero();
@@ -3711,7 +3410,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             context.getBean(JobEvidenceFiles.class),
                             context.getBean(AttemptCopyReceipts.class),
                             context.getBean(ObjectMapper.class),
-                            context.getBean(ReviewAssignmentStore.class),
                             context.getBean(FeedbackRepair.class),
                             capacity,
                             agentRuns,
@@ -6053,7 +5751,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
              "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
             """.formatted(summary, RECORD, RECORD, QUOTE));
         return ReviewAnswerFixtures.answers(
-                List.of(ReviewAnswerFixtures.result(review.practiceSlug(), candidate)), List.of());
+                List.of(ReviewAnswerFixtures.result(review.practiceSlug(), candidate, review.developerId())),
+                List.of());
     }
 
     /* One summary on the work, composed from the public history named by publicationContext. */

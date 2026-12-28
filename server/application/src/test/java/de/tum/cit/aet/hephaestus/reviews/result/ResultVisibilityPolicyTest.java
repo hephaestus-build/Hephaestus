@@ -249,7 +249,7 @@ class ResultVisibilityPolicyTest {
                 .summary("The captured work meets this practice.")
                 .explanation("The recorded work supports this judgment.")
                 .evidence(new JsonMapper().createObjectNode())
-                .coverage(new JsonMapper().createObjectNode())
+                .facts(new JsonMapper().createObjectNode())
                 .recordedAt(Instant.parse("2026-08-01T00:00:00Z"))
                 .build();
     }

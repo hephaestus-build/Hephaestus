@@ -49,8 +49,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
@@ -59,7 +57,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -384,6 +381,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     }
 
     private record Claimed(
+            long developerId,
             ResultAdmissionService.AdmissionIdentity identity,
             UUID reviewId,
             String practiceSlug,
@@ -551,6 +549,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         jobs.saveAndFlush(job);
         gitlab.diffVersion(work.iid(), BASE, START, head, PATH, hunk(line));
         return new Claimed(
+                work.developerId(),
                 new ResultAdmissionService.AdmissionIdentity(job.getId(), work.workspaceId(), 0, job.getRunId()),
                 pending.review().getId(),
                 work.practiceSlug(),
@@ -604,20 +603,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     }
 
     /** A complete read of the reviewed file, which makes the review's coverage a proof of absence. */
-    private ReadReceipt receipt(Claimed review) {
-        return new ReadReceipt(
-                new SourceKind(DIFF),
-                CHANGE,
-                PATH,
-                review.head(),
-                ReadReceiptStatus.COMPLETE,
-                sha(review.text().getBytes(StandardCharsets.UTF_8)),
-                null,
-                null,
-                null,
-                null);
-    }
-
     private PracticeAnswer notMet(Claimed review) {
         var candidate = mapper.readTree("""
             {"outcome":"NOT_MET","summary":"The export handler drops the failure cause",
@@ -646,16 +631,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     }
 
     private PracticeAnswer submitted(Claimed review, ObjectNode candidate) {
-        var receipts = List.of(receipt(review));
-        candidate
-                .putObject("coverage")
-                .put("source", "host")
-                .put("reads", 1)
-                .put("truncatedReads", 0)
-                .put("failedReads", 0)
-                .put("complete", true)
-                .set("receipts", mapper.valueToTree(receipts));
-        return ReviewAnswerFixtures.result(review.practiceSlug(), candidate);
+        return ReviewAnswerFixtures.result(review.practiceSlug(), candidate, review.developerId());
     }
 
     private AdmissionResponseDTO admitStaged(Claimed review, PracticeAnswer result) {

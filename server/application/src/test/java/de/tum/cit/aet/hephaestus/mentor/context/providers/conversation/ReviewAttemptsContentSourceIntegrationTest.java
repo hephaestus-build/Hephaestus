@@ -352,7 +352,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
             var result = UUID.randomUUID();
             jdbc.sql("""
                 INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,
-                    outcome,evidence,coverage,recorded_at)
+                    outcome,evidence,facts,recorded_at)
                 VALUES(:id,:ws,:review,:practice,:version,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),(SELECT path FROM item WHERE id=:item AND workspace_id=:ws),:itemVersion,:developer,'MET','{}'::jsonb,'{}'::jsonb,now())
                 """)
                     .param("id", result)
@@ -364,7 +364,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                     .param("itemVersion", "retained-work-version")
                     .param("developer", about)
                     .update();
-            member.judge(result);
+            member.judge();
             items.saveAndFlush(member);
         }
         return new ReviewAssignmentId(
@@ -603,7 +603,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                     assertThat(retained.id()).isEqualTo(assignment);
                     assertThat(retained.item().itemId())
                             .isEqualTo(scenario.item().getId());
-                    assertThat(retained.developerId()).isEqualTo(developerId);
+                    assertThat(retained.people()).containsExactly(developerId);
                 });
         var overview = attempts.overview(workspace(), developerId);
         assertThat(overview.path("attempts"))
@@ -646,7 +646,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(assignments.retained(workspace(), bound.reviewId(), boundJob, List.of()))
                 .singleElement()
-                .satisfies(retained -> assertThat(retained.developerId()).isEqualTo(developerId));
+                .satisfies(retained -> assertThat(retained.people()).containsExactly(developerId));
         assertThat(assignments.retained(workspace(), unbound.reviewId(), unboundJob, List.of()))
                 .as("nothing binds the review's rows to this run, so its attribution is unknown")
                 .isEmpty();
@@ -691,7 +691,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(assignments.retained(workspace(), readable.reviewId(), readableJob, List.of()))
                 .singleElement()
-                .satisfies(retained -> assertThat(retained.developerId()).isEqualTo(developerId));
+                .satisfies(retained -> assertThat(retained.people()).containsExactly(developerId));
         assertThat(assignments.retained(workspace(), unreadable.reviewId(), unreadableJob, List.of()))
                 .as("a bound row without a developer leaves its run unattributed rather than half read")
                 .isEmpty();

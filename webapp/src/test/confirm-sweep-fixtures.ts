@@ -583,7 +583,7 @@ const teamReviewCoverage = {
 	contentState: teamReview.contentState,
 	practices: [
 		{
-			counts: { listed: 0, notReviewed: 0, reused: 0, reviewed: 1, withheld: 0 },
+			counts: { listed: 0, notReviewed: 0, reviewed: 1, withheld: 0 },
 			level: "ITEM",
 			practiceName: teamReviewObservation.practiceName,
 			practiceSlug: teamReviewObservation.practiceSlug,

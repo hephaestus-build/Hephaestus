@@ -34,7 +34,6 @@ class ReviewOriginTest extends BaseUnitTest {
                 null,
                 null,
                 List.of(),
-                true,
                 Set.of(),
                 Set.of(),
                 null,

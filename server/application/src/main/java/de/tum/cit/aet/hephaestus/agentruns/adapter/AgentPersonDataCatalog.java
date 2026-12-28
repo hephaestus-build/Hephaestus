@@ -45,6 +45,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     private static final String SUBJECT_JOBS = """
         SELECT j.id FROM review_job j JOIN review r ON (r.id,r.workspace_id)=(j.review_id,j.workspace_id)
         WHERE r.requested_by_id=:account
+          OR EXISTS(SELECT 1 FROM review_person p WHERE p.workspace_id=r.workspace_id AND p.review_id=r.id AND p.account_id=:account)
           OR EXISTS(SELECT 1 FROM result x WHERE (x.review_id,x.workspace_id)=(r.id,r.workspace_id)
             AND x.person_account_id=:account)
           OR EXISTS(SELECT 1 FROM feedback f WHERE (f.review_id,f.workspace_id)=(r.id,r.workspace_id)

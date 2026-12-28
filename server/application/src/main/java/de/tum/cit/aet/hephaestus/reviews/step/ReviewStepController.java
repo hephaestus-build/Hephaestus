@@ -286,7 +286,6 @@ public class ReviewStepController {
         var message = string(failure, "message", 4096);
         if (reason == null
                 || message == null
-                || reason == FailureReason.NOT_READ
                 || reason == FailureReason.PROVIDER_AWAY
                 || reason == FailureReason.INTERRUPTED) throw refused("A failure needs a known reason and a message.");
         var kept = content.putObject("failure")

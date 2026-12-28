@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import org.jspecify.annotations.Nullable;
+import java.util.List;
 
 public record ReviewAssignmentSnapshot(
         ReviewAssignmentId id,
         ItemRef item,
         ItemVersion version,
-        @Nullable Long developerId,
+        List<Long> people,
         String practiceSlug,
         PinnedPractice practice) {}

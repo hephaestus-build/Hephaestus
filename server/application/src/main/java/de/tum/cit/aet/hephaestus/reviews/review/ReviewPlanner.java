@@ -266,8 +266,9 @@ class ReviewPlanner {
         }
         var developers = new ArrayList<@Nullable Long>();
         for (var plan : planned) {
-            if (plan.reason() == null)
-                developers.add(plan.roles().size() == 1 ? plan.roles().getFirst() : null);
+            if (plan.reason() != null) continue;
+            if (plan.roles().isEmpty()) developers.add(null);
+            else developers.addAll(plan.roles());
         }
         Long requester = ref.kind().isCapturedWork() ? Objects.requireNonNull(request.requestedById()) : null;
         if (requester != null)
@@ -297,7 +298,6 @@ class ReviewPlanner {
         }
         var methods = methods(planned, models);
         ObjectNode checks = json.createObjectNode();
-        checks.put("reuse", request.reuse());
         var answer = request.commentAnswer();
         if (answer != null)
             checks.putObject(Review.COMMENT_ANSWER)

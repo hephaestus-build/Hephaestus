@@ -163,7 +163,7 @@ const fileCoverage = {
 	contentState: "SHOWN",
 	practices: [
 		{
-			counts: { listed: 0, notReviewed: 0, reused: 0, reviewed: 1, withheld: 0 },
+			counts: { listed: 0, notReviewed: 0, reviewed: 1, withheld: 0 },
 			level: "ITEM",
 			practiceName: laterObservation.practiceName,
 			practiceSlug: laterObservation.practiceSlug,

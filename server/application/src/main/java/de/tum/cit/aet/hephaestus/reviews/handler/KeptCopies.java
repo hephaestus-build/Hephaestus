@@ -51,7 +51,7 @@ class KeptCopies {
      * The job's current copy when every practice of {@code open} is checked on it and may still be. The caller has just
      * checked that the job may read the work and that the writers of the item allow the model. This asks for the other
      * writers in the copy, and compares the sources of every practice that the copy was captured for with the provider,
-     * also of one that ended or reused a result: an open practice gets the whole folder, with the sources of all.
+     * also of one that ended a result: an open practice gets the whole folder, with the sources of all.
      *
      * @throws CheckoutUnverifiedException when the provider pauses access to the tool, so nobody can compare them
      */
@@ -87,7 +87,7 @@ class KeptCopies {
 
     boolean holdsAnswer(ReviewJob job) {
         var copy = job.getEvidenceCopyId();
-        return assignments.hasStaged(job)
+        return assignments.hasSavedResults(job)
                 || (copy != null && journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), copy));
     }
 

@@ -604,7 +604,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 null,
                 null,
                 List.of(job.getInput().assignments().getFirst().practiceId()),
-                false,
                 Set.of(),
                 Set.of(),
                 null,

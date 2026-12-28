@@ -24,8 +24,6 @@ class ReviewCopies {
     int clear(long workspaceId, Collection<UUID> reviewIds, String reason) {
         if (reviewIds.isEmpty()) return 0;
         var ids = reviewIds.toArray(UUID[]::new);
-        return reviews.clearStagedContent(workspaceId, ids, reason)
-                + outputs.clearSettled(workspaceId, reviewIds)
-                + reviews.clearTrialReports(workspaceId, ids);
+        return outputs.clearSettled(workspaceId, reviewIds) + reviews.clearTrialReports(workspaceId, ids);
     }
 }

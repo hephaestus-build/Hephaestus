@@ -292,11 +292,12 @@ public class ReviewJobClaimService {
         }
 
         // Team work comes before every other refusal but erasure: no member's choice, budget or model may answer for a
-        // review that no model may read. A refused job is cancelled, also with staged results, because an attempt that
+        // review that no model may read. A refused job is cancelled, also with saved results, because an attempt that
         // only withholds still prepares its sandbox for an open practice. Only a composition, which reads no work, is
         // claimed to withhold.
         if (may == null) {
-            if (!reviewRuns.retriesExhausted(job, assignments.hasStaged(job))) return ClaimOutcome.TEAM_CHECK_FAILED;
+            if (!reviewRuns.retriesExhausted(job, assignments.hasSavedResults(job)))
+                return ClaimOutcome.TEAM_CHECK_FAILED;
             job.fail(Instant.now());
             job.setErrorMessage(
                     RunnerEnd.retriesExhausted(job, runs.requireFacts(job.run()).spentAttempts()));
@@ -346,8 +347,8 @@ public class ReviewJobClaimService {
         if (sourceHold != null)
             return sourceHold == AgentRunHold.SOURCE_PAUSED ? ClaimOutcome.SOURCE_PAUSED : ClaimOutcome.SOURCE_HELD;
 
-        boolean retained = assignments.hasStaged(job);
-        // Past the retry limit, the run still offers a lost attempt a few times, so that a review with staged results
+        boolean retained = assignments.hasSavedResults(job);
+        // Past the retry limit, the run still offers a lost attempt a few times, so that a review with saved results
         // can withhold what it has open. Anything else past the limit ends here.
         if (reviewRuns.retriesExhausted(job, retained)) {
             job.fail(Instant.now());
@@ -370,7 +371,7 @@ public class ReviewJobClaimService {
                 && ReviewJob.feedbackConfig(job.getConfigSnapshot()) == null)
             return claimToWithhold(job, fence, assigned, CompositionStop.NO_MODEL);
 
-        // Past the retry limit, a composition and a review with staged results withhold what is open, without a model.
+        // Past the retry limit, a composition and a review with saved results withhold what is open, without a model.
         int spent = composing
                 ? ReviewRunKind.spentOnComposition(runs, job)
                 : runs.requireFacts(job.run()).spentAttempts();
@@ -445,7 +446,7 @@ public class ReviewJobClaimService {
             else if (model != null) {
                 var tokens = budgets.planningTokens(job.getWorkspaceId(), model.json());
                 if (tokens == null) frozen.putNull(ReviewJob.PLANNING_BUDGET);
-                else frozen.put(ReviewJob.PLANNING_BUDGET, tokens.longValue() / Math.max(1, assigned.size()));
+                else frozen.put(ReviewJob.PLANNING_BUDGET, tokens.longValue());
             } else frozen.putNull(ReviewJob.PLANNING_BUDGET);
             config = frozen;
         }

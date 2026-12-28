@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -20,7 +21,6 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
-import tools.jackson.databind.json.JsonMapper;
 
 /** A team's item is never recorded as a person's review: only a team audience reviews it (ADR 0167 decision 1). */
 class ReviewRecorderTeamItemTest extends BaseUnitTest {
@@ -29,7 +29,7 @@ class ReviewRecorderTeamItemTest extends BaseUnitTest {
             reviews,
             mock(ReviewPracticeRepository.class),
             mock(ReviewItemRepository.class),
-            JsonMapper.builder().build(),
+            mock(OwnerScope.class),
             Clock.systemUTC(),
             mock(ReviewClosure.class),
             mock(ApplicationEventPublisher.class),

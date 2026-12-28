@@ -115,7 +115,7 @@ public class AdmittedResultProjectionService {
                             candidate.explanation(),
                             evidence,
                             example,
-                            candidate.coverage().withoutScope(),
+                            candidate.facts(),
                             problems,
                             summaryOnly,
                             publicEligible);

@@ -828,7 +828,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 oldAssignment.id(),
                 item,
                 oldAssignment.version(),
-                oldAssignment.developerId(),
+                oldAssignment.people(),
                 oldAssignment.practiceSlug(),
                 new PinnedPractice(
                         old.practiceId(),
@@ -1410,7 +1410,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 new ReviewAssignmentId(original.id().reviewId(), practiceId, item.itemId()),
                 item,
                 original.version(),
-                original.developerId(),
+                original.people(),
                 slug,
                 new PinnedPractice(
                         practiceId, practiceId + 1, definition, old.reviewDigest(), old.method(), old.level()));
@@ -1687,7 +1687,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.id(),
                 original.item(),
                 original.version(),
-                original.developerId(),
+                original.people(),
                 original.practiceSlug(),
                 new PinnedPractice(
                         p.practiceId(),
@@ -1730,7 +1730,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.id(),
                 item,
                 original.version(),
-                original.developerId(),
+                original.people(),
                 slug,
                 new PinnedPractice(
                         p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method(), p.level()));

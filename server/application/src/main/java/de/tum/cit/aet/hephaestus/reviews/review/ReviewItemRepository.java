@@ -12,12 +12,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -36,18 +36,37 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     List<ItemEndState> endStates(long ws, UUID id);
 
-    /** The review's practices that have pairs and reused every one of them. */
+    @Modifying
     @Query(value = """
-        SELECT practice_id FROM review_item WHERE workspace_id=:workspaceId AND review_id=:reviewId
-        GROUP BY practice_id HAVING BOOL_AND(state='REUSED')
+        INSERT INTO review_person(workspace_id,review_id,account_id,role)
+        SELECT :workspaceId,:reviewId,a,:role FROM unnest(CAST(:accounts AS bigint[])) a
+        ON CONFLICT DO NOTHING
         """, nativeQuery = true)
-    Set<Long> practicesReusedInFull(long workspaceId, UUID reviewId);
+    void freezePeople(long workspaceId, UUID reviewId, String role, Long[] accounts);
 
-    /** The people whose practices the review took up. A practice that planning withheld has no job and names nobody here. */
-    @Query(value = """
-        SELECT DISTINCT CAST(detail->>'developerId' AS bigint) FROM review_item
-        WHERE workspace_id=:workspaceId AND review_id=:reviewId AND detail->>'developerId' IS NOT NULL
-          AND (job_id IS NOT NULL OR state<>'WITHHELD')
+    String PEOPLE = """
+        FROM review_practice p JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.id=p.practice_version_id
+        JOIN LATERAL public.review_people(p.workspace_id,p.review_id) a ON a.role=v.definition->>'about'
+        """;
+
+    interface Holder {
+        UUID getReviewId();
+
+        long getPracticeId();
+
+        long getAccountId();
+    }
+
+    @Query(
+            value = "SELECT p.review_id AS reviewId,p.practice_id AS practiceId,a.account_id AS accountId " + PEOPLE
+                    + " WHERE p.workspace_id=:workspaceId AND p.review_id IN (:ids) ORDER BY a.account_id",
+            nativeQuery = true)
+    List<Holder> holders(long workspaceId, Collection<UUID> ids);
+
+    @Query(value = "SELECT DISTINCT a.account_id " + PEOPLE + """
+        JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
+        WHERE p.workspace_id=:workspaceId AND p.review_id=:reviewId
+          AND (m.job_id IS NOT NULL OR m.state<>'WITHHELD' OR m.attempted_at IS NOT NULL)
         """, nativeQuery = true)
     List<Long> people(long workspaceId, UUID reviewId);
 
@@ -56,8 +75,10 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         FROM (
           SELECT review_id,item_id,practice_id FROM result WHERE workspace_id=:workspaceId AND person_account_id=:account
           UNION ALL
-          SELECT review_id,item_id,practice_id FROM review_item WHERE workspace_id=:workspaceId
-            AND detail->>'developerId' IS NOT NULL AND (detail->>'developerId')=CAST(:account AS text)
+          SELECT m.review_id,m.item_id,m.practice_id
+          """ + PEOPLE + """
+          JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
+          WHERE p.workspace_id=:workspaceId AND a.account_id=:account
         ) links JOIN review q ON q.id=links.review_id AND q.workspace_id=:workspaceId AND q.item_id=links.item_id
         WHERE q.kind='ITEM' AND\s""" + TeamAudience.REVIEW_Q;
 
@@ -102,9 +123,9 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     /** The item counts of each review on the page, per practice, in one read. */
     @Query(value = """
         SELECT review_id AS reviewId,practice_id AS practiceId,COUNT(*) AS listed,
-          COUNT(*) FILTER(WHERE state IN ('JUDGED','REUSED')) AS reviewed,
-          COUNT(*) FILTER(WHERE state='REUSED') AS reused,COUNT(*) FILTER(WHERE state='WITHHELD') AS withheld,
-          COUNT(*) FILTER(WHERE state IN ('LISTED','STAGED')) AS pending,
+          COUNT(*) FILTER(WHERE state='JUDGED') AS reviewed,
+          COUNT(*) FILTER(WHERE state='WITHHELD') AS withheld,
+          COUNT(*) FILTER(WHERE state='LISTED') AS pending,
         """ + ENDED + """
           AS ended FROM review_item
         WHERE workspace_id=:ws AND review_id IN (:ids) GROUP BY review_id,practice_id
@@ -128,8 +149,8 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         FROM review q LEFT JOIN (
           SELECT m.review_id,COUNT(*) FILTER(WHERE m.state='LISTED') AS listed,
             COUNT(*) FILTER(WHERE m.job_id IS NOT NULL) AS bound,
-            COUNT(*) FILTER(WHERE m.state IN ('LISTED','STAGED')) AS unsettled,
-            COUNT(*) FILTER(WHERE m.state IN ('JUDGED','REUSED','TRIED')) AS checked,
+            COUNT(*) FILTER(WHERE m.state='LISTED') AS unsettled,
+            COUNT(*) FILTER(WHERE m.state IN ('JUDGED','TRIED')) AS checked,
             COUNT(*) FILTER(WHERE m.state='WITHHELD') AS withheld,
         """ + ENDED + """
             AS ended
@@ -167,7 +188,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         FROM review_item WHERE workspace_id=:ws AND review_id IN (:ids)
           AND (CAST(:item AS bigint) IS NULL OR item_id=:item)
         GROUP BY review_id,practice_id
-        HAVING COUNT(*) FILTER(WHERE state IN ('JUDGED','REUSED','TRIED'))=0
+        HAVING COUNT(*) FILTER(WHERE state IN ('JUDGED','TRIED'))=0
           AND COUNT(*) FILTER(WHERE state='WITHHELD' AND reason IN (:refusals))>0
         """, nativeQuery = true)
     List<PracticeRefusal> candidateRefusals(
@@ -199,9 +220,10 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
      * reviewed item itself from a pair on one of its members, such as a file of a repository.
      */
     @Query(value = """
-        SELECT m.item_id AS itemId,m.practice_id AS practiceId,m.state,m.reason,m.result_id AS resultId,
+        SELECT m.item_id AS itemId,m.practice_id AS practiceId,m.state,m.reason,r.id AS resultId,
           m.item_id=v.item_id AS onReviewedItem
         FROM review_item m JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
+        LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id
         WHERE m.workspace_id=:ws AND m.review_id=:id AND m.state<>'TRIED'
         """, nativeQuery = true)
     List<CoveragePair> coveragePairs(long ws, UUID id);
@@ -229,8 +251,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
         long getReviewed();
 
-        long getReused();
-
         long getWithheld();
 
         long getPending();
@@ -239,8 +259,13 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         boolean getEnded();
     }
 
-    boolean existsByWorkspaceIdAndReviewIdAndStateInAndResultIdIsNotNull(
-            long workspaceId, UUID reviewId, Collection<ReviewItemState> states);
+    @Query(value = """
+        SELECT count(DISTINCT person)>1 FROM (
+          SELECT account_id AS person FROM public.review_people(:workspaceId,:reviewId)
+          UNION ALL SELECT person_account_id FROM result WHERE workspace_id=:workspaceId AND review_id=:reviewId
+        ) people
+        """, nativeQuery = true)
+    boolean multiplePeople(long workspaceId, UUID reviewId);
 
     long countByWorkspaceIdAndReviewIdAndPracticeId(long workspaceId, UUID reviewId, long practiceId);
 
@@ -258,16 +283,8 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     List<PendingAssignment> pending(long workspaceId, UUID reviewId, UUID[] active, Pageable page);
 
     @Query(value = """
-        SELECT m.* FROM review_item m WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
-        AND m.state='LISTED' AND m.job_id IS NULL
-        AND NOT COALESCE((m.detail->>'reuseAttempted')::boolean,false)
-        ORDER BY m.item_id,m.practice_id
-        """, nativeQuery = true)
-    List<ReviewItem> pendingReuse(long workspaceId, UUID reviewId, Pageable page);
-
-    @Query(value = """
         SELECT COUNT(*) AS listed,COUNT(*) FILTER(WHERE state='JUDGED') AS judged,
-        COUNT(*) FILTER(WHERE state='REUSED') AS reused,COUNT(*) FILTER(WHERE state='WITHHELD') AS withheld
+        COUNT(*) FILTER(WHERE state='WITHHELD') AS withheld
         FROM review_item WHERE workspace_id=:workspaceId AND review_id=:reviewId
         """, nativeQuery = true)
     StateCounts stateCounts(long workspaceId, UUID reviewId);
@@ -283,8 +300,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
         long getJudged();
 
-        long getReused();
-
         long getWithheld();
     }
 
@@ -298,7 +313,9 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             MAX(v.recorded_at) AS last_verdict
           FROM result v WHERE v.workspace_id=m.workspace_id AND v.item_id=m.item_id
             AND v.practice_id=m.practice_id
-            AND v.person_account_id IS NOT DISTINCT FROM (m.detail->>'developerId')::bigint
+            AND (v.person_account_id IS NULL OR EXISTS (SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a
+                JOIN practice_version pv ON pv.workspace_id=m.workspace_id AND pv.id=p.practice_version_id
+                WHERE a.role=pv.definition->>'about' AND a.account_id=v.person_account_id))
             AND v.lineage_setup_id IS NOT DISTINCT FROM r.lineage_setup_id
         ) history ON true WHERE m.workspace_id=:workspaceId
         AND m.review_id=:reviewId AND m.item_id=:itemId AND m.state='LISTED' AND p.status IN ('QUEUED','READY')
@@ -310,13 +327,13 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
     /**
      * The practices that a queued or running review of the item lists and has not admitted yet, with that review. A
-     * staged result stays the earlier review's until it seals.
+     * saved result stays the earlier review's until it seals.
      */
     @Query(value = """
         SELECT m.practice_id AS practiceId, r.id AS reviewId, r.status AS status, r.origin AS origin,
         CAST(r.checks->>'startedAt' AS timestamptz) AS startedAt FROM review_item m
         JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id WHERE m.workspace_id=:workspaceId
-        AND m.item_id=:itemId AND m.state IN ('LISTED','STAGED') AND r.kind='ITEM'
+        AND m.item_id=:itemId AND m.state='LISTED' AND r.kind='ITEM'
         AND r.status IN ('QUEUED','RUNNING')
         """, nativeQuery = true)
     List<ListedPractice> listedPractices(long workspaceId, long itemId);
@@ -434,9 +451,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         long getCount();
     }
 
-    List<ReviewItem> findByWorkspaceIdAndResultIdOrderByReviewIdAscPracticeIdAscItemIdAsc(
-            long workspaceId, UUID resultId);
-
     /** Every assignment of the given reviews, for one read that resolves many results' producers at once. */
     List<ReviewItem> findByWorkspaceIdAndReviewIdIn(long workspaceId, Collection<UUID> reviewIds);
 
@@ -454,9 +468,21 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     /** The assignments bound to the given jobs, from any of their reviews, in one read. */
     List<ReviewItem> findByWorkspaceIdAndJobIdIn(long workspaceId, Collection<UUID> jobIds);
 
-    /** Every assignment that retains one of the given results, from any review, in one read. */
-    List<ReviewItem> findByWorkspaceIdAndResultIdInOrderByReviewIdAscPracticeIdAscItemIdAsc(
-            long workspaceId, Collection<UUID> resultIds);
+    @Query(value = """
+        SELECT m.job_id,r.id FROM review_item m LEFT JOIN result r
+          ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id
+        WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
+        ORDER BY m.practice_id,m.item_id,r.id
+        """, nativeQuery = true)
+    List<CopyAssignment> ownCopies(long workspaceId, UUID reviewId);
+
+    @Query(value = """
+        SELECT m.job_id,r.id FROM review_item m JOIN result r
+          ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id
+        WHERE m.workspace_id=:workspaceId AND r.id IN (:resultIds)
+        ORDER BY m.review_id,m.practice_id,m.item_id,r.id
+        """, nativeQuery = true)
+    List<CopyAssignment> citedCopies(long workspaceId, Collection<UUID> resultIds);
 
     List<ReviewItem> findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(long workspaceId, UUID reviewId);
 

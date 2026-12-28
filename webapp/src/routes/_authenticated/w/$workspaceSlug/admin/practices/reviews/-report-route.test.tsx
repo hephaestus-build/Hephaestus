@@ -197,8 +197,7 @@ describe("review report route", () => {
 		const counts = await screen.findByRole("region", { name: "Counts" }, ROUTE_RENDER_WAIT);
 		expect(figure(counts, "Files")).toBe("3");
 		expect(figure(counts, "Practice and file pairs")).toBe("6");
-		expect(figure(counts, "Reviewed")).toBe("3");
-		expect(figure(counts, "Reused")).toBe("1");
+		expect(figure(counts, "Reviewed")).toBe("4");
 		expect(figure(counts, "Withheld")).toBe("1");
 		expect(figure(counts, "Not reviewed")).toBe("1");
 		expect(counts.textContent).toContain(

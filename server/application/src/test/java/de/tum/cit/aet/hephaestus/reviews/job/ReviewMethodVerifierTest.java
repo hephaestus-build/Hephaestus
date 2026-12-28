@@ -78,7 +78,7 @@ class ReviewMethodVerifierTest extends BaseUnitTest {
                 fixture.id(),
                 fixture.item(),
                 fixture.version(),
-                fixture.developerId(),
+                fixture.people(),
                 fixture.practiceSlug(),
                 new PinnedPractice(
                         practice.practiceId(),

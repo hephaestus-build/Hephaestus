@@ -822,12 +822,10 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
-    /** The review's one practice is reused and names the developer, so the review can end complete. */
     private void aboutTheDeveloper(FeedbackProducer producer) {
+        jdbc.update("UPDATE review_item SET state='JUDGED' WHERE review_id=?", reviewId);
         jdbc.update(
-                "UPDATE review_item SET state = 'REUSED', result_id = ?,"
-                        + " detail = jsonb_build_object('developerId', CAST(? AS bigint)) WHERE review_id = ?",
-                supportingResult.getId(),
+                "INSERT INTO review_person(workspace_id,review_id,account_id,role) SELECT workspace_id,id,?,'AUTHOR' FROM review WHERE id=? ON CONFLICT DO NOTHING",
                 developerId,
                 reviewId);
         pin(reviewId, producer);

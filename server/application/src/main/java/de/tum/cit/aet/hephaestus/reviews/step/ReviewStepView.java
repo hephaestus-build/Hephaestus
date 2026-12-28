@@ -57,7 +57,6 @@ public record ReviewStepView(
     @Schema(name = "ReviewCallFailureReason")
     public enum FailureReason {
         NOT_CAPTURED,
-        NOT_READ,
         NO_ACCESS,
         MODEL_FAILED,
         TIME,

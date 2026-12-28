@@ -22,7 +22,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The original composition inputs of one admitted review: the finite authorized records, whole standards and
- * staged result history its feedback is composed from, kept so an attempt lost after admission composes again
+ * saved result history its feedback is composed from, kept so an attempt lost after admission composes again
  * without assessing again. Cold by design: no association reaches it from {@code ReviewJob}, and only a composition
  * reads its payload, by job.
  *

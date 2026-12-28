@@ -362,7 +362,6 @@ class FeedbackReadbackRepeatsTest {
                 null,
                 false,
                 false,
-                false,
                 null);
     }
 

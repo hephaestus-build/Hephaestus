@@ -291,37 +291,6 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
         expectNoAttempt();
     }
 
-    @Test
-    void shouldKeepOnlyTheOriginalObservationWhenARequestReusesIt() {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(120));
-        var review = data.activeReview(scenario, reader, ReviewStatus.RUNNING, Instant.now(), reader);
-        jdbc.sql("""
-            UPDATE review_item SET state='REUSED',result_id=:result
-            WHERE workspace_id=:ws AND review_id=:id
-            """)
-                .param("result", result.getId())
-                .param("ws", scenario.workspace().getId())
-                .param("id", review.getId())
-                .update();
-        jdbc.sql("""
-            UPDATE review SET status='COMPLETE',completed_at=now()
-            WHERE workspace_id=:ws AND id=:id
-            """)
-                .param("ws", scenario.workspace().getId())
-                .param("id", review.getId())
-                .update();
-        get("/practice-profile/overview")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.latestReview.reviewId")
-                .isEqualTo(result.getReviewId().toString())
-                .jsonPath("$.finishedWithoutObservations")
-                .isEmpty()
-                .jsonPath("$.activeReview")
-                .isEmpty();
-    }
-
     @ParameterizedTest
     @CsvSource({"CANCELLED,CANCELLED_BY_ADMIN", "PARTIAL,RESULT_WITHHELD"})
     void shouldKeepAnAttemptBesideAnEarlierObservationWhenItEndsWithoutAResult(String status, String reason) {
@@ -473,7 +442,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
     void shouldNotReportAReviewInFlightThatAlreadyRecordedAResultAboutTheReader() {
         var recorded = data.result(scenario, ResultOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
         // Another practice of the same review still waits: its listed item alone does not make the review new.
-        jdbc.sql("UPDATE review_item SET state='LISTED',result_id=NULL WHERE review_id=:id")
+        jdbc.sql("UPDATE review_item SET state='LISTED' WHERE review_id=:id")
                 .param("id", recorded.getReviewId())
                 .update();
 

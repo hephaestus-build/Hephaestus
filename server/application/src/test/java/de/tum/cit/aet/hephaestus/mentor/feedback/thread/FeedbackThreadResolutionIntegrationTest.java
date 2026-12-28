@@ -69,7 +69,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
@@ -82,6 +81,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -1459,7 +1459,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     /** The same candidate, of a review that did not read the work whole. */
     private static ResultCandidate readInPart(ResultCandidate c) {
-        var host = (HostCoverage) c.coverage();
+        var host = (WorkflowFacts) c.facts();
         return new ResultCandidate(
                 c.practiceId(),
                 c.practiceVersionId(),
@@ -1471,13 +1471,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 c.explanation(),
                 c.evidence(),
                 c.example(),
-                new HostCoverage(
-                        false,
-                        host.omitted(),
-                        host.reads(),
-                        host.truncatedReads(),
-                        host.failedReads(),
-                        host.receipts()),
+                WorkflowFacts.empty(),
                 c.problems());
     }
 
@@ -1493,7 +1487,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 c.explanation(),
                 c.evidence(),
                 c.example(),
-                c.coverage(),
+                c.facts(),
                 problems);
     }
 

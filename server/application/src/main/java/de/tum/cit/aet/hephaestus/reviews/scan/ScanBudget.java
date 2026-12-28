@@ -39,7 +39,7 @@ public class ScanBudget {
     private final PracticeReviewProperties limits;
 
     /**
-     * Whether the team AI rule keeps the scan from every model. It comes before reuse and the budget; a read that fails
+     * Whether the team AI rule keeps the scan from every model. It comes before the budget; a read that fails
      * throws ({@link ReviewMemberAiPolicy#refusesTeamWork}).
      */
     public boolean refusesTeamWork(ScanExecutionSnapshot scan) {

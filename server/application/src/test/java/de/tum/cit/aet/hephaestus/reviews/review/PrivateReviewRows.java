@@ -105,10 +105,10 @@ public final class PrivateReviewRows {
                     at,
                     review);
             jdbc.update("""
-                    UPDATE review_item SET result_id = ?, state = 'JUDGED', detail = jsonb_set(detail, '{custody}',
+                    UPDATE review_item SET state = 'JUDGED', detail = jsonb_set(detail, '{custody}',
                       jsonb_build_object('complete', true, 'refused', false, 'repositoryIds', '[]'::jsonb,
                         'sourceJobIds', '[]'::jsonb)) WHERE review_id = ?
-                    """, result, review);
+                    """, review);
             jdbc.update(
                     "UPDATE result SET summary = ?, explanation = ?, ended_at = NULL, end_reason = NULL WHERE id = ?",
                     marker,

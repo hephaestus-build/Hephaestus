@@ -1078,7 +1078,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .budgetUsd(new BigDecimal("1.0000"))
                 .requestKey(key)
                 .requestDigest("d".repeat(64))
-                .practiceIds(List.of())
-                .reuse(true);
+                .practiceIds(List.of());
     }
 }

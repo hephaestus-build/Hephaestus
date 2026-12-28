@@ -38,10 +38,10 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeResultStaging;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.StaleAttemptException;
+import de.tum.cit.aet.hephaestus.reviews.handler.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailuresFixture;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -445,6 +445,30 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
 
         assertThat(b.folder(next)).doesNotExist();
+    }
+
+    @Test
+    void shouldKeepTheWriterOfTheFirstCaptureOnTheReceiptThatEndsTheRestartedReview() throws Exception {
+        var job = runningJob("writers-after-restart");
+        var first = new Server(temporary.resolve("a"), job);
+        var original = person("first-author");
+        first.captureKept(job, () -> first.recorder.recordWriter(original)).close();
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        var second = new Server(temporary.resolve("b"), next);
+        var later = person("second-author");
+        second.captureKept(next, () -> second.recorder.recordWriter(later)).close();
+        var current = jobs.findById(job.getId()).orElseThrow();
+        assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
+                .contains(later)
+                .doesNotContain(original);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            second.receipts.holdCopyAdmission();
+            second.receipts.adoptWriters(new AdmissionIdentity(
+                    current.getId(), current.getWorkspaceId(), current.getAttempt(), current.getRunId()));
+        });
+        assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
+                .contains(original, later);
     }
 
     /** The files go after the attempt built its folder from them and before it takes the copy over. */
@@ -1124,7 +1148,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 transactions,
                 context.getBean(ReviewWriteGuard.class),
-                context.getBean(PracticeResultStaging.class),
+                context.getBean(ReviewCompletion.class),
                 context.getBean(AgentRuns.class));
     }
 

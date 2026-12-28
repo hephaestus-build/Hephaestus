@@ -131,25 +131,25 @@ public class ReviewAttemptResults {
         }
         AgentResult agentResult = practiceAgent.parseResult(result);
         // A server error is a defect here, not an outage, and another attempt would meet it again. The attempt keeps
-        // what it staged and ends the rest, with no retry.
+        // what it saved and ends the rest, with no retry.
         boolean serverError = result.exitCode() == SandboxLayout.EXIT_SERVER_ERROR;
         if (serverError) {
             serverErrors.increment();
             log.error("The server refused a review's results with its own error, so the attempt ends: jobId={}", jobId);
         }
         // The sandbox could not prepare the workspace for a cause that every attempt meets: a capture failure. The
-        // attempt keeps what it staged and ends the rest as a preparation failure, with no retry.
+        // attempt keeps what it saved and ends the rest as a preparation failure, with no retry.
         boolean unprepared = result.exitCode() == SandboxLayout.EXIT_WORKSPACE_UNPREPARED;
         // The provider answered none of the run's calls, and the proxy's record of them shows an outage, not an
         // answered
-        // error. The outage is not the review's: it keeps what it staged and spends no retry until its outage window
+        // error. The outage is not the review's: it keeps what it saved and spends no retry until its outage window
         // ends, and then makes no claim about the work.
         ProviderOutage outage = result.exitCode() == SandboxLayout.EXIT_PROVIDER_UNREACHABLE
                 ? transactionTemplate.execute(status -> outages.outageOf(fence))
                 : null;
         boolean providerUnreachable = outage != null;
         if (!ResultAdmissionService.isAdmitted(retained)
-                && admission.hasStaged(retained)
+                && admission.hasSavedResults(retained)
                 && !admission.sealIfComplete(new ResultAdmissionService.AdmissionIdentity(
                         retained.getId(), retained.getWorkspaceId(), retained.getAttempt(), retained.getRunId()))) {
             if (outage != null) {
@@ -188,7 +188,7 @@ public class ReviewAttemptResults {
             }
         } else {
             // The server was unreachable, the provider answered every call with an error, or our own capacity lease
-            // ended. A bounded retry keeps staged practices and makes no claim about the reviewed work. Past the cap,
+            // ended. A bounded retry keeps saved practices and makes no claim about the reviewed work. Past the cap,
             // the attempt ends here.
             RequeueCause unreachable = unreachableReason(result.exitCode());
             if (unreachable != null && requeueForAnotherAttempt(job, fence, unreachable)) {
@@ -211,7 +211,7 @@ public class ReviewAttemptResults {
         if (ResultAdmissionService.isAdmitted(measured) && reviewRuns.composes(measured)) {
             boolean handedOn =
                     outputs.handOnToCompose(jobId, fence, new ReviewAttemptOutputs.Measured(agentResult, result));
-            if (unprepared) workspaceUnprepared(job, handedOn ? "STAGED_KEPT" : "OWNERSHIP_LOST");
+            if (unprepared) workspaceUnprepared(job, handedOn ? "RESULTS_KEPT" : "OWNERSHIP_LOST");
             return null;
         }
 
@@ -266,7 +266,7 @@ public class ReviewAttemptResults {
             return reviewRuns.requeue(
                     job.getId(), fence, AgentRuns.Charge.FREE, AgentRuns.backoff(job.getAttempt() + 1), hold);
         }
-        if (admission.hasStaged(job)) {
+        if (admission.hasSavedResults(job)) {
             admission.finishInterrupted(
                     new ResultAdmissionService.AdmissionIdentity(
                             job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
@@ -284,7 +284,7 @@ public class ReviewAttemptResults {
     }
 
     /**
-     * Hands on an attempt that measured nothing, whose seal took results that an earlier attempt staged, to the run
+     * Hands on an attempt that measured nothing, whose seal took results that an earlier attempt saved, to the run
      * that composes their feedback, as {@link #measured} does for an admitted attempt. The caller asks only after such
      * a seal: an attempt whose seal admitted only its own results, such as Does not apply, completes directly.
      *
@@ -304,12 +304,12 @@ public class ReviewAttemptResults {
 
     /**
      * Completes an attempt that had nothing left to measure, without its sandbox. When its seal admitted results that
-     * an earlier attempt staged, their feedback is composed first ({@link #handOnUnmeasured}).
+     * an earlier attempt saved, their feedback is composed first ({@link #handOnUnmeasured}).
      *
-     * @param sealedStaged whether the attempt's seal admitted a result that an earlier attempt staged
+     * @param savedResults whether the attempt's seal admitted a result that an earlier attempt saved
      */
-    void endUnmeasured(UUID jobId, AgentRunFence fence, boolean sealedStaged) {
-        if (!sealedStaged || !handOnUnmeasured(jobId, fence))
+    void endUnmeasured(UUID jobId, AgentRunFence fence, boolean savedResults) {
+        if (!savedResults || !handOnUnmeasured(jobId, fence))
             transactionTemplate.executeWithoutResult(status -> {
                 if (terminal.transition(jobId, fence, ReviewJobStatus.COMPLETED, Instant.now(), null) > 0)
                     jobRepository.findById(jobId).ifPresent(completed -> {
@@ -369,7 +369,7 @@ public class ReviewAttemptResults {
     private void refuse(
             ReviewJob job, AgentRunFence fence, RefusalOutcome outcome, RefusalDetails refusal, String reason) {
         // What earlier attempts staged is sealed and composed; the open practices keep the refusal's reason.
-        if (keptStaged(job, fence, ReviewStopReason.EVIDENCE_TOO_LARGE)) return;
+        if (keptResults(job, fence, ReviewStopReason.EVIDENCE_TOO_LARGE)) return;
         JsonNode details = objectMapper.valueToTree(refusal);
         Integer refused = transactionTemplate.execute(status -> terminal.refuse(job.getId(), fence, outcome, details));
         if (refused != null && refused > 0) ReviewRefusalRecorder.record(meterRegistry, "execution", reason);
@@ -426,8 +426,8 @@ public class ReviewAttemptResults {
             if (preparation != null) jobTelemetry.preparationFailed(job, preparation, "REQUEUED");
             return;
         }
-        if (keptStaged(job, fence, unmeasured(preparation))) {
-            if (preparation != null) jobTelemetry.preparationFailed(job, preparation, "STAGED_KEPT");
+        if (keptResults(job, fence, unmeasured(preparation))) {
+            if (preparation != null) jobTelemetry.preparationFailed(job, preparation, "RESULTS_KEPT");
             return;
         }
         Integer failed = transactionTemplate.execute(status -> {
@@ -455,8 +455,8 @@ public class ReviewAttemptResults {
      *
      * @return whether the job was handed on to composition
      */
-    private boolean keptStaged(ReviewJob job, AgentRunFence fence, ReviewStopReason reason) {
-        if (ResultAdmissionService.isAdmitted(job) || !admission.hasStaged(job)) return false;
+    private boolean keptResults(ReviewJob job, AgentRunFence fence, ReviewStopReason reason) {
+        if (ResultAdmissionService.isAdmitted(job) || !admission.hasSavedResults(job)) return false;
         try {
             admission.finishInterrupted(
                     new ResultAdmissionService.AdmissionIdentity(

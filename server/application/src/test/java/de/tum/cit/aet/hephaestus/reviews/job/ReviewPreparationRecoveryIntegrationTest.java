@@ -357,7 +357,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         jobs.saveAndFlush(job);
         var fence = RuntimeJobTestData.fence(jdbc, job);
         var admission = mock(ResultAdmissionService.class);
-        when(admission.hasStaged(any())).thenReturn(true);
+        when(admission.hasSavedResults(any())).thenReturn(true);
         when(admission.endedPractices(any())).thenReturn(3);
         var replacement =
                 replacement(mock(DefaultReviewExecutionHandler.class), admission, new AgentResult(false, Map.of()));

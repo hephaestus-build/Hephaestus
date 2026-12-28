@@ -70,6 +70,28 @@ public class ReviewInputFiles {
         packages.putIfAbsent("default", new FrozenWorkflow(standard.digest(), standard.files()));
 
         var root = mapper.createObjectNode();
+        var budget = job.getConfigSnapshot().path(ReviewJob.PLANNING_BUDGET);
+        root.set("budget", budget.isIntegralNumber() ? budget : mapper.nullNode());
+        var people = new LinkedHashMap<Long, ObjectNode>();
+        var all = root.putArray("people");
+        for (var assignment : assignments.load(job)) {
+            for (var account : assignment.people()) {
+                var role = Objects.requireNonNull(
+                        assignment.practice().definition().about());
+                var person = personOf(record, inputs, assignment, account);
+                var value = people.computeIfAbsent(account, id -> {
+                    var entry = all.addObject().put("id", Long.toString(id)).put("name", person.name());
+                    entry.putArray("roles");
+                    entry.putArray("identities").add(Long.toString(id));
+                    return entry;
+                });
+                var roles = value.withArray("roles");
+                if (!roles.valueStream().anyMatch(r -> role.name().equals(r.asString()))) roles.add(role.name());
+                var ids = value.withArray("identities");
+                for (String id : person.identities())
+                    if (!ids.valueStream().anyMatch(v -> id.equals(v.asString()))) ids.add(id);
+            }
+        }
         var practices = root.putArray("practices");
         for (var assignment : open) {
             var definition = assignment.practice().definition();
@@ -82,13 +104,11 @@ public class ReviewInputFiles {
                     .put("name", definition.name())
                     .put("workflow", name);
             var practiceText = new StringBuilder(definition.name()).append("\n\n");
-            var about = definition.about();
-            var identities = value.putArray("identities");
-            if (about == null || assignment.developerId() == null) value.putNull("person");
-            else {
-                var person = personOf(record, inputs, assignment);
-                value.putObject("person").put("role", about.name()).put("name", person.name());
-                person.identities().forEach(identities::add);
+            var holders = value.putArray("people");
+            for (var account : assignment.people()) {
+                var person = Objects.requireNonNull(people.get(account)).deepCopy();
+                person.remove("identities");
+                holders.add(person);
             }
             practiceText.append(definition.criteria());
             if (!definition.reviewedBy().limits().isEmpty())
@@ -97,8 +117,6 @@ public class ReviewInputFiles {
                         .append(definition.reviewedBy().limits().stream()
                                 .map(limit -> limit.description())
                                 .collect(Collectors.joining("\n")));
-            var budget = job.getConfigSnapshot().path(ReviewJob.PLANNING_BUDGET);
-            value.set("budget", budget.isIntegralNumber() ? budget : mapper.nullNode());
             value.put("text", practiceText.toString());
             var sources = value.putArray("sources");
             for (var source : definition.reads(assignment.practice().level()).sources())
@@ -145,10 +163,11 @@ public class ReviewInputFiles {
 
     private record Person(String name, List<String> identities) {}
 
-    private Person personOf(JsonNode record, PreparedJobInputs inputs, ReviewAssignmentSnapshot practice) {
+    private Person personOf(
+            JsonNode record, PreparedJobInputs inputs, ReviewAssignmentSnapshot practice, long accountId) {
         var role = Objects.requireNonNull(practice.practice().definition().about());
         var item = practice.item().kind().value();
-        String account = String.valueOf(practice.developerId());
+        String account = Long.toString(accountId);
         if (item.equals("chat.thread")) {
             var identities = new LinkedHashSet<String>();
             identities.add(account);

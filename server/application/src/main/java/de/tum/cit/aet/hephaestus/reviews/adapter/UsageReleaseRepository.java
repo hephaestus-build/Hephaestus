@@ -47,7 +47,7 @@ interface UsageReleaseRepository extends Repository<Review, UUID> {
                 FROM reviews r
                 JOIN review_item ri ON ri.review_id = r.id AND ri.workspace_id = r.workspace_id
                 JOIN practice pr ON pr.id = ri.practice_id AND pr.workspace_id = ri.workspace_id
-                WHERE ri.state IN ('JUDGED', 'REUSED') AND pr.kind = 'scm.pull_request'
+                WHERE ri.state='JUDGED' AND pr.kind = 'scm.pull_request'
                 GROUP BY r.period, r.workspace_id
                 UNION ALL
                 SELECT p.period, 'REVIEWED_PEOPLE', res.workspace_id, count(DISTINCT res.person_account_id)

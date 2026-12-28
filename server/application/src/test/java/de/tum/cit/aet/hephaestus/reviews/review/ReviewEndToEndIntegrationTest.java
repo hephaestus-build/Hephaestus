@@ -1576,7 +1576,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sandbox.reachDeadlineAfterNextStage(() -> {
             assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
                     .extracting(member -> member.get("state"))
-                    .containsExactlyInAnyOrder("STAGED", "LISTED");
+                    .containsExactlyInAnyOrder("JUDGED", "LISTED");
             remark(work.pull(), work.developer(), "A remark after staging", "2026-10-01T12:00:00Z");
             assertThat(reviewFreshness.capturedCurrentness(work.workspace().getId(), reviewId))
                     .isEqualTo(Currentness.STALE);
@@ -1598,7 +1598,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reviewRow(reviewId)).containsEntry("status", "QUEUED");
         assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
                 .extracting(member -> member.get("state"))
-                .containsExactlyInAnyOrder("STAGED", "LISTED");
+                .containsExactlyInAnyOrder("JUDGED", "LISTED");
 
         runtime.settle(reviewId);
 
@@ -1611,7 +1611,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * Nothing moves between the attempt that staged one practice and its continuation. The attempt seals nothing early:
+     * Nothing moves between the attempt that saved one practice and its continuation. The attempt seals nothing early:
      * the continuation measures the open practice, and no practice is owed.
      */
     @Test
@@ -1641,11 +1641,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * A push between the attempt that staged one practice and its continuation moves the version. The continuation
-     * cannot pin it, so it seals what the first attempt staged and owes the open practice.
+     * A push between the attempt that saved one practice and its continuation moves the version. The continuation
+     * cannot pin it, so it seals what the first attempt saved and owes the open practice.
      */
     @Test
-    void shouldAdmitTheStagedPracticeWhenAPushMovesTheVersionBeforeTheContinuation() throws Exception {
+    void shouldAdmitTheSavedPracticeWhenAPushMovesTheVersionBeforeTheContinuation() throws Exception {
         var work = work(IdentityProviderType.GITHUB);
         var first = practice(work.workspace(), Reads.THE_WORK);
         var second = practice(
@@ -1663,7 +1663,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "SELECT status FROM review_practice WHERE review_id = ? ORDER BY status",
                         String.class,
                         reviewId))
-                .as("the staged practice keeps its result, and the open one is withheld")
+                .as("the saved practice keeps its result, and the open one is withheld")
                 .containsExactly("DONE", "WITHHELD");
         assertThat(jdbc.queryForList(
                         "SELECT reason FROM review_item WHERE review_id = ? AND state = 'WITHHELD'",
@@ -1675,11 +1675,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * The only server crashes after the attempt staged its practice and before it sealed. The next attempt finds no
-     * open practice: it seals the staged result without a sandbox, and the result's feedback is composed.
+     * The only server crashes after the attempt saved its practice and before it sealed. The next attempt finds no
+     * open practice: it seals the saved result without a sandbox, and the result's feedback is composed.
      */
     @Test
-    void shouldComposeWhatALostAttemptStagedWhenTheNextAttemptFindsNoOpenPractice() {
+    void shouldComposeWhatALostAttemptSavedWhenTheNextAttemptFindsNoOpenPractice() {
         var work = work(IdentityProviderType.GITHUB);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
@@ -1699,12 +1699,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * As above, but the pull request moved on before the next attempt. The next attempt seals the staged result
+     * As above, but the pull request moved on before the next attempt. The next attempt seals the saved result
      * without capturing the work again, and composes its feedback from the inputs that staging kept: those of the
      * version it measured. Nothing fails.
      */
     @Test
-    void shouldComposeWhatALostAttemptStagedWhenTheWorkMovedOnBeforeTheNextAttempt() {
+    void shouldComposeWhatALostAttemptSavedWhenTheWorkMovedOnBeforeTheNextAttempt() {
         var work = work(IdentityProviderType.GITHUB);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
@@ -1730,53 +1730,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 reviewId))
                         .isZero());
         assertThat(reviewRow(reviewId).get("status")).isNotEqualTo("FAILED");
-    }
-
-    /**
-     * The only server crashes after the attempt staged its practice, and the staged copy expires before the next
-     * attempt. That attempt finds no open practice, and its seal refuses the staged result. The seal admits only that
-     * the other practice does not apply: nothing new was measured, so no feedback composition runs.
-     */
-    @Test
-    void shouldCompleteWithoutCompositionWhenTheSealRefusesWhatALostAttemptStaged() {
-        var work = work(IdentityProviderType.GITHUB);
-        var practice = practice(work.workspace(), Reads.THE_WORK);
-        var merged = practice(
-                work.workspace(),
-                "concerns-a-merge",
-                AboutRole.AUTHOR,
-                List.of(read("scm.pull-request.core")),
-                new AppliesWhen(
-                        List.of(new AppliesWhenClause(null, null, null, true)), "The pull request is not merged."));
-        sandbox.prepare(() -> {});
-        sandbox.crashAfterNextStage(runId -> {
-            assertThat(jdbc.update(
-                            "UPDATE review_item SET staged_payload = jsonb_set(staged_payload, '{evidence,expiresAt}',"
-                                    + " to_jsonb(CAST(? AS text))) WHERE practice_id = ? AND state = 'STAGED'",
-                            Instant.now().minusSeconds(1).toString(),
-                            practice.getId()))
-                    .isEqualTo(1);
-            expireLease(runId);
-        });
-
-        UUID reviewId = requested(work, practice, merged);
-        runtime.settle(reviewId);
-
-        assertThat(jdbc.queryForList(
-                        "SELECT kind || '/' || state || '/' || coalesce(stop_reason, '') FROM agent_run"
-                                + " WHERE workspace_id = ? ORDER BY created_at",
-                        String.class,
-                        work.workspace().getId()))
-                .as(sandbox.calls.toString())
-                .containsExactly("REVIEW/ENDED/COMPLETED");
-        assertThat(membership(reviewId, practice))
-                .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "COPY_AUTHORITY_UNAVAILABLE");
-        assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id = ?", String.class, reviewId))
-                .containsExactly("DOES_NOT_APPLY");
-        assertThat(jdbc.queryForMap("SELECT status, error_message FROM review_job WHERE review_id = ?", reviewId))
-                .containsEntry("status", "COMPLETED")
-                .containsEntry("error_message", null);
     }
 
     /**
@@ -2777,7 +2730,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * The attempt after the crash sealed the staged results without a sandbox and handed them on: its review run ended
+     * The attempt after the crash sealed the saved results without a sandbox and handed them on: its review run ended
      * handed off, and the run that composed their feedback ended. No practice started again.
      */
     private void assertComposedWithoutMeasurement(UUID reviewId, Work work, int spent) {
@@ -2928,7 +2881,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 null,
                 null,
                 Arrays.stream(practices).map(Practice::getId).toList(),
-                false,
                 Set.of(),
                 Set.of(),
                 null,
