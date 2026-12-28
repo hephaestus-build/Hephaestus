@@ -25,16 +25,6 @@ public class PracticePiAdapter {
     /** The runner reads it and registers it as the model's sampling temperature. */
     static final String SAMPLING_TEMPERATURE_ENV = "LLM_SAMPLING_TEMPERATURE";
 
-    /** The runner bounds each turn by these, per practice it carries: pi-runner.ts PER_PRACTICE_WORK. */
-    static final String PRACTICE_MODEL_CALLS_ENV = "PI_PRACTICE_MODEL_CALLS";
-
-    static final String PRACTICE_OUTPUT_TOKENS_ENV = "PI_PRACTICE_OUTPUT_TOKENS";
-
-    static final String PRACTICE_INPUT_TOKENS_ENV = "PI_PRACTICE_INPUT_TOKENS";
-
-    /** The practice sessions the runner may run at once: the calls its model pool lets this review hold. */
-    static final String SESSION_LIMIT_ENV = "PI_SESSION_LIMIT";
-
     public PracticeSandboxSpec buildSandboxSpec(PracticeAgentRequest request) {
         PiRuntimeFactory.PiPlan plan = runtimeFactory.build(new PiPlanSpec(
                 request.apiProtocol(),
@@ -47,10 +37,6 @@ public class PracticePiAdapter {
                 PROFILE,
                 request.forcedToolChoice()));
         Map<String, String> environment = new LinkedHashMap<>(plan.environment());
-        environment.put(PRACTICE_MODEL_CALLS_ENV, Integer.toString(reviewProperties.practiceModelCalls()));
-        environment.put(PRACTICE_OUTPUT_TOKENS_ENV, Integer.toString(reviewProperties.practiceOutputTokens()));
-        environment.put(PRACTICE_INPUT_TOKENS_ENV, Integer.toString(reviewProperties.practiceInputTokens()));
-        environment.put(SESSION_LIMIT_ENV, Integer.toString(request.sessionLimit()));
         Double temperature = reviewProperties.samplingTemperature();
         if (temperature != null) {
             environment.put(SAMPLING_TEMPERATURE_ENV, temperature.toString());

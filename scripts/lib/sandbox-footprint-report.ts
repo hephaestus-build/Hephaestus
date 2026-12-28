@@ -341,10 +341,10 @@ export function positiveInteger(value: string, option: string): number {
 }
 
 /** Reserve one model call to submit the result and one to finish the session. */
-export function footprintReadCalls(modelCalls: string, requested?: string): number {
-	const available = positiveInteger(modelCalls, "PI_PRACTICE_MODEL_CALLS") - 2;
-	if (available < 1) {
-		throw new Error("The footprint needs at least 3 model calls per practice");
+export function footprintReadCalls(modelCalls: number, requested?: string): number {
+	const available = modelCalls - 2;
+	if (!(available >= 1)) {
+		throw new Error("The footprint needs at least 3 model calls for each agent");
 	}
 	const reads =
 		requested === undefined ? Math.min(12, available) : positiveInteger(requested, "--tool-calls");

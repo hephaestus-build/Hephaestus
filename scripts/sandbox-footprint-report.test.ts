@@ -18,12 +18,12 @@ import {
 } from "./lib/sandbox-footprint-report.ts";
 
 await test("the footprint leaves calls for submission and completion within the staged budget", () => {
-	assert.equal(footprintReadCalls("12"), 10);
-	assert.equal(footprintReadCalls("36"), 12);
-	assert.equal(footprintReadCalls("12", "8"), 8);
-	assert.throws(() => footprintReadCalls("12", "12"), /leave room for result submission/u);
-	assert.throws(() => footprintReadCalls("2"), /at least 3 model calls/u);
-	assert.throws(() => footprintReadCalls("invalid"), /PI_PRACTICE_MODEL_CALLS/u);
+	assert.equal(footprintReadCalls(12), 10);
+	assert.equal(footprintReadCalls(40), 12);
+	assert.equal(footprintReadCalls(12, "8"), 8);
+	assert.throws(() => footprintReadCalls(12, "12"), /leave room for result submission/u);
+	assert.throws(() => footprintReadCalls(2), /at least 3 model calls/u);
+	assert.throws(() => footprintReadCalls(Number.NaN), /at least 3 model calls/u);
 });
 
 const sample = {

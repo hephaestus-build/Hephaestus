@@ -346,12 +346,6 @@ class LlmProxyService {
             this.inFlight = inFlight;
         }
 
-        /** Where the call's practice session stands in its job's start order; read only once the call may run. */
-        @Nullable
-        Integer sessionRank() {
-            return accounting.calls().sessionRank(routing, session == null ? null : session.practiceId());
-        }
-
         /** An upstream request leaves now; the first one opens the row. */
         void sending(String upstreamModel) {
             if (id == null) id = accounting.calls().open(routing, bound, upstreamModel, session);
@@ -456,8 +450,7 @@ class LlmProxyService {
         var session = routing.attempt().sourceType() == UsageSourceType.REVIEW_JOB
                 ? ProxyCallLedger.namedSession(incomingHeaders)
                 : null;
-        Long practiceId = session == null ? null : session.practiceId();
-        var lease = attemptCalls.acquire(routing, body, practiceId);
+        var lease = attemptCalls.acquire(routing, body);
         CallRow row = null;
         try {
             Long outputBound;
@@ -573,8 +566,7 @@ class LlmProxyService {
 
         var model = new LlmModelResolver.ConnectionRef(
                 routing.connectionScope(), routing.connectionId(), routing.modelId(), routing.workspaceId());
-        var caller = new LlmCallPermits.Caller(
-                routing.workspaceId(), routing.sourceId(), attempt.number(), model, row.sessionRank());
+        var caller = new LlmCallPermits.Caller(routing.workspaceId(), routing.sourceId(), attempt.number(), model);
         BooleanSupplier attemptEnded = () -> !routingService.ownsAttempt(routing);
         LlmCallPermits.Permit poolPermit = callPermits.acquire(
                 credential.callPoolId(), routingService.band(routing), caller, attemptEnded, routing.workDeadline());

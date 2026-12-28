@@ -345,7 +345,7 @@ DECLARE
             "learned_limit", "limit_credit", "throttled_at", "no_call_before", "baseline_first_token_ms",
             "window_first_token_ms", "window_samples", "created_at", "updated_at"],
         "llm_call_permit": ["id", "pool_id", "workspace_id", "source_id", "attempt", "band", "state", "worker_id",
-            "session_rank", "lapsed", "requests", "tokens", "input_tokens", "output_tokens", "acquired_at",
+            "lapsed", "requests", "tokens", "input_tokens", "output_tokens", "acquired_at",
             "granted_at", "renewed_at", "closed_at"]
     } $allowed$;
     reader CONSTANT oid := 'hephaestus_reader'::regrole;

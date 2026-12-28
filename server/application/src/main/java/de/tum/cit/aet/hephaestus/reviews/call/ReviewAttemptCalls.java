@@ -29,14 +29,12 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepCalls;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -266,20 +264,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                 .flatMap(job -> stepCalls.bill(job, attempt.number(), session));
     }
 
-    @Override
-    public @Nullable Integer rank(CallAttempt attempt, long practiceId) {
-        return job(attempt)
-                .map(job -> rankIn(job.input().assignments(), practiceId))
-                .orElse(null);
-    }
-
     private Optional<ReviewJobCall> job(CallAttempt attempt) {
         return jobs.findCall(attempt.id(), attempt.workspaceId());
-    }
-
-    private static @Nullable Integer rankIn(List<ReviewAssignmentId> assigned, long practiceId) {
-        for (int rank = 0; rank < assigned.size(); rank++)
-            if (assigned.get(rank).practiceId() == practiceId) return rank;
-        return null;
     }
 }

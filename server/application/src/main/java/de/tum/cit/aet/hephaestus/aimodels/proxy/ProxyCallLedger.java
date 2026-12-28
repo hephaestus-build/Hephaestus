@@ -358,44 +358,18 @@ class ProxyCallLedger {
         }
     }
 
-    /** Names the practice whose review session makes the call (pi-provider.ts). */
-    static final String PRACTICE_HEADER = "X-Agent-Practice";
-
+    /** Names the journal call of the review agent that asks the model (pi-provider.ts). */
     static final String STEP_HEADER = "X-Agent-Step";
 
-    private static final Pattern PRACTICE_ID = Pattern.compile("[1-9][0-9]{0,17}");
     private static final Pattern STEP_ID =
             Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
-    /** A practice outside a workflow has no step to name. */
     static @Nullable PracticeSession namedSession(HttpHeaders headers) {
         String step = headers.getFirst(STEP_HEADER);
-        String named = headers.getFirst(PRACTICE_HEADER);
-        if (headers.getOrEmpty(STEP_HEADER).size() > 1
-                || headers.getOrEmpty(PRACTICE_HEADER).size() > 1
-                || (step != null && !STEP_ID.matcher(step).matches())) throw invalidSession();
-        if (step != null) {
-            if (named != null) throw invalidSession();
-            return new PracticeSession(UUID.fromString(step), null);
-        }
-        return named == null || !PRACTICE_ID.matcher(named).matches()
-                ? null
-                : new PracticeSession(null, Long.parseLong(named));
-    }
-
-    private static ResponseStatusException invalidSession() {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "The review step or its practice is invalid.");
-    }
-
-    /**
-     * The position of a review sandbox's practice in the job's start order, which follows its assignments.
-     * Null for any other call and for a practice that the job does not measure.
-     */
-    @Nullable
-    Integer sessionRank(ProxyRouting routing, @Nullable Long practiceId) {
-        var attempt = routing.ownedAttempt();
-        if (practiceId == null || attempt == null) return null;
-        return owners.billing(attempt.source()).rank(attempt, practiceId);
+        if (step == null) return null;
+        if (headers.getOrEmpty(STEP_HEADER).size() > 1 || !STEP_ID.matcher(step).matches())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The review step is invalid.");
+        return new PracticeSession(UUID.fromString(step), null);
     }
 
     private UUID openInstallation(LlmBudget.Choice choice, OpenCall open) {

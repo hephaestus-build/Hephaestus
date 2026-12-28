@@ -22,11 +22,6 @@ public interface AttemptCallBilling extends CallOwner {
     /** The call's row committed. A failure here cannot refuse the call. */
     default void opened(CallAttempt attempt) {}
 
-    /** The practice's place in the attempt's start order; null for a practice that the attempt does not measure. */
-    default @Nullable Integer rank(CallAttempt attempt, long practiceId) {
-        return null;
-    }
-
     /** The step or its practice is wrong for this call. The attempt can still make other calls. */
     final class StepRefused extends RuntimeException {
         @Serial

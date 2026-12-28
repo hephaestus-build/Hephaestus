@@ -102,9 +102,12 @@ function required(value: string | undefined, name: string): string {
 // ---------------------------------------------------------------- staged workspace
 
 const spec = asRecord(parseJson(await readFile(`${stage}.spec.json`, "utf8")), "spec");
-const specEnvironment = asRecord(spec.environment, "spec.environment");
+const input = asRecord(
+	parseJson(await readFile(path.join(stage, "review.json"), "utf8")),
+	"review",
+);
 const toolCalls = footprintReadCalls(
-	asString(specEnvironment.PI_PRACTICE_MODEL_CALLS, "PI_PRACTICE_MODEL_CALLS"),
+	Number(asRecord(input.limits, "limits").modelCallsOfAgent),
 	options["tool-calls"],
 );
 const change = asRecord(
@@ -153,10 +156,6 @@ async function workDirectory(dir: string | undefined): Promise<string> {
 /** Writes the staged workspace as the archive that the gateway serves; returns its size. */
 async function packWorkspace(): Promise<number> {
 	// Keep the shipped review workflow and give each practice exactly one agent to measure.
-	const input = asRecord(
-		parseJson(await readFile(path.join(stage, "review.json"), "utf8")),
-		"review",
-	);
 	const workflow = `import { agent, result } from "@hephaestus/workflow";
  export const meta = {name:"Footprint", phases:[]};
  export default async ({practices}) => [await agent(practices[0].text, {schema:result})];`;
@@ -167,12 +166,6 @@ async function packWorkspace(): Promise<number> {
 		},
 	};
 	input.deadline = Date.now() + Math.min(budgetSeconds, workSeconds) * 1000;
-	const settings = asRecord(input.limits, "limits");
-	settings.agentsAtOnce = positiveInteger(
-		asString(specEnvironment.PI_SESSION_LIMIT, "PI_SESSION_LIMIT"),
-		"PI_SESSION_LIMIT",
-	);
-	settings.modelCallsOfAgent = Number(specEnvironment.PI_PRACTICE_MODEL_CALLS);
 	await writeFile(path.join(work, "review.json"), JSON.stringify(input));
 	const listing = await output("ls", ["-A", stage]);
 	const entries = listing.split("\n").filter(Boolean);
@@ -241,8 +234,8 @@ function nextStep(
 		(m) => isRecord(m) && m.role === "assistant" && Array.isArray(m.tool_calls),
 	).length;
 	const has = (name: string) => tools.includes(name);
-	// A model follows the runner's steering. A user message after its first call is a steer, such as the nudge to
-	// record the result before the practice's input-token budget ends, so it submits instead of exploring further.
+	// A model follows the runner's steering. A user message after its first call is a steer, such as the request
+	// to call the answer tool, so it submits instead of exploring further.
 	const firstCall = messages.findIndex((m) => isRecord(m) && m.role === "assistant");
 	const steered =
 		firstCall !== -1 && messages.slice(firstCall).some((m) => isRecord(m) && m.role === "user");

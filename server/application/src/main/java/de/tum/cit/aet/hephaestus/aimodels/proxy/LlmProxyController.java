@@ -71,11 +71,6 @@ public class LlmProxyController {
             description = "The model that a report draft must use; required for a report draft",
             schema = @Schema(type = "string"))
     @Parameter(
-            name = ProxyCallLedger.PRACTICE_HEADER,
-            in = ParameterIn.HEADER,
-            description = "The practice id when a call names a single practice",
-            schema = @Schema(type = "string"))
-    @Parameter(
             name = ProxyCallLedger.STEP_HEADER,
             in = ParameterIn.HEADER,
             description = "The open agent call of a review workflow",

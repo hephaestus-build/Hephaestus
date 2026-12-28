@@ -33,7 +33,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
         return new PracticePiAdapter(
                 new PiRuntimeFactory(mapper),
                 new ReviewSandboxDefaults(IMAGE, 1),
-                new PracticeReviewProperties(5, samplingTemperature, 12, 16000, 342_000, Duration.ofMinutes(10)));
+                new PracticeReviewProperties(5, samplingTemperature, 12, 16000, Duration.ofMinutes(10)));
     }
 
     @Test
@@ -50,10 +50,9 @@ class PracticePiAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSendNoProviderAndZeroSessionsForPrograms() {
+    void shouldSendNoProviderForPrograms() {
         var spec = adapter.buildSandboxSpec(
                 new PracticeAgentRequest(null, null, null, null, null, "token", 600, false, 0));
-        assertThat(spec.environment()).containsEntry(PracticePiAdapter.SESSION_LIMIT_ENV, "0");
         assertThat(spec.inputFiles())
                 .doesNotContainKeys(
                         SandboxLayout.PROVIDER_CONFIG_FILENAME, SandboxLayout.PI_AGENT_PREFIX + "settings.json");
@@ -66,15 +65,6 @@ class PracticePiAdapterTest extends BaseUnitTest {
         assertThatThrownBy(
                         () -> new PracticeAgentRequest(protocol, model, null, null, null, "token", 600, false, limit))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void shouldHandTheRunnerTheWorkEachPracticeIsOwed() {
-        assertThat(adapter.buildSandboxSpec(proxyRequest()).environment())
-                .containsEntry(PracticePiAdapter.PRACTICE_MODEL_CALLS_ENV, "12")
-                .containsEntry(PracticePiAdapter.PRACTICE_OUTPUT_TOKENS_ENV, "16000")
-                .containsEntry(PracticePiAdapter.PRACTICE_INPUT_TOKENS_ENV, "342000")
-                .containsEntry(PracticePiAdapter.SESSION_LIMIT_ENV, "3");
     }
 
     @Test

@@ -269,6 +269,8 @@ ALTER TABLE public.review_item DROP COLUMN staged_attempt, DROP COLUMN staged_pa
 
 -- The new engine reports no exit code and no measured end.
 ALTER TABLE public.review_job DROP COLUMN exit_code, DROP COLUMN measured_status, DROP COLUMN measured_error;
+-- A call no longer names the place of its practice: the calls of one review go oldest first.
+ALTER TABLE public.llm_call_permit DROP COLUMN session_rank;
 
 CREATE OR REPLACE FUNCTION public.guard_review_item_write() RETURNS trigger
     LANGUAGE plpgsql

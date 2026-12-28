@@ -66,7 +66,7 @@ class ScanBudgetTest extends BaseUnitTest {
             policy,
             admission,
             monthly,
-            new PracticeReviewProperties(5, null, 12, 16000, 342_000, Duration.ofMinutes(10)));
+            new PracticeReviewProperties(5, null, 12, 16000, Duration.ofMinutes(10)));
     private final ReviewAssignmentSnapshot assignment = RuntimeReviewTestData.assignment(null, null);
     private final ScanExecutionSnapshot scan = scanFor(assignment);
 
