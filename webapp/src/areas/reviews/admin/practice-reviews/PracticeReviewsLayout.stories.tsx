@@ -289,7 +289,7 @@ export const TabCountsLoading = meta.story({
 
 /** Feedback reads the reviews and belongs to Mentoring, so its page has the name and tabs of Mentoring. */
 export const FeedbackOfMentoring = meta.story({
-	args: { counts: { reviews: 1688, feedback: 1_234_567 } },
+	args: { entry: "sent-feedback", counts: { reviews: 1688, feedback: 1_234_567 } },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/feedback" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Mentoring");

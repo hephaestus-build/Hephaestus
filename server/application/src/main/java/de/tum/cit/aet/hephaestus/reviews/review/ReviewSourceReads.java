@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
@@ -52,20 +51,11 @@ class ReviewSourceReads {
         return unlocked.fingerprints();
     }
 
-    Set<SourceKind> queuedKinds(ItemSnapshot item, List<ReviewPlanner.SelectedPractice> plans) {
-        return readKinds(
-                item,
-                plans.stream()
-                        .filter(plan -> plan.reason() == null)
-                        .map(ReviewPlanner.SelectedPractice::version)
-                        .toList());
-    }
-
     /** The sources that these practice versions read, and those that their applicability conditions read. */
-    Set<SourceKind> readKinds(ItemSnapshot item, List<PracticeVersionFacts> versions) {
+    Set<SourceKind> readKinds(ItemSnapshot item, List<JsonNode> definitions) {
         var kinds = new HashSet<SourceKind>();
-        for (var version : versions) {
-            var definition = json.treeToValue(version.definition(), PracticeDefinition.class);
+        for (var raw : definitions) {
+            var definition = json.treeToValue(raw, PracticeDefinition.class);
             definition.reads().sources().forEach(read -> kinds.add(read.source()));
             var conditions = definition.appliesWhen();
             if (conditions == null) continue;

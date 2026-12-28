@@ -19,6 +19,7 @@ interface TeamReviewOutputRepository extends Repository<Result, UUID> {
         WHERE m.workspace_id = :workspaceId AND m.review_id = :reviewId
         """;
 
+    String VISIBLE = PAIRS + " AND m.practice_id = ANY(CAST(:enabled AS bigint[]))";
     String NEWEST_FIRST = " ORDER BY s.recorded_at DESC, s.id DESC LIMIT :limit";
 
     /** The observation of a pair of the review, its own or reused. */
@@ -32,10 +33,14 @@ interface TeamReviewOutputRepository extends Repository<Result, UUID> {
     List<PairResult> findFirst(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("limit") int limit);
 
-    @Query(value = PAIRS + " AND (s.recorded_at, s.id) < (:recordedAt, :resultId)" + NEWEST_FIRST, nativeQuery = true)
+    @Query(value = VISIBLE + NEWEST_FIRST, nativeQuery = true)
+    List<PairResult> findVisible(long workspaceId, UUID reviewId, Long[] enabled, int limit);
+
+    @Query(value = VISIBLE + " AND (s.recorded_at, s.id) < (:recordedAt, :resultId)" + NEWEST_FIRST, nativeQuery = true)
     List<PairResult> findAfter(
             @Param("workspaceId") long workspaceId,
             @Param("reviewId") UUID reviewId,
+            @Param("enabled") Long[] enabled,
             @Param("recordedAt") Instant recordedAt,
             @Param("resultId") UUID resultId,
             @Param("limit") int limit);
@@ -69,12 +74,27 @@ interface TeamReviewOutputRepository extends Repository<Result, UUID> {
         UUID getPriorProblemId();
 
         String getComparison();
+
+        long getCurrentVersion();
+
+        long getPriorVersion();
+
+        boolean getMethodChanged();
     }
 
     @Query(value = """
         SELECT l.result_id AS "resultId", l.prior_result_id AS "priorResultId", l.problem_id AS "problemId",
-          l.prior_problem_id AS "priorProblemId", l.comparison AS "comparison"
+          l.prior_problem_id AS "priorProblemId", l.comparison AS "comparison",
+          n.practice_version_id AS "currentVersion", p.practice_version_id AS "priorVersion",
+          (nm.method->>'modelDigest' IS DISTINCT FROM pm.method->>'modelDigest'
+            OR nm.method->>'epoch' IS DISTINCT FROM pm.method->>'epoch') AS "methodChanged"
         FROM problem_lineage l
+        JOIN result n ON n.workspace_id = l.workspace_id AND n.id = l.result_id
+        JOIN result p ON p.workspace_id = l.workspace_id AND p.id = l.prior_result_id
+        JOIN review_practice nm ON nm.workspace_id = n.workspace_id AND nm.review_id = n.review_id
+          AND nm.practice_id = n.practice_id
+        JOIN review_practice pm ON pm.workspace_id = p.workspace_id AND pm.review_id = p.review_id
+          AND pm.practice_id = p.practice_id
         WHERE l.workspace_id = :workspaceId AND l.result_id IN (:resultIds) AND l.prior_result_id IN (:priorIds)
         ORDER BY l.result_id, l.id
         """, nativeQuery = true)

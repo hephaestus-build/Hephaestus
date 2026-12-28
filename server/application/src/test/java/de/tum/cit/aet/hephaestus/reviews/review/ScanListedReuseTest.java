@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -11,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -53,16 +52,17 @@ class ScanListedReuseTest extends BaseUnitTest {
             .build();
 
     private ReviewScanStoreService store() {
+        var engines = mock(ReviewEngines.class);
+        lenient().when(engines.pin(any())).thenReturn(true);
         return new ReviewScanStoreService(
                 reviews,
+                engines,
                 practices,
                 items,
                 candidates,
                 mock(ReviewAssignmentQuery.class),
-                mock(ResultRepository.class),
+                mock(ReviewScanInventory.class),
                 mock(ItemIndexService.class),
-                mock(ScanFiles.class),
-                Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(ReviewSnapshotQueryService.class),
                 mock(ReviewRuntimeQuery.class),
                 new ReviewItemCustody(mock(ReviewItemCopiedIdentityRepository.class), json));

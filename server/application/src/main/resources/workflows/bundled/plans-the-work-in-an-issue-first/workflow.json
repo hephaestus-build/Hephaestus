@@ -1,0 +1,25 @@
+{
+	"format": "hephaestus.workflow/1",
+	"name": "Record the plan before the first commit",
+	"runsTogether": false,
+	"steps": [
+		{
+			"name": "read-change",
+			"kind": "READ",
+			"label": "Reading the change"
+		},
+		{
+			"name": "check-practice",
+			"kind": "AGENT",
+			"label": "Checking the practice"
+		}
+	],
+	"practices": {
+		"plans-the-work-in-an-issue-first": {
+			"itemKind": "scm.pull_request",
+			"modelPurposes": [
+				"review-agent"
+			]
+		}
+	}
+}

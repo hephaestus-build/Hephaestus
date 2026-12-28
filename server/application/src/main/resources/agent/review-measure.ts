@@ -99,6 +99,7 @@ export function measureEnvironment(
 		LLM_PROXY_URL: `${run.gateway.url}/internal/llm`,
 		LLM_PROXY_CLAIM: JSON.stringify(claim),
 		SANDBOX_RUNTIME_URL: `${run.gateway.url}/internal/agent/runs/${run.assignment.runId}/runtime`,
+		SANDBOX_STEPS_URL: `${run.gateway.url}/internal/agent/runs/${run.assignment.runId}/steps`,
 		SANDBOX_WORK_DEADLINE_MS: String(context.workDeadline),
 		SANDBOX_UPLOAD_DEADLINE_MS: String(context.uploadDeadline),
 	};

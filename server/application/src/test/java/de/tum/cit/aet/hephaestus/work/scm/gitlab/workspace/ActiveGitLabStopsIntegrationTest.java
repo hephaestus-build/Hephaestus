@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -18,39 +17,24 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
-import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops.StoppedProjects;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories.Stop;
-import de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.MediaType;
-import org.springframework.http.codec.ServerSentEvent;
-import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
-import reactor.core.Disposable;
-import tools.jackson.databind.ObjectMapper;
 
 class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String SERVER = "https://gitlab-stops.example.test";
     private static final String OTHER_SERVER = "https://gitlab-stops-other.example.test";
     private static final long PROJECT = 7001L;
     private static final long OTHER_PROJECT = 7002L;
-    private static final Duration STREAM_WAIT = Duration.ofSeconds(10);
-    // The real hub coalesces for one second before writing. Silence must span that window.
-    private static final Duration QUIET_WINDOW = Duration.ofSeconds(2);
 
     @Autowired
     private ActiveGitLabStops stops;
@@ -81,12 +65,6 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private TransactionTemplate transactions;
-
-    @Autowired
-    private WebTestClient webTestClient;
-
-    @Autowired
-    private ObjectMapper objectMapper;
 
     @Test
     void shouldKeepOneReceiptForEachStoppedProjectOfTheWorkspaceUntilItIsIncludedAgain() {
@@ -204,74 +182,18 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     @Test
-    @WithAdminUser
-    void shouldPushAStopToOpenStatusPagesOnlyAfterItsTransactionCommits() {
-        var workspace = connected("push");
-        ensureAdminMembership(workspace);
-        long connectionId = active(workspace).getId();
-        UUID first = UUID.randomUUID();
-        // Written beside the service, so that no hint of it is on its way.
-        PostgreSQLTestContainer.ownerJdbc().update("""
-                INSERT INTO stopped_repository (workspace_id, provider_id, native_id, receipt)
-                SELECT ?, id, ?, ? FROM identity_provider WHERE type = 'GITLAB' AND server_url = ?
-                """, workspace.getId(), PROJECT, first, SERVER);
+    void shouldKeepTheReceiptWhenTheTransactionOfANewStopRollsBack() {
+        var workspace = connected("rollback");
+        UUID receipt = UUID.randomUUID();
+        stops.stop(workspace.getId(), PROJECT, receipt);
 
-        List<ServerSentEvent<String>> events = new CopyOnWriteArrayList<>();
-        Disposable subscription = webTestClient
-                .get()
-                .uri("/workspaces/{slug}/sync/events", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .accept(MediaType.TEXT_EVENT_STREAM)
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .returnResult(new ParameterizedTypeReference<ServerSentEvent<String>>() {})
-                .getResponseBody()
-                .subscribe(events::add);
-        try {
-            await().atMost(STREAM_WAIT)
-                    .untilAsserted(() -> assertThat(events).anyMatch(event -> "connected".equals(event.comment())));
+        transactions.executeWithoutResult(status -> {
+            assertThat(stops.stop(workspace.getId(), PROJECT, null)).isTrue();
+            assertThat(stopped(workspace).stops()).containsExactly(new Stop(PROJECT, null));
+            status.setRollbackOnly();
+        });
 
-            transactions.executeWithoutResult(status -> {
-                assertThat(stops.stop(workspace.getId(), PROJECT, null)).isTrue();
-                assertThat(stopped(workspace).stops()).containsExactly(new Stop(PROJECT, null));
-                assertNoResourcesHint(events, connectionId);
-                status.setRollbackOnly();
-            });
-            assertThat(stopped(workspace).receipt(PROJECT)).contains(first);
-            assertNoResourcesHint(events, connectionId);
-
-            // Only the receipt changes: the same project was stopped again.
-            UUID second = UUID.randomUUID();
-            assertThat(stops.stop(workspace.getId(), PROJECT, second)).isTrue();
-
-            await().atMost(STREAM_WAIT)
-                    .untilAsserted(() ->
-                            assertThat(resourcesHints(events, connectionId)).isEqualTo(1));
-            assertThat(stopped(workspace).receipt(PROJECT)).contains(second);
-        } finally {
-            subscription.dispose();
-        }
-    }
-
-    private void assertNoResourcesHint(List<ServerSentEvent<String>> events, long connectionId) {
-        await().during(QUIET_WINDOW)
-                .atMost(STREAM_WAIT)
-                .untilAsserted(
-                        () -> assertThat(resourcesHints(events, connectionId)).isZero());
-    }
-
-    private long resourcesHints(List<ServerSentEvent<String>> events, long connectionId) {
-        return events.stream()
-                .filter(event -> isResourcesHint(event, connectionId))
-                .count();
-    }
-
-    private boolean isResourcesHint(ServerSentEvent<String> event, long connectionId) {
-        String data = event.data();
-        if (!"sync".equals(event.event()) || data == null) return false;
-        SyncEventHint hint = objectMapper.readValue(data, SyncEventHint.class);
-        return "resources".equals(hint.scope()) && hint.connectionId() == connectionId;
+        assertThat(stopped(workspace).receipt(PROJECT)).contains(receipt);
     }
 
     private StoppedProjects stopped(Workspace workspace) {

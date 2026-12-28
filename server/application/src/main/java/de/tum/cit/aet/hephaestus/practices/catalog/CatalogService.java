@@ -6,12 +6,15 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeReleaseDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseFieldDTO;
-import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
+import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -36,6 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 public class CatalogService {
     private final CatalogEntryRepository entries;
+    private final PracticeRepository practices;
+    private final StoredWorkflows workflows;
     private final BundledPracticeCatalogLoader bundled;
     private final PracticeReviewDigest reviewDigest;
     private final SourceContractPins pins;
@@ -120,9 +125,10 @@ public class CatalogService {
             if (original != null && !same(effective, original)) {
                 if (effective instanceof CatalogPracticeDocument current
                         && original instanceof CatalogPracticeDocument offered) {
-                    change = reviewDigest
-                                    .of(pins.comparable(current.definition()))
-                                    .equals(reviewDigest.of(pins.comparable(offered.definition())))
+                    change = Objects.equals(current.workflow(), offered.workflow())
+                                    && reviewDigest
+                                            .of(pins.comparable(current.definition()))
+                                            .equals(reviewDigest.of(pins.comparable(offered.definition())))
                             ? CatalogChangeKind.WORDING
                             : CatalogChangeKind.REVIEW;
                 } else change = CatalogChangeKind.PRESENTATION;
@@ -147,12 +153,24 @@ public class CatalogService {
                     tag,
                     !excluded
                             && (!(effective instanceof CatalogPracticeDocument document)
-                                    || document.groupSlug() == null
-                                    || offeredGroups.contains(document.groupSlug()))));
+                                    || (blockedReason(document, original != null) == null
+                                            && (document.groupSlug() == null
+                                                    || offeredGroups.contains(document.groupSlug()))))));
         }
         return offers.stream()
                 .sorted(Comparator.comparingInt(CatalogOffer<D>::position).thenComparing(CatalogOffer::slug))
                 .toList();
+    }
+
+    /**
+     * Why no workspace can adopt the practice, whatever its group and its switch say. A save refuses a script, so one
+     * such entry in the offer would also stop the creation of every workspace.
+     */
+    private static @Nullable String blockedReason(CatalogPracticeDocument document, boolean shipped) {
+        if (document.definition().script() == null) return null;
+        return "Workspaces cannot adopt this practice, because it still has a script. Practice scripts are now workflows."
+                + " Save the practice without the script"
+                + (shipped ? ", or restore the Hephaestus default." : ".");
     }
 
     /** A catalog practice whose accepted pin alone moved is the same entry (item-source-contract.mdx). */
@@ -166,7 +184,7 @@ public class CatalogService {
         var content = mapper.treeToValue(
                 Objects.requireNonNull(entry.getDefinition()), CatalogPracticeDocument.Content.class);
         return new CatalogPracticeDocument(
-                Objects.requireNonNull(entry.getKind()), content.groupSlug(), content.definition());
+                Objects.requireNonNull(entry.getKind()), content.groupSlug(), content.definition(), content.workflow());
     }
 
     public CatalogOffer<CatalogPracticeDocument> practice(String slug) {
@@ -196,12 +214,17 @@ public class CatalogService {
                 document.kind().value(),
                 document.groupSlug(),
                 document.definition(),
+                workflows.describe(document.workflow()),
                 entry.shipped() == null ? null : entry.shipped().definition(),
+                entry.shipped() == null
+                        ? null
+                        : workflows.describe(entry.shipped().workflow()),
                 entry.position(),
                 entry.excluded(),
                 entry.state(),
                 entry.changeKind(),
                 entry.offered(),
+                blockedReason(document, entry.shipped() != null),
                 entry.etag());
     }
 
@@ -223,11 +246,11 @@ public class CatalogService {
                 entry.etag());
     }
 
-    public PracticeReleaseProposalDTO proposal(String slug) {
+    public CatalogPracticeReleaseDTO proposal(String slug) {
         var entry = practice(slug);
         var shipped = entry.shipped();
         if (shipped == null) throw new EntityNotFoundException("Catalog practice release", slug);
-        return new PracticeReleaseProposalDTO(
+        return new CatalogPracticeReleaseDTO(
                 slug,
                 null,
                 entry.effective().definition(),
@@ -241,8 +264,11 @@ public class CatalogService {
                                 entry.effective().definition(),
                                 shipped.definition())
                         .stream()
-                        .map(change -> new PracticeReleaseFieldDTO(
-                                change.field(), change.changedLocally(), change.offeredChanged(), change.conflict()))
-                        .toList());
+                        .map(PracticeReleaseFieldDTO::of)
+                        .toList(),
+                workflows.describe(entry.effective().workflow()),
+                workflows.describe(shipped.workflow()),
+                entry.offered() ? practices.countWorkspacesByCatalogSlug(slug) : 0,
+                WorkflowComparison.catalog(entry.effective().workflow(), shipped.workflow()));
     }
 }

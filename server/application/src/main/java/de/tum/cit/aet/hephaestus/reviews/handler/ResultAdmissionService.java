@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.io.Serial;
 import java.time.Instant;
@@ -330,7 +329,7 @@ public class ResultAdmissionService {
         withAttemptFolder(identity, open -> {
             var job = open.job();
             if (isAdmitted(job)) return job;
-            if (!open.ended()) staging.failOpen(job, ReviewWithholdings.unmeasured(reason));
+            if (!open.ended()) staging.failOpen(job, reason);
             var request = SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt());
             return seal(open, identity, request).job();
         });

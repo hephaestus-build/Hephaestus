@@ -95,6 +95,7 @@ function ReviewsLayoutRoute() {
 		<>
 			<PracticeReviewsLayout
 				workspaceSlug={workspaceSlug}
+				entry={onFeedback ? "sent-feedback" : "practice-reviews"}
 				counts={counts}
 				description={onFeedback && <SendingStatus workspaceSlug={workspaceSlug} />}
 				selection={

@@ -99,6 +99,12 @@ export function memberEntries({
 				link: linkOptions({ ...work, search: { view: "workspace" } }),
 				keywords: ["workspace activity", "team activity", "contributions", "contributors"],
 			},
+			{
+				id: "my-reviews",
+				tab: "My reviews",
+				link: linkOptions({ to: "/w/$workspaceSlug/my-reviews", params }),
+				keywords: ["my reviews"],
+			},
 		],
 	});
 	if (practicesEnabled) {

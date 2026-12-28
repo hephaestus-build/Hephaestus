@@ -19,6 +19,7 @@ export const PAGE_LABELS = {
 	"ask-hephaestus": "Ask Hephaestus",
 	activity: `${work}: ${yours}`,
 	"workspace-activity": `${work}: ${workspace}`,
+	"my-reviews": `${work}: My reviews`,
 	"practice-profile": `${practices}: ${yours}`,
 	"practices-across-the-workspace": `${practices}: ${workspace}`,
 	"practice-setup": "Practice setup",

@@ -62,6 +62,7 @@ describe("commandList", () => {
 			"ask-hephaestus",
 			"activity",
 			"workspace-activity",
+			"my-reviews",
 			"practice-profile",
 			"practices-across-the-workspace",
 			"teams",
@@ -164,7 +165,12 @@ describe("commandList", () => {
 			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
 			showConversation: false,
 		});
-		expect(idsIn(commands, "Workspace")).toStrictEqual(["activity", "workspace-activity", "teams"]);
+		expect(idsIn(commands, "Workspace")).toStrictEqual([
+			"activity",
+			"workspace-activity",
+			"my-reviews",
+			"teams",
+		]);
 	});
 
 	/** What a page was called until the sidebar got one entry per topic. People still type it. */
@@ -172,6 +178,7 @@ describe("commandList", () => {
 		["practice-profile", "Practice profile"],
 		["activity", "Your activity"],
 		["workspace-activity", "Workspace activity"],
+		["my-reviews", "My reviews"],
 		["practices-across-the-workspace", "Workspace practices"],
 		["teams", "Teams"],
 		["feedback-history", "Feedback you sent"],

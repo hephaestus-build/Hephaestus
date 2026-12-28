@@ -70,7 +70,12 @@ public class ReviewTermination {
                                 ? ReviewStopReason.CANCELLED
                                 : completion.reason()
                         : completion.reason() == null ? unmeasuredReason(review) : completion.reason();
-        closure.close(review, status, reason, completion.completedAt());
+        // The job knows only its own assignments. Another practice can have a result, including a reused one.
+        if (reason == ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE
+                && memberships.existsByWorkspaceIdAndReviewIdAndStateInAndResultIdIsNotNull(
+                        workspaceId, reviewId, List.of(ReviewItemState.JUDGED, ReviewItemState.REUSED)))
+            reason = ReviewStopReason.EXECUTION_INCOMPLETE;
+        closure.close(review, status, reason, completion.completedAt(), completion.completedAndSealed());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -119,6 +124,10 @@ public class ReviewTermination {
         // The team rule refuses a whole review, so it names the review even beside a practice that a fault withheld.
         if (withheld.contains(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()))
             return ReviewStopReason.TEAM_AI_NOT_PERMITTED;
+        if (withheld.contains(ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name()))
+            return withheld.size() == 1
+                    ? ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE
+                    : ReviewStopReason.EXECUTION_INCOMPLETE;
         if (withheld.isEmpty()
                 || !withheld.stream()
                         .allMatch(reason -> reason != null && ReviewWithholdings.DELIBERATE.contains(reason)))

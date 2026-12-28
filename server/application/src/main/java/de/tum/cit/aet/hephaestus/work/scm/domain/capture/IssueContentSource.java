@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentReposi
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.nio.charset.StandardCharsets;
@@ -130,6 +131,7 @@ public class IssueContentSource {
                     wordsLeftOut = true;
                     continue;
                 }
+                CapturedReferences.include(Kind.ISSUE_COMMENT, c.getNativeId());
                 cn.put("native_id", c.getNativeId());
                 cn.put("author", c.getAuthorLogin());
                 cn.put("author_id", c.getAuthorNativeId());

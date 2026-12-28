@@ -4,6 +4,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import java.time.Duration;
+import java.time.Instant;
 import org.hibernate.validator.constraints.time.DurationMin;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -36,4 +37,22 @@ public record PracticeReviewProperties(
         @Min(1) @DefaultValue("36") int practiceModelCalls,
         @Min(1000) @DefaultValue("48000") int practiceOutputTokens,
         @Min(10000) @DefaultValue("342000") int practiceInputTokens,
-        @DurationMin(minutes = 1) @DefaultValue("PT10M") Duration compositionTimeout) {}
+        @DurationMin(minutes = 1) @DefaultValue("PT10M") Duration compositionTimeout) {
+    /**
+     * How many times the loop's own budget of a practice its review calls may take before the gateway refuses them. For
+     * a compaction, the runner counts only the input tokens. The gateway also counts the call and its output tokens,
+     * and it counts calls that open but do not reach the provider.
+     */
+    public static final int WORK_MARGIN = 2;
+
+    private static final Duration COMPOSITION_CLOSE_WINDOW = Duration.ofMinutes(1);
+
+    public Instant compositionRunDeadline(Instant leasedAt) {
+        return leasedAt.plus(compositionTimeout).plus(COMPOSITION_CLOSE_WINDOW);
+    }
+
+    /** The work deadline shared by the model, composer and provider readback, before the driver's abort. */
+    public static Instant compositionWorkDeadline(Instant runDeadline) {
+        return runDeadline.minus(COMPOSITION_CLOSE_WINDOW);
+    }
+}

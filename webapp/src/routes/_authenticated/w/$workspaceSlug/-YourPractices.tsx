@@ -351,6 +351,7 @@ export function YourPractices() {
 				detailStack={detailStack}
 				allPracticeGroups={
 					<AllPracticeGroupsTable
+						unassigned={practiceStandings.filter((practice) => !hasText(practice.groupSlug))}
 						groups={sortPracticeGroups(groups, groupStandings, search.dir)}
 						standings={groupStandings}
 						practicesByGroup={practicesByGroup}

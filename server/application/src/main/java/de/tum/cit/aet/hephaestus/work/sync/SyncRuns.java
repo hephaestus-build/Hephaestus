@@ -32,7 +32,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -65,7 +64,6 @@ public class SyncRuns {
     private final SyncJobRepository jobRows;
     private final SyncConnections connections;
     private final SyncRequests requests;
-    private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
     private final AsyncTaskExecutor executor;
     private final Map<IntegrationKind, IntegrationSyncRunner> runners = new EnumMap<>(IntegrationKind.class);
@@ -77,7 +75,6 @@ public class SyncRuns {
             SyncJobRepository jobRows,
             SyncConnections connections,
             SyncRequests requests,
-            ApplicationEventPublisher events,
             TransactionTemplate transactions,
             @Qualifier("syncRunExecutor") AsyncTaskExecutor executor,
             List<IntegrationSyncRunner> runners,
@@ -87,7 +84,6 @@ public class SyncRuns {
         this.jobRows = jobRows;
         this.connections = connections;
         this.requests = requests;
-        this.events = events;
         this.transactions = transactions;
         this.executor = executor;
         for (var runner : runners) {
@@ -164,11 +160,8 @@ public class SyncRuns {
         for (long jobId : rows.findLost(kinds())) {
             // After a pause of the database, this server's own jobs can look lost until their next heartbeat.
             if (jobs.runsHere(jobId)) continue;
-            transactions.executeWithoutResult(
-                    status -> rows.takeFromLostServer(jobId, SERVER_LOST).ifPresent(taken -> {
-                        log.warn("Sync job {} lost its server", taken);
-                        publishChange(taken);
-                    }));
+            transactions.executeWithoutResult(status -> rows.takeFromLostServer(jobId, SERVER_LOST)
+                    .ifPresent(taken -> log.warn("Sync job {} lost its server", taken)));
         }
     }
 
@@ -292,7 +285,6 @@ public class SyncRuns {
         handle.claimed(hold, job.getStartedAt());
         // The previous release only marked a waiting job that an admin canceled.
         handle.refreshCancellation(job.isCancelRequested());
-        publish(job);
         return new Claim(new SyncJobService.Started(job, handle), source.toRef());
     }
 
@@ -302,14 +294,5 @@ public class SyncRuns {
 
     private List<String> kinds() {
         return runners.keySet().stream().map(Enum::name).toList();
-    }
-
-    private void publishChange(long jobId) {
-        jobRows.findById(jobId).ifPresent(this::publish);
-    }
-
-    private void publish(SyncJob job) {
-        events.publishEvent(new SyncStateChangedEvent(
-                job.getWorkspaceId(), job.getConnectionId(), job.getKind(), SyncStateChangedEvent.Scope.JOB));
     }
 }

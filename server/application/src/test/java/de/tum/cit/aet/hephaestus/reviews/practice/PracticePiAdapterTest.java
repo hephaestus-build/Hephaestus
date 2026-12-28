@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.practice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeAgentRequest;
@@ -49,6 +50,25 @@ class PracticePiAdapterTest extends BaseUnitTest {
     private PracticeAgentRequest proxyRequest() {
         return new PracticeAgentRequest(
                 "azure-openai-responses", "gpt-5.4-mini", null, null, null, "job-token-123", 600, false, 3);
+    }
+
+    @Test
+    void shouldSendNoProviderAndZeroSessionsForPrograms() {
+        var spec = adapter.buildSandboxSpec(
+                new PracticeAgentRequest(null, null, null, null, null, "token", 600, false, 0));
+        assertThat(spec.environment()).containsEntry(PracticePiAdapter.SESSION_LIMIT_ENV, "0");
+        assertThat(spec.inputFiles())
+                .doesNotContainKeys(
+                        SandboxLayout.PROVIDER_CONFIG_FILENAME, SandboxLayout.PI_AGENT_PREFIX + "settings.json");
+    }
+
+    @ParameterizedTest
+    @CsvSource({",model,0", "protocol,,0", ",,1", "protocol,model,0"})
+    void shouldRejectAnIncompleteModelOrWrongSessionLimit(
+            @Nullable String protocol, @Nullable String model, int limit) {
+        assertThatThrownBy(
+                        () -> new PracticeAgentRequest(protocol, model, null, null, null, "token", 600, false, limit))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

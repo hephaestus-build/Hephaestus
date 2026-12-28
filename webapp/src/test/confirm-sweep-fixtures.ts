@@ -537,17 +537,11 @@ const teamReview = {
 const teamReviewDetail = {
 	...teamReview,
 	generatedPaths: null,
+	linkedIssueNotes: [],
 	runtime: null,
-	usage: {
-		attempts: [],
-		calls: 0,
-		costUsd: null,
-		includesUpperBound: false,
-		inputTokens: 0,
-		outputTokens: 0,
-		priced: false,
-	},
-	live: { cursor: "cursor", status: teamReview.status, stopping: false, practices: [] },
+	cost: { costUsd: null, priced: false, includesUpperBound: false },
+	usage: { attempts: [], calls: 0, inputTokens: 0, outputTokens: 0 },
+	live: { status: teamReview.status, stopping: false, practices: [] },
 } satisfies Wire<ReviewDetail>;
 
 const teamReviewObservation = {
@@ -1150,6 +1144,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
+		http.get("*/workspaces/:workspaceSlug/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
 			HttpResponse.json(practiceStandings),
 		),

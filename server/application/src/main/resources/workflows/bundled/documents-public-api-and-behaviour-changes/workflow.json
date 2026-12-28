@@ -1,0 +1,25 @@
+{
+	"format": "hephaestus.workflow/1",
+	"name": "Document public API and behaviour changes",
+	"runsTogether": false,
+	"steps": [
+		{
+			"name": "read-work",
+			"kind": "READ",
+			"label": "Reading the work"
+		},
+		{
+			"name": "check-practice",
+			"kind": "AGENT",
+			"label": "Checking the practice"
+		}
+	],
+	"practices": {
+		"documents-public-api-and-behaviour-changes": {
+			"itemKind": "scm.pull_request",
+			"modelPurposes": [
+				"review-agent"
+			]
+		}
+	}
+}

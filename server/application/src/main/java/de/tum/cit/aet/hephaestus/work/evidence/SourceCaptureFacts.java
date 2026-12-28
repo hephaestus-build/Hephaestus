@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -15,8 +17,18 @@ public record SourceCaptureFacts(
         Instant capturedAt,
         @Nullable Instant sourceEffectiveAt,
         @Nullable Instant observedAt,
-        @Nullable String immutableIdentity) {
+        @Nullable String immutableIdentity,
+        @JsonIgnore @Nullable List<UnreadIssue> unreadIssues) {
+    public SourceCaptureFacts(
+            Instant capturedAt,
+            @Nullable Instant sourceEffectiveAt,
+            @Nullable Instant observedAt,
+            @Nullable String immutableIdentity) {
+        this(capturedAt, sourceEffectiveAt, observedAt, immutableIdentity, null);
+    }
+
     public SourceCaptureFacts {
+        if (unreadIssues != null) unreadIssues = List.copyOf(unreadIssues);
         Objects.requireNonNull(capturedAt, "capturedAt");
         if (immutableIdentity != null && immutableIdentity.isBlank()) {
             throw new IllegalArgumentException("immutableIdentity must be null or non-blank");

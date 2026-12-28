@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
-import { getReviewQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getPracticeTrialQueryKey, getReviewQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	ReviewDetail,
 	ReviewLineage,
@@ -15,10 +15,12 @@ import {
 	practiceCounts,
 	problemDetail,
 	reviewDetail,
+	reviewDetailCompleted,
 	reviewProblems,
 	reviewRefOf,
 	reviewResults,
 	reviews,
+	withheldReview,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
@@ -26,6 +28,7 @@ import {
 	storyLineage,
 } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { reviewSteps } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
 import { itemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
@@ -426,7 +429,7 @@ describe("a review's trace while the review runs", () => {
 		);
 	}
 
-	it("follows the review until it stops, waits for Retry after a failed read, then reads the trace once more", async () => {
+	it("follows the review until it stops, keeps the trace through a failed read, then reads it once more", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		try {
 			let review = reviewAs(RUNNING_ID, "RUNNING");
@@ -449,35 +452,98 @@ describe("a review's trace while the review runs", () => {
 			await vi.waitFor(() => expect(reviewReads()).toBeGreaterThan(0));
 
 			for (const [failing, reads] of [
-				["lineage", lineageReads],
 				["review", reviewReads],
+				["lineage", lineageReads],
 			] as const) {
 				served[failing] = () => unavailable("Temporarily unavailable");
 				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-				const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
-				expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull();
-				const failed = reads();
-				await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
-				expect(reads()).toBe(failed);
+				await screen.findByText(
+					/^We could not refresh this trace\./u,
+					undefined,
+					ROUTE_RENDER_WAIT,
+				);
+				await traceStory();
 
+				// It recovers without a press: the read goes on while the review runs.
 				Object.assign(served, answers);
-				await userEvent.click(retry);
+				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+				await waitFor(
+					() => expect(screen.queryByText(/^We could not refresh this trace\./u)).toBeNull(),
+					ROUTE_RENDER_WAIT,
+				);
 				await traceStory();
 				const recovered = reads();
 				await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 				await vi.waitFor(() => expect(reads()).toBeGreaterThan(recovered));
 			}
 
-			review = reviewAs(RUNNING_ID, "COMPLETE");
-			const before = lineageReads();
+			// The trace shows the end first and stops its own poll. So only the end of the review reads it again.
+			const complete = reviewAs(RUNNING_ID, "COMPLETE");
+			served.lineage = () => HttpResponse.json(lineageOf(complete));
+			let read = lineageReads();
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-			// Its own poll, and once more because the review ended: feedback can settle after it.
-			await vi.waitFor(() => expect(lineageReads()).toBeGreaterThanOrEqual(before + 2));
+			await vi.waitFor(() => expect(lineageReads()).toBeGreaterThan(read));
+			await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+			read = lineageReads();
+			review = complete;
+			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.waitFor(() => expect(lineageReads()).toBe(read + 1));
 			await screen.findByText("Review complete", undefined, ROUTE_RENDER_WAIT);
 			await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
 			const settled = [lineageReads(), reviewReads()];
 			await vi.advanceTimersByTimeAsync(2 * ACTIVE_REVIEW_POLL_MS);
 			expect([lineageReads(), reviewReads()]).toStrictEqual(settled);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([
+		["the reader's access is refused", () => HttpResponse.json({ status: 403 }, { status: 403 })],
+		["the review is unknown", () => HttpResponse.json({ status: 404 }, { status: 404 })],
+	])("removes the trace when %s", async (_case, refuse) => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const review = reviewAs(RUNNING_ID, "RUNNING");
+			let answer = () => HttpResponse.json(review);
+			serveTrace(
+				() => HttpResponse.json(lineageOf(review)),
+				() => answer(),
+			);
+			renderRouteAtWithRouter(`${REVIEWS}?detail=trace:review:${RUNNING_ID}`);
+			await traceStory();
+			await vi.waitFor(() =>
+				expect(requestsTo(`/practices/reviews/${RUNNING_ID}`).length).toBeGreaterThan(0),
+			);
+			answer = refuse;
+			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await waitFor(
+				() => expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull(),
+				ROUTE_RENDER_WAIT,
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("removes a trace that was read before the work ended, when only the review can be read", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			let review = reviewAs(RUNNING_ID, "RUNNING");
+			let lineage: () => Response = () => HttpResponse.json(lineageOf(review));
+			serveTrace(
+				() => lineage(),
+				() => HttpResponse.json(review),
+			);
+			renderRouteAtWithRouter(`${REVIEWS}?detail=trace:review:${RUNNING_ID}`);
+			await traceStory();
+			lineage = () => HttpResponse.error();
+			review = withheldReview(review, "UNAVAILABLE");
+			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await waitFor(
+				() => expect(screen.queryByRole("group", { name: "How this came about" })).toBeNull(),
+				ROUTE_RENDER_WAIT,
+			);
 		} finally {
 			vi.useRealTimers();
 		}
@@ -710,6 +776,80 @@ const listReads = () =>
 /** The name of a piece of work inside a sentence. */
 const lowerFirst = (name: string) => `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 
+it("shows the answer of this practice test only while the trial read allows it", async () => {
+	const { id } = reviewDetailCompleted;
+	const path = { workspaceSlug: "acme", trialId: id };
+	const trial = {
+		id,
+		status: "COMPLETED",
+		createdAt: reviewDetailCompleted.createdAt,
+		outcomeRemoved: false,
+		outcome: {
+			outcome: "NOT_MET",
+			summary: "The timeout has no unit.",
+			explanation: "The change adds a timeout.",
+			problems: [
+				{ summary: "Missing unit", explanation: "Use seconds.", severity: "MINOR", citations: [] },
+			],
+			citations: [],
+		},
+	};
+	server.use(
+		http.get(`*/workspaces/acme/practices/reviews/${id}`, () =>
+			HttpResponse.json({
+				...reviewDetailCompleted,
+				origin: "TRIAL",
+				practices: reviewDetailCompleted.practices.slice(0, 1),
+			}),
+		),
+		http.get(`*/workspaces/acme/practice-trials/${id}`, () => HttpResponse.json(trial)),
+	);
+	const { queryClient } = renderRouteAtWithRouter(`${REVIEWS}?detail=review:${id}`);
+	await screen.findByText("This was a test of a practice.", {}, ROUTE_RENDER_WAIT);
+	await screen.findByText("The timeout has no unit.");
+	screen.getByText("Not met · 1 problem");
+	expect(screen.queryByText("No observation")).toBeNull();
+	server.use(
+		http.get(`*/workspaces/acme/practice-trials/${id}`, () =>
+			HttpResponse.json({ status: 404, detail: "Private trial" }, { status: 404 }),
+		),
+	);
+	await act(async () => {
+		await queryClient.invalidateQueries({ queryKey: getPracticeTrialQueryKey({ path }) });
+	});
+	await waitFor(() => expect(screen.queryByText("The timeout has no unit.")).toBeNull());
+	screen.getByText("This was a test of a practice.");
+	expect(screen.queryByText("Not met · 1 problem")).toBeNull();
+	expect(screen.queryByText(/Private trial/u)).toBeNull();
+	expect(requestsTo(`/practice-trials/${id}`)).toHaveLength(2);
+});
+
+describe("the steps of a review", () => {
+	it("stand on its sheet by name and state, read for this review of this workspace", async () => {
+		server.use(
+			http.get(
+				`*/workspaces/:workspaceSlug/practices/reviews/${reviewDetailCompleted.id}/steps`,
+				() =>
+					HttpResponse.json({
+						reviewId: reviewDetailCompleted.id,
+						contentState: "SHOWN",
+						steps: reviewSteps,
+					}),
+			),
+		);
+		renderRouteAtWithRouter(`${REVIEWS}?detail=review:${reviewDetailCompleted.id}`);
+		const steps = await screen.findByRole(
+			"list",
+			{ name: "Steps inside check-change" },
+			ROUTE_RENDER_WAIT,
+		);
+		const rows = within(steps).getAllByRole("listitem");
+		expect(rows).toHaveLength(3);
+		expect(rows[0]?.textContent).toMatch(/^read-linked-issue.*Done/u);
+		expect(rows[2]?.textContent).toMatch(/^check-practice.*Say how to verify the change.*Done/u);
+	});
+});
+
 /**
  * An accepted ask names the review it created. The reader reaches that review from a note that
  * outlives the toast, and only when they follow it: the record they asked from stays as it was, and
@@ -764,7 +904,7 @@ describe("the way to a review an accepted ask created", () => {
 
 	it("asks from a row of the filtered table on one key press, and says why an ask over the budget started nothing", async () => {
 		const budgetSpent =
-			"This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why, and how to resume, under AI usage.";
+			"This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why, and how to resume, under AI models → Usage and budget.";
 		const answer = deferred();
 		// Read again after the ask, the filtered list still holds only the old review.
 		serveReviews({ [NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "COMPLETE")) }, [

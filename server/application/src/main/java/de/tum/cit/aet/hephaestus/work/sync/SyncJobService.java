@@ -27,7 +27,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
@@ -54,7 +53,6 @@ public class SyncJobService implements SmartLifecycle {
     private final SyncJobRepository syncJobRepository;
     private final SyncConnections syncConnections;
     private final SyncRequests requests;
-    private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
     private final SyncJobOutcomes outcomes;
 
@@ -89,16 +87,8 @@ public class SyncJobService implements SmartLifecycle {
             SyncRunRepository syncRunRepository,
             SyncConnections syncConnections,
             SyncRequests requests,
-            ApplicationEventPublisher eventPublisher,
             TransactionTemplate transactionTemplate) {
-        this(
-                syncJobRepository,
-                syncRunRepository,
-                syncConnections,
-                requests,
-                eventPublisher,
-                transactionTemplate,
-                Clock.systemUTC());
+        this(syncJobRepository, syncRunRepository, syncConnections, requests, transactionTemplate, Clock.systemUTC());
     }
 
     SyncJobService(
@@ -106,15 +96,13 @@ public class SyncJobService implements SmartLifecycle {
             SyncRunRepository syncRunRepository,
             SyncConnections syncConnections,
             SyncRequests requests,
-            ApplicationEventPublisher eventPublisher,
             TransactionTemplate transactionTemplate,
             Clock clock) {
         this.syncJobRepository = syncJobRepository;
         this.syncConnections = syncConnections;
         this.requests = requests;
-        this.eventPublisher = eventPublisher;
         this.transactionTemplate = transactionTemplate;
-        this.outcomes = new SyncJobOutcomes(syncJobRepository, syncRunRepository, eventPublisher, transactionTemplate);
+        this.outcomes = new SyncJobOutcomes(syncJobRepository, syncRunRepository, transactionTemplate);
         this.clock = clock;
     }
 
@@ -320,7 +308,6 @@ public class SyncJobService implements SmartLifecycle {
                 throw new SyncStateConflictException(
                         "Cannot cancel sync job " + jobId + ". It completed at the same time.");
             }
-            publish(workspaceId, job.getConnectionId(), job.getKind(), SyncStateChangedEvent.Scope.JOB);
         });
 
         notifyLocalRunner(jobId);
@@ -338,10 +325,7 @@ public class SyncJobService implements SmartLifecycle {
                 .filter(row -> row.state() == ConnectionState.DISCONNECTED && row.generation() == event.generation())
                 .flatMap(row ->
                         syncJobRepository.closeActiveJob(event.workspaceId(), event.connectionId(), CONNECTION_ENDED))
-                .ifPresent(jobId -> {
-                    publish(event.workspaceId(), event.connectionId(), event.kind(), SyncStateChangedEvent.Scope.JOB);
-                    TransactionCallbacks.afterCommit(() -> notifyLocalRunner(jobId));
-                }));
+                .ifPresent(jobId -> TransactionCallbacks.afterCommit(() -> notifyLocalRunner(jobId))));
     }
 
     /**
@@ -426,7 +410,6 @@ public class SyncJobService implements SmartLifecycle {
                 continue;
             }
             reaped++;
-            publish(job.getWorkspaceId(), job.getConnectionId(), job.getKind(), SyncStateChangedEvent.Scope.JOB);
         }
         // Only page when work was actually reaped: every candidate can be locally-owned or
         // heartbeat-refreshed, leaving reaped==0, and a WARN there would be a false alert
@@ -544,27 +527,8 @@ public class SyncJobService implements SmartLifecycle {
             @Nullable Integer itemsProcessed,
             @Nullable Integer itemsTotal,
             Map<String, Object> progressDetail) {
-        transactionTemplate.executeWithoutResult(status -> Optional.of(jobId)
-                .filter(id ->
-                        syncJobRepository.recordProgress(id, hold, itemsProcessed, itemsTotal, progressDetail) == 1)
-                .flatMap(syncJobRepository::findById)
-                .ifPresent(job -> {
-                    publish(
-                            job.getWorkspaceId(),
-                            job.getConnectionId(),
-                            job.getKind(),
-                            SyncStateChangedEvent.Scope.JOB);
-                    // Publish RESOURCES on every progress tick, not just at terminal: a running sync writes
-                    // rows the whole time it runs, so a counts pane fed only by completeJob would sit still
-                    // and then jump to its final numbers. The hub coalesces per-scope at 1s and this write is
-                    // already throttled, so the extra hint costs one refetch of a small DTO per tick per
-                    // watching admin.
-                    publish(
-                            job.getWorkspaceId(),
-                            job.getConnectionId(),
-                            job.getKind(),
-                            SyncStateChangedEvent.Scope.RESOURCES);
-                }));
+        transactionTemplate.executeWithoutResult(
+                status -> syncJobRepository.recordProgress(jobId, hold, itemsProcessed, itemsTotal, progressDetail));
     }
 
     /**
@@ -604,9 +568,5 @@ public class SyncJobService implements SmartLifecycle {
                     connectionId,
                     e.getClass().getName());
         }
-    }
-
-    private void publish(long workspaceId, long connectionId, IntegrationKind kind, SyncStateChangedEvent.Scope scope) {
-        eventPublisher.publishEvent(new SyncStateChangedEvent(workspaceId, connectionId, kind, scope));
     }
 }

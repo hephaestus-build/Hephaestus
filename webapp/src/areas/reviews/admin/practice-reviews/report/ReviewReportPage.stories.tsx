@@ -341,7 +341,7 @@ export const WithheldNoProblems = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("region", { name: "Why pairs were withheld" })).toHaveTextContent(
-			"2 · The assigned AI model was unavailable.",
+			"2 · This practice could not run because no review model was available.",
 		);
 		await expect(canvas.queryByText(/SOMETHING_NEW/u)).not.toBeInTheDocument();
 		await expect(

@@ -39,6 +39,18 @@ export const MayChange = meta.story({
 	},
 });
 
+export const MayPublish = meta.story({
+	args: { grants: [{ ...grant, scopes: ["practices:write", "practices:publish"] }] },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				"Reads and changes the practice configuration. Publishes and uses practice versions",
+			),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /Disconnect/u })).toBeEnabled();
+	},
+});
+
 /** A client for plans reaches no practice, and the list does not say that it does. */
 export const PlansOnly = meta.story({
 	args: { grants: [{ ...grant, scopes: ["plans:read", "plans:draft"] }] },

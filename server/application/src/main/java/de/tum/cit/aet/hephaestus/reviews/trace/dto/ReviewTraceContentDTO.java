@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.trace.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRuntimeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
@@ -48,7 +49,15 @@ public record ReviewTraceContentDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "The attempts to run the review") @Nullable
         ReviewRuntimeDTO runtime,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewUsageDTO usage,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewCostDTO cost,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The model calls in detail; null for a personal review, whose calls can show what it"
+                        + " observed")
+        @Nullable
+        ReviewUsageDTO usage,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewTraceResultsDTO results,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable

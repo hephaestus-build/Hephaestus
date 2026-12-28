@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.nio.charset.StandardCharsets;
@@ -567,6 +568,7 @@ public class PullRequestContentSource {
                 commentNode.put("commit_id", reviewedRevision);
             }
             String body = comment.getBody();
+            if (body != null && !body.isBlank()) CapturedReferences.include(Kind.INLINE_COMMENT, comment.getNativeId());
             commentNode.put("body", body);
             if (body != null && body.contains(WorkspaceScmProjection.HEPHAESTUS_MARKER))
                 commentNode.put("quotesHephaestusMarker", true);

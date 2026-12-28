@@ -471,7 +471,7 @@ describe("the setup summary", () => {
 		await reread(queryClient, listModelAssignmentsQueryKey(ACME));
 		await waitFor(() =>
 			expect(setupRow("Review model").textContent).toContain(
-				"Set up a review model before starting reviews.",
+				"Only practices that need no model can run until a review model is ready.",
 			),
 		);
 	});

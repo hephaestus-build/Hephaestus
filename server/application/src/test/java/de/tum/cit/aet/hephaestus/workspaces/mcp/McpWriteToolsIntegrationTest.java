@@ -13,10 +13,18 @@ import de.tum.cit.aet.hephaestus.practices.catalog.mcp.AdoptCatalogGroupTool;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftService;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupService;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -27,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -46,11 +55,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.StreamSupport;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -147,7 +156,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         membership.setId(new Membership.Id(workspace.getId(), accountId));
         membership.setRole(Membership.WorkspaceRole.ADMIN);
         membershipRepository.save(membership);
-        writeToken = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read practices:write")
+        writeToken = flow.connect(
+                        cookie, workspace.getWorkspaceSlug(), "practices:read practices:write practices:publish")
                 .accessToken();
     }
 
@@ -224,7 +234,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                             .getFirst(HttpHeaders.WWW_AUTHENTICATE))
                     .as(tool)
                     .contains("error=\"insufficient_scope\"")
-                    .containsPattern("scope=\"practices:(read|write)\"");
+                    .containsPattern("scope=\"practices:(read|write|publish)\"");
         }
     }
 
@@ -527,90 +537,313 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldCountATrialOfAnEarlierVersionWithTheSameQuestionOnly() {
         var folder = draftFolder();
-        var input = Map.<String, Object>of("slug", "mcp-edited", "files", folder);
-        var first = structured(call(writeToken, "save_practice_draft", input));
-        var trial = finishTrial(first.path("versionId").asString());
-        var next = structured(call(writeToken, "save_practice_draft", input));
-        assertThat(next.path("versionId")).isNotEqualTo(first.path("versionId"));
-        var same = proposal(next.path("versionId").asString());
+        var first = structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-edited", "files", folder)));
+        String firstId = first.path("versionId").asString();
+        var trial = finishTrial(firstId);
+        String nextId = saveDraft("mcp-edited", firstId, folderOf(besideTheCheck()));
+        assertThat(nextId).isNotEqualTo(firstId);
+        var same = proposal(nextId);
         assertThat(same.path("trialState").asString()).isEqualTo("ANSWERED");
         assertThat(same.path("ownTrialId").asString()).isEqualTo(trial.toString());
 
-        var changed = files.write(new CatalogPracticeDocument(
-                new ItemKind("scm.pull_request"),
-                null,
-                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.definition(), "Name the rollback.")));
-        structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-edited", "files", changed)));
-        var used = structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-edited")));
-        assertThat(used.path("trialState").asString()).isEqualTo("NOT_TRIED");
-        assertThat(used.path("warning").asString()).startsWith("Nobody tried this practice as it is now.");
+        String changedId = saveDraft(
+                "mcp-edited",
+                nextId,
+                folderOf(DefinitionTestFixtures.withCriteria(
+                        DefinitionTestFixtures.definition(), "Name the rollback.")));
+        assertThat(proposal(changedId).path("trialState").asString()).isEqualTo("NOT_TRIED");
+        assertLabel(publish("mcp-edited", changedId, changedId), 422, "NOT_TESTED");
+        assertThat(practiceState(workspace, "mcp-edited")).isEqualTo("DRAFT");
     }
 
     @Test
-    void shouldPutAPracticeInUseWithAWarningWhenItsTrialGaveNoAnswer() {
-        var draft = structured(
-                call(writeToken, "save_practice_draft", Map.of("slug", "mcp-refused", "files", draftFolder())));
-        var trial = insertTrial(draft.path("versionId").asString(), true);
+    void shouldPublishWithoutATestOnlyWhenTheAdminConfirmedItAndTheTrialGaveNoAnswer() throws ClassNotFoundException {
+        String version = saveDraft("mcp-refused", null, draftFolder());
+        var trial = insertTrial(version, true);
         jdbc.update(
                 "UPDATE review SET status='PARTIAL',stop_reason='RESULT_WITHHELD',completed_at=now() WHERE workspace_id=? AND id=?",
                 workspace.getId(),
                 trial);
 
-        var used = structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-refused")));
+        assertLabel(publish("mcp-refused", version, version), 422, "NOT_TESTED");
+        assertLabel(use("mcp-refused", version, version), 422, "NOT_PUBLISHED");
 
-        assertThat(used.path("trialState").asString()).isEqualTo("NO_ANSWER");
-        assertThat(used.path("warning").asString()).contains("no trial gave an answer");
-        assertThat(practiceState(workspace, "mcp-refused")).isEqualTo("ACTIVE");
+        var published = practice(publishUntested("mcp-refused", version));
+        assertThat(published.path("testState").asString()).isEqualTo("NOT_TESTED");
+        assertThat(published.path("inUse").asBoolean()).isFalse();
+        assertThat(practiceState(workspace, "mcp-refused")).isEqualTo("DRAFT");
+
+        var used = practice(use("mcp-refused", version, version));
+        assertThat(used.path("state").asString()).isEqualTo("ACTIVE");
+        assertThat(used.path("feedbackMode").asString()).isEqualTo("OFF");
+        AuditedRequestCheck.assertNoViolations();
+        assertThat(practice(use("mcp-refused", version, version))).isEqualTo(used);
+        AuditedRequestCheck.acceptUnchanged(
+                Class.forName("de.tum.cit.aet.hephaestus.practices.practice.mcp.UsePracticeVersionTool"), "call");
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT channel FROM practice_version_publication WHERE workspace_id=? AND practice_version_id=?",
+                                String.class,
+                                workspace.getId(),
+                                Long.parseLong(version)))
+                .isEqualTo("MCP");
     }
 
-    /** Both doors to "Put in use" take the same step, refuse the same draft and say the same about its trial. */
-    private enum Door {
-        APP,
-        MCP
-    }
+    @Test
+    void shouldSaveTestPublishAndUseAPackageAndGoBackToTheVersionBefore() throws ClassNotFoundException {
+        String standard = inUse("mcp-package");
+        assertLabel(
+                call(writeToken, "save_practice_draft", Map.of("slug", "mcp-package", "files", packaged("Read all."))),
+                400,
+                null);
+        String packaged = saveDraft("mcp-package", standard, packaged("Read all."));
+        assertThat(saveDraft("mcp-package", standard, packaged("Read all."))).isEqualTo(packaged);
+        assertThat(currentVersion("mcp-package")).isEqualTo(standard);
+        finishTrial(packaged);
 
-    @ParameterizedTest
-    @CsvSource({"APP,false", "APP,true", "MCP,false", "MCP,true"})
-    void shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialGaveAnAnswer(Door door, boolean tried) {
-        var input = Map.<String, Object>of("slug", "mcp-door", "files", draftFolder());
-        String stale = structured(call(writeToken, "save_practice_draft", input))
-                .path("versionId")
-                .asString();
-        String current = structured(call(writeToken, "save_practice_draft", input))
-                .path("versionId")
-                .asString();
-        if (tried) finishTrial(current);
-        // The app shows this before the step. A client reads the same from its list.
-        String state = tried ? "ANSWERED" : "NOT_TRIED";
-        assertThat(appProposal(current).path("trialState").asString()).isEqualTo(state);
-        assertThat(proposal(current).path("trialState").asString()).isEqualTo(state);
+        assertLabel(publish("mcp-package", standard, packaged), 400, "EXPECTATION_MISSING");
+        var answered = new LinkedHashMap<>(target("mcp-package", standard, packaged));
+        answered.put("expectation", "SAME");
+        answered.put("reason", "The package asks the same.");
+        var published = practice(call(writeToken, "publish_practice", targets(answered)));
+        assertThat(published.path("testState").asString()).isEqualTo("TESTED");
+        AuditedRequestCheck.assertNoViolations();
+        assertThat(practice(call(writeToken, "publish_practice", targets(answered))))
+                .isEqualTo(published);
+        AuditedRequestCheck.acceptUnchanged(
+                Class.forName("de.tum.cit.aet.hephaestus.practices.practice.mcp.PublishPracticeTool"), "call");
+        assertThat(currentVersion("mcp-package")).isEqualTo(standard);
+        var waiting = structured(call(writeToken, "list_practice_versions", Map.of("slug", "mcp-package")))
+                .path("versions")
+                .path(0);
+        assertThat(waiting.path("versionId").asString()).isEqualTo(packaged);
+        assertThat(waiting.path("status").path("state").asString()).isEqualTo("PUBLISHED");
 
-        assertThat(putInUse(door, stale, tried)).isFalse();
-        assertThat(practiceState(workspace, "mcp-door")).isEqualTo("DRAFT");
-
-        assertThat(putInUse(door, current, tried)).isTrue();
-        assertThat(practiceState(workspace, "mcp-door")).isEqualTo("ACTIVE");
-        assertThat(structured(call(writeToken, "get_practice", Map.of("slug", "mcp-door")))
-                        .path("feedbackMode")
-                        .path("override")
+        practice(use("mcp-package", standard, packaged));
+        assertThat(currentVersion("mcp-package")).isEqualTo(packaged);
+        var status = structured(call(writeToken, "get_practice", Map.of("slug", "mcp-package")))
+                .path("status");
+        assertThat(status.path("state").asString()).isEqualTo("IN_USE");
+        assertThat(status.path("testState").asString()).isEqualTo("TESTED");
+        assertThat(status.path("workflow").path("kind").asString()).isEqualTo("PACKAGE");
+        assertThat(status.path("workflow").path("package").path("version").asInt())
+                .isEqualTo(1);
+        var versions = structured(call(writeToken, "list_practice_versions", Map.of("slug", "mcp-package")))
+                .path("versions");
+        assertThat(versions).hasSize(2);
+        assertThat(versions.path(0).path("status")).isEqualTo(status);
+        assertThat(versions.path(1).path("versionId").asString()).isEqualTo(standard);
+        assertThat(versions.path(1).path("status").path("state").asString()).isEqualTo("PUBLISHED");
+        assertThat(versions.path(1).path("status").path("workflow").path("kind").asString())
+                .isEqualTo("STANDARD");
+        assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
+                        .path("files")
+                        .path("workflow/prompts/check.md")
                         .asString())
-                .isEqualTo("OFF");
+                .isEqualTo("Read all.");
+
+        practice(use("mcp-package", packaged, standard));
+        assertThat(currentVersion("mcp-package")).isEqualTo(standard);
+        assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
+                        .path("files")
+                        .has("workflow/prompts/check.md"))
+                .isFalse();
     }
 
-    /** Whether the door put version {@code expected} of the draft in use. A client also gets the warning in its answer. */
-    private boolean putInUse(Door door, String expected, boolean tried) {
-        if (door == Door.MCP) {
-            var result =
-                    call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-door", "expectedVersionId", expected));
-            if (result.path("isError").asBoolean()) return false;
-            assertThat(structured(result).path("trialState").asString()).isEqualTo(tried ? "ANSWERED" : "NOT_TRIED");
-            assertThat(structured(result).path("warning").isNull()).isEqualTo(tried);
-            return true;
+    @Test
+    void shouldWriteNothingWhenOneOfTheNamedPracticesChanged() {
+        String one = inUse("mcp-one");
+        String two = inUse("mcp-two");
+        var edit = folderOf(besideTheCheck());
+        String nextOne = saveDraft("mcp-one", one, edit);
+        String nextTwo = saveDraft("mcp-two", two, edit);
+        var selection = Map.<String, Object>of(
+                "targets", List.of(target("mcp-one", one, nextOne), target("mcp-two", nextTwo, nextTwo)));
+
+        for (String tool : List.of("publish_practice", "use_practice_version")) {
+            JsonNode stale = call(writeToken, tool, selection);
+            assertLabel(stale, 409, null);
+            assertThat(problem(stale).path("conflicts")).singleElement().satisfies(conflict -> {
+                assertThat(conflict.path("practiceSlug").asString()).isEqualTo("mcp-two");
+                assertThat(conflict.path("currentVersionId").asString()).isEqualTo(two);
+            });
         }
-        return stateChange("mcp-door", expected)
-                .returnResult(Void.class)
-                .getStatus()
-                .is2xxSuccessful();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM practice_version_publication WHERE workspace_id=? AND practice_version_id IN (?,?)",
+                                Long.class,
+                                workspace.getId(),
+                                Long.parseLong(nextOne),
+                                Long.parseLong(nextTwo)))
+                .isZero();
+        assertThat(currentVersion("mcp-one")).isEqualTo(one);
+        assertThat(problem(call(
+                                writeToken,
+                                "save_practice_draft",
+                                Map.of(
+                                        "slug",
+                                        "mcp-two",
+                                        "expectedVersionId",
+                                        nextTwo,
+                                        "files",
+                                        draftFolder("Other."))))
+                        .path("status")
+                        .asInt())
+                .isEqualTo(409);
+    }
+
+    @Test
+    void shouldNameOnlyTheVersionsOfAConflictToAClientThatMayNotRead() {
+        String before = inUse("mcp-conflict");
+        String saved = saveDraft("mcp-conflict", before, folderOf(besideTheCheck()));
+        practice(publish("mcp-conflict", before, saved));
+        practice(use("mcp-conflict", before, saved));
+        String next = saveDraft("mcp-conflict", saved, draftFolder("Other."));
+        String publishOnly = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:publish")
+                .accessToken();
+
+        for (String tool : List.of("publish_practice", "use_practice_version")) {
+            JsonNode stale = call(publishOnly, tool, targets(target("mcp-conflict", before, next)));
+            assertThat(problem(stale).path("status").asInt()).as(text(stale)).isEqualTo(409);
+            assertThat(problem(stale).propertyNames())
+                    .containsExactlyInAnyOrder("type", "status", "title", "detail", "conflicts");
+            assertThat(problem(stale).path("conflicts"))
+                    .singleElement()
+                    .satisfies(conflict -> assertThat(conflict.propertyNames())
+                            .containsExactlyInAnyOrder("practiceSlug", "expectedVersionId", "currentVersionId"));
+        }
+        JsonNode save = call(
+                writeToken,
+                "save_practice_draft",
+                Map.of("slug", "mcp-conflict", "expectedVersionId", before, "files", draftFolder("Another.")));
+        assertThat(problem(save).path("conflicts").path(0).propertyNames())
+                .containsExactlyInAnyOrder("practiceSlug", "expectedVersionId", "currentVersionId");
+    }
+
+    @Test
+    void shouldAskForThePublishScopeWhenTheClientMayOnlyChangeDrafts() {
+        String draftsOnly = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read practices:write")
+                .accessToken();
+        String version = structured(call(
+                        draftsOnly, "save_practice_draft", Map.of("slug", "mcp-drafts-only", "files", draftFolder())))
+                .path("versionId")
+                .asString();
+
+        for (String tool : List.of("publish_practice", "use_practice_version"))
+            assertThat(flow.callTool(
+                                    draftsOnly,
+                                    workspace.getWorkspaceSlug(),
+                                    request(tool, targets(target("mcp-drafts-only", version, version))))
+                            .expectStatus()
+                            .isForbidden()
+                            .returnResult(Void.class)
+                            .getResponseHeaders()
+                            .getFirst(HttpHeaders.WWW_AUTHENTICATE))
+                    .as(tool)
+                    .contains("error=\"insufficient_scope\"")
+                    .contains("scope=\"practices:publish\"");
+        assertThat(practiceState(workspace, "mcp-drafts-only")).isEqualTo("DRAFT");
+        assertThat(toolNames(draftsOnly)).contains("publish_practice", "use_practice_version");
+    }
+
+    @Test
+    void shouldRefuseAMemberToPublishAndUse() {
+        String version = saveDraft("mcp-member", null, draftFolder());
+        var membership = membershipRepository
+                .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
+                .orElseThrow();
+        membership.setRole(Membership.WorkspaceRole.MEMBER);
+        membershipRepository.save(membership);
+
+        for (String tool : List.of("publish_practice", "use_practice_version"))
+            assertThat(problem(call(writeToken, tool, targets(target("mcp-member", version, version))))
+                            .path("status")
+                            .asInt())
+                    .as(tool)
+                    .isEqualTo(403);
+        assertThat(practiceState(workspace, "mcp-member")).isEqualTo("DRAFT");
+    }
+
+    /** A practice in use whose first version nobody tested. Returns the version. */
+    private String inUse(String slug) {
+        String version = saveDraft(slug, null, draftFolder());
+        practice(publishUntested(slug, version));
+        practice(use(slug, version, version));
+        return version;
+    }
+
+    private String saveDraft(String slug, @Nullable String expected, Map<String, String> folder) {
+        var input = new LinkedHashMap<String, Object>(Map.of("slug", slug, "files", folder));
+        if (expected != null) input.put("expectedVersionId", expected);
+        return structured(call(writeToken, "save_practice_draft", input))
+                .path("versionId")
+                .asString();
+    }
+
+    private JsonNode publish(String slug, String expected, String version) {
+        return call(writeToken, "publish_practice", targets(target(slug, expected, version)));
+    }
+
+    private JsonNode publishUntested(String slug, String version) {
+        var input = new LinkedHashMap<>(targets(target(slug, version, version)));
+        input.put("confirmNotTested", true);
+        return call(writeToken, "publish_practice", input);
+    }
+
+    private JsonNode use(String slug, String expected, String version) {
+        return call(writeToken, "use_practice_version", targets(target(slug, expected, version)));
+    }
+
+    private static Map<String, Object> target(String slug, String expected, String version) {
+        return Map.of("practiceSlug", slug, "expectedVersionId", expected, "versionId", version);
+    }
+
+    private static Map<String, Object> targets(Map<String, Object> target) {
+        return Map.of("targets", List.of(target));
+    }
+
+    /** The one practice that a publication or a use returned. */
+    private static JsonNode practice(JsonNode result) {
+        var practices = structured(result).path("practices");
+        assertThat(practices).hasSize(1);
+        return practices.path(0);
+    }
+
+    private String currentVersion(String slug) {
+        return structured(call(writeToken, "get_practice", Map.of("slug", slug)))
+                .path("expectedVersionId")
+                .asString();
+    }
+
+    private static void assertLabel(JsonNode refusal, int status, @Nullable String code) {
+        assertThat(problem(refusal).path("status").asInt()).as(text(refusal)).isEqualTo(status);
+        if (code != null)
+            assertThat(problem(refusal).path("label").path("code").asString())
+                    .isEqualTo("practice-change.refused."
+                            + code.toLowerCase(Locale.ROOT).replace('_', '-'));
+    }
+
+    /** Another choice about line notes. The check stays the same. */
+    private static PracticeDefinition besideTheCheck() {
+        return DefinitionTestFixtures.withLineNotes(
+                DefinitionTestFixtures.definition(),
+                !DefinitionTestFixtures.definition().lineNotes());
+    }
+
+    private Map<String, String> folderOf(PracticeDefinition definition) {
+        return files.write(new CatalogPracticeDocument(new ItemKind("scm.pull_request"), null, definition));
+    }
+
+    private Map<String, String> draftFolder(String criteria) {
+        return folderOf(DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.definition(), criteria));
+    }
+
+    private Map<String, String> packaged(String prompt) {
+        return files.write(
+                new CatalogPracticeDocument(
+                        new ItemKind("scm.pull_request"), null, DefinitionTestFixtures.definition()),
+                new FolderWorkflow(
+                        "hand-off", "names-issue", DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request")));
     }
 
     private void putInUseInTheApp(String slug, String expected) {
@@ -621,20 +854,6 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         return app(HttpMethod.PATCH, "/practice-drafts/" + slug + "/state")
                 .bodyValue(Map.of("state", "ACTIVE", "expectedVersionId", expected))
                 .exchange();
-    }
-
-    private JsonNode appProposal(String versionId) {
-        var body = app(HttpMethod.GET, "/practice-drafts/proposals")
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(String.class)
-                .returnResult()
-                .getResponseBody();
-        return StreamSupport.stream(JSON.readTree(Objects.requireNonNull(body)).spliterator(), false)
-                .filter(row -> row.path("versionId").asString().equals(versionId))
-                .findFirst()
-                .orElseThrow();
     }
 
     /** A request of the web app, with the admin's session. */
@@ -819,7 +1038,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 new ItemKind("scm.pull_request"), "mcp-drafts", DefinitionTestFixtures.definition())));
         structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-listed", "files", folder)));
         Workspace other = otherWorkspace();
-        drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", folder);
+        drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", folder, null);
 
         JsonNode listed = structured(call(writeToken, "list_practice_proposals", Map.of()));
         assertThat(slugs(listed.path("proposals"))).containsExactly("mcp-listed");
@@ -835,7 +1054,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
         // A trial is review history, so the practice cannot be deleted below.
         finishTrial(first.path("versionId").asString());
-        JsonNode used = structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-listed")));
+        String version = first.path("versionId").asString();
+        practice(publish("mcp-listed", version, version));
+        JsonNode used = practice(use("mcp-listed", version, version));
         assertThat(used.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(used.path("feedbackMode").asString()).isEqualTo("OFF");
         assertThat(practiceState(workspace, "mcp-listed")).isEqualTo("ACTIVE");
@@ -852,9 +1073,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         String.class,
                         workspace.getId(),
                         grantOf(writeToken)))
-                .hasSize(2)
-                .last()
-                .isEqualTo("UPDATED");
+                .containsExactly("CREATED", "UPDATED", "UPDATED");
 
         JsonNode kept = call(
                 writeToken,
@@ -877,6 +1096,44 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(first.path("file").asString()).isEqualTo("practice.md");
         assertThat(first.path("code").asString()).isNotBlank();
         assertThat(text(invalid)).contains(first.path("message").asString());
+    }
+
+    @Test
+    void shouldTakeNoScriptFromAClientAndSayWhatReplacesIt() {
+        String current = inUse("mcp-scripted");
+        var folder = new HashMap<>(draftFolder("Name the rollback."));
+        folder.put("script.ts", "export default {};");
+        var definition = new HashMap<>(definition());
+        definition.put("script", "export default {};");
+        var refused = List.of(
+                call(writeToken, "save_practice_draft", Map.of("slug", "mcp-script-folder", "files", folder)),
+                call(
+                        writeToken,
+                        "create_practice",
+                        Map.of("slug", "mcp-script-new", "kind", "scm.pull_request", "definition", definition)),
+                call(
+                        writeToken,
+                        "update_practice",
+                        Map.of(
+                                "slug",
+                                "mcp-scripted",
+                                "expectedVersionId",
+                                current,
+                                "definition",
+                                Map.of("script", "export default {};"))));
+
+        assertThat(refused).allSatisfy(result -> {
+            assertThat(result.path("isError").asBoolean()).isTrue();
+            assertThat(text(result)).contains("Practice scripts are now workflows.");
+        });
+        var check =
+                structured(call(writeToken, "check_practice_files", Map.of("slug", "mcp-scripted", "files", folder)));
+        assertThat(check.path("valid").asBoolean()).isFalse();
+        assertThat(check.path("problems").path(0).path("file").asString()).isEqualTo("script.ts");
+        assertThat(currentVersion("mcp-scripted")).isEqualTo(current);
+        assertThat(structured(call(writeToken, "list_practice_proposals", Map.of()))
+                        .path("proposals"))
+                .isEmpty();
     }
 
     @Test
@@ -918,25 +1175,65 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(row.path("trialState").asString()).isEqualTo("ANSWERED");
         assertThat(row.path("ownTrialId").asString()).isEqualTo(trial.toString());
 
-        Map<String, Object> reviewedBy = JSON.convertValue(
-                live.path("definition").path("reviewedBy"), new TypeReference<Map<String, Object>>() {});
-        reviewedBy.put("by", "NOBODY");
-        reviewedBy.put("humanReason", null);
-        JsonNode stopped = structured(call(
+        JsonNode edited = structured(call(
                 writeToken,
                 "update_practice",
                 Map.of(
                         "slug", "mcp-proposed",
                         "expectedVersionId", live.path("expectedVersionId").asString(),
-                        "definition", Map.of("reviewedBy", reviewedBy))));
-        assertThat(stopped.path("proposedVersionId").isNull()).isTrue();
+                        "definition",
+                                Map.of(
+                                        "lineNotes",
+                                        !live.path("definition")
+                                                .path("lineNotes")
+                                                .asBoolean()))));
+        assertThat(edited.path("proposedVersionId").isNull()).isTrue();
 
         JsonNode after = proposal(proposed);
         assertThat(after.path("expectedVersionId").asString())
-                .isEqualTo(stopped.path("expectedVersionId").asString())
+                .isEqualTo(edited.path("expectedVersionId").asString())
                 .isNotEqualTo(live.path("expectedVersionId").asString());
         assertThat(after.path("versionNumber").asInt())
-                .isLessThan(stopped.path("versionNumber").asInt());
+                .isLessThan(edited.path("versionNumber").asInt());
+    }
+
+    @Test
+    void shouldKeepTheReviewerOfAPracticeInUseUntilTheChangeIsPublishedAndUsed() {
+        String version = inUse("mcp-reviewer");
+        String writeOnly = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read practices:write")
+                .accessToken();
+        var before = structured(call(writeOnly, "get_practice", Map.of("slug", "mcp-reviewer")));
+        Map<String, Object> nobody = JSON.convertValue(
+                before.path("definition").path("reviewedBy"), new TypeReference<Map<String, Object>>() {});
+        nobody.put("by", "NOBODY");
+        nobody.put("humanReason", null);
+
+        var saved = structured(call(
+                writeOnly,
+                "update_practice",
+                Map.of(
+                        "slug",
+                        "mcp-reviewer",
+                        "expectedVersionId",
+                        version,
+                        "definition",
+                        Map.of("reviewedBy", nobody))));
+
+        assertThat(saved.path("expectedVersionId").asString()).isEqualTo(version);
+        assertThat(saved.path("definition").path("reviewedBy"))
+                .isEqualTo(before.path("definition").path("reviewedBy"));
+        String waiting = saved.path("proposedVersionId").asString();
+        assertThat(practice(publish("mcp-reviewer", version, waiting))
+                        .path("testState")
+                        .asString())
+                .isEqualTo("NOT_NEEDED");
+        practice(use("mcp-reviewer", version, waiting));
+        assertThat(structured(call(writeOnly, "get_practice", Map.of("slug", "mcp-reviewer")))
+                        .path("definition")
+                        .path("reviewedBy")
+                        .path("by")
+                        .asString())
+                .isEqualTo("NOBODY");
     }
 
     @Test
@@ -1012,7 +1309,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldListNoProposalOfAnotherWorkspace() {
         structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-own-draft", "files", draftFolder())));
         Workspace other = otherWorkspace();
-        drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", draftFolder());
+        drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", draftFolder(), null);
 
         JsonNode listed = structured(call(writeToken, "list_practice_proposals", Map.of()));
 
@@ -1032,22 +1329,39 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldRefuseToPutAnotherWorkspacesDraftInUseAndLeaveItADraft() {
+    void shouldNotFindAPracticeOrAVersionOfAnotherWorkspace() {
         Workspace other = otherWorkspace();
-        drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", draftFolder());
+        String foreign = drafts.save(
+                        WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", draftFolder(), null)
+                .versionId();
+        String own = saveDraft("mcp-own", null, draftFolder());
 
-        JsonNode refused = call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-foreign"));
+        for (String tool : List.of("publish_practice", "use_practice_version"))
+            for (var target : List.of(target("mcp-foreign", foreign, foreign), target("mcp-own", own, foreign))) {
+                JsonNode refused = call(writeToken, tool, targets(target));
+                assertThat(problem(refused).path("status").asInt()).as(tool).isEqualTo(404);
+            }
 
-        assertThat(refused.path("isError").asBoolean()).isTrue();
-        assertThat(text(refused)).doesNotContain("The tool failed");
+        // The same slug names a practice of the client's own workspace, and a foreign version is no base for it.
+        JsonNode saved = call(
+                writeToken,
+                "save_practice_draft",
+                Map.of("slug", "mcp-foreign", "expectedVersionId", foreign, "files", draftFolder()));
+        assertThat(problem(saved).path("status").asInt()).isEqualTo(404);
         assertThat(practiceState(other, "mcp-foreign")).isEqualTo("DRAFT");
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM practice_version_publication WHERE workspace_id IN (?,?)",
+                                Long.class,
+                                workspace.getId(),
+                                other.getId()))
+                .isZero();
     }
 
     /** The reverse that ADR 0110 and the tool's description state. The definition stays, and so does its version. */
     @Test
     void shouldStopAndResumeAPracticeWithItsStatedReverse() {
-        structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-reversed", "files", draftFolder())));
-        structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-reversed")));
+        inUse("mcp-reversed");
 
         JsonNode before = structured(call(writeToken, "get_practice", Map.of("slug", "mcp-reversed")));
         assertThat(before.path("state").asString()).isEqualTo("ACTIVE");
@@ -1075,45 +1389,6 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(resumed.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(resumed.path("expectedVersionId")).isEqualTo(before.path("expectedVersionId"));
-    }
-
-    @Test
-    void shouldRefuseToPutAPracticeInUseThatIsNotADraftWithTheHandlersReason() {
-        Map<String, Object> created = new LinkedHashMap<>();
-        created.put("slug", "mcp-in-use");
-        created.put("kind", "scm.pull_request");
-        created.put("definition", definition());
-        createAndActivate(created);
-
-        JsonNode inUse = call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-in-use"));
-        assertThat(inUse.path("isError").asBoolean()).isTrue();
-        assertThat(text(inUse)).contains("This practice is in use, not a draft.");
-        assertProblem(inUse, 409, ProblemType.PRACTICE_NOT_A_DRAFT.uri());
-        JsonNode unknown = call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-no-such-draft"));
-        assertThat(unknown.path("isError").asBoolean()).isTrue();
-        assertThat(text(unknown)).doesNotContain("The tool failed");
-    }
-
-    @Test
-    void shouldAskForTheWriteScopeBeforeADraftIsPutInUseWhenTheGrantOnlyReads() {
-        structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-read-only", "files", draftFolder())));
-        String readToken = flow.connect(cookie, workspace.getWorkspaceSlug()).accessToken();
-
-        String challenge = flow.callTool(
-                        readToken,
-                        workspace.getWorkspaceSlug(),
-                        request("put_practice_in_use", Map.of("slug", "mcp-read-only")))
-                .expectStatus()
-                .isForbidden()
-                .returnResult(Void.class)
-                .getResponseHeaders()
-                .getFirst(HttpHeaders.WWW_AUTHENTICATE);
-
-        assertThat(challenge).contains("error=\"insufficient_scope\"").contains("scope=\"practices:write\"");
-        assertThat(practiceState(workspace, "mcp-read-only")).isEqualTo("DRAFT");
-        assertThat(slugs(structured(call(readToken, "list_practice_proposals", Map.of()))
-                        .path("proposals")))
-                .containsExactly("mcp-read-only");
     }
 
     /** Trial output needs practices:write, although reading a trial changes nothing (ADR 0110, update of 2026-11-16). */
@@ -1213,6 +1488,25 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldRequirePublicationPermissionToAdoptAPracticeOrGroup() {
+        var draftsOnly = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read practices:write")
+                .accessToken();
+        for (String tool : List.of("adopt_catalog_practice", "adopt_catalog_group")) {
+            assertThat(flow.callTool(
+                                    draftsOnly,
+                                    workspace.getWorkspaceSlug(),
+                                    request(tool, Map.of("slug", "hand-off", "previewEtag", "\"preview\"")))
+                            .expectStatus()
+                            .isForbidden()
+                            .returnResult(Void.class)
+                            .getResponseHeaders()
+                            .getFirst(HttpHeaders.WWW_AUTHENTICATE))
+                    .as(tool)
+                    .contains("error=\"insufficient_scope\"", "scope=\"practices:publish\"");
+        }
+    }
+
+    @Test
     void shouldRejectCatalogAdoptionWhenOnlyTheModeSourceChanges() {
         String slug =
                 catalog.effectiveCatalog().installablePractices().getFirst().slug();
@@ -1236,10 +1530,188 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEmpty();
     }
 
+    private static Map<String, Object> resetRequest(String slug, JsonNode preview) {
+        return Map.of(
+                "slug",
+                slug,
+                "resetEtag",
+                preview.path("resetEtag").asString(),
+                "expectedVersionId",
+                preview.path("expectedVersionId").asString(),
+                "expectation",
+                "NEW",
+                "reason",
+                "The catalog now asks for other evidence.");
+    }
+
     @Test
-    void shouldAdoptACatalogPracticeAsPreviewedAndResetItAfterAChange() {
-        String slug =
-                catalog.effectiveCatalog().installablePractices().getFirst().slug();
+    void shouldDeclineReopenAndAcceptOnlyThePreviewedPackage(
+            @Autowired PracticeRepository rows,
+            @Autowired PracticeVersionService versions,
+            @Autowired PracticeService practices)
+            throws ClassNotFoundException {
+        var offer = catalog.effectiveCatalog().installablePractices().stream()
+                .filter(row ->
+                        row.effective().workflow() != null && row.effective().groupSlug() != null)
+                .findFirst()
+                .orElseThrow();
+        String slug = offer.slug();
+        var preview = structured(call(writeToken, "preview_catalog_practice", Map.of("slug", slug)));
+        var workflow = Objects.requireNonNull(offer.effective().workflow());
+        assertThat(preview.at("/workflowPackage/key").asString()).isEqualTo(workflow.key());
+        assertThat(preview.at("/workflowPackage/practiceKey").asString()).isEqualTo(workflow.practice());
+        var group = structured(call(
+                writeToken,
+                "preview_catalog_group",
+                Map.of("slug", Objects.requireNonNull(offer.effective().groupSlug()))));
+        assertThat(group.path("practices")).anySatisfy(row -> {
+            assertThat(row.path("slug").asString()).isEqualTo(slug);
+            assertThat(row.path("workflowPackage")).isEqualTo(preview.path("workflowPackage"));
+        });
+        var publishOnly = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:publish")
+                .accessToken();
+        var added = structured(call(
+                publishOnly,
+                "adopt_catalog_practice",
+                Map.of("slug", slug, "previewEtag", preview.path("previewEtag").asString())));
+        assertThat(added.path("definition").isNull()).isTrue();
+        assertThat(added.path("name").isNull()).isTrue();
+        var practice = practices.getPractice(context(), slug);
+        var original = practice.getCurrentVersion();
+        var current = versions.appendWithWorkflow(practice, offer.effective().definition(), null, accountId);
+        practice.setCatalogBase(new CatalogPracticeDocument(
+                practice.getKind(),
+                offer.effective().groupSlug(),
+                offer.effective().definition()));
+        rows.saveAndFlush(practice);
+        var id = Objects.requireNonNull(current.getId()).toString();
+        var previous = Objects.requireNonNull(original.getId()).toString();
+        String readOnly = flow.connect(cookie, workspace.getWorkspaceSlug()).accessToken();
+        var pending = structured(call(readOnly, "list_practice_releases", Map.of()));
+        assertThat(pending.at("/releases/0/slug").asString()).isEqualTo(slug);
+        var release = structured(call(readOnly, "get_practice_release", Map.of("slug", slug)));
+        var tag = release.path("etag").asString();
+        assertThat(problem(call(
+                                writeToken,
+                                "decline_practice_release",
+                                Map.of("slug", slug, "expectedVersionId", previous, "etag", tag)))
+                        .path("status")
+                        .asInt())
+                .isEqualTo(409);
+        structured(call(
+                writeToken, "decline_practice_release", Map.of("slug", slug, "expectedVersionId", id, "etag", tag)));
+        assertThat(structured(call(writeToken, "list_practice_releases", Map.of()))
+                        .path("releases")
+                        .size())
+                .isZero();
+        var reopened =
+                structured(call(writeToken, "get_practice_release", Map.of("slug", slug, "includeDeclined", true)));
+        assertThat(reopened.path("etag").asString()).isNotEqualTo(tag);
+        var selected = releaseSelection(slug, id);
+        var result =
+                structured(call(readOnly, "preview_practice_release", Map.of("slug", slug, "selection", selected)));
+        assertThat(result.at("/release/needsExpectation").asBoolean()).isTrue();
+        assertThat(result.at("/release/mixed").asBoolean()).isFalse();
+        assertThat(result.at("/release/offeredWorkflow/workflowPackage/key").asString())
+                .isEqualTo(slug);
+        var chosen = result.path("etag").asString();
+        for (String tool : List.of("preview_practice_release", "accept_practice_release")) {
+            Map<String, Object> old =
+                    new HashMap<>(Map.of("slug", slug, "selection", releaseSelection(slug, previous)));
+            if (tool.startsWith("accept")) old.put("etag", chosen);
+            var refused = problem(call(tool.startsWith("accept") ? writeToken : readOnly, tool, old));
+            assertThat(refused.path("status").asInt()).as(tool).isEqualTo(409);
+            assertThat(refused.at("/conflicts/0").propertyNames())
+                    .containsExactlyInAnyOrder("practiceSlug", "expectedVersionId", "currentVersionId");
+        }
+        var accepted = structured(call(
+                publishOnly, "accept_practice_release", Map.of("slug", slug, "selection", selected, "etag", chosen)));
+        assertThat(accepted.at("/practices/0/slug").asString()).isEqualTo(slug);
+        assertThat(accepted.at("/practices/0/name").isNull()).isTrue();
+        assertThat(accepted.at("/practices/0/definition").isNull()).isTrue();
+        AuditedRequestCheck.acceptBulk(
+                Class.forName("de.tum.cit.aet.hephaestus.practices.catalog.mcp.AcceptPracticeReleaseTool"), "call", 2);
+        assertThat(practices.getPractice(context(), slug).getCurrentVersion().getWorkflow())
+                .isEqualTo(original.getWorkflow());
+    }
+
+    private static Map<String, Object> releaseSelection(String slug, String id) {
+        return Map.of(
+                "choices",
+                Map.of(),
+                "workflowChoice",
+                PracticeReleaseChoice.OFFERED.name(),
+                "targets",
+                List.of(Map.of(
+                        "practiceSlug",
+                        slug,
+                        "expectedVersionId",
+                        id,
+                        "expectation",
+                        "SAME",
+                        "reason",
+                        "The package checks the same work.")));
+    }
+
+    @Test
+    void shouldHideOtherWorkspacesAndRequireAnAdminForEachReleaseTool() {
+        var slug = "other-workspace-practice";
+        var selection = releaseSelection(slug, "1");
+        Map<String, Map<String, Object>> inputs = Map.of(
+                "get_practice_release", Map.of("slug", slug),
+                "preview_practice_release", Map.of("slug", slug, "selection", selection),
+                "accept_practice_release", Map.of("slug", slug, "selection", selection, "etag", "\"old\""),
+                "decline_practice_release", Map.of("slug", slug, "expectedVersionId", "1", "etag", "\"old\""),
+                "preview_practice_reset", Map.of("slug", slug),
+                "reset_practice", Map.of("slug", slug, "expectedVersionId", "1", "resetEtag", "\"old\""));
+        var draftsOnly = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read practices:write")
+                .accessToken();
+        for (String tool : List.of("accept_practice_release", "decline_practice_release", "reset_practice")) {
+            assertThat(flow.callTool(
+                                    draftsOnly,
+                                    workspace.getWorkspaceSlug(),
+                                    request(tool, Objects.requireNonNull(inputs.get(tool))))
+                            .expectStatus()
+                            .isForbidden()
+                            .returnResult(Void.class)
+                            .getResponseHeaders()
+                            .getFirst(HttpHeaders.WWW_AUTHENTICATE))
+                    .as(tool)
+                    .contains("error=\"insufficient_scope\"", "scope=\"practices:publish\"");
+        }
+        var other = otherWorkspace();
+        drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), slug, draftFolder(), null);
+        inputs.forEach((name, input) -> assertThat(
+                        problem(call(writeToken, name, input)).path("status").asInt())
+                .as(name)
+                .isEqualTo(404));
+        var member = membershipRepository
+                .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
+                .orElseThrow();
+        member.setRole(Membership.WorkspaceRole.MEMBER);
+        membershipRepository.save(member);
+        inputs.forEach((name, input) -> assertThat(
+                        problem(call(writeToken, name, input)).path("status").asInt())
+                .as(name)
+                .isEqualTo(403));
+        assertThat(problem(call(writeToken, "list_practice_releases", Map.of()))
+                        .path("status")
+                        .asInt())
+                .isEqualTo(403);
+    }
+
+    @Test
+    void shouldAdoptACatalogPracticeAsPreviewedAndResetItAfterAChange(
+            @Autowired PracticeService practices,
+            @Autowired PracticeVersionService versions,
+            @Autowired WorkflowVersionService packages,
+            @Autowired JsonMapper mapper)
+            throws ClassNotFoundException {
+        String slug = catalog.effectiveCatalog().installablePractices().stream()
+                .filter(offer -> offer.effective().workflow() == null)
+                .findFirst()
+                .orElseThrow()
+                .slug();
         JsonNode preview = structured(call(writeToken, "preview_catalog_practice", Map.of("slug", slug)));
 
         JsonNode adopted = structured(call(
@@ -1272,11 +1744,22 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                                                 .path("lineNotes")
                                                 .asBoolean()))));
         assertThat(customized.path("localEdits").size()).isPositive();
+        var practice = practices.getPractice(context(), slug);
+        var definition = versions.definitionOf(practice.getCurrentVersion());
+        var packageFiles = DefinitionTestFixtures.workflowFiles(
+                "Private prompt.", practice.getKind().value());
+        long workflow = packages.save(workspace.getId(), "hand-off", packageFiles, null);
+        versions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, "names-issue"), null);
         JsonNode resetPreview = structured(call(writeToken, "preview_practice_reset", Map.of("slug", slug)));
-        JsonNode reset = structured(call(
-                writeToken,
-                "reset_practice",
-                Map.of("slug", slug, "resetEtag", resetPreview.path("resetEtag").asString())));
+        var changes = resetPreview.path("packageChanges");
+        assertThat(changes.path("before").path("key").asString()).isEqualTo("hand-off");
+        assertThat(changes.path("after").isNull()).isTrue();
+        assertThat(changes.path("removed"))
+                .isEqualTo(JSON.valueToTree(List.of("prompts/check.md", "workflow.json", "workflow.ts")));
+        assertThat(resetPreview.toString()).doesNotContain("Private prompt.");
+        JsonNode reset = structured(call(writeToken, "reset_practice", resetRequest(slug, resetPreview)));
+        AuditedRequestCheck.acceptBulk(
+                Class.forName("de.tum.cit.aet.hephaestus.practices.catalog.mcp.ResetPracticeTool"), "call", 2);
         assertThat(reset.path("localEdits").size()).isZero();
         assertThat(reset.path("definition").path("criteria").asString())
                 .isEqualTo(adopted.path("definition").path("criteria").asString());
@@ -1296,10 +1779,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode resetPreview = structured(call(writeToken, "preview_practice_reset", Map.of("slug", slug)));
 
         structured(call(writeToken, "move_practice_to_group", Map.of("slug", slug, "groupSlug", "mcp-elsewhere")));
-        JsonNode stale = call(
-                writeToken,
-                "reset_practice",
-                Map.of("slug", slug, "resetEtag", resetPreview.path("resetEtag").asString()));
+        JsonNode stale = call(writeToken, "reset_practice", resetRequest(slug, resetPreview));
 
         assertThat(stale.path("isError").asBoolean()).isTrue();
         assertThat(structured(call(writeToken, "get_practice", Map.of("slug", slug)))
@@ -1307,10 +1787,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         .asString())
                 .isEqualTo("mcp-elsewhere");
         JsonNode fresh = structured(call(writeToken, "preview_practice_reset", Map.of("slug", slug)));
-        JsonNode reset = structured(call(
-                writeToken,
-                "reset_practice",
-                Map.of("slug", slug, "resetEtag", fresh.path("resetEtag").asString())));
+        assertThat(fresh.path("packageChanges").isNull()).isTrue();
+        JsonNode reset = structured(call(writeToken, "reset_practice", resetRequest(slug, fresh)));
         assertThat(reset.path("groupSlug").asString()).isNotEqualTo("mcp-elsewhere");
     }
 

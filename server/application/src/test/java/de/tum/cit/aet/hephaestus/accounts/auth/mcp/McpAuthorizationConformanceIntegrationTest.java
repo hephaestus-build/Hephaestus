@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.Pkce;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpOfferedScopes;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -92,6 +94,9 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
+
+    @Autowired
+    private McpOfferedScopes offeredScopes;
 
     private McpAuthorizationFlow flow;
     private String cookie;
@@ -545,6 +550,32 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
                 .isEqualTo("practices:read");
     }
 
+    @Test
+    void shouldRequireFreshConsentToPublishAndRevokeItOnDisconnect() {
+        var old = McpAuthorizationFlow.newPkce();
+        var draft = requestFor("practices:write", old);
+        var callback = flow.approve(cookie, draft, "practices:write");
+        var tokens = flow.tokens(flow.token(
+                flow.codeForm(McpAuthorizationFlow.code(callback), old, slug, McpAuthorizationFlow.LOOPBACK_REDIRECT)));
+        // The server offers publication, but a refresh cannot extend the existing grant.
+        assertThat(offeredScopes.offered()).contains(McpScope.PRACTICES_PUBLISH);
+        var refresh = flow.refreshForm(tokens.refreshToken());
+        refresh.put("scope", "practices:write practices:publish");
+        assertThat(flow.tokenError(flow.token(refresh))).isEqualTo("invalid_scope");
+        assertThat(scopesOf(draft)).isEqualTo("practices:write");
+        var pkce = McpAuthorizationFlow.newPkce();
+        var publishing = requestFor("practices:write practices:publish", pkce);
+        var approved = flow.approve(cookie, publishing, "practices:publish");
+        var published = flow.tokens(flow.token(flow.codeForm(
+                McpAuthorizationFlow.code(approved), pkce, slug, McpAuthorizationFlow.LOOPBACK_REDIRECT)));
+        assertThat(published.scope()).isEqualTo("practices:publish");
+        long workspaceId =
+                workspaceRepository.findByWorkspaceSlug(slug).orElseThrow().getId();
+        assertThat(authorization.revoke(workspaceId, publishing, accountId)).isTrue();
+        assertThat(flow.tokenError(flow.token(flow.refreshForm(published.refreshToken()))))
+                .isEqualTo("invalid_grant");
+    }
+
     /** The server decides: the page can neither add a scope nor approve without one. */
     @Test
     void shouldApproveNothingWhenTheChoiceIsEmptyOrNamesAScopeThatTheClientDidNotAskFor() {
@@ -553,6 +584,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         for (String[] choice : new String[][] {
             {},
             {"practices:write"},
+            {"practices:publish"},
             {"practices:read", "practices:write"},
             {"practices:read", "plans:read"},
             {"practices:read", "no:such"},
@@ -640,7 +672,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
                 .jsonPath("$.resource")
                 .isEqualTo(McpAuthorizationFlow.resource(slug))
                 .jsonPath("$.scopes_supported")
-                .isEqualTo(List.of("practices:read", "practices:write"))
+                .isEqualTo(offeredScopes.offered().stream().map(McpScope::value).toList())
                 .jsonPath("$.authorization_servers[0]")
                 .isEqualTo(McpAuthorizationFlow.ISSUER);
         webTestClient
@@ -653,7 +685,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
                 .jsonPath("$.issuer")
                 .isEqualTo(McpAuthorizationFlow.ISSUER)
                 .jsonPath("$.scopes_supported")
-                .isEqualTo(List.of("practices:read", "practices:write"))
+                .isEqualTo(offeredScopes.offered().stream().map(McpScope::value).toList())
                 .jsonPath("$.code_challenge_methods_supported[0]")
                 .isEqualTo("S256")
                 .jsonPath("$.client_id_metadata_document_supported")

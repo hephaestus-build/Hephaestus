@@ -1,16 +1,16 @@
-import { useMatches } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { routeOf } from "@/lib/commands/navigation-entry";
 import { entryLabel } from "@/lib/navigation-labels";
 
 import { GlobalScopeSlot } from "./GlobalScopeRow";
-import { type ReviewTabCounts, ReviewTabs } from "./ReviewTabs";
+import { type ReviewTabCounts, ReviewTabs, type ReviewTabsProps } from "./ReviewTabs";
 
 export interface PracticeReviewsLayoutProps {
 	workspaceSlug: string;
+	/** The sidebar entry of the open list. Feedback reads the reviews too, and is a tab of Mentoring. */
+	entry?: ReviewTabsProps["entry"];
 	/**
 	 * The count behind each list tab's name, under the shared scope. The overview has none: it is not
 	 * a list.
@@ -27,17 +27,12 @@ export interface PracticeReviewsLayoutProps {
 
 export function PracticeReviewsLayout({
 	workspaceSlug,
+	entry = "practice-reviews",
 	counts,
 	description,
 	selection,
 	children,
 }: PracticeReviewsLayoutProps) {
-	const route = useMatches({ select: (matches) => routeOf(matches.at(-1)?.fullPath) });
-	// Feedback reads the reviews too, and is a tab of Mentoring.
-	const entry =
-		route === "/w/$workspaceSlug/admin/practices/reviews/feedback"
-			? "sent-feedback"
-			: "practice-reviews";
 	const [scopeElement, setScopeElement] = useState<HTMLDivElement | null>(null);
 	return (
 		<PageLayout>

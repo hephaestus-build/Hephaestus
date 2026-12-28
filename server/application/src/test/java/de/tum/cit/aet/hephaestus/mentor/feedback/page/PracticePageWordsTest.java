@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -85,8 +86,8 @@ class PracticePageWordsTest {
     @Test
     void shouldCloseACardWhenThePracticeOfAnyOfItsResultsFirstAskedSomethingElse() {
         var practices = mock(Practices.class);
-        when(practices.questionChangedAt(1, Set.of(8L, 9L, 10L)))
-                .thenReturn(Map.of(8L, AT.plusSeconds(60), 9L, AT.plusSeconds(30)));
+        when(practices.questionChangedAt(1, Set.of(new VersionAt(8, AT), new VersionAt(9, AT), new VersionAt(10, AT))))
+                .thenReturn(Map.of(new VersionAt(8, AT), AT.plusSeconds(60), new VersionAt(9, AT), AT.plusSeconds(30)));
         UUID changed = UUID.randomUUID();
         UUID same = UUID.randomUUID();
         UUID unpinned = UUID.randomUUID();

@@ -28,6 +28,7 @@ import { isActiveReview } from "@/components/practice-vocabulary/review-status-d
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { RequestOutcome } from "./-PracticeReviewDrawer";
@@ -53,12 +54,13 @@ function ReviewsRoute() {
 	const reviewsResult = useInfiniteQuery({
 		...listOptions,
 		...offsetPageParams,
+		// A review can start while the list is open, also when none of its reviews is active.
 		refetchInterval: (query) =>
 			loadedPages(query.state.data).some((page) =>
 				page.content.some((review) => isActiveReview(review.status)),
 			)
 				? ACTIVE_REVIEW_POLL_MS
-				: false,
+				: BACKGROUND_POLL_MS,
 	});
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviewsResult.fetchStatus);
 	useQueryReadRefusal(listOptions.queryKey, reviewsResult.isError, reviewsResult.error);

@@ -75,8 +75,15 @@ export function useBulkReviewerChange(workspaceSlug: string) {
 		for (const [index, practice] of changing.entries()) {
 			const { definition } = practice.currentVersion;
 			const name = definition?.name ?? practice.slug;
-			if (definition === null) {
-				failed.push({ name, reason: "Its definition cannot be read.", stale: false });
+			if (definition === null || definition.script !== null) {
+				failed.push({
+					name,
+					reason:
+						definition === null
+							? "Its definition cannot be read."
+							: "Replace the old script in Practice setup before you change the reviewer.",
+					stale: false,
+				});
 			} else {
 				try {
 					const updated = await update.mutateAsync({

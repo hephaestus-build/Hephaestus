@@ -29,6 +29,7 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	"ask-hephaestus": MessageCircle,
 	activity: Activity,
 	"workspace-activity": Activity,
+	"my-reviews": Activity,
 	"practice-profile": ClipboardCheck,
 	"practices-across-the-workspace": ClipboardCheck,
 	teams: Users,

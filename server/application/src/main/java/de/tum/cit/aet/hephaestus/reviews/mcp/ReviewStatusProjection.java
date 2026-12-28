@@ -16,7 +16,7 @@ record ReviewStatusProjection(
 
     static final String SCHEMA = """
             {"type": "object", "required": ["slug", "status", "reasonCode", "listed", "finished"], "additionalProperties": false,
-             "properties": {"slug": {"type": "string"}, "status": {"type": "string"},
+             "properties": {"slug": {"type": "string"}, "status": {"type": "string", "description": "RESULT_PENDING: finished, and the review did not accept its result yet"},
                             "listed": {"type": ["integer", "null"], "description": "Items the practice checks. This count is null for a personal review."},
                             "finished": {"type": ["integer", "null"], "description": "Listed items that are finished. This count is null when listed is null."},
                             "reasonCode": {"type": ["string", "null"], "description": "A stop, withheld or practice readiness reason code (ADR 0069 sense); for a DONE practice, the code of the candidate that Hephaestus refused"}}}

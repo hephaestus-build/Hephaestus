@@ -26,6 +26,7 @@ beforeAll(
 			WORK,
 			PRACTICES,
 			PEOPLE,
+			"/w/acme/my-reviews",
 			"/w/acme/admin/members",
 			"/w/acme/admin/models",
 			"/w/acme/admin/usage",
@@ -140,12 +141,13 @@ describe("the tabs of an entry", () => {
 	});
 
 	it.each([
-		{ entry: "Work", path: `${WORK}?view=yours` },
-		{ entry: "Practices", path: `${PRACTICES}?view=yours` },
-	])("show a member nothing to manage in $entry", async ({ entry, path }) => {
+		{ entry: "Work", path: `${WORK}?view=yours`, tabs: ["Yours", "Workspace", "My reviews"] },
+		{ entry: "Work", path: "/w/acme/my-reviews", tabs: ["Yours", "Workspace", "My reviews"] },
+		{ entry: "Practices", path: `${PRACTICES}?view=yours`, tabs: ["Yours", "Workspace"] },
+	])("show a member nothing to manage in $entry at $path", async ({ entry, path, tabs }) => {
 		openAs("MEMBER", path);
 		const links = await tabsOf(entry);
-		expect(textOf(links)).toStrictEqual(["Yours", "Workspace"]);
+		expect(textOf(links)).toStrictEqual(tabs);
 		expect(screen.queryByRole("link", { name: "Practice setup" })).toBeNull();
 	});
 

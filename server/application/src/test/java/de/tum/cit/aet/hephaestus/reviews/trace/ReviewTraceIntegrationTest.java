@@ -182,7 +182,10 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                     .param("reason", reason)
                     .param("review", result.getReviewId())
                     .update();
-            assertNamesNoChoice(trace(result), reason);
+            var detail = trace(result);
+            assertNamesNoChoice(detail, reason);
+            if (reason.equals(ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name()))
+                assertThat(detail.toString()).doesNotContain("unreadIssues", "NOT_OPENED", "NO_ACCESS");
         }
         var event = startedByAnEvent(result, "scm.pull_request.opened");
         for (var reason : ReviewRequestReason.values()) {
