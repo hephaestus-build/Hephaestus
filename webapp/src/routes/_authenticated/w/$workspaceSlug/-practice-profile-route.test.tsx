@@ -339,9 +339,9 @@ describe("practice profile route", () => {
 		fireEvent.click(
 			await screen.findByRole("link", { name: "See all practice groups" }, ROUTE_RENDER_WAIT),
 		);
-		await screen.findByText("Unassigned", {}, ROUTE_RENDER_WAIT);
+		const unassigned = await screen.findByRole("region", { name: "Unassigned" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("No practices set up yet")).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: practice.name }));
+		fireEvent.click(within(unassigned).getByRole("button", { name: practice.name }));
 		await waitFor(() =>
 			expect(stack(router)).toStrictEqual(["practice-groups:all", practiceEntry]),
 		);
@@ -391,11 +391,7 @@ describe("practice profile route", () => {
 			),
 		).toStrictEqual(["reviews:all"]);
 
-		// The address names every tab but the default one.
-		fireEvent.click(await screen.findByRole("tab", { name: /^Resolved/u }));
-		await waitFor(() => expect(router.state.location.search.feedback).toBe("resolved"));
-		fireEvent.click(await screen.findByRole("tab", { name: /^Open/u, selected: false }));
-		await waitFor(() => expect(router.state.location.searchStr).toBe("?view=yours"));
+		expect(screen.queryByRole("tab", { name: /^Resolved/u })).toBeNull();
 
 		fireEvent.click(await screen.findByRole("link", { name: "See all practice groups" }));
 		await waitFor(() => expect(stack(router)).toStrictEqual(["practice-groups:all"]));
@@ -1075,12 +1071,14 @@ describe("Get started", () => {
 	it("links a workspace admin to Overview when practice reviews are off", async () => {
 		server.use(dayOneOverview("REVIEWS_OFF"), membership("ADMIN"));
 		await renderProfile();
-		const overview = await within(screen.getByRole("main")).findByRole(
+		const overview = await within(screen.getByRole("navigation", { name: "Primary" })).findByRole(
 			"link",
 			{ name: "Overview" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(overview.getAttribute("href")).toBe("/w/acme/overview");
+		const setup = within(screen.getByRole("main")).getByRole("link", { name: "Practice setup" });
+		expect(setup.getAttribute("href")).toBe("/w/acme/admin/practices");
 		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
 	});
 });
