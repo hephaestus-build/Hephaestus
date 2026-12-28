@@ -15,8 +15,9 @@ import {
 	triggerSyncJobMutation,
 	listFailedEventsOptions,
 	listWorkspaceNoticesOptions,
+	listLatestFeedbackPostsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { IntegrationCatalogEntry, WorkspaceNotice } from "@/api/types.gen";
+import type { LatestFeedbackPost, IntegrationCatalogEntry, WorkspaceNotice } from "@/api/types.gen";
 import { returnedJobMessage } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceFailedEventsNotice } from "@/areas/connections/admin/integrations/WorkspaceFailedEventsNotice";
 import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
@@ -30,10 +31,12 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { queryLoadState, readRetry } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { integrationDetail } from "@/lib/provider/integration-details";
+
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrations/")({
@@ -61,6 +64,17 @@ function IntegrationsOverview() {
 	const entries = catalogEntries.filter(
 		({ kind }) => integrationDetail(kind).personalSetup === undefined,
 	);
+	const { hasAdminMembership, chromeWorkspaceSlug } = useWorkspaceAccess();
+	const canReadPosts =
+		chromeWorkspaceSlug === slug &&
+		hasAdminMembership &&
+		entries.some(
+			(entry) =>
+				entry.connectionState === "ACTIVE" && (entry.kind === "GITHUB" || entry.kind === "GITLAB"),
+		);
+	const postsOptions = listLatestFeedbackPostsOptions({ path: { workspaceSlug: slug } });
+	const posts = useQuery({ ...postsOptions, enabled: canReadPosts });
+	useQueryReadRefusal(postsOptions.queryKey, posts.isError, posts.error);
 	const providers = useQuery(listIdentityProvidersOptions());
 	const availableToPair = (providers.data ?? []).flatMap(
 		({ providerType, displayName }): IntegrationCatalogEntry[] =>
@@ -90,6 +104,7 @@ function IntegrationsOverview() {
 			refetchInterval: syncPollInterval(false),
 		})),
 	});
+	const closedNotices = (noticesQuery.data ?? []).filter(({ closedAt }) => closedAt != null);
 	const openNotices = (noticesQuery.data ?? []).filter(({ closedAt }) => closedAt == null);
 	const cards = [...entries, ...personal.values()]
 		.map((entry, index) => {
@@ -119,20 +134,25 @@ function IntegrationsOverview() {
 		);
 	} else if (state.status === "loading") {
 		catalog = (
-			<div className="grid items-start gap-4 sm:grid-cols-2">
-				<Skeleton className="h-40 w-full" />
-				<Skeleton className="h-40 w-full" />
+			<div className="divide-y border-y">
+				<Skeleton className="h-32 w-full" />
+				<Skeleton className="h-32 w-full" />
 			</div>
 		);
 	} else {
 		catalog = (
-			<div className="grid items-start gap-4 sm:grid-cols-2">
+			<div className="divide-y border-y">
 				{cards.map(({ entry, notices, hasFailedEvent }) => (
 					<IntegrationOverviewCardContainer
 						key={`${entry.kind}/${entry.connectionId ?? "new"}`}
 						workspaceSlug={slug}
 						entry={entry}
 						notices={notices}
+						latestPost={
+							canReadPosts && !posts.isError
+								? posts.data?.find((post) => post.location === entry.kind)
+								: undefined
+						}
 						hasFailedEvent={hasFailedEvent}
 					/>
 				))}
@@ -166,7 +186,17 @@ function IntegrationsOverview() {
 					{...checkFailure}
 				/>
 			)}
+			{canReadPosts && posts.isError && (
+				<QueryErrorAlert
+					title="We could not load recent feedback posts"
+					error={posts.error}
+					{...readRetry(posts)}
+				/>
+			)}
 			{catalog}
+			{state.status === "ready" && closedNotices.length > 0 && (
+				<WorkspaceNotices workspaceSlug={slug} notices={closedNotices} />
+			)}
 		</PageLayout>
 	);
 }
@@ -186,9 +216,11 @@ function needsRepair({
 function IntegrationOverviewCardContainer({
 	workspaceSlug,
 	entry,
+	latestPost,
 	notices,
 	hasFailedEvent,
 }: {
+	latestPost?: LatestFeedbackPost;
 	workspaceSlug: string;
 	entry: IntegrationCatalogEntry;
 	notices: WorkspaceNotice[];
@@ -216,6 +248,7 @@ function IntegrationOverviewCardContainer({
 
 	return (
 		<WorkspaceIntegrationOverviewCard
+			latestPost={latestPost}
 			workspaceSlug={workspaceSlug}
 			entry={entry}
 			notices={notices}

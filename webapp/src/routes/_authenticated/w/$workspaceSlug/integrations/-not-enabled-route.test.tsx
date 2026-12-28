@@ -59,6 +59,9 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json(catalog)),
 		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/latest-posts", () =>
+			HttpResponse.json([]),
+		),
 		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 		http.post("*/workspaces/:workspaceSlug/connections", async ({ request }) => {
 			connects.push(await request.json());

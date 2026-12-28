@@ -6,6 +6,7 @@ import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
 interface IntegrationDetail {
 	title?: string;
 	description: string;
+	activity?: string;
 	resource: { one: string; many: string };
 	syncTitle?: string;
 	changeColumnLabel?: string;
@@ -21,12 +22,14 @@ const repositories = {
 const gitlab = getProviderTerms("GITLAB");
 const details = {
 	GITHUB: {
+		activity: "Reads selected repositories. Feedback can appear on pull requests.",
 		description: "Check connection health, repositories and sync activity in GitHub.",
 		resource: repositories,
 		syncTitle: "Repository sync state",
 		repositorySettings: true,
 	},
 	GITLAB: {
+		activity: "Reads selected projects. Feedback can appear on merge requests.",
 		description: "Check connection health, projects and sync activity in GitLab.",
 		resource: { one: gitlab.repository.toLowerCase(), many: gitlab.repositories.toLowerCase() },
 		syncTitle: `${gitlab.repository} sync state`,
@@ -34,12 +37,14 @@ const details = {
 		repositorySettings: true,
 	},
 	SLACK: {
+		activity: "Reads monitored channels. The Mentor replies in direct messages.",
 		description: "Manage the Slack connection and choose which channels to monitor.",
 		resource: { one: "channel", many: "channels" },
 		syncTitle: "Channel sync state",
 		observationsOnly: true,
 	},
 	OUTLINE: {
+		activity: "Reads documents from selected collections.",
 		description:
 			"Mirror Outline collections so that Hephaestus can use their documents in its answers.",
 		resource: { one: "collection", many: "collections" },

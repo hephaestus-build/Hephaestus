@@ -1,6 +1,10 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 import { seminarCourse, studioCourse } from "#screenshot-story";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { withStandardPage } from "@/stories/decorators";
+import { withSettingsTab } from "@/stories/workspace-settings";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
@@ -63,6 +67,45 @@ export const Connected = meta.story({
 	},
 });
 
+export const RecentActivity = meta.story({
+	args: {
+		status: {
+			...status,
+			successfulDays: [14, 21, 17, 6, 9, 16, 12].map((amount, index) => ({
+				day: daysBefore(index),
+				amount,
+			})),
+			lastSyncedResource: {
+				name: "orbit/flight",
+				type: "REPOSITORY",
+				id: 12,
+				externalId: "orbit/flight",
+				state: "SYNCED",
+				counts: [],
+				freshness: "FRESH",
+				lastSyncedAt: minutesBefore(6),
+			},
+		},
+		latestPost: {
+			location: "GITHUB",
+			feedbackId: "4eb4ab39-d4bf-4c33-9498-97b8b148f240",
+			postedAt: minutesBefore(28),
+			item: { id: "41", kind: "scm.pull_request", title: "Retry a timed out export", label: "#41" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+			"href",
+			"/w/demo/integrations/github",
+		);
+		await expect(canvas.getByText("orbit/flight")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Retry a timed out export" })).toHaveAttribute(
+			"href",
+			"/w/demo/admin/practices/reviews/feedback?feedbackId=4eb4ab39-d4bf-4c33-9498-97b8b148f240",
+		);
+	},
+});
+
 export const StudioCourse = meta.story({
 	args: {
 		workspaceSlug: studioCourse.slug,
@@ -99,7 +142,7 @@ export const ThesisSeminar = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("2 collections")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "View details for Outline" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Outline" })).toHaveAttribute(
 			"href",
 			`/w/${seminarCourse.slug}/integrations/outline`,
 		);
@@ -405,7 +448,9 @@ export const SlackTokenRefused = meta.story({
 		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
 		await expect(canvas.getByText(/IP address/iu)).toBeVisible();
 		await expect(canvas.getByText(/Opened/u)).toBeVisible();
-		await expect(canvas.getByText(/connect the same Slack workspace/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/connect the same Slack workspace before that date/u),
+		).toBeVisible();
 	},
 });
 
@@ -678,5 +723,31 @@ export const UnrecognizedKind = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Jira")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /View details/u })).toBeNull();
+	},
+});
+
+export const Integrations = meta.story({
+	parameters: { layout: "fullscreen" },
+	decorators: [withStandardPage, withSettingsTab("integrations", "demo")],
+	render: (args) => (
+		<PageLayout>
+			<PageHeader title="Integrations" />
+			<div className="divide-y border-y">
+				<WorkspaceIntegrationOverviewCard {...args} {...SlackTokenRefused.input.args} />
+				<WorkspaceIntegrationOverviewCard {...args} {...RecentActivity.input.args} />
+				<WorkspaceIntegrationOverviewCard {...args} {...DisconnectedGitLab.input.args} />
+				<WorkspaceIntegrationOverviewCard {...args} {...Disconnected.input.args} />
+				<WorkspaceIntegrationOverviewCard
+					{...args}
+					{...StudioCourse.input.args}
+					workspaceSlug="demo"
+				/>
+			</div>
+		</PageLayout>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Reconnect Slack" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "GitHub" })).toBeVisible();
+		await expect(canvas.getByRole("navigation", { name: "Workspace settings" })).toBeVisible();
 	},
 });

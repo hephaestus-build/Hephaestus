@@ -30,11 +30,13 @@ interface WorkspaceNoticesProps {
 	notices: WorkspaceNotice[];
 }
 
-/** Open notices whose integration has no card in the catalog. */
+/** Open notices without a catalog entry, or the latest recoveries below the catalog. */
 export function WorkspaceNotices({ workspaceSlug, notices }: WorkspaceNoticesProps) {
+	const recovered = notices.every((notice) => notice.closedAt != null);
+	const id = recovered ? "closed-connection-notices" : "connection-notices";
 	return (
-		<Section id="connection-notices" title="Connection notices">
-			<ItemGroup variant="outline" render={<ul />} aria-labelledby="connection-notices-title">
+		<Section id={id} title={recovered ? "Resolved connection problems" : "Connection notices"}>
+			<ItemGroup variant="outline" render={<ul />} aria-labelledby={`${id}-title`}>
 				{notices.map((notice) => (
 					<NoticeRow
 						key={`${notice.tool}-${notice.cause}`}
@@ -55,20 +57,31 @@ function NoticeRow({ notice, workspaceSlug }: { notice: WorkspaceNotice; workspa
 		<Item render={<li />} variant="row">
 			<ItemContent>
 				<ItemTitle>
-					{to ? (
+					{notice.closedAt == null && to ? (
 						<InlineLink render={<Link to={to} params={{ workspaceSlug }} />}>{title}</InlineLink>
 					) : (
 						title
 					)}
 				</ItemTitle>
-				{notice.tool === "SLACK" && notice.cause === "CREDENTIAL_REFUSED" && (
-					<ItemDescription>
-						If Slack ended access, open the Slack connection to check the deletion date. To keep the
-						data, connect the same Slack workspace before that date.
-					</ItemDescription>
-				)}
+				{notice.closedAt == null &&
+					notice.tool === "SLACK" &&
+					notice.cause === "CREDENTIAL_REFUSED" && (
+						<ItemDescription>
+							If Slack ended access, open the Slack connection to check the deletion date. To keep
+							the data, connect the same Slack workspace before that date.
+						</ItemDescription>
+					)}
 				<ItemDescription>
-					Opened <RelativeTime value={notice.openedAt} />
+					<span className="flex flex-wrap gap-x-4">
+						<span>
+							Opened <RelativeTime value={notice.openedAt} />
+						</span>
+						{notice.closedAt != null && (
+							<span>
+								Resolved <RelativeTime value={notice.closedAt} />
+							</span>
+						)}
+					</span>
 				</ItemDescription>
 			</ItemContent>
 		</Item>

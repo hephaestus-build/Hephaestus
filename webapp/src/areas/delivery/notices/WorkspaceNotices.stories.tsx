@@ -62,3 +62,25 @@ export const Webhook = meta.story({
 		).toHaveAttribute("href", "/w/ase/integrations/gitlab");
 	},
 });
+
+export const Resolved = meta.story({
+	args: {
+		notices: [
+			{
+				tool: "SLACK",
+				cause: "CREDENTIAL_REFUSED",
+				action: "RECONNECT",
+				openedAt: hoursBefore(8),
+				closedAt: hoursBefore(2),
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "Resolved connection problems" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/^Resolved$/u)).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
+		await expect(canvas.queryByText(/connect the same Slack workspace/u)).toBeNull();
+	},
+});

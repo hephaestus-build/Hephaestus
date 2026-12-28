@@ -93,6 +93,9 @@ function mockIntegrationPage(entry = SLACK) {
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([entry])),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/latest-posts", () =>
+			HttpResponse.json([]),
+		),
 		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json([])),
@@ -127,7 +130,7 @@ const slackNotice = {
 	openedAt: "2026-12-26T14:00:00Z",
 };
 
-it("puts open problems once on their cards, ahead of healthy cards", async () => {
+it("puts open problems before healthy services and resolved problems below them", async () => {
 	mockIntegrationPage(CONNECTED_GITHUB);
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
@@ -207,18 +210,21 @@ it("puts open problems once on their cards, ahead of healthy cards", async () =>
 		expect(headings.indexOf("Slack")).toBeLessThan(headings.indexOf(outline.textContent));
 	});
 	const replay = screen.getByRole("link", { name: "Review failed events" });
-	expect(replay.closest('[data-slot="card"]')).toBe(github.closest('[data-slot="card"]'));
+	expect(github.closest("section")?.contains(replay)).toBe(true);
 	expect(screen.getAllByRole("link", { name: "Review failed events" })).toHaveLength(1);
 	expect(screen.getByText("Slack did not accept the token")).not.toBeNull();
 	expect(screen.getByRole("link", { name: "Reconnect Slack" }).getAttribute("href")).toBe(
 		"/w/intro-course/integrations/slack",
 	);
 	expect(screen.queryByRole("region", { name: "Connection notices" })).toBeNull();
-	expect(screen.queryByText(/app is suspended in GitHub/iu)).toBeNull();
+	const recovered = screen.getByRole("region", { name: "Resolved connection problems" });
+	expect(within(recovered).getByText(/app is suspended in GitHub/iu)).not.toBeNull();
+	expect(within(recovered).queryByRole("link")).toBeNull();
+	expect(outline.compareDocumentPosition(recovered)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	expect(screen.queryByText(/IP address/iu)).toBeNull();
 	await userEvent.click(details);
 	expect(screen.getByText(/IP address/iu)).not.toBeNull();
-	expect(screen.getByText(/Opened/u)).not.toBeNull();
+	expect(screen.getAllByText(/Opened/u)).toHaveLength(2);
 });
 
 it("keeps an open notice above the catalog when its tool has no card", async () => {

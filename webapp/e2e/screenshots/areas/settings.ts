@@ -11,6 +11,7 @@ import {
 } from "#screenshot-story";
 
 import type {
+	PeriodModelUsage,
 	AccountAiChoice,
 	AvailableLlmModel,
 	ConfigAuditEntryView,
@@ -207,9 +208,10 @@ const workspaceDetail: Wire<Workspace> = {
 	practiceReviewRequestEnabled: true,
 	practicesEnabled: true,
 	providerType: "GITHUB",
+	boardReviewsEnabled: false,
 	publicActivityEnabled: false,
 	status: "ACTIVE",
-	teamMentorEnabled: false,
+
 	updatedAt: daysAgo(2),
 	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
 	workspaceSlug: WORKSPACE,
@@ -227,7 +229,7 @@ const seminarDetail: Wire<Workspace> = {
 	practiceReviewEventEnabled: false,
 	practiceReviewRequestEnabled: true,
 	publicActivityEnabled: false,
-	teamMentorEnabled: false,
+
 	updatedAt: outlineSyncedAt,
 };
 
@@ -328,7 +330,7 @@ const seminarLatestReview: Wire<OffsetPageDtoReviewSummary> = {
 	content: seminarFinishedReviews.slice(0, 1).map((review) => ({
 		...review,
 		activeJobCount: 0,
-		audience: { kind: "OPERATIONAL", teamProjectId: null },
+		audience: "OPERATIONAL",
 		batchId: null,
 		change: null,
 		contentState: "SHOWN",
@@ -519,7 +521,15 @@ function connectionSyncHandlers(
 	return [
 		http.get(base, () =>
 			canAdminister
-				? HttpResponse.json({ ...status, activeJob: running, lastJob: history[0] })
+				? HttpResponse.json({
+						...status,
+						successfulDays: [16, 19, 12, 17, 14, 9, 10].map((amount, index) => ({
+							amount,
+							day: `${daysAgo(index).slice(0, 10)}T00:00:00.000Z`,
+						})),
+						activeJob: running,
+						lastJob: history[0],
+					})
 				: failure(403, "Workspace administration is required"),
 		),
 		http.get(`${base}/jobs`, () =>
@@ -880,7 +890,7 @@ const availableModels = Array.from(
 			brand: "OPENAI",
 			dataHandlingTier: "CLOUD",
 			scope: "SHARED",
-			purposes: modelNames.filter(([, assigned]) => assigned === name).map(([purpose]) => purpose),
+
 			pricingMode: "PRICED",
 			...rates,
 		}) satisfies AvailableLlmModel,
@@ -930,10 +940,8 @@ function modelAssignmentHandlers(address: string, canAdminister: boolean) {
 				return failure(400, "A model and purpose are required");
 			}
 			const model = availableModels.find(
-				({ id, purposes, dataHandlingTier }) =>
-					id === body.data.instanceModelId &&
-					purposes.includes(target.purpose) &&
-					dataHandlingTier === target.dataHandlingTier,
+				({ id, dataHandlingTier }) =>
+					id === body.data.instanceModelId && dataHandlingTier === target.dataHandlingTier,
 			);
 			if (model === undefined) {
 				return failure(404, "Model not found");
@@ -1085,7 +1093,6 @@ const workspaceProvider: Wire<WorkspaceLlmConnection> = {
 	enabled: true,
 	hasApiKey: true,
 	createdAt: daysAgo(21),
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 };
 
 function providerHandlers(canAdminister: boolean) {
@@ -1151,7 +1158,115 @@ function tokenCounts(cents: number, events: number) {
 		outputTokens: 5000 * events,
 		cacheReadTokens: 40_000 * events,
 		cacheWriteTokens: 4000 * events,
+		reasoningTokens: 1000 * events,
 	};
+}
+
+function resourceHandlers(
+	address: string,
+	course: typeof orbitCourse | typeof seminarCourse,
+	canAdminister: boolean,
+) {
+	const ledger: Wire<PeriodModelUsage>[] = [];
+	for (const review of course.reviews) {
+		if (review.completedAt == null || review.costCents <= 0) {
+			continue;
+		}
+		const observed = course.observations.filter((item) => item.reviewId === review.id);
+		ledger.push({
+			day: `${review.completedAt.slice(0, 10)}T00:00:00.000Z`,
+			operation: "REVIEW",
+			funding: "INSTANCE",
+			model: orbitCourse.models.review,
+			reviewId: review.id,
+			itemKind: review.item.kind,
+			practice: observed.length === 1 ? observed[0]?.practice.name : undefined,
+			confirmedUsd: review.costCents / 100,
+			unmeasured: 0,
+			...tokenCounts(review.costCents, 1),
+			failedUsd: review.status === "FAILED" ? review.costCents / 100 : 0,
+		});
+	}
+	if (course === orbitCourse) {
+		for (const use of otherUses) {
+			ledger.push({
+				day: `${use.date.slice(0, 10)}T00:00:00.000Z`,
+				operation: use.jobType === "CONVERSATION_TURN" ? "MENTORING" : "OTHER",
+				funding: "WORKSPACE",
+				model: orbitCourse.models.chat,
+				confirmedUsd: use.cents / 100,
+				unmeasured: 0,
+				...tokenCounts(use.cents, use.events),
+			});
+		}
+	}
+	function period(request: Request) {
+		const query = new URL(request.url).searchParams;
+		const from = query.get("from") ?? daysAgo(365);
+		const to = query.get("to") ?? NOW.toISOString();
+		const models = ledger.filter(
+			(row) => Date.parse(row.day) >= Date.parse(from) && Date.parse(row.day) < Date.parse(to),
+		);
+		const totals = Array.from(
+			Map.groupBy(models, (row) => row.funding),
+			([funding, rows]) => ({
+				funding,
+				confirmedUsd: rows.reduce((n, row) => n + Math.round(row.confirmedUsd * 100), 0) / 100,
+				unmeasured: 0,
+			}),
+		);
+		return { from, to, models, totals, partialHistory: false };
+	}
+	const reply = (value: JsonBodyType) =>
+		canAdminister ? HttpResponse.json(value) : new HttpResponse(null, { status: 403 });
+	return [
+		http.get(`${address}/llm/usage/period`, ({ request }) => reply(period(request))),
+		http.get(`${address}/llm/usage/breakdown`, ({ request }) => reply(period(request))),
+		http.get(`${address}/overview/mentoring`, ({ request }) => {
+			const days = period(request).models.flatMap((row) => {
+				const review = course.reviews.find((item) => item.id === row.reviewId);
+				return review?.completedAt == null
+					? []
+					: [
+							{
+								day: row.day,
+								operation: row.operation,
+								state: "ENDED",
+								amount: 1,
+								retried: 0,
+								elapsed: (Date.parse(review.completedAt) - Date.parse(review.createdAt)) / 1000,
+							},
+						];
+			});
+			return reply({
+				days,
+				asOf: NOW.toISOString(),
+				turns: 0,
+				knownParticipants: 0,
+				active: [],
+				testDays: [],
+			});
+		}),
+		http.get(`${address}/llm/usage/recent-models`, () =>
+			reply(
+				ledger
+					.filter(
+						(row) => row.funding === "INSTANCE" && row.day.slice(0, 10) >= daysAgo(6).slice(0, 10),
+					)
+					.map((row) => ({
+						...row,
+						modelId: 1,
+						scope: "SHARED",
+						calls: 4,
+						failures: 0,
+						timedCalls: 0,
+						costUsd: row.confirmedUsd,
+						incompleteCost: false,
+					})),
+			),
+		),
+		http.get(`${address}/practices/reviews/feedback/latest-posts`, () => reply([])),
+	];
 }
 
 function usage(month: string, seminar = false): WorkspaceLlmUsageReport {
@@ -1358,6 +1473,8 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		canAdminister ? HttpResponse.json(value) : HttpResponse.json(null, { status: 403 });
 	return [
 		...accountSettings(),
+		...resourceHandlers(ws, orbitCourse, canAdminister),
+		...resourceHandlers(seminarAddress, seminarCourse, canAdminister),
 		http.get("http://api.test/api/workspaces", () =>
 			orbit.changed() || seminar.changed()
 				? HttpResponse.json([orbit.detail(), seminar.detail()])
@@ -1372,8 +1489,8 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				updatedAt: new Date(daysAgo(1)),
 				practiceReviewEventEnabled: false,
 				practiceReviewRequestEnabled: true,
+				boardReviewsEnabled: false,
 				publicActivityEnabled: false,
-				teamMentorEnabled: false,
 			} satisfies Workspace),
 		),
 		http.get(`${harbourAddress}/members/me`, () => HttpResponse.json(ownMembership(role))),

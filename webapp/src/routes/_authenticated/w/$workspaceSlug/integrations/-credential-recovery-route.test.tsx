@@ -51,6 +51,9 @@ beforeEach(() => {
 	server.use(
 		...new ConversationFake("acme").handlers(),
 		...new ConversationFake("other").handlers(),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/latest-posts", () =>
+			HttpResponse.json([]),
+		),
 		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 	);
 });
