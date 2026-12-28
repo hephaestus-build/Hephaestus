@@ -85,9 +85,8 @@ public class ScmCitationVerifier implements CitationVerifier {
         if (check.baseVersion() != null
                 && !check.baseVersion().value().equals(check.version().baseVersion()))
             return List.of(refusal(-1, "The supplied base version contradicts the pinned SCM item"));
-        boolean readsChange = !check.bases().isEmpty()
-                || check.citations().stream()
-                        .anyMatch(citation -> citation.source().equals(PullRequestContentSource.DIFF.value()));
+        boolean readsChange =
+                !check.bases().isEmpty() || check.citations().stream().anyMatch(ScmCitationVerifier::code);
         var captured = change && head != null && readsChange ? capturedChange(check, head) : null;
         String base = captured == null ? null : captured.path("base_sha").asString();
         List<CitationRefusal> refused = new ArrayList<>();
