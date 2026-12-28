@@ -298,7 +298,7 @@ function AdminMembersContainer() {
 		}),
 		onSuccess: (_data, _variables, { name }) => {
 			toast.success(`You removed ${name} from this workspace`, {
-				description: invitation.data?.token
+				description: hasText(invitation.data?.token)
 					? "The invitation link no longer works. You can create a new link on this page."
 					: undefined,
 			});

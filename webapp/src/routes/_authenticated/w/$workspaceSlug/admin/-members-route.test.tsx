@@ -873,13 +873,12 @@ describe("removing a member", () => {
 	it("removes a member by account id only once confirmed, then shows them as left", async () => {
 		const removed: string[] = [];
 		const removedAtWorkspacesRead: number[] = [];
+		let token: string | undefined = "invitation";
 		let members = [ADA, SAM];
 		mockOwnerRoute();
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
-				HttpResponse.json(
-					removed.length ? { available: true } : { available: true, token: "invitation" },
-				),
+				HttpResponse.json({ available: true, token }),
 			),
 			http.get("*/workspaces", () => {
 				removedAtWorkspacesRead.push(removed.length);
@@ -890,6 +889,7 @@ describe("removing a member", () => {
 			),
 			http.delete("*/workspaces/:workspaceSlug/members/:accountId", ({ params }) => {
 				removed.push(String(params.accountId));
+				token = undefined;
 				members = [ADA, { ...SAM, leftAt: "2026-11-14T10:00:00Z" }];
 				return new HttpResponse(null, { status: 204 });
 			}),
