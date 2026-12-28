@@ -212,7 +212,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("workspaceId") long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
     interface PrivateStage {
-        MentoringFeedbackPeriod.Stage getStage();
+        String getStage();
 
         long getPieces();
 
@@ -365,7 +365,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         @Nullable
         Long getItemId();
 
-        MentoringComment.State getState();
+        String getState();
 
         @Nullable
         Instant getPostedAt();

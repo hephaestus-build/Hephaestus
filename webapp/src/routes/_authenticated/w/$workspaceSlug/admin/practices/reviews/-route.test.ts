@@ -16,7 +16,6 @@ beforeAll(
 			"/w/acme/admin/practices/reviews/problems",
 			"/w/acme/admin/practices/reviews",
 			"/w/acme/admin/practices/reviews/results",
-			"/w/acme/mentoring",
 			"/w/acme/admin/practices/review",
 		),
 	ROUTE_RENDER_WAIT.timeout,
@@ -59,8 +58,8 @@ beforeEach(() => {
  * An open level is modal, so the page under it leaves the accessibility tree while it is open; the
  * tabs are still the tabs the reader returns to, which is what is asserted here.
  */
-async function sectionNavigation(entry: "Reviews" | "Mentoring" = "Reviews") {
-	return screen.findByRole("navigation", { name: entry, hidden: true }, ROUTE_RENDER_WAIT);
+async function sectionNavigation() {
+	return screen.findByRole("navigation", { name: "Reviews", hidden: true }, ROUTE_RENDER_WAIT);
 }
 
 function carriedSearch(link: HTMLAnchorElement) {
@@ -134,13 +133,6 @@ describe("practice review routes", () => {
 			current: "page",
 			hidden: true,
 		});
-	});
-
-	it("marks only Feedback as current among the tabs of Mentoring", async () => {
-		renderRouteAtWithRouter("/w/acme/mentoring");
-		const navigation = await sectionNavigation("Mentoring");
-		const currentLinks = within(navigation).getAllByRole("link", { current: "page" });
-		expect(currentLinks).toStrictEqual([sectionLink(navigation, "Feedback")]);
 	});
 
 	it.each([

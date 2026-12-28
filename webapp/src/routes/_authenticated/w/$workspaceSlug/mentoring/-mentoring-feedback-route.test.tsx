@@ -219,8 +219,23 @@ it("keeps the review scope when opening Reviews from feedback history", async ()
 });
 
 it("sends old feedback addresses to the missing-page notice", async () => {
+	serveFeedback();
 	renderRouteAt("/w/acme/admin/practices/reviews/feedback");
 	await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
 	const home = screen.getByRole("link", { name: "Go to the home page" });
-	expect(home).toHaveAttribute("href", "/");
+	expect(home.getAttribute("href")).toBe("/");
+});
+
+it("marks only Feedback as current among the tabs of Mentoring", async () => {
+	serveFeedback();
+	renderRouteAt(page);
+	const navigation = await screen.findByRole(
+		"navigation",
+		{ name: "Mentoring" },
+		ROUTE_RENDER_WAIT,
+	);
+	const tabs = within(navigation);
+	expect(tabs.getAllByRole("link", { current: "page" })).toStrictEqual([
+		tabs.getByRole("link", { name: "Feedback" }),
+	]);
 });

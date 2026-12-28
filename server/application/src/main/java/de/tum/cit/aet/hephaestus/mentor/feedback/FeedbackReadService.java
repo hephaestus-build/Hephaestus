@@ -112,11 +112,12 @@ public class FeedbackReadService {
         var stages = queries.privateFeedbackStages(workspaceId, from, to).stream()
                 .collect(Collectors.toMap(FeedbackQueryRepository.PrivateStage::getStage, Function.identity()));
         var counts = Arrays.stream(MentoringFeedbackPeriod.Stage.values())
-                .map(stage -> new MentoringFeedbackPeriod.StageCount(stage, shownPrivateStage(stages.get(stage))))
+                .map(stage ->
+                        new MentoringFeedbackPeriod.StageCount(stage, shownPrivateStage(stages.get(stage.name()))))
                 .toList();
         var reasons = queries.privateFeedbackReasons(workspaceId, from, to);
         // Keep the entire private split out if any reason could point to a small group of recipients.
-        var breakdown = shownPrivateStage(stages.get(MentoringFeedbackPeriod.Stage.WITHHELD)) == null
+        var breakdown = shownPrivateStage(stages.get(MentoringFeedbackPeriod.Stage.WITHHELD.name())) == null
                         || reasons.size() < 2
                         || reasons.stream().anyMatch(row -> !SmallCounts.enough(row.getRecipients()))
                 ? List.<ReasonCountDTO>of()
@@ -129,7 +130,7 @@ public class FeedbackReadService {
     private static @Nullable Long shownPrivateStage(@Nullable PrivateStage stage) {
         if (stage == null) return 0L;
         return SmallCounts.enough(stage.getRecipients())
-                        && (stage.getStage() == MentoringFeedbackPeriod.Stage.PREPARED
+                        && (MentoringFeedbackPeriod.Stage.PREPARED.name().equals(stage.getStage())
                                 || SmallCounts.enough(stage.getOthers()))
                 ? stage.getPieces()
                 : null;
@@ -179,7 +180,7 @@ public class FeedbackReadService {
                 row.getFeedbackId(),
                 row.getReviewId(),
                 row.getItemId() == null ? null : items.get(row.getItemId()),
-                row.getState(),
+                MentoringComment.State.valueOf(row.getState()),
                 row.getPostedAt(),
                 row.getAttemptedAt()));
     }
