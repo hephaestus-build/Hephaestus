@@ -1,5 +1,7 @@
+import { linkOptions } from "@tanstack/react-router";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { assert, describe, expect, it, vi } from "vitest";
+import { renderWithRouter } from "@/test/router-harness";
 
 import type {
 	AdminWorkspaceLlmUsage,
@@ -13,6 +15,7 @@ import {
 	AdminInstanceLlmUsageTable,
 	type AdminInstanceLlmUsageTableProps,
 } from "./AdminInstanceLlmUsageTable";
+import { AdminWorkspaceUsageDetails } from "./AdminWorkspaceUsageDetails";
 import type { AdminInstanceUsageView } from "./usage-search";
 
 const workspace: AdminWorkspaceLlmUsage = {
@@ -76,25 +79,46 @@ const detailReport: WorkspaceLlmUsageReport = {
 
 const DEFAULT_VIEW: AdminInstanceUsageView = { q: "", sort: "sharedSpend", desc: true, page: 0 };
 
-function renderTable(
+function instanceUsageTable(
 	rows: AdminWorkspaceLlmUsage[],
 	overrides: Partial<AdminInstanceLlmUsageTableProps> = {},
 ) {
-	return render(
+	return (
 		<AdminInstanceLlmUsageTable
 			usage={{ status: "ready", rows }}
-			detail={{ status: "loading" }}
-			month="2026-07"
-			now={new Date("2026-07-10T12:00:00.000Z")}
 			isCurrentMonth
 			view={DEFAULT_VIEW}
 			onViewChange={vi.fn()}
-			expandedWorkspaceSlug={null}
-			onToggleDetails={vi.fn()}
+			workspaceLink={() => undefined}
 			onEditSharedModelBudget={vi.fn()}
 			{...overrides}
+		/>
+	);
+}
+
+function renderTable(
+	rows: AdminWorkspaceLlmUsage[],
+	overrides?: Partial<AdminInstanceLlmUsageTableProps>,
+) {
+	return render(instanceUsageTable(rows, overrides));
+}
+
+function renderWorkspaceUsage(report: WorkspaceLlmUsageReport) {
+	return render(
+		<AdminWorkspaceUsageDetails
+			workspace={workspace}
+			detail={{ status: "ready", report }}
+			fx={report.fx}
+			month={report.month}
+			isCurrentMonth
+			now={new Date("2026-07-10T12:00:00.000Z")}
 		/>,
 	);
+}
+
+function openDailyTable() {
+	fireEvent.click(screen.getByRole("button", { name: "Daily spend table" }));
+	return screen.getByRole("table", { name: "AI spend by day" });
 }
 
 function capCellOf(meterName: string): HTMLElement {
@@ -122,26 +146,28 @@ function firstDataRow(): HTMLElement {
 /** What a screen reader announces for each control in the workspace row, in DOM order. */
 function rowControlNames() {
 	return within(firstDataRow())
-		.getAllByRole("button")
+		.queryAllByRole("button")
 		.map((button) => button.getAttribute("aria-label") ?? button.textContent);
 }
 
 describe("AdminInstanceLlmUsageTable", () => {
-	it("offers an accessible per-workspace detail toggle", () => {
-		const onToggleDetails = vi.fn<AdminInstanceLlmUsageTableProps["onToggleDetails"]>();
-		renderTable([workspace], { onToggleDetails });
-
+	it("links the workspace name to that workspace’s usage details", async () => {
+		const href = "/admin/workspaces/42?month=2026-07#usage-details";
+		const workspaceLink = vi.fn(() =>
+			linkOptions({
+				to: "/admin/workspaces/$workspaceId",
+				params: { workspaceId: "42" },
+				search: { month: "2026-07" },
+				hash: "usage-details",
+			}),
+		);
+		await renderWithRouter(instanceUsageTable([workspace], { workspaceLink }), "/");
 		screen.getByRole("columnheader", { name: "Shared models" });
 		screen.getByRole("columnheader", { name: "Own provider" });
-		const toggle = screen.getByRole("button", {
-			name: "Details for Example Workspace",
-		});
-		expect(toggle.getAttribute("aria-expanded")).toBe("false");
-		// Collapsed, so there is no detail row for `aria-controls` to point at.
-		expect(toggle.getAttribute("aria-controls")).toBeNull();
-
-		fireEvent.click(toggle);
-		expect(onToggleDetails).toHaveBeenCalledWith(workspace);
+		expect(screen.getByRole("link", { name: workspace.displayName }).getAttribute("href")).toBe(
+			href,
+		);
+		expect(workspaceLink).toHaveBeenCalledWith(workspace.workspaceSlug);
 	});
 
 	it("separates the shared-model budget from the workspace's own provider cap", () => {
@@ -239,7 +265,6 @@ describe("AdminInstanceLlmUsageTable", () => {
 		]);
 
 		expect(rowControlNames()).toStrictEqual([
-			"Details for Example Workspace",
 			"Change budget for Example Workspace (shared models)",
 		]);
 	});
@@ -265,7 +290,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 	it("withdraws the budget editor on a closed month and says why, once, above the table", () => {
 		renderTable([workspace], { isCurrentMonth: false });
 
-		expect(rowControlNames()).toStrictEqual(["Details for Example Workspace"]);
+		expect(rowControlNames()).toStrictEqual([]);
 		screen.getByText(/applies from the moment it is saved/iu);
 	});
 
@@ -275,66 +300,51 @@ describe("AdminInstanceLlmUsageTable", () => {
 		expect(screen.queryByText(/applies from the moment it is saved/iu)).toBeNull();
 	});
 
-	it("shows daily and run-type breakdowns for the expanded workspace", () => {
-		renderTable([workspace], {
-			expandedWorkspaceSlug: workspace.workspaceSlug,
-			detail: { status: "ready", report: detailReport },
+	describe("workspace usage details", () => {
+		it("shows daily and cumulative spend and labels each use", () => {
+			renderWorkspaceUsage(detailReport);
+
+			const byJobType = screen.getByRole("table", { name: "AI spend by use" });
+			within(byJobType).getByText("Conversation answer");
+			within(byJobType).getByText("$1.75");
+			const byDay = openDailyTable();
+			const julyFifthRow = within(byDay).getByRole("row", { name: /^5 Jul/u });
+			expect(
+				within(julyFifthRow)
+					.getAllByRole("cell")
+					.map((cell) => cell.textContent),
+			).toStrictEqual(["5 Jul", "$4.25", "$1.75", "$4.25", "$1.75", "1"]);
 		});
 
-		screen.getByRole("heading", { level: 2, name: "Example Workspace" });
-		expect(
-			screen
-				.getByRole("button", { name: "Details for Example Workspace" })
-				.getAttribute("aria-expanded"),
-		).toBe("true");
-		const byJobType = screen.getByRole("table", { name: "AI spend by use" });
-		within(byJobType).getByText("Conversation answer");
-		within(byJobType).getByText("$1.75");
-		const byDay = screen.getByRole("table", { name: "AI spend by day" });
-		const julyFifthRow = within(byDay).getByRole("row", { name: /^5 Jul/u });
-		expect(
-			within(julyFifthRow)
+		it("names practice reviews beside conversation turns", () => {
+			renderWorkspaceUsage({
+				...detailReport,
+				byJobType: detailReport.byJobType.flatMap((row) => [
+					{ ...row, jobType: "PRACTICE_REVIEW", events: 23, totalCalls: 46 },
+					row,
+				]),
+			});
+
+			const byJobType = screen.getByRole("table", { name: "AI spend by use" });
+			const reviews = within(byJobType).getByRole("row", { name: /^Practice review/u });
+			const cells = within(reviews)
 				.getAllByRole("cell")
-				.map((cell) => cell.textContent),
-		).toStrictEqual(["5 Jul", "$4.25", "$1.75", "1"]);
-	});
-
-	it("names the expanded workspace's practice reviews beside its conversation turns", () => {
-		renderTable([workspace], {
-			expandedWorkspaceSlug: workspace.workspaceSlug,
-			detail: {
-				status: "ready",
-				report: {
-					...detailReport,
-					byJobType: detailReport.byJobType.flatMap((row) => [
-						{ ...row, jobType: "PRACTICE_REVIEW", events: 23, totalCalls: 46 },
-						row,
-					]),
-				},
-			},
+				.map((cell) => cell.textContent);
+			expect([cells[0], cells[5], cells.at(-1)]).toStrictEqual(["Practice review", "23", "46"]);
+			within(byJobType).getByRole("row", { name: /^Conversation answer/u });
 		});
 
-		const byJobType = screen.getByRole("table", { name: "AI spend by use" });
-		const reviews = within(byJobType).getByRole("row", { name: /^Practice review/u });
-		const cells = within(reviews)
-			.getAllByRole("cell")
-			.map((cell) => cell.textContent);
-		expect([cells[0], cells[5], cells.at(-1)]).toStrictEqual(["Practice review", "23", "46"]);
-		within(byJobType).getByRole("row", { name: /^Conversation answer/u });
-	});
+		it("projects a near-cap month for the workspace the host is reading", () => {
+			renderWorkspaceUsage({
+				...detailReport,
+				instanceMonthlyBudgetUsd: 50,
+				instanceTotalCostUsd: 42,
+			});
 
-	it("projects a near-cap month in the panel, in the third person the host is reading in", () => {
-		renderTable([workspace], {
-			expandedWorkspaceSlug: workspace.workspaceSlug,
-			detail: {
-				status: "ready",
-				report: { ...detailReport, instanceMonthlyBudgetUsd: 50, instanceTotalCostUsd: 42 },
-			},
+			screen.getByText("Example Workspace has used 84% of its shared-model budget");
+			screen.getByText(/At this pace, the budget is reached around 12 July\./u);
+			expect(screen.queryByText(/of its provider cap/u)).toBeNull();
 		});
-
-		screen.getByText("Example Workspace has used 84% of its shared-model budget");
-		screen.getByText(/At this pace, the budget is reached around 12 July\./u);
-		expect(screen.queryByText(/of its provider cap/u)).toBeNull();
 	});
 
 	describe("display currency", () => {
@@ -368,30 +378,14 @@ describe("AdminInstanceLlmUsageTable", () => {
 			expect(screen.queryByText(/reference rate published on/u)).toBeNull();
 		});
 
-		it("keeps the expanded breakdown's total in USD", () => {
-			renderTable([workspace], {
-				fx: eur,
-				expandedWorkspaceSlug: workspace.workspaceSlug,
-				detail: {
-					status: "ready",
-					report: {
-						...detailReport,
-						fx: { ...eur, currencyCode: "GBP", ratePerUsd: 0.5 },
-						byDay: [
-							julyFifth,
-							{
-								day: new Date("2026-07-06T00:00:00.000Z"),
-								instanceTotalCostUsd: 4.25,
-								ownProviderTotalCostUsd: 1.75,
-								unpricedEventCount: 0,
-								events: 1,
-							},
-						],
-					},
-				},
+		it("keeps the workspace breakdown’s total in USD", () => {
+			renderWorkspaceUsage({
+				...detailReport,
+				fx: { ...eur, currencyCode: "GBP", ratePerUsd: 0.5 },
+				byDay: [julyFifth, { ...julyFifth, day: new Date("2026-07-06T00:00:00.000Z") }],
 			});
 
-			const byDay = screen.getByRole("table", { name: "AI spend by day" });
+			const byDay = openDailyTable();
 			const footer = within(byDay).getByRole("row", { name: /^Total/u });
 			expect(footer.textContent).not.toContain("€");
 			expect(footer.textContent).not.toContain("£");

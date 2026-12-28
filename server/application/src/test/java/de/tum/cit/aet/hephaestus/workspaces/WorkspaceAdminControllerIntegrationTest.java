@@ -176,6 +176,13 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                     .expectStatus()
                     .isOk();
         }
+        webTestClient
+                .get()
+                .uri("/workspaces/{workspaceSlug}/members/me", workspace.getWorkspaceSlug())
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
     }
 
     @Test

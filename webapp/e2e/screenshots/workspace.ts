@@ -12,6 +12,7 @@ import type {
 	AvailableLlmModel,
 	ConsentStatus,
 	Conversation,
+	CatalogPracticeRelease,
 	CurrentUserView,
 	CursorPageDtoConversationEntry,
 	FeatureFlags,
@@ -57,9 +58,7 @@ import {
 	harbourCourse,
 	minutesAgo,
 	orbitCourse,
-	seminarCourse,
 	story,
-	studioCourse,
 } from "#screenshot-story";
 
 const { alex } = story.people;
@@ -552,28 +551,6 @@ const feedbackModes = buildFeedbackModeFixture({
 	})),
 });
 
-const catalog = {
-	groups: Object.values(orbitCourse.groups).map(({ slug, name }, position) =>
-		catalogGroup({ slug, name, position, description: null, icon: null, color: null }),
-	),
-	practices: Object.values(orbitCourse.groups).flatMap((group) =>
-		orbitCourse.practices
-			.filter((practice) => practice.group.slug === group.slug)
-			.map(({ slug, name }, position) =>
-				catalogPractice({
-					slug,
-					groupSlug: group.slug,
-					position,
-					definition: catalogPracticeDefinition({ name }),
-				}),
-			),
-	),
-};
-
-const coursePractices = [...studioCourse.practices, ...seminarCourse.practices];
-const courseGroups = [
-	...new Map(coursePractices.map(({ group }) => [group.slug, group])).values(),
-].filter(({ slug }) => !catalog.groups.some((group) => group.slug === slug));
 const studioKind = {
 	kind: ITEM_KIND.board,
 	label: itemKindLabel(ITEM_KIND.board, 1),
@@ -588,51 +565,123 @@ const studioKind = {
 	applicabilitySources: [],
 } satisfies PracticeItemTypeOption;
 
-const extendedCatalog = {
-	groups: [
-		...catalog.groups,
-		...courseGroups.map(({ slug, name }, index) =>
-			catalogGroup({
-				slug,
-				name,
-				position: catalog.groups.length + index,
-				description: null,
-				icon: null,
-				color: null,
+const definitionOptions = {
+	...mockPracticeDefinitionOptions,
+	itemTypes: [...mockPracticeDefinitionOptions.itemTypes, studioKind],
+};
+
+const catalogExamples = {
+	"describe-what-and-why": [
+		"The description names the change and gives its reason.",
+		"The ingest client retries transient timeouts so a short outage does not drop events.",
+	],
+	"states-how-to-verify-the-change": [
+		"The description gives steps and the result a reviewer should see.",
+		"Run the pagination test, then request the next dashboard page and check that it starts after the last row.",
+	],
+	"keep-the-change-reviewable": [
+		"The changed files serve one clear purpose.",
+		"Put the retry change and its tests together. Leave the unrelated deployment settings for another change.",
+	],
+	"ships-tests-with-the-change": [
+		"An automated test checks the new behavior.",
+		"Add a test that asserts the new queue-depth metric reports the number of waiting jobs.",
+	],
+	"exercise-the-failure-path": [
+		"A test forces the relevant failure and checks what the code does next.",
+		"Make the upstream request time out and check that the client waits before the next attempt.",
+	],
+	"name-the-test-behaviour": [
+		"The test name describes a result in the situation it sets up.",
+		"Name the test “expires the lookup after the tenant leaves” so a failure identifies the behavior.",
+	],
+	"engaging-with-inline-review-comments": [
+		"Each actionable comment has a reply or a change that addresses it.",
+		"Reply to the request for a timeout test with the commit that adds it.",
+	],
+	"show-what-changed-after-review": [
+		"The follow-up names the edits made after review.",
+		"Summarize the change to the backoff delay and name the test that now covers it.",
+	],
+	"issue-states-an-actionable-problem": [
+		"The issue names the affected feature and gives steps to see the failure.",
+		"Open the dashboard after a search returns more than one page. The next page repeats the last result.",
+	],
+	"issue-has-checkable-outcome": [
+		"The issue states an outcome that a maintainer can verify.",
+		"The next page starts with the first unseen result, even if a new result arrives between requests.",
+	],
+	"asks-answerable-questions": [
+		"The question gives what the author tried and asks for a specific next fact.",
+		"The local test passes when the fixture has one page. Which fixture reproduces the duplicate result?",
+	],
+	"records-significant-decisions-with-rationale": [
+		"The document records the choice and the trade-off that led to it.",
+		"We chose to page by cursor because insertions can shift offsets and repeat results.",
+	],
+	"name-what-each-area-shows": [
+		"Each group of board elements has a heading that names its purpose.",
+		"Label the groups “First visit”, “Borrow a book”, and “Return a book” so someone can follow the journey on their own.",
+	],
+	"connect-each-step-to-the-next": [
+		"Connectors meet their steps, and the order follows without guessing.",
+		"Connect “Scan the ticket” to “Continue to the gate” so the next step is explicit.",
+	],
+} as const satisfies Record<
+	(typeof orbitCourse.practices)[number]["slug"],
+	readonly [string, string]
+>;
+
+const catalog = {
+	groups: Object.values(orbitCourse.groups).map(({ slug, name }, position) =>
+		catalogGroup({ slug, name, position, description: null, icon: null, color: null }),
+	),
+	practices: orbitCourse.practices.map((practice, position) => {
+		const { slug, itemKind, name, group, problem } = practice;
+		const options = definitionOptions.itemTypes.find(({ kind }) => kind === itemKind);
+		const usesPullRequest = itemKind === ITEM_KIND.pullRequest;
+		const [criteria, example] = catalogExamples[slug];
+		const definition = catalogPracticeDefinition({
+			name,
+			criteria,
+			guidance: {
+				whyItMatters: problem,
+				whatGoodLooksLike: example,
+				goingWell: null,
+				guide: null,
+				visual: null,
+			},
+			...(!usesPullRequest && {
+				about: options?.aboutRoles[0] ?? null,
+				reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
+				reviewOn: {
+					events:
+						options?.events.filter((event) => event.recommended).map((event) => event.name) ?? [],
+					state: {},
+				},
+				reads: {
+					contract: MOCK_SOURCE_CONTRACT,
+					sources: (options?.readSources ?? [])
+						.slice(0, 1)
+						.map(({ source }) => ({ source, need: "REQUIRED" as const })),
+				},
+				lineNotes: false,
 			}),
-		),
-	],
-	practices: [
-		...catalog.practices,
-		...coursePractices.map((practice, position) => {
-			const isBoard = practice.itemKind === studioKind.kind;
-			return catalogPractice({
-				slug: practice.slug,
-				kind: practice.itemKind,
-				groupSlug: practice.group.slug,
-				position,
-				definition: catalogPracticeDefinition({
-					name: practice.name,
-					criteria: practice.name,
-					guidance: {
-						whyItMatters: null,
-						whatGoodLooksLike: null,
-						goingWell: null,
-						guide: null,
-						visual: null,
-					},
-					about: isBoard ? null : "AUTHOR",
-					reviewOn: { events: isBoard ? [] : ["docs.document.updated"], state: {} },
-					reads: {
-						contract: MOCK_SOURCE_CONTRACT,
-						sources: isBoard ? [] : [{ source: "docs.document.core", need: "REQUIRED" }],
-					},
-					reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-					lineNotes: false,
-				}),
-			});
-		}),
-	],
+		});
+		const waiting = slug === story.waitingUpdate.slug;
+		return catalogPractice({
+			slug,
+			kind: itemKind,
+			groupSlug: group.slug,
+			position,
+			definition,
+			shipped: waiting
+				? { ...definition, criteria: "Describe what changed and explain why it is needed." }
+				: definition,
+			state: waiting ? "UPDATE_WAITING" : "FROM_HEPHAESTUS",
+			changeKind: waiting ? "REVIEW" : "NONE",
+		});
+	}),
 };
 
 const setupPractices = feedbackModes.practices.map((practice) => {
@@ -799,15 +848,45 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get("*/admin/settings/silent-mode", () =>
 			HttpResponse.json({ engaged: false, etag: '"1"' }),
 		),
-		http.get("*/admin/practice-catalog", () =>
-			HttpResponse.json(instanceAdmin ? extendedCatalog : catalog),
-		),
+		http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
 		http.get("*/admin/practice-catalog/definition-options", () =>
-			HttpResponse.json({
-				...mockPracticeDefinitionOptions,
-				itemTypes: [...mockPracticeDefinitionOptions.itemTypes, studioKind],
-			}),
+			HttpResponse.json(definitionOptions),
 		),
+		http.get("*/admin/practice-catalog/practices/:slug", ({ params }) => {
+			const practice = catalog.practices.find(({ slug }) => slug === params.slug);
+			return practice ? HttpResponse.json(practice) : new HttpResponse(null, { status: 404 });
+		}),
+		http.get("*/admin/practice-catalog/groups/:slug", ({ params }) => {
+			const group = catalog.groups.find(({ slug }) => slug === params.slug);
+			return group ? HttpResponse.json(group) : new HttpResponse(null, { status: 404 });
+		}),
+		http.get("*/admin/practice-catalog/practices/:slug/release", ({ params }) => {
+			const practice = catalog.practices.find(({ slug }) => slug === params.slug);
+			if (practice?.state !== "UPDATE_WAITING" || practice.shipped === null) {
+				return new HttpResponse(null, { status: 404 });
+			}
+			return HttpResponse.json({
+				practiceSlug: practice.slug,
+				etag: practice.etag,
+				base: practice.definition,
+				current: practice.definition,
+				offered: practice.shipped,
+				offeredDigest: update.offeredDigest,
+				currentVersionId: null,
+				currentPackage: null,
+				offeredPackage: null,
+				eligibleWorkspaceCount: 1,
+				fields: [
+					{
+						field: "CRITERIA",
+						changedLocally: false,
+						offeredChanged: true,
+						conflict: false,
+						suggestion: "OFFERED",
+					},
+				],
+			} satisfies CatalogPracticeRelease);
+		}),
 		http.get(`${ws}/practices/definition-options`, () =>
 			HttpResponse.json(mockPracticeDefinitionOptions),
 		),
