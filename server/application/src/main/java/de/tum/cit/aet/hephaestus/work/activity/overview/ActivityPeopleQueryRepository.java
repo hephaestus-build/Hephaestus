@@ -437,9 +437,13 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     }
 
     @Query(value = """
+        WITH RECURSIVE hidden AS (
+            SELECT team_id FROM workspace_team_settings WHERE workspace_id = :workspace AND hidden
+            UNION
+            SELECT t.id FROM team t JOIN hidden h ON t.parent_id = h.team_id
+        )
         SELECT t.id, t.slug AS key, t.name, t.parent_id FROM team t
-        JOIN workspace w ON w.organization_id = t.organization_id
-        WHERE w.id = :workspace AND t.organization_id = :organizationId
+        WHERE t.organization_id = :organizationId AND t.id NOT IN (SELECT team_id FROM hidden)
         ORDER BY t.name, t.slug
         """, nativeQuery = true)
     List<TeamRow> findTeams(@Param("workspace") long workspace, @Param("organizationId") long organizationId);
