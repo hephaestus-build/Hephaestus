@@ -53,6 +53,7 @@ interface Item {
 	text: string;
 	stagedPath?: string;
 	derived?: boolean;
+	quotable?: boolean;
 	side?: "OLD" | "NEW";
 }
 
@@ -83,7 +84,7 @@ async function folder(t: TestContext, items: Item[], state: Record<string, unkno
 					derivedForScripts: item.derived,
 				})),
 			citableTexts: items
-				.filter(({ derived }) => derived !== true)
+				.filter(({ derived, quotable }) => derived !== true && quotable !== false)
 				.map((item) => ({
 					source: item.source,
 					path: item.path,
@@ -348,7 +349,12 @@ void test("parts use the capture of every supported kind and split long files by
 			stagedPath: "repos/reviewed/src/a.ts",
 			text: "export const title = 'scan';",
 			heading: "src/a.ts",
-			extra: [],
+			// The server captures these two files of a checkout with the tree.
+			extra: ["HEAD", "hephaestus-captured-refs"].map((file) => ({
+				path: `repos/reviewed/.git/${file}`,
+				text: "0000000000000000000000000000000000000000",
+				quotable: false,
+			})),
 		},
 		{
 			kind: "docs.document",

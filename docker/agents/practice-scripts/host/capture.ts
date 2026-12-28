@@ -21,6 +21,11 @@ import { SOURCES, type Json, type Source } from "../lib/workflow.ts";
 import type { CallEnd } from "./contract.ts";
 import { packParts, type PackedPart, type Section } from "./parts.ts";
 
+/** The two Git files that a captured checkout brings. They say which commit it is, and no one quotes them. */
+const checkoutPath = z.enum([
+	"repos/reviewed/.git/HEAD",
+	"repos/reviewed/.git/hephaestus-captured-refs",
+]);
 const stagedPath = z
 	.string()
 	.refine(
@@ -48,7 +53,7 @@ const manifestSchema = z.object({
 		z.object({
 			kind: z.string(),
 			file: z.object({
-				path: z.union([stagedPath, z.literal("repos/reviewed/.git/HEAD")]),
+				path: z.union([stagedPath, checkoutPath]),
 				sha256: digest.optional(),
 			}),
 			derivedForScripts: z.boolean().optional(),
@@ -144,7 +149,7 @@ export async function openCapture(folder: string) {
 	for (const { kind, file, derivedForScripts } of manifest.files) {
 		const key = `${kind}\0NEW\0${file.path}`;
 		if (
-			file.path === "repos/reviewed/.git/HEAD" ||
+			checkoutPath.safeParse(file.path).success ||
 			file.path.startsWith("inputs/history/") ||
 			entries.has(key) ||
 			contextPaths.some((prefix) => file.path.startsWith(`${prefix}citable-records/`)) ||
