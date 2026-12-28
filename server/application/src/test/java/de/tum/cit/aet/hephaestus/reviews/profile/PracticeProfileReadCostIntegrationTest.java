@@ -438,7 +438,10 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldOnlyDeliverCardsForThePracticeThatTheReaderOpened() {
-        problemOnNewWork();
+        var result =
+                data.result(onNewWork(), ResultOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
+        practicePageFeedback(result, false);
+        withCustody(result);
         var workspaceId = scenario.workspace().getId();
         assertThat(practicePageFeedback.getOwnPracticePageFeedback(workspaceId, Long.MAX_VALUE))
                 .isEmpty();

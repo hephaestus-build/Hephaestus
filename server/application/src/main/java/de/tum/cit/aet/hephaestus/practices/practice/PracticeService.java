@@ -160,17 +160,17 @@ public class PracticeService {
 
     @Transactional
     public Practice updatePractice(WorkspaceContext ctx, String slug, @Valid UpdatePracticeRequestDTO request) {
-        return update(ctx, slug, request).practice();
+        return update(ctx, slug, request, false).practice();
     }
 
     public record ClientEdit(Practice practice, @Nullable String proposedVersionId) {}
 
     @Transactional
     public ClientEdit updateFromClient(WorkspaceContext ctx, String slug, @Valid UpdatePracticeRequestDTO request) {
-        return update(ctx, slug, request);
+        return update(ctx, slug, request, true);
     }
 
-    private ClientEdit update(WorkspaceContext ctx, String slug, UpdatePracticeRequestDTO request) {
+    private ClientEdit update(WorkspaceContext ctx, String slug, UpdatePracticeRequestDTO request, boolean fromClient) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
         long expectedVersionId = Long.parseLong(request.expectedVersionId());
@@ -182,7 +182,9 @@ public class PracticeService {
         var definition = versions.asEdit(practice, request.definition().toDefinition());
         var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
         var current = versions.definitionOf(practice.getCurrentVersion());
-        if (definition.changesCriteriaOf(current) || !definition.reviewedBy().equals(current.reviewedBy())) {
+        if (fromClient
+                && (definition.changesCriteriaOf(current)
+                        || !definition.reviewedBy().equals(current.reviewedBy()))) {
             var proposal = versions.propose(practice, definition, actor);
             recordUnchanged(ctx, practice);
             return new ClientEdit(practice, String.valueOf(proposal.getId()));
