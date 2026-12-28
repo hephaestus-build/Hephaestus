@@ -1,8 +1,9 @@
 import { HttpResponse, http, type JsonBodyType } from "msw";
-import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
+import { NOW, WORKSPACE, daysAgo, minutesAgo, orbitCourse, story } from "#screenshot-story";
 
 import type {
 	AccountAiChoice,
+	AvailableLlmModel,
 	ConfigAuditEntryView,
 	ConnectionDetail,
 	ConnectionSummary,
@@ -11,6 +12,7 @@ import type {
 	IdentityProviderView,
 	IntegrationCatalogEntry,
 	FailedEvent,
+	ModelAssignment,
 	NotificationPreferences,
 	OffsetPageDtoSyncJob,
 	OperatorStatement,
@@ -29,7 +31,6 @@ import type {
 	SyncResourceCount,
 	UserSettings,
 	WorkspaceLlmSettings,
-	WorkspaceLlmConnection,
 	WorkspaceLlmUsageReport,
 	WorkspaceMembership,
 	WorkspaceNotice,
@@ -37,14 +38,8 @@ import type {
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
 } from "@/api/types.gen";
-import {
-	dayOfMonth,
-	eurRate,
-	usageReport,
-	withMonthTotals,
-	withOwnProvider,
-} from "@/areas/ai-models/admin/usage/fixtures";
-import { mockAvailableModels } from "@/areas/ai-models/admin/workspace-llm/fixtures";
+import { dayOfMonth, eurRate, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
+import { servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
 
 const ws = `*/workspaces/${WORKSPACE}`;
@@ -334,29 +329,80 @@ const auditEntry: Wire<ConfigAuditEntryView> = {
 };
 
 const currentMonth = NOW.toISOString().slice(0, 7);
-const workspaceProvider: Wire<WorkspaceLlmConnection> = {
-	id: 10,
-	slug: "orbit-ai",
-	displayName: "Orbit AI provider",
-	baseUrl: "https://models.orbit.example/v1",
-	apiProtocol: "openai-completions",
-	authMode: "BEARER",
-	enabled: true,
-	hasApiKey: true,
-	createdAt: daysAgo(21),
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
-};
-const availableModels = mockAvailableModels
-	.filter((model) => model.scope === "SHARED")
-	.map((model) => ({ ...model, id: model.dataHandlingTier === "IN_HOUSE" ? 1 : 2 }));
+const modelNames = [
+	["PRACTICE_REVIEW", orbitCourse.models.review],
+	["CONVERSATION", orbitCourse.models.chat],
+] as const;
+const availableModels = Array.from(
+	new Set(modelNames.map(([, name]) => name)),
+	(name, index) =>
+		({
+			id: index + 1,
+			displayName: name,
+			connectionDisplayName: "OpenAI",
+			brand: "OPENAI",
+			dataHandlingTier: "CLOUD",
+			scope: "SHARED",
+			purposes: modelNames.filter(([, assigned]) => assigned === name).map(([purpose]) => purpose),
+			pricingMode: "UNPRICED",
+		}) satisfies AvailableLlmModel,
+);
+const modelAssignments = modelNames.map(
+	([purpose, name]) =>
+		({
+			purpose,
+			workspaceModelId: availableModels.find((model) => model.displayName === name)?.id,
+			dataHandlingTier: "CLOUD",
+			enabled: true,
+			ready: true,
+			servedTiers: servedAlone(purpose, "CLOUD"),
+		}) satisfies ModelAssignment,
+);
 
 function usage(month: string): WorkspaceLlmUsageReport {
-	const report = {
-		...withOwnProvider(usageReport(month)),
-		instanceMonthlyBudgetUsd: 16,
+	const reviewDays = new Map<string, { cents: number; events: number }>();
+	for (const { completedAt, costCents } of orbitCourse.reviews) {
+		if (!completedAt?.startsWith(month) || costCents <= 0) {
+			continue;
+		}
+		const day = completedAt.slice(0, 10);
+		const entry = reviewDays.get(day) ?? { cents: 0, events: 0 };
+		entry.cents += costCents;
+		entry.events += 1;
+		reviewDays.set(day, entry);
+	}
+	const totalCents = [...reviewDays.values()].reduce((sum, { cents }) => sum + cents, 0);
+	const events = [...reviewDays.values()].reduce((sum, entry) => sum + entry.events, 0);
+	return {
+		...usageReport(month),
+		instanceMonthlyBudgetUsd: orbitCourse.models.sharedCapUsd,
+		instanceTotalCostUsd: totalCents / 100,
 		fx: { ...eurRate, rateDate: dayOfMonth(month, 6) },
+		byDay: Array.from(reviewDays, ([day, entry]) => ({
+			day: new Date(`${day}T00:00:00Z`),
+			events: entry.events,
+			instanceTotalCostUsd: entry.cents / 100,
+			ownProviderTotalCostUsd: 0,
+			unpricedEventCount: 0,
+		})).toSorted((left, right) => left.day.getTime() - right.day.getTime()),
+		byJobType:
+			events === 0
+				? []
+				: [
+						{
+							jobType: "PRACTICE_REVIEW",
+							instanceTotalCostUsd: totalCents / 100,
+							ownProviderTotalCostUsd: 0,
+							unpricedEventCount: 0,
+							events,
+							totalCalls: events,
+							inputTokens: 0,
+							outputTokens: 0,
+							cacheReadTokens: 0,
+							cacheWriteTokens: 0,
+						},
+					],
 	};
-	return month === currentMonth ? report : withMonthTotals(report, { instanceTotalCostUsd: 10.36 });
 }
 
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
@@ -411,10 +457,11 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		),
 		http.get(`${ws}/support-resources`, () => reply({} satisfies SupportResources)),
 		http.get(`${ws}/llm/settings`, () =>
-			reply({ ownProviderAllowed: true } satisfies WorkspaceLlmSettings),
+			reply({ ownProviderAllowed: false } satisfies WorkspaceLlmSettings),
 		),
+		http.get(`${ws}/model-assignments`, () => reply(modelAssignments)),
 		http.get(`${ws}/llm/available-models`, () => reply(availableModels)),
-		http.get(`${ws}/llm/connections`, () => reply([workspaceProvider])),
+		http.get(`${ws}/llm/connections`, () => reply([])),
 		http.get(`${ws}/llm/models`, () => reply([])),
 		http.get(`${ws}/llm/usage`, ({ request }) =>
 			reply(usage(new URL(request.url).searchParams.get("month") ?? currentMonth)),
