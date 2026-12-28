@@ -745,7 +745,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         argThat(completion -> completion.status() == status && completion.reason() == reason));
     }
 
-    /** The seal's receipt of one written result, as {@code ResultAdmissionService} keeps it in the capture. */
     /** A practice that staging or the seal withheld for the team rule, as the seal records it in the capture. */
     private static void teamWithheld(ObjectNode capture) {
         capture.putArray("withheld")
