@@ -72,7 +72,11 @@ function ItemFeedbackRoute() {
 			}
 			profileLink={
 				practicesEnabled === true ? (
-					<Link to="/w/$workspaceSlug/practice-profile" params={{ workspaceSlug }} />
+					<Link
+						to="/w/$workspaceSlug/practices"
+						params={{ workspaceSlug }}
+						search={{ view: "yours" }}
+					/>
 				) : undefined
 			}
 		/>

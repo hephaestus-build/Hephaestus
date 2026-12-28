@@ -9,6 +9,7 @@ const meta = preview.meta({
 	component: SilentModeStatusCard,
 	parameters: { layout: "padded" },
 	args: {
+		readerId: "7",
 		state: { status: "ready", silentMode: { etag: '"0"', engaged: false } },
 	},
 });

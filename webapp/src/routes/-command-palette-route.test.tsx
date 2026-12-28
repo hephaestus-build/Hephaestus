@@ -12,7 +12,7 @@ import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => {
-	await loadRouteCode("/settings", "/w/acme/workspace-activity", "/w/acme/teams");
+	await loadRouteCode("/settings", "/w/acme/work?view=workspace", "/w/acme/people");
 	await import("@/routes/-ProductFeedbackComposer");
 	await import("@/routes/-KeyboardShortcutsContainer");
 }, ROUTE_RENDER_WAIT.timeout);
@@ -89,7 +89,7 @@ describe("command palette", () => {
 		await user.type(field, "workspace activity");
 		await user.keyboard("{Enter}");
 
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/workspace-activity"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
 		expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull();
 	});
 
@@ -194,8 +194,8 @@ describe("keyboard shortcuts without a modifier", () => {
 		}, ROUTE_RENDER_WAIT);
 		const sheet = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
 		expect(within(sheet).getByRole("region", { name: "Navigation" })).not.toBeNull();
-		expect(within(sheet).getByText("Teams")).not.toBeNull();
-		expect(within(sheet).queryByText("Members")).toBeNull();
+		expect(within(sheet).getByText("People")).not.toBeNull();
+		expect(within(sheet).queryByText("People: Members")).toBeNull();
 
 		await user.keyboard("{Escape}");
 		await waitFor(() =>
@@ -211,7 +211,7 @@ describe("keyboard shortcuts without a modifier", () => {
 
 		await waitFor(async () => {
 			await user.keyboard("gt");
-			expect(router.state.location.pathname).toBe("/w/acme/teams");
+			expect(router.state.location.pathname).toBe("/w/acme/people");
 		}, ROUTE_RENDER_WAIT);
 	});
 
@@ -242,7 +242,7 @@ describe("keyboard shortcuts without a modifier", () => {
 			expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull(),
 		);
 		await user.keyboard("gt");
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/teams"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people"));
 	});
 });
 
@@ -341,7 +341,7 @@ describe("character key shortcuts turned off", () => {
 		await screen.findByRole("dialog", sheetName, ROUTE_RENDER_WAIT);
 		await closeSheet(user);
 		await user.keyboard("ga");
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/activity"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
 	});
 
 	it("stays off after a reload", async () => {

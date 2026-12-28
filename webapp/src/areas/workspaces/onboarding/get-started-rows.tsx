@@ -230,11 +230,10 @@ function workspaceSetupRow(
 }
 
 const LATEST_REVIEW_DONE: Record<"complete" | "partial" | "unknown", string> = {
-	complete:
-		"Hephaestus has reviewed your work. The review is beside the title of your Practice profile.",
+	complete: "Hephaestus has reviewed your work. The review is at the top of your Practices page.",
 	partial:
-		"Hephaestus reviewed the part of your work that it reached. The review is beside the title of your Practice profile.",
-	unknown: "Your latest review is beside the title of your Practice profile.",
+		"Hephaestus reviewed the part of your work that it reached. The review is at the top of your Practices page.",
+	unknown: "Your latest review is at the top of your Practices page.",
 };
 
 function reviewRow(

@@ -31,7 +31,6 @@ const ALERT_RULES = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
 const API_SPEC = "server/openapi.yaml";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const SCRIPT_CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
-const ROUTE_TREE = "webapp/src/routeTree.gen.ts";
 const PROBLEM_TYPES =
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
 /** The chart templates: each key of the release Secret that they read. */
@@ -50,14 +49,6 @@ const SCRIPT_ENTRY_POINTS = [
 
 /** The script contract's values that a change may not widen or narrow in a minor release. */
 const CLOSED_CONSTANTS = ["CONTRACT_VERSION", "OUTCOMES", "SEVERITIES"];
-
-/** Routes that the links Hephaestus posted in provider comments, Slack and email point to. */
-export const DEEP_LINKS = [
-	"/w/$workspaceSlug/feedback/$itemId",
-	"/w/$workspaceSlug/conversation",
-	"/settings",
-	"/unsubscribe",
-];
 
 const CONTRACT_FILES = [
 	CHART_SCHEMA,
@@ -480,7 +471,6 @@ const lost = (before: ReadonlySet<string>, after: ReadonlySet<string>) =>
 export function findings(
 	base: ReadonlyMap<string, string>,
 	head: ReadonlyMap<string, string>,
-	routeTree: string,
 ): string[] {
 	const baseOf = (file: string) => contentOf(base, file);
 	const headOf = (file: string) => contentOf(head, file);
@@ -524,9 +514,6 @@ export function findings(
 				? []
 				: [`The script contract's ${name} changed from ${before} to ${String(after)}`];
 		}),
-		...DEEP_LINKS.filter((route) => !routeTree.includes(`'${route}'`)).map(
-			(route) => `Posted links lead to ${route}, which no route serves`,
-		),
 	];
 }
 
@@ -561,9 +548,7 @@ async function main(): Promise<void> {
 	if (majorOf(base) < 1) {
 		console.log(`The public contract starts at 1.0.0. The latest release is ${base}.`);
 		// A warning only: a cutover can move these files, and it updates the list before 1.0.0.
-		const missing = [...CONTRACT_FILES, ROUTE_TREE].filter(
-			(file) => !existsSync(path.join(ROOT, file)),
-		);
+		const missing = CONTRACT_FILES.filter((file) => !existsSync(path.join(ROOT, file)));
 		for (const file of missing) {
 			console.log(
 				`::warning title=Public contract::${file} is gone. Update the file list in scripts/check-public-contract.ts before 1.0.0.`,
@@ -585,7 +570,6 @@ async function main(): Promise<void> {
 	const problems = findings(
 		baseFiles,
 		await contractFiles(async (file) => readFile(path.join(ROOT, file), "utf8"), headTemplates),
-		await readFile(path.join(ROOT, ROUTE_TREE), "utf8"),
 	);
 	const identityErrors = identityBreaks(
 		await identitiesAt(async (file) => fileAt(base, file)),

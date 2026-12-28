@@ -14,7 +14,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/settings", "/admin", "/w/acme", "/w/acme/activity"),
+	async () => loadRouteCode("/settings", "/admin", "/w/acme", "/w/acme/work"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -45,8 +45,8 @@ describe("app chrome on a route with no workspace in the URL", () => {
 	it("keeps Activity reachable from /settings in the sidebar", async () => {
 		renderRouteAt("/settings");
 
-		const activity = await screen.findByRole("link", { name: "Your activity" }, ROUTE_RENDER_WAIT);
-		expect(activity.getAttribute("href")).toBe("/w/acme/activity");
+		const activity = await screen.findByRole("link", { name: "Work" }, ROUTE_RENDER_WAIT);
+		expect(activity.getAttribute("href")).toBe("/w/acme/work");
 	});
 
 	it("keeps Activity reachable from the instance console through Back to app", async () => {
@@ -55,8 +55,8 @@ describe("app chrome on a route with no workspace in the URL", () => {
 
 		await user.click(await screen.findByRole("link", { name: "Back to app" }, ROUTE_RENDER_WAIT));
 
-		const activity = await screen.findByRole("link", { name: "Your activity" }, ROUTE_RENDER_WAIT);
-		expect(activity.getAttribute("href")).toBe("/w/acme/activity");
+		const activity = await screen.findByRole("link", { name: "Work" }, ROUTE_RENDER_WAIT);
+		expect(activity.getAttribute("href")).toBe("/w/acme/work");
 	});
 });
 

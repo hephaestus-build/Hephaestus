@@ -5,6 +5,7 @@ import {
 	detailStackSchema,
 	parseDetailStack,
 } from "@/components/patterns/details/drawer/detail-stack";
+import { pageViewSchema } from "@/lib/commands/page-view";
 import { toDayParam } from "@/lib/date-range-search";
 import { multiValue } from "@/lib/search-params";
 
@@ -108,14 +109,6 @@ const periodSearchSchema = z.object({
 /** The keys that follow the reader to the other activity page, and to another workspace. */
 export const PERIOD_SEARCH_KEYS = ["range", "from", "to"] as const;
 
-export const ACTIVITY_SEARCH_DEFAULTS = periodSearchSchema.parse({});
-
-export const activitySearchSchema = periodSearchSchema.extend(
-	detailStackSchema(SELF_ACTIVITY_LEVEL_KINDS).shape,
-);
-
-export type ActivitySearch = z.infer<typeof activitySearchSchema>;
-
 /** The columns the people table sorts by, as the URL names them. */
 export const PEOPLE_SORTS = [
 	"last-work",
@@ -164,9 +157,10 @@ export const PUBLIC_ACTIVITY_SEARCH_DEFAULTS = publicActivitySearchSchema.parse(
 
 export type PublicActivitySearch = z.infer<typeof publicActivitySearchSchema>;
 
-/** Workspace activity adds a team, by its slug: `?team=core&repo=acme/api&sort=reviews`. */
+/** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=reviews`. */
 const workspaceActivityFilterSchema = peopleSearchSchema.extend({
-	view: z.enum(["people", "timeline"]).default("people").catch("people"),
+	// "view" names the tab of Work, so this one is the list on its Workspace tab.
+	list: z.enum(["people", "timeline"]).default("people").catch("people"),
 	// Members have the weeks in a person's level, not as a column.
 	sort: z
 		.enum(PEOPLE_SORTS)
@@ -177,14 +171,16 @@ const workspaceActivityFilterSchema = peopleSearchSchema.extend({
 	team: z.coerce.string().min(1).optional().catch(undefined),
 });
 
-export const WORKSPACE_ACTIVITY_SEARCH_DEFAULTS = workspaceActivityFilterSchema.parse({});
+export const WORK_SEARCH_DEFAULTS = workspaceActivityFilterSchema.parse({});
 
-export const workspaceActivitySearchSchema = workspaceActivityFilterSchema.extend(
-	detailStackSchema(WORKSPACE_ACTIVITY_LEVEL_KINDS).shape,
-);
+/** Work reads its two tabs from one address: `?view=yours` is the reader's own. */
+export const workSearchSchema = workspaceActivityFilterSchema.extend({
+	view: pageViewSchema,
+	...detailStackSchema(WORKSPACE_ACTIVITY_LEVEL_KINDS).shape,
+});
 
-export type WorkspaceActivitySearch = z.infer<typeof workspaceActivitySearchSchema>;
-export type WorkspaceActivityView = WorkspaceActivitySearch["view"];
+export type WorkSearch = z.infer<typeof workSearchSchema>;
+export type WorkspaceActivityView = WorkSearch["list"];
 
 /** Whether a column first lists newest or most first: only a name runs A to Z. */
 function sortsDescFirst(sort: PeopleSort): boolean {

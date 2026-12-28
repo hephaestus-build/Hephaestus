@@ -51,7 +51,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Publish plan" })).toBeEnabled();
 		await expect(canvas.getByText(/Hephaestus does not notify members/u)).toBeVisible();
-		await expect(canvas.getByText(/These four people are invented/u)).toBeVisible();
+		await expect(canvas.getByText(/does not write at the moments of a plan yet/u)).toBeVisible();
 	},
 });
 

@@ -43,7 +43,7 @@ export function WorkspaceCapabilitiesSettings({
 					icon={<Activity />}
 					title="Activity"
 					status={<Badge variant="secondary">Always on</Badge>}
-					description="Members can see their own activity and Workspace activity."
+					description="Members can see their own work and the work of the workspace."
 				>
 					<div className="mt-1 grid gap-2 text-sm text-muted-foreground">
 						<div>
@@ -68,10 +68,14 @@ export function WorkspaceCapabilitiesSettings({
 							<InlineLink
 								tone="prose"
 								render={
-									<Link to="/w/$workspaceSlug/workspace-activity" params={{ workspaceSlug }} />
+									<Link
+										to="/w/$workspaceSlug/work"
+										params={{ workspaceSlug }}
+										search={{ view: "workspace" }}
+									/>
 								}
 							>
-								Workspace activity
+								Work
 							</InlineLink>
 							. Show them again in{" "}
 							<InlineLink

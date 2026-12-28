@@ -415,7 +415,7 @@ export const ProjectReviewsDisabled = meta.story({
 		await expect(
 			canvas.getByText(/Practice reviews are off, so their model is not used\./u),
 		).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Open Review settings" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Open review settings" })).toHaveAttribute(
 			"href",
 			"/w/acme/admin/practices/review?section=automated-review",
 		);

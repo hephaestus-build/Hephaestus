@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { entryLabel } from "@/lib/navigation-labels";
 
 import { REVIEW_RANGES } from "@/areas/reviews/admin/practice-reviews/review-range";
 import {
@@ -51,7 +52,9 @@ export function practiceReviewsHead(tab: string) {
 	return ({ match }: { match: { search: { detail?: string[] } } }) => {
 		const front = parsePracticeReviewLevels(match.search.detail).at(-1);
 		return workspaceAdminHead(
-			front === undefined ? tab : `${PRACTICE_REVIEW_LEVEL_LABELS[front.kind]} · Practice reviews`,
+			front === undefined
+				? tab
+				: `${PRACTICE_REVIEW_LEVEL_LABELS[front.kind]} · ${entryLabel("practice-reviews")}`,
 		)();
 	};
 }

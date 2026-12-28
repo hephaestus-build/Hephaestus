@@ -83,7 +83,7 @@ export const ReportsAChosenSeverity = meta.story({
 // "Most actionable first" follows the shared time order in the scope bar's select, as this list's own.
 export const OwnOrderAfterTheTimeOrder = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		const scope = canvas.getByRole("group", { name: "Applies to every tab" });
+		const scope = canvas.getByRole("group", { name: "Scope" });
 		await userEvent.click(within(scope).getByRole("combobox", { name: /Sort/u }));
 		const options = await screen.findAllByRole("option");
 		await expect(options.map((option) => option.textContent)).toStrictEqual([
@@ -252,7 +252,7 @@ export const ScopeCarriedFromAnotherTab = meta.story({
 		total: 3,
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		const scope = canvas.getByRole("group", { name: "Applies to every tab" });
+		const scope = canvas.getByRole("group", { name: "Scope" });
 		await expect(within(scope).getByRole("button", { name: /Recorded/u })).toHaveTextContent(
 			"1 Sep – 10 Sep 2026",
 		);

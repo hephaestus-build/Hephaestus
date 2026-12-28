@@ -8,6 +8,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { PanelState } from "@/lib/panel-state";
 
 import { visibleTeamTree } from "./visible-team-tree";
@@ -225,7 +226,7 @@ export function TeamsPage({ yourTeamProjects, teams, state }: TeamsPageProps) {
 	return (
 		<PageLayout>
 			<PageHeader
-				title="Teams"
+				title={PAGE_LABELS.teams}
 				description="See members grouped by team and explore their activity."
 				headingId={state.status === "ready" ? headingId : undefined}
 			/>

@@ -34,7 +34,7 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
-		path: { behind: [{ label: "Workspace activity", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Work", depth: 0 }], onClose: fn() },
 		category: "reviews",
 		description: "Last 30 days · Ada Lovelace",
 		providerType: "GITHUB",

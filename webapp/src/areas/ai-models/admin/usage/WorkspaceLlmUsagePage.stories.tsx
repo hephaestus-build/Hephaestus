@@ -1,6 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { STORY_NOW } from "@/stories/story-clock";
@@ -31,7 +32,9 @@ const meta = preview.meta({
 
 export const Ready = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "AI usage" })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: PAGE_LABELS["workspace-ai-usage"] }),
+		).toBeVisible();
 		await expect(
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
 		).toStrictEqual(["Spend this month", "By use", "By day"]);

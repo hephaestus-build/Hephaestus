@@ -105,7 +105,7 @@ function AdminLlmConnectionFormDialogContent({
 	onProbed,
 }: AdminLlmConnectionFormDialogContentProps) {
 	const isEdit = editing !== null;
-	const submitLabel = isEdit ? "Save changes" : "Add connection";
+	const submitLabel = isEdit ? "Save changes" : "Add provider";
 	const [fields, setFields] = useState<LlmConnectionFieldsValue>(() =>
 		connectionFieldsValueOf(editing),
 	);
@@ -211,11 +211,11 @@ function AdminLlmConnectionFormDialogContent({
 		<DialogContent className="sm:max-w-lg">
 			<DialogForm onSubmit={handleSubmit}>
 				<DialogHeader>
-					<DialogTitle>{isEdit ? "Edit connection" : "Add connection"}</DialogTitle>
+					<DialogTitle>{isEdit ? "Edit provider" : "Add provider"}</DialogTitle>
 					<DialogDescription>
 						{isEdit
 							? "Test your changes before you save them."
-							: "New connections start inactive. Add a model and its price before you activate the connection."}
+							: "New providers start inactive. Add a model and its price before you activate the provider."}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -248,8 +248,8 @@ function AdminLlmConnectionFormDialogContent({
 							{hasText(failure) && (
 								<Alert variant="warning">
 									<AlertDescription>
-										We could not fetch the model list. {failure} You can still save the connection
-										and enter a model ID.
+										We could not fetch the model list. {failure} You can still save the provider and
+										enter a model ID.
 									</AlertDescription>
 								</Alert>
 							)}

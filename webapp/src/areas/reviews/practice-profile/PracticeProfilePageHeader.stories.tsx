@@ -32,7 +32,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Practice profile");
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Practices");
 		await expect(canvas.getByText("9 September, 2:10 pm")).toBeVisible();
 		await expect(canvas.getByText("16 practices in 5 groups")).toBeVisible();
 
@@ -175,7 +175,7 @@ export const Empty = meta.story({
 export const Loading = meta.story({
 	args: { loading: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Practice profile");
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Practices");
 		await expect(canvas.getByRole("button", { name: "Who can see this page" })).toBeVisible();
 		await expect(canvas.queryByText("16 practices in 5 groups")).toBeNull();
 		await expect(canvas.queryByRole("list", { name: LEGEND })).toBeNull();

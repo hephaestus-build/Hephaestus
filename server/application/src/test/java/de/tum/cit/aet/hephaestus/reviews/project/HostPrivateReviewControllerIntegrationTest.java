@@ -471,7 +471,7 @@ class HostPrivateReviewControllerIntegrationTest extends AbstractHostSessionInte
     @CsvSource(
             nullValues = "none",
             value = {
-                "none, review.refused.no-ai-choice, NO_AI_CHOICE, Choose it under Your AI choice in User settings",
+                "none, review.refused.no-ai-choice, NO_AI_CHOICE, Choose it under Your AI choice in Your settings",
                 "NO_AI, review.refused.own-ai-choice, OWN_AI_CHOICE, Your AI choice allows no AI model",
                 "IN_HOUSE_ONLY, review.refused.no-allowed-ai, OWN_AI_CHOICE, Your AI choice allows no AI model"
             })

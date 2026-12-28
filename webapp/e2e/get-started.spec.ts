@@ -15,7 +15,7 @@ import { useFixtureApi } from "./screenshots/fixture-api.ts";
 import { handlers, NOW, onboarding, WORKSPACE } from "./screenshots/workspace.ts";
 
 const GET_STARTED_PAGE = `/w/${WORKSPACE}/onboarding`;
-const PROFILE = `/w/${WORKSPACE}/practice-profile`;
+const PROFILE = `/w/${WORKSPACE}/practices?view=yours`;
 
 /**
  * The member before their first review: no review recorded, nothing that blocks one, and so no

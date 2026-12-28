@@ -27,7 +27,7 @@ const ROW_ACTION_LINES: readonly InfoLine[] = [
 	{
 		term: "Track",
 		icon: TrackIcon,
-		text: "narrows every tab to the records of this record’s review or work, and highlights its row. Press it again to clear it.",
+		text: "narrows the lists here to the records of this record’s review or work, and highlights its row. Press it again to clear it.",
 	},
 	{
 		term: "Trace",

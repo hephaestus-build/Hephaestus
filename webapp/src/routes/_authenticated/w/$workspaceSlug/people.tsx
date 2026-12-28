@@ -23,7 +23,7 @@ import { hasText } from "@/lib/text";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
 
-export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/teams/")({
+export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")({
 	head: pageHead(PAGE_LABELS.teams),
 	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	loader: ({ context, params }) => {

@@ -106,7 +106,7 @@ class ConversationAdmissionTest extends BaseUnitTest {
         assertThatThrownBy(() -> admission.admit(1L, 20L))
                 .isInstanceOf(LlmBudgetNotChosenException.class)
                 .hasMessage("Nobody has chosen a monthly cap for this workspace's own AI provider. "
-                        + "A workspace admin chooses an amount or No limit under AI usage.");
+                        + "A workspace admin chooses an amount or No limit under AI models → Usage and budget.");
         assertThat(meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
                         .count())
                 .isEqualTo(1);
@@ -116,7 +116,7 @@ class ConversationAdmissionTest extends BaseUnitTest {
     void shouldNameTheInstanceAdminWhenNobodyChoseTheSharedModelBudget() {
         assertThat(new LlmBudgetNotChosenException(UsageFundingSource.INSTANCE))
                 .hasMessage("Nobody has chosen a monthly budget for this workspace's shared AI models. "
-                        + "An instance admin chooses an amount or No limit under AI usage.");
+                        + "An instance admin chooses an amount or No limit under AI models → Usage and budget.");
     }
 
     /**

@@ -261,7 +261,7 @@ export function LlmConnectionFields({
 				)}
 				{isEdit && (
 					<FieldDescription>
-						Endpoint, API and authentication cannot change. Add a connection instead.
+						Endpoint, API and authentication cannot change. Add another provider instead.
 					</FieldDescription>
 				)}
 				{hasText(errors.baseUrl) && <FieldError match>{errors.baseUrl}</FieldError>}

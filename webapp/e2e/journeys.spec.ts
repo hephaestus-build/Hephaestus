@@ -16,7 +16,7 @@ test.afterEach(async ({ context }) => context.unrouteAll({ behavior: "ignoreErro
 
 test("a cold load of the practice profile", async ({ page }) => {
 	const cost = await journeyCost(page, "MEMBER", async (journey, step) => {
-		await journey.goto(`/w/${WORKSPACE}/practice-profile`);
+		await journey.goto(`/w/${WORKSPACE}/practices`);
 		await step(PROFILE);
 	});
 	expect(cost).toStrictEqual(budgets.practiceProfile);
@@ -40,7 +40,7 @@ test("a cold load of the feedback list", async ({ page }) => {
 
 test("from the practice profile to Ask Hephaestus", async ({ page }) => {
 	const cost = await journeyCost(page, "MEMBER", async (journey, step) => {
-		await journey.goto(`/w/${WORKSPACE}/practice-profile`);
+		await journey.goto(`/w/${WORKSPACE}/practices`);
 		await step(PROFILE);
 		await journey.getByRole("link", { name: "Ask Hephaestus" }).first().click();
 		await expect(journey).toHaveURL(new RegExp(`/w/${WORKSPACE}/conversation`, "u"));

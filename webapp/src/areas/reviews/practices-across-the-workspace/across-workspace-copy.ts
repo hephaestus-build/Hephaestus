@@ -59,7 +59,7 @@ export const windowPhrase = (window: AcrossWorkspaceWindow): string => WINDOW_DE
 export const windowHeading = (window: AcrossWorkspaceWindow): string => WINDOW_DEFS[window].label;
 
 /** One action from the group's header and from each practice row, so one label. */
-export const OPEN_IN_YOUR_PROFILE = "Open in your Practice profile";
+export const OPEN_IN_YOUR_PROFILE = "Open on your Practices page";
 
 /** The page's one visible line under its title; {@link PAGE_INTRO} says the rest behind an (i). */
 export const PAGE_INTRO_SHORT = "Where the developers in this workspace stand. Not a grade.";
@@ -74,7 +74,7 @@ export const PAGE_INTRO: readonly InfoLine[] = [
 		term: "Not a grade:",
 		text: "each standing comes from AI review of their work and can be wrong.",
 	},
-	{ term: "Your next step:", text: "it is in your Practice profile." },
+	{ term: "Your next step:", text: "it is on your Practices page." },
 ];
 
 /** The overview failed: the bars and the practice groups' levels have nothing to show. */

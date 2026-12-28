@@ -18,7 +18,10 @@ import {
 	testQueryClient,
 } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/w/acme/teams", "/w/globex/teams"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/w/acme/people", "/w/globex/people"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 const FAILED = "We could not load teams";
 const NONE = /No teams yet/u;
@@ -65,9 +68,9 @@ function member() {
 }
 
 testReadRetry({
-	path: "/w/acme/teams",
+	path: "/w/acme/people",
 	endpoint: "*/workspaces/acme/teams",
-	heading: "Teams",
+	heading: "People",
 	loaded: { role: "heading", name: "Frontend" },
 	refusalTitle: "You do not have access to teams",
 	prepare: member,
@@ -85,7 +88,7 @@ async function refreshWith(answer: () => Response) {
 			refreshing ? answer() : HttpResponse.json([team(1, "Frontend", "Jane Doe")]),
 		),
 	);
-	const { queryClient } = renderRouteAtWithRouter("/w/acme/teams");
+	const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
 	refreshing = true;
 	await act(async () =>
@@ -147,7 +150,7 @@ describe("a refresh of the teams page", () => {
 				return HttpResponse.json({ type: "about:blank", status: 503 }, { status: 503 });
 			}),
 		);
-		const { queryClient } = renderRouteAtWithRouter("/w/acme/teams");
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
 		await act(async () =>
 			queryClient.invalidateQueries({
@@ -198,7 +201,7 @@ describe("the teams page", () => {
 				once: true,
 			}),
 		);
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 
 		await screen.findByText(FAILED, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(NONE)).toBeNull();
@@ -210,7 +213,7 @@ describe("the teams page", () => {
 	it("says there are no teams when the workspace has none", async () => {
 		member();
 		server.use(http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])));
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 
 		await screen.findByText(NONE, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(FAILED)).toBeNull();
@@ -230,10 +233,10 @@ describe("the teams page", () => {
 				HttpResponse.json([team(2, "Platform", "Bob Smith")]),
 			),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/teams");
+		const { router } = renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
 
-		await act(async () => router.history.push("/w/globex/teams"));
+		await act(async () => router.history.push("/w/globex/people"));
 		await screen.findByText(FAILED, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("heading", { name: "Frontend" })).toBeNull();
 		expect(screen.queryByText("Jane Doe")).toBeNull();
@@ -260,7 +263,7 @@ it("reads its teams when a link to it is pointed at, and opens on them", async (
 	);
 	// The app's freshness: the page reuses the teams that the hover read instead of reading them again.
 	const { router } = renderRouteAtWithRouter(
-		"/w/globex/teams",
+		"/w/globex/people",
 		testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
 	);
 	await screen.findByText(NONE, undefined, ROUTE_RENDER_WAIT);
@@ -268,12 +271,15 @@ it("reads its teams when a link to it is pointed at, and opens on them", async (
 
 	// What hover intent on a link to the page does.
 	await act(async () => {
-		await router.preloadRoute({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "acme" } });
+		await router.preloadRoute({
+			to: "/w/$workspaceSlug/people",
+			params: { workspaceSlug: "acme" },
+		});
 	});
 	await waitFor(() => expect(reads).toStrictEqual(["globex", "acme"]));
 
 	await act(async () => {
-		await router.navigate({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "acme" } });
+		await router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "acme" } });
 	});
 	await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
 	expect(reads).toStrictEqual(["globex", "acme"]);
@@ -297,7 +303,7 @@ describe("your team projects", () => {
 		teamsPage(true);
 		const id = "c1000000-0000-4000-8000-000000000001";
 		server.use(http.get(OWN, () => HttpResponse.json([{ id, name: "Wayfinding" }])));
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 
 		const link = await screen.findByRole("link", { name: "Team Wayfinding" }, ROUTE_RENDER_WAIT);
 		expect(link.getAttribute("href")).toBe(`/w/acme/team-projects/${id}`);
@@ -315,7 +321,7 @@ describe("your team projects", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 
 		await user.click(
 			await screen.findByRole("button", { name: "Leave Team Wayfinding" }, ROUTE_RENDER_WAIT),
@@ -349,7 +355,7 @@ describe("your team projects", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAtWithRouter("/w/acme/teams");
+		renderRouteAtWithRouter("/w/acme/people");
 
 		await user.click(
 			await screen.findByRole("button", { name: "Leave Team Wayfinding" }, ROUTE_RENDER_WAIT),
@@ -369,7 +375,7 @@ describe("your team projects", () => {
 	it("shows nothing to a reader in no team while the team mentor is off", async () => {
 		teamsPage(false);
 		server.use(http.get(OWN, () => HttpResponse.json([])));
-		const { queryClient } = renderRouteAtWithRouter("/w/acme/teams");
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
 
 		await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0), ROUTE_RENDER_WAIT);

@@ -12,7 +12,8 @@ export function useWorkspaceSwitcher() {
 		Object.keys(params).every((parameter) => parameter === "workspaceSlug");
 
 	// The destination route's search middleware runs after this updater, so clearing the search leaves
-	// each route to declare which of its own options are portable through `retainSearchParams`.
+	// each route to declare which of its own options are portable through `retainSearchParams`. The open
+	// tab stays here instead: a retained `view` would follow the reader from Work into Practices.
 	return async (workspace: { displayName: string; workspaceSlug: string }) => {
 		const { displayName, workspaceSlug } = workspace;
 		if (workspaceSlug === currentWorkspaceSlug) {
@@ -23,7 +24,7 @@ export function useWorkspaceSwitcher() {
 			await navigate({
 				to: ".",
 				params: { workspaceSlug },
-				search: () => ({}),
+				search: ({ view }) => ({ view }),
 				replace: true,
 			});
 			return;

@@ -56,7 +56,7 @@ export function InstanceOperatorStatementCard({
 				/>
 				<CardDescription>
 					Tell people who runs this instance and where to get help. Anyone signed in can read this
-					in User settings before joining a workspace.
+					in Your settings before joining a workspace.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>

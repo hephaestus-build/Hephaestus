@@ -243,7 +243,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         assertThat(message.subject()).isEqualTo("Slack no longer accepts the connection to Owned");
         assertThat(message.text())
                 .contains(
-                        "It deletes them, and the practice results and feedback that came from them, on the date that Administration → Integrations → Slack shows. To keep them, connect the same Slack workspace before that date.");
+                        "It deletes them, and the practice results and feedback that came from them, on the date that Integrations → Slack shows. To keep them, connect the same Slack workspace before that date.");
     }
 
     @ParameterizedTest

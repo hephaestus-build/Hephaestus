@@ -476,7 +476,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             UUID probe = UUID.randomUUID();
             var blocked = gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody());
             assertThat(blocked.refusal()).isEqualTo("BUDGET");
-            assertThat(blocked.body()).isEqualTo("The installation budget blocked this test. Check AI usage.");
+            assertThat(blocked.body())
+                    .isEqualTo("The installation budget blocked this test. Check AI models → Usage and budget.");
             assertThat(upstream.getRequestCount()).isZero();
             String sql = "SELECT pricing_state FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?";
             assertThat(jdbc.queryForList(sql, String.class, probe)).isEmpty();

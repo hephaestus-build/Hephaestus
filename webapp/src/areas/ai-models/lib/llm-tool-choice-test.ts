@@ -27,7 +27,7 @@ type Catalog = "instance" | "workspace";
 
 function testErrorMessage(error: string | undefined, catalog: Catalog): string {
 	if (error === "BUDGET" && catalog === "instance") {
-		return "The installation budget blocked this test. Check AI usage.";
+		return "The installation budget blocked this test. Check Usage and budget.";
 	}
 	return (
 		(error === undefined ? undefined : TEST_ERROR_MESSAGES.get(error)) ??

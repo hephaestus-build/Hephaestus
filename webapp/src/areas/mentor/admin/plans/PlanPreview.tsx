@@ -44,8 +44,8 @@ export function PlanPreview({ saved, state, outdated }: PlanPreviewProps) {
 	return (
 		<div className="space-y-4">
 			<p className="max-w-2xl text-sm text-muted-foreground">
-				These four people are invented. They are not members of this workspace, and nobody gets a
-				message. The preview counts moments only.
+				Hephaestus does not write at the moments of a plan yet. The preview counts when it would,
+				for four invented people who are not members of this workspace.
 			</p>
 			{state.status === "problems" && (
 				<p className="text-sm">

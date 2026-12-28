@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
 import { ROUTER_SEARCH } from "@/lib/router-search";
-import { Route as workspaceActivityRoute } from "@/routes/_authenticated/w/$workspaceSlug/workspace-activity";
+import { Route as workRoute } from "@/routes/_authenticated/w/$workspaceSlug/work";
 
 import { useWorkspaceSwitcher } from "./use-workspace-switcher";
 
@@ -77,10 +77,10 @@ function renderRoute(initialEntry: string, path: string, { mountAtRoot = false }
 	// a switch is the thing under test, so a key added to the retain list is tested here too.
 	const activityRoute = createRoute({
 		getParentRoute: () => workspaceRoute,
-		path: "workspace-activity",
+		path: "work",
 		component: () => null,
-		validateSearch: workspaceActivityRoute.options.validateSearch,
-		search: workspaceActivityRoute.options.search,
+		validateSearch: workRoute.options.validateSearch,
+		search: workRoute.options.search,
 	});
 	const router = createRouter({
 		...ROUTER_SEARCH,
@@ -125,44 +125,44 @@ describe("useWorkspaceSwitcher", () => {
 	beforeEach(() => vi.clearAllMocks());
 
 	it("keeps a portable route", async () => {
-		const router = renderRoute("/w/alpha/teams?tab=members", "teams");
+		const router = renderRoute("/w/alpha/people?tab=members", "people");
 
 		await clickWorkspaceSwitch();
 
-		await waitFor(() => expect(router.state.location.href).toBe("/w/beta/teams"));
+		await waitFor(() => expect(router.state.location.href).toBe("/w/beta/people"));
 		expect(toast.info).not.toHaveBeenCalled();
 	});
 
-	it("clears workspace activity's team and keeps its range", async () => {
-		const router = renderRoute("/w/alpha/workspace-activity?range=30d&team=5", "teams", {
+	it("clears the team and keeps the open tab and the range", async () => {
+		const router = renderRoute("/w/alpha/work?view=workspace&range=30d&team=5", "people", {
 			mountAtRoot: true,
 		});
 
 		await clickWorkspaceSwitch();
 
 		await waitFor(() =>
-			expect(router.state.location.href).toBe("/w/beta/workspace-activity?range=30d"),
+			expect(router.state.location.href).toBe("/w/beta/work?view=workspace&range=30d"),
 		);
 	});
 
 	it("keeps a portable route when the switcher is mounted above every match", async () => {
-		const router = renderRoute("/w/alpha/teams?tab=members", "teams", { mountAtRoot: true });
+		const router = renderRoute("/w/alpha/people?tab=members", "people", { mountAtRoot: true });
 
 		await clickWorkspaceSwitch();
 
-		await waitFor(() => expect(router.state.location.href).toBe("/w/beta/teams"));
+		await waitFor(() => expect(router.state.location.href).toBe("/w/beta/people"));
 		expect(toast.info).not.toHaveBeenCalled();
 	});
 
 	it("switches back to the workspace it came from", async () => {
-		const router = renderRoute("/w/alpha/teams?tab=members", "teams");
+		const router = renderRoute("/w/alpha/people?tab=members", "people");
 		const user = userEvent.setup();
 
 		await clickWorkspaceSwitch();
-		await waitFor(() => expect(router.state.location.href).toBe("/w/beta/teams"));
+		await waitFor(() => expect(router.state.location.href).toBe("/w/beta/people"));
 		await user.click(await screen.findByRole("button", { name: "Keep workspace" }));
 
-		await waitFor(() => expect(router.state.location.href).toBe("/w/alpha/teams"));
+		await waitFor(() => expect(router.state.location.href).toBe("/w/alpha/people"));
 	});
 
 	it("falls back to workspace home from a member", async () => {

@@ -29,19 +29,19 @@ export function usePracticeFocusSwitch(workspaceSlug: string): PracticeFocusSwit
 	return {
 		toProfile: (focus) => {
 			void navigate({
-				to: "/w/$workspaceSlug/practice-profile",
+				to: "/w/$workspaceSlug/practices",
 				params: { workspaceSlug },
-				search: { detail: profileStackOf(focus).map(detailStackKey) },
+				search: { view: "yours", detail: profileStackOf(focus).map(detailStackKey) },
 				resetScroll: false,
 				...history(),
 			});
 		},
 		toWorkspace: (focus) => {
 			void navigate({
-				to: "/w/$workspaceSlug/practices-across-the-workspace",
+				to: "/w/$workspaceSlug/practices",
 				params: { workspaceSlug },
 				// Nothing of the profile's search goes along; the workspace page opens at its default window.
-				search: workspaceSearchOf(focus),
+				search: { view: "workspace", ...workspaceSearchOf(focus) },
 				resetScroll: false,
 				...history(),
 			});

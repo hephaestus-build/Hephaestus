@@ -110,7 +110,7 @@ export const Default = meta.story({
 		await canvas.findByText("18 pieces of feedback.");
 		// The same order as on every tab: the scope, which applies to every tab, with the time order
 		// after its date, then this list's own facets, all in one row.
-		const scope = canvas.getByRole("group", { name: "Applies to every tab" });
+		const scope = canvas.getByRole("group", { name: "Scope" });
 		await expect(facets(scope, ["Group", "Practice"])).toStrictEqual(["Group", "Practice"]);
 		within(scope).getByRole("button", { name: "Composed" });
 		within(scope).getByRole("combobox", { name: /Sort/u });

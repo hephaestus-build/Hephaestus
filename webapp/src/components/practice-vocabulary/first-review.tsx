@@ -188,7 +188,7 @@ export function firstReviewContent(
 					) : (
 						itemName(item)
 					)}
-					. {firstReviewSentences(activeReview)} Its result appears on your Practice profile when it
+					. {firstReviewSentences(activeReview)} Its result appears on your Practices page when it
 					finishes.
 				</>
 			),
@@ -250,7 +250,7 @@ export function firstReviewContent(
 						</div>
 					)}
 					<p>
-						Reviews also depend on repository and practice settings. Your Practice profile shows a
+						Reviews also depend on repository and practice settings. Your Practices page shows a
 						feedback card when reviews find the same problem in two pieces of your work.
 					</p>
 				</>

@@ -47,6 +47,9 @@ function WorkspaceIdentity({
 				{login !== undefined && login !== name.trim() && (
 					<span className="text-xs text-muted-foreground">{login}</span>
 				)}
+				{workspace?.status === "SUSPENDED" && (
+					<span className="text-xs text-warning">Suspended</span>
+				)}
 			</div>
 		</>
 	);

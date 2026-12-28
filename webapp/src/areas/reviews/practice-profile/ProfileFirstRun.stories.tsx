@@ -43,7 +43,7 @@ const { adminLinks: ADMIN_LINKS } = firstReviewLinks({
 
 const SETUP_SUMMARY_HREF = `/w/${WORKSPACE}/admin/settings`;
 const REVIEW_SCOPE_HREF = `/w/${WORKSPACE}/admin/practices/review?section=automated-review`;
-const ACTIVITY_HREF = `/w/${WORKSPACE}/activity`;
+const ACTIVITY_HREF = `/w/${WORKSPACE}/work?view=yours`;
 const AI_CHOICE_HREF = `/w/${WORKSPACE}/onboarding?returnTo=${RETURN_TO}`;
 
 /**
@@ -163,7 +163,7 @@ export const FirstReviewRunning = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Your first review is running")).toBeVisible();
 		await expect(
-			canvas.getByText(/appears on your Practice profile when it finishes/u),
+			canvas.getByText(/appears on your Practices page when it finishes/u),
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /#12/u })).toHaveAttribute(
 			"href",

@@ -32,7 +32,12 @@ const PAGE_TOOLS = new Set(["act", "open_page", "query", "snapshot"]);
 
 beforeAll(async () => {
 	// A switch of the workspace lands on its Activity page, so its code loads here too.
-	await loadRouteCode("/settings", "/w/acme/conversation", "/w/acme/teams", "/w/acme/activity");
+	await loadRouteCode(
+		"/settings",
+		"/w/acme/conversation",
+		"/w/acme/people",
+		"/w/acme/work?view=yours",
+	);
 	await import("@/lib/page-tools/browser-tools");
 	await pageBridge();
 }, ROUTE_RENDER_WAIT.timeout);
@@ -247,7 +252,7 @@ describe("what the page tools read after a switch of the workspace", () => {
 			"Only for Acme",
 		);
 		await act(async () =>
-			router.navigate({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "acme" } }),
+			router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "acme" } }),
 		);
 		await waitFor(() => expect(composer.isConnected).toBe(false), ROUTE_RENDER_WAIT);
 
@@ -256,7 +261,7 @@ describe("what the page tools read after a switch of the workspace", () => {
 		);
 		await user.click(await screen.findByRole("menuitem", { name: /Beta/u }));
 		await waitFor(
-			() => expect(router.state.location.pathname).toBe("/w/beta/teams"),
+			() => expect(router.state.location.pathname).toBe("/w/beta/people"),
 			ROUTE_RENDER_WAIT,
 		);
 		await registeredTools();
@@ -289,7 +294,7 @@ function recordRequests(): { requests: Set<string>; stop: () => void } {
 /** The page that a navigation reached has rendered and asks for nothing more. */
 async function settledAt(path: string, router: { state: { location: { pathname: string } } }) {
 	await waitFor(() => expect(router.state.location.pathname).toBe(path), ROUTE_RENDER_WAIT);
-	await waitFor(() => expect(document.title).toContain("Teams"), ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(document.title).toContain("People"), ROUTE_RENDER_WAIT);
 	await act(async () => {
 		await nextFrame();
 		await nextFrame();
@@ -305,8 +310,8 @@ describe("open_page", () => {
 		const byClick = renderRouteAtWithRouter("/settings");
 		await registeredTools();
 		const clicked = recordRequests();
-		await user.click(await screen.findByRole("link", { name: "Teams" }, ROUTE_RENDER_WAIT));
-		await settledAt("/w/acme/teams", byClick.router);
+		await user.click(await screen.findByRole("link", { name: "People" }, ROUTE_RENDER_WAIT));
+		await settledAt("/w/acme/people", byClick.router);
 		clicked.stop();
 		// Unmounting the first app unregisters its tools, so the next open_page is the second app's.
 		cleanup();
@@ -316,7 +321,7 @@ describe("open_page", () => {
 		await registeredTools();
 		const opened = recordRequests();
 		expect(liveOpenPage().execute({ page: "teams" })).toMatchObject({ ok: true });
-		await settledAt("/w/acme/teams", byTool.router);
+		await settledAt("/w/acme/people", byTool.router);
 		opened.stop();
 
 		const extra = [...opened.requests].filter((request) => !clicked.requests.has(request));

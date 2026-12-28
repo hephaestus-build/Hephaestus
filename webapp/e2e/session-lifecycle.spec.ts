@@ -63,7 +63,7 @@ async function shortenRenewalDeadline(page: Page) {
 async function scheduleRenewal(page: Page) {
 	await shortenRenewalDeadline(page);
 	await page.goto("/settings");
-	await expect(page.getByRole("heading", { name: "User settings", exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Your settings", exact: true })).toBeVisible();
 }
 
 async function holdRenewal(context: BrowserContext, request: APIRequestContext) {
@@ -291,7 +291,7 @@ test("signing out in another tab cannot be undone by a delayed renewal response"
 	await scheduleRenewal(page);
 	const other = await context.newPage();
 	await other.goto("/settings");
-	await expect(other.getByRole("heading", { name: "User settings", exact: true })).toBeVisible();
+	await expect(other.getByRole("heading", { name: "Your settings", exact: true })).toBeVisible();
 	await page.clock.fastForward(61_000);
 	await held.processed;
 	try {
@@ -336,7 +336,7 @@ test("a cold identity outage shows the existing retry screen instead of signing 
 	await expect(page).toHaveURL(/\/settings$/u);
 	await page.unroute("**/user");
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
-	await expect(page.getByRole("heading", { name: "User settings", exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Your settings", exact: true })).toBeVisible();
 });
 
 async function postRetiredEndpoint(page: Page, context: BrowserContext, path: string) {

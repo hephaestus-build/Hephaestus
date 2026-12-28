@@ -819,7 +819,7 @@ function technicalFacts(workspaceSlug: string, review: ReviewDetail): TechnicalF
 					<InlineLink
 						render={<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />}
 					>
-						AI usage
+						Usage and budget
 					</InlineLink>
 				</>
 			),

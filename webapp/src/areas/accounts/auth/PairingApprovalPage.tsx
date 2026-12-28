@@ -273,7 +273,7 @@ function RequestStep({
 					<li>Change only work submitted through an editor.</li>
 				</ul>
 				<p className="text-muted-foreground">
-					To disconnect the editor, sign it out in User settings under Active sessions.
+					To disconnect the editor, sign it out in Your settings under Active sessions.
 				</p>
 			</div>
 			<AlertRegion>

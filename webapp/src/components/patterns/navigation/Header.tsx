@@ -1,10 +1,12 @@
 import { TagIcon } from "@primer/octicons-react";
 import { Link } from "@tanstack/react-router";
-import { ListChecks, LogOut, UserRoundCog } from "lucide-react";
+import { ListChecks, LogOut, ShieldCheck, SunMoon } from "lucide-react";
 import { useRef } from "react";
 import { accountPages } from "@/lib/commands/member-pages";
+import { reportsWaiting } from "@/lib/commands/reports-waiting";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { memberPageIcons } from "./member-page-icons";
+import { useTheme } from "@/runtime/theme/ThemeContext";
+import { pageIcons } from "./page-icons";
 
 import { cn } from "cn";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
@@ -18,7 +20,12 @@ import {
 	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuLabel,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
 	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
@@ -51,6 +58,10 @@ export interface HeaderProps {
 	feedbackDialog?: React.ReactNode;
 	/** Whether the account menu links to the reader's Get started page in this workspace. */
 	showGetStarted?: boolean;
+	/** An instance admin reaches instance administration from the account menu. */
+	isAppAdmin?: boolean;
+	/** Product feedback that waits for an instance admin. */
+	waitingReports?: number;
 	onLogin: () => void;
 	onLogout: () => void;
 	/** Reads the session again when the server could not answer. */
@@ -71,6 +82,8 @@ export default function Header({
 	commandPalette,
 	feedbackDialog,
 	showGetStarted = false,
+	isAppAdmin = false,
+	waitingReports = 0,
 	avatarUrl,
 	onLogin,
 	onLogout,
@@ -185,7 +198,7 @@ export default function Header({
 				)}
 				{isAuthenticated ? commandPalette : null}
 				{isAuthenticated ? feedbackDialog : null}
-				<ModeToggle />
+				{!isAuthenticated && <ModeToggle />}
 				<div className="flex items-center gap-1 sm:gap-2">
 					{isAuthenticated && (
 						<div className="flex items-center gap-1 sm:gap-2">
@@ -245,23 +258,32 @@ export default function Header({
 											</DropdownMenuItem>
 										)}
 										{accountPages(workspaceSlug).map(({ id, link }) => {
-											const Icon = memberPageIcons[id];
+											const Icon = pageIcons[id];
 											return (
 												<DropdownMenuItem key={id} render={<Link {...link} />}>
-													<Icon aria-hidden />
+													{Icon && <Icon aria-hidden />}
 													<span>{PAGE_LABELS[id]}</span>
 												</DropdownMenuItem>
 											);
 										})}
 									</DropdownMenuGroup>
 									<DropdownMenuSeparator />
-									<DropdownMenuItem
-										render={<Link to="/settings" search={{ chromeWorkspace: workspaceSlug }} />}
-									>
-										<UserRoundCog aria-hidden />
-										<span>{PAGE_LABELS["user-settings"]}</span>
-									</DropdownMenuItem>
-
+									<ThemeMenu />
+									{isAppAdmin && (
+										<DropdownMenuItem
+											render={<Link to="/admin" search={{ chromeWorkspace: workspaceSlug }} />}
+										>
+											<ShieldCheck aria-hidden />
+											<span>{PAGE_LABELS["instance-administration"]}</span>
+											{waitingReports > 0 && (
+												<Badge variant="secondary" className="ms-auto">
+													<span aria-hidden>{waitingReports > 99 ? "99+" : waitingReports}</span>
+													<span className="sr-only">, {reportsWaiting(waitingReports)}</span>
+												</Badge>
+											)}
+										</DropdownMenuItem>
+									)}
+									<DropdownMenuSeparator />
 									<DropdownMenuItem onSelect={onLogout}>
 										<LogOut aria-hidden />
 										<span>Sign out</span>
@@ -306,5 +328,24 @@ export default function Header({
 				</div>
 			</div>
 		</header>
+	);
+}
+
+function ThemeMenu() {
+	const { theme, setTheme } = useTheme();
+	return (
+		<DropdownMenuSub>
+			<DropdownMenuSubTrigger>
+				<SunMoon aria-hidden />
+				<span>Theme</span>
+			</DropdownMenuSubTrigger>
+			<DropdownMenuSubContent>
+				<DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+					<DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+					<DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+					<DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
+				</DropdownMenuRadioGroup>
+			</DropdownMenuSubContent>
+		</DropdownMenuSub>
 	);
 }

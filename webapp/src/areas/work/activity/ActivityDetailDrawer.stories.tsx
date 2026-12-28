@@ -55,7 +55,7 @@ const meta = preview.meta({
 	args: {
 		stack: [],
 		onClose: fn(),
-		pageLabel: "Workspace activity",
+		pageLabel: "Work",
 		providerType: "GITHUB",
 		period: { kind: "preset", preset: "90d" },
 		owner: {

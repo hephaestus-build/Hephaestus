@@ -56,7 +56,7 @@ const meta = preview.meta({
 	args: {
 		path: {
 			behind: [
-				{ label: "Practice profile", depth: 0 },
+				{ label: "Practices", depth: 0 },
 				{ label: "Reviews of your work", depth: 1 },
 			],
 			onClose: fn(),

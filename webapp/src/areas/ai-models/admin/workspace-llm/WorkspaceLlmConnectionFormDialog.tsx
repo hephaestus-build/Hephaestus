@@ -128,7 +128,7 @@ function WorkspaceLlmConnectionFormDialogContent({
 							<FieldLabel>Active</FieldLabel>
 							<FieldDescription>
 								{isEdit
-									? "Turn off to stop new requests using this connection."
+									? "Turn off to stop new requests to this provider."
 									: "Starts inactive. Turn it on after you add a priced model."}
 							</FieldDescription>
 						</FieldContent>

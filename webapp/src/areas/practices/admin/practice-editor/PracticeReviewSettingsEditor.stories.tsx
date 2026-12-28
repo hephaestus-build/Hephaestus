@@ -81,7 +81,7 @@ export const Issue = meta.story({
 		await expect(strip.getByRole("checkbox", { name: "Details changed every time" })).toBeChecked();
 		// An issue is never a draft, so the question is not asked.
 		await expect(canvas.queryByRole("checkbox", { name: "Draft" })).toBeNull();
-		await expect(canvas.getByText(/sees the result on their Practice profile/u)).toBeVisible();
+		await expect(canvas.getByText(/sees the result on their Practices page/u)).toBeVisible();
 	},
 });
 

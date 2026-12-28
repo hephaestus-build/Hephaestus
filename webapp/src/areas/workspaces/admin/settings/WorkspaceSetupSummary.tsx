@@ -146,8 +146,7 @@ function RecentWorkNote({ workspaceSlug }: { workspaceSlug: string }) {
 			>
 				Review recent work
 			</InlineLink>
-			. Members see results on their Practice profiles. Hephaestus withholds feedback on merged
-			work.
+			. Members see results on their Practices pages. Hephaestus withholds feedback on merged work.
 		</ItemDescription>
 	);
 }

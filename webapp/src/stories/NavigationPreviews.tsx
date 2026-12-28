@@ -364,7 +364,7 @@ export const navigationPreviews = {
 			<SheetContent>
 				<SheetHeader>
 					<SheetTitle>Invitation links</SheetTitle>
-					<SheetDescription>Workspace settings changed</SheetDescription>
+					<SheetDescription>Settings changed</SheetDescription>
 				</SheetHeader>
 				<SheetBody aria-label="Expiration changes">
 					<DescriptionList>

@@ -904,7 +904,7 @@ describe("the way to a review an accepted ask created", () => {
 
 	it("asks from a row of the filtered table on one key press, and says why an ask over the budget started nothing", async () => {
 		const budgetSpent =
-			"This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why, and how to resume, under AI usage.";
+			"This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why, and how to resume, under AI models → Usage and budget.";
 		const answer = deferred();
 		// Read again after the ask, the filtered list still holds only the old review.
 		serveReviews({ [NEW_ID]: () => HttpResponse.json(reviewAs(NEW_ID, "COMPLETE")) }, [

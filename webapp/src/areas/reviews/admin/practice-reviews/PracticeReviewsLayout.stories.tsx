@@ -2,7 +2,6 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { PageBack, workspaceSettingsBackParent } from "@/components/patterns/details/PageBack";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
@@ -22,7 +21,6 @@ const meta = preview.meta({
 	},
 	args: {
 		workspaceSlug: "demo",
-		back: <PageBack parent={workspaceSettingsBackParent("demo")} />,
 		children: <p className="text-sm text-muted-foreground">The section renders here.</p>,
 	},
 	argTypes: { children: { control: false } },
@@ -64,26 +62,26 @@ const TRACKING = (
 	/>
 );
 
-/** The row above the tabs, the tabs, and the tab's own filters below them, in document order. */
+/** The tabs, the row of the scope below them, and the tab's own filters, in document order. */
 function layoutOf(canvas: StoryContext["canvas"]) {
-	const scope = canvas.getByRole("group", { name: "Applies to every tab" });
-	const sections = canvas.getByRole("navigation", { name: "Practice review sections" });
+	const scope = canvas.getByRole("group", { name: "Applies to every list" });
+	const sections = canvas.getByRole("navigation", { name: "Reviews" });
 	const filters = canvas.getByRole("group", { name: "Filters" });
 	return { scope, sections, filters };
 }
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Practice reviews");
-		const sections = within(canvas.getByRole("navigation", { name: "Practice review sections" }));
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Reviews");
+		const sections = within(canvas.getByRole("navigation", { name: "Reviews" }));
 		await expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([
 			"Overview",
-			"Reviews",
+			"All reviews",
 			"Observations",
 			"Problems",
-			"Feedback",
+			"Settings",
 		]);
-		await expect(sections.getByRole("link", { name: "Reviews" })).toHaveAttribute(
+		await expect(sections.getByRole("link", { name: "All reviews" })).toHaveAttribute(
 			"href",
 			"/w/demo/admin/practices/reviews",
 		);
@@ -91,19 +89,19 @@ export const Default = meta.story({
 	},
 });
 
-export const ScopeAboveTheTabs = meta.story({
+export const ScopeBelowTheTabs = meta.story({
 	args: { children: <ResultsTab search={UNFILTERED} /> },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
 	play: async ({ canvas }) => {
 		const { scope, sections, filters } = layoutOf(canvas);
-		await expect(precedes(scope, sections)).toBe(true);
-		await expect(precedes(sections, filters)).toBe(true);
-		canvas.getByText("Applies to every tab");
+		await expect(precedes(sections, scope)).toBe(true);
+		await expect(precedes(scope, filters)).toBe(true);
+		canvas.getByText("Applies to every list");
 		for (const name of ["Group", "Practice"]) {
 			within(scope).getByRole("combobox", { name });
 		}
 		within(scope).getByRole("button", { name: "Recorded" });
-		// The time order follows the date it orders by, so it holds for every tab.
+		// The time order follows the date it orders by, so it holds for every list.
 		await expect(within(scope).getByRole("combobox", { name: /Sort/u })).toHaveTextContent(
 			"Newest first",
 		);
@@ -120,14 +118,14 @@ export const ScopeAboveTheTabs = meta.story({
 
 /**
  * A scope and a tracked record: "Clear scope", the tracked review, "Stop tracking" and "Show trace"
- * are all in the row above the tabs. Only the tab's own filters are below them.
+ * are all in the row below the tabs. The tab's own filters come after it.
  */
 export const ScopeAndTracking = meta.story({
 	args: { children: <ResultsTab search={SCOPED} />, selection: TRACKING },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
 	play: async ({ canvas }) => {
 		const { scope, sections, filters } = layoutOf(canvas);
-		await expect(precedes(scope, sections)).toBe(true);
+		await expect(precedes(sections, scope)).toBe(true);
 		within(scope).getByRole("button", { name: "Clear scope" });
 		await expect(within(scope).getByRole("button", { name: /Recorded/u })).toHaveTextContent(
 			"1 Sep – 10 Sep 2026",
@@ -160,7 +158,7 @@ export const OldestFirstFromTheScope = meta.story({
 
 /**
  * The overview applies none of the scope. The scope it keeps for the next tab shows in the same row
- * above the tabs, as muted pills, and so does the tracked record.
+ * below the tabs, as muted pills, and so does the tracked record.
  */
 export const OverviewKeepsTheScope = meta.story({
 	args: {
@@ -183,10 +181,8 @@ export const OverviewKeepsTheScope = meta.story({
 		selection: TRACKING,
 	},
 	play: async ({ canvas }) => {
-		const scope = canvas.getByRole("group", { name: "Applies to every tab" });
-		await expect(
-			precedes(scope, canvas.getByRole("navigation", { name: "Practice review sections" })),
-		).toBe(true);
+		const scope = canvas.getByRole("group", { name: "Applies to every list" });
+		await expect(precedes(canvas.getByRole("navigation", { name: "Reviews" }), scope)).toBe(true);
 		await expect(within(scope).getAllByText("Not applied on the overview")).toHaveLength(2);
 		within(scope).getByRole("button", { name: "Clear scope" });
 		within(scope).getByRole("group", { name: "Selection" });
@@ -206,7 +202,7 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const { scope, sections } = layoutOf(canvas);
-		await expect(precedes(scope, sections)).toBe(true);
+		await expect(precedes(sections, scope)).toBe(true);
 		await expectNoPageOverflow();
 	},
 });
@@ -216,16 +212,16 @@ export const Reflow = meta.story({
  * mark; a section is a link, never a `tab`.
  */
 export const CurrentSection = meta.story({
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/feedback" } },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/problems" } },
 	play: async ({ canvas }) => {
-		const sections = within(canvas.getByRole("navigation", { name: "Practice review sections" }));
-		await expect(sections.getByRole("link", { name: "Feedback" })).toHaveAttribute(
+		const sections = within(canvas.getByRole("navigation", { name: "Reviews" }));
+		await expect(sections.getByRole("link", { name: "Problems" })).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
 		// Overview's address is a prefix of every other section's, so it is the one a fuzzy match would
 		// also mark.
-		for (const name of ["Overview", "Reviews", "Observations", "Problems"]) {
+		for (const name of ["Overview", "All reviews", "Observations", "Settings"]) {
 			await expect(sections.getByRole("link", { name })).not.toHaveAttribute("aria-current");
 		}
 		await expect(sections.queryByRole("tab")).not.toBeInTheDocument();
@@ -234,35 +230,35 @@ export const CurrentSection = meta.story({
 
 /**
  * Each list tab carries how many it holds under the shared scope, with thousands separated and
- * figures of one width, so the counts line up as they change. A screen reader hears "Reviews, 1,688".
- * The overview is not a list and has no count.
+ * figures of one width, so the counts line up as they change. A screen reader hears "All reviews, 1,688".
+ * The overview and the settings are not lists and have no count.
  */
 export const TabCounts = meta.story({
 	args: {
 		children: <ResultsTab search={SCOPED} />,
-		counts: { reviews: 1688, results: 13_308, problems: 4210, feedback: 1951 },
+		counts: { reviews: 1688, results: 13_308, problems: 4210 },
 	},
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
 	play: async ({ canvas }) => {
-		const sections = within(canvas.getByRole("navigation", { name: "Practice review sections" }));
+		const sections = within(canvas.getByRole("navigation", { name: "Reviews" }));
 		await expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([
 			"Overview",
-			"Reviews 1,688",
+			"All reviews 1,688",
 			"Observations 13,308",
 			"Problems 4,210",
-			"Feedback 1,951",
+			"Settings",
 		]);
 		await expect(sections.getByRole("link", { name: "Observations, 13,308" })).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
-		sections.getByRole("link", { name: "Reviews, 1,688" });
+		sections.getByRole("link", { name: "All reviews, 1,688" });
 		sections.getByRole("link", { name: "Problems, 4,210" });
-		sections.getByRole("link", { name: "Feedback, 1,951" });
 		await expect(sections.getByText("13,308")).toHaveClass("tabular-nums");
 	},
 });
 
+/** The counts arrive after the tabs. A count of up to three digits moves none of them. */
 export const TabCountsLoading = meta.story({
 	args: { counts: { results: 0 } },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
@@ -270,29 +266,41 @@ export const TabCountsLoading = meta.story({
 	play: async ({ args, canvas, mount }) => {
 		await mount();
 		await document.fonts.ready;
-		const navigation = () => canvas.getByRole("navigation", { name: "Practice review sections" });
+		const navigation = () => canvas.getByRole("navigation", { name: "Reviews" });
 		const bounds = () =>
 			[navigation(), ...within(navigation()).getAllByRole("link")].map((element) => {
 				const { x, y, width, height } = element.getBoundingClientRect();
 				return { x, y, width, height };
 			});
 		const sections = within(navigation());
-		sections.getByRole("link", { name: "Reviews" });
+		sections.getByRole("link", { name: "All reviews" });
 		sections.getByRole("link", { name: "Observations, 0" });
-		sections.getByRole("link", { name: "Feedback" });
+		sections.getByRole("link", { name: "Problems" });
 		const loadingBounds = bounds();
 
 		await mount(
-			<PracticeReviewsLayout
-				{...args}
-				counts={{ reviews: 0, results: 13_308, problems: 4210, feedback: 1_234_567 }}
-			/>,
+			<PracticeReviewsLayout {...args} counts={{ reviews: 0, results: 308, problems: 42 }} />,
 		);
-		await expect(
-			within(navigation()).getByRole("link", { name: "Feedback, 1.23M" }),
-		).toHaveAccessibleDescription("1,234,567");
+		within(navigation()).getByRole("link", { name: "Observations, 308" });
 		await expect(bounds()).toEqual(loadingBounds);
 		await expectNoPageOverflow();
+	},
+});
+
+/** Feedback reads the reviews and belongs to Mentoring, so its page has the name and tabs of Mentoring. */
+export const FeedbackOfMentoring = meta.story({
+	args: { entry: "sent-feedback", counts: { reviews: 1688, feedback: 1_234_567 } },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/feedback" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Mentoring");
+		const tabs = within(canvas.getByRole("navigation", { name: "Mentoring" }));
+		const feedback = tabs.getByRole("link", { name: "Feedback, 1.23M" });
+		await expect(feedback).toHaveAttribute("aria-current", "page");
+		await expect(feedback).toHaveAccessibleDescription("1,234,567");
+		await expect(tabs.getByRole("link", { name: "Plans" })).toHaveAttribute(
+			"href",
+			"/w/demo/admin/mentoring-plans",
+		);
 	},
 });
 
@@ -300,7 +308,7 @@ export const TabCountsLoading = meta.story({
 export const TabCountsReflow = meta.story({
 	args: {
 		children: <ResultsTab search={SCOPED} />,
-		counts: { reviews: 1688, results: 13_308, problems: 4210, feedback: 1951 },
+		counts: { reviews: 1688, results: 13_308, problems: 4210 },
 	},
 	parameters: {
 		chromatic: { viewports: [320] },

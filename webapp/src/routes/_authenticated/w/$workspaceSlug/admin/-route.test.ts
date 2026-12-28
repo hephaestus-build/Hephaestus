@@ -14,13 +14,13 @@ import { routeTree } from "@/routeTree.gen";
 import { loadRouteCode, ROUTE_RENDER_WAIT, testQueryClient } from "@/test/router-harness";
 
 // The workspace reviews practices, so its home is the Practice profile.
-const WORKSPACE_HOME = "/w/acme/practice-profile";
+const WORKSPACE_HOME = "/w/acme/practices";
 
 beforeAll(
 	async () =>
 		loadRouteCode(
 			...adminUrls,
-			"/w/acme/practice-profile",
+			"/w/acme/practices",
 			"/w/acme/admin/settings",
 			"/w/acme/admin/onboarding",
 			"/w/acme/admin/members",

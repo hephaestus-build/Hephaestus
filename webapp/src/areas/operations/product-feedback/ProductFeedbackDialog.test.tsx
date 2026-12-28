@@ -6,13 +6,13 @@ import { ProductFeedbackDialog, type ProductFeedbackSharingChoice } from "./Prod
 
 afterEach(cleanup);
 
-const pagePath = "/w/$workspaceSlug/practice-profile";
+const pagePath = "/w/$workspaceSlug/practices";
 
 function renderDialog(overrides: Partial<React.ComponentProps<typeof ProductFeedbackDialog>> = {}) {
 	const props = {
 		view: "open" as const,
 		onViewChange: vi.fn(),
-		reportsLink: <a href="/product-feedback">Feedback you sent</a>,
+		reportsLink: <a href="/product-feedback">Product feedback you sent</a>,
 		pagePath,
 		sharing: { status: "off" } as const,
 		pending: false,

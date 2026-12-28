@@ -34,14 +34,14 @@ export function PracticeDrawerExample({ startDepth = 1 }: { startDepth?: number 
 	const [count, setCount] = useState(0);
 	const stack = levels.slice(0, count);
 	const pathAt = levelPathAt(stack, {
-		pageLabel: "Practice profile",
+		pageLabel: "Practices",
 		labelOf: (entry) => entry.title,
 	});
 	return (
 		<>
 			<Button size="sm" variant="outline" onClick={() => setCount(startDepth)}>
 				<BookOpenIcon aria-hidden />
-				Practice profile
+				Practices
 			</Button>
 			<DetailDrawerStack stack={stack} onClose={setCount}>
 				{(entry, drawer) => {

@@ -4,7 +4,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { CAME_FROM_YOUR_PROFILE } from "@/areas/reviews/practices-across-the-workspace/WorkspaceComparisonTable";
 import { WorkspaceGroupLevel } from "@/areas/reviews/practices-across-the-workspace/WorkspaceGroupLevel";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { entryLabel } from "@/lib/navigation-labels";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { ProfileGroupLevelExample } from "@/stories/practice-profile-levels";
@@ -86,7 +86,7 @@ export const WorkspaceGroupLevelWithMarkedPractice = meta.story({
 				<WorkspaceGroupLevel
 					nested={level.nested}
 					path={{
-						behind: [{ label: PAGE_LABELS["practices-across-the-workspace"], depth: 0 }],
+						behind: [{ label: entryLabel("practices-across-the-workspace"), depth: 0 }],
 						onClose: noop,
 					}}
 					state={{ status: "ready", group: PACKAGING_GROUP }}
@@ -104,7 +104,7 @@ export const WorkspaceGroupLevelWithMarkedPractice = meta.story({
 			}),
 		);
 		// One way to the profile's group: the footer's, not also a link above the table.
-		const toGroup = `Open in your Practice profile ${PACKAGING_GROUP.groupName}`;
+		const toGroup = `Open on your Practices page ${PACKAGING_GROUP.groupName}`;
 		await expect([
 			...level.queryAllByRole("link", { name: toGroup }),
 			...level.queryAllByRole("button", { name: toGroup }),

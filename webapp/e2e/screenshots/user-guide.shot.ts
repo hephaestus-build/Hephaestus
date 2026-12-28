@@ -96,7 +96,7 @@ const shots: Shot[] = [
 	{
 		page: "practice-profile",
 		name: "overview",
-		route: `/w/${WORKSPACE}/practice-profile`,
+		route: `/w/${WORKSPACE}/practices`,
 		role: "MEMBER",
 		ready: (page) =>
 			page.getByRole("heading", { name: "Reviewers cannot see how to check your change" }),

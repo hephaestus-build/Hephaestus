@@ -122,8 +122,8 @@ async function titleOf(url: string, ...handlers: HttpHandler[]) {
 /** Both consoles reuse page names, so the title is all that separates two open admin tabs. */
 describe("admin tab titles", () => {
 	it.each([
-		["/admin/usage", "AI usage · Instance administration · Hephaestus"],
-		["/w/hephaestus/admin/usage", "AI usage · Admin · Hephaestus"],
+		["/admin/usage", "AI models: Usage and budget · Instance administration · Hephaestus"],
+		["/w/hephaestus/admin/usage", "AI models: Usage and budget · Admin · Hephaestus"],
 	])("distinguishes %s in the tab title", async (url, title) => {
 		await expect(titleOf(url)).resolves.toBe(title);
 	});
@@ -132,7 +132,7 @@ describe("admin tab titles", () => {
 /** A tab title repeats the name of the link that opened the page (WCAG 2.2 SC 2.4.2). */
 describe("tab titles name the page the link opened", () => {
 	it.each([
-		["/admin", "Instance overview · Instance administration · Hephaestus"],
+		["/admin", "Overview · Instance administration · Hephaestus"],
 		["/w/hephaestus/admin/practices", "Practice setup · Admin · Hephaestus"],
 		["/w/hephaestus/admin/practices/releases", "Catalog updates · Admin · Hephaestus"],
 		["/w/hephaestus/admin/integrations/scm", "GitHub · Admin · Hephaestus"],

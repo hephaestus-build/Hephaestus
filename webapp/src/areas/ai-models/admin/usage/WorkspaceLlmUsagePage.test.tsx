@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { assert, describe, expect, it, vi } from "vitest";
 
 import type { LlmBudgetChoice, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { renderWithRouter } from "@/test/router-harness";
 
 import { eurRate, usageReport, withOwnProvider } from "./fixtures";
@@ -38,7 +39,7 @@ async function renderPage(
 		/>,
 		"/w/acme/admin/usage",
 	);
-	await screen.findByRole("heading", { name: "AI usage" });
+	await screen.findByRole("heading", { name: PAGE_LABELS["workspace-ai-usage"] });
 }
 
 /** The banner's fix link, or null where the reader is not the one who can apply it. */

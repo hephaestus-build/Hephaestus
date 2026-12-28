@@ -122,7 +122,9 @@ export const EditReadOnlyApi = meta.story({
 		await expect(api).toHaveValue("Chat Completions API");
 		await expectGenuinelyDisabled(api);
 		await expect(
-			canvas.getByText("Endpoint, API and authentication cannot change. Add a connection instead."),
+			canvas.getByText(
+				"Endpoint, API and authentication cannot change. Add another provider instead.",
+			),
 		).toBeVisible();
 		await expectGenuinelyDisabled(canvas.getByLabelText("Base URL"));
 		await expect(canvas.getByLabelText("API key")).toHaveAttribute(

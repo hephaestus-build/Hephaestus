@@ -21,8 +21,9 @@ export function firstReviewLinks({
 	return {
 		requestReviewLink: (
 			<Link
-				to="/w/$workspaceSlug/activity"
+				to="/w/$workspaceSlug/work"
 				params={{ workspaceSlug }}
+				search={{ view: "yours" }}
 				className={buttonVariants({ variant: "outline", size: "sm" })}
 			>
 				Choose work for review

@@ -37,6 +37,7 @@ function Chrome() {
 		<SidebarProvider>
 			<Header
 				version="1.0.0"
+				isAppAdmin
 				environmentName="test"
 				isProduction
 				session="signed-in"
@@ -49,9 +50,7 @@ function Chrome() {
 			/>
 			<AppSidebar
 				isAdmin={false}
-				isAppAdmin
 				showConversation
-				integrationKinds={[]}
 				context={pathname.startsWith("/admin") ? "admin" : "main"}
 				workspaces={active.workspaces}
 				activeWorkspace={active.chromeWorkspace}
@@ -89,7 +88,7 @@ function renderNavigation(initialEntry = "/w/beta/conversation") {
 	const settings = createRoute({
 		getParentRoute: () => root,
 		path: "settings",
-		component: () => <h1>User settings page</h1>,
+		component: () => <h1>Your settings page</h1>,
 		search: settingsDefinition.options.search,
 	});
 	const admin = createRoute({
@@ -126,35 +125,35 @@ function renderNavigation(initialEntry = "/w/beta/conversation") {
 	return { router, ...view };
 }
 
+async function openFromAccountMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
+	await user.click(screen.getByRole("button", { name: /^Account/u }));
+	await user.click(await screen.findByRole("menuitem", { name }));
+}
+
 describe("workspace context on global routes", () => {
 	it("keeps the selected second workspace when User settings is opened from its sidebar", async () => {
 		const user = userEvent.setup();
 		const { router } = renderNavigation();
 		await screen.findByText("beta|beta|GITLAB");
-		await user.click(screen.getByRole("link", { name: "User settings" }));
-		await screen.findByRole("heading", { name: "User settings page" });
+		await openFromAccountMenu(user, "Your settings");
+		await screen.findByRole("heading", { name: "Your settings page" });
 		expect(router.state.location.pathname).toBe("/settings");
 		await waitFor(() =>
 			expect(screen.getByRole("status").textContent).toBe("undefined|beta|GITLAB"),
 		);
-		expect(screen.getByRole("link", { name: "Your AI choice" }).getAttribute("href")).toContain(
-			"/w/beta/onboarding",
-		);
-		expect(screen.getByRole("link", { name: "Your activity" }).getAttribute("href")).toBe(
-			"/w/beta/activity",
-		);
+		expect(screen.getByRole("link", { name: "Work" }).getAttribute("href")).toBe("/w/beta/work");
 	});
 	it("preserves global context through admin subnavigation, history and a URL reload", async () => {
 		const user = userEvent.setup();
 		const view = renderNavigation();
 		await screen.findByText("beta|beta|GITLAB");
-		await user.click(screen.getByRole("link", { name: "Instance administration" }));
+		await openFromAccountMenu(user, "Instance administration");
 		await screen.findByRole("heading", { name: "Instance administration page" });
-		await user.click(screen.getByRole("link", { name: "Instance settings" }));
+		await user.click(screen.getByRole("link", { name: "Settings" }));
 		await screen.findByRole("heading", { name: "Instance settings page" });
 		expect(view.router.state.location.search).toMatchObject({ chromeWorkspace: "beta" });
-		await user.click(screen.getByRole("link", { name: "User settings" }));
-		await screen.findByRole("heading", { name: "User settings page" });
+		await openFromAccountMenu(user, "Your settings");
+		await screen.findByRole("heading", { name: "Your settings page" });
 		await act(async () => {
 			view.router.history.back();
 		});
@@ -162,14 +161,12 @@ describe("workspace context on global routes", () => {
 		await act(async () => {
 			view.router.history.forward();
 		});
-		await screen.findByRole("heading", { name: "User settings page" });
+		await screen.findByRole("heading", { name: "Your settings page" });
 		const { href } = view.router.state.location;
 		view.unmount();
 		renderNavigation(href);
 		await screen.findByText("undefined|beta|GITLAB");
-		expect(screen.getByRole("link", { name: "Your AI choice" }).getAttribute("href")).toContain(
-			"/w/beta/onboarding",
-		);
+		expect(screen.getByRole("link", { name: "Work" }).getAttribute("href")).toBe("/w/beta/work");
 	});
 
 	it("keeps the selected workspace through the account menu's User settings", async () => {
@@ -177,8 +174,8 @@ describe("workspace context on global routes", () => {
 		renderNavigation();
 		await screen.findByText("beta|beta|GITLAB");
 		await user.click(screen.getByRole("button", { name: /^Account/u }));
-		await user.click(await screen.findByRole("menuitem", { name: "User settings" }));
-		await screen.findByRole("heading", { name: "User settings page" });
+		await user.click(await screen.findByRole("menuitem", { name: "Your settings" }));
+		await screen.findByRole("heading", { name: "Your settings page" });
 		await screen.findByText("undefined|beta|GITLAB");
 		expect(screen.getByRole("link", { name: "Hephaestus home" }).getAttribute("href")).toBe(
 			"/w/beta",
@@ -189,7 +186,7 @@ describe("workspace context on global routes", () => {
 		const user = userEvent.setup();
 		const { router } = renderNavigation();
 		await screen.findByText("beta|beta|GITLAB");
-		await user.click(screen.getByRole("link", { name: "Instance administration" }));
+		await openFromAccountMenu(user, "Instance administration");
 		await screen.findByRole("heading", { name: "Instance administration page" });
 		const back = screen.getByRole("link", { name: "Back to app" });
 		expect(back.getAttribute("href")).toBe("/w/beta");

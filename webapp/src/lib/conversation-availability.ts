@@ -70,6 +70,7 @@ export const CONVERSATION_NOTICE_COPY = {
 	"not-set-up": {
 		title: "Ask Hephaestus is not set up in this workspace yet",
 		description: "Ask a workspace admin to set up a conversation model under AI models.",
+		admin: "Choose a conversation model for this workspace under AI models.",
 	},
 	erased: {
 		title: "Hephaestus cannot reply to you",
@@ -88,9 +89,17 @@ export const CONVERSATION_NOTICE_COPY = {
 			after:
 				" in this workspace. Hephaestus keeps your choice. You can change it or ask a workspace admin to set up a model.",
 		},
+		admin:
+			" in this workspace. Hephaestus keeps your choice. You can change it, or choose a model for it under AI models.",
 		cta: "Change your AI choice",
 	},
 } satisfies Record<
 	ConversationNotice["reason"],
-	{ title: string; description: string | { before: string; after: string }; cta?: string }
+	{
+		title: string;
+		description: string | { before: string; after: string };
+		/** For a workspace admin, who sets the model up instead of asking for it. */
+		admin?: string;
+		cta?: string;
+	}
 >;

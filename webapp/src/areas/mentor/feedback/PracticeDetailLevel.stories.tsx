@@ -128,7 +128,7 @@ const meta = preview.type<{ args: PracticeLevelPartsInput & PracticeObservations
 		state: { status: "ready" },
 		path: {
 			behind: [
-				{ label: "Practice profile", depth: 0 },
+				{ label: "Practices", depth: 0 },
 				{ label: packagingGroup.name, depth: 1 },
 			],
 			onClose: fn(),

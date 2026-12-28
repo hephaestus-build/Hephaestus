@@ -45,13 +45,13 @@ import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/tes
 
 // Mounting the real route pulls in the whole app shell and its lazy modules.
 
-const PAGE = "/w/acme/practice-profile";
+const PAGE = "/w/acme/practices?view=yours";
 
 beforeAll(
 	async () =>
 		loadRouteCode(
 			PAGE,
-			"/w/acme/activity",
+			"/w/acme/work?view=yours",
 			"/w/acme/example",
 			"/w/acme/onboarding",
 			"/w/acme/conversation",
@@ -65,7 +65,7 @@ const stack = (router: { state: { location: { search: { detail?: unknown } } } }
 
 /** The page's address with these levels open over it. */
 const pageWith = (levels: string[], rest = "") =>
-	`${PAGE}?detail=${encodeURIComponent(JSON.stringify(levels))}${rest}`;
+	`${PAGE}&detail=${encodeURIComponent(JSON.stringify(levels))}${rest}`;
 
 /** Long enough for a response to render once the route is up, short of the test's own timeout. */
 const SETTLE_WAIT = { timeout: 5000 } as const;
@@ -207,7 +207,7 @@ const holdTheDay = () => vi.useFakeTimers({ toFake: ["Date"], now: STORY_NOW });
 
 async function renderProfile(path = PAGE) {
 	const rendered = renderRouteAtWithRouter(path);
-	await screen.findByRole("heading", { level: 1, name: "Practice profile" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { level: 1, name: "Practices" }, ROUTE_RENDER_WAIT);
 	return rendered;
 }
 
@@ -293,7 +293,7 @@ describe("practice profile route", () => {
 		// With practices off the page does not exist here, so the reader lands on the workspace home,
 		// which is Activity for such a workspace, rather than on a profile with nothing to be about.
 		await waitFor(() => {
-			expect(router.state.location.pathname).toBe("/w/acme/activity");
+			expect(router.state.location.pathname).toBe("/w/acme/work");
 			expect(router.state.status).toBe("idle");
 		}, ROUTE_RENDER_WAIT);
 		// Reading the cards is what delivers them: a reader who is sent away must never have their
@@ -367,7 +367,7 @@ describe("practice profile route", () => {
 		fireEvent.click(await screen.findByRole("tab", { name: /^Resolved/u }));
 		await waitFor(() => expect(router.state.location.search.feedback).toBe("resolved"));
 		fireEvent.click(await screen.findByRole("tab", { name: /^Open/u, selected: false }));
-		await waitFor(() => expect(router.state.location.searchStr).toBe(""));
+		await waitFor(() => expect(router.state.location.searchStr).toBe("?view=yours"));
 
 		fireEvent.click(await screen.findByRole("link", { name: "See all practice groups" }));
 		await waitFor(() => expect(stack(router)).toStrictEqual(["practice-groups:all"]));
@@ -1103,7 +1103,7 @@ describe("Get started", () => {
 		);
 		expect(kept.hidden).toBe(false);
 		await router.navigate({
-			to: "/w/$workspaceSlug/practice-profile",
+			to: "/w/$workspaceSlug/practices",
 			params: { workspaceSlug: "acme" },
 		});
 		await getStartedPill("0 of 1");
@@ -1169,12 +1169,14 @@ describe("Get started", () => {
 		};
 		server.events.on("request:start", record);
 		try {
-			const { router } = renderRouteAtWithRouter("/w/acme/activity?range=all");
+			const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&range=all");
 			// The first review waits for the member's own work, so Continue offers the example.
 			const enter = within(await openGetStarted("0 of 1")).getByRole("link", {
 				name: "Continue: Follow an example of feedback",
 			});
-			expect(addressOf(enter).searchParams.get("returnTo")).toBe("/w/acme/activity?range=all");
+			expect(addressOf(enter).searchParams.get("returnTo")).toBe(
+				"/w/acme/work?view=yours&range=all",
+			);
 			fireEvent.click(enter);
 			await screen.findByRole(
 				"heading",
@@ -1218,7 +1220,7 @@ describe("Get started", () => {
 			await screen.findByRole("heading", { level: 2, name: /^The revised work/u });
 			screen.getByRole("region", { name: "This is an example, not your work" });
 			fireEvent.click(screen.getByRole("link", { name: "Leave the example" }));
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/activity"));
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
 			expect(router.state.location.search).toMatchObject({ range: "all" });
 			// The first review is still the step to take.
 			const again = await openGetStarted("0 of 1");
