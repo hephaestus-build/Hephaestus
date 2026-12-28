@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.answers;
 
-import com.google.common.base.Splitter;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
@@ -168,8 +167,7 @@ public class ReviewInputFiles {
         files.properties().stream()
                 .filter(entry -> entry.getKey().matches("workflows/[^/]+/workflow\\.ts"))
                 .forEach(entry -> meta.set(
-                        name + "/"
-                                + Splitter.on('/').splitToList(entry.getKey()).get(1),
+                        name + "/" + entry.getKey().split("/", -1)[1],
                         mapper.valueToTree(workflows.meta(entry.getValue().asString()))));
     }
 

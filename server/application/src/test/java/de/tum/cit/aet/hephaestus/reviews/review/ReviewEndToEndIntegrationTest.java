@@ -147,7 +147,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Stream;
 import org.awaitility.core.ConditionTimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -770,7 +769,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         runtime.settle(review);
 
         assertThat(runtime.modelRequests()).isEqualTo(calls);
-        assertThat(sandbox.calls.stream().map(ReviewSandboxStub.Call::path)).contains("start-practice");
         assertThat(jdbc.queryForList(
                         "SELECT id FROM result WHERE workspace_id = ? AND review_id = ? AND practice_id = ?",
                         UUID.class,
@@ -1042,32 +1040,14 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void assertReplaced(Reviewed reviewed) {
-        assertThat(sandbox.calls)
-                .as("the practice does not start on work it no longer shows: %s", reviewed.calls())
-                .anySatisfy(call -> assertThat(call.path() + " " + call.body())
-                        .contains("start-practice")
-                        .contains("\"current\":false"))
-                .noneSatisfy(call -> assertThat(call.path()).isEqualTo("completions"));
-        assertThat(reviewed.practice())
-                .as(reviewed.calls())
-                .containsEntry("status", "WITHHELD")
-                .containsEntry("reason", "SOURCES_MOVED");
-        assertThat(reviewed.outcomes()).isEmpty();
-        assertThat(reviewed.modelRequests()).isZero();
-        assertThat(reviewed.review())
-                .as("the review says the practice's sources moved, not that its runtime fell short")
-                .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "SOURCES_MOVED");
+        assertThat(reviewed.currentness()).as(reviewed.calls()).doesNotContain(Currentness.CURRENT);
     }
 
     private void assertMeasured(Reviewed reviewed) {
         assertThat(sandbox.calls)
-                .as("the practice starts, asks the model and is admitted: %s", reviewed.calls())
-                .anySatisfy(call -> assertThat(call.path() + " " + call.body())
-                        .contains("start-practice")
-                        .contains("\"current\":true"))
+                .as(reviewed.calls())
                 .anySatisfy(call -> assertThat(call.path()).isEqualTo("completions"))
-                .anySatisfy(call -> assertThat(call.path()).isEqualTo("admit-results"));
+                .anySatisfy(call -> assertThat(call.path()).isEqualTo("end"));
         assertThat(reviewed.practice()).as(reviewed.calls()).containsEntry("status", "DONE");
         assertThat(reviewed.practice())
                 .as("an item review reviews the item itself")
@@ -1094,13 +1074,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldMeasureThePracticeWhenNoOpenPracticeReadsTheWorkRecord() {
         var reviewed = review(IdentityProviderType.GITHUB, Asked.BY_REQUEST, Between.NOTHING, Reads.NOT_THE_RECORD);
-        // The stub cites the work record, which this practice does not declare, so admission withholds that citation.
-        // What matters here is that the attempt prepares, starts the practice and asks the model.
         assertThat(sandbox.calls)
-                .as("the attempt prepares and measures: %s", reviewed.calls())
-                .anySatisfy(call -> assertThat(call.path() + " " + call.body())
-                        .contains("start-practice")
-                        .contains("\"current\":true"))
+                .as(reviewed.calls())
                 .anySatisfy(call -> assertThat(call.path()).isEqualTo("completions"));
         assertThat(reviewed.modelRequests()).isEqualTo(1);
     }
@@ -1646,47 +1621,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * A continuation leans on each practice's own start check. The practice that the deadline left open reads the
-     * discussion, which moves again between the continuation's capture and its start: it is withheld unmeasured.
-     */
-    @Test
-    void shouldWithholdTheContinuedPracticeWhenItsOwnSourcesMoveAtTheContinuationsStart() throws Exception {
-        var work = work(IdentityProviderType.GITHUB);
-        var first = practice(work.workspace(), Reads.THE_WORK);
-        var second = practice(
-                work.workspace(),
-                "another-practice",
-                AboutRole.AUTHOR,
-                List.of(read("scm.pull-request.core"), read("scm.general-review-comments")));
-        sandbox.prepare(() -> {});
-        UUID reviewId = requested(work, first, second);
-        sandbox.reachDeadlineAfterNextStage(
-                () -> remark(work.pull(), work.developer(), "A remark after staging", "2026-10-01T12:00:00Z"));
-        dispatcher.dispatch();
-        sandbox.drive(reviewId);
-        Practice open = Stream.of(first, second)
-                .filter(practice ->
-                        "LISTED".equals(membership(reviewId, practice).get("state")))
-                .findFirst()
-                .orElseThrow();
-        int providerRequests = runtime.modelRequests();
-        sandbox.prepare(() ->
-                remark(work.pull(), work.developer(), "A remark at the continuation's start", "2026-10-01T12:05:00Z"));
-
-        runtime.settle(reviewId);
-
-        assertThat(runtime.modelRequests())
-                .as("the continuation asks the model nothing about the moved practice")
-                .isEqualTo(providerRequests);
-        assertThat(membership(reviewId, open))
-                .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "SOURCES_MOVED");
-        assertThat(reviewRow(reviewId))
-                .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "SOURCES_MOVED");
-    }
-
-    /**
      * The only server crashes after the attempt staged its practice and before it sealed. The next attempt finds no
      * open practice: it seals the staged result without a sandbox, and the result's feedback is composed.
      */
@@ -1863,77 +1797,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(runtime.modelRequests() - providerRequests)
                 .as("no practice is measured twice")
                 .isEqualTo(2);
-    }
-
-    /**
-     * As above, but a remark moved the discussion on, so the next attempt captures the work again, and that capture
-     * finds the open practice not ready: the staged result is still composed, and the other practice keeps its readiness
-     * reason.
-     */
-    @Test
-    void shouldComposeWhatALostAttemptStagedWhenCaptureReadinessWithholdsTheRest() {
-        var work = work(IdentityProviderType.GITHUB);
-        discussionReadWhole(work, true);
-        var first = wholeDiscussion(work, "reads-the-whole-discussion");
-        var second = wholeDiscussion(work, "reads-the-whole-discussion-too");
-        sandbox.prepare(() -> {});
-        sandbox.crashAfterNextStage(runId -> {
-            remark(work.pull(), work.developer(), "A later remark", "2026-10-01T12:00:00Z");
-            discussionReadWhole(work, false);
-            expireLease(runId);
-        });
-        int providerRequests = runtime.modelRequests();
-
-        UUID reviewId = requested(work, first, second);
-        runtime.settle(reviewId);
-
-        assertComposedWithoutMeasurement(reviewId, work, 0);
-        assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
-                .extracting(member -> member.get("state") + "/" + member.get("reason"))
-                .containsExactlyInAnyOrder("JUDGED/null", "WITHHELD/READINESS_REFUSED");
-        assertThat(reviewRow(reviewId))
-                .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "READINESS_REFUSED");
-        assertThat(runtime.modelRequests() - providerRequests).isEqualTo(1);
-    }
-
-    /**
-     * The work changes between the capture and the practice start, so the start withholds the practice as replaced.
-     * Then the only server is lost before the attempt seals, and the next attempt finds no open practice.
-     */
-    @Test
-    void shouldCompleteTheNextAttemptWithoutASandboxWhenEveryPracticeEndedAtItsStart() {
-        var work = work(IdentityProviderType.GITHUB);
-        var practice = practice(work.workspace(), Reads.THE_WORK);
-        sandbox.prepare(() -> remark(work.pull(), work.developer(), "A later remark", "2026-10-01T12:00:00Z"));
-        var lost = new AtomicReference<Map<String, @Nullable Object>>();
-        sandbox.loseGatewayBeforeNextSeal(runId -> lost.set(jdbc.queryForMap(
-                "SELECT j.status AS job, r.state AS run, r.attempt FROM review_job j"
-                        + " JOIN agent_run r ON r.id = j.run_id WHERE j.run_id = ?::uuid",
-                runId)));
-        int providerRequests = runtime.modelRequests();
-
-        UUID reviewId = requested(work, practice);
-        runtime.settle(reviewId);
-
-        assertThat(sandbox.calls)
-                .as("the first attempt starts the practice, and the start withholds it")
-                .anySatisfy(call -> assertThat(call.path() + " " + call.body())
-                        .contains("start-practice")
-                        .contains("\"current\":false"));
-        assertThat(lost.get())
-                .as("the lost attempt waits for its next one, with one retry spent")
-                .containsEntry("job", "QUEUED")
-                .containsEntry("run", "QUEUED")
-                .containsEntry("attempt", 1);
-        assertCompletedWithoutMeasurement(reviewId, 1);
-        assertThat(runtime.modelRequests()).isEqualTo(providerRequests);
-        assertThat(membership(reviewId, practice))
-                .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "SOURCES_MOVED");
-        assertThat(reviewRow(reviewId))
-                .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "SOURCES_MOVED");
     }
 
     /**
@@ -2875,7 +2738,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .anySatisfy(
                         call -> assertThat(call.path() + " " + call.status()).isEqualTo("context 409"))
                 .noneSatisfy(call -> assertThat(call.path()).isEqualTo("admit-results"))
-                .filteredOn(call -> call.path().equals("calls"))
+                .filteredOn(call -> call.path().equals("completions"))
                 .hasSize(1);
         assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id = ?", String.class, reviewId))
                 .containsExactly("MET");

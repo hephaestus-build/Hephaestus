@@ -898,7 +898,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var metrics = new SimpleMeterRegistry();
         var unanswered = results(metrics, new ModelCallFailure("upstream_status", 502));
 
-        assertThat(transactions.execute(_ -> unanswered.waitForAvailability(
+        assertThat(transactions.<Boolean>execute(_ -> unanswered.waitForAvailability(
                         jobs.findById(job.getId()).orElseThrow(), fence, "PROVIDER_UNAVAILABLE")))
                 .isTrue();
 

@@ -341,6 +341,12 @@ final class ReviewSandboxStub implements SandboxClaims {
         }
         var scan = files;
         beforeStart.run();
+        var root = mapper.createObjectNode()
+                .put("key", ProvenanceDigest.sha256Hex("review".getBytes(StandardCharsets.UTF_8)))
+                .put("kind", "WORKFLOW");
+        String parent = mapper.readTree(post(base + "/review/calls", token, root))
+                .path("id")
+                .asString();
         for (var practice : input.path("practices")) {
             String slug = practice.path("slug").asString();
             if (loss.compareAndSet(Loss.AFTER_FIRST_START, null)) {
@@ -357,6 +363,7 @@ final class ReviewSandboxStub implements SandboxClaims {
                 var call = mapper.createObjectNode()
                         .put("key", ProvenanceDigest.sha256Hex(slug.getBytes(StandardCharsets.UTF_8)))
                         .put("kind", "AGENT")
+                        .put("parent", parent)
                         .put("practice", slug)
                         .put("model", "strong");
                 var started = mapper.readTree(post(base + "/review/calls", token, call));
@@ -401,6 +408,7 @@ final class ReviewSandboxStub implements SandboxClaims {
             handOn(base, token, "SERVER_UNAVAILABLE");
             return Loss.BEFORE_SEAL;
         }
+        put(base + "/review/calls/" + parent, token, mapper.createObjectNode().putNull("answer"));
         post(base + "/review/end", token, mapper.createObjectNode());
         return null;
     }

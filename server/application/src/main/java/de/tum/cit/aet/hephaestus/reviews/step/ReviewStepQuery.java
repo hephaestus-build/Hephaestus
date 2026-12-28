@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
-import com.google.common.base.Splitter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
@@ -72,14 +71,14 @@ public class ReviewStepQuery {
         if (!frozen.isEmpty())
             return frozen.entrySet().stream()
                     .flatMap(entry -> {
-                        var path = Splitter.on('/').splitToList(entry.getKey());
-                        var name = path[path.size() - 1];
-                        if (path.size() == 1 && (name.equals("review") || name.equals("default")))
+                        var path = entry.getKey().split("/", -1);
+                        var name = path[path.length - 1];
+                        if (path.length == 1 && (name.equals("review") || name.equals("default")))
                             return name.equals("default") || practiceSlugs == null
                                     ? Stream.of(new ReviewCallsDTO.WorkflowDTO(null, name, entry.getValue()))
                                     : Stream.empty();
-                        if (!shown.containsValue(path.get(0))) return Stream.empty();
-                        return Stream.of(new ReviewCallsDTO.WorkflowDTO(path.get(0), name, entry.getValue()));
+                        if (!shown.containsValue(path[0])) return Stream.empty();
+                        return Stream.of(new ReviewCallsDTO.WorkflowDTO(path[0], name, entry.getValue()));
                     })
                     .toList();
         var metadata = new ArrayList<ReviewCallsDTO.WorkflowDTO>();
@@ -110,8 +109,8 @@ public class ReviewStepQuery {
     }
 
     private static String workflowName(String entry) {
-        var parts = Splitter.on('/').splitToList(entry);
-        return parts[parts.size() - 2];
+        var parts = entry.split("/", -1);
+        return parts[parts.length - 2];
     }
 
     private List<ReviewStepView> read(
