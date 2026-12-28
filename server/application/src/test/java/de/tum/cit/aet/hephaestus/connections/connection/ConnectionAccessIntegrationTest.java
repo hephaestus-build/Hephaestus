@@ -349,7 +349,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .bodyValue(body)
                         .exchange();
         var answer = response.returnResult(DataBuffer.class);
-        // The event stream of an admitted caller does not end, so no body is read to its end.
+        // Only the status counts, so the body is released unread.
         answer.getResponseBody().subscribe(DataBufferUtils.releaseConsumer()).dispose();
         return answer.getStatus().value();
     }

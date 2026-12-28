@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-Each request for integration sync status checks that you can administer the workspace. A request is refused if the workspace is suspended or removed.
+No release note: the live updates that this entry described are gone. `integrations-pages-read-again-by-themselves.md` describes how the pages update now.

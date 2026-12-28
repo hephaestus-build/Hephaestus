@@ -80,7 +80,8 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	const collectionsQuery = useQuery({
 		...collectionsQueryOptions,
 		enabled: isConnectionActive,
-		// A collection still PENDING is work in flight, as an active job is.
+		// A new collection waits as PENDING before the status read knows its sync. If a sync stops early,
+		// its collections stay PENDING, and this reads quickly until the next one handles them.
 		refetchInterval: ({ state }) =>
 			syncPollInterval(
 				sync.hasActiveJob ||
