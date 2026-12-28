@@ -472,7 +472,7 @@ describe("Your activity", () => {
 		await waitFor(() => {
 			expect(
 				readsOf("/activity/me/work").map(({ searchParams }) => Object.fromEntries(searchParams)),
-			).toEqual(
+			).toStrictEqual(
 				expect.arrayContaining([
 					expect.objectContaining({
 						range: "custom",
