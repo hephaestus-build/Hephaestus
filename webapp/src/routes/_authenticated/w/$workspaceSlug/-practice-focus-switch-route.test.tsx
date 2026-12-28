@@ -57,6 +57,7 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("MEMBER")),
 		),
+		http.get("*/workspaces/:workspaceSlug/practice-pages", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices/workspace-overview", () =>
 			HttpResponse.json(ACROSS_WORKSPACE),
 		),
@@ -118,7 +119,7 @@ async function openWorkspaceGroup() {
 	const { router } = renderRouteAtWithRouter(WORKSPACE_PAGE, appQueryClient());
 	await userEvent.click(
 		await screen.findByRole(
-			"button",
+			"link",
 			{ name: `Open group ${packagingGroup.name}` },
 			ROUTE_RENDER_WAIT,
 		),
@@ -175,10 +176,12 @@ describe("going between the Practice profile and Workspace practices", () => {
 
 	it("keeps one history step between the group list and workspace page", async () => {
 		const { router } = renderRouteAtWithRouter(WORKSPACE_PAGE, appQueryClient());
-		await screen.findByRole("button", { name: TO_OWN_GROUPS }, ROUTE_RENDER_WAIT);
 		const origin = router.history.length;
 
 		for (let trip = 0; trip < 2; trip += 1) {
+			await userEvent.click(
+				await screen.findByRole("button", { name: "Your figures" }, ROUTE_RENDER_WAIT),
+			);
 			await userEvent.click(await screen.findByRole("button", { name: TO_OWN_GROUPS }));
 			await waitFor(() => {
 				expect(pageOf(router)).toBe(PROFILE);

@@ -137,6 +137,20 @@ function addEditableGroups(
 	}
 }
 
+function addGroupsWithStandings(
+	entries: Map<string, PracticeListGroup>,
+	standings: Iterable<WorkspaceGroupSplit>,
+) {
+	for (const { groupSlug, groupName, groupIcon, groupColor } of standings) {
+		if (!entries.has(groupSlug)) {
+			entries.set(groupSlug, {
+				group: { slug: groupSlug, name: groupName, icon: groupIcon, color: groupColor },
+				rows: [],
+			});
+		}
+	}
+}
+
 function practiceGroups(
 	data: (Practice | MemberPractice)[],
 	reads: Reads,
@@ -170,7 +184,8 @@ function practiceGroups(
 			({ practiceSlug }) => practiceSlug,
 		),
 	);
-	if (!filter.query && filter.kind === undefined && !filter.decision) {
+	const unfiltered = !filter.query && filter.kind === undefined && !filter.decision;
+	if (unfiltered) {
 		addEditableGroups(entries, options.groups, options.actions);
 	}
 	for (const practice of data) {
@@ -244,6 +259,9 @@ function practiceGroups(
 			selection: managed ? options.selection(managed) : undefined,
 		});
 		entries.set(slug, entry);
+	}
+	if (unfiltered) {
+		addGroupsWithStandings(entries, standings.values());
 	}
 	const grouped = Array.from(entries.entries(), ([slug, group]) =>
 		withGroupStanding(group, standings.get(slug)),
@@ -586,7 +604,12 @@ export function WorkspacePractices() {
 						</EditList>
 					) : undefined
 				}
-				comparison={canReadOwn && !editing ? <WorkspacePracticeComparison /> : undefined}
+				comparison={
+					<>
+						{sending.undo}
+						{canReadOwn && !editing && <WorkspacePracticeComparison />}
+					</>
+				}
 				standingError={
 					reads.standings.isError && (
 						<QueryErrorAlert
@@ -603,22 +626,25 @@ export function WorkspacePractices() {
 					const current = (reads.admin.data ?? []).filter(({ groupSlug }) => groupSlug === slug);
 					return (
 						<div className="flex flex-wrap items-center gap-2">
-							{canReadOwn && !editing && (
-								<InlineLink
-									render={
-										<Link
-											to="."
-											resetScroll={false}
-											search={(previous) => ({
-												...previous,
-												detail: [detailStackKey({ kind: "practice-group", id: slug })],
-											})}
-										/>
-									}
-								>
-									Open group details
-								</InlineLink>
-							)}
+							{canReadOwn &&
+								!editing &&
+								reads.standings.data?.groups.some((group) => group.groupSlug === slug) === true && (
+									<InlineLink
+										aria-label={`Open group ${name}`}
+										render={
+											<Link
+												to="."
+												resetScroll={false}
+												search={(previous) => ({
+													...previous,
+													detail: [detailStackKey({ kind: "practice-group", id: slug })],
+												})}
+											/>
+										}
+									>
+										Open group details
+									</InlineLink>
+								)}
 							{useAdminRows && current.length > 0 && (
 								<DropdownMenu>
 									<DropdownMenuTrigger
@@ -646,7 +672,6 @@ export function WorkspacePractices() {
 				}}
 			/>
 
-			{sending.undo}
 			{sending.dialog}
 			{editing && ordering && groupControls.order}
 			{editing && groupControls.dialogs}

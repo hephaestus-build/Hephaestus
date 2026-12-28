@@ -37,6 +37,11 @@ export const overviewRead = (workspaceSlug: string) => ({
 	staleTime: WORKSPACE_STALE_MS,
 });
 
+export const figuresRead = (workspaceSlug: string, window: AcrossWorkspaceWindow) => ({
+	...getPracticeWorkspaceTilesOptions({ path: { workspaceSlug }, query: { window } }),
+	staleTime: WORKSPACE_STALE_MS,
+});
+
 export function usePracticeListReads(workspaceSlug: string, isAdmin: boolean, canReadOwn: boolean) {
 	const path = { workspaceSlug };
 	const adminOptions = listAdminPracticePagesOptions({ path, ...inlinePasskey });
@@ -161,8 +166,7 @@ export function useWorkspacePracticeComparison(
 ) {
 	const overview = useQuery(overviewRead(workspaceSlug));
 	const figures = useQuery({
-		...getPracticeWorkspaceTilesOptions({ path: { workspaceSlug }, query: { window } }),
-		staleTime: WORKSPACE_STALE_MS,
+		...figuresRead(workspaceSlug, window),
 		placeholderData: keepSameSubject({ workspaceSlug }),
 	});
 	return { overview, figures };

@@ -19,7 +19,7 @@ import {
 	practicesSearchSchema,
 } from "./-practices-search";
 import { practicesTabs } from "./-practices-tabs";
-import { overviewRead } from "./-workspace-practices-reads";
+import { figuresRead, overviewRead } from "./-workspace-practices-reads";
 
 /** Behind an import of its own, because what both tabs share would otherwise load with every page. */
 async function loadTab(view: PageView) {
@@ -82,6 +82,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices
 		return {
 			tab: search.view ?? "yours",
 			workspaceFigures: search.view === "workspace",
+			figureWindow: search.window,
 		};
 	},
 	// No loader deps for the window: its change is a search change on this page, which reads the other
@@ -94,6 +95,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices
 			context.administrationWorkspace === undefined
 		) {
 			prefetchPageRead(context.queryClient, overviewRead(params.workspaceSlug));
+			prefetchPageRead(
+				context.queryClient,
+				figuresRead(params.workspaceSlug, context.figureWindow),
+			);
 		}
 		// The page before it stays until the code of the tab is there.
 		await loadTab(context.tab);

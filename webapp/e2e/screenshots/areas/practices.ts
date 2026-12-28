@@ -1,10 +1,14 @@
 import { HttpResponse, http } from "msw";
 import { z } from "zod";
 
-import { daysAgo, orbitCourse, story, WORKSPACE } from "#screenshot-story";
+import { daysAgo, orbitCourse, seminarCourse, story, WORKSPACE } from "#screenshot-story";
 import type {
 	CatalogPracticePreview,
 	CatalogPracticeSummary,
+	FeedbackModeRollup,
+	FeedbackSettings,
+	PracticeDefinition,
+	PracticeProfileOverview,
 	MemberPractice,
 	Page,
 	Practice,
@@ -29,12 +33,14 @@ import {
 } from "@/api/zod.gen";
 import { practiceGroup, releaseProposal } from "@/areas/practices/admin/practices/fixtures";
 import type { Wire } from "@/lib/dates";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import {
 	catalogOrigin,
 	chosenFeedbackMode,
 	definitionOf,
 	inheritedFeedbackMode,
 	mockPracticeOf,
+	mockPracticeDefinitionOptions,
 } from "@/mocks/fixtures/practice";
 
 const ws = `*/workspaces/${WORKSPACE}`;
@@ -96,6 +102,58 @@ const newPractice = {
 	}),
 	sendingDecided: false,
 };
+function courseDefinition(source: (typeof orbitCourse.practices)[number]): PracticeDefinition {
+	const base = definitionOf({ name: source.name });
+	if (source.itemKind === ITEM_KIND.pullRequest) {
+		return { ...base, guidance: { ...guidance, whatGoodLooksLike: source.name } };
+	}
+	const content = {
+		[ITEM_KIND.issue]: {
+			source: "scm.issue.core",
+			events: ["scm.issue.opened", "scm.issue.updated"],
+			why: "A maintainer needs enough context to act on an issue.",
+			example:
+				"Describe the expected behavior and what happened. Add one way to check the outcome.",
+		},
+		[ITEM_KIND.thread]: {
+			source: "slack.conversation.thread",
+			events: ["chat.thread.settled"],
+			why: "A question with context is easier to answer in one reply.",
+			example: "Name the goal, what you already tried, and where you need help.",
+		},
+		[ITEM_KIND.document]: {
+			source: "docs.document.core",
+			events: ["docs.document.published", "docs.document.updated"],
+			why: "Readers need to understand why you chose one option over another.",
+			example:
+				"Under Alternatives, name one option you considered and the trade-off that led to your decision.",
+		},
+		[ITEM_KIND.board]: {
+			source: "design.work.elements",
+			events: [],
+			why: "People need to be able to follow the board without its author.",
+			example: "Trace the path from the first card. Name each area and make every next step clear.",
+		},
+	}[source.itemKind];
+	return {
+		...base,
+		criteria: source.name,
+		reviewOn: { events: content.events, state: {} },
+		reads: {
+			contract: base.reads.contract,
+			sources: [{ source: content.source, need: "COMPLETE" }],
+		},
+		lineNotes: false,
+		guidance: {
+			whyItMatters: content.why,
+			whatGoodLooksLike: source.name,
+			goingWell: null,
+			visual: null,
+			guide: { markdown: content.example, figures: {} },
+		},
+	};
+}
+
 const remaining = orbitCourse.practices.filter(
 	({ slug }) => ![verify.slug, waiting.slug, newPractice.slug].includes(slug),
 );
@@ -113,10 +171,7 @@ const practices = [
 			slug: source.slug,
 			kind: source.itemKind,
 			groupSlug: source.group.slug,
-			definition: definitionOf({
-				name: source.name,
-				guidance: { ...guidance, whatGoodLooksLike: source.problem },
-			}),
+			definition: courseDefinition(source),
 			position: position + 2,
 			state: source.active ? "ACTIVE" : "STOPPED",
 			feedbackMode: chosenFeedbackMode(source.active ? "AUTOMATIC" : "OFF"),
@@ -208,7 +263,7 @@ function buildRelease(practice: Practice): PracticeReleaseProposal {
 	});
 }
 
-function memberPage(practice: Practice): Page | undefined {
+function memberPage(practice: Practice, practiceGroups = groups): Page | undefined {
 	const { definition } = practice.currentVersion;
 	if (definition === null || practice.state !== "ACTIVE" || !practice.sendingDecided) {
 		return undefined;
@@ -219,7 +274,7 @@ function memberPage(practice: Practice): Page | undefined {
 		name: definition.name,
 		description: definition.guidance.whatGoodLooksLike,
 		kind: practice.kind,
-		group: groups.find(({ slug }) => slug === practice.groupSlug) ?? null,
+		group: practiceGroups.find(({ slug }) => slug === practice.groupSlug) ?? null,
 		version: practice.currentVersion.number,
 		reviewedBy: definition.reviewedBy.by,
 		sendsFeedback: practice.feedbackMode.effective === "AUTOMATIC",
@@ -316,7 +371,12 @@ const practiceMode = z.object({
 
 const admittedCount = (count: number) => (count === 0 || count >= 5 ? count : null);
 
-function reviewPeriod(request: Request): Wire<ReviewOverview> {
+function reviewPeriod(
+	request: Request,
+	course: Pick<typeof orbitCourse, "reviews" | "observations" | "feedback"> = orbitCourse,
+	entries = practices,
+	practiceGroups = groups,
+): Wire<ReviewOverview> {
 	const params = new URL(request.url).searchParams;
 	const from = params.get("from") ?? daysAgo(7);
 	const to = params.get("to") ?? daysAgo(0);
@@ -324,8 +384,8 @@ function reviewPeriod(request: Request): Wire<ReviewOverview> {
 	const until = new Date(to).getTime();
 	const belongs = (at: string | null) =>
 		at !== null && new Date(at).getTime() >= since && new Date(at).getTime() < until;
-	const reviews = orbitCourse.reviews.filter(({ createdAt }) => belongs(createdAt));
-	const observations = orbitCourse.observations.filter(({ recordedAt }) => belongs(recordedAt));
+	const reviews = course.reviews.filter(({ createdAt }) => belongs(createdAt));
+	const observations = course.observations.filter(({ recordedAt }) => belongs(recordedAt));
 	const outcomeCounts = (rows: typeof observations) => ({
 		met: admittedCount(rows.filter(({ outcome }) => outcome === "MET").length),
 		notMet: admittedCount(rows.filter(({ outcome }) => outcome === "NOT_MET").length),
@@ -336,7 +396,7 @@ function reviewPeriod(request: Request): Wire<ReviewOverview> {
 	});
 	const feedbackCounts = (rows: typeof observations) => {
 		const ids = new Set(rows.map(({ id }) => id));
-		const pieces = orbitCourse.feedback.filter(({ resultId }) => ids.has(resultId));
+		const pieces = course.feedback.filter(({ resultId }) => ids.has(resultId));
 		return {
 			delivered: admittedCount(pieces.filter(({ state }) => state === "DELIVERED").length),
 			withheld: admittedCount(pieces.filter(({ state }) => state === "WITHHELD").length),
@@ -365,12 +425,12 @@ function reviewPeriod(request: Request): Wire<ReviewOverview> {
 		results: outcomeCounts(observations),
 		feedback: feedbackCounts(observations),
 		resultsMarkedIncorrect: marked(observations),
-		practices: practices.map((practice) => {
+		practices: entries.map((practice) => {
 			const matching = observations.filter((row) => row.practice.slug === practice.slug);
 			return {
 				practiceSlug: practice.slug,
 				practiceName: practice.currentVersion.name ?? practice.slug,
-				group: groups.find(({ slug }) => slug === practice.groupSlug) ?? null,
+				group: practiceGroups.find(({ slug }) => slug === practice.groupSlug) ?? null,
 				results: outcomeCounts(matching),
 				feedback: feedbackCounts(matching),
 				resultsMarkedIncorrect: marked(matching),
@@ -379,60 +439,236 @@ function reviewPeriod(request: Request): Wire<ReviewOverview> {
 	};
 }
 
-const alexReviews = new Map(
-	orbitCourse.reviews
-		.filter(({ person }) => person.id === story.people.alex.id)
-		.map((review) => [review.id, review]),
-);
-const personalResults = orbitCourse.observations.flatMap((observation) => {
-	const review = alexReviews.get(observation.reviewId);
-	const practice = practices.find(({ slug }) => slug === observation.practice.slug);
-	if (review === undefined || practice === undefined) {
-		return [];
-	}
-	const row = {
-		id: observation.id,
-		item: review.item,
-		reviewId: review.id,
-		practiceSlug: practice.slug,
-		practiceName: observation.practice.name,
-		outcome: observation.outcome,
-		recordedAt: observation.recordedAt,
-		currentness: "CURRENT",
-		origin: review.origin,
-		problems: [],
-		summary: observation.problem?.summary,
-	} satisfies Wire<ResultList>;
-	return [
-		{
-			row,
-			detail: {
-				...row,
-				acceptedAt: observation.recordedAt,
-				capturedAt: observation.recordedAt,
-				coverage: null,
-				endReason: null,
-				endedAt: null,
-				evidence: null,
-				example: null,
-				explanation: observation.problem?.summary ?? null,
-				feedback: [],
-				itemVersion: review.id,
-				markedIncorrectAt: observation.markedIncorrectAt,
-				markedIncorrectReason: null,
-				notRead: null,
-				practiceVersionId: practice.currentVersion.id,
-				practiceVersionNumber: practice.currentVersion.number,
-				severity: null,
-				summary: observation.problem?.summary ?? null,
-				unverifiableReason: null,
-			} satisfies Wire<ResultDetail>,
-		},
-	];
-});
+function resultsForAlex(
+	course: Pick<typeof orbitCourse, "reviews" | "observations">,
+	entries: Practice[],
+) {
+	const alexReviews = new Map(
+		course.reviews
+			.filter(({ person }) => person.id === story.people.alex.id)
+			.map((review) => [review.id, review]),
+	);
+	return course.observations.flatMap((observation) => {
+		const review = alexReviews.get(observation.reviewId);
+		const practice = entries.find(({ slug }) => slug === observation.practice.slug);
+		if (review === undefined || practice === undefined) {
+			return [];
+		}
+		const row = {
+			id: observation.id,
+			item: review.item,
+			reviewId: review.id,
+			practiceSlug: practice.slug,
+			practiceName: observation.practice.name,
+			outcome: observation.outcome,
+			recordedAt: observation.recordedAt,
+			currentness: "CURRENT",
+			origin: review.origin,
+			problems: [],
+			summary: observation.problem?.summary,
+		} satisfies Wire<ResultList>;
+		return [
+			{
+				row,
+				detail: {
+					...row,
+					acceptedAt: observation.recordedAt,
+					capturedAt: observation.recordedAt,
+					coverage: null,
+					endReason: null,
+					endedAt: null,
+					evidence: null,
+					example: null,
+					explanation: observation.problem?.summary ?? null,
+					feedback: [],
+					itemVersion: review.id,
+					markedIncorrectAt: observation.markedIncorrectAt,
+					markedIncorrectReason: null,
+					notRead: null,
+					practiceVersionId: practice.currentVersion.id,
+					practiceVersionNumber: practice.currentVersion.number,
+					severity: null,
+					summary: observation.problem?.summary ?? null,
+					unverifiableReason: null,
+				} satisfies Wire<ResultDetail>,
+			},
+		];
+	});
+}
+
+const personalResults = resultsForAlex(orbitCourse, practices);
 
 const missing = () => HttpResponse.json({ status: 404, title: "Not found" }, { status: 404 });
 const forbidden = () => HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 });
+
+function seminarHandlers(admin: boolean, instanceAdmin: boolean) {
+	const scope = `*/workspaces/${seminarCourse.slug}`;
+	const practiceGroups = seminarCourse.groups.map((entry) => practiceGroup({ ...entry }));
+	const entries = seminarCourse.practices.map((practice, index) =>
+		mockPracticeOf({
+			id: String(3001 + index),
+			slug: practice.slug,
+			kind: practice.itemKind,
+			groupSlug: practice.group.slug,
+			definition: courseDefinition(practice),
+			feedbackMode: chosenFeedbackMode("ON_REQUEST"),
+		}),
+	);
+	const results = admin ? [] : resultsForAlex(seminarCourse, entries);
+	const available = {
+		slug: "published-decisions-name-the-alternatives",
+		name: "Say what else you considered",
+		kind: ITEM_KIND.document,
+		availability: "AVAILABLE",
+		groupSlug: practiceGroups[0]?.slug,
+		groupName: practiceGroups[0]?.name,
+		reviewedBy: definitionOf().reviewedBy,
+	} satisfies CatalogPracticeSummary;
+	const noTests = {
+		content: [],
+		page: 0,
+		size: 20,
+		totalPages: 0,
+		totalElements: 0,
+	} satisfies OffsetPageDtoPracticeTestSummary;
+	const mode = {
+		automatic: 0,
+		automaticWorkCopyOff: 0,
+		defaultMode: "ON_REQUEST",
+		defaultModeChosen: true,
+		defaultWorkCopyEnabled: false,
+		off: 0,
+		onRequest: entries.length,
+	} satisfies FeedbackModeRollup;
+	const grouping = {
+		groups: practiceGroups.map((entry) => ({
+			groupSlug: entry.slug,
+			groupName: entry.name,
+			groupIcon: entry.icon,
+			groupColor: entry.color,
+			split: withheld,
+			yourBasis: null,
+			yourStanding: null,
+			practices: entries
+				.filter(({ groupSlug }) => groupSlug === entry.slug)
+				.map((practice) => ({
+					practiceSlug: practice.slug,
+					practiceName: practice.currentVersion.name ?? practice.slug,
+					split: withheld,
+					yourBasis: null,
+					yourStanding: null,
+				})),
+		})),
+		includesEarlierReviews: false,
+		openFeedback: { yours: 0, middle: null },
+	} satisfies PracticesAcrossWorkspace;
+	const profile = {
+		activeReview: null,
+		changes: [],
+		finishedWithoutObservations: null,
+		latestReview: null,
+		reviewReadiness: null,
+		reviewedItems: [],
+		window: { since: daysAgo(90), until: daysAgo(0) },
+	} satisfies Wire<PracticeProfileOverview>;
+	const allowAdmin = (data: Parameters<typeof HttpResponse.json>[0]) =>
+		admin ? HttpResponse.json(data) : forbidden();
+	return [
+		http.get(`${scope}/practice-pages/admin`, () => allowAdmin(entries)),
+		http.get(`${scope}/practice-pages/:practiceId/admin`, ({ params }) => {
+			const practice = entries.find(({ id }) => id === params.practiceId);
+			return practice ? allowAdmin(practice) : missing();
+		}),
+		http.get(`${scope}/practice-pages/:practiceId/files`, ({ params }) => {
+			const practice = entries.find(({ id }) => id === params.practiceId);
+			return practice
+				? allowAdmin({ "practice.md": practice.currentVersion.definition?.criteria ?? "" })
+				: missing();
+		}),
+		http.get(`${scope}/practice-pages`, () =>
+			HttpResponse.json(
+				entries.flatMap((practice) => memberPage(practice, practiceGroups)?.practice ?? []),
+			),
+		),
+		http.get(`${scope}/practice-pages/:practiceId`, ({ params }) => {
+			const practice = entries.find(({ id }) => id === params.practiceId);
+			const page = practice && memberPage(practice, practiceGroups);
+			return page ? HttpResponse.json(page) : missing();
+		}),
+		http.get(`${scope}/practices/results`, ({ request }) => {
+			const slug = new URL(request.url).searchParams.get("practiceSlug");
+			const content = results.flatMap(({ row }) => (row.practiceSlug === slug ? [row] : []));
+			return HttpResponse.json({
+				...noTests,
+				content,
+				totalPages: Number(content.length > 0),
+				totalElements: content.length,
+			});
+		}),
+		http.get(`${scope}/practices/results/:id`, ({ params }) => {
+			const found = results.find(({ detail }) => detail.id === params.id);
+			return found ? HttpResponse.json(found.detail) : missing();
+		}),
+		http.get(`${scope}/practices/workspace-overview`, () =>
+			instanceAdmin ? forbidden() : HttpResponse.json(grouping),
+		),
+		http.get(`${scope}/practices/tiles`, ({ request }) => {
+			const window = tileWindow.safeParse(new URL(request.url).searchParams.get("window"));
+			const tiles = {
+				window: window.success ? window.data : "DAYS_30",
+				peopleWithAStandingInWindow: null,
+				yourPractices: 0,
+				includesEarlierReviews: false,
+				reviewedWork: { yours: new Set(results.map(({ row }) => row.item.id)).size, middle: null },
+				practicesGoingWell: { yours: 0, middle: null },
+				practicesNeedingAttention: { yours: 0, middle: null },
+			} satisfies PracticesAcrossWorkspaceTiles;
+			return instanceAdmin ? forbidden() : HttpResponse.json(tiles);
+		}),
+		http.get(`${scope}/practice-profile/overview`, () => HttpResponse.json(profile)),
+		http.get(`${scope}/practices/feedback/practice-page`, () => HttpResponse.json([])),
+		http.get(`${scope}/practices/standings`, () => HttpResponse.json([])),
+		http.get(`${scope}/practice-groups`, () => allowAdmin(practiceGroups)),
+		http.get(`${scope}/practices/releases`, () => allowAdmin([])),
+		http.get(`${scope}/practice-drafts/proposals`, () => allowAdmin([])),
+		http.get(`${scope}/practices/feedback-modes`, () => allowAdmin(mode)),
+		http.get(`${scope}/feedback-settings`, () =>
+			allowAdmin({ deliveryStatus: "ACTIVE", etag: '"1"' } satisfies FeedbackSettings),
+		),
+		http.get(`${scope}/practices/definition-options`, () =>
+			allowAdmin(mockPracticeDefinitionOptions),
+		),
+		http.get(`${scope}/practice-catalog/adoption`, () => allowAdmin([available])),
+		http.get(`${scope}/practice-catalog/adoption/${available.slug}`, () =>
+			allowAdmin({
+				...adoption,
+				slug: available.slug,
+				definition: {
+					...entries[0]?.currentVersion.definition,
+					name: available.name,
+				},
+				group: entries[0] && {
+					slug: available.groupSlug,
+					disposition: "REUSE_EXISTING_GROUP",
+					definition: practiceGroups[0],
+				},
+			}),
+		),
+		http.get(`${scope}/practices/reviews/overview`, ({ request }) =>
+			allowAdmin(reviewPeriod(request, seminarCourse, entries, practiceGroups)),
+		),
+		http.get(`${scope}/practices/:practiceSlug/workflow`, ({ params }) => {
+			const practice = entries.find(({ slug }) => slug === params.practiceSlug);
+			return practice ? allowAdmin(workflowOf(practice)) : missing();
+		}),
+		http.get(`${scope}/practices/:practiceSlug/versions`, ({ params }) => {
+			const practice = entries.find(({ slug }) => slug === params.practiceSlug);
+			return practice ? allowAdmin([versionInUse(practice)]) : missing();
+		}),
+		http.get(`${scope}/practice-trials`, () => allowAdmin(noTests)),
+		http.get(`${scope}/practice-trials/cases`, () => allowAdmin(noTests)),
+	];
+}
 
 export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => {
 	const admin = instanceAdmin || role === "ADMIN" || role === "OWNER";
@@ -459,6 +695,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		};
 	};
 	return [
+		...seminarHandlers(admin, instanceAdmin),
 		http.get(`${ws}/practice-pages/admin`, () => (admin ? HttpResponse.json(all()) : forbidden())),
 		http.get(`${ws}/practice-pages/:practiceId/admin`, ({ params }) => {
 			const practice = all().find(({ id }) => id === params.practiceId);
