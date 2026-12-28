@@ -18,6 +18,7 @@ import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -189,7 +190,7 @@ export function PracticeFeedbackModeSection({
 	};
 
 	return (
-		<div className="space-y-6">
+		<Section title="Practice sending" className="space-y-6">
 			<AlertDialog
 				open={peopleReason !== null}
 				onOpenChange={(open) => {
@@ -350,7 +351,7 @@ export function PracticeFeedbackModeSection({
 					)}
 				</>
 			)}
-		</div>
+		</Section>
 	);
 }
 

@@ -750,14 +750,20 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                 .minusDays(1)
                 .toInstant();
-        var piece = piece(FeedbackDestination.PRACTICE_PAGE, state, state == FeedbackState.DELIVERED ? lastWeek : null);
-        jdbc.update(
-                "UPDATE feedback SET person_account_id=?, created_at=? WHERE workspace_id=? AND id=?",
-                accountId,
-                Timestamp.from(lastWeek),
-                workspace.getId(),
-                piece.getId());
-        return piece;
+        return feedback.saveAndFlush(Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .reviewId(reviewId)
+                .itemKind(itemKind)
+                .itemId(itemId)
+                .developerId(accountId)
+                .destination(FeedbackDestination.PRACTICE_PAGE)
+                .state(state)
+                .body(state == FeedbackState.DELIVERED ? "Add a focused regression test." : null)
+                .stopReason(state == FeedbackState.WITHHELD ? FeedbackStopReason.COMPOSER_WITHHELD : null)
+                .createdAt(lastWeek)
+                .deliveredAt(state == FeedbackState.DELIVERED ? lastWeek : null)
+                .build());
     }
 
     @Test
@@ -784,7 +790,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isOk()
                 .expectBody()
                 .jsonPath("$[0].reason")
-                .isEqualTo("GITHUB")
+                .isEqualTo("OTHER_WORK")
                 .jsonPath("$[0].count")
                 .isEqualTo(1);
     }

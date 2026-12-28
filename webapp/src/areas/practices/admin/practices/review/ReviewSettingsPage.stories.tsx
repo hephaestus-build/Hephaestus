@@ -240,14 +240,14 @@ export const SectionsAreRealTabs = meta.story({
 		await expect(args.onSectionChange).toHaveBeenCalledWith("automated-review");
 		await expect(await canvas.findByRole("heading", { name: "How reviews start" })).toBeVisible();
 		await waitFor(async () =>
-			expect(canvas.queryByRole("heading", { name: "Workspace default" })).not.toBeInTheDocument(),
+			expect(canvas.queryByRole("heading", { name: "Practice sending" })).not.toBeInTheDocument(),
 		);
 		await userEvent.keyboard("{ArrowRight}");
 		await expect(canvas.getByRole("tab", { name: "Past work", selected: true })).toHaveFocus();
 		await expect(await canvas.findByRole("heading", { name: "Review past work" })).toBeVisible();
 		await userEvent.keyboard("{Home}");
 		await expect(canvas.getByRole("tab", { name: "Feedback mode", selected: true })).toHaveFocus();
-		await expect(await canvas.findByRole("heading", { name: "Workspace default" })).toBeVisible();
+		await expect(await canvas.findByRole("heading", { name: "Practice sending" })).toBeVisible();
 	},
 });
 

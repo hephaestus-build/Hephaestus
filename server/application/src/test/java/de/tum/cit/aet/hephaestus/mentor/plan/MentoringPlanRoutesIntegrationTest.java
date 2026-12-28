@@ -595,6 +595,10 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(problem(change(bo, plan.id(), "merged", OwnMilestoneStatus.DONE, 0), 404))
                 .as("a plan that names Bo only as its contact")
                 .isEqualTo(absent);
+        ask(HttpMethod.PUT, bo, "/mentoring-plans/" + plan.id() + "/milestones/merged/done", null)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         assertThat(ownRows(bo)).isEmpty();
 
         plan = ok(audience(plan, PlanAudience.NAMED_PEOPLE, ada, bo));
@@ -603,10 +607,6 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(both.inAudience()).isTrue();
         assertThat(milestone(bo, plan, "merged", OwnMilestoneStatus.DONE, 0).status())
                 .isEqualTo(OwnMilestoneStatus.DONE);
-        ask(HttpMethod.PUT, bo, "/mentoring-plans/" + plan.id() + "/milestones/merged/done", null)
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
 
         ok(status(plan, MentoringPlanStatus.WITHDRAWN));
         assertThat(problem(change(ada, plan.id(), "merged", OwnMilestoneStatus.OPEN, 0), 404))

@@ -466,15 +466,17 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         long admin = Objects.requireNonNull(data.member(ws).getId());
         role(admin, "ADMIN");
         for (var reader : List.of(ReviewIntegrationData.memberToken(scm), "mock-jwt-member-" + admin)) {
-            for (var id : List.of(onWork, page)) {
-                assertThat(body("/practices/reviews/feedback/" + id, reader))
-                        .doesNotContain(personal.getId().toString());
-                feedbackDetail(id, reader)
-                        .jsonPath("$.resultCount")
-                        .isEqualTo(0)
-                        .jsonPath("$.basis")
-                        .isEmpty();
-            }
+            assertThat(body("/practices/reviews/feedback/" + onWork, reader))
+                    .doesNotContain(personal.getId().toString());
+            feedbackDetail(onWork, reader)
+                    .jsonPath("$.resultCount")
+                    .isEqualTo(0)
+                    .jsonPath("$.basis")
+                    .isEmpty();
+            get("/practices/reviews/feedback/" + page, reader)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
             feedbackDetail(mixed, reader)
                     .jsonPath("$.resultCount")
                     .isEqualTo(1)
@@ -490,7 +492,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                     .isOk()
                     .expectBody()
                     .jsonPath("$.totalElements")
-                    .isEqualTo(2)
+                    .isEqualTo(1)
                     .jsonPath("$.content[?(@.resultCount!=0)]")
                     .isEmpty();
             get(personalReview + practice, reader)
