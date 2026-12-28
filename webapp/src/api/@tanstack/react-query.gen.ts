@@ -796,6 +796,14 @@ export {
 	getWorkspaceConfigAuditEventQueryKey,
 } from "./react-query/getWorkspaceConfigAuditEvent.gen.js";
 export {
+	getWorkspaceOverviewOptions,
+	getWorkspaceOverviewQueryKey,
+} from "./react-query/getWorkspaceOverview.gen.js";
+export {
+	getWorkspaceOverviewAttentionOptions,
+	getWorkspaceOverviewAttentionQueryKey,
+} from "./react-query/getWorkspaceOverviewAttention.gen.js";
+export {
 	getWorkspacePasskeyPolicyOptions,
 	getWorkspacePasskeyPolicyQueryKey,
 } from "./react-query/getWorkspacePasskeyPolicy.gen.js";
@@ -803,10 +811,6 @@ export {
 	getWorkspacePublicActivitySettingsOptions,
 	getWorkspacePublicActivitySettingsQueryKey,
 } from "./react-query/getWorkspacePublicActivitySettings.gen.js";
-export {
-	getWorkspaceSetupOptions,
-	getWorkspaceSetupQueryKey,
-} from "./react-query/getWorkspaceSetup.gen.js";
 export {
 	getWorkspaceSupportResourcesOptions,
 	getWorkspaceSupportResourcesQueryKey,

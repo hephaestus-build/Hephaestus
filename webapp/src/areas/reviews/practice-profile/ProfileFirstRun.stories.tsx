@@ -41,7 +41,7 @@ const { adminLinks: ADMIN_LINKS } = firstReviewLinks({
 	returnTo: RETURN_TO,
 });
 
-const SETUP_SUMMARY_HREF = `/w/${WORKSPACE}/settings`;
+const OVERVIEW_HREF = `/w/${WORKSPACE}/overview`;
 const REVIEW_SCOPE_HREF = `/w/${WORKSPACE}/admin/practices/review?section=automated-review`;
 const ACTIVITY_HREF = `/w/${WORKSPACE}/work?view=yours`;
 const AI_CHOICE_HREF = `/w/${WORKSPACE}/onboarding?returnTo=${RETURN_TO}`;
@@ -53,6 +53,12 @@ const AI_CHOICE_HREF = `/w/${WORKSPACE}/onboarding?returnTo=${RETURN_TO}`;
 const meta = preview.meta({
 	component: ProfileFirstRun,
 	parameters: { layout: "padded" },
+	render: (args) => (
+		<ProfileFirstRun
+			{...args}
+			adminLinks={args.adminLinks === undefined ? undefined : ADMIN_LINKS}
+		/>
+	),
 	args: {
 		workspaceName: "Intro course",
 		readiness: READY,
@@ -302,20 +308,20 @@ export const ReviewsOff = meta.story({
 	},
 });
 
-/** A reader who administers the workspace gets the way to the setup summary, where they can change it. */
+/** A reader who administers the workspace gets the way to the Overview, where they can change it. */
 export const ReviewsOffForAdmin = meta.story({
 	args: { readiness: blocked("REVIEWS_OFF"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/You can change this in the/u)).toBeVisible();
+		await expect(canvas.getByText(/You can change this in/u)).toBeVisible();
 		await expect(canvas.queryByText(/Ask a workspace admin/u)).toBeNull();
-		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Overview" })).toHaveAttribute(
 			"href",
-			SETUP_SUMMARY_HREF,
+			OVERVIEW_HREF,
 		);
 	},
 });
 
-/** An admin gets both ways: asking for a review now, and the setup summary to start reviews by themselves. */
+/** An admin gets both ways: asking for a review now, and the Overview to start reviews by themselves. */
 export const OnRequestOnlyForAdmin = meta.story({
 	args: {
 		readiness: blocked("ON_REQUEST_ONLY"),
@@ -326,23 +332,23 @@ export const OnRequestOnlyForAdmin = meta.story({
 			"href",
 			ACTIVITY_HREF,
 		);
-		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Overview" })).toHaveAttribute(
 			"href",
-			SETUP_SUMMARY_HREF,
+			OVERVIEW_HREF,
 		);
 	},
 });
 
-/** An admin of a workspace without a ready review model can add one from the setup summary. */
+/** An admin of a workspace without a ready review model can add one from the Overview. */
 export const NoReviewModelForAdmin = meta.story({
 	args: { readiness: blocked("NO_MODEL"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(/Practices that need a model cannot review your work/u),
 		).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Overview" })).toHaveAttribute(
 			"href",
-			SETUP_SUMMARY_HREF,
+			OVERVIEW_HREF,
 		);
 	},
 });
@@ -350,14 +356,14 @@ export const NoReviewModelForAdmin = meta.story({
 export const NoPracticeForAdmin = meta.story({
 	args: { readiness: blocked("NO_PRACTICE"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Overview" })).toHaveAttribute(
 			"href",
-			SETUP_SUMMARY_HREF,
+			OVERVIEW_HREF,
 		);
 	},
 });
 
-/** The setup summary does not make a workspace active again, so an admin gets no link for it. */
+/** The Overview does not make a workspace active again, so an admin gets no link for it. */
 export const WorkspaceInactiveForAdmin = meta.story({
 	args: { readiness: blocked("WORKSPACE_INACTIVE"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
@@ -387,7 +393,7 @@ export const OutsideReviewScope = meta.story({
 	},
 });
 
-/** The setup summary does not show the review scope, so an admin goes to the scope itself. */
+/** The Overview does not show the review scope, so an admin goes to the scope itself. */
 export const OutsideReviewScopeForAdmin = meta.story({
 	args: { readiness: blocked("OUTSIDE_REVIEW_SCOPE"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
@@ -420,7 +426,7 @@ export const NoAiForAdmin = meta.story({
 			"href",
 			AI_CHOICE_HREF,
 		);
-		await expect(canvas.queryByRole("link", { name: /setup summary|review scope/u })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: /Overview|review scope/u })).toBeNull();
 	},
 });
 

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { WorkspaceListItem } from "@/api/types.gen";
 import { WorkspaceOnboardingSettingsPage } from "@/areas/workspaces/admin/onboarding/WorkspaceOnboardingSettingsPage";
@@ -13,34 +13,33 @@ import {
 } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 
 import {
+	getMemberOnboardingOptions,
 	getWorkspaceQueryKey,
 	listWorkspacesQueryKey,
-	listWorkspaceNoticesOptions,
 	updateStatusMutation,
 	updateWorkspaceNameMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
 import { SuspendedWorkspaceCard } from "@/areas/workspaces/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
 import {
 	WorkspaceSettingsPage,
 	WorkspaceSettingsHeader,
 } from "@/areas/workspaces/admin/settings/WorkspaceSettingsPage";
-import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { WorkspaceSupportResourcesSection } from "@/areas/workspaces/admin/settings/WorkspaceSupportResourcesSection";
 import { useClosedWorkspaceErasure } from "@/areas/workspaces/hooks/use-closed-workspace-erasure";
+import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useWorkspaceDangerZone } from "@/areas/workspaces/hooks/use-workspace-danger-zone";
 import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspace-public-activity";
-import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Button } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
-import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { hasText } from "@/lib/text";
@@ -157,9 +156,6 @@ function ActiveSettings() {
 		},
 	});
 	const routeSlug = Route.useParams().workspaceSlug;
-	const noticesQuery = useQuery(
-		listWorkspaceNoticesOptions({ path: { workspaceSlug: routeSlug } }),
-	);
 	const supportResources = useWorkspaceSupportResources({ workspaceSlug: routeSlug });
 	const {
 		adminWorkspaceSlug: workspaceSlug,
@@ -173,7 +169,11 @@ function ActiveSettings() {
 	} = useWorkspaceAccess();
 	const workspace =
 		administrationWorkspaceSlug === undefined ? chromeWorkspace : administrationWorkspace;
-	const setup = useWorkspaceSetup(workspaceSlug ?? "", { enabled: hasText(workspaceSlug) });
+	const onboarding = useQuery({
+		...getMemberOnboardingOptions({ path: { workspaceSlug: routeSlug } }),
+		enabled: administrationWorkspaceSlug === undefined,
+	});
+	const { show } = useGetStartedHidden(routeSlug);
 	const dangerZone = useWorkspaceDangerZone(workspaceSlug ?? "");
 	const firstVisit = useWorkspaceFirstVisit(
 		routeSlug,
@@ -209,12 +209,6 @@ function ActiveSettings() {
 	} else {
 		settings = (
 			<WorkspaceSettingsPage
-				notices={
-					<WorkspaceNotices
-						workspaceSlug={workspaceSlug}
-						state={panelState(noticesQuery, (notices) => ({ status: "ready" as const, notices }))}
-					/>
-				}
 				name={
 					<WorkspaceNameSettings
 						key={workspace.displayName}
@@ -233,13 +227,49 @@ function ActiveSettings() {
 						embedded
 					/>
 				}
-				setupSummary={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
+				showSetup={
+					<div className="flex flex-wrap items-center gap-3">
+						<InlineLink
+							render={
+								<Link
+									to="/w/$workspaceSlug/overview"
+									params={{ workspaceSlug }}
+									hash="setup-summary"
+								/>
+							}
+						>
+							Open setup summary
+						</InlineLink>
+						<InlineLink
+							render={
+								<Link
+									to="/w/$workspaceSlug/integrations"
+									params={{ workspaceSlug }}
+									hash="connection-notices"
+								/>
+							}
+						>
+							Open connection notices
+						</InlineLink>
+						{onboarding.data?.getStartedHidden === true && (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={show}
+								data-agent-confirm="Shows Get started again in this workspace."
+							>
+								Show Get started again
+							</Button>
+						)}
+					</div>
+				}
 				supportResources={
 					supportResources === undefined ? undefined : (
 						<WorkspaceSupportResourcesSection {...supportResources} removedFocusId={HEADING_ID} />
 					)
 				}
 				workspaceSlug={workspaceSlug}
+				practicesEnabled={workspace.practicesEnabled}
 				suspend={
 					<WorkspaceSuspendSettings
 						workspaceName={workspace.displayName}

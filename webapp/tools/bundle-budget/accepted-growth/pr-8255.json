@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
+			"growthBytes": 18723,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "Workspace Overview loads on its own route when an admin opens it."
+		}
+	]
+}

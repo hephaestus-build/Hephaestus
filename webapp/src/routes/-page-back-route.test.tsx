@@ -20,11 +20,7 @@ const SETTINGS = "/w/acme/settings";
 const ORIGIN = "/about?source=standalone#about-team-heading";
 
 const destinations = [PROFILE, "/settings#preferences", "/our-work", "/product-feedback"];
-const adminDestinations = [
-	SETTINGS,
-	"/w/acme/settings/audit",
-	"/w/acme/admin/practices/reviews/overview",
-];
+const adminDestinations = [SETTINGS, "/w/acme/settings/audit", "/w/acme/overview"];
 const pages = [
 	{ page: "/privacy", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/imprint", origin: ORIGIN, parent: "Home", target: PROFILE },

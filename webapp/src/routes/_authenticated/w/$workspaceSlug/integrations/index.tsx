@@ -14,6 +14,7 @@ import {
 	getIntegrationCatalogOptions,
 	triggerSyncJobMutation,
 	listFailedEventsOptions,
+	listWorkspaceNoticesOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { returnedJobMessage } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceFailedEventsNotice } from "@/areas/connections/admin/integrations/WorkspaceFailedEventsNotice";
@@ -21,6 +22,7 @@ import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/inte
 import { useConnectionSyncStatus } from "@/areas/connections/hooks/use-connection-sync-status";
 import { useFailedEventsCheck } from "@/areas/connections/hooks/use-failed-events-check";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
+import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -28,7 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "@/components/ui/toggle";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { workspaceAdminHead } from "@/lib/page-title";
-import { queryLoadState } from "@/lib/panel-state";
+import { panelState, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -52,6 +54,9 @@ function IntegrationsOverview() {
 	const catalogOptions = getIntegrationCatalogOptions({ path: { workspaceSlug: slug } });
 	const catalogQuery = useQuery(catalogOptions);
 	useQueryReadRefusal(catalogOptions.queryKey, catalogQuery.isError, catalogQuery.error);
+	const noticesOptions = listWorkspaceNoticesOptions({ path: { workspaceSlug: slug } });
+	const noticesQuery = useQuery(noticesOptions);
+	useQueryReadRefusal(noticesOptions.queryKey, noticesQuery.isError, noticesQuery.error);
 	const { hasFailedEvents, failure: checkFailure } = useFailedEventsCheck(slug);
 	const state = queryLoadState(catalogQuery);
 	const entries = catalogQuery.data ?? [];
@@ -145,6 +150,10 @@ function IntegrationsOverview() {
 				Needs an admin
 			</Toggle>
 			{catalog}
+			<WorkspaceNotices
+				workspaceSlug={slug}
+				state={panelState(noticesQuery, (notices) => ({ status: "ready" as const, notices }))}
+			/>
 			<p className="text-sm text-muted-foreground">
 				Looking for the AI provider?{" "}
 				<Link

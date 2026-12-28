@@ -1337,6 +1337,14 @@ groups:
         annotations:
           summary: "Practice profile route {{ $labels.uri }} takes more than 2 seconds at p95"
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusWorkspaceOverviewChecksFail
+        expr: sum by (part) (increase(hephaestus_workspace_overview_check_failures_total{job="hephaestus"}[15m])) >= 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Workspace overview could not check {{ $labels.part }}"
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusApiErrorBudgetBurnFast
         expr: >-
           (sum(rate(http_server_requests_seconds_count{job="hephaestus",runtime_role="server",uri!~"/internal/.*",status=~"5.."}[1h])) / sum(rate(http_server_requests_seconds_count{job="hephaestus",runtime_role="server",uri!~"/internal/.*"}[1h]))) > 14.4 * 0.005

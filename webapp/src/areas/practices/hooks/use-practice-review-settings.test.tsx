@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
 	getReviewSettingsQueryKey,
-	getWorkspaceSetupQueryKey,
+	getWorkspaceOverviewQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReviewSettings } from "@/api/types.gen";
 import { reviewSettings } from "@/areas/practices/admin/practices/review/fixtures";
@@ -144,7 +144,7 @@ describe("usePracticeReviewSettingsMutation", () => {
 		await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
 		expect(invalidate).toHaveBeenCalledWith({
-			queryKey: getWorkspaceSetupQueryKey({ path: { workspaceSlug } }),
+			queryKey: getWorkspaceOverviewQueryKey({ path: { workspaceSlug } }),
 		});
 	});
 

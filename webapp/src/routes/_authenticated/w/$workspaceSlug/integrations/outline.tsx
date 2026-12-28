@@ -49,7 +49,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrati
 });
 
 function OutlineIntegrationPage() {
-	const [showSyncDetails, setShowSyncDetails] = useState(false);
 	const { workspaceSlug: slug } = Route.useParams();
 	const outline = useOutlineIntegration(slug);
 	const draft = useCredentialDraft(Route.useLoaderData());
@@ -131,14 +130,7 @@ function OutlineIntegrationPage() {
 
 					{outline.collectionsProps && <OutlineCollectionsSection {...outline.collectionsProps} />}
 					{hasConnection && (
-						<Section
-							title="Collection sync state"
-							fold={
-								outline.collectionsProps
-									? { open: showSyncDetails, onOpenChange: setShowSyncDetails }
-									: undefined
-							}
-						>
+						<Section title="Collection sync state">
 							<WorkspaceSyncResourcesTable {...outline.syncResourcesProps} />
 						</Section>
 					)}

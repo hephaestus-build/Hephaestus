@@ -920,6 +920,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/overview",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/overview/attention",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/passkey-policy",
 		"access": "internal"
 	},
@@ -1275,10 +1283,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/reviews/{reviewId}/results",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/setup",
 		"access": "internal"
 	},
 	{

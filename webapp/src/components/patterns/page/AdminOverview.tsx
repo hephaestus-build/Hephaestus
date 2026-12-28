@@ -1,5 +1,5 @@
-import { CircleCheck } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronRight, CircleCheck, CircleX, type LucideIcon } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -110,6 +110,9 @@ export function OverviewAttention({
 				<ItemGroup variant="outline" render={<ul />}>
 					{faults.map(({ id, title, action, detail }) => (
 						<Item key={id} render={<li />} variant="row">
+							<ItemMedia className="text-destructive">
+								<CircleX aria-hidden />
+							</ItemMedia>
 							<ItemContent>
 								<ItemTitle>{title}</ItemTitle>
 								{detail != null && <ItemDescription>{detail}</ItemDescription>}
@@ -146,18 +149,38 @@ export function OverviewDecisions({ children }: { children: ReactNode }) {
 export function OverviewStatus({
 	rows,
 }: {
-	rows: readonly { id: string; label: ReactNode; value: ReactNode }[];
+	rows: readonly {
+		id: string;
+		label: ReactNode;
+		value: ReactNode;
+		icon?: LucideIcon;
+		link?: ReactElement;
+		status?: ReactNode;
+	}[];
 }) {
 	return (
 		<Section title="How it stands">
 			<ItemGroup variant="outline" render={<ul />}>
-				{rows.map(({ id, label, value }) => (
-					<Item key={id} render={<li />} variant="row">
-						<ItemContent>
-							<ItemTitle>{label}</ItemTitle>
-							<ItemDescription>{value}</ItemDescription>
-						</ItemContent>
-					</Item>
+				{rows.map(({ id, label, value, icon: Icon, link, status }) => (
+					<li key={id}>
+						<Item render={link} variant="row">
+							{Icon && (
+								<ItemMedia className="text-muted-foreground">
+									<Icon aria-hidden />
+								</ItemMedia>
+							)}
+							<ItemContent>
+								<ItemTitle>{label}</ItemTitle>
+								<ItemDescription>{value}</ItemDescription>
+							</ItemContent>
+							{(status != null || link != null) && (
+								<ItemActions className="shrink-0 flex-nowrap">
+									{status}
+									{link && <ChevronRight className="size-4 text-muted-foreground" aria-hidden />}
+								</ItemActions>
+							)}
+						</Item>
+					</li>
 				))}
 			</ItemGroup>
 		</Section>

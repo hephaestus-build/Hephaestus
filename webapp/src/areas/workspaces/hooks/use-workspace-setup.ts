@@ -18,8 +18,8 @@ import {
 	type ReviewModelFact,
 	setupUnreadable,
 	type WorkspaceSetupFacts,
-} from "@/areas/workspaces/admin/settings/workspace-setup";
-import type { WorkspaceSetupSummaryState } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
+} from "@/areas/workspaces/admin/overview/workspace-setup";
+import type { WorkspaceSetupSummaryState } from "@/areas/workspaces/admin/overview/WorkspaceSetupSummary";
 import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
 import { combineReadFailures } from "@/lib/panel-state";
 
@@ -59,7 +59,7 @@ function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsF
 
 /**
  * The facts of the setup summary, composed from the reads the admin pages already make. A read that
- * fails leaves its row unknown, never ready. For the admin Settings page only: a page that members
+ * fails leaves its row unknown, never ready. For the admin Overview page only: a page that members
  * also open must not make admin reads, since one refused for a missing passkey confirmation sends
  * the reader away to confirm it.
  */

@@ -38,6 +38,7 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 
@@ -65,6 +66,7 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 
@@ -93,6 +95,7 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
+				onRevokePersonalContext={vi.fn()}
 			/>
 		);
 		const { rerender } = render(section(true));
@@ -109,6 +112,34 @@ describe("SlackPreferencesSection", () => {
 		expect(onToggleChannelMessages).toHaveBeenCalledOnce();
 	});
 
+	it("offers the personal context only to a person who allowed it, to turn it off", () => {
+		const onRevokePersonalContext = vi.fn();
+		const section = (granted: boolean, connection?: Partial<WorkspaceSlackPreferences>) => (
+			<SlackPreferencesSection
+				state={{ status: "ready", pending: false, onReload: vi.fn() }}
+				workspaces={[
+					{ ...workspace, ...connection, personalContext: { granted, termsVersion: 1 } },
+				]}
+				isSlackLinked
+				canConnectSlack
+				onConnectSlack={vi.fn()}
+				onToggleChannelMessages={vi.fn()}
+				onRevokePersonalContext={onRevokePersonalContext}
+			/>
+		);
+		const { rerender } = render(section(false));
+		expect(screen.queryByRole("switch", { name: /personal context/iu })).toBeNull();
+
+		rerender(section(true));
+		fireEvent.click(screen.getByRole("switch", { name: /personal context/iu }));
+		expect(onRevokePersonalContext).toHaveBeenCalledExactlyOnceWith("hephaestustest");
+
+		// Also after a disconnect.
+		rerender(section(true, { slackAccountConnected: false, bindingRevision: undefined }));
+		fireEvent.click(screen.getByRole("switch", { name: /personal context/iu }));
+		expect(onRevokePersonalContext).toHaveBeenCalledTimes(2);
+	});
+
 	it("does not fake controls when Slack is linked but no workspace is available", () => {
 		render(
 			<SlackPreferencesSection
@@ -118,6 +149,7 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>()}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 

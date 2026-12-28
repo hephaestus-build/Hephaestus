@@ -3,7 +3,6 @@ import preview from "#.storybook/preview";
 
 import type { MemberReviewReadiness, WorkspaceOnboarding } from "@/api/types.gen";
 import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
-import type { LoadState } from "@/lib/panel-state";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { expectSettledVisible } from "@/stories/overlay";
 import { LATEST_REVIEW, READY_REVIEW_READINESS } from "@/stories/practice-profile-story-mock-data";
@@ -91,17 +90,11 @@ function derived({
 	latestStatus,
 	onboarding = workspaceOnboarding(),
 	isAdmin = false,
-	workspaceSetupOpen,
-	workspaceSetupState = { status: "ready" },
-	workspaceProvider,
 }: {
 	blocker?: MemberReviewReadiness["blocker"];
 	latestStatus?: string;
 	onboarding?: WorkspaceOnboarding;
 	isAdmin?: boolean;
-	workspaceSetupOpen?: boolean;
-	workspaceSetupState?: LoadState;
-	workspaceProvider?: string;
 }): GetStartedState {
 	const readiness = { ...READY_REVIEW_READINESS, blocker };
 	const overview = {
@@ -112,9 +105,7 @@ function derived({
 	return getStartedState({
 		workspaceName: "Acme",
 		isAdmin,
-		workspaceProvider,
 		onboarding: { state: { status: "ready" }, data: onboarding },
-		workspaceSetup: { state: workspaceSetupState, open: workspaceSetupOpen },
 		review: {
 			state: { status: "ready" },
 			facts: reviewFromOverview(overview),
@@ -125,7 +116,7 @@ function derived({
 					reviewed: false,
 					adminLinks: isAdmin
 						? {
-								setupSummary: (label) => <a href="#admin-settings">{label}</a>,
+								overview: (label) => <a href="#overview">{label}</a>,
 								reviewScope: (label) => <a href="#review-scope">{label}</a>,
 							}
 						: undefined,
@@ -140,7 +131,7 @@ function derived({
 			conversation: anchor("#conversation"),
 			...(isAdmin
 				? {
-						adminSetup: anchor("#admin-settings"),
+						adminSetup: anchor("#overview"),
 						adminIntegration: (providerType: string) =>
 							anchor(`#admin-${providerType.toLowerCase()}`),
 					}
@@ -348,74 +339,6 @@ export const RequestOnlyAfterFailedReview = meta.story({
 		await expect(
 			opened.getByRole("link", { name: "Continue: Your first practice review" }),
 		).toHaveAttribute("href", "#activity");
-	},
-});
-
-/**
- * New workspace: an admin whose workspace has no practice that reviews anyone's work yet. The gap
- * is theirs to close, so the step is To do and Continue leads to the setup summary. A member of the
- * same workspace meets no such step.
- */
-export const AdminSetupGap = meta.story({
-	args: { state: derived({ blocker: "NO_PRACTICE", isAdmin: true }) },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 1 done/u }));
-		const opened = await card();
-		await expect(opened.getByText("No practice here reviews your work yet")).toBeVisible();
-		await expect(
-			opened.getByRole("link", { name: "Continue: Your first practice review" }),
-		).toHaveAttribute("href", "#admin-settings");
-	},
-});
-
-/**
- * New workspace: an admin whose workspace has no GitHub or GitLab connection yet, by the server's
- * own fact. The step comes first, so Continue leads to the setup summary.
- */
-export const AdminWorkspaceSetup = meta.story({
-	args: {
-		state: derived({
-			isAdmin: true,
-			workspaceSetupOpen: true,
-		}),
-	},
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 2 done/u }));
-		const opened = await card();
-		const setup = within(opened.getByRole("list", { name: "Set up" }));
-		await expect(setup.getByText(/^Connect GitHub or GitLab/u)).toBeVisible();
-		await expect(
-			opened.getByRole("link", { name: "Continue: Set up the workspace" }),
-		).toHaveAttribute("href", "#admin-settings");
-	},
-});
-
-/**
- * The read of the workspace's setup failed for an admin whose other steps are done. The rows stay,
- * the button counts nothing, and the list offers a retry in place of "Every step is done."
- */
-export const WorkspaceSetupReadFailed = meta.story({
-	args: {
-		state: derived({
-			isAdmin: true,
-			latestStatus: "COMPLETE",
-			workspaceSetupState: {
-				status: "error",
-				error: new Error("no answer"),
-				pending: false,
-				onRetry: fn(),
-			},
-		}),
-	},
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Get started" }));
-		const opened = await card();
-		await expect(opened.getByText("Your first practice review")).toBeVisible();
-		await expect(opened.queryByText("Every step is done.")).toBeNull();
-		await userEvent.click(opened.getByRole("button", { name: "Try again" }));
-		if (args.state.status === "ready") {
-			await expect(args.state.failure?.onRetry).toHaveBeenCalledOnce();
-		}
 	},
 });
 

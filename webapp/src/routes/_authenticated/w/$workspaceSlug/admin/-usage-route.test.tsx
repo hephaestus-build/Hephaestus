@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
+import { usageReport, withMonthTotals } from "@/areas/ai-models/admin/usage/fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -142,6 +143,26 @@ function mockReport(report: Wire<WorkspaceLlmUsageReport>, requestedMonths: stri
 }
 
 describe("workspace AI usage route, the report", () => {
+	it("shows the preceding calendar month beside a closed month with spend", async () => {
+		mockUsageRoute();
+		const reports = new Map<string | null, WorkspaceLlmUsageReport>([
+			["2026-07", usageReport("2026-07")],
+			["2026-06", withMonthTotals(usageReport("2026-06"), { instanceTotalCostUsd: 10.36 })],
+		]);
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/llm/usage", ({ request }) => {
+				const month = new URL(request.url).searchParams.get("month");
+				return HttpResponse.json(reports.get(month));
+			}),
+		);
+		renderRouteAt("/w/acme/models/usage?month=2026-07");
+
+		await expect(
+			screen.findByText("$10.36 confirmed in June 2026.", undefined, ROUTE_RENDER_WAIT),
+		).resolves.not.toBeNull();
+		expect(screen.getByRole("table", { name: "AI spend by day" })).not.toBeNull();
+	});
+
 	it("asks for the month in the address and lists each use from the wire", async () => {
 		const requestedMonths: string[] = [];
 		mockReport(

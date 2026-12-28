@@ -31,17 +31,19 @@ import { UnavailableCostAlert } from "./UnavailableCostAlert";
 import { usageAlerts } from "./usage-alerts";
 import {
 	budgetUsedPercent,
+	dailySpendMatchesTotal,
 	formatMonthLabel,
 	hasBreakdown,
 	hasExpiredDetails,
-	projectBudget,
 	purseCap,
 	pursesOf,
 	type UnchosenState,
 	unchosenState,
 	unmeasuredOf,
 	unmeasuredSpendText,
+	workspaceBudgetProjection,
 } from "./usage-utils";
+import { WorkspaceUsageTrend } from "./WorkspaceUsageTrend";
 
 export interface WorkspaceUsageReportProps {
 	report: WorkspaceLlmUsageReport;
@@ -51,6 +53,7 @@ export interface WorkspaceUsageReportProps {
 	onEditOwnProviderCap: () => void;
 	/** The instant the projection is measured against. */
 	now: Date;
+	previous?: WorkspaceLlmUsageReport;
 }
 
 export function WorkspaceUsageReport({
@@ -60,6 +63,7 @@ export function WorkspaceUsageReport({
 	workspaceSlug,
 	onEditOwnProviderCap,
 	now,
+	previous,
 }: WorkspaceUsageReportProps) {
 	const shared = purseCap(report, "SHARED");
 	const provider = purseCap(report, "OWN_PROVIDER");
@@ -133,7 +137,7 @@ export function WorkspaceUsageReport({
 						percent={alert.percent}
 						spendUsd={alert.spendUsd}
 						capUsd={alert.capUsd}
-						projection={projectBudget(alert.spendUsd, alert.capUsd, month, now)}
+						projection={workspaceBudgetProjection(report, alert.purse, now)}
 						fx={fx}
 					/>
 				);
@@ -209,11 +213,29 @@ export function WorkspaceUsageReport({
 
 			{hasTables && (
 				<>
+					{purses.some((purse) => dailySpendMatchesTotal(report, purse)) && (
+						<Section
+							title="Confirmed spend over time"
+							description="Daily totals accumulate from the start of the month."
+						>
+							<div className="grid gap-5 lg:grid-cols-2">
+								{purses.map((purse) => (
+									<WorkspaceUsageTrend
+										key={purse}
+										report={report}
+										purse={purse}
+										now={now}
+										previous={previous}
+									/>
+								))}
+							</div>
+						</Section>
+					)}
 					<Section title="By use">
 						<LlmUsageByJobTypeTable report={report} purses={purses} />
 					</Section>
 
-					<Section title="By day">
+					<Section title="By day" id="daily-spend">
 						{report.byDay.length === 0 ? (
 							<EmptyState icon={<CircleDollarSign />} title="No daily breakdown yet" />
 						) : (

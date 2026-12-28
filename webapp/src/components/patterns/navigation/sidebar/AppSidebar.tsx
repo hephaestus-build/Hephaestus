@@ -51,6 +51,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	/** Product feedback that waits for an instance admin, shown in the instance sidebar. */
 	waitingReports?: number;
 	showResearch?: boolean;
+	overviewNeedsAttention?: boolean;
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
 	conversationUnread?: boolean;
@@ -75,6 +76,7 @@ export function AppSidebar({
 	isOwner = false,
 	waitingReports = 0,
 	showResearch = false,
+	overviewNeedsAttention,
 	showConversation,
 	conversationUnread = false,
 	context,
@@ -154,6 +156,7 @@ export function AppSidebar({
 		sidebarContent = (
 			<WorkspaceEntries
 				entries={nonMemberEntries(administrationWorkspaceSlug)}
+				overviewNeedsAttention={overviewNeedsAttention}
 				adminEntries={workspaceAdminEntries({
 					workspaceSlug: administrationWorkspaceSlug,
 					isOwner: false,
@@ -197,6 +200,7 @@ export function AppSidebar({
 		sidebarContent = (
 			<WorkspaceEntries
 				entries={memberEntries({ workspaceSlug, practicesEnabled, showConversation, isAdmin })}
+				overviewNeedsAttention={overviewNeedsAttention}
 				adminEntries={isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : undefined}
 				mark={conversationUnread ? { id: "ask-hephaestus", label: "new answer" } : undefined}
 			/>
@@ -257,10 +261,12 @@ const NO_ENTRIES: readonly NavigationEntry[] = [];
 function WorkspaceEntries({
 	entries,
 	adminEntries = NO_ENTRIES,
+	overviewNeedsAttention,
 	mark,
 }: {
 	entries: readonly NavigationEntry[];
 	adminEntries?: readonly NavigationEntry[];
+	overviewNeedsAttention?: boolean;
 	mark?: EntryMark;
 }) {
 	const siblings = [...entries, ...adminEntries];
@@ -270,7 +276,16 @@ function WorkspaceEntries({
 			{adminEntries.length > 0 && (
 				<>
 					<SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-					<NavEntries label="Admin" entries={adminEntries} siblings={siblings} />
+					<NavEntries
+						label="Admin"
+						entries={adminEntries}
+						siblings={siblings}
+						mark={
+							overviewNeedsAttention === true
+								? { id: "workspace-overview", label: "needs an admin" }
+								: undefined
+						}
+					/>
 				</>
 			)}
 		</>

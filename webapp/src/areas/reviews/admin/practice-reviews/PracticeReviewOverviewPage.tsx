@@ -157,7 +157,13 @@ export function PracticeReviewOverviewPage({
 					foldKey={`${OVERVIEW_FOLD}practices`}
 					description={`Practice outcomes ${rangeDef.during}. Personal reviews are excluded.`}
 				>
-					<PracticeCountsTable state={overview} practices={practices} filter={practicesFilter} />
+					<PracticeCountsTable
+						state={overview}
+						workspaceSlug={workspaceSlug}
+						scope={scope}
+						practices={practices}
+						filter={practicesFilter}
+					/>
 				</Section>
 			)}
 		</div>

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
+import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 import {
 	type WorkspaceSetupFacts,
@@ -28,15 +29,23 @@ export type WorkspaceSetupSummaryState = PanelState<{ facts: WorkspaceSetupFacts
 
 export interface WorkspaceSetupSummaryProps {
 	workspaceSlug: string;
+	sourceControl?: "GITHUB" | "GITLAB";
 	state: WorkspaceSetupSummaryState;
 }
 
 /** The page that changes each fact. */
-function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
+function rowLink(
+	id: WorkspaceSetupRowId,
+	{ workspaceSlug, sourceControl }: Omit<WorkspaceSetupSummaryProps, "state">,
+): ReactElement {
 	const params = { workspaceSlug };
 	switch (id) {
 		case "repositories": {
-			return <Link to="/w/$workspaceSlug/integrations" params={params} />;
+			const to =
+				sourceControl === undefined
+					? "/w/$workspaceSlug/integrations"
+					: DETAIL_ROUTE[sourceControl];
+			return <Link to={to} params={params} />;
 		}
 		case "practiceReviews": {
 			return (
@@ -63,14 +72,18 @@ function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 			return <Link to="/w/$workspaceSlug/admin/practices/review" params={params} />;
 		}
 		case "firstReview": {
-			return <Link to="/w/$workspaceSlug/admin/practices/reviews/overview" params={params} />;
+			return <Link to="/w/$workspaceSlug/admin/practices/reviews" params={params} />;
 		}
 	}
 }
 
 /** Links each setup step to its settings. The server state determines which steps are complete. */
-export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSummaryProps) {
-	const id = useId();
+export function WorkspaceSetupSummary({
+	workspaceSlug,
+	sourceControl,
+	state,
+}: WorkspaceSetupSummaryProps) {
+	const id = "setup-summary";
 	return (
 		<Section size="lg" title="Setup summary" id={id}>
 			{state.status === "error" ? (
@@ -92,7 +105,12 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 								<SetupRowSkeleton key={index} />
 							))
 						: workspaceSetupRows(state.facts).map((setupRow) => (
-								<SetupRow key={setupRow.id} row={setupRow} workspaceSlug={workspaceSlug} />
+								<SetupRow
+									key={setupRow.id}
+									row={setupRow}
+									workspaceSlug={workspaceSlug}
+									sourceControl={sourceControl}
+								/>
 							))}
 				</ItemGroup>
 			)}
@@ -102,7 +120,10 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 
 const SETUP_ROW_COUNT = 6;
 
-function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlug: string }) {
+function SetupRow({
+	row,
+	...scope
+}: { row: WorkspaceSetupRow } & Omit<WorkspaceSetupSummaryProps, "state">) {
 	const summaryId = useId();
 	const statusId = useId();
 	return (
@@ -110,7 +131,7 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 			<ItemContent>
 				<ItemTitle>
 					<InlineLink
-						render={rowLink(row.id, workspaceSlug)}
+						render={rowLink(row.id, scope)}
 						className="inline-flex min-h-6 items-center"
 						aria-describedby={`${summaryId} ${statusId}`}
 					>
@@ -119,7 +140,7 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 				</ItemTitle>
 				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
 				{row.id === "firstReview" && row.status === "to-do" && (
-					<RecentWorkNote workspaceSlug={workspaceSlug} />
+					<RecentWorkNote workspaceSlug={scope.workspaceSlug} />
 				)}
 			</ItemContent>
 			<ItemActions>
@@ -146,7 +167,8 @@ function RecentWorkNote({ workspaceSlug }: { workspaceSlug: string }) {
 			>
 				Review recent work
 			</InlineLink>
-			. Members see results on their Practices pages. Hephaestus withholds feedback on merged work.
+			. Members see results on their Practice profiles. Hephaestus withholds feedback on merged
+			work.
 		</ItemDescription>
 	);
 }

@@ -3,17 +3,20 @@ import {
 	Type,
 	CircleAlert,
 	ClipboardList,
+	Blocks,
 	Globe,
 	LifeBuoy,
 	UserRoundX,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { Section } from "@/components/patterns/page/Section";
 import {
 	SettingsSections,
 	type SettingsSection,
 } from "@/components/patterns/page/SettingsSections";
 import { rendersContent } from "@/lib/react-node";
+import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
 	WorkspaceDangerZoneSettings,
 	type WorkspaceDangerZoneSettingsProps,
@@ -32,12 +35,11 @@ export function WorkspaceSettingsHeader({ headingId }: { headingId?: string }) {
 }
 
 export interface WorkspaceSettingsPageProps {
-	/** Whether members get value from the workspace yet. */
-	setupSummary?: ReactNode;
-	notices?: ReactNode;
+	showSetup?: ReactNode;
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
 	workspaceSlug: string;
+	practicesEnabled: boolean;
 	name?: ReactNode;
 	firstVisit?: ReactNode;
 	suspend?: ReactNode;
@@ -47,10 +49,10 @@ export interface WorkspaceSettingsPageProps {
 }
 
 export function WorkspaceSettingsPage({
-	setupSummary,
-	notices,
+	showSetup,
 	supportResources,
 	workspaceSlug,
+	practicesEnabled,
 	name,
 	firstVisit,
 	suspend,
@@ -72,16 +74,31 @@ export function WorkspaceSettingsPage({
 			content: firstVisit,
 		},
 		{
-			id: "setup-summary",
-			label: "Setup summary",
+			id: "get-started",
+			label: "Get started",
 			icon: <ClipboardList aria-hidden />,
-			content: setupSummary,
+			content: rendersContent(showSetup) && (
+				<Section title="Get started" size="lg">
+					{showSetup}
+				</Section>
+			),
 		},
 		{
 			id: "public-activity",
 			label: "Public activity page",
 			icon: <Globe aria-hidden />,
 			content: <WorkspacePublicActivitySettings {...publicActivity} />,
+		},
+		{
+			id: "capabilities",
+			label: "Capabilities",
+			icon: <Blocks aria-hidden />,
+			content: (
+				<WorkspaceCapabilitiesSettings
+					workspaceSlug={workspaceSlug}
+					practicesEnabled={practicesEnabled}
+				/>
+			),
 		},
 		{
 			id: "hidden-people",
@@ -108,10 +125,5 @@ export function WorkspaceSettingsPage({
 			content: <WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />,
 		},
 	];
-	return (
-		<>
-			{notices}
-			<SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />
-		</>
-	);
+	return <SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />;
 }

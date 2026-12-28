@@ -14,7 +14,7 @@ import {
 	withMonthTotals,
 	withOwnProvider,
 } from "./fixtures";
-import { addMonths, formatMonthLabel } from "./usage-utils";
+import { addMonths, formatDayLabel, formatMonthLabel } from "./usage-utils";
 import { WorkspaceUsageReport } from "./WorkspaceUsageReport";
 
 const FX_DISCLOSURE = /reference rate published on/u;
@@ -295,6 +295,50 @@ export const ApproachingWithoutProjection = meta.story({
 		report: withMonthTotals(capped, { ownProviderTotalCostUsd: 8.4 }),
 	},
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status").textContent).not.toMatch(/At this pace/u);
+	},
+});
+
+export const SpendAndBudgetOverTime = meta.story({
+	args: {
+		now: dayOfMonth(STORY_MONTH, 20),
+		report: { ...capped, instanceMonthlyBudgetUsd: 16 },
+		previous: withMonthTotals(usageReport(LAST_MONTH), { instanceTotalCostUsd: 10.36 }),
+	},
+	play: async ({ canvas }) => {
+		const trend = within(canvas.getByRole("region", { name: "Confirmed spend over time" }));
+		await expect(trend.getByText(/\$13\.48 confirmed of \$16/u)).toBeVisible();
+		await expect(
+			trend.getByText(
+				new RegExp(`could be reached by ${formatDayLabel(dayOfMonth(STORY_MONTH, 24))}`, "u"),
+			),
+		).toBeVisible();
+		await expect(trend.getByText(/compared with \$10\.36 through the same day/u)).toBeVisible();
+		await expect(trend.getAllByRole("link", { name: "Daily spend table" })[0]).toHaveAttribute(
+			"href",
+			"#daily-spend",
+		);
+		const daily = within(canvas.getByRole("table", { name: "AI spend by day" }));
+		await expect(daily.getByRole("columnheader", { name: "Shared models to date" })).toBeVisible();
+	},
+});
+
+export const OneMeasuredDayHasNoForecast = meta.story({
+	args: {
+		now: dayOfMonth(STORY_MONTH, 20),
+		report: {
+			...baseReport,
+			instanceMonthlyBudgetUsd: 16,
+			byDay: baseReport.byDay.slice(0, 1).map((row) => ({
+				...row,
+				instanceTotalCostUsd: baseReport.instanceTotalCostUsd,
+			})),
+		},
+	},
+	play: async ({ canvas }) => {
+		const trend = within(canvas.getByRole("region", { name: "Confirmed spend over time" }));
+		await expect(trend.getByText(/\$13\.48 confirmed/u)).toBeVisible();
+		await expect(trend.queryByText(/could be reached by/u)).toBeNull();
 		await expect(canvas.getByRole("status").textContent).not.toMatch(/At this pace/u);
 	},
 });

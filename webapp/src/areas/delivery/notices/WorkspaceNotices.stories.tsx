@@ -22,14 +22,17 @@ const meta = preview.meta({
 
 export const Empty = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading", { name: "Connection notices" })).toBeNull();
+		await expect(canvas.getByText("No connection notices yet.")).toBeVisible();
 	},
 });
 
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading", { name: "Connection notices" })).toBeNull();
+		await expect(canvas.getByRole("region", { name: "Connection notices" })).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
 	},
 });
 
@@ -78,7 +81,7 @@ export const Webhook = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Hephaestus could not confirm a webhook in GitLab" }),
-		).toHaveAttribute("href", "/w/ase/integrations/github");
+		).toHaveAttribute("href", "/w/ase/integrations/gitlab");
 	},
 });
 
@@ -87,6 +90,7 @@ export const Closed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Connection notices" })).toBeVisible();
 		await expect(canvas.getByText("The app is suspended in GitHub")).toBeVisible();
+		await expect(canvas.getByText(/Opened/u)).toHaveTextContent("Opened about 3 hours ago");
 		await expect(canvas.getByText(/Closed/u)).toHaveTextContent("Closed 5 minutes ago");
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},

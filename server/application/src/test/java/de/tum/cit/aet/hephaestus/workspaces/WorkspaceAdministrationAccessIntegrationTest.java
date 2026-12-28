@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntryViewDTO;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,10 +27,11 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
     private Workspace memberWorkspace;
     private Workspace adminWorkspace;
     private Workspace otherWorkspace;
+    private User reader;
 
     @BeforeEach
     void setUpWorkspaces() {
-        var reader = persistUser("mentor");
+        reader = persistUser("mentor");
         var owner = persistUser("configuration-owner");
         memberWorkspace = createWorkspace("config-member", "Member", "config-member", AccountType.ORG, owner);
         adminWorkspace = createWorkspace("config-admin", "Admin", "config-admin", AccountType.ORG, owner);
@@ -61,7 +63,6 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
                 "/llm/models",
                 "/llm/available-models",
                 "/model-assignments",
-                "/notices",
                 "/onboarding/settings",
                 "/onboarding/settings/links",
                 "/passkey-policy",
@@ -137,7 +138,7 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
                 .expectStatus()
                 .isOk()
                 .expectBody(ConfigAuditEntryViewDTO.class);
-        ensureMembership(otherWorkspace, persistUser("mentor"), WorkspaceRole.ADMIN);
+        ensureMembership(otherWorkspace, reader, WorkspaceRole.ADMIN);
         call(HttpMethod.GET, otherWorkspace, "/config-audit/" + id)
                 .exchange()
                 .expectStatus()

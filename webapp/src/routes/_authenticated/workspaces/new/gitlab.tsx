@@ -249,7 +249,7 @@ function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: 
 			]);
 			toast.success(`Workspace “${data.displayName}” created`);
 			void navigate({
-				to: "/w/$workspaceSlug",
+				to: "/w/$workspaceSlug/overview",
 				params: { workspaceSlug: data.workspaceSlug },
 			});
 		},

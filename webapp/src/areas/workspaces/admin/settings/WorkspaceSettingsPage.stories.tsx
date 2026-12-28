@@ -2,6 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
 
 import { WorkspaceNameSettings } from "./WorkspaceNameSettings";
@@ -55,6 +56,7 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		workspaceSlug: "ase",
+		practicesEnabled: true,
 		publicActivity,
 		name: <WorkspaceNameSettings displayName="AET" pending={false} onSave={fn()} />,
 		suspend: <WorkspaceSuspendSettings workspaceName="AET" pending={false} onSuspend={fn()} />,
@@ -80,6 +82,30 @@ export const Default = meta.story({
 	},
 });
 
+const showSetup = fn();
+
+export const RestoreGetStarted = meta.story({
+	args: {
+		showSetup: (
+			<Button onClick={showSetup} size="sm" variant="outline">
+				Show Get started again
+			</Button>
+		),
+	},
+	play: async ({ canvas, userEvent }) => {
+		const section = canvas.getByRole("region", { name: "Get started" });
+		await expect(
+			within(section).getByRole("heading", { name: "Get started", level: 2 }),
+		).toBeVisible();
+		await userEvent.click(within(section).getByRole("button", { name: "Show Get started again" }));
+		await expect(showSetup).toHaveBeenCalledOnce();
+	},
+});
+
+/**
+ * The hide dialog sends an admin to Hidden people here, and the Activity capability links to it, so
+ * the way back from hiding someone has one place and one name on this page.
+ */
 export const HiddenPeople = meta.story({
 	play: async ({ canvas }) => {
 		const section = canvas.getByRole("region", { name: "Hidden people" });

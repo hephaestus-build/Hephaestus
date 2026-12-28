@@ -80,7 +80,7 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Catalog updates", path: "/w/e2e/admin/practices/releases" },
 	{ name: "Review settings", path: "/w/e2e/admin/practices/review" },
 	{ name: "Practice reviews", path: "/w/e2e/admin/practices/reviews" },
-	{ name: "Review overview", path: "/w/e2e/admin/practices/reviews/overview" },
+	{ name: "Workspace overview", path: "/w/e2e/overview" },
 	{ name: "Review problems", path: "/w/e2e/admin/practices/reviews/problems" },
 	{ name: "Review results", path: "/w/e2e/admin/practices/reviews/results" },
 	{ name: "Review feedback", path: "/w/e2e/admin/practices/reviews/feedback" },

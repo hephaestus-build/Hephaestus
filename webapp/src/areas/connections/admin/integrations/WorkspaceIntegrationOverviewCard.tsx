@@ -23,8 +23,8 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
-import { DotSeparator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatNumber } from "@/lib/numbers";
 import type { LoadState } from "@/lib/panel-state";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
@@ -48,23 +48,26 @@ export const KIND_ICON = {
 /** An integration kind that this build does not know has no page here and a neutral mark. */
 const UnknownKindIcon = UNKNOWN_STATUS_DEF.icon;
 
-/**
- * The two ways a connection can read healthy overall and still be failing its job: errored resources,
- * and the quieter, more common stale ones — a connection whose scheduler has stopped reports HEALTHY
- * forever. Plain tinted text rather than badges: the health badge is the one badge a card gets, and
- * two more would out-shout it.
- */
-function ResourceHealthLine({ counts }: { counts: ConnectionSyncStatus["resourceCounts"] }) {
-	if (counts.errored === 0 && counts.stale === 0) {
-		return null;
-	}
+const RESOURCE_LABELS = {
+	GITHUB: ["repository", "repositories"],
+	GITLAB: ["repository", "repositories"],
+	SLACK: ["channel", "channels"],
+	OUTLINE: ["collection", "collections"],
+} as const;
 
+function ResourceHealthLine({ status }: { status: ConnectionSyncStatus }) {
+	const { total, pending, errored, stale } = status.resourceCounts;
+	const [singular, plural] = definitionFor(RESOURCE_LABELS, status.kind, ["resource", "resources"]);
 	return (
-		<p className="flex flex-wrap items-center gap-x-1.5">
-			{counts.errored > 0 && <span className="text-destructive">{counts.errored} errored</span>}
-			{counts.errored > 0 && counts.stale > 0 && <DotSeparator muted />}
-			{counts.stale > 0 && <span className="text-warning">{counts.stale} stale</span>}
-			<span className="text-muted-foreground">of {counts.total} resources</span>
+		<p className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+			<span className="font-medium">
+				{formatNumber(total)} {total === 1 ? singular : plural}
+			</span>
+			{pending > 0 && (
+				<span className="text-muted-foreground">{formatNumber(pending)} pending</span>
+			)}
+			{errored > 0 && <span className="text-destructive">{formatNumber(errored)} errored</span>}
+			{stale > 0 && <span className="text-warning">{formatNumber(stale)} stale</span>}
 		</p>
 	);
 }
@@ -308,7 +311,7 @@ function OverviewBody({
 					)}
 				</span>
 			</div>
-			<ResourceHealthLine counts={status.resourceCounts} />
+			<ResourceHealthLine status={status} />
 			<WorkspaceActiveJobProgress job={status.activeJob} />
 		</div>
 	);
