@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabEventAction;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
@@ -22,11 +21,11 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestR
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import java.time.Instant;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -70,19 +69,22 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
     // The merge request can be indexed in this transaction. Register the command before the note commits.
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onSyncedCommand(SyncedReviewCommand command) {
-        if (command.kind() != KEY.kind()) return;
+        if (command.kind() != KEY.kind() || commands.isTooLateToRespond(command.createdAt())) return;
         String gid = command.discussionId();
         String prefix = "gid://gitlab/Discussion/";
         String discussion = gid != null && gid.startsWith(prefix) ? gid.substring(prefix.length()) : null;
-        commands.syncedPull(command)
-                .ifPresent(pull -> commands.publish(
-                        command.kind(),
-                        command.workspaceId(),
-                        command.providerId(),
-                        pull,
-                        command.authorId(),
-                        command.commentId(),
-                        GitLabCommentReplySink.address(pull.getNativeId(), discussion)));
+        commands.publish(
+                command.kind(),
+                command.workspaceId(),
+                command.providerId(),
+                command.pullRequestId(),
+                command.authorId(),
+                command.commentId(),
+                replyAddress(command.pullRequestNativeId(), discussion));
+    }
+
+    private static @Nullable String replyAddress(@Nullable Long pullId, @Nullable String discussion) {
+        return GitLabCommentReplySink.address(pullId, discussion);
     }
 
     @Override
@@ -231,21 +233,15 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
             return;
         }
 
-        // An erased person's note is stored nowhere, so their command publishes nothing either.
-        if (BaseGitLabProcessor.skipped(userService.erased(providerId, user.id()))) return;
-
-        boolean bot = GitLabEventInterceptor.reportedUser(user.id())
-                .map(GitLabUserLookup::bot)
-                .orElse(false);
-        Long authorId = ReviewCommand.namedHuman(user.id(), user.username(), bot);
-        if (authorId == null) return;
+        Long authorId = ReviewCommand.namedHuman(user.id(), user.username(), false);
+        if (authorId == null || userService.isErasedOrReportedBot(providerId, authorId)) return;
         commands.publish(
                 IntegrationKind.GITLAB,
                 scopeId,
                 providerId,
-                pull,
+                pull.getId(),
                 authorId,
                 attrs.id(),
-                GitLabCommentReplySink.address(pull.getNativeId(), attrs.discussionId()));
+                replyAddress(pull.getNativeId(), attrs.discussionId()));
     }
 }

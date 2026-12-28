@@ -14,5 +14,8 @@ public record SyncedReviewCommand(
         long providerId,
         long authorId,
         long commentId,
+        String repositoryPath,
+        int pullRequestNumber,
+        long pullRequestNativeId,
         @Nullable String discussionId,
         @Nullable Instant createdAt) {}

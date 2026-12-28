@@ -336,6 +336,9 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                             providerId,
                             authorId,
                             commentId,
+                            Objects.requireNonNull(context.repository()).getNameWithOwner(),
+                            issue.getNumber(),
+                            issue.getNativeId(),
                             null,
                             dto.createdAt()));
                 }

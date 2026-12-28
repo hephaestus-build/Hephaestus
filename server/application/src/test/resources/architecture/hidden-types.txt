@@ -101,10 +101,6 @@ de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer -> de.t
 # Work has no interface with work.scm.domain.item.ScmItemTransactions yet.
 de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions x3
 
-# Work has no interface with work.scm.domain.item.ScmPullRequestItems yet.
-de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems x3
-de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems x3
-
 # Work has no interface with work.scm.domain.item.ScmRepositoryAccess yet.
 de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess x4
 

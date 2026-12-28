@@ -314,6 +314,9 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                         providerId,
                         authorId,
                         data.id(),
+                        parent.requireRepository().getNameWithOwner(),
+                        parent.getNumber(),
+                        parent.getNativeId(),
                         discussionId,
                         createdAt));
             }

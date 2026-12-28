@@ -75,16 +75,19 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
     // The pull request can be indexed in this transaction. Register the command before the comment commits.
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onSyncedCommand(SyncedReviewCommand command) {
-        if (command.kind() != KEY.kind()) return;
-        commands.syncedPull(command)
-                .ifPresent(pull -> commands.publish(
-                        command.kind(),
-                        command.workspaceId(),
-                        command.providerId(),
-                        pull,
-                        command.authorId(),
-                        command.commentId(),
-                        GitHubCommentReplySink.address(pull.requireRepository().getNameWithOwner(), pull.getNumber())));
+        if (command.kind() != KEY.kind() || commands.isTooLateToRespond(command.createdAt())) return;
+        commands.publish(
+                command.kind(),
+                command.workspaceId(),
+                command.providerId(),
+                command.pullRequestId(),
+                command.authorId(),
+                command.commentId(),
+                replyAddress(command.repositoryPath(), command.pullRequestNumber()));
+    }
+
+    private static String replyAddress(String repositoryPath, int number) {
+        return GitHubCommentReplySink.address(repositoryPath, number);
     }
 
     @Override
@@ -201,9 +204,9 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
                         IntegrationKind.GITHUB,
                         scopeId,
                         providerId,
-                        pull,
+                        pull.getId(),
                         authorId,
                         commentId,
-                        GitHubCommentReplySink.address(repository.getNameWithOwner(), number)));
+                        replyAddress(repository.getNameWithOwner(), number)));
     }
 }
