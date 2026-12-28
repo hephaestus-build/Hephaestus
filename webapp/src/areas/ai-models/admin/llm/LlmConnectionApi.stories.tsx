@@ -9,7 +9,7 @@ const meta = preview.meta({
 	component: LlmConnectionApi,
 	parameters: { layout: "padded" },
 	args: {
-		connection: { apiProtocol: "openai-responses", purposes: ["PRACTICE_REVIEW", "CONVERSATION"] },
+		connection: { apiProtocol: "openai-responses" },
 	},
 	render: (args) => (
 		<p className="text-sm text-muted-foreground">
@@ -19,12 +19,8 @@ const meta = preview.meta({
 });
 
 export const ChatApi = meta.story({
-	play: async ({ canvas, canvasElement }) => {
+	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Responses API")).toBeVisible();
-		await expect(canvas.getByText(", for Practice reviews and Ask Hephaestus")).toHaveClass(
-			"sr-only",
-		);
-		await expect(canvasElement.querySelectorAll("[aria-hidden] svg")).toHaveLength(2);
 	},
 });
 
@@ -32,7 +28,6 @@ export const LongNameReflow = meta.story({
 	args: {
 		connection: {
 			apiProtocol: "anthropic-messages",
-			purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 		},
 	},
 	parameters: { chromatic: { viewports: [320] } },

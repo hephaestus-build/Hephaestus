@@ -51,12 +51,12 @@ const SIGNED_IN: Surface[] = [
 	{ name: "New GitLab workspace", path: "/workspaces/new/gitlab" },
 	{ name: "Integration callback", path: "/integrations" },
 	{ name: "Settings", path: "/settings" },
-	{ name: "Practice profile", path: "/w/e2e/practice-profile" },
-	{ name: "Your activity", path: "/w/e2e/activity" },
+	{ name: "Practices: Yours", path: "/w/e2e/practices?view=yours" },
+	{ name: "Work: Yours", path: "/w/e2e/work?view=yours" },
 	{ name: "Mentoring plans", path: "/w/e2e/mentoring-plans" },
-	{ name: "Workspace activity", path: "/w/e2e/workspace-activity" },
-	{ name: "Workspace practices", path: "/w/e2e/practices-across-the-workspace" },
-	{ name: "Teams", path: "/w/e2e/teams" },
+	{ name: "Work: Workspace", path: "/w/e2e/work?view=workspace" },
+	{ name: "Practices: Workspace", path: "/w/e2e/practices?view=workspace" },
+	{ name: "People", path: "/w/e2e/people" },
 	{
 		name: "Project reviews",
 		path: "/w/e2e/team-projects/e2e0c0a0-0000-4000-8000-000000000010/reviews",
@@ -74,9 +74,9 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Ask Hephaestus", path: "/w/e2e/conversation" },
 	{ name: "Onboarding", path: "/w/e2e/onboarding" },
 	{ name: "Members", path: "/w/e2e/admin/members" },
-	{ name: "Teams admin", path: "/w/e2e/admin/teams" },
+	{ name: "Team setup", path: "/w/e2e/admin/teams" },
 	{ name: "Team projects", path: "/w/e2e/admin/team-projects" },
-	{ name: "Practices", path: "/w/e2e/admin/practices" },
+	{ name: "Practice setup", path: "/w/e2e/admin/practices" },
 	{ name: "Catalog updates", path: "/w/e2e/admin/practices/releases" },
 	{ name: "Review settings", path: "/w/e2e/admin/practices/review" },
 	{ name: "Practice reviews", path: "/w/e2e/admin/practices/reviews" },
@@ -355,7 +355,7 @@ base.describe("keyboard", () => {
 			await page.keyboard.press("Enter");
 
 			const menu = page.getByRole("menu");
-			await expect(menu.getByRole("menuitem", { name: "User settings" })).toBeVisible();
+			await expect(menu.getByRole("menuitem", { name: "Your settings" })).toBeVisible();
 			await expect(menu).toContainText("Sign out");
 			expect(await axeViolations(page, { overlay: true })).toEqual([]);
 
@@ -387,7 +387,7 @@ base.describe("keyboard", () => {
 	firstVisitTest(
 		"a first visit opens nothing by itself, and the example of feedback passes axe and works by keyboard",
 		async ({ page }) => {
-			await open(page, "/w/e2e/practice-profile");
+			await open(page, "/w/e2e/practices");
 			await expect(page.getByRole("dialog", { name: "Get started" })).toHaveCount(0);
 
 			await open(page, "/w/e2e/example");
@@ -418,7 +418,7 @@ base.describe("keyboard", () => {
 
 			const link = page
 				.getByRole("navigation", { name: "Primary" })
-				.getByRole("link", { name: "Your activity", exact: true });
+				.getByRole("link", { name: "Work", exact: true });
 			// Arrived at by key, since a tooltip opens for the keyboard and not for a script's focus().
 			await link.focus();
 			await page.keyboard.press("Shift+Tab");
@@ -427,9 +427,9 @@ base.describe("keyboard", () => {
 			// Focus alone shows it, the pointer may rest on it, and Escape dismisses it without moving
 			// focus (SC 1.4.13).
 			const tooltip = page.locator('[data-slot="tooltip-content"][data-open]', {
-				hasText: /^Your activity$/u,
+				hasText: /^Work$/u,
 			});
-			await expect(tooltip).toHaveText("Your activity");
+			await expect(tooltip).toHaveText("Work");
 			await tooltip.hover();
 			await expect(tooltip).toBeVisible();
 			await page.keyboard.press("Escape");
@@ -445,14 +445,20 @@ base.describe("keyboard", () => {
 
 		await page
 			.getByRole("navigation", { name: "Primary" })
-			.getByRole("link", { name: "AI usage" })
+			.getByRole("link", { name: "AI models" })
 			.click();
-		await expect(announcer).toHaveText("AI usage · Admin · Hephaestus");
+		await expect(announcer).toHaveText("AI models · Admin · Hephaestus");
+
+		await page
+			.getByRole("navigation", { name: "AI models" })
+			.getByRole("link", { name: "Usage and budget" })
+			.click();
+		await expect(announcer).toHaveText("AI models: Usage and budget · Admin · Hephaestus");
 
 		// A change of search is the same page, so there is nothing new to say.
 		await page.getByRole("link", { name: "Previous month" }).click();
 		await expect(page).toHaveURL(/month=/u);
-		await expect(announcer).toHaveText("AI usage · Admin · Hephaestus");
+		await expect(announcer).toHaveText("AI models: Usage and budget · Admin · Hephaestus");
 	});
 });
 
@@ -550,9 +556,11 @@ base.describe("complete processes, keyboard only", () => {
 			.getByRole("button", { name: /^Account/u })
 			.focus();
 		await page.keyboard.press("Enter");
-		await page.getByRole("menuitem", { name: "Feedback you sent" }).focus();
+		await page.getByRole("menuitem", { name: "Product feedback you sent" }).focus();
 		await page.keyboard.press("Enter");
-		await expect(page.getByRole("heading", { level: 1, name: "Feedback you sent" })).toBeVisible();
+		await expect(
+			page.getByRole("heading", { level: 1, name: "Product feedback you sent" }),
+		).toBeVisible();
 		await expect(page.getByText(message, { exact: true })).toBeVisible();
 	});
 });

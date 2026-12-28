@@ -12,7 +12,6 @@ import {
 	alertNames,
 	catalogIdentities,
 	catalogSlugs,
-	DEEP_LINKS,
 	findings,
 	identityBreaks,
 	metricsIn,
@@ -100,12 +99,10 @@ export type Result = { outcome: "MET"; evidence: string } | { outcome: "NOT_MET"
 	[TEMPLATE, secretEnv("GITHUB_WEBHOOK_SECRET") + secretEnv("GITHUB_CONTRIBUTORS_TOKEN", true)],
 ]);
 
-const ROUTES = DEEP_LINKS.map((route) => `'${route}': typeof Route`).join("\n");
-
 const after = (file: string, text: string) => new Map([...RELEASE, [file, text]]);
 
 void test("a release compared with itself loses nothing", () => {
-	assert.deepEqual(findings(RELEASE, RELEASE, ROUTES), []);
+	assert.deepEqual(findings(RELEASE, RELEASE), []);
 });
 
 void test("additions are compatible", () => {
@@ -133,7 +130,7 @@ void test("additions are compatible", () => {
 		[TEMPLATE, `${RELEASE.get(TEMPLATE) ?? ""}${secretEnv("SPRING_MAIL_PASSWORD", true)}`],
 		["deploy/chart/hephaestus/templates/new.yaml", ""],
 	]);
-	assert.deepEqual(findings(RELEASE, head, ROUTES), []);
+	assert.deepEqual(findings(RELEASE, head), []);
 });
 
 for (const [name, head, expected] of [
@@ -280,7 +277,7 @@ for (const [name, head, expected] of [
 	],
 ] as const) {
 	void test(`${name} is refused`, () => {
-		assert.match(findings(RELEASE, head, ROUTES).join("\n"), expected);
+		assert.match(findings(RELEASE, head).join("\n"), expected);
 	});
 }
 
@@ -314,7 +311,7 @@ void test("a new required Secret key fails unless a major changeset declares the
 			secretEnv("DATABASE_OWNER_PASSWORD") +
 			secretEnv("DATABASE_APP_PASSWORD"),
 	);
-	const problems = findings(RELEASE, head, ROUTES);
+	const problems = findings(RELEASE, head);
 	assert.deepEqual(problems, [
 		"The chart now requires the Secret key DATABASE_APP_PASSWORD",
 		"The chart now requires the Secret key DATABASE_OWNER_PASSWORD",
@@ -341,7 +338,7 @@ void test("a new required Secret key fails unless a major changeset declares the
 
 void test("a changed pattern is refused unless the old one stays as a branch", () => {
 	const base = sized({ type: "string", pattern: "^[0-9]+Mi$" });
-	assert.deepEqual(findings(base, sized({ type: "string", pattern: "^[0-9]+Gi$" }), ROUTES), [
+	assert.deepEqual(findings(base, sized({ type: "string", pattern: "^[0-9]+Gi$" })), [
 		"Chart value worker.size: pattern ^[0-9]+Mi$ is gone",
 	]);
 	const widened = sized({
@@ -350,8 +347,8 @@ void test("a changed pattern is refused unless the old one stays as a branch", (
 			{ type: "string", pattern: "^[0-9]+Gi$" },
 		],
 	});
-	assert.deepEqual(findings(base, widened, ROUTES), []);
-	assert.deepEqual(findings(base, sized({ type: "string" }), ROUTES), []);
+	assert.deepEqual(findings(base, widened), []);
+	assert.deepEqual(findings(base, sized({ type: "string" })), []);
 });
 
 void test("Secret keys come from secretEnv calls and secretKeyRef blocks", () => {
@@ -393,17 +390,10 @@ void test("problem slugs are the enum constants in their wire form", () => {
 	);
 });
 
-void test("a deep link without a route is refused", () => {
-	const routes = ROUTES.replace("'/settings': typeof Route", "");
-	assert.deepEqual(findings(RELEASE, RELEASE, routes), [
-		"Posted links lead to /settings, which no route serves",
-	]);
-});
-
 void test("a moved file names the list to update, instead of passing", () => {
 	const head = new Map(RELEASE);
 	head.delete(PROBLEMS);
-	assert.throws(() => findings(RELEASE, head, ROUTES), /Update the file list/u);
+	assert.throws(() => findings(RELEASE, head), /Update the file list/u);
 });
 
 void test("the metrics of an expression leave out labels, functions, strings and comments", () => {
@@ -638,15 +628,15 @@ const limitedChart = (maximum: number | undefined, listMaximum: number) =>
 
 void test("limits behind a reference, a branch and list items count; a wider limit is fine", () => {
 	const base = after(CHART, limitedChart(64, 65_535));
-	assert.deepEqual(findings(base, after(CHART, limitedChart(64, 65_535)), ROUTES), []);
-	assert.deepEqual(findings(base, after(CHART, limitedChart(128, 65_535)), ROUTES), []);
-	assert.deepEqual(findings(base, after(CHART, limitedChart(undefined, 65_535)), ROUTES), []);
-	assert.deepEqual(findings(base, after(CHART, limitedChart(32, 1024)), ROUTES), [
+	assert.deepEqual(findings(base, after(CHART, limitedChart(64, 65_535))), []);
+	assert.deepEqual(findings(base, after(CHART, limitedChart(128, 65_535))), []);
+	assert.deepEqual(findings(base, after(CHART, limitedChart(undefined, 65_535))), []);
+	assert.deepEqual(findings(base, after(CHART, limitedChart(32, 1024))), [
 		"Chart value worker.turns: maximum 64 became 32",
 		"Chart value worker.ports[]: maximum 65535 became 1024",
 	]);
 	const unbounded = after(CHART, limitedChart(undefined, 65_535));
-	assert.deepEqual(findings(unbounded, after(CHART, limitedChart(64, 65_535)), ROUTES), [
+	assert.deepEqual(findings(unbounded, after(CHART, limitedChart(64, 65_535))), [
 		"Chart value worker.turns: maximum undefined became 64",
 	]);
 });
@@ -656,7 +646,7 @@ void test("dropping an enum accepts more, so no value is lost", () => {
 		reviews: { type: "integer", minimum: 1, maximum: 64 },
 		strategy: { type: "string" },
 	});
-	assert.deepEqual(findings(RELEASE, after(CHART, open), ROUTES), []);
+	assert.deepEqual(findings(RELEASE, after(CHART, open)), []);
 });
 
 function readRepositoryFile(file: string) {
@@ -804,7 +794,7 @@ void test("an export of a workflow implementation file is private unless the ent
 		RESULTS,
 		`${RELEASE.get(RESULTS) ?? ""}\nexport function internalPreview() {}\n`,
 	);
-	assert.deepEqual(findings(released, RELEASE, ROUTES), []);
+	assert.deepEqual(findings(released, RELEASE), []);
 });
 
 void test("the public contract refuses removal of a workflow function and a field from a re-exported author type", async () => {
@@ -820,7 +810,7 @@ void test("the public contract refuses removal of a workflow function and a fiel
 		[WORKFLOW_ENTRY, entry.replace("export function judge", "function judge")],
 		[authorTypes, types.replace("readonly paths: readonly string[];", "")],
 	]);
-	const lost = findings(release, head, ROUTES);
+	const lost = findings(release, head);
 	assert.ok(lost.includes("The workflow author API no longer exposes judge"));
 	assert.ok(lost.includes("The workflow author API no longer exposes Part.paths"));
 
@@ -835,5 +825,5 @@ void test("the public contract refuses removal of a workflow function and a fiel
 			),
 		],
 	]);
-	assert.deepEqual(findings(release, additions, ROUTES), []);
+	assert.deepEqual(findings(release, additions), []);
 });

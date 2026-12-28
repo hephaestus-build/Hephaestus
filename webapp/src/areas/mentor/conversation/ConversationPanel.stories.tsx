@@ -61,7 +61,7 @@ const conversation = (
 				onSend={fn()}
 				context={
 					<RemovableToken
-						label="From Practice profile"
+						label="From Practices page"
 						removeLabel="Do not send this page with your message"
 						onRemove={fn()}
 					/>

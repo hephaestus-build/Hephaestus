@@ -1,5 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { panelState, readRetry } from "@/lib/panel-state";
 
@@ -27,11 +28,12 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { instanceAdminHead } from "@/lib/page-title";
 import { problemIsRetryable } from "@/lib/problem-detail";
+import { useAuth } from "@/runtime/auth/AuthContext";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/admin/")({
-	head: instanceAdminHead("Instance overview"),
+	head: instanceAdminHead(PAGE_LABELS["instance-overview"]),
 	component: AdminOverviewPage,
 });
 
@@ -57,6 +59,7 @@ function lastRead<TData>(query: UseQueryResult<TData, unknown>): {
 }
 
 function AdminOverviewPage() {
+	const { getUserId } = useAuth();
 	const queryClient = useQueryClient();
 	const releaseOptions = adminGetReleaseOptions();
 	const releaseQuery = useQuery(releaseOptions);
@@ -109,9 +112,10 @@ function AdminOverviewPage() {
 
 	return (
 		<PageLayout>
-			<PageHeader title="Instance overview" />
+			<PageHeader title={PAGE_LABELS["instance-overview"]} />
 
 			<SilentModeStatusCard
+				readerId={getUserId()}
 				state={panelState(silentModeQuery, (silentMode) => ({
 					status: "ready" as const,
 					silentMode,

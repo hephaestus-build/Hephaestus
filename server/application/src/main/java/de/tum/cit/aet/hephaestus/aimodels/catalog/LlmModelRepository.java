@@ -17,14 +17,6 @@ public interface LlmModelRepository extends JpaRepository<LlmModel, Long> {
 
     boolean existsByConnectionIdAndUpstreamModelId(Long connectionId, String upstreamModelId);
 
-    /**
-     * Every instance model exposing this upstream id. Deliberately a list: uniqueness is only enforced
-     * per connection, so two connections may serve the same upstream id at different prices, and the one
-     * caller that resolves a model from a stored name ({@code LlmUsageRepricer}) must be able to see that
-     * it is ambiguous rather than be handed an arbitrary winner.
-     */
-    List<LlmModel> findByUpstreamModelId(String upstreamModelId);
-
     boolean existsByConnectionId(Long connectionId);
 
     /** Scalar selection bypasses a model already cached by a claim transaction. */
@@ -80,9 +72,4 @@ public interface LlmModelRepository extends JpaRepository<LlmModel, Long> {
 
     @Query("SELECT m.id FROM LlmModel m WHERE m.connection.id = :connectionId ORDER BY m.id")
     List<Long> findIdsByConnectionId(@Param("connectionId") Long connectionId);
-
-    /** Enabled models on enabled connections that no finished tool-choice test has decided. */
-    @Query("SELECT m.id FROM LlmModel m JOIN m.connection c"
-            + " WHERE m.enabled = true AND c.enabled = true AND m.forcedToolChoice IS NULL ORDER BY m.id")
-    List<Long> findUntestedEnabledIds();
 }

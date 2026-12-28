@@ -134,6 +134,8 @@ export async function loadRouteCode(...paths: string[]): Promise<void> {
 		const matches = router.matchRoutes(url.pathname, Object.fromEntries(url.searchParams));
 		for (const match of matches) {
 			await router.loadRouteChunk(router.routesById[match.routeId]);
+			await match.staticData.loadTab?.("yours");
+			await match.staticData.loadTab?.("workspace");
 		}
 	}
 }

@@ -29,7 +29,7 @@ function openPageTool(
 	return {
 		name: "open_page",
 		description:
-			"Opens a Hephaestus page for the person. Pass one page id from the list. Read the page with `snapshot` after it opens. Some pages record a read when they open, such as Practice profile and Ask Hephaestus. They are not in the list, so give the person their link.",
+			"Opens a Hephaestus page for the person. Pass one page id from the list. Read the page with `snapshot` after it opens. Some pages record a read when they open, such as your own practices and Ask Hephaestus. They are not in the list, so give the person their link.",
 		inputSchema: {
 			type: "object",
 			properties: {

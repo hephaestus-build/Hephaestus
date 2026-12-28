@@ -40,7 +40,7 @@ export function TeamProjectPage({
 	return (
 		<PageLayout>
 			<PageHeader
-				back={<PageBackLink render={teamsLink}>Back to Teams</PageBackLink>}
+				back={<PageBackLink render={teamsLink}>Back to People</PageBackLink>}
 				title={ready ? `Team ${state.team.name}` : "Team project"}
 				description="Only the team’s current members read its reviews, discussions and decisions. Workspace admins see the team’s name and its members."
 				actions={

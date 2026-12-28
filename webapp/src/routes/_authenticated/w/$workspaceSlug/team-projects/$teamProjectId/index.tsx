@@ -62,7 +62,7 @@ function TeamProjectRoute() {
 			}) !== false
 		) {
 			await navigate({
-				to: "/w/$workspaceSlug/teams",
+				to: "/w/$workspaceSlug/people",
 				params: { workspaceSlug },
 				replace: true,
 			});
@@ -80,7 +80,7 @@ function TeamProjectRoute() {
 	return (
 		<TeamProjectPage
 			state={panelState(team, (data) => ({ status: "ready" as const, team: data }))}
-			teamsLink={<Link to="/w/$workspaceSlug/teams" params={{ workspaceSlug }} />}
+			teamsLink={<Link to="/w/$workspaceSlug/people" params={{ workspaceSlug }} />}
 			reviewsLink={
 				<Link to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews" params={params} />
 			}

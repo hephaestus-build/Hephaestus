@@ -225,9 +225,9 @@ function AdminLlmPage() {
 					? { connectionId: created.id, models: current.models }
 					: current,
 			);
-			toast.success("Connection added");
+			toast.success("Provider added");
 		},
-		onError: (error) => reportConnectionError(error, "We could not add the connection"),
+		onError: (error) => reportConnectionError(error, "We could not add the provider"),
 	});
 
 	const connectionUpdate = {
@@ -236,9 +236,9 @@ function AdminLlmPage() {
 			// A model's readiness depends on its connection being on, and the server decides it.
 			void invalidateConnections();
 			void invalidateModels();
-			toast.success("Connection updated");
+			toast.success("Provider updated");
 		},
-		onError: (error: unknown) => reportConnectionError(error, "We could not update the connection"),
+		onError: (error: unknown) => reportConnectionError(error, "We could not update the provider"),
 	};
 	const updateConnection = useMutation(filedUnder(CONNECTION_WRITE_MUTATION_KEY, connectionUpdate));
 	const toggleConnection = useMutation(
@@ -274,9 +274,9 @@ function AdminLlmPage() {
 			if (variables.path.id === selectedConnectionId) {
 				setSelectedConnectionId(null);
 			}
-			toast.success("Connection deleted");
+			toast.success("Provider deleted");
 		},
-		onError: (error) => reportConnectionError(error, "We could not delete the connection"),
+		onError: (error) => reportConnectionError(error, "We could not delete the provider"),
 	});
 
 	const togglingIds = usePendingMutationIds(CONNECTION_TOGGLE_MUTATION_KEY, (variables) =>
@@ -430,7 +430,7 @@ function AdminLlmPage() {
 				title={PAGE_LABELS["instance-ai-models"]}
 				description={
 					<>
-						Connect a provider, add a model and its price, then activate the connection and model.
+						Connect a provider, add a model and its price, then activate the provider and model.
 						Workspace admins can assign shared models to specific tasks.{" "}
 						<DocLink doc="modelSetup">Set up a model step by step</DocLink>.
 					</>
@@ -444,7 +444,7 @@ function AdminLlmPage() {
 						}}
 					>
 						<Plus className="size-4" aria-hidden />
-						Add connection
+						Add provider
 					</Button>
 				}
 			/>

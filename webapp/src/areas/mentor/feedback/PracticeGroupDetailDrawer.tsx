@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { entryLabel } from "@/lib/navigation-labels";
 
 import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
 import type { PracticeGroupDetail } from "@/areas/mentor/hooks/use-practice-group-detail";
@@ -141,7 +142,7 @@ export interface PracticeGroupDetailDrawerProps {
 }
 
 /** The page under the stack, as the first crumb of every level's path. */
-const PAGE_LABEL = "Practice profile";
+const PAGE_LABEL = entryLabel("practice-profile");
 
 const NO_GROUPS: GroupRef[] = [];
 

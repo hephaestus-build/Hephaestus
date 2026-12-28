@@ -500,5 +500,5 @@ function savedOutcome(saved: PersonalAiSettings): string {
 	const reach = inHouse
 		? "Setup is complete."
 		: "Only people who allow cloud models have a working model. The in-house model is missing or unavailable.";
-	return `${reach} Questions outside a workspace are not available yet. Each person must also allow AI for these questions in User settings.`;
+	return `${reach} Questions outside a workspace are not available yet. Each person must also allow AI for these questions in Your settings.`;
 }

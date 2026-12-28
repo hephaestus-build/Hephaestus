@@ -94,7 +94,6 @@ const meta = preview.meta({
 		connection: {
 			displayName: "OpenAI production",
 			apiProtocol: "openai-responses",
-			purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 		},
 		workspaceOptions: [
 			{ id: 10, displayName: "Teaching team", workspaceSlug: "teaching" },

@@ -23,7 +23,7 @@ const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
 	RESULTS_HISTORY: "Observations of your work",
 	DELIVERED_FEEDBACK: "Practice feedback delivered to you",
 	PREPARED_CONVERSATION_FEEDBACK: "Practice feedback prepared for this conversation",
-	PRACTICE_PROFILE: "Your Practice profile",
+	PRACTICE_PROFILE: "Your Practices page",
 	PRACTICE_CATALOG: "The workspace’s practices and their guidance",
 	SLACK_CONVERSATIONS: "Slack threads you took part in",
 	OUTLINE_DOCS: "Team documentation",
