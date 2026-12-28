@@ -536,7 +536,7 @@ describe("Slack channel-message choices on the settings page", () => {
 				expect(channelMessagesSwitch(ALPHA).getAttribute("aria-checked")).toBe("false"),
 			);
 			expect(channelMessagesSwitch(ALPHA).getAttribute("aria-readonly")).toBe("true");
-			screen.getByText("Reconnect Slack to turn this setting on.");
+			screen.getByText(/Reconnect Slack to turn this setting on\./u);
 
 			await user.click(channelMessagesSwitch(ALPHA));
 			expect(sent(slack)).toStrictEqual([ALPHA_OFF]);

@@ -81,6 +81,7 @@ export const Saving = meta.story({
 		const zone = canvas.getByRole("combobox", { name: "Time zone" });
 		await expect(zone).toHaveAttribute("aria-busy", "true");
 		await expect(zone).toBeEnabled();
+		await expect(zone).toHaveAttribute("aria-readonly", "true");
 	},
 });
 
