@@ -3,14 +3,15 @@ import { Bot, UserCog } from "lucide-react";
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { AuditAccount } from "@/areas/operations/admin/audit/AuditAccount";
 import { ElevationBadge } from "@/areas/operations/admin/audit/ElevationBadge";
-import { Badge } from "@/components/ui/badge";
+
 import { TableCell } from "@/components/ui/table";
 import { hasText } from "@/lib/text";
 
 import type { AuditListState } from "./audit-list";
 import { AuditTable } from "./AuditTable";
 import {
-	ACTION_BADGE,
+	fieldLabel,
+	fieldChanges,
 	actionLabel,
 	actorDisplay,
 	changeSummary,
@@ -42,10 +43,11 @@ export function ConfigAuditTable({
 			log="changes"
 			onResetFilters={onResetFilters}
 			columns={{
-				Action: "w-16",
-				Setting: "w-32",
+				Change: "w-48",
 				...(showWorkspace && { Workspace: "w-24" }),
-				Actor: "w-24",
+				Field: "w-32",
+				Before: "w-24",
+				After: "w-24",
 			}}
 			renderDetails={(entry, sheet) => (
 				<ConfigAuditDetailSheet
@@ -58,20 +60,28 @@ export function ConfigAuditTable({
 			renderEntry={(entry) => {
 				const actor = actorDisplay(entry);
 				const subject = subjectLabel(entry);
-				const summary = changeSummary(entry);
+				const changes = fieldChanges(entry);
+				const shown = changes.slice(0, 3);
 				const workspaceName =
 					entry.workspaceId == null ? undefined : resolveWorkspaceName?.(entry.workspaceId);
 				return {
 					label: `${subject.label}, ${actionLabel(entry.action).toLowerCase()}`,
 					cells: (
 						<>
-							<TableCell>
-								<Badge variant={ACTION_BADGE[entry.action ?? "UPDATED"]}>
-									{actionLabel(entry.action)}
-								</Badge>
-							</TableCell>
-							<TableCell className="max-w-[14rem] truncate" title={subject.hint ?? subject.label}>
-								{subject.label}
+							<TableCell className="max-w-xs whitespace-normal">
+								<span className="flex flex-wrap items-center gap-x-1.5">
+									<ActorCell actor={actor} onFilterActor={onFilterActor} />
+									<span className="wrap-anywhere" title={subject.hint}>
+										{changeSummary(entry)}
+									</span>
+									<ElevationBadge elevated={entry.elevatedViaInstanceAdmin} />
+								</span>
+								{changes.length > shown.length && (
+									<span className="text-xs text-muted-foreground">
+										{changes.length - shown.length} more{" "}
+										{changes.length - shown.length === 1 ? "field" : "fields"}
+									</span>
+								)}
 							</TableCell>
 							{showWorkspace && (
 								<TableCell className="max-w-[10rem] truncate text-sm text-muted-foreground">
@@ -80,15 +90,29 @@ export function ConfigAuditTable({
 										: (workspaceName ?? `#${entry.workspaceId}`)}
 								</TableCell>
 							)}
-							<TableCell className="max-w-[14rem]">
-								<span className="flex min-w-0 items-center gap-1.5">
-									<ActorCell actor={actor} onFilterActor={onFilterActor} />
-									<ElevationBadge elevated={entry.elevatedViaInstanceAdmin} />
-								</span>
-								<span className="block truncate text-xs text-muted-foreground" title={summary}>
-									{summary}
-								</span>
-							</TableCell>
+							{(["path", "before", "after"] as const).map((side) => (
+								<TableCell key={side} className="max-w-48 tabular-nums">
+									{shown.length === 0
+										? "—"
+										: shown.map((change) => {
+												const value =
+													side === "path" ? fieldLabel(change.path) : (change[side] ?? "—");
+												return (
+													<span
+														key={change.path}
+														className={
+															side === "after"
+																? "block truncate"
+																: "block truncate text-muted-foreground"
+														}
+														title={side === "path" ? change.path : value}
+													>
+														{value}
+													</span>
+												);
+											})}
+								</TableCell>
+							))}
 						</>
 					),
 				};

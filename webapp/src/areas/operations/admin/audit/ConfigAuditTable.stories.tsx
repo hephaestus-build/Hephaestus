@@ -112,7 +112,10 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		canvas.getByText(/cooldownMinutes: 30 → 10/u);
+		canvas.getByText("updated review settings #12");
+		canvas.getByRole("columnheader", { name: "Before" });
+		canvas.getByRole("columnheader", { name: "After" });
+		canvas.getByText("10");
 		await expect(canvas.getAllByText(/GPT reviewer/u).length).toBeGreaterThan(0);
 	},
 });
@@ -125,7 +128,8 @@ export const Impersonation = meta.story({
 		await userEvent.click(actor);
 		await expect(args.onFilterActor).toHaveBeenCalledWith(7);
 		canvas.getByText(/acting as Ada Lovelace/u);
-		canvas.getByText(/not set → ••••••/u);
+		canvas.getByText("not set");
+		canvas.getByText("••••••");
 	},
 });
 
@@ -156,7 +160,7 @@ export const RowDetail = meta.story({
 		const sheet = await screen.findByRole("dialog", { name: "Review settings #12" });
 		const detail = within(sheet);
 		await waitFor(async () => expect(sheet).toHaveFocus());
-		detail.getByText("cooldownMinutes");
+		detail.getByText("Time between reviews (minutes)");
 		detail.getByText("30");
 		detail.getByText("10");
 
@@ -240,7 +244,7 @@ export const RefreshFailed = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		canvas.getByText(/cooldownMinutes: 30 → 10/u);
+		canvas.getByText("10");
 	},
 });
 
@@ -262,7 +266,7 @@ export const LoadMoreFailed = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load more changes");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
-		canvas.getByText(/cooldownMinutes: 30 → 10/u);
+		canvas.getByText("10");
 	},
 });
 

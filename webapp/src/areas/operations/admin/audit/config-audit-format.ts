@@ -82,7 +82,7 @@ export function actionLabel(action: string | undefined): string {
 }
 
 export interface ActorDisplay {
-	kind: ActorKind;
+	kind: ActorKind | undefined;
 	primary: string;
 	primaryEmail?: string;
 	actingAs?: string;
@@ -94,7 +94,7 @@ export interface ActorDisplay {
  * they assumed: swapping them attributes the operator's changes to their victim.
  */
 export function actorDisplay(entry: ConfigAuditEntryView): ActorDisplay {
-	const kind = entry.actorKind ?? "SYSTEM";
+	const kind = entry.actorKind;
 	if (kind === "SYSTEM") {
 		return { kind, primary: "System" };
 	}
@@ -137,7 +137,8 @@ export function formatLeaf(value: unknown, path?: string): string {
 	) {
 		return value ? "••••••" : "not set";
 	}
-	if (typeof value === "boolean" || typeof value === "number") {
+	if (typeof value === "boolean") return value ? "On" : "Off";
+	if (typeof value === "number") {
 		return String(value);
 	}
 	if (typeof value === "string") {
@@ -186,21 +187,39 @@ function isPerPersonResultsRemoval(entry: ConfigAuditEntryView): boolean {
 	);
 }
 
+const FIELD_NAMES: Record<string, string | undefined> = {
+	cooldownMinutes: "Time between reviews (minutes)",
+	timeoutSeconds: "Time limit (seconds)",
+	llmApiKeySet: "API key",
+	modelName: "Model",
+	instanceModelId: "Shared model ID",
+	workspaceModelId: "Workspace model ID",
+	perPersonResultsForAdmins: "Names in admin practice results",
+	displayName: "Display name",
+	"volumeCaps.perPullRequest": "Limit per pull request",
+};
+
+export function fieldLabel(path: string): string {
+	return (
+		FIELD_NAMES[path] ??
+		path
+			.split(".")
+			.map((part) => {
+				const words = part
+					.replace(/([a-z0-9])([A-Z])/gu, "$1 $2")
+					.replaceAll("_", " ")
+					.toLowerCase();
+				return words.charAt(0).toUpperCase() + words.slice(1);
+			})
+			.join(" / ")
+	);
+}
+
 export function changeSummary(entry: ConfigAuditEntryView): string {
-	if (isPerPersonResultsRemoval(entry)) {
-		return "Names in admin practice results removed";
-	}
-	if (entry.action === "CREATED" || entry.action === "DELETED") {
-		return "";
-	}
-	const changes = fieldChanges(entry);
-	if (changes.length === 0) {
-		return "";
-	}
-	if (changes.length <= 2) {
-		return changes.map((c) => `${c.path}: ${c.before ?? "—"} → ${c.after ?? "—"}`).join(" · ");
-	}
-	return `${changes.length} fields changed`;
+	if (isPerPersonResultsRemoval(entry)) return "removed names from admin practice results";
+	const subject = subjectLabel(entry).label;
+	const setting = subject.replace(/^[A-Z](?=[a-z])/u, (letter) => letter.toLowerCase());
+	return `${actionLabel(entry.action).toLowerCase()} ${setting}`;
 }
 
 function identifier(entityId: string): string {

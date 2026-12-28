@@ -37,7 +37,7 @@ export const Default = meta.story({
 	play: async () => {
 		const body = within(document.body);
 		await expectSettledVisible(await body.findByText("Acme (#3)"));
-		await expectSettledVisible(await body.findByText(/timeoutSeconds/u));
+		await expectSettledVisible(await body.findByText("Time limit (seconds)"));
 	},
 });
 
@@ -97,12 +97,12 @@ export const RawSnapshotsRevealed = meta.story({
 		await userEvent.click(trigger);
 		await expect(trigger).toHaveAttribute("aria-expanded", "true");
 		// Each snapshot is titled with its side of the change and copies as stored.
-		await expectSettledVisible(await body.findByText("Before"));
+		await expectSettledVisible(await body.findByRole("button", { name: "Copy before snapshot" }));
 		await expect(body.getByRole("button", { name: "Copy before snapshot" })).toBeEnabled();
 		await expect(body.getByRole("button", { name: "Copy after snapshot" })).toBeEnabled();
-		await expect(body.getByText("After").closest("[data-slot=code-block]")).toHaveTextContent(
-			'"timeoutSeconds": 900',
-		);
+		await expect(
+			body.getByRole("button", { name: "Copy after snapshot" }).closest("[data-slot=code-block]"),
+		).toHaveTextContent('"timeoutSeconds": 900');
 	},
 });
 

@@ -34,7 +34,7 @@ import {
 	actionLabel,
 	actorDisplay,
 	entityTypeLabel,
-	type FieldChange,
+	fieldLabel,
 	fieldChanges,
 	subjectLabel,
 } from "./config-audit-format";
@@ -148,18 +148,23 @@ export function ConfigAuditDetailSheet({
 								) : (
 									<dl className="divide-y rounded-md border">
 										{changes.map((change) => (
-											<div
-												key={change.path}
-												className="grid gap-2 p-2 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]"
-											>
-												<dt
-													className="truncate font-mono text-xs text-muted-foreground"
-													title={change.path}
-												>
-													{change.path}
+											<div key={fieldLabel(change.path)} className="grid gap-1 p-3 text-sm">
+												<dt className="font-medium wrap-anywhere" title={fieldLabel(change.path)}>
+													{fieldLabel(change.path)}
 												</dt>
-												<dd className="min-w-0 break-words">
-													<ChangeValue action={entry.action} change={change} />
+												<dd className="grid grid-cols-2 gap-3 wrap-anywhere tabular-nums">
+													{entry.action !== "CREATED" && (
+														<span>
+															<span className="block text-xs text-muted-foreground">Before</span>
+															{change.before ?? "—"}
+														</span>
+													)}
+													{entry.action !== "DELETED" && (
+														<span>
+															<span className="block text-xs text-muted-foreground">After</span>
+															{change.after ?? "—"}
+														</span>
+													)}
 												</dd>
 											</div>
 										))}
@@ -198,27 +203,5 @@ function RawSnapshot({ title, raw }: { title: "Before" | "After"; raw: string })
 			</CodeBlockHeader>
 			<CodeBlockContent className="max-h-48">{raw}</CodeBlockContent>
 		</CodeBlock>
-	);
-}
-
-function ChangeValue({ action, change }: { action: Action | undefined; change: FieldChange }) {
-	if (action === "CREATED") {
-		return <span>{change.after ?? "—"}</span>;
-	}
-	if (action === "DELETED") {
-		return <span>{change.before ?? "—"}</span>;
-	}
-	return (
-		<span>
-			<span className="sr-only">changed from </span>
-			<span className="text-muted-foreground line-through decoration-muted-foreground/50">
-				{change.before ?? "—"}
-			</span>
-			<span aria-hidden className="mx-1.5 text-muted-foreground">
-				→
-			</span>
-			<span className="sr-only"> to </span>
-			<span className="font-medium">{change.after ?? "—"}</span>
-		</span>
 	);
 }

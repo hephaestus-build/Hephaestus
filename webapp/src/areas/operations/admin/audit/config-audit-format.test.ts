@@ -130,7 +130,7 @@ describe("fieldChanges", () => {
 					newValue: '{"publicKey":true}',
 				}),
 			),
-		).toStrictEqual([{ path: "publicKey", before: "false", after: "true" }]);
+		).toStrictEqual([{ path: "publicKey", before: "Off", after: "On" }]);
 	});
 
 	it.each<
@@ -151,7 +151,7 @@ describe("formatLeaf", () => {
 		expect(formatLeaf(false, "llmApiKeySet")).toBe("not set");
 	});
 	it.each<[unknown, string | undefined, string]>([
-		[true, "enabled", "true"],
+		[true, "enabled", "On"],
 		[42, "timeoutSeconds", "42"],
 		["gpt-5", "modelName", "gpt-5"],
 		[null, undefined, "not set"],
@@ -172,34 +172,20 @@ describe("changeSummary", () => {
 					oldValue: '{"perPersonResultsForAdmins":true}',
 				}),
 			),
-		).toBe("Names in admin practice results removed");
+		).toBe("removed names from admin practice results");
 	});
 
-	it("leaves the summary empty for created/deleted, where the Action badge already says it", () => {
-		expect(changeSummary(entry({ action: "CREATED", newValue: "{}" }))).toBe("");
-		expect(changeSummary(entry({ action: "DELETED", oldValue: "{}" }))).toBe("");
-	});
-	it("spells out one or two field changes inline", () => {
+	it("names the changed setting without changing the model name", () => {
 		expect(
 			changeSummary(
 				entry({
-					changedKeys: ["cooldownMinutes"],
-					oldValue: '{"cooldownMinutes":30}',
-					newValue: '{"cooldownMinutes":10}',
+					action: "UPDATED",
+					entityType: "WORKSPACE_LLM_MODEL",
+					newValue: '{"name":"My Model"}',
+					entityId: "31",
 				}),
 			),
-		).toBe("cooldownMinutes: 30 → 10");
-	});
-	it("collapses many field changes to a count, leaving the field names to the detail sheet", () => {
-		expect(
-			changeSummary(
-				entry({
-					changedKeys: ["a", "b", "c"],
-					oldValue: '{"a":1,"b":1,"c":1}',
-					newValue: '{"a":2,"b":2,"c":2}',
-				}),
-			),
-		).toBe("3 fields changed");
+		).toBe("updated workspace model “My Model”");
 	});
 });
 
@@ -270,6 +256,9 @@ describe("degrading on unusable data", () => {
 	it("treats an unparseable snapshot as absent rather than blanking the row", () => {
 		const broken = entry({ action: "UPDATED", oldValue: "{not json", newValue: "{also not json" });
 		expect(fieldChanges(broken)).toStrictEqual([]);
-		expect(changeSummary(broken)).toBe("");
+		expect(
+			actorDisplay({ ...broken, actorKind: undefined, actor: undefined, actorAccountId: undefined })
+				.primary,
+		).toBe("Unknown");
 	});
 });
