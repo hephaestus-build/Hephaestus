@@ -56,16 +56,21 @@ export interface ReviewTimeCardProps {
  * still have been delivered, and reviews may still have finished. What each figure means is in the
  * (i) beside the caption.
  */
-export function ReviewTimeCard(
-	props:
-		| ReviewTimeCardProps
-		| {
-				scope: "server";
-				state: PanelState<{ timing: ServerActivityTiming }>;
-				label: string;
-				during: string;
-		  },
-) {
+export function ReviewTimeCard(props: ReviewTimeCardProps) {
+	return <TimeCard {...props} />;
+}
+
+interface ServerReviewTimeCardProps {
+	state: PanelState<{ timing: ServerActivityTiming }>;
+	label: string;
+	during: string;
+}
+
+export function ServerReviewTimeCard(props: ServerReviewTimeCardProps) {
+	return <TimeCard {...props} scope="server" />;
+}
+
+function TimeCard(props: ReviewTimeCardProps | (ServerReviewTimeCardProps & { scope: "server" })) {
 	const { state, label, during } = props;
 	const server = "scope" in props;
 	let body: ReactNode;

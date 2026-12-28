@@ -9,7 +9,7 @@ import { minutesBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { busyReviewQueue, idleReviewQueue, reviewQueueHead } from "./fixtures";
-import { ReviewQueueNow } from "./ReviewQueueNow";
+import { ReviewQueueNow, ServerReviewQueueNow } from "./ReviewQueueNow";
 
 /**
  * The queue as it stands now, whatever the range: the first part of the Queue card, above the
@@ -352,7 +352,7 @@ export const Dark = meta.story({
 
 export const ServerQueue = meta.story({
 	render: () => (
-		<ReviewQueueNow
+		<ServerReviewQueueNow
 			state={{
 				status: "ready",
 				asOf: new Date("2026-10-20T09:30:00Z"),

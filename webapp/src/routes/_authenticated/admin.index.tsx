@@ -8,8 +8,8 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { InstanceOverviewPage } from "@/areas/operations/admin/instance/InstanceOverviewPage";
 import { ServerActivityPanel } from "@/areas/operations/admin/instance/ServerActivityPanel";
-import { ReviewQueueNow } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
-import { ReviewTimeCard } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
+import { ServerReviewQueueNow } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
+import { ServerReviewTimeCard } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { instanceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
@@ -75,11 +75,10 @@ function ServerActivity() {
 			queue={
 				state.status === "ready" && (
 					<>
-						<ReviewQueueNow
+						<ServerReviewQueueNow
 							state={{ status: "ready", queue: state.activity.queue, asOf: state.activity.asOf }}
 						/>
-						<ReviewTimeCard
-							scope="server"
+						<ServerReviewTimeCard
 							label="Last 7 days"
 							during="in the last seven complete days"
 							state={{ status: "ready", timing: state.activity.timing }}

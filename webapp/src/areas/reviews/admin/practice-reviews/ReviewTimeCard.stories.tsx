@@ -7,7 +7,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { practiceReviewTiming } from "./fixtures";
-import { ReviewTimeCard } from "./ReviewTimeCard";
+import { ReviewTimeCard, ServerReviewTimeCard } from "./ReviewTimeCard";
 
 type Canvas = StoryContext["canvas"];
 
@@ -580,8 +580,7 @@ export const NoStageTimes = meta.story({
 
 export const ServerTiming = meta.story({
 	render: () => (
-		<ReviewTimeCard
-			scope="server"
+		<ServerReviewTimeCard
 			label="Last 7 days"
 			during="in the last seven complete days"
 			state={{

@@ -45,9 +45,14 @@ import { ReviewListLink } from "./ReviewListLink";
 /** The queue as it stands now, read apart from the range: it is the same whatever the range. */
 export type ReviewQueueState = PanelState<{ queue: ReviewQueue }>;
 
-export type ReviewQueueNowProps =
-	| { workspaceSlug: string; state: ReviewQueueState }
-	| { state: PanelState<{ queue: ServerActivityQueue; asOf: Date }> };
+export interface ReviewQueueNowProps {
+	workspaceSlug: string;
+	state: ReviewQueueState;
+}
+
+interface ServerReviewQueueNowProps {
+	state: PanelState<{ queue: ServerActivityQueue; asOf: Date }>;
+}
 
 /**
  * The status of a row: the review registry's words for running and queued, and a hold of its own,
@@ -78,6 +83,14 @@ const QUEUE_ITEM_DEFS: Record<QueueItemState, StatusDef & { short: string }> = {
 };
 
 export function ReviewQueueNow(props: ReviewQueueNowProps) {
+	return <QueueNow {...props} />;
+}
+
+export function ServerReviewQueueNow(props: ServerReviewQueueNowProps) {
+	return <QueueNow {...props} />;
+}
+
+function QueueNow(props: ReviewQueueNowProps | ServerReviewQueueNowProps) {
 	const { state } = props;
 	let body: ReactNode;
 	if (state.status === "error") {
