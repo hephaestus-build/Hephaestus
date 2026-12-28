@@ -123,7 +123,7 @@ public final class WorkspaceTestFixtures {
     /**
      * Records a complete collaborator listing of every repository the workspace monitors, except {@code restricted},
      * that names each current member with a role that reads code: Reporter on GitLab, read on GitHub. Member Activity
-     * reads only the repositories that every member may read (ADR 0125 decision 11). A member without an identity on a
+     * reads only the repositories that every member may read (ADR 0093 decision 1). A member without an identity on a
      * repository's provider gets no row, as at the provider. The test owns the rows and listing time of
      * {@code restricted}.
      */
