@@ -3,9 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 
+import { story } from "#screenshot-story";
 import { handlers as practices } from "#screenshot/areas/practices";
 import { handlers as workspace } from "#screenshot/workspace";
+import type { ReviewOverview } from "@/api/types.gen";
 import { zChangePracticeSendingRequest } from "@/api/zod.gen";
+import type { Wire } from "@/lib/dates";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -43,6 +46,54 @@ it("lets a workspace admin open the waiting version on its practice", async () =
 	await screen.findByRole("button", { name: "Use this version" }, ROUTE_RENDER_WAIT);
 	expect(screen.getByRole("link", { name: "Workflow" })).not.toBeNull();
 	expect(screen.getByRole("heading", { name: "Version 8" })).not.toBeNull();
+});
+
+it("keeps the result counts and case links the same from the workspace list to the guide", async () => {
+	const { slug, name } = story.feedback.verify.practice;
+	const windows = new Set<number>();
+	const reviewing = http.get("*/workspaces/orbit/practices/reviews/overview", ({ request }) => {
+		const query = new URL(request.url).searchParams;
+		const from = query.get("from") ?? "";
+		const to = query.get("to") ?? "";
+		windows.add((Date.parse(to) - Date.parse(from)) / 86_400_000);
+		return HttpResponse.json({
+			bucket: "DAY",
+			buckets: [],
+			feedback: null,
+			from,
+			results: null,
+			resultsMarkedIncorrect: null,
+			reviews: null,
+			to,
+			practices: [
+				{
+					practiceSlug: slug,
+					practiceName: name,
+					group: null,
+					results: { met: 6, notMet: 2, couldNotDetermine: 0, doesNotApply: 0 },
+					feedback: null,
+					resultsMarkedIncorrect: 0,
+				},
+			],
+		} satisfies Wire<ReviewOverview>);
+	});
+	server.use(...practices("ADMIN"), ...workspace("ADMIN"));
+	server.use(reviewing);
+	renderRouteAtWithRouter(list);
+	const link = await screen.findByRole("link", { name: "2 not met results" }, ROUTE_RENDER_WAIT);
+	const href = link.getAttribute("href");
+	expect(href).toContain(slug);
+	expect(href).toContain("NOT_MET");
+	expect(await screen.findAllByText("No results in 30 days")).not.toHaveLength(0);
+	await userEvent.click(screen.getByRole("link", { name }));
+	const periods = await screen.findAllByRole(
+		"link",
+		{ name: "2 not met results" },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(periods).toHaveLength(2);
+	expect(periods[0]).toHaveAttribute("href", href);
+	expect(windows).toEqual(new Set([30]));
 });
 
 it("opens the admin practice list for an instance admin without reading member data", async () => {

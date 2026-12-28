@@ -56,6 +56,7 @@ function ResultsListRoute() {
 	const { groups, practices } = useReviewScopeSources(workspaceSlug);
 	const record = useScopeRecordFilter(workspaceSlug, search);
 	const summaryPractice = onePracticeQuery(search);
+	const summaryOption = practices.options.find((option) => option.value === summaryPractice);
 
 	return (
 		<ResultsListPage
@@ -70,9 +71,8 @@ function ResultsListRoute() {
 					<PracticeSummaryRead
 						workspaceSlug={workspaceSlug}
 						practiceSlug={summaryPractice}
-						practiceName={
-							practices.options.find((option) => option.value === summaryPractice)?.label
-						}
+						practiceName={summaryOption?.label}
+						practiceId={summaryOption?.practiceId}
 						search={search}
 					/>
 				)
@@ -85,11 +85,13 @@ function PracticeSummaryRead({
 	workspaceSlug,
 	practiceSlug,
 	practiceName,
+	practiceId,
 	search,
 }: {
 	workspaceSlug: string;
 	practiceSlug: string;
 	practiceName: string | undefined;
+	practiceId: string | undefined;
 	search: ResultsSearch;
 }) {
 	const window = utcDayWindow(search);
@@ -107,7 +109,7 @@ function PracticeSummaryRead({
 	return (
 		<PracticeResultsSummary
 			workspaceSlug={workspaceSlug}
-			practiceSlug={practiceSlug}
+			practiceId={practiceId}
 			practiceName={practiceName}
 			rangeLabel={(range && dateRangeLabel(range)) ?? "All time"}
 			counts={panelState(query, (overview) => ({

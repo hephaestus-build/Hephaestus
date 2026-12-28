@@ -48,15 +48,10 @@ const groups = Object.values(orbitCourse.groups).map((definition, position) =>
 	practiceGroup({ ...definition, id: String(position + 1), position }),
 );
 const group = practiceGroup({ ...orbitCourse.groups.packaging });
-const guidance = {
+const verificationGuidance = {
 	whyItMatters: "Reviewers need a way to confirm that the change works.",
 	whatGoodLooksLike: "Give reviewers the steps they need to check your change.",
 	goingWell: null,
-	guide: { markdown: "Add the commands you ran and say what a reviewer should see.", figures: {} },
-	visual: null,
-};
-const verificationGuidance = {
-	...guidance,
 	visual: {
 		svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 212">\n  <text class="pv-fill-ink" x="0" y="16" font-size="16" font-weight="600">Check left out</text>\n  <rect class="pv-fill-surface pv-stroke-muted" x="0.75" y="32.75" width="302.5" height="150.5" rx="8" stroke-width="1.5"/>\n  <g transform="translate(16 48)"><circle class="pv-stroke-ink" cx="4" cy="3" r="2.5" fill="none" stroke-width="1.5"/><path class="pv-stroke-ink" d="M4 5.5v5" fill="none" stroke-width="1.5"/><circle class="pv-stroke-ink" cx="4" cy="13" r="2.5" fill="none" stroke-width="1.5"/><circle class="pv-stroke-ink" cx="12" cy="13" r="2.5" fill="none" stroke-width="1.5"/><path class="pv-stroke-ink" d="M12 10.5V6a3 3 0 0 0-3-3H7.5" fill="none" stroke-width="1.5" stroke-linecap="round"/></g>\n  <rect class="pv-fill-muted" x="44" y="51" width="160" height="10" rx="3"/>\n  <rect class="pv-fill-muted" x="16" y="80" width="232" height="6" rx="3"/>\n  <rect class="pv-fill-muted" x="16" y="92" width="168" height="6" rx="3"/>\n  <text class="pv-fill-muted" x="16" y="123" font-size="15">Fixed the login flow</text>\n  <text class="pv-fill-muted" x="0" y="208" font-size="15">Change waits</text>\n  <text class="pv-fill-ink" x="336" y="16" font-size="16" font-weight="600">Check spelled out</text>\n  <rect class="pv-fill-surface pv-stroke-muted" x="336.75" y="32.75" width="302.5" height="150.5" rx="8" stroke-width="1.5"/>\n  <g transform="translate(352 48)"><circle class="pv-stroke-ink" cx="4" cy="3" r="2.5" fill="none" stroke-width="1.5"/><path class="pv-stroke-ink" d="M4 5.5v5" fill="none" stroke-width="1.5"/><circle class="pv-stroke-ink" cx="4" cy="13" r="2.5" fill="none" stroke-width="1.5"/><circle class="pv-stroke-ink" cx="12" cy="13" r="2.5" fill="none" stroke-width="1.5"/><path class="pv-stroke-ink" d="M12 10.5V6a3 3 0 0 0-3-3H7.5" fill="none" stroke-width="1.5" stroke-linecap="round"/></g>\n  <rect class="pv-fill-muted" x="380" y="51" width="160" height="10" rx="3"/>\n  <rect class="pv-fill-muted" x="352" y="80" width="232" height="6" rx="3"/>\n  <rect class="pv-fill-muted" x="352" y="92" width="168" height="6" rx="3"/>\n  <text class="pv-fill-accent" x="352" y="123" font-size="15">Open login</text>\n  <text class="pv-fill-accent" x="352" y="143" font-size="15">Enter wrong password</text>\n  <text class="pv-fill-accent" x="352" y="163" font-size="15">Expect error message</text>\n  <text class="pv-fill-ink" x="336" y="208" font-size="15">Checked in minutes</text>\n</svg>',
 		alt: "Two records of verification. One says only that tests ran. The other gives the command, its output, and a repeatable check.",
@@ -72,6 +67,8 @@ const verify = mockPracticeOf({
 	...story.feedback.verify.practice,
 	definition: definitionOf({
 		name: story.feedback.verify.practice.name,
+		criteria:
+			"Check that the description gives a reviewer steps and an expected result for the main behavior change.",
 		guidance: verificationGuidance,
 	}),
 	version: { number: 7 },
@@ -81,8 +78,20 @@ const waiting = mockPracticeOf({
 	...story.waitingUpdate,
 	definition: definitionOf({
 		name: story.waitingUpdate.name,
-		criteria: "Explain why the change is needed.",
-		guidance: { ...guidance, whatGoodLooksLike: "Name the change and explain why it is needed." },
+		criteria: "Check that the description says what changed and gives a reason for the change.",
+		guidance: {
+			whyItMatters:
+				"A reviewer needs to know what problem the change solves. A clear reason helps them decide whether the change fits the work.",
+			whatGoodLooksLike:
+				"Describe the behavior that changes. Explain who needs it and what happened before. Link to the issue if it gives more context.",
+			goingWell: null,
+			visual: null,
+			guide: {
+				markdown:
+					"## Give the change a reason\n\n1. Say what happened before the change. Use a word that the person who saw the problem would recognize.\n2. Say what happens now and why it helps. Name an important choice if a reviewer needs to assess it.\n3. Link to an issue that gives more detail. Keep the main reason in the description so the reviewer can start there.\n\n## Examples\n\n**Clear:** The dashboard loads one page of alerts at a time. Opening it used to fetch all alerts, which took several seconds for teams with a long history.\n\n**Too vague:** Improve dashboard pagination.\n\nThe first description tells the reviewer which behavior to look for and why the team needs it.",
+				figures: {},
+			},
+		},
 	}),
 	position: 1,
 	version: { number: 7 },
@@ -94,7 +103,14 @@ const newPractice = {
 		...story.feedback.tests.practice,
 		definition: definitionOf({
 			name: story.feedback.tests.practice.name,
-			guidance: { ...guidance, whatGoodLooksLike: "Test new behavior in the same change." },
+			criteria:
+				"Check whether the change includes a test that would fail if the new behavior stopped working.",
+			guidance: exampleGuidance(
+				"A test for the new behavior helps the next developer keep it working.",
+				"Add a test for the behavior you changed. Check an outcome that would have failed before the change.",
+				"A test gives the ingest client two temporary errors and verifies that the third attempt succeeds.",
+				"A test calls the new retry method and checks that it returns a value.",
+			),
 		}),
 		groupSlug: orbitCourse.groups.testing.slug,
 		position: 0,
@@ -102,55 +118,127 @@ const newPractice = {
 	}),
 	sendingDecided: false,
 };
+
+function exampleGuidance(
+	whyItMatters: string,
+	whatGoodLooksLike: string,
+	good: string,
+	weak: string,
+) {
+	return {
+		whyItMatters,
+		whatGoodLooksLike,
+		goingWell: null,
+		visual: null,
+		guide: { markdown: `## Examples\n\n**Clear:** ${good}\n\n**Too vague:** ${weak}`, figures: {} },
+	};
+}
+
+const examples: Partial<
+	Record<(typeof orbitCourse.practices)[number]["slug"], PracticeDefinition["guidance"]>
+> = {
+	"keep-the-change-reviewable": exampleGuidance(
+		"A focused change makes it easier to find mistakes and understand what caused them.",
+		"Keep changes for one purpose together. Move unrelated edits into a separate pull request.",
+		"The retry change adds a time limit and a test for its effect.",
+		"The same change also renames dashboard files and updates an unrelated setting.",
+	),
+	"exercise-the-failure-path": exampleGuidance(
+		"Failures are harder to check by hand and often reveal missing cleanup or a misleading message.",
+		"Make a dependency fail and check what the user or caller gets back.",
+		"Force the ingest request to time out and check that its queue entry is kept for another attempt.",
+		"Check only that a request finishes when the dependency is available.",
+	),
+	"name-the-test-behaviour": exampleGuidance(
+		"A clear test name tells a teammate what broke before they open the file.",
+		"Name the condition and the expected result in the test name.",
+		"Keeps a timed-out request in the retry queue.",
+		"Test retry case 2.",
+	),
+	"engaging-with-inline-review-comments": exampleGuidance(
+		"A reply helps the reviewer see what happened to the question they raised.",
+		"Reply with what you changed or why the code should stay as it is. Point to the change if it answers the question.",
+		"I kept the timeout from the workspace settings and added a test for that case.",
+		"Done.",
+	),
+	"show-what-changed-after-review": exampleGuidance(
+		"A short follow-up helps the reviewer decide what to read again.",
+		"Name the edit made after the last review and which concern it addresses.",
+		"I moved the queue write after the cancellation check, so a cancelled request is no longer retried.",
+		"Addressed review feedback.",
+	),
+	"issue-states-an-actionable-problem": exampleGuidance(
+		"A maintainer needs enough context to see the issue before they can fix it.",
+		"Say what you did, what you expected, and what happened instead.",
+		"Open the alerts list, then select page 2. Page 1 stays on screen.",
+		"Alerts pagination is broken.",
+	),
+	"issue-has-checkable-outcome": exampleGuidance(
+		"A checkable outcome tells the team how they will know the issue is done.",
+		"Say what a user should see or be able to do after the issue is fixed.",
+		"Selecting page 2 shows the next set of alerts and keeps the selected filters.",
+		"Make the alerts page better.",
+	),
+	"asks-answerable-questions": exampleGuidance(
+		"A question with context is easier to answer in one reply.",
+		"Name the goal, what you already tried, and where you need help.",
+		"I need the retry count for each import. The dashboard has the total only. Where can I find the count for a single import?",
+		"Can someone help with the dashboard?",
+	),
+	"records-significant-decisions-with-rationale": exampleGuidance(
+		"A reader needs to know why the decision made sense when it was made.",
+		"Name the choice, one alternative you considered, and the trade-off that led to the decision.",
+		"We chose interviews because we need people's reasons for leaving the course. A survey would reach more people, but it would give us less detail.",
+		"We decided to use interviews.",
+	),
+	"name-what-each-area-shows": exampleGuidance(
+		"People should be able to read a board without its author.",
+		"Give each area a title that says which part of the work it shows.",
+		"Name the cards that show what happens after a timeout Retry and recovery.",
+		"Name that area Part 2.",
+	),
+	"connect-each-step-to-the-next": exampleGuidance(
+		"A clear path helps a teammate understand the order in which the work happens.",
+		"Join each step to the next and label a branch when there is a choice.",
+		"Connect the Timeout card to Retry and the Cancelled card to Stop.",
+		"Leave arrows between several cards without showing where they end.",
+	),
+};
+
 function courseDefinition(source: (typeof orbitCourse.practices)[number]): PracticeDefinition {
 	const base = definitionOf({ name: source.name });
+	const guidance = examples[source.slug] ?? base.guidance;
 	if (source.itemKind === ITEM_KIND.pullRequest) {
-		return { ...base, guidance: { ...guidance, whatGoodLooksLike: source.name } };
+		return { ...base, criteria: guidance.whatGoodLooksLike ?? source.name, guidance };
 	}
 	const content = {
 		[ITEM_KIND.issue]: {
 			source: "scm.issue.core",
 			events: ["scm.issue.opened", "scm.issue.updated"],
-			why: "A maintainer needs enough context to act on an issue.",
-			example:
-				"Describe the expected behavior and what happened. Add one way to check the outcome.",
 		},
 		[ITEM_KIND.thread]: {
 			source: "slack.conversation.thread",
 			events: ["chat.thread.settled"],
-			why: "A question with context is easier to answer in one reply.",
-			example: "Name the goal, what you already tried, and where you need help.",
 		},
 		[ITEM_KIND.document]: {
 			source: "docs.document.core",
 			events: ["docs.document.published", "docs.document.updated"],
-			why: "Readers need to understand why you chose one option over another.",
-			example:
-				"Under Alternatives, name one option you considered and the trade-off that led to your decision.",
 		},
 		[ITEM_KIND.board]: {
 			source: "design.work.elements",
 			events: [],
-			why: "People need to be able to follow the board without its author.",
-			example: "Trace the path from the first card. Name each area and make every next step clear.",
 		},
 	}[source.itemKind];
 	return {
 		...base,
-		criteria: source.name,
+		criteria: guidance.whatGoodLooksLike ?? source.name,
 		reviewOn: { events: content.events, state: {} },
 		reads: {
 			contract: base.reads.contract,
 			sources: [{ source: content.source, need: "COMPLETE" }],
 		},
 		lineNotes: false,
-		guidance: {
-			whyItMatters: content.why,
-			whatGoodLooksLike: source.name,
-			goingWell: null,
-			visual: null,
-			guide: { markdown: content.example, figures: {} },
-		},
+		guidance,
 	};
 }
 

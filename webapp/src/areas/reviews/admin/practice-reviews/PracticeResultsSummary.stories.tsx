@@ -25,7 +25,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	args: {
 		workspaceSlug: "demo",
-		practiceSlug: thinControllers.practiceSlug,
+		practiceId: "50",
 		practiceName: thinControllers.practiceName,
 		rangeLabel: "Last 30 days",
 		counts: { status: "ready", counts: thinControllers, stale: false },
@@ -45,14 +45,14 @@ export const Default = meta.story({
 		await expect(figureOf(canvas, "Marked incorrect")).toHaveTextContent("1 of 33");
 		await expect(figureOf(canvas, "Feedback delivered")).toHaveTextContent("7 of 10");
 		await expect(canvas.getByText("Personal reviews are not counted.")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Edit in Practice setup" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Edit guide and details" })).toBeVisible();
 	},
 });
 
 /** A practice whose results composed no feedback says "None", not "0 of 0". */
 export const NoFeedback = meta.story({
 	args: {
-		practiceSlug: productLanguage.practiceSlug,
+		practiceId: "51",
 		practiceName: productLanguage.practiceName,
 		counts: { status: "ready", counts: productLanguage, stale: false },
 	},

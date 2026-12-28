@@ -49,12 +49,12 @@ const meta = preview.meta({
 /** Every state keeps the page's name, which its tab and the Practice setup button also carry. */
 async function expectHeaderAndWayBack(canvas: StoryContext["canvas"]) {
 	const title = canvas.getByRole("heading", { name: "Catalog updates", level: 1 });
-	const back = canvas.getByRole("link", { name: "Back to practice setup" });
+	const back = canvas.getByRole("link", { name: "Back to workspace practices" });
 	await expect(title).toBeVisible();
 	await expect(back.getBoundingClientRect().bottom).toBeLessThanOrEqual(
 		title.getBoundingClientRect().top,
 	);
-	await expect(back).toHaveAttribute("href", "/w/acme/admin/practices");
+	await expect(back).toHaveAttribute("href", "/w/acme/practices?view=workspace");
 }
 
 export const Waiting = meta.story({

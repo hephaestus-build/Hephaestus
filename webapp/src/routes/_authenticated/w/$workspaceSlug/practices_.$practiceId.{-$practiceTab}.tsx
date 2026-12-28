@@ -48,7 +48,10 @@ import { usePracticeCatalogMutations } from "@/areas/practices/hooks/use-practic
 import { usePracticeCatalogReset } from "@/areas/practices/hooks/use-practice-catalog-reset";
 import { PracticeGuidance } from "@/areas/practices/practice-guidance/PracticeGuidance";
 import { PracticePage } from "@/areas/practices/practice-guidance/PracticePage";
-import { PracticeReviewPeriods } from "@/areas/reviews/admin/practice-reviews/PracticeReviewPeriods";
+import {
+	PracticeReviewPeriods,
+	practiceReviewPeriod,
+} from "@/areas/reviews/admin/practice-reviews/PracticeReviewPeriods";
 import { practiceTimeframe } from "@/areas/reviews/practice-profile/practice-level-slots";
 import { REVIEW_TIMEFRAMES } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { PracticeWorkReviewHistory } from "@/areas/reviews/practice-profile/PracticeWorkReviewHistory";
@@ -441,10 +444,10 @@ function PracticeGuidePanel({
 			)}
 			{split && (split.people ?? 0) >= 5 && (
 				<Section title="In this workspace">
+					<SplitLegend scope="practice" />
 					<div className="max-w-sm">
 						<WorkspaceSplitBar split={split} yourStanding={standing.yourStanding ?? undefined} />
 					</div>
-					<SplitLegend scope="practice" />
 					{standing.yourBasis && <StandingBasisNote basis={standing.yourBasis} />}
 				</Section>
 			)}
@@ -504,16 +507,8 @@ function PracticeReviewHistory({
 				load.status === "ready" && previous.data && current.data
 					? {
 							status: "ready",
-							previous: {
-								from: previous.data.from,
-								to: previous.data.to,
-								reviews: previous.data.practices.find((row) => row.practiceSlug === practiceSlug),
-							},
-							current: {
-								from: current.data.from,
-								to: current.data.to,
-								reviews: current.data.practices.find((row) => row.practiceSlug === practiceSlug),
-							},
+							previous: practiceReviewPeriod(previous.data, practiceSlug),
+							current: practiceReviewPeriod(current.data, practiceSlug),
 						}
 					: loadPracticePage(load)
 			}

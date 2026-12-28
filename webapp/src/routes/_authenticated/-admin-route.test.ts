@@ -133,7 +133,7 @@ describe("admin tab titles", () => {
 describe("tab titles name the page the link opened", () => {
 	it.each([
 		["/admin", "Overview · Instance administration · Hephaestus"],
-		["/w/hephaestus/admin/practices", "Practice setup · Admin · Hephaestus"],
+		["/w/hephaestus/admin/practices", "Practices: Workspace · Hephaestus"],
 		["/w/hephaestus/admin/practices/releases", "Catalog updates · Admin · Hephaestus"],
 		["/w/hephaestus/admin/integrations/scm", "GitHub · Admin · Hephaestus"],
 		["/w/hephaestus/onboarding", "Your AI choice · Hephaestus"],

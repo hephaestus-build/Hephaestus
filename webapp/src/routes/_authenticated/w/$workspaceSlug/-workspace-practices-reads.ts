@@ -178,7 +178,8 @@ export function useWorkspacePracticeComparison(
 	return { overview, figures };
 }
 
-export function usePracticeReviewPeriods(workspaceSlug: string, days = 7, enabled = true) {
+export function usePracticeReviewPeriods(workspaceSlug: string, enabled = true) {
+	const days = 30;
 	const day = 24 * 60 * 60 * 1000;
 	const midnight = Math.floor(useNow() / day) * day;
 	const cut = midnight - days * day;

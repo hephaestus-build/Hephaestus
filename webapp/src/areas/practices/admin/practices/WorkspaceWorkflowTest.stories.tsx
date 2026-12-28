@@ -46,7 +46,9 @@ export const WorkflowFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/^The practice’s workflow has a fault\./u)).toBeVisible();
+		await expect(
+			canvas.getByText(/^The workflow used to check this practice has a fault\./u),
+		).toBeVisible();
 	},
 });
 export const Stopped = meta.story({

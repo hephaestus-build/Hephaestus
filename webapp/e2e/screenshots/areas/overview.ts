@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw";
 
-import { daysAgo, minutesAgo, NOW, WORKSPACE, story } from "#screenshot-story";
+import { daysAgo, NOW, orbitCourse, WORKSPACE, story } from "#screenshot-story";
 import type {
 	OffsetPageDtoReviewFeedback,
 	OffsetPageDtoReviewSummary,
@@ -18,114 +18,56 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
-const work = [
-	story.work.retries,
-	story.work.paging,
-	story.work.metrics,
-	story.work.cache,
-	...[
-		["#232", "Set the client timeout together with the retry policy"],
-		["#233", "Report failed dashboard requests"],
-		["#238", "Set a limit for the ingest queue"],
-	].map(([label, title]) => {
-		const number = label?.slice(1) ?? "";
-		return {
-			...story.work.retries,
-			id: `pr-${number}`,
-			label: label ?? "",
-			title: title ?? "",
-			url: `https://github.com/orbit-labs/telemetry-service/pull/${number}`,
-		};
-	}),
-];
-
-const currentMinutesAgo = [120, 1440, 3 * 1440, 6 * 1440, 11 * 1440, 17 * 1440, 24 * 1440];
-const pastDaysAgo = [32, 35, 38, 42, 48, 52, 57, 59];
-const pastWork = pastDaysAgo.map((days, index) => {
-	const item = work[index % work.length] ?? story.work.retries;
-	return {
-		item,
-		minutes: days * 1440,
-		status: index === 5 ? "PARTIAL" : "COMPLETE",
-		delivered: index % 3 === 0 ? 2 : 1,
-	};
-});
-
-const queuedWork = [
-	{ item: story.work.retries, minutes: 8, status: "RUNNING", delivered: 0 },
-	{ item: story.work.paging, minutes: 6, status: "QUEUED", delivered: 0 },
-];
-
-const practices = [
-	{
-		...story.feedback.verify,
-		group: {
-			slug: "review-ready-work",
-			name: "Packaging work for review",
-			color: "blue",
-			icon: "PackageCheck",
-		},
-	},
-	{
-		...story.feedback.tests,
-		group: {
-			slug: "testing-discipline",
-			name: "Testing your changes",
-			color: "amber",
-			icon: "TestTube",
-		},
-	},
-] as const;
-
 function outcomes(results: readonly Pick<ReviewResult, "outcome">[]): ReviewResultCounts {
 	return {
 		met: results.filter(({ outcome }) => outcome === "MET").length,
 		notMet: results.filter(({ outcome }) => outcome === "NOT_MET").length,
-		doesNotApply: 0,
-		couldNotDetermine: 0,
+		doesNotApply: results.filter(({ outcome }) => outcome === "DOES_NOT_APPLY").length,
+		couldNotDetermine: results.filter(({ outcome }) => outcome === "COULD_NOT_DETERMINE").length,
 	};
 }
 
-function deliveries(delivered: number): ReviewFeedbackCounts {
-	return { delivered, failed: 0, ready: 0, rejected: 0, replaced: 0, unconfirmed: 0, withheld: 0 };
+function deliveries(pieces: readonly { state: string }[]): ReviewFeedbackCounts {
+	return {
+		delivered: pieces.filter(({ state }) => state === "DELIVERED").length,
+		failed: pieces.filter(({ state }) => state === "FAILED").length,
+		ready: pieces.filter(({ state }) => state === "READY").length,
+		rejected: pieces.filter(({ state }) => state === "REJECTED").length,
+		replaced: pieces.filter(({ state }) => state === "REPLACED").length,
+		unconfirmed: pieces.filter(({ state }) => state === "UNCONFIRMED").length,
+		withheld: pieces.filter(({ state }) => state === "WITHHELD").length,
+	};
 }
 
-const reviews: Wire<ReviewSummary>[] = [
-	...queuedWork.toReversed(),
-	...work.map((item, index) => ({
-		item,
-		minutes: currentMinutesAgo[index] ?? 1440,
-		status: "COMPLETE",
-		delivered: index < 5 ? 2 : 1,
-	})),
-	...pastWork,
-].map(({ item, minutes, status, delivered }, index) => {
-	const createdAt = minutesAgo(minutes).toISOString();
+const courseReviews = new Map(orbitCourse.reviews.map((review) => [review.id, review]));
+const { practices } = orbitCourse;
+const reviews: Wire<ReviewSummary>[] = orbitCourse.reviews.map((review) => {
+	const { id, item, status, createdAt, completedAt, origin } = review;
 	const active = status === "RUNNING" || status === "QUEUED";
 	return {
 		activeJobCount: active ? 1 : 0,
 		audience: { kind: "OPERATIONAL", teamProjectId: null },
 		batchId: null,
 		change: null,
-		completedAt: active ? null : minutesAgo(minutes - 6).toISOString(),
+		completedAt,
 		contentState: "SHOWN",
 		coverage: [],
 		createdAt,
-		feedback: deliveries(delivered),
+		feedback: deliveries(orbitCourse.feedback.filter(({ reviewId }) => reviewId === id)),
 		feedbackAfterReview: null,
-		id: `10000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+		id,
 		item,
 		itemVersion: null,
 		jobCount: 1,
 		kind: "ITEM",
-		model: "GPT-4o mini",
+		model: orbitCourse.models.review,
 		orderedAt: createdAt,
-		origin: index % 2 === 0 ? "EVENT" : "REQUEST",
+		origin,
 		practices: [],
 		progress: null,
 		results: null,
 		reviewedVersion: null,
-		sealedAt: active ? null : createdAt,
+		sealedAt: completedAt,
 		setup: null,
 		startedBy: null,
 		status,
@@ -134,46 +76,39 @@ const reviews: Wire<ReviewSummary>[] = [
 	};
 });
 
-const results: Wire<ReviewResult>[] = reviews
-	.filter(({ completedAt }) => completedAt !== null)
-	.flatMap((review, index) =>
-		practices.map(({ practice, headline }, practiceIndex): Wire<ReviewResult> => {
-			const failed = (index + practiceIndex) % 3 === 1;
-			const suffix = String(index * practices.length + practiceIndex).padStart(12, "0");
-			const problems = failed
-				? [
-						{
-							id: `30000000-0000-4000-8000-${suffix}`,
-							severity: "MINOR" as const,
-							summary: headline,
-						},
-					]
-				: [];
-			return {
-				acceptedAt: null,
-				anchors: [],
-				capturedAt: review.createdAt,
-				currentness: "CURRENT",
-				feedback: deliveries(practiceIndex < review.feedback.delivered ? 1 : 0),
-				id: `20000000-0000-4000-8000-${suffix}`,
-				item: review.item,
-				markedIncorrectAt: null,
-				notRead: null,
-				origin: review.origin,
-				outcome: failed ? "NOT_MET" : "MET",
-				practiceName: practice.name,
-				practiceSlug: practice.slug,
-				problemCount: problems.length,
-				problems,
-				recordedAt: review.completedAt ?? review.createdAt,
-				reviewId: review.id,
-				severity: failed ? "MINOR" : null,
-				summary: failed ? headline : null,
-				unverifiableReason: null,
-				withheld: false,
-			};
-		}),
-	);
+const results: Wire<ReviewResult>[] = orbitCourse.observations.flatMap((result) => {
+	const review = courseReviews.get(result.reviewId);
+	if (review === undefined) {
+		return [];
+	}
+	const problems =
+		result.problem === null ? [] : [{ ...result.problem, severity: "MINOR" as const }];
+	return [
+		{
+			acceptedAt: null,
+			anchors: [],
+			capturedAt: review.createdAt,
+			currentness: "CURRENT",
+			feedback: deliveries(orbitCourse.feedback.filter(({ resultId }) => resultId === result.id)),
+			id: result.id,
+			item: review.item,
+			markedIncorrectAt: result.markedIncorrectAt,
+			notRead: null,
+			origin: review.origin,
+			outcome: result.outcome,
+			practiceName: result.practice.name,
+			practiceSlug: result.practice.slug,
+			problemCount: problems.length,
+			problems,
+			recordedAt: result.recordedAt,
+			reviewId: result.reviewId,
+			severity: problems[0]?.severity ?? null,
+			summary: result.problem?.summary ?? null,
+			unverifiableReason: null,
+			withheld: false,
+		},
+	];
+});
 
 const problems: Wire<ReviewProblem>[] = results.flatMap((result) =>
 	result.problems.map(({ id, severity, summary }): Wire<ReviewProblem> => ({
@@ -182,10 +117,10 @@ const problems: Wire<ReviewProblem>[] = results.flatMap((result) =>
 		currentness: result.currentness,
 		endLine: null,
 		evidenceHidden: false,
-		group: practices.find(({ practice }) => practice.slug === result.practiceSlug)?.group ?? null,
+		group: practices.find(({ slug }) => slug === result.practiceSlug)?.group ?? null,
 		id,
 		item: result.item,
-		markedIncorrectAt: null,
+		markedIncorrectAt: result.markedIncorrectAt,
 		path: null,
 		practiceName: result.practiceName,
 		practiceSlug: result.practiceSlug,
@@ -201,11 +136,15 @@ const problems: Wire<ReviewProblem>[] = results.flatMap((result) =>
 	})),
 );
 
+const pending = reviews.filter(({ status }) => status === "QUEUED");
+const finishedOn = (since: string) =>
+	reviews.filter(({ completedAt }) => completedAt !== null && completedAt >= since).length;
+const finishedLastDay = finishedOn(daysAgo(1));
 const queue = {
 	asOf: NOW.toISOString(),
-	finishedLastDay: 1,
-	finishedLastHour: 0,
-	finishedPerHourLastDay: 1 / 24,
+	finishedLastDay,
+	finishedLastHour: finishedOn(new Date(NOW.getTime() - 3_600_000).toISOString()),
+	finishedPerHourLastDay: finishedLastDay / 24,
 	head: reviews
 		.filter(({ status }) => status === "RUNNING" || status === "QUEUED")
 		.map(({ id, status, item, createdAt }) => ({
@@ -218,56 +157,56 @@ const queue = {
 			heldForBudget: false,
 		})),
 	heldForBudget: 0,
-	oldestWaitingSince: minutesAgo(6).toISOString(),
-	running: 1,
-	waiting: 1,
+	oldestWaitingSince: pending.at(-1)?.createdAt ?? null,
+	running: reviews.filter(({ status }) => status === "RUNNING").length,
+	waiting: pending.length,
 } satisfies Wire<ReviewQueue>;
 
-const reviewDevelopers = ["alex", "alex", "alex", "alex", "mina", "jonas", "priya"] as const;
-
-const feedback = results.flatMap((result, index) => {
-	if (result.feedback.delivered === 0) {
+const feedback = orbitCourse.feedback.flatMap((piece) => {
+	const review = courseReviews.get(piece.reviewId);
+	if (review === undefined) {
 		return [];
 	}
-	const onWork = index % practices.length === 0;
-	const developer = story.people[reviewDevelopers[Math.floor(index / practices.length)] ?? "alex"];
+	const { item, person } = review;
+	const onWork = piece.destination === "ON_WORK";
+	const location = {
+		ON_WORK: "GITHUB",
+		PRACTICE_PAGE: "PRACTICE_PAGES",
+		CONVERSATION: "CONVERSATION",
+	} as const;
 	return [
 		{
-			resultId: result.id,
+			resultId: piece.resultId,
 			row: {
-				id: `40000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-				bodyPreview:
-					result.summary ??
-					(onWork
-						? "The description gives reviewers a way to verify the change."
-						: "The tests exercise the main behavior of the change."),
+				id: piece.id,
+				bodyPreview: piece.body,
 				bodyTruncated: false,
 				copyCounts: {
-					failed: 0,
+					failed: Number(onWork && piece.state === "FAILED"),
 					planned: 0,
-					posted: onWork ? 1 : 0,
+					posted: Number(onWork && piece.state === "DELIVERED"),
 					retracted: 0,
-					withheld: 0,
+					withheld: Number(onWork && piece.state === "WITHHELD"),
 					writeStarted: 0,
 				},
-				createdAt: result.recordedAt,
-				deliveredAt: result.recordedAt,
-				destination: onWork ? "ON_WORK" : "PRACTICE_PAGE",
-				item: result.item,
-				location: onWork ? "GITHUB" : "PRACTICE_PAGES",
+				createdAt: piece.createdAt,
+				deliveredAt: piece.deliveredAt,
+				destination: piece.destination,
+				item,
+				location: location[piece.destination],
 				person: onWork
 					? {
-							accountId: String(developer.id),
+							accountId: String(person.id),
 							avatarUrl: null,
-							displayName: developer.name,
-							providerLogin: developer.login,
+							displayName: person.name,
+							providerLogin: person.login,
 						}
 					: null,
 				replacesId: null,
 				resultCount: 1,
-				reviewId: result.reviewId,
-				state: "DELIVERED",
-				stopReason: null,
+				reviewId: piece.reviewId,
+				state: piece.state,
+				stopReason: piece.stopReason,
 				textHidden: false,
 				unverifiedHistory: false,
 				withdrawn: false,
@@ -297,16 +236,28 @@ function reviewList(query: URLSearchParams) {
 }
 
 function reviewScope(query: URLSearchParams) {
-	const reviewIds = new Set(reviewList(query).map(({ id }) => id));
+	const reviewQuery = new URLSearchParams(query);
+	reviewQuery.delete("from");
+	reviewQuery.delete("to");
+	const reviewIds = new Set(reviewList(reviewQuery).map(({ id }) => id));
+	const from = query.get("from");
+	const to = query.get("to");
+	const marked = query.get("markedIncorrect") === "true";
 	const practiceSlugs = query.getAll("practiceSlug");
 	const groupSlugs = query.getAll("groupSlug");
 	const groupPracticeSlugs = new Set<string>(
-		practices
-			.filter(({ group }) => groupSlugs.includes(group.slug))
-			.map(({ practice }) => practice.slug),
+		practices.filter(({ group }) => groupSlugs.includes(group.slug)).map(({ slug }) => slug),
 	);
-	const includes = (row: { reviewId: string; practiceSlug: string }) =>
+	const includes = (row: {
+		reviewId: string;
+		practiceSlug: string;
+		recordedAt: string;
+		markedIncorrectAt: string | null;
+	}) =>
 		reviewIds.has(row.reviewId) &&
+		(from === null || row.recordedAt >= from) &&
+		(to === null || row.recordedAt < to) &&
+		(!marked || row.markedIncorrectAt !== null) &&
 		(practiceSlugs.length === 0 || practiceSlugs.includes(row.practiceSlug)) &&
 		(groupSlugs.length === 0 || groupPracticeSlugs.has(row.practiceSlug));
 	return { results: results.filter(includes), problems: problems.filter(includes) };
@@ -363,7 +314,8 @@ function reviewBuckets(from: string, to: string, rows: readonly Wire<ReviewSumma
 					recordedAt.startsWith(day) && rows.some(({ id }) => id === reviewId),
 			).length,
 			feedback: feedback.filter(
-				({ row }) => row.deliveredAt.startsWith(day) && rows.some(({ id }) => id === row.reviewId),
+				({ row }) =>
+					row.deliveredAt?.startsWith(day) === true && rows.some(({ id }) => id === row.reviewId),
 			).length,
 		};
 	});
@@ -404,7 +356,9 @@ const overview = {
 		total: reviews.filter(({ createdAt }) => createdAt >= daysAgo(30)).length,
 		latest: reviews[0]?.createdAt,
 	},
-	feedbackSent: feedback.filter(({ row }) => row.deliveredAt >= daysAgo(30)).length,
+	feedbackSent: feedback.filter(
+		({ row }) => row.deliveredAt !== null && row.deliveredAt >= daysAgo(30),
+	).length,
 } satisfies Wire<WorkspaceOverview>;
 
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
@@ -519,39 +473,45 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			const to = query.get("to") ?? NOW.toISOString();
 			const rows = reviewList(query);
 			const scoped = reviewScope(query);
-			const sent = feedbackList(query).length;
+			const pieces = feedbackList(query);
 			const statusCount = (status: string) => rows.filter((row) => row.status === status).length;
 			return HttpResponse.json({
 				bucket: "DAY",
 				buckets: reviewBuckets(from, to, rows),
-				feedback: deliveries(sent),
+				feedback: deliveries(pieces),
 				from,
 				to,
-				practices:
-					rows.length === 0
-						? []
-						: practices.map(({ practice, group }) => ({
-								practiceName: practice.name,
-								practiceSlug: practice.slug,
-								group,
-								feedback: deliveries(
-									feedback.filter(({ resultId }) =>
-										scoped.results.some(
-											(result) => result.id === resultId && result.practiceSlug === practice.slug,
-										),
-									).length,
-								),
-								results: outcomes(
-									scoped.results.filter(({ practiceSlug }) => practiceSlug === practice.slug),
-								),
-								resultsMarkedIncorrect: 0,
-							})),
+				practices: practices.flatMap(({ slug, name, group }) => {
+					const practiceResults = scoped.results.filter(
+						({ practiceSlug }) => practiceSlug === slug,
+					);
+					if (practiceResults.length === 0) {
+						return [];
+					}
+					const ids = new Set(practiceResults.map(({ id }) => id));
+					return [
+						{
+							practiceName: name,
+							practiceSlug: slug,
+							group,
+							feedback: deliveries(
+								feedback.filter(({ resultId }) => ids.has(resultId)).map(({ row }) => row),
+							),
+							results: outcomes(practiceResults),
+							resultsMarkedIncorrect: practiceResults.filter(
+								({ markedIncorrectAt }) => markedIncorrectAt !== null,
+							).length,
+						},
+					];
+				}),
 				results: outcomes(scoped.results),
-				resultsMarkedIncorrect: null,
+				resultsMarkedIncorrect: scoped.results.filter(
+					({ markedIncorrectAt }) => markedIncorrectAt !== null,
+				).length,
 				reviews: {
-					cancelled: 0,
+					cancelled: statusCount("CANCELLED"),
 					complete: statusCount("COMPLETE"),
-					failed: 0,
+					failed: statusCount("FAILED"),
 					partial: statusCount("PARTIAL"),
 					queued: statusCount("QUEUED"),
 					running: statusCount("RUNNING"),

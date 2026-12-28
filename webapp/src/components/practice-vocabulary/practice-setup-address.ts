@@ -14,11 +14,6 @@ export type PracticeSetupLevelKind = (typeof PRACTICE_SETUP_LEVEL_KINDS)[number]
 /** A stack id is always a slug; a practice that does not exist yet has none, so it is a draft. */
 const NEW_PRACTICE_ID = "draft";
 
-/** A workspace practice, read-only: what a link from elsewhere in the console opens. */
-export function practiceSetupLevel(practiceSlug: string): DetailStackEntry<PracticeSetupLevelKind> {
-	return { kind: "practice", id: practiceSlug };
-}
-
 /** The editor level for `practiceSlug`, or for a practice about to be written. */
 export function practiceFormLevel(practiceSlug?: string): DetailStackEntry<PracticeSetupLevelKind> {
 	return practiceSlug === undefined

@@ -19,13 +19,11 @@ import { PracticeTreeSkeleton } from "@/areas/practices/admin/practices/Practice
 import { WorkspaceFeedbackSendingSettings } from "@/areas/practices/admin/practices/WorkspaceFeedbackSendingSettings";
 import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state-defs";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { FEEDBACK_MODE_DEFS } from "@/components/practice-vocabulary/feedback-mode-defs";
-import { practiceSetupLevel } from "@/components/practice-vocabulary/practice-setup-address";
 import { PracticeDetailHoverCard } from "@/components/practice-vocabulary/PracticeDetailHoverCard";
 import {
 	REVIEWED_BY_LABELS,
@@ -733,9 +731,8 @@ function PracticeFeedbackModeRow({
 				<ItemTitle className="w-full min-w-0">
 					<PracticeDetailHoverCard practice={practice}>
 						<Link
-							to="/w/$workspaceSlug/admin/practices"
-							params={{ workspaceSlug }}
-							search={detailSearch(practiceSetupLevel(practice.slug))}
+							to="/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}"
+							params={{ workspaceSlug, practiceId: practice.id }}
 							className="rounded-sm break-words hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
 						>
 							{name}

@@ -109,18 +109,20 @@ export function groupFacetOptions(groups: readonly NamedGroup[] | undefined): Fa
 }
 
 export interface PracticeFacetOption extends FacetOption {
+	practiceId?: string;
 	groupSlug?: string;
 	turnedOff?: boolean;
 }
 
 export function practiceFacetOptions(
 	practices:
-		| readonly Pick<Practice, "slug" | "groupSlug" | "currentVersion" | "feedbackMode">[]
+		| readonly Pick<Practice, "id" | "slug" | "groupSlug" | "currentVersion" | "feedbackMode">[]
 		| undefined,
 	groups: readonly NamedGroup[] | undefined,
 ): PracticeFacetOption[] {
 	return (practices ?? []).map((practice) => ({
 		value: practice.slug,
+		practiceId: practice.id,
 		label: practice.currentVersion.name ?? practice.slug,
 		description: (groups ?? []).find((group) => group.slug === practice.groupSlug)?.name,
 		groupSlug: practice.groupSlug ?? undefined,

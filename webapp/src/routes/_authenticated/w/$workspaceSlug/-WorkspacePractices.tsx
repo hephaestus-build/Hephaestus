@@ -13,7 +13,6 @@ import { useState } from "react";
 import { setPracticeState } from "@/api/sdk.gen";
 import type {
 	MemberPractice,
-	ReviewOverview,
 	Practice,
 	PracticeGroup,
 	PracticeProposal,
@@ -22,8 +21,10 @@ import type {
 import { WorkspaceCatalogOriginBadge } from "@/areas/practices/admin/practices/WorkspaceCatalogOriginBadge";
 import { useBulkReviewerChange } from "@/areas/practices/hooks/use-bulk-reviewer-change";
 import { PRACTICE_TRIAL_STATE_DEFS } from "@/areas/practices/vocabulary/practice-trial-state-defs";
-import { resultSlots, slotsTotal } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { ReviewListLink } from "@/areas/reviews/admin/practice-reviews/ReviewListLink";
+import {
+	PracticeOutcomeStrip,
+	practiceReviewPeriod,
+} from "@/areas/reviews/admin/practice-reviews/PracticeReviewPeriods";
 import {
 	type PracticeListGroup,
 	WorkspacePracticeList,
@@ -34,7 +35,6 @@ import { EditList } from "@/components/patterns/results/EditList";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OutcomeLegend, OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,12 +48,10 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { Textarea } from "@/components/ui/textarea";
 import { Toggle } from "@/components/ui/toggle";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { toUtcDayParam } from "@/lib/date-range-search";
 import { itemKindLabel } from "@/lib/item-kinds";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
 import { isProblemType } from "@/lib/problem-detail";
-import { exactCount } from "@/lib/small-counts";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
@@ -165,7 +163,7 @@ function practiceGroups(
 		groups: readonly PracticeGroup[];
 		workspaceSlug: string;
 		href: string;
-		rowOutcomes: (practiceSlug: string) => React.ReactNode;
+		rowOutcomes: (practice: Practice | undefined) => React.ReactNode;
 		selection: (
 			practice: Practice,
 		) => NonNullable<PracticeListGroup["rows"][number]["selection"]> | undefined;
@@ -241,7 +239,7 @@ function practiceGroups(
 			split: standing?.split,
 			yourStanding: standing?.yourStanding ?? undefined,
 			...managementOf(managed, proposal),
-			outcomes: options.rowOutcomes(practice.slug),
+			outcomes: options.rowOutcomes(managed),
 			state:
 				state === null || state === DECISIONS.update || state === DECISIONS.draft ? undefined : (
 					<StatusBadge def={state} />
@@ -322,68 +320,27 @@ function managementOf(practice: Practice | undefined, proposal: PracticeProposal
 	};
 }
 
-function practiceRowOutcomes(
-	workspaceSlug: string,
-	practiceSlug: string,
-	current: ReviewOverview | undefined,
-	previous: ReviewOverview | undefined,
-) {
-	const recent = current?.practices.find((row) => row.practiceSlug === practiceSlug)?.results;
-	if (current === undefined || recent === undefined) {
-		return;
-	}
-	if (recent === null) {
-		return <span className="text-xs text-muted-foreground">Outcomes hidden</span>;
-	}
-	const slots = resultSlots(recent, {
-		practiceSlug,
-		from: toUtcDayParam(current.from),
-		to: toUtcDayParam(new Date(current.to.getTime() - 24 * 60 * 60 * 1000)),
-	});
-	const earlier = previous?.practices.find((row) => row.practiceSlug === practiceSlug)?.results;
-	const before = earlier == null ? undefined : exactCount(slotsTotal(resultSlots(earlier)));
-	const after = exactCount(slotsTotal(slots));
-	const delta = before === undefined || after === undefined ? undefined : after - before;
-	const legend = slots.map((slot) => ({
-		...slot,
-		link: slot.target && <ReviewListLink workspaceSlug={workspaceSlug} destination={slot.target} />,
-	}));
-	const label = "Outcomes in the last 30 days";
-	return (
-		<div className="space-y-1 text-xs text-muted-foreground [&_svg]:size-3 [&_ul]:gap-x-2 [&_ul]:text-xs">
-			{after === undefined ? (
-				<>
-					<OutcomeLegend slots={legend.filter(({ count }) => count > 0)} label={label} />
-					<p>
-						{legend.some(({ count }) => count > 0) ? "Some outcomes hidden" : "Outcomes hidden"}
-					</p>
-				</>
-			) : (
-				<OutcomeStrip slots={legend} label={label} />
-			)}
-			{delta !== undefined && (
-				<p>
-					{delta === 0
-						? "Same count as previous 30 days"
-						: `${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} than previous 30 days`}
-				</p>
-			)}
-		</div>
-	);
-}
-
 function useRowOutcomes(workspaceSlug: string, enabled: boolean) {
-	const { current, previous } = usePracticeReviewPeriods(workspaceSlug, 30, enabled);
+	const { current, previous } = usePracticeReviewPeriods(workspaceSlug, enabled);
 	return {
-		row: (slug: string) =>
-			enabled && !current.isError
-				? practiceRowOutcomes(
-						workspaceSlug,
-						slug,
-						current.data,
-						previous.isError ? undefined : previous.data,
-					)
-				: undefined,
+		row: (practice: Practice | undefined) =>
+			enabled &&
+			practice?.state === "ACTIVE" &&
+			!current.isError &&
+			current.data && (
+				<div className="text-xs [&_svg]:size-3 [&_ul]:gap-x-2 [&_ul]:text-xs">
+					<PracticeOutcomeStrip
+						workspaceSlug={workspaceSlug}
+						practiceSlug={practice.slug}
+						period={practiceReviewPeriod(current.data, practice.slug)}
+						previous={
+							previous.isError || previous.data === undefined
+								? undefined
+								: practiceReviewPeriod(previous.data, practice.slug)
+						}
+					/>
+				</div>
+			),
 		error: enabled && current.isError && (
 			<QueryErrorAlert
 				title="We could not load recent review outcomes"

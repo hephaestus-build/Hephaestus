@@ -51,9 +51,15 @@ export function WorkspaceCatalogUpdatesPage({
 				description="Choose which catalog changes to apply to this workspace."
 				back={
 					<PageBackLink
-						render={<Link to="/w/$workspaceSlug/admin/practices" params={{ workspaceSlug }} />}
+						render={
+							<Link
+								to="/w/$workspaceSlug/practices"
+								params={{ workspaceSlug }}
+								search={{ view: "workspace" }}
+							/>
+						}
 					>
-						Back to practice setup
+						Back to workspace practices
 					</PageBackLink>
 				}
 				actions={

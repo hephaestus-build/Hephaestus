@@ -23,8 +23,8 @@ const result = {
 	},
 } satisfies ReviewPracticeCounts;
 
-const earlier = { from: new Date(daysAgo(14)), to: new Date(daysAgo(7)) };
-const latest = { from: new Date(daysAgo(7)), to: new Date(daysAgo(0)) };
+const earlier = { from: new Date(daysAgo(60)), to: new Date(daysAgo(30)) };
+const latest = { from: new Date(daysAgo(30)), to: new Date(daysAgo(0)) };
 const meta = preview.meta({
 	component: PracticeReviewPeriods,
 	parameters: { layout: "padded" },
@@ -39,10 +39,11 @@ const meta = preview.meta({
 	},
 });
 
-export const WithObservations = meta.story({
+export const WithResults = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Previous seven days" })).toBeVisible();
-		await expect(canvas.getAllByRole("link", { name: "Open observations" })).toHaveLength(2);
+		await expect(canvas.getByRole("heading", { name: "Previous 30 days" })).toBeVisible();
+		await expect(canvas.getAllByRole("link", { name: "Open results" })).toHaveLength(2);
+		await expect(canvas.getByText("11 more than previous 30 days")).toBeVisible();
 	},
 });
 
@@ -58,6 +59,10 @@ export const HiddenCounts = meta.story({
 		},
 	},
 	globals: { viewport: { value: "phone390" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No results in 30 days")).toBeVisible();
+		await expect(canvas.getByText("Results hidden", { exact: true })).toBeVisible();
+	},
 });
 
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
