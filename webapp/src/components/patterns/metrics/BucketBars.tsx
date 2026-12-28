@@ -285,10 +285,10 @@ export function BucketBars({
 				))}
 			{showAxis && first !== undefined && (
 				<div aria-hidden className="flex justify-between text-xs text-muted-foreground">
-					{inspectable && bucket === "DAY" && rows.length === 7 ? (
+					{inspectable && bucket === "DAY" && (rows.length === 7 || rows.length === 1) ? (
 						rows.map((row) => (
 							<span className="min-w-0 flex-1 text-center" key={row.start}>
-								{weekday.format(row.start)}
+								{rows.length === 1 ? lastDay : weekday.format(row.start)}
 							</span>
 						))
 					) : (

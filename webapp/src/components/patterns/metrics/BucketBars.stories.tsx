@@ -163,3 +163,16 @@ export const SharedScale = meta.story({
 		);
 	},
 });
+
+/** A single day has one centered label and no slider. */
+export const SingleDay = meta.story({
+	args: {
+		rows: days([3]),
+		inspectable: true,
+		span: { from: new Date(Date.UTC(2025, 5, 1)), to: new Date(Date.UTC(2025, 5, 2)) },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("1 Jun")).toBeVisible();
+		await expect(canvas.queryByRole("slider")).toBeNull();
+	},
+});
