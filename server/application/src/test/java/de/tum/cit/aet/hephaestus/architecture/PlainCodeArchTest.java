@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.io.IOException;
@@ -118,7 +118,7 @@ class PlainCodeArchTest extends HephaestusArchitectureTest {
                 .anyMatch(problem -> problem.endsWith("asks java.time.Instant.now"));
         assertThat(ruleProblems(WithContract.class))
                 .as("the values of a contract are permitted, its calls are not")
-                .containsExactly(WithContract.class.getName() + " uses " + PracticeVersions.class.getName());
+                .containsExactly(WithContract.class.getName() + " uses " + Practices.class.getName());
         assertThat(ruleProblems(WithClock.class)).anyMatch(problem -> problem.endsWith("uses java.time.Clock"));
         assertThat(ruleProblems(WithSource.class))
                 .anyMatch(problem -> problem.endsWith("uses java.time.InstantSource"));
@@ -232,7 +232,7 @@ class PlainCodeArchTest extends HephaestusArchitectureTest {
 
     @SuppressWarnings("unused") // Read by ArchUnit only.
     private static final class WithContract {
-        static boolean isUnknown(PracticeVersions versions, PresentPractice practice) {
+        static boolean isUnknown(Practices versions, PresentPractice practice) {
             return versions.practices(1, Set.of(practice.id())).isEmpty();
         }
     }

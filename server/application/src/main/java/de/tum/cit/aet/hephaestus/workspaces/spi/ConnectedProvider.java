@@ -41,6 +41,15 @@ public interface ConnectedProvider {
      */
     boolean syncsMembers(long workspaceId);
 
+    /** Tools with a connection on record, including ones that have since disconnected. */
+    Map<IntegrationKind, SourceState> sourceStates(long workspaceId);
+
+    enum SourceState {
+        DISCONNECTED,
+        STOPPED,
+        ACTIVE
+    }
+
     /** The connections that a member links an account to during onboarding, also those that ended. */
     List<LinkableConnection> findLinkable(long workspaceId);
 

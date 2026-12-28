@@ -7,6 +7,7 @@ import {
 	PackageIcon,
 } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
+import { useWorkOptions } from "@/lib/work-provider-context";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -551,8 +552,14 @@ function WordedCard({
 	const missing = resolved || closed ? 0 : Math.max(cleanNeeded - cleanCount, 0);
 	// The kind and number of the work it was seen on, from the work itself; a withdrawn card says
 	// nothing about the work.
+	const options = useWorkOptions();
 	const seenIn =
-		state === "withdrawn" ? undefined : workSeenIn(reviewedWork.map((piece) => piece.ref));
+		state === "withdrawn"
+			? undefined
+			: workSeenIn(
+					reviewedWork.map((piece) => piece.ref),
+					options,
+				);
 	// What the feedback is about: the practice, its group, the work it was seen on, and where the
 	// feedback stands.
 	const head = (

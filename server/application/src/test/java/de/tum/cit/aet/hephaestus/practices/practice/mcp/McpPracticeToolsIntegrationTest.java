@@ -224,7 +224,9 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                 .orElseThrow();
         String schema = create.inputSchema().toString();
         assertThat(items.all()).isNotEmpty();
-        items.all().forEach(item -> assertThat(schema).contains(item.kind().value() + " (" + item.displayName() + ")"));
+        items.all()
+                .forEach(item -> assertThat(schema)
+                        .contains(item.kind().value() + " (" + item.words().displayName() + ")"));
     }
 
     @Test

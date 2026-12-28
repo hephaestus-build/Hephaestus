@@ -23,6 +23,7 @@ import type {
 	PracticeStanding,
 	PracticeStandingResult,
 	ReviewedPractice,
+	WorkOptions,
 	Workspace,
 	WorkspaceMembership,
 	WorkspaceOnboarding,
@@ -471,6 +472,62 @@ const workspaceDetail: Wire<Workspace> = {
 	workspaceSlug: WORKSPACE,
 };
 
+export const thesisWorkOptions: WorkOptions = {
+	kinds: [
+		{
+			kind: "docs.document",
+			provider: "OUTLINE",
+			name: { one: "document", many: "documents" },
+			part: { one: "section", many: "sections" },
+			roles: ["AUTHOR"],
+			onWork: [],
+			events: [
+				{ key: "docs.document.published", label: "Published", versionScheme: "CONTENT_DIGEST" },
+				{ key: "docs.document.updated", label: "Content changed", versionScheme: "CONTENT_DIGEST" },
+				{ key: "docs.document.archived", label: "Archived", versionScheme: "TERMINAL_STATE" },
+			],
+		},
+	],
+};
+
+export const orbitWorkOptions: WorkOptions = {
+	kinds: [
+		{
+			kind: "scm.pull_request",
+			provider: "GITHUB",
+			name: { one: "pull request", many: "pull requests" },
+			part: { one: "file", many: "files" },
+			roles: ["AUTHOR", "ASSIGNEE", "MERGER"],
+			onWork: ["SUMMARY", "LINE_NOTE"],
+			events: mockPracticeDefinitionOptions.itemTypes
+				.filter((item) => item.kind === "scm.pull_request")
+				.flatMap((item) =>
+					item.events.map((event) => ({
+						key: event.name,
+						label: event.label,
+						versionScheme: "HEAD_COMMIT" as const,
+					})),
+				),
+		},
+		{
+			kind: "chat.thread",
+			provider: "SLACK",
+			name: { one: "thread", many: "threads" },
+			part: { one: "message", many: "messages" },
+			roles: ["AUTHOR"],
+			onWork: [],
+			events: [
+				{
+					key: "chat.thread.settled",
+					label: "Discussion settled",
+					versionScheme: "CONTENT_DIGEST",
+				},
+			],
+		},
+		...thesisWorkOptions.kinds,
+	],
+};
+
 const integrations: IntegrationCatalogEntry[] = [
 	{
 		nextAction: "SYNC",
@@ -479,6 +536,7 @@ const integrations: IntegrationCatalogEntry[] = [
 		connectionId: 1,
 		connectionState: "ACTIVE",
 		displayName: "GitHub",
+		scope: { one: "repository", many: "repositories" },
 		kind: "GITHUB",
 	},
 	{
@@ -486,6 +544,7 @@ const integrations: IntegrationCatalogEntry[] = [
 		managedAtProvider: false,
 		credentialsStored: false,
 		displayName: "Slack",
+		scope: { one: "channel", many: "channels" },
 		kind: "SLACK",
 	},
 	{
@@ -493,6 +552,7 @@ const integrations: IntegrationCatalogEntry[] = [
 		managedAtProvider: false,
 		credentialsStored: false,
 		displayName: "Outline",
+		scope: { one: "collection", many: "collections" },
 		kind: "OUTLINE",
 	},
 ];
@@ -672,6 +732,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	),
 	http.get(`${ws}/members/me`, () => HttpResponse.json(membership(role))),
 	http.get(`${ws}/onboarding/me`, () => HttpResponse.json(onboarding)),
+	http.get(`${ws}/work-options`, () => HttpResponse.json(orbitWorkOptions)),
 	http.get(`${ws}/setup`, () => HttpResponse.json(role === "ADMIN" ? { open: false } : {})),
 	http.get(`${ws}/practices/reviewed`, () => HttpResponse.json(reviewedPractices)),
 	http.get(`${ws}/practices/standings`, () => HttpResponse.json(practiceStandings)),

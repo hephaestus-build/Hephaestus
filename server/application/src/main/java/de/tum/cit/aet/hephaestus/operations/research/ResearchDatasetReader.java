@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
 import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchRows.ItemRow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
@@ -49,7 +49,7 @@ class ResearchDatasetReader {
     private final ResearchResults results;
     private final MentorFigures mentor;
     private final Reviews reviews;
-    private final Practices practices;
+    private final FeedbackPractices practices;
     private final WorkItems workItems;
 
     /**

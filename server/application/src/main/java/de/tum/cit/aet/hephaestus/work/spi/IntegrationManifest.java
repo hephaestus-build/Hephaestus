@@ -25,6 +25,15 @@ public interface IntegrationManifest {
     /** Every integration declares its review contribution, including {@link ReviewContribution#none()}. */
     ReviewContribution reviewContribution();
 
+    /** Work a member submits directly, without a connection or a provider event. */
+    default Set<ItemKind> submittedKinds() {
+        return Set.of();
+    }
+
+    default ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
+        return descriptor.words().name();
+    }
+
     /** Whether a stored native review commit identifies the current work head; unknown without that authority. */
     default String reviewCommitFor(@Nullable String recordedCommit, @Nullable String currentHead) {
         return "UNKNOWN";
