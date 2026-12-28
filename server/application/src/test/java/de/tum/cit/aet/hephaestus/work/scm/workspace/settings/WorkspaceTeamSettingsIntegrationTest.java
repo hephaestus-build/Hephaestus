@@ -277,9 +277,11 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldListPrivateGitLabTeamsForMembersUntilHidden() {
         var provider = ensureGitLabProvider();
         Organization group = storeOrganization("course", Objects.requireNonNull(provider.getId()));
+        workspace = createWorkspace("course", "Course", "course", AccountType.ORG, persistUser("course-owner"));
         workspace.setOrganizationId(group.getId());
         workspaceRepository.saveAndFlush(workspace);
         connectActivitySource(workspace, provider);
+        ensureAdminMembership(workspace);
         team.setOrganization(group);
         team.setProviderId(provider.getId());
         team.setPrivacy(Team.Privacy.SECRET);

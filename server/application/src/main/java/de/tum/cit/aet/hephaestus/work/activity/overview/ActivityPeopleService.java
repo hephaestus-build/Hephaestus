@@ -74,8 +74,8 @@ public class ActivityPeopleService {
     private ActivityFacetsDTO memberFacets(long workspace) {
         var organizationId = workspaces.organizationId(workspace);
         var teams = organizationId
-                .map(id ->
-                        queries.teams(id, teamSettings.getExcludedTeamIds(workspace, id, !workspaceAccess.isAdmin())))
+                .map(id -> queries.teams(
+                        workspace, id, teamSettings.getExcludedTeamIds(workspace, id, !workspaceAccess.isAdmin())))
                 .orElseGet(List::of);
         return new ActivityFacetsDTO(repositories(workspace, organizationId.orElse(null)), teams);
     }

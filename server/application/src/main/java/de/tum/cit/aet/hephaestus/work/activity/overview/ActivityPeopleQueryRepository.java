@@ -438,13 +438,14 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
     @Query(value = """
         SELECT t.id, t.slug AS key, t.name, t.parent_id FROM team t
-        WHERE t.organization_id = :organizationId
+        JOIN workspace w ON w.organization_id = t.organization_id
+        WHERE w.id = :workspace AND t.organization_id = :organizationId
         ORDER BY t.name, t.slug
         """, nativeQuery = true)
-    List<TeamRow> findTeams(@Param("organizationId") long organizationId);
+    List<TeamRow> findTeams(@Param("workspace") long workspace, @Param("organizationId") long organizationId);
 
-    default List<ActivityTeamDTO> teams(long organizationId, Set<Long> excluded) {
-        return findTeams(organizationId).stream()
+    default List<ActivityTeamDTO> teams(long workspace, long organizationId, Set<Long> excluded) {
+        return findTeams(workspace, organizationId).stream()
                 .filter(row -> !excluded.contains(row.getId()))
                 .map(row -> new ActivityTeamDTO(row.getId(), row.getKey(), row.getName(), row.getParentId()))
                 .toList();
