@@ -1521,6 +1521,13 @@ export const zFeedbackReceipt = z.object({
 	state: zFilingReportState,
 });
 
+export const zFilingReportVisibility = z.enum([
+	"PUBLIC",
+	"CAN_BECOME_PUBLIC",
+	"PRIVATE",
+	"UNKNOWN",
+]);
+
 export const zFilingRepositoryCheck = z.enum([
 	"UNSET",
 	"INSTALLED",
@@ -4035,6 +4042,7 @@ export const zFeedbackItem = z.object({
 	route: zFilingReportRoute,
 	savedBeforeDisclosure: z.boolean(),
 	state: zFilingReportState,
+	visibility: zFilingReportVisibility,
 	waitingForModel: z.boolean(),
 	workspace: zFeedbackWorkspaceRef.optional(),
 });
@@ -4079,6 +4087,7 @@ export const zMyProductFeedback = z.object({
 	removed: z.string().optional(),
 	route: zFilingReportRoute,
 	state: zFilingReportState,
+	visibility: zFilingReportVisibility,
 	waitingForModel: z.boolean(),
 });
 

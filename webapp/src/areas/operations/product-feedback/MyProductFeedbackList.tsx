@@ -22,7 +22,7 @@ import { FeedbackListSkeleton } from "./FeedbackListSkeleton";
 import { FiledIssue } from "./FiledIssue";
 import { ProductFeedbackDraftForm } from "./ProductFeedbackDraftForm";
 import { PublicHoldNotice } from "./PublicHoldNotice";
-import { REPORT_STATE_DEFS, REPORT_VISIBILITY_DEFS, reportVisibility } from "./report-state-defs";
+import { REPORT_STATE_DEFS, REPORT_VISIBILITY_DEFS } from "./report-state-defs";
 import { ReportStatusLine } from "./ReportStatusLine";
 import {
 	type ProductFeedbackAction,
@@ -116,7 +116,7 @@ function MyProductFeedbackRow({
 	const id = useId();
 	const [editing, setEditing] = useState(false);
 	const kind = definitionFor(FEEDBACK_KIND_DEFS, report.kind);
-	const visibility = definitionFor(REPORT_VISIBILITY_DEFS, reportVisibility(report));
+	const visibility = definitionFor(REPORT_VISIBILITY_DEFS, report.visibility);
 	const busy = pending !== undefined;
 	const draft =
 		report.canEdit && hasText(report.draftTitle)

@@ -679,15 +679,15 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         false)
                 .id();
         jdbc.update(
-                "UPDATE product_feedback_filing SET state = 'FILED', route = 'PRIVATE', repository = ?,"
-                        + " repository_id = 1, repository_node_id = 'node', issue_open = true, followed_at = NULL"
+                "UPDATE product_feedback_filing SET state = 'HANDED_OVER', issue_open = true, route = 'PRIVATE', repository = ?,"
+                        + " repository_id = 1, repository_node_id = 'node', followed_at = NULL"
                         + " WHERE feedback_id = ?",
                 PRIVATE,
                 report);
         var place = IssuePlace.in(new ProductFeedbackIssues.Repository(1, "node", PRIVATE, 7, true), Instant.now());
         var issue = new ProductFeedbackIssues.Issue(91, "I_91", "https://github.com/" + PRIVATE + "/issues/91");
         new IssueRows(jdbc, actions, reportIssues, transactions)
-                .filed(report, ReportIssues.key(report), place.at(issue), reporter);
+                .filed(report, IssueActionKeys.key(report), place.at(issue), reporter);
         heldIn(workspace, PRIVATE_ID, 91L);
         when(updates.states(any()))
                 .thenReturn(List.of(new ProductFeedbackIssues.IssueState("I_91", false, "completed", List.of(), null)));
@@ -703,7 +703,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .orElseThrow();
         assertThat(seen.message()).isEqualTo("The list jumps");
         assertThat(seen.issueClosedAs()).isEqualTo("completed");
-        assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
     @Test

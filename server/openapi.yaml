@@ -28848,6 +28848,8 @@ components:
           type: boolean
         state:
           $ref: "#/components/schemas/FilingReportState"
+        visibility:
+          $ref: "#/components/schemas/FilingReportVisibility"
         waitingForModel:
           type: boolean
         workspace:
@@ -28864,6 +28866,7 @@ components:
       - route
       - savedBeforeDisclosure
       - state
+      - visibility
       - waitingForModel
     FeedbackLocation:
       type: string
@@ -29280,6 +29283,13 @@ components:
       - FILING
       - FILED
       - STOPPED
+    FilingReportVisibility:
+      type: string
+      enum:
+      - PUBLIC
+      - CAN_BECOME_PUBLIC
+      - PRIVATE
+      - UNKNOWN
     FilingRepositoryCheck:
       type: string
       enum:
@@ -32540,6 +32550,8 @@ components:
           $ref: "#/components/schemas/FilingReportRoute"
         state:
           $ref: "#/components/schemas/FilingReportState"
+        visibility:
+          $ref: "#/components/schemas/FilingReportVisibility"
         waitingForModel:
           type: boolean
           description: "the model is busy with other work, so the draft waits for\
@@ -32557,6 +32569,7 @@ components:
       - message
       - route
       - state
+      - visibility
       - waitingForModel
     NarrowResearchReservedDays:
       type: object

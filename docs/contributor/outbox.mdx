@@ -305,7 +305,7 @@ After the fence, it counts as `Reread` for a kind that reads back, and as `Uncer
 
 `ActionAdapter.ended` gets each action of its kind that ended, in the transaction that ended it.
 An attempt, an expiry, the reaper, a restore check or a restore suppression can end an action, and each one calls it.
-Use it to move the domain row on, such as a filing to `FILED` or `STOPPED`.
+For example, use it to record the first issue or move a report to `STOPPED`.
 It writes to the database only and never calls a provider.
 
 ## Read back or send at most once
@@ -595,6 +595,11 @@ Then the move replaces that wish on the same action (`ReportIssues.replace`), in
 
 `readback_ref` says where the issue is: its repository, its number and the time from which a search reads.
 An attempt that can make an issue records the repository in the transaction that starts its write.
+A GitHub response that shows the issue sets `confirmed` in the place.
+A timeout on a comment or close of the private issue leaves the public issue confirmed.
+A move clears the mark in the transaction that starts the transfer.
+If the attempt wrote nothing and no earlier write is in doubt, the action restores the previous place.
+While the result is unclear, only the admin sees the last known link.
 Two actions can have a write without a place: one whose write is the comment that refuses a `/publish`, and one that a restored backup holds from before its first write.
 The issue that a report has now is the last action, by id, that wants an issue and has a number (`ReportIssues.current`).
 
@@ -615,12 +620,17 @@ If the action already waits longer, for example after a move took the lease from
 The erasure deletes an action that never wrote.
 
 A restored backup can hold such an action although its issue exists, and the recovery erases before the barrier marks an action.
-So for a report that is being filed, or that stopped after an attempt, the erasure adds a search for the first issue at the repository of the filing (`IssueErasure`).
+If no action owns the first issue, `IssueErasure` queues a search by the report’s marker.
+Before handover, only an erasure replay queues this search. It uses the public destination when available.
+That search also checks the private destination.
+With only a private destination, it searches there. After handover, the report keeps the repository for the search.
+The search starts at the creation time of the report. Sending a saved report to GitHub restarts only the filing clock.
 If a restore barrier marks the search, the restore check decides about it.
 
 A removal looks for its issue by the marker, unless it knows the number.
 It moves a public issue to the private destination, replaces the text and closes the issue.
-Then it ends `DONE`, and an admin deletes the edit history on GitHub.
+It reads the issue by its node ID. Only a read that confirms the close lets the removal end `DONE`.
+An admin then deletes the issue and its history on GitHub.
 If it does not finish in 30 days, or GitHub refuses it, it ends unfinished, and an admin takes over.
 If a write can have made the issue, a removal that finds none tries again until its 30 days end.
 Otherwise one complete search ends it:
@@ -666,23 +676,22 @@ While the report is private, each attempt of a publication reads its promotion m
 It reads the current public destination, then the private destination.
 So the new command finds the public issue and records it, and it creates no second public issue.
 
-A replayed erasure always runs first, so the report can be erased before the follow-up reads the comment again.
-Then the removals find the publication from the private issue ([Removal of the issues of a report](#removal-of-the-issues-of-a-report)).
-They read the public destination that is set when the search is added.
-If the destination changed after the backup, a publication in the earlier destination is not covered.
+Recovery replays erasures before a follow-up can read the command.
+The [removals](#removal-of-the-issues-of-a-report) search by marker even if the backup has no command or first action.
+Before a move, the removal checks whether the issue is already in the private repository.
+Each private issue that it finds leads to the next publication.
 
-If a report still waited to be filed at the backup, it has no action.
-So an issue filed in the lost interval is not covered.
-Issue #7114 tracks these limits.
+Each search keeps the destination name that it had when the erasure queued it.
+If the destinations changed after the backup, follow step 8 of [Recover the live installation](../admin/backup-restore#recover-the-live-installation).
+A later change to the destinations cannot redirect a queued search.
 
-The repair of the publication itself needs the filing, the `/publish` comment, and a reachable public destination. These cases are not repaired:
+A report in `HELD` or `QUEUED` at the backup can already have an issue when the server starts again.
+Its next handover can create a second issue.
 
-- The `/publish` comment is deleted in the lost interval. Nothing reads it again, so the filing does not link the public issue.
-  A later erasure still scrubs the issue while the public destination stays the same.
-- The public destination is unreachable. The command is refused, and only a new `/publish` links the issue.
-- The public destination changed in the lost interval. The command reads the restored destination and creates a second public issue there.
-- The restored filing names a public issue that the reporter made private in the lost interval, and a later `/publish` made the report public again.
-  **Make private** then takes the issue that was moved before. The later public issue stays public until the follow-up reads its `/publish` comment and links it.
+A follow-up for a report that still exists needs the `/publish` comment and access to the repository.
+A deleted comment or an unreachable repository can prevent the follow-up from linking the issue.
+If the destination changed, check for an existing publication before another `/publish`.
+After a move and another publication, the follow-up must read the later command to link its issue.
 
 A publication never moves the private issue: GitHub cannot transfer an issue from a private repository to a public one.
 So when the reporter makes a published issue private and then allows public again, `/publish` creates a new public issue.
@@ -703,7 +712,7 @@ These reads use it:
 
 After an unclear answer, **Make private** of such an issue finds no moved copy, so it sends the move again.
 If GitHub moves the issue, the move ends `DONE`.
-If GitHub moved it before, GitHub refuses, and the last attempt ends the move `UNCERTAIN`. The report then still shows the public issue.
+If GitHub moved it before, GitHub refuses, and the last attempt ends the move `UNCERTAIN`. The report then shows **Visibility unknown**.
 A new **Make private** names the same issue, so it meets the same refusal.
 
 If the private destination does not resolve, a `/publish` attempt cannot prove that no move exists.

@@ -62,7 +62,7 @@ export const OnItsWay = meta.story({
 	args: { state: ready([draftingFeedback], "IN_FLIGHT") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Drafting")).toBeVisible();
-		await expect(canvas.getByText("Can become public")).toBeVisible();
+		await expect(canvas.getByText("Private for now")).toBeVisible();
 		await expect(canvas.getByText(/An AI model is drafting the issue\. Started/u)).toBeVisible();
 		await expect(canvas.getByText(/If the draft is not ready by about/u)).toHaveTextContent(
 			/, the report goes on as written and does not become public\.$/u,
@@ -108,7 +108,7 @@ export const Held = meta.story({
 	args: { state: ready([heldFeedback], "IN_FLIGHT") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Public soon")).toBeVisible();
-		await expect(canvas.getByText("Can become public")).toBeVisible();
+		await expect(canvas.getByText("Private for now")).toBeVisible();
 		await expect(
 			canvas.getByText(
 				/becomes a public issue at about \d{1,2}:\d{2} [ap]m \(in about 4 minutes\) unless the reporter keeps it private or edits it/u,
@@ -120,6 +120,33 @@ export const Held = meta.story({
 			canvas.getByRole("button", { name: `The drafted text: ${heldFeedback.draftTitle}` }),
 		);
 		await expectSettledVisible(await canvas.findByText(heldFeedback.draftDescription));
+	},
+});
+
+export const UnconfirmedPublication = meta.story({
+	args: {
+		state: ready(
+			[{ ...bugReport, state: "FILING", route: "PUBLIC", visibility: "UNKNOWN", canTriage: false }],
+			"ALL",
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Visibility unknown")).toBeVisible();
+		await expect(canvas.queryByText("Private")).toBeNull();
+	},
+});
+
+export const UnconfirmedMove = meta.story({
+	args: {
+		state: ready([{ ...filedPublicFeedback, state: "STOPPED", visibility: "UNKNOWN" }], "ALL"),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Visibility unknown")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Check issue #412/u })).toHaveAttribute(
+			"href",
+			filedPublicFeedback.issueUrl,
+		);
+		await expect(canvas.queryByText("Public")).toBeNull();
 	},
 });
 

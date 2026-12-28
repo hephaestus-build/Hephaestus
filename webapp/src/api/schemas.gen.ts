@@ -5497,6 +5497,9 @@ export const FeedbackItemSchema = {
 		state: {
 			$ref: "#/components/schemas/FilingReportState",
 		},
+		visibility: {
+			$ref: "#/components/schemas/FilingReportVisibility",
+		},
 		waitingForModel: {
 			type: "boolean",
 		},
@@ -5516,6 +5519,7 @@ export const FeedbackItemSchema = {
 		"route",
 		"savedBeforeDisclosure",
 		"state",
+		"visibility",
 		"waitingForModel",
 	],
 } as const;
@@ -5989,6 +5993,11 @@ export const FilingReportRouteSchema = {
 export const FilingReportStateSchema = {
 	type: "string",
 	enum: ["SAVED_FOR_ADMINS", "DRAFTING", "HELD", "FILING", "FILED", "STOPPED"],
+} as const;
+
+export const FilingReportVisibilitySchema = {
+	type: "string",
+	enum: ["PUBLIC", "CAN_BECOME_PUBLIC", "PRIVATE", "UNKNOWN"],
 } as const;
 
 export const FilingRepositoryCheckSchema = {
@@ -9793,6 +9802,9 @@ export const MyProductFeedbackSchema = {
 		state: {
 			$ref: "#/components/schemas/FilingReportState",
 		},
+		visibility: {
+			$ref: "#/components/schemas/FilingReportVisibility",
+		},
 		waitingForModel: {
 			type: "boolean",
 			description: "the model is busy with other work, so the draft waits for it",
@@ -9811,6 +9823,7 @@ export const MyProductFeedbackSchema = {
 		"message",
 		"route",
 		"state",
+		"visibility",
 		"waitingForModel",
 	],
 } as const;
