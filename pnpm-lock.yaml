@@ -217,7 +217,7 @@ overrides:
   shell-quote@<1.11.0: 1.12.0
   undici@>=8.0.0 <8.14.1: 8.14.1
   uuid@<11.1.1: 11.1.1
-  minimatch@>=10.0.0 <11.0.12: 11.0.24
+  minimatch@>=10.0.0 <11.0.12: 11.0.26
   brace-expansion@>=5.0.0 <5.1.6: 5.1.6
   postcss-selector-parser@<6.1.5: 6.1.6
   katex@<0.18.2: 0.19.2
@@ -7166,8 +7166,8 @@ packages:
     resolution: {integrity: sha512-WHiydKyU5ZyO/Oyu3Cvgzx/P6Gxh8B7Gef9f+AprkOKVyFkCFuxPxvf1zCG1RUiQ1XkKINqazRCtpQSWgAm4Hw==}
     engines: {node: 20 || >=22}
 
-  minimatch@11.0.24:
-    resolution: {integrity: sha512-aOdwBWdgv/7fEfKo+GPzOyxezslYD6cZ29D0EKS/eD/l3Siy4G9xHJ6eKZL7n8gXxue0n19xhw3oi2DAT2edJQ==}
+  minimatch@11.0.26:
+    resolution: {integrity: sha512-WI2868MTC3bkfoY/6xWsokxhcQe6vELiVHGqdC2u2d1trdIbSk3+fX9gVBkY84RXBP1zVntpcqySanCH9LzhJA==}
     engines: {node: 20 || >=22}
 
   minimizer-webpack-plugin@5.14.0:
@@ -10277,7 +10277,7 @@ snapshots:
       ignore: 7.0.8
       jiti: 2.7.0
       lovely-mermaid: 0.3.3
-      minimatch: 11.0.24
+      minimatch: 11.0.26
       proper-lockfile: 4.1.2
       quickjs-wasi: 3.6.2
       semver: 7.8.6
@@ -10479,7 +10479,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.24
+      minimatch: 11.0.26
     transitivePeerDependencies:
       - supports-color
 
@@ -12616,7 +12616,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.24
+      minimatch: 11.0.26
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -12631,7 +12631,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.24
+      minimatch: 11.0.26
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -12646,7 +12646,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.24
+      minimatch: 11.0.26
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@7.0.2)
@@ -12661,7 +12661,7 @@ snapshots:
       '@typescript-eslint/types': 8.76.0
       '@typescript-eslint/visitor-keys': 8.76.0
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.24
+      minimatch: 11.0.26
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -14330,7 +14330,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.24
+      minimatch: 11.0.26
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -15983,7 +15983,7 @@ snapshots:
       '@isaacs/nonrecursive-glob-match': 1.1.11
       brace-expansion: 5.1.6
 
-  minimatch@11.0.24:
+  minimatch@11.0.26:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.13
       brace-expansion: 5.1.6
