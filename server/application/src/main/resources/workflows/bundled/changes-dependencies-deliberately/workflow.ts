@@ -1,4 +1,13 @@
-import { agent, judge, type Practice, result, type WorkLine, work, z } from "@hephaestus/workflow";
+import {
+	notRead,
+	agent,
+	judge,
+	type Practice,
+	result,
+	type WorkLine,
+	work,
+	z,
+} from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Change dependencies deliberately",
@@ -51,27 +60,30 @@ function changedEntries(lines: Iterable<WorkLine>) {
 export default async function review({ practice }: { practice: Practice }) {
 	const pr = work.as("scm.pull_request");
 	const change = pr.record;
-	const { files } = pr.change;
+	const files = pr.change.files() ?? notRead("The change is unavailable.");
 	const commits = await pr.commits();
 	if (!commits) {
-		throw new Error("The commit record is unavailable.");
+		notRead("The commit record is unavailable.");
 	}
-	const manifests = [...files].flatMap(([path, file]) => {
+	const manifests = files.flatMap((file) => {
+		const { path } = file;
 		const names = lockNames[basename(path)];
 		if (!names) {
 			return [];
 		}
 		const scope = ancestors(path);
-		const lockPaths = [...files.keys()].filter(
-			(candidate) =>
-				names.includes(basename(candidate)) &&
-				(scope.includes(candidate.slice(0, -basename(candidate).length)) ||
-					(names.includes("Package.resolved") && candidate.startsWith(scope[0] ?? ""))),
-		);
+		const lockPaths = files
+			.map((candidate) => candidate.path)
+			.filter(
+				(candidate) =>
+					names.includes(basename(candidate)) &&
+					(scope.includes(candidate.slice(0, -basename(candidate).length)) ||
+						(names.includes("Package.resolved") && candidate.startsWith(scope[0] ?? ""))),
+			);
 		const added = changedEntries(file.addedLines.values());
 		const removed = changedEntries(file.removedLines.values());
 		const lockLines = lockPaths.flatMap((name) => {
-			const lock = files.get(name);
+			const lock = files.find((candidate) => candidate.path === name);
 			return lock ? [...lock.addedLines.values(), ...lock.removedLines.values()] : [];
 		});
 		const entries = [...new Set([...added, ...removed].map(({ name }) => name))].map((name) => ({
@@ -85,7 +97,9 @@ export default async function review({ practice }: { practice: Practice }) {
 		return [{ path, lockPaths, entries }];
 	});
 	const knownLocks = new Set(Object.values(lockNames).flat());
-	const changedLocks = [...files.keys()].filter((path) => knownLocks.has(basename(path)));
+	const changedLocks = files
+		.map(({ path }) => path)
+		.filter((path) => knownLocks.has(basename(path)));
 	const facts = JSON.stringify({
 		change,
 		manifests,

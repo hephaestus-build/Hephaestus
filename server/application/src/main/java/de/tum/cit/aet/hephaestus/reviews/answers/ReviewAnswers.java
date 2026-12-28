@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier.Authorship;
 import de.tum.cit.aet.hephaestus.reviews.spi.CoverageOmission;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -45,6 +46,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import jakarta.validation.Validator;
@@ -73,10 +76,6 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @ConditionalOnServerRole
 public class ReviewAnswers {
-    private static final String THREAD = "context/conversation_thread.json";
-    private static final String REVIEW_THREADS = "context/review_threads.json";
-    private static final SourceKind DIFF = new SourceKind("scm.pull-request.diff");
-    private static final SourceKind TREE = new SourceKind("scm.repository.tree");
     private final Map<ItemKind, CitationVerifier> verifiers;
     private final ClasspathSourceCatalogRegistry catalogs;
     private final ObjectMapper mapper;
@@ -84,6 +83,7 @@ public class ReviewAnswers {
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads files;
     private final Validator validator;
+    private final ItemDescriptorRegistry descriptors;
 
     public ReviewAnswers(
             List<CitationVerifier> verifiers,
@@ -92,7 +92,8 @@ public class ReviewAnswers {
             ResultAdmissionService admission,
             ReviewJobAssignments assignments,
             EvidenceFileReads files,
-            Validator validator) {
+            Validator validator,
+            ItemDescriptorRegistry descriptors) {
         var byKind = new HashMap<ItemKind, CitationVerifier>();
         for (var verifier : verifiers)
             for (var kind : verifier.kinds())
@@ -105,6 +106,7 @@ public class ReviewAnswers {
         this.assignments = assignments;
         this.files = files;
         this.validator = validator;
+        this.descriptors = descriptors;
     }
 
     List<Answer.CheckedEvidence> evidence(AdmissionIdentity identity, Answer.EvidenceRequest request) {
@@ -117,7 +119,9 @@ public class ReviewAnswers {
                         var citation = captured.locate(value, reasons);
                         return citation == null
                                 ? new Answer.CheckedEvidence(null, String.join(" ", reasons))
-                                : new Answer.CheckedEvidence(place(citation, captured.added(citation)), null);
+                                : new Answer.CheckedEvidence(
+                                        place(citation, captured.added(citation), captured.writerLabels.get(citation)),
+                                        null);
                     })
                     .toList();
         });
@@ -190,8 +194,7 @@ public class ReviewAnswers {
         admission.finishAnswers(identity, requireAuthority, complete);
     }
 
-    private static ReviewStopReason stop(
-            ReviewJob job, ReviewAssignmentSnapshot assignment, Answer.FailureReason reason) {
+    private ReviewStopReason stop(ReviewJob job, ReviewAssignmentSnapshot assignment, Answer.FailureReason reason) {
         return switch (reason) {
             case NOT_CAPTURED -> ReviewStopReason.READINESS_REFUSED;
             case NOT_READ -> ReviewStopReason.EVIDENCE_NOT_READ;
@@ -205,8 +208,11 @@ public class ReviewAnswers {
                                 .reads(assignment.practice().level())
                                 .sources()
                                 .stream()
-                                .anyMatch(read -> read.source().value().equals("scm.linked-work-items")))
-                    yield ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE;
+                                .anyMatch(read -> descriptors
+                                        .require(assignment.item().kind())
+                                        .evidence()
+                                        .linkedIssueSources()
+                                        .contains(read.source()))) yield ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE;
                 yield ReviewStopReason.READINESS_REFUSED;
             }
             case MODEL_FAILED -> ReviewStopReason.MODEL_UNAVAILABLE;
@@ -237,7 +243,11 @@ public class ReviewAnswers {
             ReviewKind kind,
             Answer.Result result,
             Map<String, Answer.SourceRead> read) {
-        var tree = read.get(TREE.value());
+        var verifier = verifiers.get(assignment.item().kind());
+        var search = verifier == null
+                ? null
+                : verifier.searchSource(assignment.item().kind());
+        var tree = search == null ? null : read.get(search.value());
         return assess(files, assignment, kind, result, read, tree == null ? List.of() : tree.patterns());
     }
 
@@ -267,7 +277,8 @@ public class ReviewAnswers {
                 .filter(entry -> entry.getValue() != ReadNeed.OPTIONAL)
                 .map(Map.Entry::getKey)
                 .toList();
-        boolean needsRepositorySearch = claimsAbsence && assignment.item().path() == null && required.contains(TREE);
+        var repository = captured.repository;
+        boolean needsRepositorySearch = claimsAbsence && repository != null && required.contains(repository);
         if (read == null && needsRepositorySearch && searched.stream().noneMatch(pattern -> !pattern.isBlank()))
             errors.add("Search all of the repository before claiming something is missing.");
 
@@ -285,7 +296,10 @@ public class ReviewAnswers {
             if (problem.evidence().isEmpty()) errors.add("Quote at least one place for each problem.");
             if (problem.missing() != null && problem.missing().isBlank()) errors.add("Name what is missing.");
             captured.checkProblem(kind, witnesses, errors);
-            if (problem.missing() != null) missing.add(masked(problem.missing()));
+            if (problem.missing() != null) {
+                captured.checkAbsence(witnesses, errors);
+                missing.add(masked(problem.missing()));
+            }
             problems.add(new ProblemCandidate(
                     problems.size(),
                     null,
@@ -349,7 +363,7 @@ public class ReviewAnswers {
         return List.copyOf(found);
     }
 
-    private static Answer.Place place(EvidenceCitation citation, boolean added) {
+    private static Answer.Place place(EvidenceCitation citation, boolean added, @Nullable String writer) {
         return new Answer.Place(
                 citation.path(),
                 citation.startLine(),
@@ -357,9 +371,11 @@ public class ReviewAnswers {
                 citation.quote(),
                 citation.sourceKind().value(),
                 citation.side() == CitationSide.OLD ? true : null,
-                citation.anchor() == null ? null : citation.anchor().labelAtCapture(),
+                citation.anchor() == null ? writer : citation.anchor().labelAtCapture(),
                 added);
     }
+
+    private record Occurrence(EvidenceCitation citation, int offset) {}
 
     private final class Capture {
         private final ReviewEvidence files;
@@ -367,7 +383,10 @@ public class ReviewAnswers {
         private final Map<SourceKind, ReadNeed> sources;
         private final CapturedEvidence evidence;
         private final @Nullable CitationVerifier verifier;
+        private final @Nullable SourceKind repository;
+        private final @Nullable SourceKind change;
         private final Map<Answer.Evidence, EvidenceCitation> verified = new HashMap<>();
+        private final Map<EvidenceCitation, String> writerLabels = new HashMap<>();
 
         Capture(ReviewEvidence files, ReviewAssignmentSnapshot assignment) {
             this.files = files;
@@ -376,7 +395,10 @@ public class ReviewAnswers {
             this.sources = practice.definition().reads(practice.level()).sources().stream()
                     .collect(Collectors.toMap(source -> source.source(), source -> source.need()));
             this.evidence = CapturedEvidence.of(files.capture(), mapper);
-            this.verifier = verifiers.get(assignment.item().kind());
+            var kind = assignment.item().kind();
+            this.verifier = verifiers.get(kind);
+            this.repository = verifier == null ? null : verifier.searchSource(kind);
+            this.change = verifier == null ? null : verifier.changeSource(kind);
         }
 
         boolean whole(SourceKind source) {
@@ -393,9 +415,10 @@ public class ReviewAnswers {
             boolean applicability = outcome == ResultOutcome.DOES_NOT_APPLY;
             if (read.entrySet().stream()
                     .anyMatch(entry -> entry.getValue().state() == Answer.Read.LISTED
-                            && !entry.getKey().equals(DIFF.value()))) return "Use the file list only for the change.";
+                            && (change == null || !entry.getKey().equals(change.value()))))
+                return "Use the file list only for the change.";
             var opened = sources.keySet().stream()
-                    .filter(source -> !source.equals(TREE))
+                    .filter(source -> !source.equals(repository))
                     .filter(source -> {
                         var measurement = read.get(source.value());
                         return measurement != null && (applicability || measurement.state() != Answer.Read.LISTED);
@@ -404,7 +427,7 @@ public class ReviewAnswers {
                     .toList();
             var needed = new LinkedHashSet<>(opened);
             if (!applicability)
-                required.stream().filter(source -> !source.equals(TREE)).forEach(needed::add);
+                required.stream().filter(source -> !source.equals(repository)).forEach(needed::add);
             var missing = new ArrayList<String>();
             for (var source : needed) {
                 var measurement = read.get(source.value());
@@ -422,8 +445,9 @@ public class ReviewAnswers {
                 if (!readWhole) missing.add(source.value());
             }
             if (needsRepositorySearch
+                    && repository != null
                     && (searched.stream().noneMatch(pattern -> !pattern.isBlank())
-                            || !evidence.availableSources().contains(TREE))) missing.add(TREE.value());
+                            || !evidence.availableSources().contains(repository))) missing.add(repository.value());
             if (!missing.isEmpty()) return "The review did not read all of " + String.join(", ", missing) + ".";
             if (applicability && opened.isEmpty()) return "The review did not read any of the practice's sources.";
             return null;
@@ -536,8 +560,8 @@ public class ReviewAnswers {
                 }
             }
 
-            var matches = new ArrayList<EvidenceCitation>(2);
-            var onLine = new ArrayList<EvidenceCitation>(2);
+            var matches = new ArrayList<Occurrence>(2);
+            var onLine = new ArrayList<Occurrence>(2);
             var leftOut = new AtomicBoolean();
             var actualLine = new AtomicReference<String>();
             for (var text : texts.values()) {
@@ -575,8 +599,9 @@ public class ReviewAnswers {
                                     text.sha256(),
                                     CanonicalDigest.sha256Hex(exact)),
                             null);
-                    if (matches.size() < 2) matches.add(citation);
-                    if (preferred && onLine.size() < 2) onLine.add(citation);
+                    var occurrence = new Occurrence(citation, match.start());
+                    if (matches.size() < 2) matches.add(occurrence);
+                    if (preferred && onLine.size() < 2) onLine.add(occurrence);
                 });
             }
             var selected = matches.size() > 1 && value.line() != null ? onLine : matches;
@@ -587,7 +612,7 @@ public class ReviewAnswers {
                                 : matches.size() > 1
                                         ? "Give the line or a longer unique quote in " + path + " at "
                                                 + matches.stream()
-                                                        .map(match -> Integer.toString(match.startLine()))
+                                                        .map(this::describeOccurrence)
                                                         .collect(Collectors.joining(" or "))
                                                 + "."
                                         : actualLine.get() != null
@@ -596,7 +621,8 @@ public class ReviewAnswers {
                                                         + path + ".");
                 return null;
             }
-            var citation = selected.getFirst();
+            var occurrence = selected.getFirst();
+            var citation = occurrence.citation();
             if (verifier != null) {
                 var domain = verifier.verify(domainCheck(List.of(citation)));
                 if (!domain.refusals().isEmpty()) {
@@ -614,8 +640,22 @@ public class ReviewAnswers {
                 var anchor = domain.anchors().get(0);
                 if (anchor != null) citation = citation.withAnchor(anchor);
             }
+            String writer = writerLabel(occurrence);
+            if (writer != null) writerLabels.put(citation, writer);
             verified.put(value, citation);
             return citation;
+        }
+
+        private String describeOccurrence(Occurrence occurrence) {
+            String line = Integer.toString(occurrence.citation().startLine());
+            String writer = writerLabel(occurrence);
+            return writer == null ? line : line + " (" + writer + ")";
+        }
+
+        private @Nullable String writerLabel(Occurrence occurrence) {
+            if (verifier == null) return null;
+            var writer = verifier.writerLabel(occurrence.citation(), occurrence.offset(), this::readRecord);
+            return writer == null ? null : summary(masked(writer));
         }
 
         boolean added(EvidenceCitation citation) {
@@ -665,19 +705,25 @@ public class ReviewAnswers {
                     List.of());
         }
 
+        void checkAbsence(List<EvidenceCitation> citations, Set<String> errors) {
+            if (citations.stream()
+                    .map(EvidenceCitation::sourceKind)
+                    .anyMatch(source -> evidence.entriesCutOff(source) || evidence.isPartOfPage(source)))
+                errors.add(
+                        "Only a part of this was captured, so nothing can be called missing. If it decides, answer COULD_NOT_DETERMINE and ask for it.");
+        }
+
         void checkProblem(ReviewKind kind, List<EvidenceCitation> citations, Set<String> errors) {
             String path = assignment.item().path();
             if (kind == ReviewKind.SCAN
                     && path != null
                     && citations.stream().noneMatch(citation -> path.equals(citation.path())))
                 errors.add("Quote the file this scan reviews.");
-            if (assignment.item().kind().value().equals("scm.pull_request")
-                    && verifier != null
-                    && citations.stream()
-                            .anyMatch(citation -> citation.sourceKind().equals(DIFF)
-                                    || citation.sourceKind().equals(TREE))
-                    && !verifier.hasChangedWork(domainCheck(citations)))
-                errors.add("If the change did not cause it, leave it out.");
+            if (verifier != null) {
+                var check = domainCheck(citations);
+                if (verifier.requiresChangeWitness(check) && !verifier.hasChangedWork(check))
+                    errors.add("If the change did not cause it, leave it out.");
+            }
             checkAuthor(citations, errors);
         }
 
@@ -691,38 +737,20 @@ public class ReviewAnswers {
         }
 
         void checkAuthor(List<EvidenceCitation> citations, Set<String> errors) {
-            String item = assignment.item().kind().value();
-            if (!item.equals("chat.thread") && !item.equals("scm.pull_request_review")) return;
-            Long person = assignment.developerId();
-            if (person == null) {
+            var kind = assignment.item().kind();
+            if (!descriptors
+                    .descriptorFor(kind)
+                    .map(ItemDescriptor::requiresAuthoredEvidence)
+                    .orElse(false)) return;
+            if (verifier == null) {
                 errors.add("Put a quote by the person under review first.");
                 return;
             }
-            List<EvidenceCitation> first = citations.isEmpty() ? List.of() : List.of(citations.getFirst());
-            if (item.equals("chat.thread")
-                    && !authored(first, THREAD, "/messages/\\d+", "accountId", person.toString()))
-                errors.add("Put a turn by the participant under review first.");
-            if (item.equals("scm.pull_request_review")) {
-                var capturedThreads = readRecord(REVIEW_THREADS);
-                String author = capturedThreads == null
-                        ? ""
-                        : mapper.readTree(capturedThreads)
-                                .path("reviewRecipient")
-                                .path("authorId")
-                                .asString("");
-                boolean own = !author.isEmpty()
-                        && (authored(first, REVIEW_THREADS, "/reviewDecisions/\\d+", "authorId", author)
-                                || authored(first, "context/comments.json", "/\\d+", "author_id", author)
-                                || authored(
-                                        first, "context/general_comments.json", "/comments/\\d+", "authorId", author));
-                if (!own) errors.add("Quote a review or comment written by the reviewer under review.");
-            }
-        }
-
-        private boolean authored(
-                List<EvidenceCitation> citations, String record, String entries, String owner, String author) {
-            var body = readRecord(record);
-            return body != null && AuthoredEvidence.contains(mapper, body, record, entries, owner, author, citations);
+            Long person = assignment.developerId();
+            if (person == null
+                    || citations.isEmpty()
+                    || verifier.authorship(kind, citations.getFirst(), person.longValue(), this::readRecord)
+                            != Authorship.BY_PERSON) errors.add(verifier.authorCorrection());
         }
 
         private @Nullable String readRecord(String record) {

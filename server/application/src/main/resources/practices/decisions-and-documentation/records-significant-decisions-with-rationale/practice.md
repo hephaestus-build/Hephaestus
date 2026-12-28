@@ -53,6 +53,8 @@ This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when the change i
 5. The checkout: what a changed symbol or mechanism means, and an in-repository ADR the change links, adds or edits. It never supplies a rationale the change did not write.
 
 ## Judge
+If the change points to an unread repository document that could explain the decision, withhold a claim that the rationale is absent.
+
 Assess conformance to the standard in this context.
 - MET: a significant decision is present and its rationale is written down in one of the sources above, so the intent survives without re-reading the code.
 - NOT_MET: a significant decision ships with no recorded why anywhere in the description, the commit subjects or bodies, or an ADR or design document the change links, adds or edits. Name the decision.

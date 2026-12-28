@@ -16,8 +16,6 @@ reads:
       need: REQUIRED
     - source: scm.pull-request.core
       need: COMPLETE
-    - source: scm.pull-request.diff
-      need: REQUIRED
     - source: scm.pull-request.checks
       need: OPTIONAL
     - source: scm.review-threads
@@ -42,7 +40,7 @@ REVIEW FOCUS: the tracked issue this change implements exists no later than the 
 Judge one thing: did the issue this pull request implements exist no later than the first recorded commit? The earliest captured commit author date (`context/commits.json`, `authoredAt`) is the recorded timing proxy. It does not establish when actual work began, and the pull request creation time is a handoff time, not a substitute for it. The issue's opening is its `createdAt` in the linked work item. An issue opened before the first captured commit precedes that recorded step; an issue opened after it follows that step. Neither timing establishes the author's intent or the order of unrecorded work. Judge only the recorded order of the two dates, never the quality of the issue or of the change.
 
 ## Applicability
-If you need to read an issue you cannot access to establish its opening time, the source is missing.
+An unresolved, inaccessible, or left-out adopted issue is a source gap when its date could decide the result.
 This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when: no named issue is one this pull request implements — a captured item or one among the `unresolvedReferences` or `otherRepositories` — because the description names none, or rules each out (`Not related to #N`, an aside about other work); or the change is of a kind that answers no issue by convention — a release, a bot dependency update, a revert. For a local issue, use these candidates: one captured as this repository's closing candidate (`how: closesOnMerge`, including a link made in the provider's UI), or named by a closing keyword, the title, the branch or the author's own `Related to #N`. One named only by `Related to` counts when the description or the issue shows this change delivers a portion of that issue's work, not when the sentence is about other work. A bare number, a related reference inside a quotation, code or HTML comment, and an aside about another project do not establish applicability. A related issue is captured as a mention, not a closing candidate: never say it closed or will close with this merge. Whether an issue is linked at all belongs to `links-the-change-to-its-issue`; here the linked issue is the applicability.
 
 ## Sources
@@ -55,7 +53,7 @@ Failed or missing required linked-work-item or commit capture is a collection ga
 Assess conformance to the standard in this context.
 - MET: the issue's `createdAt` is no later than the earliest captured commit's usable `authoredAt`, and every captured commit has a usable author date. Quote both times.
 - NOT_MET: the issue's `createdAt` is later than the earliest captured commit's usable `authoredAt`, and every captured commit has a usable author date. Quote both times.
-- COULD_NOT_DETERMINE: the complete captured commit record is empty or any captured commit has no usable author date, so the timing proxy cannot be established; or the issue this change implements has no opening time here — its number is among the `unresolvedReferences`, so this repository holds no synchronized issue under it, or its linked item carries no `createdAt`. Record as the open question which issue that is and when it was opened, and as what would settle it that issue's opening time in this repository; never claim it exists, predates the work or closes. Or several named issues remain plausible as the one this change implements, their dates fall in different outcomes, and the description and issues do not settle which. Name them; never choose the favourable one.
+- COULD_NOT_DETERMINE: the complete captured commit record is empty or any captured commit has no usable author date, so the timing proxy cannot be established; or the issue this change implements has no opening time here — its captured record carries no opening date. Record as the open question which issue that is and when it was opened, and as what would settle it that issue's opening time in this repository; never claim it exists, predates the work or closes. Or several named issues remain plausible as the one this change implements, their dates fall in different outcomes, and the description and issues do not settle which. Name them; never choose the favourable one.
 One result per practice per review, on the issue the change implements; when several plausible issues fall in the same cell, on the one a closing candidate names, else the title, else the branch, else the `Related to`.
 
 ## Severity

@@ -23,13 +23,13 @@ import {
 } from "./contract.ts";
 import { askedFor, bytesOf, logRecord, refusedRecord, toolRecord } from "./journal-size.ts";
 import { contextSize } from "./parts.ts";
-import { endsAttempt, runProgram, type ProgramRequest } from "./program.ts";
+import { needsPlaceNames, placeNameFault } from "./place-names.ts";
+import { endsAttempt, PROGRAM_MEMORY, runProgram, type ProgramRequest } from "./program.ts";
 import { agentQueue } from "./queue.ts";
 
 type Scope = ReturnType<Capture["scope"]>;
 
 const MAX_AGENTS_IN_PRACTICE = 200;
-const PROGRAM_MEMORY = 768 * 1024 * 1024;
 // Reserve a program for review.ts and two 256 MiB tool processes outside this pool.
 const RESERVED_MEMORY = PROGRAM_MEMORY + 512 * 1024 * 1024;
 const PACKAGE_NAME = /^[a-zA-Z0-9_-]+$/u;
@@ -130,17 +130,18 @@ export const runReview: RunReview = async (input, outside) => {
 		const count = (agentsOf.get(practice.key) ?? 0) + 1;
 		agentsOf.set(practice.key, count);
 		if (count > MAX_AGENTS_IN_PRACTICE || (calls += 1) > input.limits.calls) {
-			const message =
+			const why =
 				count > MAX_AGENTS_IN_PRACTICE
 					? `The practice reached its limit of ${MAX_AGENTS_IN_PRACTICE} agents.`
 					: "The review reached its call limit.";
-			throw errorWith({ reason: "LIMIT", message });
+			throw errorWith({ reason: "LIMIT", message: why });
 		}
 		const effort =
 			request.effort === undefined
 				? (modelSpec.efforts.at(-1) ?? null)
 				: nearestEffort(request.effort, modelSpec.efforts);
 		const parts = scope.resolveParts(request.parts);
+		const placeNames = needsPlaceNames(input.kind);
 		const trace = {
 			...promptFor(
 				request.prompt,
@@ -151,6 +152,7 @@ export const runReview: RunReview = async (input, outside) => {
 				await scope.gaps(),
 				contextSize(modelSpec.contextTokens).prompt -
 					(request.schema === undefined ? 0 : Buffer.byteLength(JSON.stringify(request.schema))),
+				placeNames,
 			),
 			schema: request.schema,
 		};
@@ -195,9 +197,11 @@ export const runReview: RunReview = async (input, outside) => {
 		const did = toolRecord();
 		let accepted: { value: Json } | undefined;
 		let answering = false;
-		const refuse = (value: { answer: Json; reason: string }) =>
+		let triedPlaceNames = false;
+		const refuse: AgentTask["refuse"] = (value) => {
 			refused.push({ ...value, at: Date.now() });
-		const validate = async (value: Json) => {
+		};
+		const validate = async (value: Json, replay = false) => {
 			message.signal.throwIfAborted();
 			if (answering) {
 				return { refused: "Finish checking the previous answer first." };
@@ -220,6 +224,15 @@ export const runReview: RunReview = async (input, outside) => {
 					refuse({ answer: value, reason });
 					return { refused: reason };
 				}
+				if (!replay && placeNames && !triedPlaceNames && request.schema !== undefined) {
+					const fault = await placeNameFault(request.schema, checked.accepted, scope);
+					message.signal.throwIfAborted();
+					if (fault !== null) {
+						triedPlaceNames = true;
+						refuse({ answer: value, reason: fault });
+						return { refused: fault };
+					}
+				}
 				accepted = { value: checked.accepted };
 				return checked;
 			} catch (error) {
@@ -234,7 +247,7 @@ export const runReview: RunReview = async (input, outside) => {
 		try {
 			if (journal.answer !== undefined) {
 				searched = new Set(journal.answer.searched);
-				const checked = await validate(journal.answer.value);
+				const checked = await validate(journal.answer.value, true);
 				if ("accepted" in checked) {
 					scope.observeParts(parts, [...searched]);
 					acceptedIds.add(journal.id);
@@ -333,28 +346,34 @@ export const runReview: RunReview = async (input, outside) => {
 		logged?: number;
 		logTimer?: ReturnType<typeof setTimeout>;
 		logging?: Promise<void>;
-		logError?: unknown;
+		logError?: Error;
 	}
 	function flushLog(frame: Frame) {
 		clearTimeout(frame.logTimer);
 		frame.logTimer = undefined;
-		const lines = frame.logs.entries.slice();
+		const lines = [...frame.logs.entries];
 		if (signal.aborted || lines.length === (frame.logged ?? 0)) {
 			return;
 		}
 		frame.logged = lines.length;
-		frame.logging = (frame.logging ?? Promise.resolve())
-			.then(async () => {
-				if (!signal.aborted) {
-					await server.log(frame.id, lines);
-				}
-			})
-			.catch((error: unknown) => {
-				frame.logError = error;
+		const prior = frame.logging;
+		frame.logging = (async () => {
+			await prior;
+			if (signal.aborted) {
+				return;
+			}
+			try {
+				await server.log(frame.id, lines);
+			} catch (error) {
+				frame.logError =
+					error instanceof Error
+						? error
+						: new Error("The server could not save the log.", { cause: error });
 				if (endsAttempt(error)) {
 					stop(error);
 				}
-			});
+			}
+		})();
 	}
 	const log = (frame: Frame | undefined, text: string) => {
 		if (frame === undefined || !frame.logs.push({ at: Date.now(), text })) {
@@ -481,9 +500,6 @@ export const runReview: RunReview = async (input, outside) => {
 					}
 					return runAgent(message, owner.call, owner.id, owner.practice, owner.scope);
 				}
-				case "change-read": {
-					return null;
-				}
 				case "record": {
 					return workScope().record(request.name);
 				}
@@ -527,6 +543,7 @@ export const runReview: RunReview = async (input, outside) => {
 					item: initial?.itemEvidence === undefined ? null : input.item,
 					itemEvidence: initial?.itemEvidence,
 					diff: initial?.diff ?? null,
+					listedPaths: initial?.listedPaths,
 					budget: frame?.practice.budget ?? null,
 					dataBytes,
 				},
@@ -538,6 +555,7 @@ export const runReview: RunReview = async (input, outside) => {
 						}
 					},
 					mark: (path) => workScope().mark(path),
+					markListed: () => workScope().markListed(),
 					markChange: (paths) => workScope().markChange(paths),
 					stop,
 					request: route,
@@ -581,33 +599,34 @@ export const runReview: RunReview = async (input, outside) => {
 		};
 		const row = await server.begin(call);
 		const frame: Frame = { call, id: row.id, scope, practice, logs: logRecord() };
-		try {
-			const value = await programs(message.signal, async () => {
-				await server.start(row.id);
+		return programs(message.signal, async () => {
+			await server.start(row.id);
+			let value: Json;
+			try {
 				const { key, name, text, person, sources } = practice;
-				return program(
+				value = await program(
 					frozen,
 					json.parse({ practice: { key, name, text, person, sources } }),
 					message.signal,
 					frame,
 				);
-			});
-			const answer = keepOrigins(value, origins.get(practice.key));
-			const stored = await close(frame, { answer });
+			} catch (error) {
+				if (endsAttempt(error)) {
+					stop(error);
+					throw error;
+				}
+				const failure = workflowFailure(error, message.at);
+				await close(frame, { failure });
+				throw errorWith(failure);
+			}
+			const stored = await close(frame, { answer: keepOrigins(value, origins.get(practice.key)) });
 			if (stored === undefined) {
 				throw new Error("The server returned no stored workflow result.");
 			}
 			return stored.value;
-		} catch (error) {
-			if (endsAttempt(error)) {
-				stop(error);
-				throw error;
-			}
-			const failure = workflowFailure(error, message.at);
-			await close(frame, { failure });
-			throw errorWith(failure);
-		}
+		});
 	}
+
 	async function checkTrial() {
 		if (!input.trial) {
 			return;

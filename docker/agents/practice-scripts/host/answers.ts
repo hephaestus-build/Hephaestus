@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 import { MAX_IPC_MESSAGE_BYTES, json, type AnswerCheck } from "../lib/core/ipc.ts";
 import { errorWith } from "../lib/core/workflow-failure.ts";
-import { quote, result, type EvidenceQuote } from "../lib/result.ts";
+import { quote, result, type EvidenceQuote, RESULT_DESCRIPTION } from "../lib/result.ts";
 import type { Json, Practice } from "../lib/workflow.ts";
 import { answerShape } from "./answer-shape.ts";
 import type { Server } from "./contract.ts";
@@ -45,15 +45,15 @@ function markedText(value: Json, indent = ""): string {
 	}
 	if (Array.isArray(value)) {
 		return value
-			.map((item: Json, index) => `${indent}${index + 1}.\n${markedText(item, indent + "  ")}`)
+			.map((item: Json, index) => `${indent}${index + 1}.\n${markedText(item, `${indent}  `)}`)
 			.join("\n");
 	}
 	if (value !== null && typeof value === "object") {
 		return Object.entries(value)
-			.map(([key, item]: [string, Json]) => `${indent}${key}\n${markedText(item, indent + "  ")}`)
+			.map(([key, item]: [string, Json]) => `${indent}${key}\n${markedText(item, `${indent}  `)}`)
 			.join("\n");
 	}
-	return indent + String(value).replaceAll("\n", "\n" + indent);
+	return `${indent}${String(value).replaceAll("\n", `\n${indent}`)}`;
 }
 
 export function promptFor(
@@ -64,6 +64,7 @@ export function promptFor(
 	schema: boolean,
 	gaps: readonly string[],
 	maxBytes: number,
+	namePlaces = false,
 ) {
 	const person = about === null ? "" : `Person of the review (${about.role}): ${about.name}`;
 	const material = parts.map(({ pieces }) => pieces.map(({ text }) => text).join("\n")).join("\n");
@@ -98,9 +99,12 @@ For a change, cite the source file and its line from the hunk.
 If the change removes a quoted line, set removed to true.
 When the task is about a person, use evidence from that person's own work.
 If the answer is refused, correct all reasons you can verify.`;
+	const wording = namePlaces
+		? "\nIn your own sentences, name a place by a few of its own words. Paths and line numbers belong only in evidence."
+		: "";
 	const finish = schema ? "Finish by calling the answer tool." : "Finish with your answer in text.";
 	return {
-		system: `${system}\n${finish}`,
+		system: `${system}${wording}\n${finish}`,
 		prompt: [workBlock, markedData, prompt].filter(Boolean).join("\n\n"),
 	};
 }
@@ -182,6 +186,22 @@ export async function verifyEvidence(
 	return { accepted: rewrite(tree) };
 }
 
+async function decodeString(
+	value: string,
+	validate: (value: Json) => Promise<AnswerCheck>,
+): Promise<Json> {
+	const raw = await validate(value);
+	if (raw.malformed === undefined) {
+		return value;
+	}
+	try {
+		const parsed = json.safeParse(JSON.parse(value));
+		return parsed.success ? parsed.data : value;
+	} catch {
+		return value;
+	}
+}
+
 export async function answerTo(options: {
 	value: Json;
 	schema?: Json;
@@ -193,30 +213,21 @@ export async function answerTo(options: {
 	validate: (value: Json, normalized?: boolean) => Promise<AnswerCheck>;
 }): Promise<{ accepted: Json } | { refused: string }> {
 	const { size, validate, server, practice, searched, schema } = options;
-	let { value } = options;
-	if (schema !== undefined && typeof value === "string") {
-		try {
-			const decoded: unknown = JSON.parse(value);
-			const parsed = json.safeParse(decoded);
-			if (!parsed.success) {
-				return { refused: "Give a JSON answer." };
-			}
-			value = parsed.data;
-		} catch {
-			// A schema can also ask for a string. Let the author’s schema check it.
-		}
-	}
-	if (schema !== undefined) {
-		value = answerShape(schema, value).normalized;
-	}
-	const answer = json.safeParse(value);
+	const answer = json.safeParse(options.value);
 	if (!answer.success) {
 		return { refused: "Give a JSON answer." };
 	}
+	let value: Json = answer.data;
 	const bytes = Buffer.byteLength(JSON.stringify(value));
 	const limit = Math.min(size, MAX_IPC_MESSAGE_BYTES / 4);
 	if (bytes > limit) {
 		return { refused: `The answer has ${bytes} bytes. The limit is ${limit} bytes.` };
+	}
+	if (schema !== undefined) {
+		if (typeof value === "string") {
+			value = await decodeString(value, validate);
+		}
+		value = answerShape(schema, value).normalized;
 	}
 	const author = await validate(value);
 	if (author.malformed !== undefined) {
@@ -231,7 +242,7 @@ export async function answerTo(options: {
 	const reasons = reason === undefined ? [] : [reason];
 	for (const nested of schema === undefined
 		? []
-		: answerShape(schema, checked.accepted).results()) {
+		: answerShape(schema, checked.accepted).described(RESULT_DESCRIPTION)) {
 		const parsed = result.safeParse(nested);
 		if (parsed.success) {
 			const refused = await server.check(practice, parsed.data, searched);

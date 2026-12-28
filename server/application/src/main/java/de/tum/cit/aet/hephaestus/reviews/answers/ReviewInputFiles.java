@@ -166,11 +166,14 @@ public class ReviewInputFiles {
                 if (!account.equals(message.path("accountId").asString())) continue;
                 String nativeAccount = message.path("author").asString("");
                 if (!nativeAccount.isBlank()) identities.add(nativeAccount);
-                name = message.path("authorName").asString(message.path("author").asString(name));
+                String login = message.path("authorLogin").asString("");
+                if (!login.isBlank()) identities.add(login);
+                name = message.path("authorName")
+                        .asString(message.path("author").asString(name));
             }
             return new Person(name, List.copyOf(identities));
         }
-        if (item.equals("scm.pull_request_review") && role.name().equals("REVIEWER")) {
+        if (role.name().equals("REVIEWER")) {
             Path threads = inputs.filesOnDisk().get("context/review_threads.json");
             if (threads != null) {
                 var recipient = mapper.readTree(threads).path("reviewRecipient");
@@ -178,13 +181,13 @@ public class ReviewInputFiles {
                         recipient.path("author").asString(role.name()), identities(recipient, "authorId", "author"));
             }
         }
-        if (item.startsWith("scm.")) {
-            if (role.name().equals("AUTHOR"))
-                return new Person(record.path("author").asString(role.name()), identities(record, "author_id", "author"));
-            if (role.name().equals("MERGER"))
-                return new Person(record.path("merged_by").asString(role.name()), identities(record, "merged_by_id", "merged_by"));
-        }
-        return new Person(role.name().equals("AUTHOR") ? record.path("author").asString(role.name()) : role.name(), List.of());
+        if (role.name().equals("AUTHOR") && record.has("author_id"))
+            return new Person(record.path("author").asString(role.name()), identities(record, "author_id", "author"));
+        if (role.name().equals("MERGER"))
+            return new Person(
+                    record.path("merged_by").asString(role.name()), identities(record, "merged_by_id", "merged_by"));
+        return new Person(
+                role.name().equals("AUTHOR") ? record.path("author").asString(role.name()) : role.name(), List.of());
     }
 
     private static List<String> identities(JsonNode person, String account, String login) {

@@ -53,6 +53,8 @@ This is a gate. Establish the separate consumer from the captured contract or us
 An image: its caption and the sentence around it. An external link: nothing.
 
 ## Judge
+If missing checkout context could contain the documentation or establish a consumer, withhold a result that depends on its absence.
+
 Assess conformance to the standard in this context.
 - MET: the public-surface change carries documentation naming what moved — quote the surface change and the documenting text.
 - NOT_MET: documentation exists for the change yet never names the specific changed parameter, field, route or default a consumer must adapt to. Quote both.

@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
@@ -254,7 +253,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final KeptCopies keptCopies = mock(KeptCopies.class);
-    private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
     private final ItemEvidenceCapture context = mock(ItemEvidenceCapture.class);
     private final ItemSource source = mock(ItemSource.class);

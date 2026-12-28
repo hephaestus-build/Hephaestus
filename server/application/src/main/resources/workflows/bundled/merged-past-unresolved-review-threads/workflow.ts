@@ -1,16 +1,20 @@
-import { agent, judge, type Practice, result, work, z } from "@hephaestus/workflow";
+import {
+	notRead,
+	decideEach,
+	judge,
+	type Practice,
+	type Result,
+	result,
+	work,
+	z,
+} from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Resolve review threads before merging",
 	phases: [{ title: "Judge the review state at merge" }],
 };
 
-const report = z.object({
-	threads: z.array(z.object({ index: z.int(), assessment: z.string().min(1) })),
-	result,
-});
-
-export default async function review({ practice }: { practice: Practice }) {
+export default async function review({ practice }: { practice: Practice }): Promise<Result> {
 	const pr = work.as("scm.pull_request");
 	const { state, mergedAt, author } = pr.record;
 	if (state !== "MERGED") {
@@ -20,11 +24,16 @@ export default async function review({ practice }: { practice: Practice }) {
 			evidence: [pr.evidence("state")],
 		};
 	}
+	await pr.commits();
 	const merge = Date.parse(mergedAt ?? "");
-	const { threads, decisions, captured } = await pr.reviews();
-	const { inline, general } = await pr.comments();
-	if (!captured || !inline || !general || !Number.isFinite(merge)) {
-		throw new Error("The capture does not establish the merge time and the review discussion.");
+	const { threads, decisions } =
+		(await pr.reviews().catch(() => notRead("The captured review record is incomplete."))) ??
+		notRead("The review record is unavailable.");
+	const { inline, general } = await pr
+		.comments()
+		.catch(() => notRead("The captured review discussion could not be read."));
+	if (!inline || !general || !Number.isFinite(merge)) {
+		notRead("The capture does not establish the merge time and the review discussion.");
 	}
 	const atMerge = (time?: string) => {
 		const date = Date.parse(time ?? "");
@@ -46,7 +55,7 @@ export default async function review({ practice }: { practice: Practice }) {
 		),
 		(decision) => decision.author,
 	);
-	const threadFacts = threads.map((thread, index) => {
+	const threadFacts = threads.map((thread) => {
 		const notes = thread.id === undefined ? [] : (commentsByThread.get(thread.id) ?? []);
 		const opened = atMerge(thread.createdAt);
 		const existed =
@@ -60,43 +69,72 @@ export default async function review({ practice }: { practice: Practice }) {
 		} else if (existed && (thread.state === "UNRESOLVED" || resolved === "after")) {
 			status = "open";
 		}
-		return { index, ...thread, status, opened, resolved, notes };
+		return { kind: "thread", ...thread, status, opened, resolved, notes };
 	});
-	const facts = JSON.stringify({
-		author,
-		mergedAt,
-		merge: pr.evidence("merged_at"),
-		threads: threadFacts,
-		decisions: decisions.map((d) => ({
-			...d,
-			when: atMerge(d.submittedAt),
-			laterApproval:
-				d.state === "CHANGES_REQUESTED" && d.author !== undefined
-					? (approvalsByReviewer
-							.get(d.author)
-							?.find(
-								(approval) =>
-									Date.parse(approval.submittedAt ?? "") > Date.parse(d.submittedAt ?? ""),
-							)?.evidence ?? null)
-					: null,
-		})),
-		discussion: general,
-	});
-	const assessment = await agent(
-		`${judge(practice)}\nAssess the threads and decisions at the merge. Read the discussion for any explicit hold or waiver.`,
+	const mergePlace = pr.evidence("merged_at");
+	const decisionFacts = decisions.map((decision) => ({
+		...decision,
+		when: atMerge(decision.submittedAt),
+		laterApproval:
+			decision.state === "CHANGES_REQUESTED" && decision.author !== undefined
+				? (approvalsByReviewer
+						.get(decision.author)
+						?.find(
+							(approval) =>
+								Date.parse(approval.submittedAt ?? "") > Date.parse(decision.submittedAt ?? ""),
+						)?.evidence ?? null)
+				: null,
+	}));
+	const notes = [...inline, ...general].map((note) => ({ ...note, when: atMerge(note.createdAt) }));
+	const gates = [
+		...threadFacts,
+		...decisionFacts
+			.filter(
+				(decision) =>
+					decision.state === "CHANGES_REQUESTED" || (decision.body?.trim().length ?? 0) > 0,
+			)
+			.map((decision) => ({ kind: "decision", ...decision })),
+		...notes
+			.filter((note) => note.author !== author && note.when !== "after")
+			.map((note) => ({ kind: "comment", ...note })),
+	];
+	const captured = JSON.stringify({ author, merge: mergePlace, decisions: decisionFacts, notes });
+	const gateData = JSON.stringify(gates);
+	const answers = await decideEach(
+		`${judge(practice)}\nAssess the item as a possible gate at merge. Check the discussion for any explicit hold or waiver.`,
+		z.array(z.json()).parse(JSON.parse(gateData)),
 		{
 			phase: "Judge the review state at merge",
-			data: z.json().parse(JSON.parse(facts)),
-			schema: report,
-			check: (answer: z.output<typeof report>) => {
-				const seen = new Set(answer.threads.map(({ index }) => index));
-				return seen.size !== answer.threads.length ||
-					seen.size !== threadFacts.length ||
-					threadFacts.some(({ index }) => !seen.has(index))
-					? "Assess each captured thread once."
-					: undefined;
-			},
+			schema: result,
+			data: z.json().parse(JSON.parse(captured)),
 		},
 	);
-	return assessment.result;
+	const problems = answers.flatMap(({ verdict }) =>
+		verdict.outcome === "NOT_MET" ? verdict.problems : [],
+	);
+	if (problems.length > 0) {
+		return {
+			outcome: "NOT_MET",
+			reason: "The change merged while review gates still stood.",
+			problems,
+		};
+	}
+	const open = answers.flatMap(({ verdict }) =>
+		verdict.outcome === "COULD_NOT_DETERMINE" ? verdict.open : [],
+	);
+	if (open.length > 0) {
+		return {
+			outcome: "COULD_NOT_DETERMINE",
+			reason: "The captured discussion leaves some gates unsettled at the merge.",
+			open,
+		};
+	}
+	return {
+		outcome: "MET",
+		reason: "Every captured gate was settled before the merge.",
+		evidence: [
+			mergePlace,
+			...answers.flatMap(({ verdict }) => (verdict.outcome === "MET" ? verdict.evidence : [])),
+		],
+	};
 }

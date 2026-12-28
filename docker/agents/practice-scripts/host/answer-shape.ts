@@ -1,10 +1,10 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
-import { RESULT_DESCRIPTION } from "../lib/result.ts";
 import type { Json } from "../lib/workflow.ts";
 
 /** Follow the author’s schema for optional fields and nested practice results. */
 export function answerShape(schema: Json, value: Json) {
-	const results: Json[] = [];
+	const matches: Json[] = [];
+	let wanted: string | undefined;
 	function visit(
 		shape: Json | undefined,
 		item: Json,
@@ -23,12 +23,13 @@ export function answerShape(schema: Json, value: Json) {
 			}
 			return visit(target, item, collect, new Set([...refs, shape.$ref]));
 		}
-		if (collect && shape.description === RESULT_DESCRIPTION) {
-			results.push(item);
-			collect = false;
+		const isResult = wanted !== undefined && shape.description === wanted;
+		if (collect && isResult) {
+			matches.push(item);
 		}
+		const readChildren = collect && !isResult;
 		const alternatives = shape.anyOf ?? shape.oneOf;
-		if (Array.isArray(alternatives)) {
+		if (isJsonArray(alternatives)) {
 			const matching = alternatives.find((choice: Json) => {
 				if (!isJsonObject(choice)) {
 					return false;
@@ -49,7 +50,7 @@ export function answerShape(schema: Json, value: Json) {
 				);
 			});
 			if (matching !== undefined) {
-				return visit(matching, item, collect, refs);
+				return visit(matching, item, readChildren, refs);
 			}
 			// A nondiscriminated union only drops a field when every alternative would drop it.
 			const candidates = alternatives.map((choice: Json) => visit(choice, item, false, refs));
@@ -61,16 +62,16 @@ export function answerShape(schema: Json, value: Json) {
 				return first;
 			}
 		}
-		if (Array.isArray(item)) {
-			const prefix = Array.isArray(shape.prefixItems) ? shape.prefixItems : [];
+		if (isJsonArray(item)) {
+			const prefix = isJsonArray(shape.prefixItems) ? shape.prefixItems : [];
 			return item.map((element: Json, index) =>
-				visit(prefix[index] ?? shape.items, element, collect),
+				visit(prefix[index] ?? shape.items, element, readChildren),
 			);
 		}
 		if (!isJsonObject(item)) {
 			return item;
 		}
-		const required = Array.isArray(shape.required) ? shape.required : [];
+		const required = isJsonArray(shape.required) ? shape.required : [];
 		const fields = isJsonObject(shape.properties) ? shape.properties : {};
 		return Object.fromEntries(
 			Object.entries(item).flatMap(([key, field]) => {
@@ -78,25 +79,28 @@ export function answerShape(schema: Json, value: Json) {
 				if (field === null && spec !== undefined && !required.includes(key) && !allowsNull(spec)) {
 					return [];
 				}
-				return [[key, visit(spec ?? shape.additionalProperties, field, collect)]];
+				return [[key, visit(spec ?? shape.additionalProperties, field, readChildren)]];
 			}),
 		);
 	}
 	const normalized = visit(schema, value, false);
 	return {
 		normalized,
-		results: () => {
-			results.length = 0;
+		described(description: string) {
+			matches.length = 0;
+			wanted = description;
 			visit(schema, value, true);
-			return results;
+			return [...matches];
 		},
 	};
 }
 
-function isJsonObject(value: Json | undefined): value is { readonly [key: string]: Json } {
-	return (
-		value !== undefined && value !== null && typeof value === "object" && !Array.isArray(value)
-	);
+function isJsonArray(value: Json | undefined): value is readonly Json[] {
+	return Array.isArray(value);
+}
+
+function isJsonObject(value: Json | undefined): value is Readonly<Record<string, Json>> {
+	return value !== undefined && value !== null && typeof value === "object" && !isJsonArray(value);
 }
 
 function allowsNull(shape: Json): boolean {
@@ -108,7 +112,6 @@ function allowsNull(shape: Json): boolean {
 	}
 	const choices = shape.anyOf ?? shape.oneOf ?? shape.type;
 	return (
-		Array.isArray(choices) &&
-		choices.some((choice: Json) => choice === "null" || allowsNull(choice))
+		isJsonArray(choices) && choices.some((choice: Json) => choice === "null" || allowsNull(choice))
 	);
 }

@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 
 import { agentQueue } from "./host/queue.ts";
+import { answerErrors } from "./lib/core/answer-errors.ts";
 import {
 	json,
 	MAX_IPC_MESSAGE_BYTES,
@@ -55,8 +56,11 @@ function post(message: WorkflowMessage) {
 			reason: "LIMIT",
 			message: `The workflow sent a message larger than ${MAX_IPC_MESSAGE_BYTES} bytes.`,
 		} as const;
-		send?.(serialize({ kind: "failed", failure } satisfies WorkflowMessage));
-		throw errorWith(failure);
+		const error = errorWith(failure);
+		send?.(
+			serialize({ kind: "failed", failure: workflowFailure(error) } satisfies WorkflowMessage),
+		);
+		throw error;
 	}
 	send?.(wire);
 }
@@ -273,6 +277,13 @@ const port: WorkPort = {
 	item: job.item,
 	itemEvidence: job.itemEvidence,
 	diff: job.diff,
+	listedPaths: job.listedPaths,
+	markListed: () => post({ kind: "change-listed" }),
+	assertSource: (source) => {
+		if (job.practice?.sources.some(({ kind }) => kind === source) !== true) {
+			throw new Error(`The practice does not declare the source ${source}.`);
+		}
+	},
 	mark: (path) => post({ kind: "mark", path }),
 	markChange: (paths) => post({ kind: "change-read", paths: [...paths] }),
 	record: async (name) => request({ op: "record", name }),
@@ -460,10 +471,7 @@ try {
 					const parsed = shape.safeParse(value);
 					if (!parsed.success) {
 						return {
-							malformed: parsed.error.issues
-								.map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-								.join("\n")
-								.slice(0, 8000),
+							malformed: answerErrors(parsed.error.issues).slice(0, 8000),
 						};
 					}
 					if (!normalized || check === undefined) {

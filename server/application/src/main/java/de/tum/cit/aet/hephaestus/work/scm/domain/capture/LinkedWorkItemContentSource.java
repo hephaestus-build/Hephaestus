@@ -55,7 +55,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class LinkedWorkItemContentSource {
 
     /** Number references cannot prove that all linked work was found, so this source always states it. */
-    public static final String NOT_PROVEN_COMPLETE = "LINKED_WORK_NOT_PROVEN_COMPLETE";
+    public static final String NOT_PROVEN_COMPLETE = SourceCaptureState.Available.LINKED_WORK_NOT_PROVEN_COMPLETE;
 
     public static final SourceKind KIND = new SourceKind("scm.linked-work-items");
 

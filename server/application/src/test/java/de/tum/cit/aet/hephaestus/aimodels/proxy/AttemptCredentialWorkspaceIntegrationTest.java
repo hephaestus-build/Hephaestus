@@ -1,11 +1,12 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -28,8 +29,10 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
@@ -40,17 +43,22 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerConversations;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
-import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
-import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolationException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewControllerAdvice;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -63,6 +71,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -72,7 +81,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -98,6 +106,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -105,14 +114,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The results routes and the model route take their workspace from the caller's credential alone: a review attempt's
- * token for {@code start-practice}, {@code admit-results} and {@code stage-result}, and a sandbox's token for the
- * composer's model calls. Each call goes over real HTTP through the gateway's security chain to the real controllers,
- * with the tenancy check throwing on any statement that names no workspace. A start catches a refused source sync and
- * only logs it, so each call also leaves the count of refused statements as it was. Another workspace holds a practice of the
- * same slug on the same work, or a composition of the same subject, and its rows stay as they were. Only the model
- * provider behind the proxy is a stand-in. The worker role is off in the test context, so the gateway runs as a small
- * application of its own.
+ * The results routes and the model route take their workspace from the caller's sandbox credential. Real HTTP reaches
+ * the gateway and the controllers with the database tenancy check enabled. Each write leaves another workspace's review
+ * and a composition of another workspace's matching subject as they were.
  */
 class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionIntegrationTest {
 
@@ -165,6 +169,9 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
     @Autowired
     private EntityManager entities;
 
+    @MockitoSpyBean
+    private AttemptCopyReceipts reviewCopies;
+
     private final AttemptTokenIssuer issuer = new AttemptTokenIssuer(AttemptKeyFixtures.keyring(KEY));
     private final HttpClient http = HttpClient.newHttpClient();
     /** The model provider behind the proxy; the proxy's own routing and ledger have their own tests. */
@@ -175,7 +182,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
     private int port;
 
     /** A running review attempt and the credential its sandbox holds. */
-    private record Attempt(ReviewAdmissionData.Pending pending, String token) {
+    private record Attempt(ReviewAdmissionData.Pending pending, UUID runId, int epoch, String token) {
         long workspaceId() {
             return pending.review().getWorkspaceId();
         }
@@ -185,16 +192,34 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
     void startTheGateway() {
         sandboxes = SandboxOwnerFixtures.owner(beans, issuer, runs);
         var controller = new LlmProxyController(provider, transcript, mock(ProxyAccounting.class), json);
-        var results = new ResultAdmissionController(
-                beans.getBean(CompositionAdmissions.class),
+        var authority = mock(AgentRunAuthority.class);
+        var reviewPermission = mock(ReviewPermission.class);
+        when(reviewPermission.askHeld(any())).thenReturn(new ReviewPermission.May(Set.of()));
+        var runKind = mock(ReviewRunKind.class);
+        doAnswer(call -> {
+                    AgentRunFence fence = call.getArgument(1);
+                    assertThat(runs.end(fence, AgentRunStopReason.COMPLETED)).isEqualTo(AgentRuns.EndOutcome.ENDED);
+                    return null;
+                })
+                .when(runKind)
+                .completeAnswers(any(), any());
+        doNothing().when(reviewCopies).ensureAttemptFolder(any());
+        doReturn(true).when(reviewCopies).vouchesForLiveAttempt(any(ResultAdmissionService.AdmissionIdentity.class));
+        var results = new ReviewAnswersController(
+                beans.getBean(ReviewAnswers.class),
+                beans.getBean(ResultAdmissionService.class),
+                authority,
                 mock(AttemptCaptureFailures.class),
                 mock(AttemptServerErrors.class),
-                beans.getBean(AgentRunAuthority.class));
+                runKind,
+                new ReviewAttemptCustody(runs),
+                reviewPermission);
         var application = new SpringApplication(GatewayApplication.class, LlmProxySecurityConfig.class);
         application.addInitializers(context -> {
             var factory = context.getBeanFactory();
             factory.registerSingleton("llmProxyController", controller);
-            factory.registerSingleton("resultAdmissionController", results);
+            factory.registerSingleton("reviewAnswersController", results);
+            factory.registerSingleton("agentRunAuthority", authority);
             factory.registerSingleton("composeRuns", new ComposeRuns());
             factory.registerSingleton("sandboxGatewaySessions", new SandboxGatewaySessions());
             factory.registerSingleton("agentSandboxes", sandboxes);
@@ -227,44 +252,42 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
     }
 
     @Test
-    void shouldStartThePracticeOfTheCredentialsWorkspaceAndLeaveTheOtherWorkspaceAlone() throws Exception {
+    void shouldEndOnlyThePracticeOfTheCredentialsWorkspace() throws Exception {
         var scenario = data.scenario();
         var attempt = attempt(scenario);
         long other = attempt(data.inAnotherWorkspace(scenario)).workspaceId();
-        sourcesNow(attempt, CAPTURED);
         var before = rows(other);
         double refused = TenancyViolations.count(meters);
 
-        var started = post(attempt.token(), "start-practice", start(scenario));
+        var saved = save(attempt, scenario);
 
-        assertThat(started.statusCode()).as(started.body()).isEqualTo(200);
-        assertThat(json.readTree(started.body()).path("current").asBoolean()).isTrue();
-        assertThat(practiceStatus(attempt)).isEqualTo("RUNNING");
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(204);
+        assertThat(practiceReason(attempt)).isEqualTo("WORKFLOW_FAILED");
         assertThat(rows(other)).isEqualTo(before);
         assertThat(TenancyViolations.count(meters)).isEqualTo(refused);
     }
 
-    /**
-     * The guard on the assertion above: a source sync that reads every workspace's practices is refused, and the start
-     * only logs that and goes on, so the count of refused statements is what shows it.
-     */
+    /** A capture read that catches a refused statement still leaves a count before the gateway saves. */
     @Test
-    void shouldCountARefusedSourceSyncThatThePracticeStartOnlyLogs() throws Exception {
+    void shouldCountARefusedStatementWhileTheSaveKeepsItsOwnWorkspace() throws Exception {
         var scenario = data.scenario();
         var attempt = attempt(scenario);
         long other = attempt(data.inAnotherWorkspace(scenario)).workspaceId();
-        sourcesNow(attempt, CAPTURED);
-        doAnswer(call -> entities.createNativeQuery("SELECT count(*) FROM review_practice")
-                        .getSingleResult())
-                .when(productItems)
-                .sync(any(), anySet(), any());
+        doAnswer(call -> {
+                    assertThatThrownBy(() -> entities.createNativeQuery("SELECT count(*) FROM review_practice")
+                                    .getSingleResult())
+                            .isInstanceOfAny(TenancyViolationException.class, PersistenceException.class);
+                    return null;
+                })
+                .when(reviewCopies)
+                .ensureAttemptFolder(any());
         var before = rows(other);
         double refused = TenancyViolations.count(meters, "review_practice");
 
-        var started = post(attempt.token(), "start-practice", start(scenario));
+        var saved = save(attempt, scenario);
 
-        assertThat(started.statusCode()).as(started.body()).isEqualTo(200);
-        assertThat(practiceStatus(attempt)).isEqualTo("RUNNING");
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(204);
+        assertThat(practiceReason(attempt)).isEqualTo("WORKFLOW_FAILED");
         assertThat(rows(other)).isEqualTo(before);
         assertThat(TenancyViolations.count(meters, "review_practice")).isGreaterThan(refused);
     }
@@ -274,21 +297,15 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         var scenario = data.scenario();
         var attempt = attempt(scenario);
         long other = attempt(data.inAnotherWorkspace(scenario)).workspaceId();
-        // The work moved on after its capture, so the practice is withheld at its start and the attempt seals at once.
-        sourcesNow(attempt, "b".repeat(64));
         var before = rows(other);
         double refused = TenancyViolations.count(meters);
 
-        var started = post(attempt.token(), "start-practice", start(scenario));
-        var sealed = post(attempt.token(), "admit-results", envelope(attempt));
-        // A stage after the seal is refused: the attempt admitted its results.
-        var late = post(attempt.token(), "stage-result", stage(attempt, scenario));
+        var saved = save(attempt, scenario);
+        var sealed = review(attempt, "POST", "end", json.createObjectNode());
+        var late = save(attempt, scenario);
 
-        assertThat(started.statusCode()).as(started.body()).isEqualTo(200);
-        assertThat(json.readTree(started.body()).path("current").asBoolean()).isFalse();
-        assertThat(sealed.statusCode()).as(sealed.body()).isEqualTo(200);
-        assertThat(json.readTree(sealed.body()).path("reviewId").asString())
-                .isEqualTo(attempt.pending().review().getId().toString());
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(204);
+        assertThat(sealed.statusCode()).as(sealed.body()).isEqualTo(204);
         assertThat(jdbc.queryForObject(
                         "SELECT admission_digest FROM review_job WHERE workspace_id = ? AND id = ?",
                         String.class,
@@ -407,20 +424,16 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 jdbc.queryForObject("SELECT run_id FROM review_job WHERE id = ?", UUID.class, pending.jobId()));
         int epoch = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT lease_epoch FROM agent_run WHERE id = ?", Integer.class, runId));
+        String subject = ReviewRunKind.subject(reviewId);
+        jdbc.update(
+                "UPDATE agent_run SET concurrency_key=? WHERE workspace_id=? AND id=?", subject, workspaceId, runId);
+        jdbc.update(
+                "UPDATE review_job SET capture='{}'::jsonb WHERE workspace_id=? AND id=?",
+                workspaceId,
+                pending.jobId());
+        var sandbox = sandboxes.ensure(workspaceId, subject, AgentSandboxKind.REVIEW);
         Instant work = Instant.now().plus(Duration.ofMinutes(10));
-        return new Attempt(
-                pending,
-                issuer.issueForReview(
-                        pending.jobId(), workspaceId, epoch, runId, work, work.plus(Duration.ofMinutes(5))));
-    }
-
-    /** What the attempt's start reads of its work's sources now. */
-    private void sourcesNow(Attempt attempt, String fingerprint) {
-        var item = productItems.require(
-                attempt.workspaceId(), attempt.pending().scenario().item().getId());
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(SOURCE, fingerprint), null))
-                .when(productItems)
-                .read(eq(item), anySet(), any(), any());
+        return new Attempt(pending, runId, epoch, issuer.issueForSandbox(sandbox.id(), workspaceId, subject, work));
     }
 
     /** A leased {@code review_compose} run of the subject in the workspace. */
@@ -432,9 +445,9 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 .orElseThrow();
     }
 
-    private String practiceStatus(Attempt attempt) {
+    private String practiceReason(Attempt attempt) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT status FROM review_practice WHERE workspace_id = ? AND review_id = ? AND practice_id = ?",
+                "SELECT reason FROM review_item WHERE workspace_id = ? AND review_id = ? AND practice_id = ?",
                 String.class,
                 attempt.workspaceId(),
                 attempt.pending().review().getId(),
@@ -453,34 +466,21 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         return rows;
     }
 
-    private ObjectNode start(ReviewIntegrationData.Scenario scenario) {
-        return json.createObjectNode().put("practiceSlug", scenario.practice().getSlug());
+    private HttpResponse<String> save(Attempt attempt, ReviewIntegrationData.Scenario scenario) throws Exception {
+        var failure = json.createObjectNode();
+        failure.putObject("failure").put("reason", "WORKFLOW_FAILED").put("message", "The practice failed.");
+        return review(attempt, "PUT", "results/" + scenario.practice().getSlug(), failure);
     }
 
-    private ObjectNode envelope(Attempt attempt) {
-        return json.createObjectNode()
-                .put("contractVersion", 3)
-                .put("reviewId", attempt.pending().review().getId().toString())
-                .put("jobId", attempt.pending().jobId().toString())
-                .put("attempt", 0);
-    }
-
-    private ObjectNode stage(Attempt attempt, ReviewIntegrationData.Scenario scenario) {
-        var request = envelope(attempt);
-        request.putArray("results");
-        request.putArray("nonResults")
-                .addObject()
-                .put("practiceSlug", scenario.practice().getSlug())
-                .put("reason", "EXECUTION_INCOMPLETE");
-        return request;
-    }
-
-    private HttpResponse<String> post(String token, String route, JsonNode body) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/internal/llm/" + route))
+    private HttpResponse<String> review(Attempt attempt, String method, String route, JsonNode body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(
+                        "http://127.0.0.1:" + port + "/internal/agent/runs/" + attempt.runId() + "/review/" + route))
                 .timeout(Duration.ofSeconds(30))
-                .header("Authorization", "Bearer " + token)
+                .header("Authorization", "Bearer " + attempt.token())
+                .header(SandboxRunArgumentResolver.RUN_HEADER, attempt.runId().toString())
+                .header(SandboxRunArgumentResolver.EPOCH_HEADER, Integer.toString(attempt.epoch()))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)))
+                .method(method, HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)))
                 .build();
         return http.send(request, HttpResponse.BodyHandlers.ofString());
     }

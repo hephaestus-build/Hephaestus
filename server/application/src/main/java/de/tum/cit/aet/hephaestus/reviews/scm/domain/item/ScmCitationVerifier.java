@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.AuthoredEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.BasisToCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
@@ -8,7 +9,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerdict;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -25,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.eclipse.jgit.patch.FileHeader;
@@ -44,6 +48,7 @@ public class ScmCitationVerifier implements CitationVerifier {
     private static final Pattern CHECK_RUN_POINTER = Pattern.compile("([^#]+)#/head_check_runs/runs/(\\d+)(?:/.*)?");
 
     private static final String PATCH = PullRequestContentSource.CHANGE_FILE + "#/diff";
+    private static final String REVIEW_THREADS = "context/review_threads.json";
 
     private final ObjectMapper mapper;
 
@@ -59,6 +64,83 @@ public class ScmCitationVerifier implements CitationVerifier {
                 ScmItemEvents.PULL_REQUEST_REVIEW,
                 ScmItemEvents.REPOSITORY,
                 ScmItemEvents.FILE);
+    }
+
+    @Override
+    public @Nullable SourceKind changeSource(ItemKind item) {
+        return ScmItemEvents.CHANGES.contains(item) ? PullRequestContentSource.DIFF : null;
+    }
+
+    @Override
+    public @Nullable SourceKind searchSource(ItemKind item) {
+        return ScmItemEvents.CHANGES.contains(item) || item.equals(ScmItemEvents.REPOSITORY)
+                ? RepositoryTreeContentSource.KIND
+                : null;
+    }
+
+    @Override
+    public boolean requiresChangeWitness(CitationCheck check) {
+        return check.item().kind().equals(ScmItemEvents.PULL_REQUEST)
+                && check.citations().stream().anyMatch(ScmCitationVerifier::code);
+    }
+
+    @Override
+    public Authorship authorship(
+            ItemKind item, EvidenceCitation first, long person, Function<String, @Nullable String> record) {
+        if (!item.equals(ScmItemEvents.PULL_REQUEST_REVIEW)) return Authorship.NOT_APPLICABLE;
+        String body = record.apply(REVIEW_THREADS);
+        if (body == null) return Authorship.BY_OTHER;
+        var recipient = mapper.readTree(body).path("reviewRecipient");
+        String account = recipient.path("authorId").asString("");
+        String login = recipient.path("author").asString("");
+        if (account.isEmpty() && login.isBlank()) return Authorship.BY_OTHER;
+        var knownLogin = login.isBlank() ? null : login;
+        if (AuthoredEvidence.contains(
+                mapper,
+                body,
+                REVIEW_THREADS,
+                "/reviewDecisions/\\d+",
+                "authorId",
+                account,
+                "author",
+                knownLogin,
+                first)) return Authorship.BY_PERSON;
+        for (String path : List.of("context/comments.json", "context/general_comments.json")) {
+            String comments = record.apply(path);
+            boolean inline = path.equals("context/comments.json");
+            if (comments != null
+                    && AuthoredEvidence.contains(
+                            mapper,
+                            comments,
+                            path,
+                            inline ? "/\\d+" : "/comments/\\d+",
+                            inline ? "author_id" : "authorId",
+                            account,
+                            "author",
+                            knownLogin,
+                            first)) return Authorship.BY_PERSON;
+        }
+        return Authorship.BY_OTHER;
+    }
+
+    @Override
+    public @Nullable String writerLabel(
+            EvidenceCitation citation, int offset, Function<String, @Nullable String> record) {
+        String path = citation.sourcePath();
+        String entries = switch (path) {
+            case REVIEW_THREADS -> "/reviewDecisions/\\d+";
+            case "context/comments.json" -> "/\\d+";
+            case "context/general_comments.json" -> "/comments/\\d+";
+            default -> null;
+        };
+        if (entries == null) return null;
+        String body = record.apply(path);
+        return body == null ? null : AuthoredEvidence.writerLabel(mapper, body, path, entries, citation, offset);
+    }
+
+    @Override
+    public String authorCorrection() {
+        return "Quote a review or comment written by the reviewer under review.";
     }
 
     @Override

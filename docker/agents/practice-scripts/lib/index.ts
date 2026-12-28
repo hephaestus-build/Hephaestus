@@ -102,10 +102,12 @@ export async function pipeline<I>(
 
 export function judge(practice: Practice): string {
 	return `Decide whether the work meets this practice.
-MET: The evidence shows that the work meets it.
-NOT_MET: The evidence shows one or more problems.
-DOES_NOT_APPLY: This practice does not apply to the work.
-COULD_NOT_DETERMINE: The work leaves a question open.
+First, does the practice apply? Look for what it is about.
+DOES_NOT_APPLY: The work holds nothing of what the practice is about. Say what is not there. Something good or bad beside it does not make the practice apply.
+If it applies, judge what the practice asks for in the work as a whole.
+MET: The work does what the practice asks for. It does not have to be perfect.
+NOT_MET: The work lacks or contradicts what the practice asks for, and a quote shows it. A side remark does not decide, and a weakness that the practice does not ask about is no problem.
+COULD_NOT_DETERMINE: What decides is not in the work that you got, or the work leaves it open. Ask the question that settles it.
 
 ${practice.text}`;
 }

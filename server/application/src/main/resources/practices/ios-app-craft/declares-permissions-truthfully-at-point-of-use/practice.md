@@ -24,7 +24,7 @@ reads:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
-      need: OPTIONAL
+      need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.admission;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceExtent;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
@@ -77,7 +78,16 @@ public final class CapturedEvidence {
                                 .anyMatch(code -> !(code.contains("PICTURE")
                                         || code.contains("IMAGE")
                                         || code.contains("DRAWING")
-                                        || code.equals("DECISION_HISTORY_INCOMPLETE"))));
+                                        || code.equals("DECISION_HISTORY_INCOMPLETE")
+                                        || code.equals(SourceCaptureState.Available.LINKED_WORK_NOT_PROVEN_COMPLETE))));
+    }
+
+    /** The sender chose part of a page. The captured part can be complete in its own right. */
+    public boolean isPartOfPage(SourceKind kind) {
+        return manifest.sources().stream()
+                .anyMatch(source -> source.kind().equals(kind)
+                        && source.state() instanceof SourceCaptureState.Available available
+                        && available.extent() == SourceExtent.PART_OF_PAGE);
     }
 
     /** Whether {@code kind} was captured whole: a partial capture leaves files out of it. */

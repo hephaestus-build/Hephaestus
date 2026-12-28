@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelNames;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.FrozenScanReport;
+import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -57,6 +59,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Transactional(readOnly = true)
 public class ReviewSummaryQueryService {
     private final ReviewRepository reviews;
+    private final RunModelNames modelNames;
     private final SavedTrialInputs saved;
     private final ReviewPracticeSummaries practiceSummaries;
     private final ReviewRuntimeQuery runtime;
@@ -165,7 +168,7 @@ public class ReviewSummaryQueryService {
     }
 
     /**
-     * Each review's summary, keyed by review id, read in a fixed number of statements per integration however many
+     * Each review's summary, keyed by review id, with shared reads for each integration and model however many
      * reviews and practices the page holds.
      */
     public Map<UUID, ReviewSummaryDTO> summaries(long ws, List<Review> page) {
@@ -185,6 +188,7 @@ public class ReviewSummaryQueryService {
         if (page.isEmpty()) return Map.of();
         var reads = new SummaryReads(ws, page, member);
         Map<UUID, ReviewSummaryDTO> summaries = new LinkedHashMap<>();
+        Map<FrozenModel, String> recordedNames = new HashMap<>();
         for (var review : page) {
             var jobs = reads.jobCounts.getOrDefault(review.getId(), Map.of());
             var assigned = reads.practices.assigned(review);
@@ -196,7 +200,7 @@ public class ReviewSummaryQueryService {
                     .filter(Objects::nonNull)
                     .flatMap(m -> m.models().stream())
                     .filter(m -> m.slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()) && m.model() != null)
-                    .map(m -> Objects.requireNonNull(m.model()).modelId())
+                    .map(m -> Objects.requireNonNull(m.model()))
                     .findFirst()
                     .orElse(null);
             var eventId = review.getEventId();
@@ -251,7 +255,12 @@ public class ReviewSummaryQueryService {
                                     ? Math.toIntExact(jobs.getOrDefault(ReviewJobStatus.QUEUED, 0L)
                                             + jobs.getOrDefault(ReviewJobStatus.RUNNING, 0L))
                                     : 0,
-                            model,
+                            shown && !member && model != null
+                                    ? recordedNames.computeIfAbsent(
+                                            model,
+                                            key -> modelNames.recordedModelName(
+                                                    ws, key.modelId(), key.providerModelId()))
+                                    : null,
                             // How far the run got counts the review's practices: no count of content that is not
                             // available.
                             !totals || state == ReviewContentState.UNAVAILABLE
