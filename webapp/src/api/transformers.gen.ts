@@ -195,6 +195,7 @@ import type {
 	ListTeamReviewsResponse,
 	ListTeamVersionsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
+	ListWorkspaceNoticesResponse,
 	ListWorkspacesResponse,
 	MakeMyProductFeedbackPrivateResponse,
 	MarkConversationReadResponse,
@@ -2553,6 +2554,21 @@ export const listMyReviewStepsResponseTransformer = async (
 	return data;
 };
 
+const workspaceNoticeSchemaResponseTransformer = (data: any) => {
+	if (data.closedAt) {
+		data.closedAt = new Date(data.closedAt);
+	}
+	data.openedAt = new Date(data.openedAt);
+	return data;
+};
+
+export const listWorkspaceNoticesResponseTransformer = async (
+	data: any,
+): Promise<ListWorkspaceNoticesResponse> => {
+	data = data.map((item: any) => workspaceNoticeSchemaResponseTransformer(item));
+	return data;
+};
+
 const outlineCollectionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	if (data.lastSyncedAt) {
@@ -2591,14 +2607,6 @@ const overviewFeedbackStateSchemaResponseTransformer = (data: any) => {
 	if (data.pause) {
 		data.pause = overviewFeedbackPauseSchemaResponseTransformer(data.pause);
 	}
-	return data;
-};
-
-const workspaceNoticeSchemaResponseTransformer = (data: any) => {
-	if (data.closedAt) {
-		data.closedAt = new Date(data.closedAt);
-	}
-	data.openedAt = new Date(data.openedAt);
 	return data;
 };
 
