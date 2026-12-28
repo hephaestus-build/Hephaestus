@@ -1,23 +1,12 @@
 import { useState } from "react";
 
-import { type FeatureFlagName, useFeatureFlags } from "./hooks";
+import environment from "@/environment";
 
 interface FeatureFlagDevToolsPanelProps {
-	/** Feature flags to display. `undefined` means "not authenticated". */
-	flags: Record<FeatureFlagName, boolean> | undefined;
-	/** Whether flags are currently loading. */
-	loading: boolean;
+	flags: Record<string, boolean>;
 }
 
-function FlagList({ flags, loading }: FeatureFlagDevToolsPanelProps) {
-	if (loading) {
-		return <div className="px-2 py-3 text-center text-xs text-muted-foreground">Loading…</div>;
-	}
-	if (flags === undefined) {
-		return (
-			<div className="px-2 py-3 text-center text-xs text-muted-foreground">Not authenticated</div>
-		);
-	}
+function FlagList({ flags }: FeatureFlagDevToolsPanelProps) {
 	return (
 		<div className="space-y-1">
 			{Object.entries(flags)
@@ -45,7 +34,7 @@ function FlagList({ flags, loading }: FeatureFlagDevToolsPanelProps) {
  * Pure presentational panel for feature flag state.
  * Exported for Storybook — use {@link FeatureFlagDevTools} in application code.
  */
-export function FeatureFlagDevToolsPanel({ flags, loading }: FeatureFlagDevToolsPanelProps) {
+export function FeatureFlagDevToolsPanel({ flags }: FeatureFlagDevToolsPanelProps) {
 	const [isOpen, setIsOpen] = useState(false);
 
 	return (
@@ -63,7 +52,7 @@ export function FeatureFlagDevToolsPanel({ flags, loading }: FeatureFlagDevTools
 						</button>
 					</div>
 					<div className="max-h-80 overflow-y-auto p-2">
-						<FlagList flags={flags} loading={loading} />
+						<FlagList flags={flags} />
 					</div>
 				</div>
 			)}
@@ -101,11 +90,17 @@ export function FeatureFlagDevToolsPanel({ flags, loading }: FeatureFlagDevTools
  * Toggle with the button in the bottom-right corner.
  */
 export function FeatureFlagDevTools() {
-	const { flags, isLoading } = useFeatureFlags();
-
 	if (!import.meta.env.DEV) {
 		return null;
 	}
 
-	return <FeatureFlagDevToolsPanel flags={flags} loading={isLoading} />;
+	return (
+		<FeatureFlagDevToolsPanel
+			flags={{
+				BROWSER_FAULT_REPORTS: environment.browserFaultReports,
+				PAGE_EXPERIENCE_METRICS: environment.pageExperienceMetrics,
+				PAGE_TOOLS: environment.pageTools,
+			}}
+		/>
+	);
 }

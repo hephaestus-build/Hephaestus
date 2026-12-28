@@ -9,7 +9,6 @@ export const budgets = {
 	practiceProfile: {
 		reads: [
 			"GET /user",
-			"GET /user/features",
 			"GET /user/restore-notice",
 			"GET /w/conversation",
 			"GET /w/members/me",
@@ -30,7 +29,6 @@ export const budgets = {
 	askHephaestus: {
 		reads: [
 			"GET /user",
-			"GET /user/features",
 			"GET /user/restore-notice",
 			"GET /w/conversation",
 			"GET /w/conversation/entries",
@@ -45,7 +43,6 @@ export const budgets = {
 	feedbackList: {
 		reads: [
 			"GET /user",
-			"GET /user/features",
 			"GET /user/restore-notice",
 			"GET /w/feedback-settings",
 			"GET /w/members/me",

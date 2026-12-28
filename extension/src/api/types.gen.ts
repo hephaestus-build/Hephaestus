@@ -2644,20 +2644,6 @@ export type FailedEvent = {
 };
 
 /**
- * Feature flags evaluated for the current user
- */
-export type FeatureFlags = {
-	/**
-	 * The browser measures and reports how page visits feel to the reader
-	 */
-	PAGE_EXPERIENCE_METRICS: boolean;
-	/**
-	 * Shows the Browser assistant setting and its page tools
-	 */
-	PAGE_TOOLS: boolean;
-};
-
-/**
  * Who produced a record, as an administrator sees it; absent once the account is erased.
  */
 export type FeedbackAccountRef = {
@@ -17843,35 +17829,6 @@ export type DownloadDataExportResponses = {
 
 export type DownloadDataExportResponse =
 	DownloadDataExportResponses[keyof DownloadDataExportResponses];
-
-export type GetUserFeaturesData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/features";
-};
-
-export type GetUserFeaturesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetUserFeaturesError = GetUserFeaturesErrors[keyof GetUserFeaturesErrors];
-
-export type GetUserFeaturesResponses = {
-	/**
-	 * Feature flags evaluated successfully
-	 */
-	200: FeatureFlags;
-};
-
-export type GetUserFeaturesResponse = GetUserFeaturesResponses[keyof GetUserFeaturesResponses];
 
 export type GetHostPairingData = {
 	body?: never;
