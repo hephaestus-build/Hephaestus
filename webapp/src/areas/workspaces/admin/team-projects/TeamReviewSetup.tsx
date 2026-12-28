@@ -1,4 +1,4 @@
-import { REVIEWED_BY_LABELS } from "@/areas/practices/admin/practice-editor/reviewed-by";
+import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 

@@ -1,4 +1,5 @@
 import {
+	act,
 	type BoundFunctions,
 	cleanup,
 	fireEvent,
@@ -222,9 +223,16 @@ describe("connected accounts on the settings page", () => {
 		expect(connectAction(both, "ACME Outline")).toHaveLength(0);
 
 		fireEvent.click(both.getByRole("button", { name: "Disconnect Octo at ACME" }));
-		fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+		const confirm = await screen.findByRole("button", { name: "Disconnect" });
+		act(() => confirm.focus());
+		fireEvent.click(confirm);
 
 		await waitFor(() => expect(connectAction(both, "ACME Outline")).toHaveLength(1));
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				both.getByRole("heading", { name: "Connected accounts" }),
+			),
+		);
 		expect(account.disconnected).toStrictEqual([4]);
 		expect(both.queryByText("Octo at ACME")).toBeNull();
 		expect(connectAction(both, "Research Outline")).toHaveLength(0);
@@ -237,7 +245,7 @@ describe("connected accounts on the settings page", () => {
 
 		// GitLab is offered to connect, which would let GitHub go; Outline would not.
 		region.getByText(
-			"This is your only sign-in method. To remove it, first connect another sign-in account below.",
+			"This is your only sign-in method. Connect another one before you disconnect this account.",
 		);
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 

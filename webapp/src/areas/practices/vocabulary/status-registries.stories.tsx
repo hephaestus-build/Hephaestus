@@ -11,7 +11,6 @@ import { REVIEW_BATCH_STATUS_DEFS } from "./review-batch-status-defs";
  */
 const meta = preview.meta({
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 });
 
 export const EveryRegistry = meta.story({

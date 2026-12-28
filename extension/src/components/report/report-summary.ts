@@ -1,4 +1,4 @@
-import { isKnownValue } from "@/components/common/status-def";
+import { isKnownValue } from "@/components/patterns/status/status-def";
 import {
 	OWN_REVIEW_STATUS_DEFS,
 	COMPLETED_WITHOUT_TEXT,

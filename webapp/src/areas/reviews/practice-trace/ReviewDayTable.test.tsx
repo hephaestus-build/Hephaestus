@@ -2,12 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { ItemRef } from "@/api/types.gen";
-import {
-	outlineDocument,
-	reviewItem,
-	trackerIssue,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { Table, TableBody, TableRow } from "@/components/ui/table";
+import { outlineDocument, reviewItem, trackerIssue } from "./fixtures";
 
 import { ReviewItemCell } from "./ReviewDayTable";
 

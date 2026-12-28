@@ -2,9 +2,8 @@ import { MessageSquarePlus } from "lucide-react";
 import type { Ref } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { FEEDBACK_SHORTCUT, shortcutAria, shortcutLabel } from "@/lib/keyboard-shortcuts";
+import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/ui/tooltip";
+import { FEEDBACK_SHORTCUT } from "@/lib/keyboard-shortcuts";
 
 export interface ProductFeedbackButtonProps {
 	onSendFeedback: () => void;
@@ -20,15 +19,14 @@ export function ProductFeedbackButton({
 	ref,
 }: ProductFeedbackButtonProps) {
 	return (
-		<Tooltip>
+		<Tooltip shortcut={FEEDBACK_SHORTCUT.keys[0]}>
 			<TooltipTrigger
 				render={
 					<Button
 						ref={ref}
-						variant="ghost"
-						className="w-8 @2xl/header:w-auto"
+						variant="action"
+						className="w-9 @2xl/header:w-auto"
 						aria-label="Send feedback about Hephaestus"
-						aria-keyshortcuts={shortcutAria(FEEDBACK_SHORTCUT)}
 						onClick={onSendFeedback}
 						onPointerEnter={onPrepare}
 						onFocus={onPrepare}
@@ -39,9 +37,7 @@ export function ProductFeedbackButton({
 				<span className="hidden @2xl/header:inline">Send feedback</span>
 			</TooltipTrigger>
 			<TooltipContent>
-				<span className="flex items-center gap-2">
-					Send feedback about Hephaestus <Kbd>{shortcutLabel(FEEDBACK_SHORTCUT)}</Kbd>
-				</span>
+				Send feedback about Hephaestus <TooltipShortcut />
 			</TooltipContent>
 		</Tooltip>
 	);

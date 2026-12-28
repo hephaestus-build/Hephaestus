@@ -4,12 +4,12 @@ import type { AccountDeletionNotice } from "@/runtime/auth/account-deleted-notic
 
 import { SignInButtons, type SignInButtonsProps } from "@/areas/accounts/auth/SignInButtons";
 import { SignInNotice } from "@/areas/accounts/auth/SignInNotice";
-import { FeedbackTrustNote } from "@/areas/site/FeedbackTrustNote";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
-import { FOCUS_RING } from "@/components/common/focus";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { FOCUS_RING } from "@/components/ui/focus";
 import { hasText } from "@/lib/text";
+import { FeedbackTrustNote } from "./FeedbackTrustNote";
 
 // Never display raw OAuth error parameters; they can contain provider details. A `Map` rather than
 // an object literal, so a code of `__proto__` cannot reach an inherited value.
@@ -91,7 +91,7 @@ export function LoginPage({
 			<Card className="w-full max-w-md">
 				{/* No `HephaestusMark` here: the brand mark a few pixels above already is Hephaestus. */}
 				<CardHeader>
-					<h1 className="type-display text-3xl">{title}</h1>
+					<h1 className="text-2xl type-display">{title}</h1>
 					<CardDescription>
 						Your personal AI mentor. Hephaestus gets to know you and helps you grow.
 					</CardDescription>

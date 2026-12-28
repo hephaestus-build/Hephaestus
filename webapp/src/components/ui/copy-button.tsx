@@ -66,14 +66,17 @@ function CopyButton({
 				type="label"
 				open={open}
 				onOpenChange={(next, details) => {
-					if (details.reason !== "escape-key") {
+					const change = () => {
 						setHinted(next);
+						if (!next) {
+							setResult((current) => (current === "pending" ? current : "ready"));
+						}
+					};
+					if (details.reason !== "escape-key") {
+						change();
 						return;
 					}
-					flushSync(() => {
-						setHinted(false);
-						setResult((current) => (current === "pending" ? current : "ready"));
-					});
+					flushSync(change);
 					// UI SDK gives a press of Escape to the topmost popup only. With the hint closed, the same
 					// press goes on to the sheet or dialog around the button.
 					details.event?.target?.dispatchEvent(

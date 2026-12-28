@@ -2,14 +2,18 @@ import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationThreadSummary } from "@/api/types.gen";
 import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
-import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent } from "@/components/ui/marker";
+import { useNow } from "@/hooks/use-now";
 import { timeAgo } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { ConversationMessage } from "./ConversationMessage";
-import type { ConversationTimelineProps, TimelineActions } from "./ConversationTimeline";
+import type {
+	ConversationTimelineProps,
+	TimelineActions,
+	ThreadActions,
+} from "./ConversationTimeline";
 import { ConversationTurnStatus } from "./ConversationTurnStatus";
 import { MessageActions } from "./MessageActions";
 import { MessageStatus, type MessageState } from "./MessageStatus";
@@ -17,7 +21,7 @@ import { dayLabel, type TimelineRow, type TurnOutcome } from "./timeline-rows";
 
 type RowProps = Pick<
 	ConversationTimelineProps,
-	"developer" | "actions" | "threads" | "workspaceSlug" | "onCopy"
+	"developer" | "actions" | "threadActions" | "workspaceSlug"
 >;
 
 function copyText(entry: Pick<ConversationEntry, "text" | "links">): string {
@@ -26,21 +30,17 @@ function copyText(entry: Pick<ConversationEntry, "text" | "links">): string {
 
 /**
  * "3 replies · Last reply 2 hours ago", opening the thread with its heading in focus. Its name adds
- * the message, so two summaries that read the same stay apart in a screen reader's list of buttons.
+ * the message, so two summaries that read the same stay apart in a screen reader's list of links or buttons.
  */
 function ThreadSummary({
 	summary,
 	subject,
-	open,
-	panelId,
-	onOpen,
+	thread,
 }: {
 	summary: ConversationThreadSummary;
 	/** As `MessageActions` takes it. */
 	subject: string;
-	open: boolean;
-	panelId: string;
-	onOpen: () => void;
+	thread: ThreadActions;
 }) {
 	const now = useNow();
 	const replies = summary.replyCount === 1 ? "1 reply" : `${summary.replyCount} replies`;
@@ -56,9 +56,8 @@ function ThreadSummary({
 			// On a line of its own, so its target is 24 px tall (WCAG 2.5.8).
 			className="min-h-6 self-start"
 			aria-label={`${shown} (${subject})`}
-			aria-expanded={open}
-			aria-controls={open ? panelId : undefined}
-			onClick={onOpen}
+			render={"link" in thread ? thread.link : undefined}
+			onClick={"onRead" in thread ? thread.onRead : undefined}
 		>
 			{replies}
 			{lastReply !== undefined && (
@@ -86,26 +85,23 @@ function stateOfOutcome(outcome: TurnOutcome, actions: TimelineActions | undefin
 function messageActions(
 	entry: ConversationEntry,
 	subject: string,
-	{ actions, threads, onCopy }: RowProps,
+	actions: TimelineActions | undefined,
+	thread: ThreadActions | undefined,
 	onDelete: (entry: ConversationEntry) => void,
 ): ReactNode {
 	if (entry.deleted) {
 		return undefined;
 	}
-	const topLevel = entry.parentEntryId === undefined;
 	return (
 		<MessageActions
 			subject={subject}
 			text={copyText(entry)}
-			onCopy={onCopy}
 			vote={
 				actions && isModelAnswer(entry)
 					? { value: entry.vote, onChange: (vote) => actions.onVote(entry, vote) }
 					: undefined
 			}
-			onReply={
-				actions?.ask && threads && topLevel ? () => threads.onOpen(entry.id, "composer") : undefined
-			}
+			onReply={actions?.ask ? thread?.onReply : undefined}
 			onDelete={actions && entry.kind === "USER" ? () => onDelete(entry) : undefined}
 		/>
 	);
@@ -157,11 +153,12 @@ export function ConversationTimelineRow({
 	props: RowProps;
 	onDelete: (entry: ConversationEntry) => void;
 }) {
-	const { developer, actions, threads, workspaceSlug, onCopy } = props;
+	const { developer, actions, threadActions, workspaceSlug } = props;
 	switch (row.kind) {
 		case "entry": {
 			const { entry, queued, outcome, notFullyInSlack } = row;
 			const summary = entry.thread;
+			const thread = entry.parentEntryId === undefined ? threadActions?.(entry.id) : undefined;
 			return (
 				<ClosesDay nextDay={nextDay}>
 					<ConversationMessage
@@ -169,17 +166,11 @@ export function ConversationTimelineRow({
 						subject={subject}
 						developer={developer}
 						grouped={row.grouped}
-						actions={messageActions(entry, subject, props, onDelete)}
+						actions={messageActions(entry, subject, actions, thread, onDelete)}
 						workspaceSlug={workspaceSlug}
 					>
-						{summary && summary.replyCount > 0 && threads && (
-							<ThreadSummary
-								summary={summary}
-								subject={subject}
-								open={threads.openParentId === entry.id}
-								panelId={threads.panelId}
-								onOpen={() => threads.onOpen(entry.id, "heading")}
-							/>
+						{summary && summary.replyCount > 0 && thread && (
+							<ThreadSummary summary={summary} subject={subject} thread={thread} />
 						)}
 						{queued && (
 							<MessageStatus
@@ -210,7 +201,6 @@ export function ConversationTimelineRow({
 					<MessageActions
 						subject={subject}
 						text={message.text}
-						onCopy={onCopy}
 						onDelete={actions ? () => actions.onDiscardSend(message.requestId) : undefined}
 					/>
 				) : undefined;

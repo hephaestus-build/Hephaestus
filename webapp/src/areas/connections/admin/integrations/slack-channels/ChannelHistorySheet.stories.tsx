@@ -1,5 +1,5 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { SlackChannelConsentEvent, SlackMonitoredChannel } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -60,12 +60,11 @@ const meta = preview.meta({
 	component: ChannelHistorySheet,
 	parameters: {
 		layout: "centered",
-		docs: modalDocs,
+		docs: isolatedDocs,
 	},
-	tags: ["autodocs"],
 	args: {
 		channel,
-		history: { pending: false, events, loading: false, onRetry: fn() },
+		history: { status: "ready", events },
 		onOpenChange: fn(),
 	},
 });
@@ -85,7 +84,7 @@ export const Populated = meta.story({
 });
 
 export const EmptyHistory = meta.story({
-	args: { history: { pending: false, events: [], loading: false, onRetry: fn() } },
+	args: { history: { status: "ready", events: [] } },
 	play: async () => {
 		const sheet = within(await screen.findByRole("dialog"));
 		await expectSettledVisible(await sheet.findByText(/no consent changes recorded yet/iu));
@@ -93,19 +92,19 @@ export const EmptyHistory = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { history: { pending: false, loading: true, onRetry: fn() } },
+	args: { history: { status: "loading" } },
 });
 
 /** The read failed: Retry asks the route to read again. */
 export const LoadError = meta.story({
 	args: {
-		history: { pending: false, loading: false, error: { status: 500 }, onRetry: fn() },
+		history: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() },
 	},
 	play: async ({ args, userEvent }) => {
 		const sheet = within(await screen.findByRole("dialog"));
 		await expectSettledVisible(await sheet.findByText(/could not load the consent history/iu));
 		await userEvent.click(sheet.getByRole("button", { name: /^retry$/iu }));
-		await expect(args.history.onRetry).toHaveBeenCalledOnce();
+		await expect(args.history.status === "error" && args.history.onRetry).toHaveBeenCalledOnce();
 	},
 });
 

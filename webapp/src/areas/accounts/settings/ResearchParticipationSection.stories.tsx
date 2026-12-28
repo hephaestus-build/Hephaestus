@@ -1,27 +1,33 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Stateful } from "@/stories/stateful";
+
 import { ResearchParticipationSection } from "./ResearchParticipationSection";
 
 const meta = preview.meta({
 	component: ResearchParticipationSection,
+	render: (args) => (
+		<Stateful initial={args.participateInResearch}>
+			{(checked, setChecked) => (
+				<ResearchParticipationSection
+					{...args}
+					participateInResearch={checked}
+					onToggleResearch={(next) => {
+						args.onToggleResearch(next);
+						setChecked(next);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
 	parameters: {
 		layout: "centered",
-	},
-	tags: ["autodocs"],
-	argTypes: {
-		participateInResearch: {
-			control: "boolean",
-			description: "Whether the user participates in research",
-		},
-		onToggleResearch: {
-			description: "Callback when the research participation setting changes",
-		},
 	},
 	args: {
 		organization: "AET",
 		onToggleResearch: fn(),
-		retryPending: false,
+		state: { status: "ready" },
 	},
 });
 
@@ -33,6 +39,10 @@ export const Enabled = meta.story({
 		await expect(canvas.getByText(/AET, may use your data for research/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: "Allow research use of my data" }));
 		await expect(args.onToggleResearch).toHaveBeenCalledWith(false);
+		const toggle = canvas.getByRole("switch", { name: "Allow research use of my data" });
+		await expect(toggle).not.toBeChecked();
+		await userEvent.click(toggle);
+		await expect(toggle).toBeChecked();
 	},
 });
 
@@ -45,7 +55,7 @@ export const NotParticipating = meta.story({
 export const Loading = meta.story({
 	args: {
 		participateInResearch: true,
-		loading: true,
+		state: { status: "loading" },
 	},
 	play: async ({ canvas }) => {
 		const toggle = canvas.getByRole("switch", { name: "Allow research use of my data" });
@@ -77,12 +87,15 @@ export const Pending = meta.story({
 export const LoadFailure = meta.story({
 	args: {
 		participateInResearch: false,
-		isError: true,
-		error: new globalThis.Error("Connection unavailable"),
-		onRetry: fn(),
+		state: {
+			status: "error",
+			error: new globalThis.Error("Connection unavailable"),
+			pending: false,
+			onRetry: fn(),
+		},
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
-		await expect(args.onRetry).toHaveBeenCalledOnce();
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledOnce();
 	},
 });

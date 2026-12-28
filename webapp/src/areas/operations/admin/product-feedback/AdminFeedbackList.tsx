@@ -1,8 +1,10 @@
 import { ChevronDown, Inbox } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import type { FeedbackItem } from "@/api/types.gen";
 import { DraftingProgress } from "@/areas/operations/product-feedback/DraftingProgress";
+import { FeedbackListSkeleton } from "@/areas/operations/product-feedback/FeedbackListSkeleton";
 import { FiledIssue } from "@/areas/operations/product-feedback/FiledIssue";
 import { PublicHoldNotice } from "@/areas/operations/product-feedback/PublicHoldNotice";
 import {
@@ -12,35 +14,19 @@ import {
 } from "@/areas/operations/product-feedback/report-state-defs";
 import { ReportStatusLine } from "@/areas/operations/product-feedback/ReportStatusLine";
 import { reasonSentence, SILENT_MODE_WAIT } from "@/areas/operations/product-feedback/sharing-copy";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { TablePagination } from "@/components/common/TablePagination";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Pagination } from "@/components/ui/pagination";
 import { hasText } from "@/lib/text";
 
-import { FEEDBACK_KIND_DEFS } from "./feedback-kind-defs";
+import { FEEDBACK_KIND_DEFS } from "@/areas/operations/product-feedback/feedback-kind-defs";
 
 export type FeedbackStatusFilter = "OPEN" | "IN_FLIGHT" | "ON_GITHUB" | "RESOLVED" | "ALL";
 
@@ -69,7 +55,10 @@ export interface AdminFeedbackListProps {
 }
 
 const EMPTY_COPY: Record<FeedbackStatusFilter, { title: string; description: string }> = {
-	OPEN: { title: "Nothing waits for you", description: "Reports that need an admin appear here." },
+	OPEN: {
+		title: "No reports need your attention",
+		description: "When a report needs an admin, you can review it here.",
+	},
 	IN_FLIGHT: {
 		title: "Nothing on its way",
 		description: "Reports appear here while Hephaestus drafts and files them.",
@@ -79,16 +68,15 @@ const EMPTY_COPY: Record<FeedbackStatusFilter, { title: string; description: str
 		description: "Filed reports with an open issue appear here.",
 	},
 	RESOLVED: {
-		title: "Nothing closed yet",
-		description: "Reports you resolved and closed issues appear here.",
+		title: "No closed reports yet",
+		description:
+			"Reports appear here when an admin resolves them or someone closes the GitHub issue.",
 	},
 	ALL: {
 		title: "No feedback yet",
 		description: "Members send ideas, bug reports and feedback from the header.",
 	},
 };
-
-const SKELETON_ROWS = 3;
 
 /**
  * Feedback and bug reports, one card each. Resolving is bookkeeping for the administrators —
@@ -112,37 +100,11 @@ export function AdminFeedbackList({
 		);
 	}
 	if (state.status === "loading") {
-		return (
-			<ul className="flex flex-col gap-3" aria-busy>
-				{Array.from({ length: SKELETON_ROWS }, (_, index) => (
-					<li key={index}>
-						<Card>
-							<CardHeader>
-								<Skeleton className="h-5 w-40" />
-							</CardHeader>
-							<CardContent className="flex flex-col gap-2">
-								<Skeleton className="h-4 w-full" />
-								<Skeleton className="h-4 w-3/4" />
-							</CardContent>
-						</Card>
-					</li>
-				))}
-			</ul>
-		);
+		return <FeedbackListSkeleton />;
 	}
 	if (state.items.length === 0) {
 		const copy = EMPTY_COPY[state.filter];
-		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<Inbox />
-					</EmptyMedia>
-					<EmptyTitle>{copy.title}</EmptyTitle>
-					<EmptyDescription>{copy.description}</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
-		);
+		return <EmptyState icon={<Inbox />} title={copy.title} description={copy.description} />;
 	}
 	return (
 		<div className="flex flex-col gap-4">
@@ -159,10 +121,10 @@ export function AdminFeedbackList({
 					</li>
 				))}
 			</ul>
-			<TablePagination
-				page={state.page}
-				totalPages={state.totalPages}
-				onPageChange={state.onPageChange}
+			<Pagination
+				page={state.page + 1}
+				pageCount={state.totalPages}
+				onPageChange={(next) => state.onPageChange(next - 1)}
 			/>
 		</div>
 	);
@@ -263,30 +225,27 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 											type="button"
 											variant="outline"
 											size="sm"
-											disabled={pending || filing}
+											disabled={pending}
 										>
 											{filing ? "Filing…" : "File on GitHub"}
 										</Button>
 									}
 								/>
-								<AlertDialogContent>
-									<AlertDialogHeader>
-										<AlertDialogTitle>File this report on GitHub?</AlertDialogTitle>
-										<AlertDialogDescription>
+								<ConfirmDialogContent
+									title="File this report on GitHub?"
+									description={
+										<>
 											{item.savedBeforeDisclosure
 												? "It becomes a private issue with the sender’s text as written. No AI model reads it."
 												: "An AI model drafts a private issue from it."}{" "}
 											The text leaves this instance, and the sender’s name stays here. You cannot
 											take this back.
-										</AlertDialogDescription>
-									</AlertDialogHeader>
-									<AlertDialogFooter>
-										<AlertDialogCancel>Cancel</AlertDialogCancel>
-										<AlertDialogAction onClick={() => onFile(item)}>
-											File on GitHub
-										</AlertDialogAction>
-									</AlertDialogFooter>
-								</AlertDialogContent>
+										</>
+									}
+									confirmVariant="default"
+									confirmLabel="File on GitHub"
+									onConfirm={() => onFile(item)}
+								/>
 							</AlertDialog>
 						)}
 						{item.canTriage && (
@@ -344,21 +303,15 @@ function ReportDetails({ item }: { item: FeedbackItem }) {
 		return null;
 	}
 	return (
-		<dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs text-muted-foreground">
+		<DescriptionList variant="compact" size="sm">
 			{hasText(item.pagePath) && (
-				<>
-					<dt>Page</dt>
-					<dd className="min-w-0">
-						<code className="break-all">{item.pagePath}</code>
-					</dd>
-				</>
+				<DescriptionListRow label="Page">
+					<code className="break-all">{item.pagePath}</code>
+				</DescriptionListRow>
 			)}
 			{hasText(item.appVersion) && (
-				<>
-					<dt>Version</dt>
-					<dd className="min-w-0">Hephaestus {item.appVersion}</dd>
-				</>
+				<DescriptionListRow label="Version">Hephaestus {item.appVersion}</DescriptionListRow>
 			)}
-		</dl>
+		</DescriptionList>
 	);
 }

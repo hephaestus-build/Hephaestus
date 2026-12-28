@@ -14,7 +14,6 @@ const meta = preview.meta({
 	component: PracticeStandingChips,
 	parameters: { layout: "padded" },
 	args: { practice: focusedChanges },
-	tags: ["autodocs"],
 });
 
 /** The trend says in its sentence what it compares; no "Trend:" before it. */

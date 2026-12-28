@@ -8,7 +8,7 @@ import {
 
 import type { ItemEvent } from "@/api/types.gen";
 
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
 import { BOT_REVIEW_REFUSAL_SENTENCE } from "./bot-review-refusal";
 import { REVIEW_ORIGIN_DEFS } from "./review-origin-defs";

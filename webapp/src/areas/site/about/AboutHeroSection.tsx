@@ -1,17 +1,18 @@
 import { PauseIcon, PlayIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { HephaestusFlame } from "@/components/brand/HephaestusFlame";
 import { Button } from "@/components/ui/button";
 
 export function AboutHeroSection() {
+	const headingId = useId();
 	const [canMove, setCanMove] = useState(false);
 	const [paused, setPaused] = useState(false);
 	return (
-		<section aria-labelledby="about-hero-heading" className="space-y-4">
+		<section aria-labelledby={headingId} className="space-y-4">
 			<div className="flex flex-col-reverse items-center gap-4 sm:flex-row sm:justify-between">
 				<div className="w-full space-y-4 sm:w-auto">
-					<h1 id="about-hero-heading" className="type-display text-4xl sm:text-5xl">
+					<h1 id={headingId} className="text-4xl type-display sm:text-5xl">
 						About Hephaestus
 					</h1>
 					<p className="text-xl font-semibold text-pretty">Your personal AI mentor.</p>

@@ -7,7 +7,6 @@ import { TeamRevisit } from "./TeamRevisit";
 const meta = preview.meta({
 	component: TeamRevisit,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		revisit: REVISIT,
 		anchorLink: () => <a href="#version-2" />,

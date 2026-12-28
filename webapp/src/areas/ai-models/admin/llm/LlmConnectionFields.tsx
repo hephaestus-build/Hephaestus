@@ -17,8 +17,6 @@ import {
 	type LlmApiProtocol,
 	type LlmAuthMode,
 	type OpenAiConnectionIdentity,
-	PROVIDER_PRESET_LABELS,
-	PROVIDER_PRESET_ORDER,
 	PROVIDER_PRESET_SELECT_ITEMS,
 	type ProviderPreset,
 	presetForConnection,
@@ -39,6 +37,11 @@ import {
 	FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+	PasswordInput,
+	PasswordInputControl,
+	PasswordInputToggle,
+} from "@/components/ui/password-input";
 import {
 	Select,
 	SelectContent,
@@ -200,13 +203,7 @@ export function LlmConnectionFields({
 							<SelectTrigger className="w-full">
 								<SelectValue />
 							</SelectTrigger>
-							<SelectContent aria-labelledby={presetLabelId}>
-								{PROVIDER_PRESET_ORDER.map((item) => (
-									<SelectItem key={item} value={item}>
-										{PROVIDER_PRESET_LABELS[item]}
-									</SelectItem>
-								))}
-							</SelectContent>
+							<SelectContent aria-labelledby={presetLabelId} />
 						</Select>
 						{value.preset === "AZURE_OPENAI_V1" && (
 							<FieldDescription>
@@ -230,13 +227,7 @@ export function LlmConnectionFields({
 							<SelectTrigger className="w-full">
 								<SelectValue />
 							</SelectTrigger>
-							<SelectContent aria-labelledby={apiProtocolLabelId}>
-								{LLM_API_PROTOCOL_SELECT_ITEMS.map((item) => (
-									<SelectItem key={item.value} value={item.value}>
-										{item.label}
-									</SelectItem>
-								))}
-							</SelectContent>
+							<SelectContent aria-labelledby={apiProtocolLabelId} />
 						</Select>
 						{hasText(apiProtocolDescription) && (
 							<FieldDescription>{apiProtocolDescription}</FieldDescription>
@@ -346,10 +337,7 @@ export function LlmConnectionFields({
 						<SelectTrigger className="w-full">
 							<SelectValue />
 						</SelectTrigger>
-						<SelectContent aria-labelledby={authModeLabelId}>
-							<SelectItem value="BEARER">Bearer token</SelectItem>
-							<SelectItem value="API_KEY">api-key header</SelectItem>
-						</SelectContent>
+						<SelectContent aria-labelledby={authModeLabelId} />
 					</Select>
 				</Field>
 			)}
@@ -357,14 +345,18 @@ export function LlmConnectionFields({
 			<FieldGroup className="gap-3">
 				<Field>
 					<FieldLabel>API key</FieldLabel>
-					<Input
-						type="password"
+					<PasswordInput
+						key={value.clearApiKey ? "remove" : "replace"}
 						value={value.apiKey}
-						onChange={(event) => update({ apiKey: event.target.value })}
+						onValueChange={(apiKey) => update({ apiKey })}
 						disabled={value.clearApiKey}
-						placeholder={hasApiKey ? apiKeyLine({ hasApiKey, apiKeyLast4 }) : "Enter API key"}
 						autoComplete="off"
-					/>
+					>
+						<PasswordInputControl
+							placeholder={hasApiKey ? apiKeyLine({ hasApiKey, apiKeyLast4 }) : "Enter API key"}
+						/>
+						<PasswordInputToggle aria-label="Show API key" />
+					</PasswordInput>
 					<FieldDescription>
 						{hasApiKey ? "Leave blank to keep the current key." : "The key is stored encrypted."}
 					</FieldDescription>

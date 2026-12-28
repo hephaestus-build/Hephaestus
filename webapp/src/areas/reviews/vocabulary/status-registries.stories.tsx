@@ -10,7 +10,6 @@ import { WITHHOLDING_FAMILY_DEFS } from "./withholding-defs";
  */
 const meta = preview.meta({
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 });
 
 export const EveryRegistry = meta.story({

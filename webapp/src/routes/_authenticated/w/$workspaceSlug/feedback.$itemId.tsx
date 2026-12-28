@@ -9,7 +9,8 @@ import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-resp
 import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-review-history";
 import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
 import { reviewFeedState } from "@/areas/reviews/profile/reviews";
-import { buttonVariants } from "@/components/ui/button";
+import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
+
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
 import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -52,7 +53,12 @@ function ItemFeedbackRoute() {
 			item={feed.status === "ready" ? feed.reviews[0]?.review.item : undefined}
 			// Anyone who can see a comment can follow its link, so the reader here may not be the
 			// author: with no feedback to answer, the page does not say how to answer it.
-			answerable={feed.status !== "ready" || feed.reviews.length > 0}
+			answerable={
+				feed.status === "ready" &&
+				feed.reviews.some(({ feedback }) =>
+					exposedFeedback(feedback).some((piece) => piece.deliveredAt !== undefined),
+				)
+			}
 			reviews={
 				<ReviewFeed
 					feed={feed}
@@ -66,13 +72,7 @@ function ItemFeedbackRoute() {
 			}
 			profileLink={
 				practicesEnabled === true ? (
-					<Link
-						to="/w/$workspaceSlug/practice-profile"
-						params={{ workspaceSlug }}
-						className={buttonVariants({ variant: "outline", size: "sm" })}
-					>
-						See all your feedback
-					</Link>
+					<Link to="/w/$workspaceSlug/practice-profile" params={{ workspaceSlug }} />
 				) : undefined
 			}
 		/>

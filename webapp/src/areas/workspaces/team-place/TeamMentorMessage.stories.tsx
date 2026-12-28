@@ -10,7 +10,6 @@ import { TeamMentorMessage } from "./TeamMentorMessage";
 const meta = preview.meta({
 	component: TeamMentorMessage,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		message: ANSWER,
 		subject: "Team discussion message 3",
@@ -76,6 +75,7 @@ export const NotMentoringThisReview = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus is not mentoring this review.")).toBeVisible();
+		await expect(canvas.queryByText("AI", { exact: true })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /What Hephaestus used/u })).toBeNull();
 	},
 });
@@ -85,6 +85,7 @@ export const CannotAnswerHere = meta.story({
 	args: { message: { ...ANSWER, status: "NOT_COMPOSED", body: undefined, citations: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus cannot answer here.")).toBeVisible();
+		await expect(canvas.queryByText("AI", { exact: true })).toBeNull();
 	},
 });
 
@@ -98,6 +99,7 @@ export const Stale = meta.story({
 			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("group", { name: "Cited in the work" })).toBeNull();
+		await expect(canvas.queryByText("AI", { exact: true })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /What Hephaestus used/u })).toBeNull();
 	},
 });
@@ -111,7 +113,7 @@ export const ChoiceProblemDeleted = meta.story({
 	args: { message: { ...STALE_ANSWER, kind: "REVIEW_FEEDBACK" } },
 	render: (args) => (
 		<TeamMentorMessage {...args}>
-			<TeamChoicePoint choicePoint={CHOICE_POINT} onRecordDecision={fn()} />
+			<TeamChoicePoint choicePoint={CHOICE_POINT} decision={fn()} />
 		</TeamMentorMessage>
 	),
 	play: async ({ canvas }) => {

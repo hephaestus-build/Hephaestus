@@ -11,7 +11,6 @@ import { noticeCannotOpenWorkspace } from "./cannot-open-workspace";
  */
 const meta = preview.meta({
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 const MESSAGE = "You cannot open the workspace “no-such-workspace”.";

@@ -6,11 +6,11 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
-import { ListChecks } from "lucide-react";
 import { lazy, Suspense, type ReactNode, useId, useRef, useState } from "react";
 import { downloadPracticeFiles } from "@/api/sdk.gen";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { saveBlobFile } from "@/lib/download";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { currentDefinition } from "@/lib/practice-definition";
 import { toast } from "@/lib/toast";
 
 import {
@@ -45,17 +45,13 @@ import {
 	type PracticeAdoptionPreview,
 } from "@/areas/practices/admin/practices/catalog-adoption";
 import {
-	DETAIL_LEVEL_KINDS,
 	GUARDED_LEVEL_KINDS,
 	PRACTICE_SEARCH_PARAMS,
 	PRACTICE_SETUP_LEVEL_LABELS,
 	practiceSetupSearchSchema,
 } from "@/areas/practices/admin/practices/practice-search";
 import { PracticeDeletionChangedDialog } from "@/areas/practices/admin/practices/PracticeDeletionChangedDialog";
-import {
-	PracticeDefinitionSkeleton,
-	PracticeTreeSkeleton,
-} from "@/areas/practices/admin/practices/PracticeSkeletons";
+import { PracticeTreeSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
 import { WorkspaceCatalogUpdatesLink } from "@/areas/practices/admin/practices/WorkspaceCatalogUpdatesLink";
 import { WorkspaceDeletePracticeDialog } from "@/areas/practices/admin/practices/WorkspaceDeletePracticeDialog";
 import { WorkspaceDeletePracticeGroupDialog } from "@/areas/practices/admin/practices/WorkspaceDeletePracticeGroupDialog";
@@ -85,22 +81,26 @@ import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidan
 import { usePracticeCatalogMutations } from "@/areas/practices/hooks/use-practice-catalog-mutations";
 import { usePracticeCatalogReset } from "@/areas/practices/hooks/use-practice-catalog-reset";
 import { usePracticeEditor } from "@/areas/practices/hooks/use-practice-editor";
-import { combineReadFailures, panelState } from "@/components/common/panel-state";
-import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import {
 	type DetailStackEntry,
 	detailStackKey,
 	parseDetailStack,
-} from "@/components/layout/detail-drawer/detail-stack";
+} from "@/components/patterns/details/drawer/detail-stack";
 import {
 	type DetailDrawerLevel,
 	DetailDrawerStack,
-} from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
-import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+} from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import {
+	PRACTICE_SETUP_LEVEL_KINDS,
+	type PracticeSetupLevelKind,
+} from "@/components/practice-vocabulary/practice-setup-address";
+import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -108,7 +108,8 @@ import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isRecord } from "@/lib/is-record";
 import { workspaceAdminHead } from "@/lib/page-title";
-import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+import { combineReadFailures, panelState } from "@/lib/panel-state";
+import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { queryOperationId } from "@/lib/query-operation-id";
 import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -124,7 +125,7 @@ function headingInView() {
 
 const PracticeProposals = lazy(async () => import("./-PracticeProposals"));
 
-type LevelEntry = DetailStackEntry<(typeof DETAIL_LEVEL_KINDS)[number]>;
+type LevelEntry = DetailStackEntry<PracticeSetupLevelKind>;
 
 /** A level's payload, tagged by the kind of entry that produced it; a level not yet created has none. */
 type LevelPayload =
@@ -199,10 +200,10 @@ function adoptionAction(stale: boolean, adding: boolean) {
 
 /** A refusal removes the cached view even when another read has a retryable error. */
 function readFailure(reads: Parameters<typeof combineReadFailures>[0]) {
-	const failure = combineReadFailures(reads, (problem) => !queryErrorIsRetryable(problem));
+	const failure = combineReadFailures(reads, (problem) => !problemIsRetryable(problem));
 	return failure === undefined
 		? undefined
-		: { ...failure, refused: !queryErrorIsRetryable(failure.error) };
+		: { ...failure, refused: !problemIsRetryable(failure.error) };
 }
 
 interface PracticeSetupLevelProps {
@@ -222,7 +223,7 @@ function PracticeSetupLevel({ queryKey, query, children }: PracticeSetupLevelPro
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/")({
 	remountDeps: ({ params }) => params.workspaceSlug,
-	head: workspaceAdminHead("Practice setup"),
+	head: workspaceAdminHead(PAGE_LABELS["practice-setup"]),
 	validateSearch: practiceSetupSearchSchema,
 	search: { middlewares: [retainSearchParams(PRACTICE_SEARCH_PARAMS)] },
 	component: PracticeCatalogRoute,
@@ -275,7 +276,7 @@ function PracticeCatalogRoute() {
 
 	// Every open level owns its own preview query, keyed by that level's slug. Sharing one query per
 	// kind would let `?detail=practice:a&detail=practice:b` show a's definition while adding b.
-	const detailStack = parseDetailStack(detail, DETAIL_LEVEL_KINDS);
+	const detailStack = parseDetailStack(detail, PRACTICE_SETUP_LEVEL_KINDS);
 	const stackControls = useDetailStack();
 
 	const groupsOptions = listPracticeGroupsOptions({ path: { workspaceSlug } });
@@ -815,8 +816,7 @@ function PracticeCatalogRoute() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<ListChecks />}
-				title="Practice setup"
+				title={PAGE_LABELS["practice-setup"]}
 				headingId={HEADING_ID}
 				actions={
 					<WorkspaceCatalogUpdatesLink

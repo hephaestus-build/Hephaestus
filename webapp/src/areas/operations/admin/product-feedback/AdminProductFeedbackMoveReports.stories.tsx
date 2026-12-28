@@ -6,7 +6,6 @@ import { AdminProductFeedbackMoveReports } from "./AdminProductFeedbackMoveRepor
 const meta = preview.meta({
 	component: AdminProductFeedbackMoveReports,
 	args: { count: 3, reportIds: ["a", "b", "c"], moving: false, onMove: fn() },
-	tags: ["autodocs"],
 });
 
 export const Waiting = meta.story({

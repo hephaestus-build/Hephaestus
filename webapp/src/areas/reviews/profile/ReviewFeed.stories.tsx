@@ -20,7 +20,6 @@ const readyFeed = {
 
 const meta = preview.meta({
 	component: ReviewFeed,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: {
 		feed: readyFeed,
@@ -34,14 +33,14 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "View earlier reviews" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Show earlier reviews" })).toBeNull();
 	},
 });
 
 export const LoadMore = meta.story({
 	args: { feed: { ...readyFeed, hasMore: true } },
 	play: async ({ canvas, userEvent }) => {
-		const press = canvas.getByRole("button", { name: "View earlier reviews" });
+		const press = canvas.getByRole("button", { name: "Show earlier reviews" });
 		press.scrollIntoView();
 		await waitFor(async () => expect(onLoadMore).toHaveBeenCalled());
 		const before = onLoadMore.mock.calls.length;
@@ -69,7 +68,7 @@ export const LoadingMore = meta.story({
 export const LoadMoreFailed = meta.story({
 	args: { feed: { ...readyFeed, hasMore: true, loadMoreError: new Error("network") } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("We could not load earlier reviews.")).toBeVisible();
+		await expect(canvas.getByText("We could not load earlier reviews")).toBeVisible();
 		await expect(onLoadMore).not.toHaveBeenCalled();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(onLoadMore).toHaveBeenCalledOnce();
@@ -91,7 +90,7 @@ export const NoReviews = meta.story({
 	args: { feed: { ...readyFeed, reviews: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list", { name: "Reviews" })).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "View earlier reviews" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Show earlier reviews" })).toBeNull();
 	},
 });
 
@@ -117,7 +116,7 @@ export const NarrowedToNothingSoFar = meta.story({
 			canvas.getByRole("button", { name: "Show every review in this group" }),
 		).toBeVisible();
 		await waitFor(async () => expect(onLoadMore).toHaveBeenCalledOnce());
-		await expect(canvas.getByRole("button", { name: "View earlier reviews" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Show earlier reviews" })).toBeVisible();
 	},
 });
 

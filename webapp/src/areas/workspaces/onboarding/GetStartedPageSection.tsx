@@ -1,11 +1,13 @@
-import { useEffect, useRef } from "react";
+import { focusOnArrival } from "@/lib/focus-on-arrival";
 
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
 
 import { GetStartedList, type GetStartedState } from "./GetStarted";
 
 export interface GetStartedPageSectionProps {
+	/** Fragment target for the account menu link. */
+	id?: string;
 	state: GetStartedState;
 	/** The reader hid the offer on their pages. */
 	hidden: boolean;
@@ -20,25 +22,18 @@ export interface GetStartedPageSectionProps {
  * admin the workspace's setup, and the ways to learn, in the page's own flow. The account menu's Get started leads here (`#get-started`).
  */
 export function GetStartedPageSection({
+	id = "get-started",
 	state,
 	hidden,
 	onShow,
 	asked = false,
 }: GetStartedPageSectionProps) {
-	const heading = useRef<HTMLHeadingElement>(null);
-	// The section renders after the page's own read, so the browser's jump to the fragment has
-	// already passed when it arrives: it brings itself into view and takes focus, as a jump would.
-	useEffect(() => {
-		if (asked) {
-			heading.current?.focus();
-		}
-	}, [asked]);
 	return (
-		<PageLayout className="max-w-4xl px-6 pb-10">
-			<section id="get-started" aria-labelledby="get-started-title" className="flex flex-col gap-3">
+		<PageLayout width="focused" className="mt-8">
+			<section id={id} aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
 				<h2
-					ref={heading}
-					id="get-started-title"
+					ref={asked ? focusOnArrival : undefined}
+					id={`${id}-title`}
 					tabIndex={-1}
 					className="text-lg font-semibold focus-visible:outline-hidden"
 				>

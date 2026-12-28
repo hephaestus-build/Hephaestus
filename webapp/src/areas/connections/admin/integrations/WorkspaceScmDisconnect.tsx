@@ -2,13 +2,12 @@ import { useState } from "react";
 
 import type { DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import { type DisconnectTool, TOOL_WORDS } from "./disconnect-words";
 import { DisconnectDialog } from "./DisconnectDialog";
-import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
 type ScmTool = Extract<DisconnectTool, "GITHUB_APP" | "GITHUB_TOKEN" | "GITLAB">;
@@ -45,7 +44,7 @@ export function WorkspaceScmDisconnect({
 	return (
 		<Card>
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading>Disconnect {name}</WorkspaceIntegrationCardHeading>
+				<CardTitle render={<h2>Disconnect {name}</h2>} />
 				<CardDescription>
 					Stop syncing this workspace with {name} and erase the work that Hephaestus synced from it.
 					The workspace and its members stay. {INSTEAD[tool]}

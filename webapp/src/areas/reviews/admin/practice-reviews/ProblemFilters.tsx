@@ -1,9 +1,9 @@
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
-import { statusFacetOptions } from "@/components/common/status-def";
+import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
+import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
-import { listFacet } from "./AppliedFacetPills";
+import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import { hasObservationFilter, markFilterPills, type PracticeFacetOption } from "./ResultFilters";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { ProblemsSearch } from "./review-search";

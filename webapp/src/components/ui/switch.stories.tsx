@@ -1,6 +1,7 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { expectFocusRing } from "@/stories/focus";
 import { themeColor } from "@/stories/theme-color";
@@ -14,11 +15,26 @@ const SPINNER = '[data-slot="spinner"]';
  */
 const meta = preview.meta({
 	component: Switch,
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
-	args: { "aria-label": "Show contributors", onCheckedChange: fn() },
+	parameters: {
+		layout: "padded",
+	},
+	args: {
+		size: "default",
+		disabled: false,
+		readOnly: false,
+		pending: false,
+		onCheckedChange: fn(),
+	},
+	argTypes: { size: { control: "inline-radio", options: ["sm", "default"] } },
+	render: (args) => (
+		<Field orientation="horizontal" className="w-fit">
+			<FieldLabel>Show contributors</FieldLabel>
+			<Switch {...args} />
+		</Field>
+	),
 });
 
+/** Click the label or press Space on the switch to change the setting. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const control = canvas.getByRole("switch", { name: "Show contributors", checked: false });
@@ -35,13 +51,14 @@ export const Default = meta.story({
 		await userEvent.keyboard(" ");
 		await expect(control).toHaveAttribute("data-unchecked");
 		await expect(args.onCheckedChange).toHaveBeenCalledTimes(2);
+		await userEvent.click(canvas.getByText("Show contributors"));
+		await expect(control).toBeChecked();
 		await userEvent.tab();
 	},
 });
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -66,7 +83,7 @@ export const Pending = meta.story({
 export const RightToLeft = meta.story({
 	render: (args) => (
 		<div dir="rtl">
-			<Switch {...args} />
+			<Switch {...args} aria-label="Show contributors" />
 		</div>
 	),
 	play: async ({ canvas, userEvent }) => {

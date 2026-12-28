@@ -1,6 +1,6 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import type { Practice, PracticeDefinition } from "@/api/types.gen";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
@@ -13,6 +13,8 @@ import {
 	catalogOrigin,
 	chosenFeedbackMode,
 	inheritedFeedbackMode,
+} from "@/mocks/fixtures/practice";
+import {
 	mockGroups,
 	mockPracticeLongText,
 	mockPractices,
@@ -179,7 +181,6 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	tags: ["autodocs"],
 	render: (args) => (
 		<StatefulPatch initial={{ focusFilter: args.focusFilter, groups: args.groups }}>
 			{(view, patch) => (

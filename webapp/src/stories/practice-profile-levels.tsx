@@ -47,7 +47,7 @@ export const groupLevelExample = (level: GroupLevel) => <PracticeGroupDetailLeve
 export function ProfileGroupLevelExample({ nested }: { nested: boolean }) {
 	return (
 		<PracticeGroupDetailLevel
-			pending={false}
+			state={{ status: "ready" }}
 			nested={nested}
 			path={{ behind: [{ label: "Practice profile", depth: 0 }], onClose: noop }}
 			group={packagingGroup}
@@ -55,8 +55,6 @@ export function ProfileGroupLevelExample({ nested }: { nested: boolean }) {
 			practices={detailPractices}
 			{...fixtureGroupOverview(packagingGroup.slug)}
 			onOpenPractice={noop}
-			loading={false}
-			onRetry={noop}
 		/>
 	);
 }

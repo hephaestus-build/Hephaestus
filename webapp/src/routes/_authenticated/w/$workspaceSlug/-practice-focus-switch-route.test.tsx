@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import {
@@ -139,7 +139,7 @@ async function switchTo(
 	await screen.findByRole("dialog", { name: packagingGroup.name }, ROUTE_RENDER_WAIT);
 }
 
-describe("going between the Practice profile and Practices across the workspace", () => {
+describe("going between the Practice profile and Workspace practices", () => {
 	it("keeps one switch step and reuses loaded data on return", async () => {
 		const router = await openWorkspaceGroup();
 		const origin = router.history.length;

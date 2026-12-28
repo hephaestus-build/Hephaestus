@@ -39,7 +39,6 @@ const meta = preview.meta({
 		layout: "padded",
 		chromatic: { viewports: [320, 768, 1440] },
 	},
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", results: reviewResults },
 	},

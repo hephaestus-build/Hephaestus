@@ -1,24 +1,27 @@
 import { PlugZapIcon, PlusIcon, RadioIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type {
-	SlackChannelCandidate as ApiSlackChannelCandidate,
-	SlackMonitoredChannel,
-} from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import type { SlackChannelCandidate, SlackMonitoredChannel } from "@/api/types.gen";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
-import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
+import {
+	TableSkeleton,
+	Table,
+	TableBody,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
+import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { ActivateChannelDialog } from "./slack-channels/ActivateChannelDialog";
 import { AddChannelDialog, type AddChannelDialogProps } from "./slack-channels/AddChannelDialog";
@@ -27,14 +30,9 @@ import type { SlackConsentTarget } from "./slack-channels/consent-terms";
 import { RemoveChannelAlertDialog } from "./slack-channels/RemoveChannelAlertDialog";
 import { SlackChannelRow } from "./slack-channels/SlackChannelRow";
 import { swallow } from "./swallow";
-import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 
 /** Takes focus when a removed channel takes its row. */
 const CHANNELS_HEADING_ID = "slack-channels-heading";
-
-export type { SlackConsentState, SlackConsentTarget } from "./slack-channels/consent-terms";
-
-export type SlackChannelCandidate = ApiSlackChannelCandidate;
 
 /** Shared by the loading and loaded states so the header doesn't materialise on resolve. */
 function ChannelsTableHeader() {
@@ -58,16 +56,7 @@ export interface WorkspaceSlackChannelsSettingsProps {
 	hasSlackConnection: boolean;
 	channels: SlackMonitoredChannel[];
 	channelCandidates: readonly SlackChannelCandidate[];
-	loading: boolean;
-	/** The channel list could not be read — show why instead of the empty state. */
-	isError?: boolean;
-	/** The thrown error behind `isError`, when the container has it; feeds the alert's detail. */
-	error?: unknown;
-	/** Re-run the failed channel list query. */
-	onRetry?: () => void;
-	pending: boolean;
-	/** Reading the channels again failed; the channels last read stay, with the failure above them. */
-	refreshFailure?: RefreshFailure;
+	state: RetainedReadState;
 	/** The channels Slack lists for the picker are still loading. */
 	candidatesLoading?: boolean;
 	/** The channels Slack lists for the picker could not be read; a pasted reference still works. */
@@ -137,12 +126,7 @@ export function WorkspaceSlackChannelsSettings({
 	hasSlackConnection,
 	channels,
 	channelCandidates,
-	loading,
-	isError = false,
-	error,
-	onRetry,
-	pending,
-	refreshFailure,
+	state,
 	candidatesLoading = false,
 	candidatesFailure,
 	onRegisterChannel,
@@ -160,9 +144,11 @@ export function WorkspaceSlackChannelsSettings({
 		<>
 			<Card>
 				<CardHeader>
-					<WorkspaceIntegrationCardHeading id={CHANNELS_HEADING_ID} tabIndex={-1}>
-						Slack channel monitoring
-					</WorkspaceIntegrationCardHeading>
+					<CardTitle
+						id={CHANNELS_HEADING_ID}
+						tabIndex={-1}
+						render={<h2>Slack channel monitoring</h2>}
+					/>
 					<CardDescription>
 						Hephaestus reads the messages in monitored channels, including{" "}
 						<strong>recent ones from before activation</strong>, and uses AI to record practice
@@ -194,12 +180,7 @@ export function WorkspaceSlackChannelsSettings({
 
 					<ChannelsContent
 						hasSlackConnection={hasSlackConnection}
-						loading={loading}
-						isError={isError}
-						error={error}
-						pending={pending}
-						onRetry={onRetry}
-						refreshFailure={refreshFailure}
+						state={state}
 						hasChannels={channels.length > 0}
 						onAddChannel={() => setAddOpen(true)}
 					>
@@ -295,58 +276,44 @@ export function WorkspaceSlackChannelsSettings({
 
 function ChannelsContent({
 	hasSlackConnection,
-	loading,
-	isError,
-	error,
-	onRetry,
-	pending,
-	refreshFailure,
+	state,
 	hasChannels,
 	onAddChannel,
 	children,
-}: Pick<
-	WorkspaceSlackChannelsSettingsProps,
-	"hasSlackConnection" | "loading" | "error" | "onRetry" | "pending" | "refreshFailure"
-> & {
-	isError: boolean;
+}: Pick<WorkspaceSlackChannelsSettingsProps, "hasSlackConnection" | "state"> & {
 	hasChannels: boolean;
 	onAddChannel: () => void;
 	children: ReactNode;
 }): ReactNode {
 	if (!hasSlackConnection) {
 		return (
-			<Empty>
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<PlugZapIcon />
-					</EmptyMedia>
-					<EmptyTitle>Connect Slack to monitor channels</EmptyTitle>
-					<EmptyDescription>
-						Channel monitoring needs an installed Slack app. Connect a Slack workspace in the Slack
-						integration card above, then add the channels that Hephaestus should read.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
-		);
-	}
-	if (loading) {
-		return (
-			<Table aria-label="Slack channels">
-				<ChannelsTableHeader />
-				<TableRowsSkeleton columns={["w-32", "w-16", "w-12", "w-20", null]} rows={3} />
-			</Table>
-		);
-	}
-	if (isError) {
-		return (
-			<QueryErrorAlert
-				error={error}
-				title="We could not load the monitored channels"
-				pending={pending}
-				onRetry={onRetry}
+			<EmptyState
+				variant="plain"
+				icon={<PlugZapIcon />}
+				title="Connect Slack to monitor channels"
+				description="Channel monitoring needs an installed Slack app. Connect a Slack workspace in the Slack integration card above, then add the channels that Hephaestus should read."
 			/>
 		);
 	}
+	if (state.status === "loading") {
+		return (
+			<Table aria-busy aria-label="Slack channels">
+				<ChannelsTableHeader />
+				<TableSkeleton columns={["w-32", "w-16", "w-12", "w-20", null]} rows={3} />
+			</Table>
+		);
+	}
+	if (state.status === "error") {
+		return (
+			<QueryErrorAlert
+				error={state.error}
+				title="We could not load the monitored channels"
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		);
+	}
+	const { refreshFailure } = state;
 	const refreshAlert = refreshFailure !== undefined && (
 		<QueryErrorAlert title="The monitored channels may be out of date" {...refreshFailure} />
 	);
@@ -354,25 +321,18 @@ function ChannelsContent({
 		return (
 			<>
 				{refreshAlert}
-				<Empty>
-					<EmptyHeader>
-						<EmptyMedia variant="icon">
-							<RadioIcon />
-						</EmptyMedia>
-						<EmptyTitle>No channels monitored yet</EmptyTitle>
-						<EmptyDescription>
-							Add a Slack channel so that Hephaestus reviews its conversations. Their authors see
-							the observations on their Practice profile, not in the channel. Monitoring begins only
-							when you activate the channel.
-						</EmptyDescription>
-					</EmptyHeader>
-					<EmptyContent>
+				<EmptyState
+					variant="plain"
+					icon={<RadioIcon />}
+					title="No channels monitored yet"
+					description="Add a Slack channel so that Hephaestus reviews its conversations. Their authors see the observations on their Practice profile, not in the channel. Monitoring begins only when you activate the channel."
+					action={
 						<Button size="sm" onClick={onAddChannel}>
 							<PlusIcon className="size-4" />
 							Add channel
 						</Button>
-					</EmptyContent>
-				</Empty>
+					}
+				/>
 			</>
 		);
 	}

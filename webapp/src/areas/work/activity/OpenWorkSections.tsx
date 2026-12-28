@@ -1,16 +1,17 @@
 import { CheckCircleIcon } from "@primer/octicons-react";
 import { cn } from "cn";
-import { ChevronRightIcon } from "lucide-react";
+import { ItemGroup } from "@/components/ui/item";
+import { WorkLogRowsSkeleton } from "./ActivityWorkLog";
+
 import type { OpenWork, WorkItem, WorkItemList } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { GitLabCheckCircleIcon } from "@/components/icons/gitlab-icons";
-import { Section, sectionTitleVariants } from "@/components/layout/Section";
+import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
+import type { PanelState } from "@/lib/panel-state";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import { andList } from "@/lib/text";
 
@@ -91,7 +92,7 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 									Nothing needs you
 								</p>
 								{/* The server leaves out work whose repository it cannot confirm, and does not say so. */}
-								<p>Hephaestus lists only work in repositories that it can confirm you may read.</p>
+								<p>Hephaestus checks your access to each repository before showing its work.</p>
 							</div>
 						)}
 						<WaitingOnOthers
@@ -192,14 +193,10 @@ function WaitingOnOthers({ items, ...rest }: Omit<GroupListsProps, "groups">) {
 	}
 	return (
 		<Collapsible>
-			<CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group -ml-2" />}>
-				<ChevronRightIcon
-					aria-hidden
-					className="size-4 transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
-				/>
+			<CollapsibleSummary>
 				Waiting on others
 				<span className="text-muted-foreground tabular-nums">· {count}</span>
-			</CollapsibleTrigger>
+			</CollapsibleSummary>
 			<CollapsibleContent className="space-y-4 pt-2">
 				<GroupLists groups={WAITING} items={items} {...rest} />
 			</CollapsibleContent>
@@ -225,7 +222,7 @@ function WorkList({
 		return <p className="text-sm text-muted-foreground">{empty}</p>;
 	}
 	return (
-		<ul className="overflow-hidden rounded-xl border bg-card">
+		<ItemGroup variant="outline" render={<ul />}>
 			{items.map((work) => (
 				<WorkItemRow
 					key={work.id}
@@ -240,7 +237,7 @@ function WorkList({
 					}
 				/>
 			))}
-		</ul>
+		</ItemGroup>
 	);
 }
 
@@ -251,21 +248,7 @@ function GroupSkeleton({ rows }: { rows: number }) {
 			<span className="sr-only">Loading open work…</span>
 			<div aria-hidden className="space-y-2">
 				<Skeleton className="h-4 w-36" />
-				<div className="overflow-hidden rounded-xl border bg-card">
-					{Array.from({ length: rows }, (_, index) => (
-						<div
-							key={index}
-							className="flex items-start gap-2.5 border-b px-3 py-2.5 last:border-b-0"
-						>
-							<Skeleton className="size-4 rounded-full" />
-							<div className="flex-1 space-y-2">
-								<Skeleton className="h-4 w-3/4" />
-								<Skeleton className="h-3 w-1/3" />
-							</div>
-							<Skeleton className="size-6 rounded-full" />
-						</div>
-					))}
-				</div>
+				<WorkLogRowsSkeleton rows={rows} />
 			</div>
 		</div>
 	);

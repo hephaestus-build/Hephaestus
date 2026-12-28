@@ -1,27 +1,22 @@
 import { format } from "date-fns";
-import { AlertCircleIcon, DatabaseIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
-import { Fragment, useState } from "react";
+import { DatabaseIcon, TriangleAlertIcon } from "lucide-react";
+import { useState } from "react";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import { cn } from "cn";
 import type { SyncResourceCount, SyncResourceState } from "@/api/types.gen";
-import { FOCUS_RING } from "@/components/common/focus";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { SortButton } from "@/components/common/SortButton";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { TipPopover } from "@/components/patterns/content/TipPopover";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { FOCUS_RING } from "@/components/ui/focus";
+import { SearchInput } from "@/components/ui/input-group";
+import { PopoverTitle } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -34,7 +29,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { andList, hasText } from "@/lib/text";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
+import { SyncErrorTip } from "./SyncErrorTip";
 
 import { freshnessTone, stateLabel } from "./sync-format";
 
@@ -44,7 +40,7 @@ type ClassKey = SyncResourceCount["key"];
  * The count columns, in reading order, and the fold from wire classes to them. A column folds more
  * than one class only for Comments, where the issue/review split is an implementation detail of the
  * mirror rather than a distinction an admin acts on — the two are the same pipeline in the same
- * repository, and the split is still spelled out in the cell's tooltip so a stalled half is never
+ * repository, and the split is still spelled out in the cell's popover so a stalled half is never
  * hidden.
  */
 const CLASS_COLUMNS = [
@@ -115,7 +111,7 @@ function untrackedLabelsOf(resource: SyncResourceState): string[] {
  *
  * This is the one real per-class failure the counts cannot show — the resource's headline `lastSyncedAt`
  * is the newest of its watermarks, so a repository whose PRs stopped days ago still reads "minutes ago".
- * A marker in the freshness cell restores the fact the rollup hides; the hover names the laggard.
+ * A marker in the freshness cell restores the fact the rollup hides; the popover names the laggard.
  */
 function hasWatermarkDivergence(resource: SyncResourceState): boolean {
 	return (
@@ -206,52 +202,6 @@ function compareResources(
 	return sortState.dir === "asc" ? delta : -delta;
 }
 
-/**
- * A sortable column header. Three clicks cycle a column: default direction, its opposite, then back to
- * the triage default. The `aria-sort` on the cell keeps the state legible to assistive tech.
- */
-function SortableHeadCell({
-	label,
-	sortKey,
-	align = "left",
-	className,
-	sortState,
-	onSort,
-}: {
-	label: string;
-	sortKey: SortKey;
-	align?: "left" | "right";
-	className?: string;
-	sortState: SortState | null;
-	onSort?: (key: SortKey) => void;
-}) {
-	const active = sortState?.key === sortKey;
-	let ariaSort: "ascending" | "descending" | "none" = "none";
-	if (active) {
-		ariaSort = sortState.dir === "asc" ? "ascending" : "descending";
-	}
-
-	if (!onSort) {
-		return (
-			<TableHead className={cn("capitalize", align === "right" && "text-right", className)}>
-				{label}
-			</TableHead>
-		);
-	}
-
-	return (
-		<TableHead aria-sort={ariaSort} className={cn(align === "right" && "text-right", className)}>
-			<SortButton
-				sorted={active ? sortState.dir : false}
-				onToggle={() => onSort(sortKey)}
-				reverse={align === "right"}
-			>
-				<span className="capitalize">{label}</span>
-			</SortButton>
-		</TableHead>
-	);
-}
-
 function ResourcesTableHeader({
 	columns,
 	resourceNoun,
@@ -263,30 +213,24 @@ function ResourcesTableHeader({
 	sortState?: SortState | null;
 	onSort?: (key: SortKey) => void;
 }) {
+	const sort = (key: SortKey) =>
+		onSort && {
+			direction: sortState?.key === key ? sortState.dir : (false as const),
+			onToggle: () => onSort(key),
+		};
 	return (
 		<TableHeader sticky>
-			<TableRow>
-				<SortableHeadCell
-					label={resourceNoun}
-					sortKey="name"
-					sortState={sortState}
-					onSort={onSort}
-				/>
-				<SortableHeadCell
-					label="Last synced"
-					sortKey="lastSynced"
-					sortState={sortState}
-					onSort={onSort}
-				/>
+			<TableRow variant="static">
+				<TableHead scope="col" sort={sort("name")}>
+					<span className="capitalize">{resourceNoun}</span>
+				</TableHead>
+				<TableHead scope="col" sort={sort("lastSynced")}>
+					Last synced
+				</TableHead>
 				{columns.map((column) => (
-					<SortableHeadCell
-						key={column.key}
-						label={column.label}
-						sortKey={column.key}
-						align="right"
-						sortState={sortState}
-						onSort={onSort}
-					/>
+					<TableHead key={column.key} scope="col" numeric sort={sort(column.key)}>
+						<span className="capitalize">{column.label}</span>
+					</TableHead>
 				))}
 				<TableHead className="w-0 text-right">
 					<span className="sr-only">Error</span>
@@ -300,8 +244,8 @@ function ResourcesTableHeader({
  * Name, external id and — while one is running — the backfill.
  *
  * SCM providers set `name` and `externalId` to the same `nameWithOwner`, so the secondary line and the
- * hover's mono line are printed only when they genuinely differ (Slack's `#channel` vs its id, Outline's
- * title vs its collection id). The id is never lost — the hover still carries it — only not repeated.
+ * popover's mono line are printed only when they genuinely differ (Slack's `#channel` vs its id, Outline's
+ * title vs its collection id). The id is never lost — the popover still carries it — only not repeated.
  */
 function ResourceNameCell({
 	resource,
@@ -317,63 +261,57 @@ function ResourceNameCell({
 
 	return (
 		<TableCell>
-			<HoverCard>
-				<HoverCardTrigger
-					render={
-						<button
-							type="button"
-							className={cn("block min-w-0 cursor-help rounded-sm text-left", FOCUS_RING)}
-						/>
-					}
-				>
-					<span className="flex items-center gap-1.5">
-						<StatusDot state={resource.state} />
-						<span className="max-w-[26ch] truncate font-medium">{resource.name}</span>
-					</span>
-					{showExternalId && (
-						<span className="block max-w-[26ch] truncate font-mono text-xs text-muted-foreground">
-							{resource.externalId}
-						</span>
-					)}
-				</HoverCardTrigger>
-				<HoverCardContent className="w-80 space-y-1.5">
-					<p className="font-medium wrap-anywhere">{resource.name}</p>
-					{showExternalId && (
-						<p className="font-mono text-xs wrap-anywhere text-muted-foreground">
-							{resource.externalId}
-						</p>
-					)}
-					<dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1 text-muted-foreground">
-						<dt>State</dt>
-						<dd className="text-foreground">{stateLabel(resource.state)}</dd>
-						{resource.itemCount != null && (
-							<>
-								<dt>Records</dt>
-								<dd className="text-foreground tabular-nums">{formatNumber(resource.itemCount)}</dd>
-							</>
+			<TipPopover
+				trigger={
+					<button
+						type="button"
+						className={cn("block min-h-6 min-w-0 cursor-pointer rounded-sm text-start", FOCUS_RING)}
+					/>
+				}
+				content={
+					<div className="space-y-1.5 tabular-nums">
+						<PopoverTitle>{resource.name}</PopoverTitle>
+						{showExternalId && (
+							<p className="font-mono text-xs wrap-anywhere text-muted-foreground">
+								{resource.externalId}
+							</p>
 						)}
-						{resource.upstreamCount != null && (
-							<>
-								<dt>Upstream</dt>
-								<dd className="text-foreground tabular-nums">
+						<DescriptionList variant="compact">
+							<DescriptionListRow label="State">{stateLabel(resource.state)}</DescriptionListRow>
+							{resource.itemCount != null && (
+								<DescriptionListRow label="Records">
+									{formatNumber(resource.itemCount)}
+								</DescriptionListRow>
+							)}
+							{resource.upstreamCount != null && (
+								<DescriptionListRow label="Upstream">
 									{formatNumber(resource.upstreamCount)} records
-								</dd>
-							</>
+								</DescriptionListRow>
+							)}
+							{completedThrough && (
+								<DescriptionListRow label="Backfilled to">
+									{absolute(completedThrough)}
+								</DescriptionListRow>
+							)}
+						</DescriptionList>
+						{!completedThrough && !isBackfillingRow && (
+							<p className="text-xs text-muted-foreground">
+								No backfill has run for this {resourceNoun}.
+							</p>
 						)}
-						{completedThrough && (
-							<>
-								<dt>Backfilled to</dt>
-								<dd className="text-foreground tabular-nums">{absolute(completedThrough)}</dd>
-							</>
-						)}
-					</dl>
-					{!completedThrough && !isBackfillingRow && (
-						<p className="text-xs text-muted-foreground">
-							No backfill has run for this {resourceNoun}.
-						</p>
-					)}
-				</HoverCardContent>
-			</HoverCard>
+					</div>
+				}
+			>
+				<span className="flex items-center gap-1.5">
+					<StatusDot state={resource.state} />
+					<span className="max-w-[26ch] truncate font-medium">{resource.name}</span>
+				</span>
+				{showExternalId && (
+					<span className="block max-w-[26ch] truncate font-mono text-xs text-muted-foreground">
+						{resource.externalId}
+					</span>
+				)}
+			</TipPopover>
 			{isBackfillingRow && (
 				<div className="mt-1 flex items-center gap-2">
 					<Progress
@@ -415,7 +353,7 @@ function StatusDot({ state }: { state: string }) {
 /**
  * The one freshness column: the resource's `lastSyncedAt`, toned by the freshness that the server gives.
  *
- * The hover carries the per-class watermarks that actually exist (issues, pull requests) and names the
+ * The popover carries the per-class watermarks that actually exist (issues, pull requests) and names the
  * classes that ride along with the same pass and keep none of their own — so a missing per-class time
  * never reads as "this class stopped". When the two tracked watermarks disagree, a marker warns that the
  * headline reading is newer than one of the classes behind it.
@@ -433,53 +371,52 @@ function LastSyncedCell({
 
 	return (
 		<TableCell>
-			<HoverCard>
-				<HoverCardTrigger
-					render={
-						<button
-							type="button"
-							className={cn(
-								"inline-flex cursor-help items-center gap-1 rounded-sm text-xs",
-								FOCUS_RING,
-							)}
-						/>
-					}
-				>
-					<RelativeTime
-						value={resource.lastSyncedAt}
-						tone={freshnessTone(resource.freshness)}
-						tooltip={false}
-						fallback="Never"
+			<TipPopover
+				trigger={
+					<button
+						type="button"
+						className={cn(
+							"inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-sm text-xs",
+							FOCUS_RING,
+						)}
 					/>
-					{divergent && (
-						<TriangleAlertIcon
-							className="size-3.5 text-warning"
-							aria-label="Some record types last synced longer ago than this"
-						/>
-					)}
-				</HoverCardTrigger>
-				<HoverCardContent className="w-80 space-y-1.5">
-					<p className="font-medium">Last synced</p>
-					{watermarks.length === 0 ? (
-						<p className="text-muted-foreground">This {resourceNoun} has not synced yet.</p>
-					) : (
-						<dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-							{watermarks.map((watermark) => (
-								<Fragment key={watermark.label}>
-									<dt className="text-muted-foreground">{watermark.label}</dt>
-									<dd className="text-foreground tabular-nums">{absolute(watermark.date)}</dd>
-								</Fragment>
-							))}
-						</dl>
-					)}
-					{untracked.length > 0 && (
-						<p className="text-xs text-muted-foreground">
-							No separate watermark is kept for {andList.format(untracked)}. The same sync pass
-							writes them.
-						</p>
-					)}
-				</HoverCardContent>
-			</HoverCard>
+				}
+				content={
+					<div className="space-y-1.5 tabular-nums">
+						<PopoverTitle>Last synced</PopoverTitle>
+						{watermarks.length === 0 ? (
+							<p className="text-muted-foreground">This {resourceNoun} has not synced yet.</p>
+						) : (
+							<DescriptionList variant="compact">
+								{watermarks.map((watermark) => (
+									<DescriptionListRow key={watermark.label} label={watermark.label}>
+										{absolute(watermark.date)}
+									</DescriptionListRow>
+								))}
+							</DescriptionList>
+						)}
+						{untracked.length > 0 && (
+							<p className="text-xs text-muted-foreground">
+								No separate watermark is kept for {andList.format(untracked)}. The same sync pass
+								writes them.
+							</p>
+						)}
+					</div>
+				}
+			>
+				<RelativeTime
+					value={resource.lastSyncedAt}
+					tone={freshnessTone(resource.freshness)}
+					tooltip={false}
+					fallback="Never"
+				/>
+				{divergent && (
+					<TriangleAlertIcon
+						className="size-3.5 text-warning"
+						aria-label="Some record types last synced longer ago than this"
+					/>
+				)}
+			</TipPopover>
 		</TableCell>
 	);
 }
@@ -488,7 +425,7 @@ function LastSyncedCell({
  * One class's count for one resource. A judgement earns colour, but a bare count does not — zero is
  * broken on some repositories and normal on others — so a zero (or an absent class) is a faint dot that
  * lets the real volumes pop rather than a tinted number. The Comments column spells its issue/review
- * split out in a tooltip.
+ * split out in a popover.
  */
 function ClassCountCell({
 	resource,
@@ -502,7 +439,7 @@ function ClassCountCell({
 
 	if (total === 0) {
 		return (
-			<TableCell className="text-right">
+			<TableCell className="text-end">
 				<span className="text-muted-foreground/50" aria-hidden>
 					·
 				</span>
@@ -513,9 +450,16 @@ function ClassCountCell({
 
 	if (members.length > 1) {
 		return (
-			<TableCell className="text-right">
-				<Tooltip>
-					<TooltipTrigger className="cursor-help tabular-nums">
+			<TableCell className="text-end">
+				<Tooltip toggleable type="description">
+					<TooltipTrigger
+						render={
+							<button
+								type="button"
+								className={cn("min-h-6 min-w-6 cursor-pointer rounded-sm tabular-nums", FOCUS_RING)}
+							/>
+						}
+					>
 						{formatNumber(total)}
 					</TooltipTrigger>
 					<TooltipContent>
@@ -530,32 +474,14 @@ function ClassCountCell({
 		);
 	}
 
-	return (
-		<TableCell numeric className="text-right">
-			{formatNumber(total)}
-		</TableCell>
-	);
+	return <TableCell numeric>{formatNumber(total)}</TableCell>;
 }
 
-/** The last error, as a read-only peek: it reveals, it does not act, and it traps no focus. */
 function ResourceErrorCell({ resource }: { resource: SyncResourceState }) {
 	return (
-		<TableCell className="text-right">
+		<TableCell className="text-end">
 			{hasText(resource.lastError) && (
-				<HoverCard>
-					<HoverCardTrigger
-						render={
-							<button
-								type="button"
-								aria-label={`Error for ${resource.name}`}
-								className={cn("inline-flex cursor-help rounded-sm", FOCUS_RING)}
-							/>
-						}
-					>
-						<AlertCircleIcon className="size-4 text-destructive" aria-hidden />
-					</HoverCardTrigger>
-					<HoverCardContent className="w-80 wrap-anywhere">{resource.lastError}</HoverCardContent>
-				</HoverCard>
+				<SyncErrorTip label={`Error for ${resource.name}`} message={resource.lastError} />
 			)}
 		</TableCell>
 	);
@@ -600,22 +526,34 @@ function TotalsFooter({
 						);
 					if (broken) {
 						return (
-							<TableCell key={column.key} className="text-right text-warning">
-								<Tooltip>
-									<TooltipTrigger className="inline-flex cursor-help items-center gap-1">
+							<TableCell key={column.key} className="text-end text-warning">
+								<Tooltip toggleable type="description">
+									<TooltipTrigger
+										render={
+											<button
+												type="button"
+												className={cn(
+													"inline-flex min-h-6 min-w-6 cursor-pointer items-center gap-1 rounded-sm",
+													FOCUS_RING,
+												)}
+											/>
+										}
+									>
 										<TriangleAlertIcon className="size-3.5" aria-hidden />
 										<span className="tabular-nums">0</span>
 									</TooltipTrigger>
 									<TooltipContent>
-										No {column.label.toLowerCase()} are mirrored in any {resourceNoun}. The{" "}
-										{column.label.toLowerCase()} pipeline may not be running.
+										<span>
+											No {column.label.toLowerCase()} are mirrored in any {resourceNoun}. The{" "}
+											{column.label.toLowerCase()} pipeline may not be running.
+										</span>
 									</TooltipContent>
 								</Tooltip>
 							</TableCell>
 						);
 					}
 					return (
-						<TableCell key={column.key} numeric className="text-right">
+						<TableCell key={column.key} numeric>
 							{formatNumber(sum)}
 						</TableCell>
 					);
@@ -628,13 +566,7 @@ function TotalsFooter({
 
 export interface WorkspaceSyncResourcesTableProps {
 	resources: SyncResourceState[];
-	loading?: boolean;
-	isError?: boolean;
-	error?: unknown;
-	onRetry?: () => void;
-	pending: boolean;
-	/** Reading the sync state again failed; the rows last read stay, with the failure above them. */
-	refreshFailure?: RefreshFailure;
+	state: RetainedReadState;
 	/** Controls the search when the caller owns it. Other callers search locally. */
 	search?: { query: string; onChange: (query: string) => void };
 	resourceNoun: string;
@@ -649,22 +581,13 @@ export interface WorkspaceSyncResourcesTableProps {
 }
 
 /**
- * The per-resource sync ledger: which repositories are current, how much of each class they mirror, and
- * — the failure this surface exists to catch — the fleet-level zero where one pipeline quietly stopped.
- *
- * Counts are the columns because counts are the abundant, real fact (all six SCM classes report a real
- * number, where only issues and pull requests carry a watermark). "0 comments next to 3,410 issues" is
- * the genuine silent-broken signal, and it reads across the whole fleet at once — triaged so the one
- * broken repository among seventy is row one, searchable, faceted by what needs attention, and totalled.
+ * Compare sync times and record counts across repositories, Slack channels or Outline collections.
+ * Select a name for backfill details or a timestamp for the last sync of each record type.
+ * The totals flag a pipeline that has no records where other types have many.
  */
 export function WorkspaceSyncResourcesTable({
 	resources,
-	loading = false,
-	isError = false,
-	error,
-	onRetry,
-	pending,
-	refreshFailure,
+	state,
 	search,
 	resourceNoun,
 	resourceNounPlural,
@@ -677,30 +600,31 @@ export function WorkspaceSyncResourcesTable({
 	const [facet, setFacet] = useState<"all" | "attention" | "fresh">("all");
 	const [sortState, setSortState] = useState<SortState | null>(null);
 
-	if (isError) {
+	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				error={error}
+				error={state.error}
 				title={`We could not load the ${resourceNoun} sync state`}
-				pending={pending}
-				onRetry={onRetry}
+				pending={state.pending}
+				onRetry={state.onRetry}
 			/>
 		);
 	}
 
-	if (loading) {
+	if (state.status === "loading") {
 		const columns = columnsFor(expectedClassKeys ?? []);
 		return (
-			<Table aria-label={resourceNounPlural}>
+			<Table aria-busy aria-label={resourceNounPlural}>
 				<ResourcesTableHeader columns={columns} resourceNoun={resourceNoun} />
-				<TableRowsSkeleton
-					columns={["w-40", "w-24", ...columns.map(() => "w-12"), null]}
+				<TableSkeleton
+					columns={["w-40", "w-24", ...columns.map(() => ({ width: "w-12", numeric: true })), null]}
 					rows={5}
 				/>
 			</Table>
 		);
 	}
 
+	const { refreshFailure } = state;
 	const refreshAlert = refreshFailure !== undefined && (
 		<QueryErrorAlert
 			title={`The ${resourceNoun} sync state may be out of date`}
@@ -713,17 +637,11 @@ export function WorkspaceSyncResourcesTable({
 			return refreshAlert;
 		}
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<DatabaseIcon />
-					</EmptyMedia>
-					<EmptyTitle>No {resourceNounPlural} synced yet</EmptyTitle>
-					<EmptyDescription>
-						Synced {resourceNounPlural} and their record counts appear here once a sync runs.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				icon={<DatabaseIcon />}
+				title={`No ${resourceNounPlural} synced yet`}
+				description={`Synced ${resourceNounPlural} and their record counts appear here once a sync runs.`}
+			/>
 		);
 	}
 
@@ -786,18 +704,13 @@ export function WorkspaceSyncResourcesTable({
 		<div className="space-y-3">
 			{refreshAlert}
 			<div className="flex flex-wrap items-center gap-3">
-				<InputGroup className="max-w-xs min-w-56 flex-1">
-					<InputGroupAddon>
-						<SearchIcon aria-hidden />
-					</InputGroupAddon>
-					<InputGroupInput
-						type="search"
-						value={query}
-						onChange={(event) => setQuery(event.target.value)}
-						placeholder={`Search ${resourceNounPlural}…`}
-						aria-label={`Search ${resourceNounPlural}`}
-					/>
-				</InputGroup>
+				<SearchInput
+					className="max-w-xs min-w-56 flex-1"
+					value={query}
+					onChange={(event) => setQuery(event.target.value)}
+					placeholder={`Search ${resourceNounPlural}…`}
+					aria-label={`Search ${resourceNounPlural}`}
+				/>
 
 				{attentionCount > 0 && (
 					<SegmentedControl

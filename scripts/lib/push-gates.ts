@@ -42,7 +42,6 @@ const componentChecks = [
 	"scripts/check-presentational-components.ts",
 	"scripts/check-webapp-areas.ts",
 	"scripts/check-theme-tokens.ts",
-	"scripts/owned-interaction-ledger.ts --check",
 	"scripts/check-story-prose.ts",
 	"scripts/check-story-states.ts",
 	"scripts/check-primitive-stories.ts",

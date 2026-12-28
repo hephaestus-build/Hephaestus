@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
-import { LegalLink } from "@/areas/accounts/auth/LegalLinks";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { LegalLink } from "@/components/patterns/access/LegalLinks";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { hasText } from "@/lib/text";
@@ -159,7 +159,7 @@ export function AuthErrorPage({ code, next }: AuthErrorPageProps) {
 			{/* This page is the failure message: announce it on arrival. */}
 			<Card className="w-full max-w-sm" role="alert">
 				<CardHeader>
-					<h1 className="type-display text-2xl">{title}</h1>
+					<h1 className="text-2xl type-display">{title}</h1>
 					<CardDescription>{description}</CardDescription>
 					{privacyContact === true && (
 						<CardDescription>

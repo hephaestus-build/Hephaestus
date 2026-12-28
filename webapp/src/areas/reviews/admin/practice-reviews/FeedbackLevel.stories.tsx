@@ -1,9 +1,9 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { FeedbackBasis, ReviewFeedbackDetail } from "@/api/types.gen";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
-import { ModelLinkHostsContext } from "@/components/common/model-links";
+import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -59,7 +59,7 @@ const UNKNOWN_ON_WORK_NOW =
 const meta = preview.meta({
 	component: FeedbackLevel,
 	loaders: [feedbackMarkdownLoader],
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	// A workspace page lists the hosts that model-written links may reach; here, the fixtures' hosts.
 	decorators: [
 		withPageBehind,
@@ -69,7 +69,7 @@ const meta = preview.meta({
 			</ModelLinkHostsContext>
 		),
 	],
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 	args: {
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		feedback: ready(reviewFeedbackDetail),

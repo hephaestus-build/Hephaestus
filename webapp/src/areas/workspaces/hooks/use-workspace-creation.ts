@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { getProvidersOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceProviders } from "@/api/types.gen";
-import type { WorkspaceCreation } from "@/components/common/NoWorkspace";
+import type { WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**

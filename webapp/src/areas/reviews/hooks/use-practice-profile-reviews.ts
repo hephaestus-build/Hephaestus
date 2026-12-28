@@ -16,13 +16,13 @@ import {
 	type ReviewTimeframe,
 } from "@/areas/reviews/practice-profile/practice-profile-search";
 import type { ProfileReviewListState } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
-import { type PanelState, panelState } from "@/components/common/panel-state";
-import { useNow } from "@/components/common/use-now";
 import {
 	feedbackPending,
 	type ReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
+import { useNow } from "@/hooks/use-now";
+import { type PanelState, panelState } from "@/lib/panel-state";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams, pageContents } from "@/runtime/tanstack-query/list-pages";
 import { BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";

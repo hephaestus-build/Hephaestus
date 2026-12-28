@@ -1,18 +1,10 @@
 import { type ReactNode, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
-import { getInitials } from "@/lib/avatar";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatNumber } from "@/lib/numbers";
-import { hasText } from "@/lib/text";
 
 import {
 	personLabel,
@@ -101,10 +93,10 @@ export function TeamProjectCard({
 				>
 					{team.members.map((member) => (
 						<li key={member.accountId} className="flex items-center gap-2 text-sm">
-							<Avatar className="size-6">
-								{hasText(member.avatarUrl) && <AvatarImage src={member.avatarUrl} alt="" />}
-								<AvatarFallback>{getInitials(member.displayName)}</AvatarFallback>
-							</Avatar>
+							<PersonAvatar
+								size="sm"
+								person={{ avatarUrl: member.avatarUrl, name: member.displayName }}
+							/>
 							<bdi className="min-w-0 flex-1 truncate">{personLabel(member)}</bdi>
 							<Button
 								variant="ghost"
@@ -129,13 +121,7 @@ export function TeamProjectCard({
 						>
 							<SelectValue placeholder="Choose a workspace member" />
 						</SelectTrigger>
-						<SelectContent aria-label={`Choose a member to add to Team ${team.name}`}>
-							{items.map((item) => (
-								<SelectItem key={item.value} value={item.value}>
-									{item.label}
-								</SelectItem>
-							))}
-						</SelectContent>
+						<SelectContent aria-label={`Choose a member to add to Team ${team.name}`} />
 					</Select>
 					<Button
 						variant="outline"

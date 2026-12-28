@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 
 import type { GroupRef } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
+import { InlineLink } from "@/components/ui/inline-link";
 
 import type { FeedbackTextSegment } from "./feedback-text";
 import { getGroupVisual, type GroupMark } from "./group-visuals";

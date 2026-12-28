@@ -1,39 +1,24 @@
 import { Link } from "@tanstack/react-router";
 import { MessageSquarePlus } from "lucide-react";
 import { useId, useState } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { EditProductFeedbackDraft, MyProductFeedback } from "@/api/types.gen";
-import { FEEDBACK_KIND_DEFS } from "@/areas/operations/admin/product-feedback/feedback-kind-defs";
-import { InlineLink } from "@/components/common/InlineLink";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Switch } from "@/components/ui/switch";
 import { hasText } from "@/lib/text";
+import { FEEDBACK_KIND_DEFS } from "./feedback-kind-defs";
 
 import { DraftingProgress } from "./DraftingProgress";
+import { FeedbackListSkeleton } from "./FeedbackListSkeleton";
 import { FiledIssue } from "./FiledIssue";
 import { ProductFeedbackDraftForm } from "./ProductFeedbackDraftForm";
 import { PublicHoldNotice } from "./PublicHoldNotice";
@@ -63,8 +48,6 @@ export interface MyProductFeedbackListProps {
 	onAllowPublicChange: (report: MyProductFeedback, allowPublic: boolean) => void;
 }
 
-const SKELETON_ROWS = 3;
-
 /**
  * The person's own reports, newest first, as the server orders them. Each row offers only the
  * changes its flags allow, so every state keeps its reverse: held → Keep private or Edit, public →
@@ -82,38 +65,15 @@ export function MyProductFeedbackList({ state, pending, ...actions }: MyProductF
 		);
 	}
 	if (state.status === "loading") {
-		return (
-			<ul className="flex flex-col gap-3" aria-busy>
-				{Array.from({ length: SKELETON_ROWS }, (_, index) => (
-					<li key={index}>
-						<Card>
-							<CardHeader>
-								<Skeleton className="h-5 w-48" />
-							</CardHeader>
-							<CardContent className="flex flex-col gap-2">
-								<Skeleton className="h-4 w-full" />
-								<Skeleton className="h-4 w-2/3" />
-							</CardContent>
-						</Card>
-					</li>
-				))}
-			</ul>
-		);
+		return <FeedbackListSkeleton />;
 	}
 	if (state.reports.length === 0) {
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<MessageSquarePlus />
-					</EmptyMedia>
-					<EmptyTitle>No reports yet</EmptyTitle>
-					<EmptyDescription>
-						Reports you send appear here with their status. Use Send feedback in the header to send
-						one.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				icon={<MessageSquarePlus />}
+				title="No reports yet"
+				description="Choose Send feedback in the header to report a problem or suggest a change. You can track each report here."
+			/>
 		);
 	}
 	return (
@@ -123,10 +83,7 @@ export function MyProductFeedbackList({ state, pending, ...actions }: MyProductF
 					Allow public on a private report lets the Hephaestus maintainers publish it as a public
 					issue. {SHARING_COPY.detail} Turning it on also makes public your default for new reports.
 					Turning it off changes only that report. Change your default in{" "}
-					<InlineLink
-						render={<Link to="/settings" hash="product-feedback" />}
-						className="underline"
-					>
+					<InlineLink render={<Link to="/settings" hash="product-feedback" />} tone="prose">
 						your settings
 					</InlineLink>
 					.
@@ -286,18 +243,13 @@ function MyProductFeedbackRow({
 									</Button>
 								}
 							/>
-							<AlertDialogContent>
-								<AlertDialogHeader>
-									<AlertDialogTitle>Make this issue private?</AlertDialogTitle>
-									<AlertDialogDescription>{SHARING_COPY.makePrivate}</AlertDialogDescription>
-								</AlertDialogHeader>
-								<AlertDialogFooter>
-									<AlertDialogCancel>Cancel</AlertDialogCancel>
-									<AlertDialogAction onClick={() => onMakePrivate(report)}>
-										Make private
-									</AlertDialogAction>
-								</AlertDialogFooter>
-							</AlertDialogContent>
+							<ConfirmDialogContent
+								title="Make this issue private?"
+								description={SHARING_COPY.makePrivate}
+								confirmVariant="default"
+								confirmLabel="Make private"
+								onConfirm={() => onMakePrivate(report)}
+							/>
 						</AlertDialog>
 					)}
 				</CardFooter>

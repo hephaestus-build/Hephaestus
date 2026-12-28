@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
-import { InlineLink } from "@/components/common/InlineLink";
-import { statusToneClass } from "@/components/common/status-def";
+import { statusToneClass } from "@/components/patterns/status/status-def";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { exactCount, type ShownSum, sumText } from "@/lib/small-counts";
 

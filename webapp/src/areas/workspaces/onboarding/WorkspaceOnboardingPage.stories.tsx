@@ -1,6 +1,7 @@
 import { checkPattern } from "@ui-sdk/core/testing";
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { withStandardPage } from "@/stories/decorators";
 
 import type {
 	WorkspaceAiModel,
@@ -85,8 +86,9 @@ const ready = {
 
 /** Equal, unselected choices; saving AI preferences never depends on connecting accounts. */
 const meta = preview.meta({
+	decorators: [withStandardPage],
 	component: WorkspaceOnboardingPage,
-	tags: ["autodocs"],
+	tags: ["page"],
 	parameters: { layout: "fullscreen" },
 	args: { state: ready },
 	render: (args) => <Harness {...args} />,
@@ -164,14 +166,12 @@ export const Default = meta.story({
 		if (!first || !second || !third) {
 			throw new Error("Expected three cards");
 		}
-		await expect(first.top).toBe(second.top);
-		await expect(second.top).toBe(third.top);
-		for (const dimension of ["AI help", "Your own questions use", "Your own questions go to"]) {
-			const rows = canvas.getAllByText(dimension);
-			await expect(rows).toHaveLength(3);
-			await expect(rows[0]?.getBoundingClientRect().top).toBe(rows[1]?.getBoundingClientRect().top);
-			await expect(rows[1]?.getBoundingClientRect().top).toBe(rows[2]?.getBoundingClientRect().top);
-		}
+		await expect(second.top).toBeGreaterThan(first.bottom);
+		await expect(third.top).toBeGreaterThan(second.bottom);
+		const labels = ["In-house", "Cloud", "No AI"].map(
+			(text) => canvas.getByText(text).getBoundingClientRect().left,
+		);
+		await expect(new Set(labels).size).toBe(1);
 		// An answer permits models; it does not make one stronger or faster.
 		await expect(canvas.queryByText("Speed")).toBeNull();
 		for (const radio of radios) {
@@ -183,7 +183,9 @@ export const Default = meta.story({
 export const RequiredChoice = meta.story({
 	args: { state: { ...ready, data: { ...welcome, links: [] }, onSubmit: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
-		const group = canvas.getByRole("radiogroup", { name: "Which AI may answer your questions?" });
+		const group = canvas.getByRole("radiogroup", {
+			name: "Which AI can answer your questions and review your work?",
+		});
 		const save = canvas.getByRole("button", { name: "Save AI choice" });
 		const message = "Choose an AI option before saving.";
 		await expect(canvas.queryByText(message)).toBeNull();
@@ -208,14 +210,11 @@ export const RequiredChoice = meta.story({
 
 export const FirstVisit = meta.story({
 	play: async ({ canvas }) => {
-		for (const name of [IN_HOUSE, CLOUD, CLOUD, NO_AI]) {
+		for (const name of [IN_HOUSE, CLOUD, NO_AI]) {
 			await expect(canvas.getByRole("radio", { name })).not.toBeChecked();
 		}
 		await expect(canvas.getByRole("heading", { level: 1, name: "Your AI choice" })).toBeVisible();
-		canvas.getByText("Hephaestus says:");
-		await expect(
-			canvas.getByText("Compare the three below. Any answer is fine, including none."),
-		).toBeVisible();
+		await expect(canvas.getByText("Choose an answer to continue.")).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: /Connect your accounts/u })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Skip for now" })).toBeEnabled();
 	},
@@ -226,13 +225,11 @@ export const AnswerAndContinue = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
-		const models = canvas.getByRole("region", { name: "Cloud models in Engineering" });
+		const models = canvas.getByRole("region", { name: "Models in Engineering" });
 		await expect(models).toHaveTextContent("GPT-5");
 		await expect(models).toHaveTextContent("OpenAI");
 		await expect(within(models).getByText("Cloud")).toBeVisible();
-		await expect(
-			canvas.getByText("Select Save AI choice to apply your choice in every workspace."),
-		).toBeVisible();
+		await expect(canvas.getByText(/Your choice applies to all your workspaces/u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeEnabled();
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("CLOUD");
@@ -243,9 +240,9 @@ export const NoAi = meta.story({
 	args: { state: { ...ready, data: { ...welcome, links: [] } } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toHaveAccessibleName(
-			/No AI.*Hephaestus without AI.*No new AI requests.*Your own questions go to Nowhere/u,
+			/No AI.*No answers and no reviews of your work/u,
 		);
-		await expect(canvas.queryByRole("region", { name: /models in Engineering/u })).toBeNull();
+		await expect(canvas.queryByRole("region", { name: /Models in Engineering/u })).toBeNull();
 		await userEvent.click(canvas.getByRole("radio", { name: NO_AI }));
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("NO_AI");
@@ -299,19 +296,14 @@ export const WorkspaceModels = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const models = canvas.getByRole("region", { name: "Cloud models in Engineering" });
+		const models = canvas.getByRole("region", { name: "Models in Engineering" });
 		await expect(models).toHaveTextContent("Qwen3");
 		await expect(models).toHaveTextContent("gpt-6-luna");
 		await expect(models).toHaveTextContent("OpenAI · through Microsoft Azure");
 		await expect(models).toHaveTextContent("Team model");
 		await expect(models.querySelectorAll("img")).toHaveLength(4);
-		const cloud = canvas.getByRole("radio", { name: CLOUD });
-		// The card leads with the model a cloud request reaches first, not the first one listed.
-		await expect(cloud).toHaveAccessibleName(/gpt-6-luna through Microsoft Azure \+2 more models/u);
-		const model = cloud.querySelector('[data-slot="ai-choice-model"]');
-		await expect(model?.querySelectorAll("img")).toHaveLength(2);
-		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
-		await expect(inHouse).toHaveAccessibleName(/Qwen3 through Logos/u);
+		await expect(within(models).getAllByRole("listitem")).toHaveLength(3);
+		await expect(canvas.getAllByText("gpt-6-luna")).toHaveLength(1);
 	},
 });
 
@@ -324,7 +316,7 @@ const SHARED_IN_HOUSE_MODEL = {
 
 /**
  * Both answers that permit AI can reach the same in-house model: an answer sets which models may
- * handle your work, not which one runs. The two cards differ only in what each answer permits.
+ * handle your work, not which one runs. The model list follows the selection.
  */
 export const SameModelUnderBothAnswers = meta.story({
 	args: {
@@ -353,17 +345,14 @@ export const SameModelUnderBothAnswers = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
 		const cloud = canvas.getByRole("radio", { name: CLOUD });
-		for (const radio of [inHouse, cloud]) {
-			await expect(radio).toHaveAccessibleName(/Qwen3\.5 through Logos/u);
-		}
-		await expect(inHouse).toHaveAccessibleName(
-			/Your own questions use Only in-house models Your own questions go to Only your organization/u,
+		await userEvent.click(inHouse);
+		await expect(canvas.getByRole("region", { name: "Models in Engineering" })).toHaveTextContent(
+			"Qwen3.5",
 		);
-		await expect(cloud).toHaveAccessibleName(
-			/Your own questions use In-house and cloud models Your own questions go to Your organization or a cloud provider/u,
-		);
+		await expect(inHouse).toHaveAccessibleName(/Only models your organization runs/u);
+		await expect(cloud).toHaveAccessibleName(/a cloud provider/u);
 		await userEvent.click(cloud);
-		const models = canvas.getByRole("region", { name: "Cloud models in Engineering" });
+		const models = canvas.getByRole("region", { name: "Models in Engineering" });
 		await expect(models).toHaveTextContent("Qwen3.5");
 		// The admin's declaration still says where this model runs, whichever answer reaches it.
 		await expect(within(models).getByText("In-house")).toBeVisible();
@@ -403,7 +392,7 @@ export const ProviderOperatedLogos = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const models = canvas.getByRole("region", { name: "Cloud models in Engineering" });
+		const models = canvas.getByRole("region", { name: "Models in Engineering" });
 		await expect(models).toHaveTextContent("Qwen3");
 		await expect(models).toHaveTextContent("through Logos");
 		// Logos is where the requests go; the admin's declaration, not the mark, makes it cloud.
@@ -434,12 +423,15 @@ export const RightToLeft = meta.story({
 		),
 	],
 	play: async ({ canvas, userEvent }) => {
-		const group = canvas.getByRole("radiogroup", { name: "Which AI may answer your questions?" });
+		const group = canvas.getByRole("radiogroup", {
+			name: "Which AI can answer your questions and review your work?",
+		});
 		await expect(group).toHaveAttribute("data-agent-hidden");
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
 		const cloud = canvas.getByRole("radio", { name: CLOUD });
-		await expect(inHouse.getBoundingClientRect().left).toBeGreaterThan(
-			cloud.getBoundingClientRect().left,
+		await expect(inHouse.getBoundingClientRect().right).toBe(cloud.getBoundingClientRect().right);
+		await expect(inHouse.getBoundingClientRect().bottom).toBeLessThan(
+			cloud.getBoundingClientRect().top,
 		);
 		inHouse.focus();
 		await userEvent.keyboard("{ArrowLeft}");
@@ -458,11 +450,7 @@ export const RequiredLinkOpen = meta.story({
 		const submit = canvas.getByRole("button", { name: "Save AI choice" });
 		await expectGenuinelyDisabled(submit);
 		await expect(submit).toHaveAccessibleDescription("Connect Slack to finish setup.");
-		await expect(
-			canvas.getByText(
-				"Your AI choice is set and holds in all your workspaces. Connect Slack and you’re in.",
-			),
-		).toBeVisible();
+		await expect(canvas.getByText("Connect Slack to finish setup.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		await expect(canvas.getByRole("button", { name: "Save and connect Slack" })).toHaveTextContent(
 			"Save and connect",
@@ -535,20 +523,10 @@ export const OptionUncovered = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
 		await expect(inHouse).toHaveAccessibleName(/Not set up in Engineering yet/u);
-		await expect(canvas.queryByText(/^Practice reviews do not run in Engineering/u)).toBeNull();
 		await expect(inHouse).not.toHaveAttribute("aria-disabled");
 		await userEvent.click(inHouse);
 		await expect(inHouse).toBeChecked();
-		await expect(
-			canvas.getByText(
-				"Practice reviews do not run in Engineering with this choice yet, and no model can answer your questions. Your choice still counts.",
-			),
-		).toBeVisible();
-		await expect(
-			canvas.getByText(
-				"That is not set up here yet. Nothing switches you elsewhere. Select Save AI choice to apply your choice in every workspace.",
-			),
-		).toBeVisible();
+		await expect(inHouse).toHaveAccessibleName(/You can still choose it/u);
 		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeEnabled();
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("IN_HOUSE_ONLY");
@@ -575,29 +553,16 @@ export const ConversationNotCovered = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(
-			canvas.getByText(
-				"Part of your choice is not set up here yet. Nothing switches you anywhere else.",
-			),
-		).toBeVisible();
-		await expect(
-			canvas.getByText(
-				"Practice reviews run in Engineering. No model can answer your questions with this choice here yet.",
-			),
-		).toBeVisible();
-		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
-		await expect(
-			canvas.getByText(
-				"Ask Hephaestus works in Engineering with this choice. Practice reviews do not run with it here yet.",
-			),
-		).toBeVisible();
+		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
+		const cloud = canvas.getByRole("radio", { name: CLOUD });
+		await expect(inHouse).toHaveAccessibleName(/Only practice reviews are set up in Engineering/u);
+		await expect(cloud).toHaveAccessibleName(/Only questions are set up in Engineering/u);
+		await userEvent.click(cloud);
+		await expect(cloud).toBeChecked();
 	},
 });
 
-/**
- * Only practice reviews have a model here: the page speaks for itself instead of Hephaestus, and no card
- * promises Hephaestus in this workspace. The answer still holds in every workspace.
- */
+/** This workspace has models for practice reviews only. */
 export const PracticeReviewsOnly = meta.story({
 	args: {
 		state: {
@@ -610,32 +575,20 @@ export const PracticeReviewsOnly = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.queryByText("Hephaestus says:")).toBeNull();
 		await expect(
 			canvas.getByText(
-				"Before you start in Engineering, one question. Your answer controls which AI may answer your questions to Hephaestus, in all your workspaces.",
+				"Set up Hephaestus for Engineering. Your choice applies to all your workspaces.",
 			),
 		).toBeVisible();
-		canvas.getByText(/Reviews in Engineering use the model that the workspace chose\./u);
+		canvas.getByText(/Team projects and reviews of teammates’ work use the workspace’s model\./u);
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
-		await expect(inHouse).toHaveAccessibleName(/AI help Practice feedback/u);
-		await expect(inHouse).not.toHaveAccessibleName(/Feedback and Hephaestus/u);
-		await expect(canvas.getByRole("radio", { name: NO_AI })).toHaveAccessibleName(
-			/AI help No new AI requests Your own questions use/u,
-		);
-		const narration = canvas.getByText(
-			"Compare the three below. Any answer is fine, including none.",
-		);
-		await expect(narration).toHaveAttribute("aria-live", "polite");
+		await expect(inHouse).toHaveAccessibleName(/Only practice reviews are set up in Engineering/u);
+		await expect(canvas.getByRole("radio", { name: NO_AI })).not.toHaveAccessibleName(/set up/u);
+		const hint = canvas.getByText("Choose an answer to continue.");
+		await expect(hint).toHaveAttribute("aria-live", "polite");
 		await userEvent.click(inHouse);
-		await expect(narration).toHaveTextContent(
-			"Select Save AI choice to apply your choice in every workspace.",
-		);
-		await expect(
-			canvas.getByText(
-				"Practice reviews run in Engineering. No model can answer your questions with this choice here yet.",
-			),
-		).toBeVisible();
+		await expect(hint).toBeEmptyDOMElement();
+		await expect(inHouse).toBeChecked();
 	},
 });
 
@@ -656,8 +609,7 @@ export const NothingSetUp = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/Your AI choice covers your own questions to Hephaestus\./u);
-		await expect(canvas.queryByText("Hephaestus says:")).toBeNull();
+		await expect(canvas.getAllByText(/Not set up in Engineering yet/u)).toHaveLength(2);
 	},
 });
 
@@ -683,9 +635,6 @@ export const SavedChoiceUncovered = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(
-			canvas.getByText("Your choice is not set up here yet. Nothing switches you anywhere else."),
-		).toBeVisible();
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
 		await userEvent.click(canvas.getByRole("radio", { name: NO_AI }));
@@ -707,18 +656,14 @@ export const ReturnVisit = meta.story({
 	},
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Your AI choice" })).toBeVisible();
-		await expect(
-			canvas.getByText("You chose In-house. Change it whenever you like."),
-		).toBeVisible();
+		await expect(canvas.getByText("Your choice applies to all your workspaces.")).toBeVisible();
 		const save = canvas.getByRole("button", { name: "Save AI choice" });
 		await expectGenuinelyDisabled(save);
-		await expect(save).toHaveAccessibleDescription(
-			"Applies in all your workspaces. You can change your answer at any time.",
-		);
+		await expect(save).toHaveAccessibleDescription("Current choice: In-house");
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		await expect(
 			canvas.getByText(
-				"Save to apply your new choice in every workspace. Requests already sent cannot be recalled.",
+				"Changes apply to future requests. Requests already sent cannot be recalled.",
 			),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("radio", { name: IN_HOUSE }));
@@ -742,14 +687,12 @@ export const ReturnVisitRequiredLinkOpen = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		const save = canvas.getByRole("button", { name: "Save AI choice" });
 		await expectGenuinelyDisabled(save);
-		await expect(save).toHaveAccessibleDescription(
-			"Applies in all your workspaces. You can change your answer at any time.",
-		);
+		await expect(save).toHaveAccessibleDescription("Current choice: In-house");
 		await expect(canvas.getByRole("button", { name: "Connect Slack" })).toBeEnabled();
 		await userEvent.click(canvas.getByRole("radio", { name: NO_AI }));
 		await expect(
 			canvas.getByText(
-				"Save to apply your new choice in every workspace. Requests already sent cannot be recalled.",
+				"Changes apply to future requests. Requests already sent cannot be recalled.",
 			),
 		).toBeVisible();
 		await expect(save).toBeEnabled();
@@ -790,11 +733,7 @@ export const OAuthReturnDone = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(
-				"Your accounts are connected. Head back to your workspace whenever you’re ready.",
-			),
-		).toBeVisible();
+		await expect(canvas.getByText("You can return to your workspace.")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Back to workspace" })).toBeEnabled();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
 	},
@@ -802,21 +741,17 @@ export const OAuthReturnDone = meta.story({
 
 /**
  * A member who answered in another workspace is never asked again: the saved answer is checked,
- * Hephaestus says it holds here, and only this workspace's required account link stands between them
+ * Only the required account link stands between them
  * and the workspace.
  */
 export const AnsweredElsewhere = meta.story({
 	args: { state: { ...ready, data: { ...welcome, aiChoice: "CLOUD", links: [slack] } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
-		await expect(
-			canvas.getByText(
-				"Your AI choice is set and holds in all your workspaces. Connect Slack and you’re in.",
-			),
-		).toBeVisible();
+		await expect(canvas.getByText("Connect Slack to finish setup.")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Connect Slack" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Skip for now" })).toHaveAccessibleDescription(
-			"Skipping does not save an answer selected above. Your saved choice (Cloud) stays in effect.",
+			"Skipping discards unsaved changes. Your saved choice (Cloud) stays in effect.",
 		);
 	},
 });
@@ -860,7 +795,7 @@ export const SaveFailed = meta.story({
 		const alert = canvas.getByRole("alert");
 		await expect(alert).toHaveTextContent("We could not save your AI choice");
 		await expect(alert).toHaveTextContent("Your choice could not be saved.");
-		await waitFor(async () => expect(alert).toHaveFocus());
+		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toHaveFocus();
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
 	},
 });
@@ -877,7 +812,9 @@ export const SkipFailed = meta.story({
 		/>
 	),
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Skip for now" }));
+		const skip = canvas.getByRole("button", { name: "Skip for now" });
+		await userEvent.click(skip);
+		await expect(skip).toHaveFocus();
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
 			"We could not continue to your workspace",
 		);
@@ -908,8 +845,6 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Your AI choice" })).toBeVisible();
 		await expect(canvas.getByText("Loading your setup…")).toBeVisible();
-		// Whether Hephaestus is set up here is not known yet, so the page does not speak as Hephaestus.
-		await expect(canvas.queryByText("Hephaestus says:")).toBeNull();
 	},
 });
 
@@ -924,7 +859,7 @@ export const LoadFailed = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByText("Your setup did not load.")).toBeVisible();
+		await expect(canvas.getByText("We could not load your setup")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		if (args.state.status !== "error") {
 			throw new Error("Expected the retryable error state");
@@ -971,7 +906,7 @@ export const Narrow = meta.story({
 		}
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		await expect(
-			canvas.getByRole("region", { name: /models in International engineering collaboration/u }),
+			canvas.getByRole("region", { name: /Models in International engineering collaboration/u }),
 		).toBeVisible();
 		await expectNoPageOverflow();
 	},
@@ -1001,7 +936,7 @@ export const SaveNoAiBeforeConnecting = meta.story({
 		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Connect Slack" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Skip for now" })).toHaveAccessibleDescription(
-			"Skipping does not save an answer selected above. Your saved choice (No AI) stays in effect.",
+			"Skipping discards unsaved changes. Your saved choice (No AI) stays in effect.",
 		);
 	},
 });
@@ -1011,7 +946,7 @@ export const SkipWithoutSaving = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		const skip = canvas.getByRole("button", { name: "Skip for now" });
 		await expect(skip).toHaveAccessibleDescription(
-			"Skipping does not save an answer selected above. Without an answer, Hephaestus does not answer your questions. Practice reviews in this workspace still use the workspace’s model.",
+			"Skipping discards unsaved changes. Without a choice, Hephaestus cannot answer your questions. Practice reviews still use the workspace’s model.",
 		);
 		await userEvent.click(skip);
 		await expect(readyArgs(args).onSubmit).not.toHaveBeenCalled();

@@ -11,11 +11,11 @@ import {
 } from "@/areas/operations/admin/audit/audit-search";
 import { authAuditFilters } from "@/areas/operations/admin/audit/auth-audit-filters";
 import { nameForRef } from "@/areas/operations/admin/audit/name-for-ref";
-import { DateRangeFacet } from "@/components/common/DateRangeFacet";
-import { FacetMultiSelect, toFacetOptions } from "@/components/common/FacetMultiSelect";
-import { FilterToolbar } from "@/components/common/FilterToolbar";
-import { ReferenceFilterPill } from "@/components/common/ReferenceFilterPill";
-import { ResultCount } from "@/components/common/ResultCount";
+import { DateRangeFacet } from "@/components/patterns/results/DateRangeFacet";
+import { FacetMultiSelect, toFacetOptions } from "@/components/patterns/results/FacetMultiSelect";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
+import { ResultCount } from "@/components/patterns/results/ResultCount";
 import { Button } from "@/components/ui/button";
 import { nonEmpty } from "@/lib/search-params";
 
@@ -55,12 +55,7 @@ export function AdminAuthAuditPanel({
 	// Names, the count and the export come only from a read that stands, never from one refused.
 	const events = list.status === "ready" ? list.rows : [];
 	const total = list.status === "ready" ? count : undefined;
-	const hasAppliedFilter =
-		(filters.eventType?.length ?? 0) > 0 ||
-		(filters.result?.length ?? 0) > 0 ||
-		filters.accountId !== undefined ||
-		filters.actingAccountId !== undefined ||
-		filters.from !== undefined;
+	const hasAppliedFilter = Object.values(filters).some((value) => value !== undefined);
 
 	const reset = () =>
 		onSearchChange({
@@ -82,12 +77,11 @@ export function AdminAuthAuditPanel({
 						pending={exporting}
 						variant="outline"
 						size="sm"
-						className="h-8"
 						onClick={onExport}
-						disabled={exporting || events.length === 0}
+						disabled={events.length === 0}
 					>
 						<DownloadIcon aria-hidden />
-						Export CSV
+						{exporting ? "Exporting…" : "Export CSV"}
 					</Button>
 				}
 			>
@@ -133,8 +127,7 @@ export function AdminAuthAuditPanel({
 				// read failing to refresh keeps what is open.
 				key={read}
 				state={list}
-				hasFilter={hasAppliedFilter}
-				onResetFilters={reset}
+				onResetFilters={hasAppliedFilter ? reset : undefined}
 				onFilterAccount={(accountId) => onSearchChange({ accountId })}
 				onFilterActor={(actorId) => onSearchChange({ actorId })}
 				resolveWorkspaceName={resolveWorkspaceName}

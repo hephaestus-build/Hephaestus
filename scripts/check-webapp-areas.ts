@@ -1,81 +1,56 @@
-/**
- * The webapp has areas that follow what a person does. An area imports only itself and the shared base, the shared
- * base imports no area. Routes combine areas, and so do `src/test`, `src/mocks` and `src/stories`: they are not read.
- *
- * `webapp-areas.json` names the areas and assigns what still lives in `src/components`, `src/hooks` and `src/lib`; a
- * file under `src/areas/<area>/` needs no entry. The rest is the shared base, with `src/runtime`. An id names the two
- * modules without their paths, so moving a file changes no id.
- */
+/** Routes and integration fixtures compose areas. Shared code cannot import a product area. */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-
 import { parseSync } from "vite-plus";
-
-import { baselineIds, checkDebtRatchet } from "./lib/debt-ratchet.ts";
-import { asRecord, asStringArray, readJsonFileSync } from "./lib/json.ts";
+// oxlint-disable-next-line import/no-relative-parent-imports -- The web app owns the names of its areas and pattern groups.
+import { patternGroups, productAreas } from "../webapp/src/stories/story-groups.ts";
+import { asRecord } from "./lib/json.ts";
 
 const SOURCE = "webapp/src";
-const TREES = ["areas", "components", "hooks", "lib", "runtime"] as const;
-const BASE = "base";
-const BASELINE = "scripts/baselines/webapp-areas.json";
+const TREES = ["areas", "components", "hooks", "lib", "runtime"];
+const layers = new Set([
+	"brand",
+	"design-system",
+	"figma",
+	"icons",
+	"patterns",
+	"practice-vocabulary",
+	"ui",
+]);
+const areas = new Set(productAreas.map(({ id }) => id));
 
-export interface Table {
-	/** Every name at the top of the table. An area that has moved completely has no entries left. */
-	readonly areas: ReadonlySet<string>;
-	/** `hooks/use-scans` or `components/admin/usage` to its area. */
-	readonly entries: ReadonlyMap<string, string>;
+/** Shared components sit in a known layer, and a pattern in a known group. */
+function checkLayer(file: string) {
+	const [, layer, ...rest] = file.split("/");
+	if (layer === undefined || !layers.has(layer) || rest.length === 0) {
+		throw new Error(`${SOURCE}/${file}: unknown component layer "${layer ?? ""}".`);
+	}
+	const group = rest[0] ?? "";
+	if (
+		layer === "patterns" &&
+		(rest.length < 2 || group === "practice-vocabulary" || !Object.hasOwn(patternGroups, group))
+	) {
+		throw new Error(`${SOURCE}/${file}: unknown pattern group "${group}".`);
+	}
 }
 
-interface Place {
-	readonly area: string;
-	/** The component folder, the same before and after the move. Hooks and helpers have none. */
-	readonly folder: string | undefined;
-}
-
-export function readTable(source: unknown, file: string): Table {
-	const areas = asRecord(source, file);
-	const entries = new Map<string, string>();
-	for (const [area, kinds] of Object.entries(areas)) {
-		for (const [kind, names] of Object.entries(asRecord(kinds, `${file} ${area}`))) {
-			for (const name of asStringArray(names, `${file} ${area}.${kind}`)) {
-				const key = `${kind}/${name}`;
-				if (entries.has(key)) {
-					throw new Error(`${file}: ${key} has two areas.`);
-				}
-				entries.set(key, area);
-			}
-		}
+/** Use the directory as the owner. Each admin feature has its own folder under admin. */
+function owner(file: string) {
+	const [tree, area, ...rest] = file.split("/");
+	if (tree === "components") {
+		checkLayer(file);
 	}
-	return { areas: new Set(Object.keys(areas)), entries };
-}
-
-const stem = (file: string) => path.posix.basename(file).replace(/\.(?:tsx?|json)$/u, "");
-
-const folderOf = (segments: readonly string[]) =>
-	segments.slice(0, segments[0] === "admin" ? 2 : 1).join("/");
-
-/** The area of a file, relative to `webapp/src`. */
-function placeOf(file: string, table: Table, used: Set<string>): Place {
-	const [tree = "", ...rest] = file.split("/");
-	const directories = rest.slice(0, -1);
-	if (tree === "areas") {
-		const [area = "", ...inside] = directories;
-		if (area === BASE || !table.areas.has(area)) {
-			throw new Error(`${SOURCE}/${file}: scripts/webapp-areas.json has no area "${area}".`);
-		}
-		const isComponent = inside[0] !== "hooks" && inside[0] !== "lib";
-		return { area, folder: isComponent ? folderOf(inside) : undefined };
+	if (tree !== "areas") {
+		return { area: "base" };
 	}
-	const isComponent = tree === "components";
-	const key = isComponent
-		? `components/${folderOf(directories)}`
-		: `${tree}/${[...directories, stem(file).replace(/\.(?:test|stories)$/u, "")].join("/")}`;
-	const area = table.entries.get(key);
-	if (area === undefined && isComponent) {
-		throw new Error(`${SOURCE}/${file}: add ${key} to an area in scripts/webapp-areas.json.`);
+	if (area === undefined || !areas.has(area) || rest.length === 0) {
+		throw new Error(`${SOURCE}/${file}: unknown product area "${area ?? ""}".`);
 	}
-	used.add(key);
-	return { area: area ?? BASE, folder: isComponent ? folderOf(directories) : undefined };
+	const folders = rest.slice(0, -1);
+	if (folders.length === 0 || folders[0] === "hooks" || folders[0] === "lib") {
+		return { area };
+	}
+	return { area, folder: [area, ...folders.slice(0, folders[0] === "admin" ? 2 : 1)].join("/") };
 }
 
 /** The literal names in `import("…")` and `import("…").Type`. The parser's import record leaves out the types. */
@@ -92,7 +67,14 @@ function importCalls(node: unknown): string[] {
 		(node.type === "ImportExpression" || node.type === "TSImportType") &&
 		"source" in node
 	) {
-		const { value } = asRecord(node.source, "import source");
+		const { value, type, quasis } = asRecord(node.source, "import source");
+		if (type === "TemplateLiteral" && Array.isArray(quasis) && quasis.length === 1) {
+			const part = asRecord(quasis[0], "template");
+			const { cooked } = asRecord(part.value, "template value");
+			if (typeof cooked === "string") {
+				return [cooked, ...nested];
+			}
+		}
 		return typeof value === "string" ? [value, ...nested] : nested;
 	}
 	return nested;
@@ -109,7 +91,7 @@ function specifiersOf(file: string, source: string): string[] {
 		...module.staticExports.flatMap((statement) =>
 			statement.entries.flatMap((entry) => entry.moduleRequest?.value ?? []),
 		),
-		...(source.includes("import(") ? importCalls(program) : []),
+		...(/\bimport\s*[(/]/u.test(source) ? importCalls(program) : []),
 	];
 }
 
@@ -124,95 +106,95 @@ function resolve(from: string, specifier: string, files: ReadonlySet<string>): s
 	} else {
 		return undefined;
 	}
-	return [base, `${base}.ts`, `${base}.tsx`].find((candidate) => files.has(candidate));
+	const stem = base.replace(/\.jsx?$/u, "");
+	return [base, `${stem}.ts`, `${stem}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find(
+		(candidate) => files.has(candidate),
+	);
 }
 
-/** Each import that breaks the rules, and each pair of folders inside an area that import each other, by its id. */
-export function measure(root: string, table: Table): ReadonlyMap<string, string> {
+/** Report each back edge with the complete path, including cycles through three or more features. */
+function cycles(graph: ReadonlyMap<string, Set<string>>) {
+	const visited = new Set<string>();
+	const active = new Map<string, number>();
+	const found: string[] = [];
+	function visit(folder: string) {
+		const start = active.get(folder);
+		if (start !== undefined) {
+			found.push(
+				`Circular dependency: ${[...[...active.keys()].slice(start), folder].join(" -> ")}`,
+			);
+			return;
+		}
+		if (visited.has(folder)) {
+			return;
+		}
+		visited.add(folder);
+		active.set(folder, active.size);
+		for (const next of graph.get(folder) ?? []) {
+			visit(next);
+		}
+		active.delete(folder);
+	}
+	for (const folder of graph.keys()) {
+		visit(folder);
+	}
+	return found;
+}
+
+export function measure(root: string) {
+	const dir = path.join(root, SOURCE);
 	const files = new Set(
-		readdirSync(path.join(root, SOURCE), { recursive: true, withFileTypes: true })
+		readdirSync(dir, { recursive: true, withFileTypes: true })
 			.filter((entry) => entry.isFile())
 			.map((entry) =>
-				path
-					.relative(path.join(root, SOURCE), path.join(entry.parentPath, entry.name))
-					.split(path.sep)
-					.join("/"),
+				path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
 			)
 			.filter((file) => TREES.some((tree) => file.startsWith(`${tree}/`))),
 	);
-	const used = new Set<string>();
-	// A style sheet or image has a place only once a file imports it, so a stray file such as `.DS_Store` needs none.
-	const places = new Map(
-		[...files]
-			.filter((file) => /\.(?:tsx?|json)$/u.test(file))
-			.map((file) => [file, placeOf(file, table, used)]),
-	);
-
-	const debt = new Map<string, string>();
-	const folders = new Map<string, readonly [area: string, from: string, to: string]>();
-	for (const from of [...files].filter((file) => /\.tsx?$/u.test(file)).toSorted()) {
-		const source = readFileSync(path.join(root, SOURCE, from), "utf8");
+	const violations: string[] = [];
+	const folders = new Map<string, Set<string>>();
+	for (const from of [...files].filter((file) => /\.[cm]?tsx?$/u.test(file)).toSorted()) {
+		const importer = owner(from);
+		const source = readFileSync(path.join(dir, from), "utf8");
 		const targets = new Set(
 			specifiersOf(from, source).flatMap((specifier) => resolve(from, specifier, files) ?? []),
 		);
-		const importer = places.get(from);
 		for (const to of targets) {
-			const imported = places.get(to) ?? placeOf(to, table, used);
-			if (importer === undefined || imported.area === BASE) {
+			const imported = owner(to);
+			if (imported.area === "base") {
+				if (
+					from.startsWith("components/ui/") &&
+					/^components\/(?:patterns|practice-vocabulary)\//u.test(to) &&
+					!/\.(?:test|stories)\.tsx?$/u.test(from)
+				) {
+					violations.push(`${from} imports ${to}`);
+				}
 				continue;
 			}
 			if (importer.area !== imported.area) {
-				const name = `${importer.area}>${imported.area}:${stem(from)}>${stem(to)}`;
-				// Two modules can share a name: the second import between the same names is its own debt.
-				let id = name;
-				for (let count = 2; debt.has(id); count += 1) {
-					id = `${name}#${count}`;
-				}
-				debt.set(id, `${from} imports ${to}`);
+				violations.push(`${from} imports ${to}`);
 			} else if (
 				importer.folder !== undefined &&
 				imported.folder !== undefined &&
 				importer.folder !== imported.folder &&
 				!/\.(?:test|stories)\.tsx?$/u.test(from)
 			) {
-				const link = [importer.area, importer.folder, imported.folder] as const;
-				folders.set(link.join(">"), link);
+				const links = folders.get(importer.folder) ?? new Set<string>();
+				links.add(imported.folder);
+				folders.set(importer.folder, links);
 			}
 		}
 	}
-	for (const key of table.entries.keys()) {
-		if (!used.has(key)) {
-			throw new Error(`scripts/webapp-areas.json: ${key} matches no file. Delete the entry.`);
-		}
-	}
-	for (const [area, from, to] of folders.values()) {
-		if (from < to && folders.has([area, to, from].join(">"))) {
-			debt.set(`${area}:${from}<>${to}`, `${from} and ${to} import each other`);
-		}
-	}
-	return new Map([...debt].toSorted(([a], [b]) => (a < b ? -1 : 1)));
+	return [...violations, ...cycles(folders)];
 }
 
 if (import.meta.main) {
-	const root = path.resolve(import.meta.dirname, "..");
-	const table = readTable(
-		readJsonFileSync(path.join(root, "scripts/webapp-areas.json")),
-		"scripts/webapp-areas.json",
-	);
-	const found = measure(root, table);
-	if (process.argv.includes("--list")) {
-		console.log([...found.keys()].join("\n"));
-	} else {
-		const known = baselineIds(readFileSync(path.join(root, BASELINE), "utf8"), BASELINE);
-		const added = [...found].filter(([id]) => !known.includes(id));
-		for (const [, imports] of added) {
-			console.error(`New debt in ${SOURCE}: ${imports}.`);
-		}
-		if (added.length > 0) {
-			console.error(
-				"An area imports only itself and the shared base. Pass the part in from a route, or move it to the shared base.",
-			);
-		}
-		checkDebtRatchet([...found.keys()], BASELINE, root);
+	const errors = measure(path.resolve(import.meta.dirname, ".."));
+	if (errors.length > 0) {
+		console.error(errors.join("\n"));
+		console.error(
+			"Compose areas in a route. Keep shared code independent of product areas and remove cycles between features.",
+		);
+		process.exitCode = 1;
 	}
 }

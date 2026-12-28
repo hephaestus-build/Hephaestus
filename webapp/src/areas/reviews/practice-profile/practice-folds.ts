@@ -10,16 +10,16 @@ import {
 	standingDefs,
 } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
 import { LOOKBACK_DAYS } from "@/areas/reviews/vocabulary/practice-trend-presentation";
-import type { StatusDef } from "@/components/common/status-def";
+import type { StatusDef } from "@/components/patterns/status/status-def";
 
 // The server reads only this window, so every sentence names it: older evidence does not count. A hidden
 // result does not count either, so no sentence says what every review found or that none reviewed the work.
 const WINDOW = `in the last ${LOOKBACK_DAYS} days`;
 
 export const NEVER_APPLIED = {
-	description: `This practice has no standing from your work ${WINDOW}. The observations that count say that it did not apply to your work. This is not a gap.`,
+	description: `This practice has no standing from your work ${WINDOW}. The observations used for your standing show that this practice did not apply to your work.`,
 	/** The sentence behind one folded group's badge. */
-	oneGroupDescription: `This group has no standing from your work ${WINDOW}. The observations that count say that its practices did not apply to your work. This is not a gap.`,
+	oneGroupDescription: `This group has no standing from your work ${WINDOW}. The observations used for your standing show that these practices did not apply to your work.`,
 } as const;
 
 /**

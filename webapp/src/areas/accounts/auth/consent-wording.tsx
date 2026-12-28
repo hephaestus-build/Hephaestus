@@ -11,9 +11,9 @@ import {
 	UndoIcon,
 	UsersIcon,
 } from "lucide-react";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
-import { type Fact, FactList } from "@/areas/accounts/auth/FactList";
-import { LegalLink } from "@/areas/accounts/auth/LegalLinks";
+import { LegalLink } from "@/components/patterns/access/LegalLinks";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
@@ -24,7 +24,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
  * instance is the privacy notice and the imprint, which every operator configures, so the same words
  * are true on every deployment.
  */
-export const TERMS_FACTS: readonly Fact[] = [
+export const TERMS_FACTS = [
 	{
 		icon: EyeIcon,
 		term: "What it reads",
@@ -46,7 +46,7 @@ export const TERMS_FACTS: readonly Fact[] = [
 			</>
 		),
 	},
-];
+] as const;
 
 export const TERMS_LABEL = "I accept the terms of use";
 
@@ -110,7 +110,7 @@ export function ResearchSummary({ organization, id }: { organization: string; id
 	);
 }
 
-function researchDetails(organization: string): readonly Fact[] {
+function researchDetails(organization: string) {
 	return [
 		{
 			icon: DatabaseIcon,
@@ -177,7 +177,13 @@ export function ResearchDetails({ organization }: { organization: string }) {
 				/>
 			</CollapsibleTrigger>
 			<CollapsibleContent hiddenUntilFound className="mt-3">
-				<FactList facts={researchDetails(organization)} />
+				<DescriptionList variant="stacked">
+					{researchDetails(organization).map(({ icon: Icon, term, detail }) => (
+						<DescriptionListRow key={term} icon={<Icon />} label={term}>
+							{detail}
+						</DescriptionListRow>
+					))}
+				</DescriptionList>
 			</CollapsibleContent>
 		</Collapsible>
 	);

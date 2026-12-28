@@ -18,7 +18,6 @@ import { visibleText } from "@/test/dom";
 
 const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 });
 
 const DISPLAY: Partial<Record<LineageStateGroup, TraceDisplay>> = {

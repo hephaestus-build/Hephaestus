@@ -12,7 +12,7 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 export interface RemoveCollectionAlertDialogProps {
 	/** The collection being erased, as the current list reads it. It stays named while the dialog closes. */

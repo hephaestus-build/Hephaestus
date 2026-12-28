@@ -1,29 +1,27 @@
 import type { ReactElement, ReactNode } from "react";
 
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
-import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import type { PanelState } from "@/lib/panel-state";
 
 import { type ProjectComparisonState, ProjectReviewComparison } from "./ProjectReviewComparison";
 import type {
 	TeamAnchor,
-	TeamChoicePoint as TeamChoicePointData,
 	TeamCitation,
 	TeamEntryData,
 	TeamMemberWords,
-	TeamQuestionAnswerState,
 } from "./team-place-entries";
 import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
-import { TeamChoicePoint } from "./TeamChoicePoint";
+import { problemAnchorId, TeamChoicePoint, type TeamChoicePointProps } from "./TeamChoicePoint";
 import { TeamCitations } from "./TeamCitations";
 import { TeamMemberMessage } from "./TeamMemberMessage";
 import { TeamMentorMessage } from "./TeamMentorMessage";
@@ -66,20 +64,14 @@ export type ProjectReviewState = PanelState<{
 
 export type ProjectProblem = ProjectObservation["problems"][number];
 
-/** The element that names a problem. A choice moves focus here when it opens the problem's form. */
-export const problemAnchorId = (problemId: string) => `problem-${problemId}`;
-
 export interface ProjectReviewPageProps {
 	state: ProjectReviewState;
 	/** The team's decisions, below the observations. Only a review whose content is shown has them. */
 	decisions?: ReactNode;
 	/** What a member does about one problem, such as opening the form that records a decision on it. */
 	problemDecision?: (problem: ProjectProblem, observation: ProjectObservation) => ReactNode;
-	/**
-	 * What a member does about a choice that Hephaestus offers: opens the form that records a decision on the choice's
-	 * problem. Nothing when the page has no form for that problem, so the choice shows its options without a button.
-	 */
-	choiceAction?: (choicePoint: TeamChoicePointData) => (() => void) | undefined;
+	/** A choice can open the same form as the problem above, or link back to its draft. */
+	choiceAction?: (problemId: string) => TeamChoicePointProps["decision"];
 	/** Opens one cited place in the version that the review read, such as a router `Link`. */
 	anchorLink: (anchor: TeamAnchor) => ReactElement;
 	/** Withdraws the reviewed version. Shown only while the version's content is. */
@@ -93,50 +85,54 @@ export interface ProjectReviewPageProps {
 	/** Opens one review, such as a router `Link`. */
 	reviewLink: (thread: TeamThreadData) => ReactElement;
 	/** Opens the team's page, which lists every version that the team submitted, also one without a review. */
-	versionsLink: ReactElement;
+	teamLink: ReactElement;
 }
 
 /** One sealed review of a team's work and its observations, with the team's other reviews beside it. */
 export function ProjectReviewPage({
 	state,
-	decisions,
-	problemDecision,
-	choiceAction,
-	anchorLink,
 	withdraw,
-	askQuestion,
-	memberMessageAction,
 	reviews,
 	reviewLink,
-	versionsLink,
+	teamLink,
+	...body
 }: ProjectReviewPageProps) {
+	const ready = state.status === "ready";
+	const shown = ready && state.review.contentState === "SHOWN";
 	return (
-		<StandardPageSurface>
-			<PageLayout className="grid gap-6 space-y-0 lg:grid-cols-[16rem_minmax(0,1fr)]">
+		<PageLayout className="@container/review">
+			<PageHeader
+				back={<PageBackLink render={teamLink}>Back to the team</PageBackLink>}
+				title={ready ? threadTitle(state.review) : "Project review"}
+				headingId={REVIEW_HEADING_ID}
+				description={
+					ready && (
+						<span className="flex flex-wrap gap-x-4 gap-y-1">
+							<span>
+								Reviewed <RelativeTime value={state.review.sealedAt} />
+							</span>
+							{shown && (
+								<InlineLink render={state.coverageLink}>See what this review covered</InlineLink>
+							)}
+						</span>
+					)
+				}
+				actions={shown && state.observations.status !== "gone" ? withdraw : undefined}
+			/>
+			<div className="grid grid-cols-1 items-start gap-6 @4xl/review:grid-cols-[minmax(0,1fr)_16rem] @4xl/review:gap-8">
 				<div className="flex min-w-0 flex-col gap-6">
-					<ReviewBody
-						state={state}
-						decisions={decisions}
-						problemDecision={problemDecision}
-						choiceAction={choiceAction}
-						anchorLink={anchorLink}
-						withdraw={withdraw}
-						askQuestion={askQuestion}
-						memberMessageAction={memberMessageAction}
-					/>
+					<ReviewBody state={state} {...body} />
 				</div>
-				<nav aria-label="Project reviews" className="lg:order-first">
+				<nav aria-label="Project reviews" className="min-w-0 space-y-3">
+					<h2 className={sectionTitleVariants()}>Project reviews</h2>
 					<TeamThreadList
 						state={reviews}
-						selectedReviewId={state.status === "ready" ? state.review.reviewId : undefined}
+						selectedReviewId={ready ? state.review.reviewId : undefined}
 						threadLink={reviewLink}
 					/>
-					<p className="mt-4 p-2 text-sm">
-						<InlineLink render={versionsLink}>Submitted versions</InlineLink>
-					</p>
 				</nav>
-			</PageLayout>
-		</StandardPageSurface>
+			</div>
+		</PageLayout>
 	);
 }
 
@@ -146,20 +142,9 @@ function ReviewBody({
 	problemDecision,
 	choiceAction,
 	anchorLink,
-	withdraw,
 	askQuestion,
 	memberMessageAction,
-}: Pick<
-	ProjectReviewPageProps,
-	| "state"
-	| "decisions"
-	| "problemDecision"
-	| "choiceAction"
-	| "anchorLink"
-	| "withdraw"
-	| "askQuestion"
-	| "memberMessageAction"
->) {
+}: Omit<ProjectReviewPageProps, "withdraw" | "reviews" | "reviewLink" | "teamLink">) {
 	if (state.status === "loading") {
 		return (
 			<div aria-hidden className="flex flex-col gap-4">
@@ -179,72 +164,46 @@ function ReviewBody({
 			/>
 		);
 	}
-	const { review } = state;
-	const canWithdraw = review.contentState === "SHOWN" && state.observations.status !== "gone";
+	if (state.review.contentState !== "SHOWN") {
+		return (
+			<Alert>
+				<AlertDescription>
+					{EVIDENCE_GONE}. The observations of this version are no longer shown.
+				</AlertDescription>
+			</Alert>
+		);
+	}
 	return (
 		<>
-			<div className="flex flex-col gap-1">
-				<PageHeader
-					title={threadTitle(review)}
-					headingId={REVIEW_HEADING_ID}
-					actions={canWithdraw ? withdraw : undefined}
+			<ProjectReviewComparison state={state.comparison} />
+			<Section title="Observations">
+				<Observations
+					state={state.observations}
+					problemDecision={problemDecision}
+					anchorLink={anchorLink}
 				/>
-				{/* Not the header's description: that is a paragraph, and the time's tooltip is not phrasing content. */}
-				<div className="text-sm text-muted-foreground">
-					Reviewed <RelativeTime value={review.sealedAt} />
-				</div>
-			</div>
-			{review.contentState === "SHOWN" ? (
-				<>
-					<p className="text-sm">
-						<InlineLink render={state.coverageLink}>See what this review covered</InlineLink>
-					</p>
-					<ProjectReviewComparison state={state.comparison} />
-					<Section title="Observations">
-						<Observations
-							state={state.observations}
-							problemDecision={problemDecision}
-							anchorLink={anchorLink}
-						/>
-					</Section>
-					{decisions}
-					{/* The server answers 404 once the reviewed version has ended, so no discussion is read or shown then. */}
-					<Section
-						title={
-							<span
-								id={DISCUSSION_HEADING_ID}
-								tabIndex={-1}
-								className="focus-visible:outline-hidden"
-							>
-								Discussion
-							</span>
-						}
-						description="The current members of this team read this discussion."
-					>
-						<Discussion
-							state={state.discussion}
-							choiceAction={choiceAction}
-							anchorLink={anchorLink}
-							askQuestion={askQuestion}
-							memberMessageAction={memberMessageAction}
-						/>
-					</Section>
-				</>
-			) : (
-				<Alert>
-					<AlertDescription>
-						{EVIDENCE_GONE}. The observations of this version are no longer shown.
-					</AlertDescription>
-				</Alert>
-			)}
+			</Section>
+			{decisions}
+			{/* The server answers 404 once the reviewed version has ended, so no discussion is read or shown then. */}
+			<Section
+				title={
+					<span id={DISCUSSION_HEADING_ID} tabIndex={-1} className="focus-visible:outline-hidden">
+						Discussion
+					</span>
+				}
+				description="Only current team members can read this discussion."
+			>
+				<Discussion
+					state={state.discussion}
+					choiceAction={choiceAction}
+					anchorLink={anchorLink}
+					askQuestion={askQuestion}
+					memberMessageAction={memberMessageAction}
+				/>
+			</Section>
 		</>
 	);
 }
-
-const ANSWER_STATE_TEXT: Readonly<Record<TeamQuestionAnswerState, string>> = {
-	WAITING: "Hephaestus has not answered yet. Its answer appears in this discussion.",
-	NOT_ANSWERED: "Hephaestus did not answer this question.",
-};
 
 function Discussion({
 	state,
@@ -283,14 +242,12 @@ function Discussion({
 							{state.entries.map((entry, index) => (
 								<div key={entry.message.id} role="listitem">
 									{entry.kind === "MEMBER" ? (
-										<TeamMemberMessage message={entry.message}>
-											{!entry.message.deleted && (
-												<MemberMessageFooter
-													message={entry.message}
-													action={memberMessageAction?.(entry.message)}
-												/>
-											)}
-										</TeamMemberMessage>
+										<TeamMemberMessage
+											message={entry.message}
+											action={
+												entry.message.deleted ? undefined : memberMessageAction?.(entry.message)
+											}
+										/>
 									) : (
 										<TeamMentorMessage
 											subject={`Team discussion message ${index + 1}`}
@@ -298,9 +255,9 @@ function Discussion({
 											anchorLink={anchorLink}
 										>
 											{entry.message.choicePoint !== undefined && (
-												<ChoicePoint
+												<TeamChoicePoint
 													choicePoint={entry.message.choicePoint}
-													choiceAction={choiceAction}
+													decision={choiceAction?.(entry.message.choicePoint.problemId)}
 													anchorLink={anchorLink}
 												/>
 											)}
@@ -315,39 +272,6 @@ function Discussion({
 			);
 		}
 	}
-}
-
-function ChoicePoint({
-	choicePoint,
-	choiceAction,
-	anchorLink,
-}: { choicePoint: TeamChoicePointData } & Pick<
-	ProjectReviewPageProps,
-	"choiceAction" | "anchorLink"
->) {
-	return (
-		<TeamChoicePoint
-			choicePoint={choicePoint}
-			anchorLink={anchorLink}
-			onRecordDecision={choiceAction?.(choicePoint)}
-		/>
-	);
-}
-
-/** Where Hephaestus's answer to a question stands, and what the reader can do with the message. */
-function MemberMessageFooter({ message, action }: { message: TeamMemberWords; action: ReactNode }) {
-	const { answerState } = message;
-	if (answerState === undefined && (action === undefined || action === null)) {
-		return null;
-	}
-	return (
-		<div className="flex flex-col gap-1">
-			{answerState !== undefined && (
-				<p className="text-sm text-muted-foreground">{ANSWER_STATE_TEXT[answerState]}</p>
-			)}
-			{action}
-		</div>
-	);
 }
 
 function Observations({
@@ -403,7 +327,7 @@ function Observations({
 												id={problemAnchorId(problem.id)}
 												tabIndex={-1}
 												dir="auto"
-												className="rounded-sm focus:ring-2 focus:ring-ring focus-visible:outline-hidden"
+												className="scroll-mt-24 rounded-sm focus:ring-2 focus:ring-ring focus-visible:outline-hidden"
 											>
 												{problem.summary}
 											</span>

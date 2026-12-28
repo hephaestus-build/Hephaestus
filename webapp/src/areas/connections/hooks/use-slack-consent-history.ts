@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { listSlackChannelConsentEventsOptions } from "@/api/@tanstack/react-query.gen";
 import type { ChannelHistory } from "@/areas/connections/admin/integrations/slack-channels/ChannelHistorySheet";
-import { readRetry } from "@/components/common/panel-state";
+import { panelState } from "@/lib/panel-state";
 
 /**
  * The consent history of the channel whose sheet is open. It is read only while the sheet is open:
@@ -21,12 +21,7 @@ export function useSlackConsentHistory(workspaceSlug: string): {
 		enabled: shown?.open === true,
 	});
 	return {
-		consentHistory: {
-			events: query.data,
-			loading: query.isLoading,
-			error: query.isError ? query.error : undefined,
-			...readRetry(query),
-		},
+		consentHistory: panelState(query, (events) => ({ status: "ready" as const, events })),
 		onHistoryOpenChange: (slackChannelId, open) => setShown({ slackChannelId, open }),
 	};
 }

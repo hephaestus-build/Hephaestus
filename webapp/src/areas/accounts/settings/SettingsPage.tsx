@@ -1,11 +1,29 @@
-import { UserRoundCog } from "lucide-react";
+import {
+	AppWindow,
+	Boxes,
+	Clock,
+	Mail,
+	Building2,
+	CircleAlert,
+	FlaskConical,
+	KeyRound,
+	Link2,
+	MessagesSquare,
+	Monitor,
+	SlidersHorizontal,
+	Sparkles,
+	UsersRound,
+} from "lucide-react";
 import type { ReactNode } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
-import { InlineLink } from "@/components/common/InlineLink";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { SlackIcon } from "@/components/icons/brand";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { SettingsSections } from "@/components/patterns/page/SettingsSections";
+import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 
 import { AiChoiceSection, type AiChoiceSectionProps } from "./AiChoiceSection";
 import {
@@ -46,7 +64,6 @@ import {
 import { TimeZoneSection, type TimeZoneSectionProps } from "./TimeZoneSection";
 
 export interface SettingsPageProps {
-	back?: ReactNode;
 	passkeys?: ReactNode;
 	emailPreferencesProps: EmailPreferencesSectionProps;
 	practiceFeedbackProps: PracticeFeedbackSectionProps;
@@ -70,8 +87,8 @@ export interface SettingsPageProps {
 	onRetrySettings?: () => void;
 }
 
+/** List only the settings available to this account. */
 export function SettingsPage({
-	back,
 	passkeys,
 	emailPreferencesProps,
 	practiceFeedbackProps,
@@ -92,146 +109,122 @@ export function SettingsPage({
 	settingsError = false,
 	onRetrySettings,
 }: SettingsPageProps) {
-	const { loading: aiChoiceLoading = false, ...aiChoiceRest } = aiChoiceProps;
-	const { loading: linkedLoading = false, ...linkedRest } = linkedAccountsProps;
-	const { loading: slackLoading = false, ...slackRest } = slackPreferencesProps;
-
-	const destinations = [
-		{ id: "connected-accounts", label: "Connected accounts" },
-		...(passkeys === undefined ? [] : [{ id: "passkeys", label: "Passkeys" }]),
-		{ id: "preferences", label: "Preferences" },
-		...(showResearchSection ? [{ id: "research", label: "Research participation" }] : []),
-		{ id: "workspaces", label: "Workspaces" },
-		{ id: "operator", label: "Who runs this server" },
-		{ id: "danger-zone", label: "Danger zone" },
-	];
-
-	return (
-		<PageLayout>
-			<PageHeader
-				back={back}
-				icon={<UserRoundCog />}
-				title="User settings"
-				description="Manage your preferences, connected accounts, passkeys, and sessions."
-			/>
-
-			<div className="max-w-3xl space-y-8">
-				{/* Links to the groups below, named as they render: a section that is not shown is not listed. */}
-				<nav aria-label="Settings sections">
-					<ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-						{destinations.map(({ id, label }) => (
-							<li key={id}>
-								<InlineLink href={`#${id}`}>{label}</InlineLink>
-							</li>
-						))}
-					</ul>
-				</nav>
-
-				{/* The account group, under the link to its first heading: how you sign in, your passkeys,
-				    where you are signed in, and the editors that act for your team projects. */}
-				<Separator />
-				<div id="connected-accounts" className="scroll-mt-20 space-y-8">
-					<LinkedAccountsSection {...linkedRest} loading={linkedLoading} />
-					{passkeys !== undefined && (
-						<>
-							<Separator />
-							<div id="passkeys" className="scroll-mt-20">
-								{passkeys}
-							</div>
-						</>
-					)}
-					<Separator />
-					<SessionsSection {...sessionsProps} />
-				</div>
-
-				<Separator />
-				<div id="preferences" className="scroll-mt-20 space-y-8">
-					{/* Only the setting the preferences read holds waits on it; every other section has its own read. */}
-					{settingsError ? (
-						<section className="space-y-2" aria-labelledby="settings-error-heading">
-							<h2 id="settings-error-heading" className="type-display text-xl">
-								Preferences
-							</h2>
-							<p className="text-sm text-destructive" role="alert">
-								We could not load your preferences, so your practice feedback setting is not shown.
-							</p>
-							{onRetrySettings && (
+	const sections = [
+		{
+			id: "connected-accounts",
+			label: "Connected accounts",
+			icon: <Link2 aria-hidden />,
+			content: <LinkedAccountsSection {...linkedAccountsProps} />,
+		},
+		passkeys !== undefined && {
+			id: "passkeys",
+			label: "Passkeys",
+			icon: <KeyRound aria-hidden />,
+			content: passkeys,
+		},
+		{
+			id: "sessions",
+			label: "Active sessions",
+			icon: <Monitor aria-hidden />,
+			content: <SessionsSection {...sessionsProps} />,
+		},
+		{
+			id: "preferences",
+			label: settingsError ? "Preferences" : "Practice feedback",
+			icon: <SlidersHorizontal aria-hidden />,
+			content: settingsError ? (
+				<Section size="lg" title="Preferences">
+					<Alert variant="destructive">
+						<CircleAlert aria-hidden />
+						<AlertTitle>
+							We could not load your practice feedback and time zone settings.
+						</AlertTitle>
+						{onRetrySettings && (
+							<AlertAction>
 								<Button variant="outline" size="sm" onClick={onRetrySettings}>
 									Retry
 								</Button>
-							)}
-						</section>
-					) : (
-						<PracticeFeedbackSection {...practiceFeedbackProps} />
-					)}
-
-					{!settingsError && (
-						<>
-							<Separator />
-							<TimeZoneSection {...timeZoneProps} />
-						</>
-					)}
-
-					<Separator />
-					<AiChoiceSection {...aiChoiceRest} loading={aiChoiceLoading} />
-
-					{browserAssistantProps !== undefined && (
-						<>
-							<Separator />
-							<BrowserAssistantSection {...browserAssistantProps} />
-						</>
-					)}
-
-					<Separator />
-					<PublicActivitySection {...publicActivityProps} />
-
-					{productFeedbackSharingProps !== undefined &&
-						hasProductFeedbackSharing(productFeedbackSharingProps.state) && (
-							<>
-								<Separator />
-								<ProductFeedbackSharingSection {...productFeedbackSharingProps} />
-							</>
+							</AlertAction>
 						)}
+					</Alert>
+				</Section>
+			) : (
+				<PracticeFeedbackSection {...practiceFeedbackProps} />
+			),
+		},
+		!settingsError && {
+			id: "time-zone",
+			label: "Time zone",
+			icon: <Clock aria-hidden />,
+			content: <TimeZoneSection {...timeZoneProps} />,
+		},
+		{
+			id: "ai-choice",
+			label: "Your AI choice",
+			icon: <Sparkles aria-hidden />,
+			content: <AiChoiceSection {...aiChoiceProps} />,
+		},
+		browserAssistantProps && {
+			id: "browser-assistant",
+			label: "Browser assistant",
+			icon: <AppWindow aria-hidden />,
+			content: <BrowserAssistantSection {...browserAssistantProps} />,
+		},
+		{
+			id: "public-activity",
+			label: "Public activity pages",
+			icon: <UsersRound aria-hidden />,
+			content: <PublicActivitySection {...publicActivityProps} />,
+		},
+		productFeedbackSharingProps &&
+			hasProductFeedbackSharing(productFeedbackSharingProps.state) && {
+				id: "product-feedback",
+				label: "Product feedback",
+				icon: <MessagesSquare aria-hidden />,
+				content: <ProductFeedbackSharingSection {...productFeedbackSharingProps} />,
+			},
+		hasEmailPreferences(emailPreferencesProps.state) && {
+			id: "email",
+			label: "Email notifications",
+			icon: <Mail aria-hidden />,
+			content: <EmailPreferencesSection {...emailPreferencesProps} />,
+		},
+		showSlackPreferencesSection && {
+			id: "slack",
+			label: "Slack",
+			icon: <SlackIcon aria-hidden />,
+			content: <SlackPreferencesSection {...slackPreferencesProps} />,
+		},
+		showResearchSection && {
+			id: "research",
+			label: "Research participation",
+			icon: <FlaskConical aria-hidden />,
+			content: <ResearchParticipationSection {...researchProps} />,
+		},
+		{
+			id: "workspaces",
+			label: "Workspaces",
+			icon: <Boxes aria-hidden />,
+			content: <LeaveWorkspaceSection {...leaveWorkspaceProps} />,
+		},
+		{
+			id: "operator",
+			label: "Who runs this server",
+			icon: <Building2 aria-hidden />,
+			content: <OperatorStatementSection {...operatorStatementProps} />,
+		},
+		{
+			id: "danger-zone",
+			label: "Danger zone",
+			icon: <CircleAlert aria-hidden />,
+			content: <DangerZoneSection {...dangerZoneProps} />,
+		},
+	].filter((section) => section !== undefined && section !== false);
 
-					{hasEmailPreferences(emailPreferencesProps.state) && (
-						<>
-							<Separator />
-							<EmailPreferencesSection {...emailPreferencesProps} />
-						</>
-					)}
-
-					{showSlackPreferencesSection && (
-						<>
-							<Separator />
-							<SlackPreferencesSection {...slackRest} loading={slackLoading} />
-						</>
-					)}
-				</div>
-
-				{showResearchSection && (
-					<>
-						<Separator />
-						<div id="research" className="scroll-mt-20">
-							<ResearchParticipationSection {...researchProps} />
-						</div>
-					</>
-				)}
-
-				<Separator />
-				<div id="workspaces" className="scroll-mt-20">
-					<LeaveWorkspaceSection {...leaveWorkspaceProps} />
-				</div>
-
-				<Separator />
-				<div id="operator" className="scroll-mt-20">
-					<OperatorStatementSection {...operatorStatementProps} />
-				</div>
-
-				<Separator />
-				<div id="danger-zone" className="scroll-mt-20">
-					<DangerZoneSection {...dangerZoneProps} />
-				</div>
-			</div>
+	return (
+		<PageLayout>
+			<PageHeader title={PAGE_LABELS["user-settings"]} />
+			<SettingsSections sections={sections} />
 		</PageLayout>
 	);
 }

@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { queryLoadState, readRetry } from "@/components/common/panel-state";
+import { useRef, useState } from "react";
+import { panelState, queryLoadState, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	createConnectionMutation,
@@ -23,7 +24,6 @@ import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { erasingPollInterval } from "@/areas/connections/lib/erasing-poll";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -69,8 +69,6 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		connectionId,
 		isConnectionActive,
 		nextAction: catalogEntry?.nextAction,
-		isConnectionLoading: connectionsQuery.isLoading,
-		connectionError: connectionsQuery.error,
 		connectionReads: [connectionsQuery],
 		resourceNoun: "collection",
 		resourceNounPlural: "collections",
@@ -98,12 +96,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		collectionsQuery.isError,
 		collectionsQuery.error,
 	);
-	// A retryable failed refresh keeps the collections this key last read, with the failure beside
-	// them. A refusal, or a read that never succeeded, shows none.
-	const collectionsRetained =
-		collectionsQuery.isRefetchError && queryErrorIsRetryable(collectionsQuery.error);
-	const collectionsFailed = collectionsQuery.isError && !collectionsRetained;
-	const retryCollections = readRetry(collectionsQuery);
+	const collections = retainedRead(collectionsQuery);
 
 	const tokenQuery = useQuery({
 		...apiKeyStatusQueryOptions,
@@ -120,6 +113,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey }),
 		]);
 
+	const connectFormRef = useRef<HTMLFormElement>(null);
 	const connect = useMutation({
 		...createConnectionMutation(),
 		onSuccess: () => {
@@ -127,8 +121,10 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			void invalidateConnections();
 			sync.invalidateSyncActivity();
 		},
-		onError: (e) => {
-			toast.error("We could not connect Outline", { description: problemDetailOf(e) });
+		onError: (e, variables) => {
+			if (!connectFormRef.current || variables.path.workspaceSlug !== workspaceSlug) {
+				toast.error("We could not connect Outline", { description: problemDetailOf(e) });
+			}
 		},
 	});
 
@@ -197,7 +193,10 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		},
 	});
 
-	const connectErrorMessage = connect.error == null ? undefined : problemDetailOf(connect.error);
+	const connectErrorMessage =
+		connect.isError && connect.variables.path.workspaceSlug === workspaceSlug
+			? problemDetailOf(connect.error)
+			: undefined;
 
 	const handleConnect = (input: OutlineConnectInput) => {
 		connect.mutate({
@@ -267,6 +266,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			tokenState: isConnectionActive ? tokenState : undefined,
 			connectPending: connect.isPending,
 			disconnectPending: disconnect.isPending,
+			connectFormRef,
 			errorMessage: connectErrorMessage,
 			nextAction: catalogEntry?.nextAction,
 			noActionReason: catalogEntry?.noActionReason,
@@ -297,16 +297,8 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		},
 		collectionsProps: isConnectionActive
 			? {
-					collections: collectionsFailed ? [] : (collectionsQuery.data ?? []),
-					loading: collectionsQuery.isLoading,
-					error: collectionsFailed ? collectionsQuery.error : undefined,
-					...retryCollections,
-					refreshFailure: collectionsRetained
-						? {
-								error: collectionsQuery.error,
-								...retryCollections,
-							}
-						: undefined,
+					collections: collections.data ?? [],
+					state: collections.state,
 					onRegisterCollection: handleRegisterCollection,
 					onUpdateCollectionState: handleUpdateCollectionState,
 					onRemoveCollection: handleRemoveCollection,
@@ -335,11 +327,6 @@ function useCollectionCandidates(workspaceSlug: string, connectionActive: boolea
 	return {
 		addOpen,
 		onAddOpenChange: setAddOpen,
-		collectionCandidates: {
-			items: query.data,
-			loading: query.isLoading,
-			error: query.isError ? query.error : undefined,
-			...readRetry(query),
-		},
+		collectionCandidates: panelState(query, (items) => ({ status: "ready" as const, items })),
 	};
 }

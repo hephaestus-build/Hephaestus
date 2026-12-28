@@ -65,7 +65,6 @@ function postedCopy() {
 const meta = preview.meta({
 	component: CopyOnTheWork,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",

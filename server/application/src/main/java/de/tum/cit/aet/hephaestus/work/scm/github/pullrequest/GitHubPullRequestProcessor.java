@@ -194,6 +194,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             }
         }
 
+        boolean opening = "opened".equals(context.webhookAction());
         PullRequestBefore known = existingOpt.map(PullRequestBefore::of).orElse(null);
 
         // Skip the core upsert if existing data is as new (prevents stale webhooks from
@@ -207,6 +208,20 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         // snapshots).
         if (!isNew && !promotedFromIssue && !moved) {
             PullRequest existing = existingOpt.get();
+            // A comment dates its text so an older review cannot supply branches. Only a full opening
+            // can replace that entire stub under this lock, including the date checked by the upsert.
+            if (opening
+                    && existing.getState() == Issue.State.OPEN
+                    && existing.getDeletedAt() == null
+                    && existing.getHeadRefOid() == null
+                    && existing.getHeadRefName() == null
+                    && existing.getBaseRefName() == null
+                    && !existing.countsKnown()
+                    && dto.updatedAt() != null
+                    && dto.head() != null
+                    && dto.head().sha() != null) {
+                existing.setUpdatedAt(null);
+            }
             // Provider dates have second precision: a push in the same second as the stored change is new work when it
             // continues from the stored head. Any other push in that second is older, and never moves the head back.
             boolean sameSecondPush = "synchronize".equals(context.webhookAction())
@@ -244,6 +259,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                                     : Set.of("relationships", ScmItemEvents.CLOSING_ISSUES_FIELD),
                             EventContext.from(context)));
                 }
+                if (opening) offerOpening(stored, context);
                 return stored;
             }
         }
@@ -297,7 +313,9 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         // locked.
         boolean identityChanged = adoptCanonicalNativeId(pr, dbId, providerId);
         if (!result.applied()) {
-            return identityChanged ? pullRequestRepository.save(pr) : pr;
+            if (identityChanged) pr = pullRequestRepository.save(pr);
+            if (opening) offerOpening(pr, context);
+            return pr;
         }
 
         boolean closingIssuesChanged = replaceClosingIssues(dto, pr, repository, context);
@@ -336,6 +354,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                         pr.getId(),
                         pr.isMerged());
             }
+        } else if (opening) {
+            offerOpening(pr, context);
         } else {
             Set<String> changedFields = computeChangedFields(existingOpt.get(), pr, context.isSync());
             if (!changedFields.isEmpty() || relationshipsChanged) {
@@ -359,6 +379,13 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         }
 
         return pr;
+    }
+
+    private void offerOpening(PullRequest pr, ProcessingContext context) {
+        if (pr.getState() != Issue.State.OPEN || pr.getDeletedAt() != null) return;
+        eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
+                ScmEventPayload.PullRequestData.from(pr),
+                EventContext.from(context).withoutReport()));
     }
 
     /**

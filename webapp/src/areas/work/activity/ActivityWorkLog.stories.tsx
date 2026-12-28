@@ -28,9 +28,9 @@ const copy: CopyWorkActionProps = {
  * with "40". A lifecycle event reads by its label, a comment by its count.
  */
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ActivityWorkLog,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",
@@ -186,9 +186,7 @@ export const LoadMoreFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"We could not load earlier activity.",
-		);
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load earlier activity");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });

@@ -13,7 +13,6 @@ import { WorkspaceConversationNotice } from "./WorkspaceConversationNotice";
 const meta = preview.meta({
 	component: WorkspaceConversationNotice,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { workspaceSlug: "acme", returnTo: "/w/acme/conversation", notice: { reason: "no-ai" } },
 });
 
@@ -42,7 +41,7 @@ export const ChoiceRequired = meta.story({
 	},
 });
 
-/** No conversation model serves a member who has made no AI choice; only a workspace owner can change that. */
+/** A workspace admin can set up a conversation model. The member has no model to choose yet. */
 export const NotSetUp = meta.story({
 	args: { notice: { reason: "not-set-up" } },
 	play: async ({ canvas }) => {
@@ -76,7 +75,7 @@ export const Unavailable = meta.story({
 		});
 		await expect(title).toBeVisible();
 		await expect(title.parentElement).toHaveTextContent(
-			"No conversation model is set up for Cloud yet. Nothing switches you elsewhere. Ask a workspace owner, or change your choice.",
+			"No conversation model is set up for Cloud in this workspace. Hephaestus keeps your choice. You can change it or ask a workspace admin to set up a model.",
 		);
 		await expect(canvas.getByRole("link", { name: "Change your AI choice" })).toHaveAttribute(
 			"href",

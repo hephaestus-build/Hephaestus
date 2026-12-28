@@ -250,7 +250,7 @@ The column `state` of `provider_event` and the label `state` of `integration_inb
 | --- | --- |
 | `QUEUED` | The event waits for its first attempt, a retry, a replay or a new credential. |
 | `LEASED` | One server handles the event and holds its lease. |
-| `DONE` | The handling ended or the message of the event was deleted, and no server handles the event again. The payload has no content, except for a Slack direct message with a request that the mentor opened. |
+| `DONE` | The handling of the event ended, its message, document or work item was deleted, or an erasure ended it. No server handles it again. The payload has no content, except for a Slack direct message with a request that the mentor opened. |
 | `DEAD` | The event is a failed event: Hephaestus stopped trying to handle it, and an admin can [replay it](./webhook-replay.mdx). |
 
 ## When an event waits for a handler
@@ -283,14 +283,18 @@ The event also holds later events for the same resource in the queue.
 | Event | Kept for |
 | --- | --- |
 | Handled | 3 days after its handling |
-| Failed event | 30 days after its failure |
+| Failed event | 30 days after its failure. An erasure of the workspace's Slack data deletes the failed Slack events. |
 | Waiting for a new credential, or for the resume of its workspace | At most 30 days after its arrival or its last replay |
-| Otherwise queued or leased | Until it is handled or becomes a failed event. An erasure of the workspace's Slack data also deletes the queued Slack events. |
+| Otherwise queued or leased | Until a handler finishes it, it becomes a failed event or an erasure ends it. An erasure of the workspace's Slack data deletes the queued and leased Slack events. |
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.
 A handled event keeps its row but not its payload, so you cannot see its content. Only a Slack direct message with a request that the mentor opened keeps its text.
 A failed event keeps its payload for the replay.
+
+Erasing a GitHub, GitLab or Outline connection's data ends the queued, leased and failed events of that tool in the workspace.
+Hephaestus empties the payloads and keeps the delivery keys for the retention period of handled events.
+You cannot replay these events.
 
 Plan PostgreSQL space for the rows of 3 days, for the failed events of 30 days and for the events that wait.
 PostgreSQL uses the space of an emptied payload again after a vacuum of the table.

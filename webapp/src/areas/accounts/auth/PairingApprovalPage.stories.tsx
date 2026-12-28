@@ -1,13 +1,15 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { HostPairingRequest } from "@/api/types.gen";
 import { ApplyAlertUpdate } from "@/stories/alert-update";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 
-import { PairingApprovalPage, type PairingRequestView } from "./PairingApprovalPage";
+import { PairingApprovalPage } from "./PairingApprovalPage";
 
-const request: PairingRequestView = {
+const request: HostPairingRequest = {
 	pairingId: "4b8f0c1e-0000-4000-8000-000000000001",
 	clientKind: "FIGMA_PLUGIN",
 	deviceLabel: "Ada’s Figma",
@@ -22,9 +24,9 @@ const ready = { step: "request", request, onApprove, onRefuse } as const;
 
 const meta = preview.meta({
 	component: PairingApprovalPage,
-	parameters: { layout: "fullscreen" },
+	parameters: { layout: "fullscreen", docs: { story: { inline: false, height: "36rem" } } },
 	args: { state: ready },
-	tags: ["autodocs"],
+	tags: ["page"],
 });
 
 /** The request names the editor as a product, and Approve waits for the code that the editor shows. */
@@ -38,11 +40,17 @@ export const Request = meta.story({
 			"This editor calls itself ‘Ada’s Figma’",
 		);
 		await expect(
-			canvas.getByText(/for a team, only current members of that team can see it\./u),
+			canvas.getByText(/Only current team members can see work you submit for a team\./u),
 		).toBeVisible();
-		await expect(canvas.getByText(/see your workspaces and read your feedback\./u)).toBeVisible();
+		await expect(
+			canvas.getByText(
+				/See your workspaces and read your feedback, including feedback for all your teams\./u,
+			),
+		).toBeVisible();
 		await expect(canvas.queryByText(/private review|talk with the mentor/u)).toBeNull();
 		const approve = canvas.getByRole("button", { name: "Approve" });
+		await expect(approve.closest("[data-agent-hidden]")).not.toBeNull();
+		await expect(canvas.getByRole("radiogroup")).toHaveAttribute("data-agent-secret");
 		await expect(approve).toHaveAttribute("aria-disabled", "true");
 		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));
 		await userEvent.click(approve);
@@ -88,6 +96,7 @@ export const NextRequest = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: "BCDF-GHJK" }));
 		await expect(canvas.getByRole("button", { name: "Approve" })).toBeEnabled();
 		await userEvent.click(canvas.getByRole("button", { name: "Apply update" }));
+		await expect(canvas.getByRole("button", { name: "Apply update" })).toHaveFocus();
 		await expect(canvas.getByRole("radio", { name: "CDFG-HJKL" })).not.toBeChecked();
 		await expect(canvas.getByRole("button", { name: "Approve" })).toHaveAttribute(
 			"aria-disabled",
@@ -126,7 +135,7 @@ export const HostileLabel = meta.story({
 	},
 });
 
-/** The request ended while the page was open: the page moves to the one end that it cannot tell apart. */
+/** The request expires as the member approves it. Focus follows the control that leaves. */
 export const Ended = meta.story({
 	args: {
 		state: {
@@ -135,12 +144,18 @@ export const Ended = meta.story({
 		},
 	},
 	render: (args) => (
-		<ApplyAlertUpdate>
-			{(updated) => <PairingApprovalPage {...args} state={updated ? args.state : ready} />}
-		</ApplyAlertUpdate>
+		<Stateful initial={false}>
+			{(ended, setEnded) => (
+				<PairingApprovalPage
+					{...args}
+					state={ended ? args.state : { ...ready, onApprove: () => setEnded(true) }}
+				/>
+			)}
+		</Stateful>
 	),
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Apply update" }));
+		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
 		await expect(canvas.getByText("This pairing request is no longer available")).toHaveFocus();
 		await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Decline" })).toBeNull();

@@ -43,11 +43,9 @@ const shipped = shippedPractice({
 const meta = preview.meta({
 	component: HephaestusVersionPanel,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		kind: "practice",
 		status: status(),
-		isResetPending: false,
 		disabled: false,
 		onUseHephaestusVersion: fn(),
 		onKeepCurrentDefinition: fn(),
@@ -175,7 +173,7 @@ export const TakingTheUpdate = meta.story({
 	args: {
 		status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }),
 		shipped,
-		isResetPending: true,
+		pending: "restore",
 	},
 });
 
@@ -183,7 +181,7 @@ export const KeepingSavedVersion = meta.story({
 	args: {
 		status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }),
 		shipped,
-		isKeepPending: true,
+		pending: "keep",
 	},
 });
 
@@ -229,7 +227,7 @@ export const KeepByKeyboard = meta.story({
 				<HephaestusVersionPanel
 					{...args}
 					status={current.status}
-					isKeepPending={current.keeping}
+					pending={current.keeping ? "keep" : undefined}
 					onKeepCurrentDefinition={() => {
 						args.onKeepCurrentDefinition();
 						set({ ...current, keeping: true });

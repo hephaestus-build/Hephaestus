@@ -7,7 +7,6 @@ import { RepositoryLabelsToggle } from "./RepositoryLabelsToggle";
 const meta = preview.meta({
 	component: RepositoryLabelsToggle,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 const mockRepo: RepositoryInfo = {

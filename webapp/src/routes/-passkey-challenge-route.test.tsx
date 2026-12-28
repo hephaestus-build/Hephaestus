@@ -507,7 +507,7 @@ it("keeps the developer on the challenge with a retry when the passkey prompt do
 		undefined,
 		ROUTE_RENDER_WAIT,
 	);
-	expect(message.closest("[aria-live]")?.getAttribute("aria-live")).toBe("assertive");
+	expect(message.closest('[role="alert"]')).not.toBeNull();
 	expect(accepted.verifications).toBe(0);
 	expect(router.state.location.pathname).toBe("/verify-passkey");
 	expect(

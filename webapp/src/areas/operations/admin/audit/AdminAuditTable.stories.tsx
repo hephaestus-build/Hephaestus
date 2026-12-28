@@ -77,19 +77,26 @@ function loaded(rows: AuthEventView[]) {
 const meta = preview.meta({
 	component: AdminAuditTable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: loaded(events),
-		hasFilter: false,
 		onFilterAccount: fn(),
 		onFilterActor: fn(),
 	},
 });
 
 export const Default = meta.story({
-	play: async ({ canvas }) => {
-		// The table's own rendering of `result`, not `args.events` read back.
+	play: async ({ canvas, args }) => {
 		canvas.getByText("Failure");
+		const row = canvas.getByRole("row", { name: /Instance role changed/u });
+		const account = within(row).getByRole("button", { name: "Ada Lovelace" });
+		await expect(account).toHaveAccessibleDescription("Filter by account");
+		await userEvent.click(account);
+		await expect(args.onFilterAccount).toHaveBeenCalledWith(42);
+		await expect(args.onFilterActor).not.toHaveBeenCalled();
+		const actor = within(row).getByRole("button", { name: "Grace Hopper" });
+		await expect(actor).toHaveAccessibleDescription("Filter by actor");
+		await userEvent.click(actor);
+		await expect(args.onFilterActor).toHaveBeenCalledWith(7);
 	},
 });
 
@@ -115,7 +122,7 @@ export const DeletedAccountFallback = meta.story({
 export const RowDetail = meta.story({
 	play: async ({ canvas }) => {
 		const opener = canvas.getByRole("button", {
-			name: "View details for Instance role changed, Ada Lovelace",
+			name: "View details for Instance role changed, Ada Lovelace, event #3",
 		});
 		opener.focus();
 		await userEvent.keyboard("{Enter}");
@@ -169,7 +176,7 @@ export const UnelevatedRowHasNoBadge = meta.story({
 });
 
 export const EmptyInitial = meta.story({
-	args: { state: loaded([]), hasFilter: false },
+	args: { state: loaded([]) },
 	play: async ({ canvas }) => {
 		canvas.getByText("No events yet");
 		canvas.getByText(/Sign-ins, role changes/iu);
@@ -177,9 +184,11 @@ export const EmptyInitial = meta.story({
 });
 
 export const EmptyWithFilter = meta.story({
-	args: { state: loaded([]), hasFilter: true },
-	play: async ({ canvas }) => {
+	args: { state: loaded([]), onResetFilters: fn() },
+	play: async ({ args, canvas }) => {
 		canvas.getByText("No events match your filters");
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
+		await expect(args.onResetFilters).toHaveBeenCalledOnce();
 	},
 });
 
@@ -214,9 +223,7 @@ export const RefreshFailed = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not refresh the audit log");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
-		await expect(canvas.getAllByRole("button", { name: /^View details for/iu })).toHaveLength(
-			events.length,
-		);
+		await expect(canvas.getAllByRole("button", { name: /^View details for/iu })).toHaveLength(3);
 	},
 });
 
@@ -225,22 +232,20 @@ export const LoadingMore = meta.story({
 	args: { state: { ...loaded(events), hasMore: true, isLoadingMore: true } },
 	play: async ({ canvas }) => {
 		await expectTablePlaceholders(canvas.getByRole("table"));
-		await expect(canvas.getByRole("button", { name: "Load more" })).toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: "Loading…" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
 	},
 });
 
-/** The next page failed: the first stays readable, and Load more asks again. */
+/** The next page failed: the first stays readable, and Retry asks again. */
 export const LoadMoreFailed = meta.story({
 	args: { state: { ...loaded(events), hasMore: true, loadMoreError: { status: 503 } } },
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load more events.");
-		await expect(canvas.getByRole("button", { name: "Load more" })).toBeEnabled();
-		await expect(canvas.getAllByRole("button", { name: /^View details for/iu })).toHaveLength(
-			events.length,
-		);
+		canvas.getByText("We could not load more events");
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
+		await expect(canvas.getAllByRole("button", { name: /^View details for/iu })).toHaveLength(3);
 	},
 });
 
@@ -288,7 +293,9 @@ export const UnclaimedAccountView = meta.story({
 		canvas.getByText("High-risk event:");
 		await expect(canvas.getByText("Elevated")).toBeVisible();
 		await expect(
-			canvas.getByRole("button", { name: "View details for User view (removed), Grace Hopper" }),
+			canvas.getByRole("button", {
+				name: "View details for User view (removed), Grace Hopper, event #20",
+			}),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /^View details for/u }));
 		await expectSettledVisible(await screen.findByText("Viewed account"));

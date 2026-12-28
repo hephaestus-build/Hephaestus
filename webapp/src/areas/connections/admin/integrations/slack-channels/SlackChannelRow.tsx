@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,

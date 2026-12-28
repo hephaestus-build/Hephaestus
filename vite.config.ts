@@ -360,7 +360,6 @@ export default defineConfig({
 				"node scripts/check-presentational-components.ts",
 				"node scripts/check-webapp-areas.ts",
 				"node scripts/check-theme-tokens.ts",
-				"node scripts/owned-interaction-ledger.ts --check",
 			]),
 			"gate:stories": cached(
 				"node scripts/check-story-prose.ts && node scripts/check-story-states.ts && node scripts/check-primitive-stories.ts",

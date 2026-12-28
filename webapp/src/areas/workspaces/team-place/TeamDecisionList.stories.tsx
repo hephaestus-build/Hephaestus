@@ -9,7 +9,6 @@ import { TeamDecisionList } from "./TeamDecisionList";
 const meta = preview.meta({
 	component: TeamDecisionList,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", records: [OPEN_RECORD, ACTED_ON_RECORD, DISMISSED_RECORD] },
 		questionLink: () => <a href="#decision-thread" />,
@@ -103,7 +102,7 @@ export const Empty = meta.story({
 		await expect(
 			canvas.getByRole("heading", { name: "No team decisions on this review yet" }),
 		).toBeVisible();
-		await expect(canvas.getByText(/only a member records it/u)).toBeVisible();
+		await expect(canvas.getByText(/Only a team member can record the decision/u)).toBeVisible();
 	},
 });
 

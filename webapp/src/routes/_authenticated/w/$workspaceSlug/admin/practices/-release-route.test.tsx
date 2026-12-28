@@ -3,10 +3,13 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
-import { getPracticeGuidanceOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getPracticeGuidanceOptions,
+	listPracticeReleasesQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type { PracticeReleaseProposal } from "@/api/types.gen";
-import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import type { Wire } from "@/lib/dates";
+import { definitionOf } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import {
@@ -114,6 +117,7 @@ it("accepts a workspace update with explicit field choice and the reviewed versi
 const decisions = [
 	{
 		decision: "accept",
+		replacement: { practiceSlug: "small-commits" },
 		action: "Accept selected fields",
 		progress: "Accepting selected fields…",
 		other: "Decline this update",
@@ -121,6 +125,7 @@ const decisions = [
 	},
 	{
 		decision: "decline",
+		replacement: { etag: "newer-offer" },
 		action: "Decline this update",
 		progress: "Declining update…",
 		other: "Accept selected fields",
@@ -130,7 +135,8 @@ const decisions = [
 
 it.each(decisions)(
 	"keeps $decision pending until the updated inbox arrives",
-	async ({ action, progress, other, success }) => {
+	async ({ replacement, action, progress, other, success }) => {
+		const queryClient = testQueryClient();
 		const refreshed = deferred<Response>();
 		let refreshes = 0;
 		server.use(
@@ -156,7 +162,7 @@ it.each(decisions)(
 				() => new HttpResponse(null, { status: 204 }),
 			),
 		);
-		renderRouteAt("/w/acme/admin/practices/releases");
+		renderRouteAt("/w/acme/admin/practices/releases", queryClient);
 		const choices = await screen.findByRole(
 			"radiogroup",
 			{ name: "Use a version for Review criteria" },
@@ -181,6 +187,28 @@ it.each(decisions)(
 			expect(
 				within(choices).getByRole("radio", { name: "Proposed" }).getAttribute("aria-disabled"),
 			).toBe("true");
+			// A second cache update can land while the mutation is still waiting for its own refresh.
+			// Vary one part of the identity at a time so either missing comparison fails this test.
+			const next = {
+				...proposal,
+				...replacement,
+				offered: { ...proposal.offered, name: "Another update" },
+			};
+			await act(async () => {
+				queryClient.setQueryData(
+					listPracticeReleasesQueryKey({ path: { workspaceSlug: "acme" } }),
+					[next],
+				);
+			});
+			await screen.findByRole("heading", { name: "Another update" }, ROUTE_RENDER_WAIT);
+			expect(screen.queryByRole("button", { name: progress })).toBeNull();
+			expect(screen.getByRole("button", { name: "Decline this update" })).toHaveProperty(
+				"disabled",
+				true,
+			);
+			const nextChoice = screen.getByRole("radio", { name: "Proposed" });
+			expect(nextChoice.getAttribute("aria-disabled")).toBe("true");
+			expect(nextChoice.getAttribute("aria-checked")).toBe("false");
 			await act(async () => {
 				refreshed.resolve(HttpResponse.json([]));
 			});

@@ -7,9 +7,19 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 const meta = preview.meta({
 	component: SegmentedControl,
 	subcomponents: { SegmentedControlItem },
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
-	args: { "aria-label": "Time range", defaultValue: "30", onValueChange: fn() },
+	parameters: {
+		layout: "padded",
+	},
+	argTypes: { orientation: { control: "inline-radio", options: ["horizontal", "vertical"] } },
+	args: {
+		orientation: "horizontal",
+		loop: true,
+		readOnly: false,
+		disabled: false,
+		"aria-label": "Time range",
+		defaultValue: "30",
+		onValueChange: fn(),
+	},
 	render: (args) => (
 		<SegmentedControl {...args}>
 			<SegmentedControlItem value="7">7 days</SegmentedControlItem>
@@ -66,7 +76,6 @@ export const Disabled = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 

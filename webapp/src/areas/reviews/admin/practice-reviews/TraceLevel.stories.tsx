@@ -1,12 +1,12 @@
 import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { eventLabel, untouchedItemTrace } from "@/areas/reviews/practice-trace/fixtures";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { levelsOpenedBy } from "@/test/detail-stack";
@@ -105,8 +105,7 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 							path={path}
 							review={{ status: "ready", review: props.review ?? reviewDetail(record.id) }}
 							eventLabel={eventLabel}
-							onCancel={fn()}
-							cancelPending={false}
+							cancellation={{ onCancel: fn(), pending: false }}
 						/>
 					);
 				}
@@ -118,9 +117,11 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 							status: "ready",
 							result: richReviewFixture.resultsById.get(record.id) ?? resultDetail(record.id),
 						}}
-						onMark={fn(async () => undefined)}
-						onRemoveMark={fn(async () => undefined)}
-						isMarking={false}
+						marks={{
+							onMark: fn(async () => undefined),
+							onRemoveMark: fn(async () => undefined),
+							pending: false,
+						}}
 					/>
 				) : null;
 			}}
@@ -132,12 +133,12 @@ const meta = preview.meta({
 	component: TraceLevel,
 	loaders: [feedbackMarkdownLoader],
 	parameters: {
-		docs: modalDocs,
+		docs: isolatedDocs,
 		layout: "fullscreen",
 		router: { initialUrl: `/?detail=trace:review:${LINEAGE_REVIEW_ID}` },
 	},
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 	args: {
 		path: PATH,
 		title: "Review of #1423",

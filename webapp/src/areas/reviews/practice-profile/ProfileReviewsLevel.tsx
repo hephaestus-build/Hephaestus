@@ -1,11 +1,8 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { levelInfo } from "@/components/patterns/details/drawer/level-info";
 
 import type { ItemRef, ProfileReview } from "@/api/types.gen";
-import {
-	AppliedFacetPills,
-	listFacet,
-} from "@/areas/reviews/admin/practice-reviews/AppliedFacetPills";
 import {
 	ReviewSelectionBar,
 	type ReviewSelectionName,
@@ -14,27 +11,24 @@ import {
 	type ReviewSortItem,
 	ReviewSortSelect,
 } from "@/areas/reviews/admin/practice-reviews/ReviewSortSelect";
-import type { FacetOption } from "@/components/common/FacetMultiSelect";
-import { FilterToggle } from "@/components/common/FilterToggle";
-import { InfoTip } from "@/components/common/InfoTip";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { ResultCount } from "@/components/common/ResultCount";
-import { statusFacetOptions } from "@/components/common/status-def";
-import {
-	DetailDrawerHeader,
-	LevelPathRow,
-} from "@/components/layout/detail-drawer/DetailDrawerHeader";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { EarlierReviews } from "@/components/practice-vocabulary/EarlierReviews";
+import { AppliedFacetPills, listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
+import type { FacetOption } from "@/components/patterns/results/FacetMultiSelect";
+import { FilterToggle } from "@/components/patterns/results/FilterToggle";
+import { LoadMore } from "@/components/patterns/results/LoadMore";
+import { ResultCount } from "@/components/patterns/results/ResultCount";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { REVIEWS_OF_YOUR_WORK } from "@/components/practice-vocabulary/practice-profile-address";
 import {
 	OWN_REVIEW_STATUS_DEFS,
 	type ReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { Button } from "@/components/ui/button";
-import { DrawerBody, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import { DrawerBody } from "@/components/ui/drawer";
 import { ITEM_KIND_VALUES, itemKindLabel, itemName } from "@/lib/item-kinds";
+import type { PanelState } from "@/lib/panel-state";
 import { nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
@@ -210,38 +204,33 @@ export function ProfileReviewsLevel({
 						}
 					/>
 					{/* The table draws the next page's placeholder rows itself, in its own columns. */}
-					<EarlierReviews {...feed} />
+					<LoadMore {...feed} items="earlier reviews" />
 				</>
 			);
 			break;
 		}
 	}
 
-	const reviewsLead = "Every review that recorded something about your work.";
+	const reviewsLead = "Reviews appear here as soon as they record an observation about your work.";
 	const reviewsLine = `${
 		order === "OLDEST" ? "Oldest first" : "Newest first"
-	}. A review still running appears once it records something.`;
+	}. You can open observations while a review is still running.`;
 
 	return (
 		<>
-			<DetailDrawerHeader nested={nested} dismiss="inPath">
-				<div className="flex min-w-0 flex-1 flex-col gap-2">
-					<LevelPathRow {...path} current="Reviews" />
-					{/* What the level lists, behind an (i) beside the title, so the level starts with its
-					    content; a screen reader still hears it as the drawer's description. */}
-					<div className="flex min-w-0 items-center gap-1.5">
-						<DrawerTitle size="lg">{REVIEWS_OF_YOUR_WORK}</DrawerTitle>
-						<InfoTip label="About this level" lead={reviewsLead}>
-							<p>{reviewsLine}</p>
-						</InfoTip>
-					</div>
-					<DrawerDescription className="sr-only">{`${reviewsLead} ${reviewsLine}`}</DrawerDescription>
-				</div>
-			</DetailDrawerHeader>
+			<LevelHeader
+				nested={nested}
+				path={path}
+				current="Reviews"
+				title={REVIEWS_OF_YOUR_WORK}
+				info={levelInfo({
+					label: "About these reviews",
+					lead: reviewsLead,
+					content: <p>{reviewsLine}</p>,
+				})}
+			/>
 			<DrawerBody className="flex flex-col gap-3 pt-2">
-				{/* The filter bar of the admin Reviews tab, in a developer's subset: the facets as chips,
-				    the timeframe as Practices across the workspace picks it, the sort, Reset, and the
-				    count. */}
+				{/* The filters follow the admin Reviews tab, with the timeframe control from Workspace practices. */}
 				<div role="group" aria-label="Filters" className="space-y-2">
 					{/* The first row holds only what is always there: the facets and the sort on the left,
 					    the timeframe on the right. What a filter adds (the tracked work, Reset) and the count

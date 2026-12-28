@@ -61,12 +61,14 @@ describe("commandList", () => {
 		expect(idsIn(commands, "You")).toStrictEqual([
 			"practice-profile",
 			"activity",
-			"your-mentoring-plans",
 			"ask-hephaestus",
+			"your-mentoring-plans",
+			"personal-goal",
+			"feedback-history",
 		]);
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
-			"practices-across-the-workspace",
 			"workspace-activity",
+			"practices-across-the-workspace",
 			"teams",
 		]);
 		expect(idsIn(commands, "Administration")).toStrictEqual([]);
@@ -81,7 +83,7 @@ describe("commandList", () => {
 		});
 	});
 
-	it("names each page as the sidebar does", () => {
+	it("uses the same names as the sidebar and account menu", () => {
 		const labels = Object.fromEntries(
 			commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true }).map((command) => [
 				command.id,
@@ -90,7 +92,11 @@ describe("commandList", () => {
 		);
 		expect(labels).toMatchObject({
 			"ask-hephaestus": "Ask Hephaestus",
-			"practices-across-the-workspace": "Practices across the workspace",
+			"personal-goal": "Personal goal",
+			"feedback-history": "Feedback you sent",
+			"mentoring-plans": "Manage mentoring plans",
+			"your-mentoring-plans": "Mentoring plans",
+			"practices-across-the-workspace": "Workspace practices",
 			"practice-reviews": "Practice reviews",
 			"workspace-ai-models": "AI models",
 			"instance-ai-usage": "AI usage",
@@ -150,7 +156,7 @@ describe("commandList", () => {
 		});
 	});
 
-	it("offers only settings and actions without a workspace", () => {
+	it("offers account pages and actions without a workspace", () => {
 		const commands = commandList({
 			...member,
 			workspaces: [],
@@ -159,7 +165,12 @@ describe("commandList", () => {
 			isAdmin: true,
 			isOwner: true,
 		});
-		expect(commands.map((command) => command.id)).toStrictEqual(["user-settings", ...EVERYONE]);
+		expect(commands.map((command) => command.id)).toStrictEqual([
+			"personal-goal",
+			"feedback-history",
+			"user-settings",
+			...EVERYONE,
+		]);
 		expect(linkOf(commands, "user-settings")).toStrictEqual({
 			to: "/settings",
 			search: { chromeWorkspace: undefined },
@@ -172,7 +183,12 @@ describe("commandList", () => {
 			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
 			showConversation: false,
 		});
-		expect(idsIn(commands, "You")).toStrictEqual(["activity", "your-mentoring-plans"]);
+		expect(idsIn(commands, "You")).toStrictEqual([
+			"activity",
+			"your-mentoring-plans",
+			"personal-goal",
+			"feedback-history",
+		]);
 		expect(idsIn(commands, "Workspace")).toStrictEqual(["workspace-activity", "teams"]);
 	});
 
@@ -200,7 +216,7 @@ describe("commandList", () => {
 		expect(new Set(ids).size).toBe(ids.length);
 	});
 
-	it("goes to the pages that every member's sidebar offers with G and a stable letter", () => {
+	it("goes to the pages that members can open with G and a stable letter", () => {
 		const sequences = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true })
 			.filter((command) => command.shortcut?.keys.length === 2)
 			.map((command) => [command.id, command.shortcut?.keys.join(" ")]);
@@ -208,8 +224,8 @@ describe("commandList", () => {
 		expect(sequences).toStrictEqual([
 			["practice-profile", "g p"],
 			["activity", "g a"],
-			["your-mentoring-plans", "g m"],
 			["ask-hephaestus", "g h"],
+			["your-mentoring-plans", "g m"],
 			["workspace-activity", "g w"],
 			["teams", "g t"],
 			["user-settings", "g s"],
@@ -229,18 +245,24 @@ describe("commandList", () => {
 });
 
 describe("shortcutSheet", () => {
-	it("lists the shortcuts under the palette's headings, with search and send beside them", () => {
-		const sheet = shortcutSheet(commandList(member)).map(({ heading, entries }) => [
+	it("groups shortcuts by where and how they work", () => {
+		const commands = commandList(member);
+		const destinations = commands
+			.filter((command) => command.shortcut?.keys.length === 2)
+			.map(({ id }) => id);
+		const sheet = shortcutSheet(commands).map(({ heading, entries }) => [
 			heading,
 			entries.map((entry) => entry.id),
 		]);
 		expect(sheet).toStrictEqual([
-			["You", ["practice-profile", "activity", "your-mentoring-plans", "ask-hephaestus"]],
-			["Workspace", ["workspace-activity", "teams"]],
-			["Settings", ["user-settings"]],
-			["Actions", ["search", "toggle-sidebar", "send-product-feedback", "keyboard-shortcuts"]],
-			["While you write", ["send-message", "send"]],
+			["General", ["search", "toggle-sidebar", "send-product-feedback"]],
+			["Writing", ["send-message", "send"]],
+			["Navigation", [...destinations, "keyboard-shortcuts"]],
 		]);
+	});
+
+	it("omits the composer shortcut when conversation is unavailable", () => {
+		expect(sheetIds({ ...member, showConversation: false })).not.toContain("send-message");
 	});
 
 	it("gives an admin no more shortcuts than a member", () => {

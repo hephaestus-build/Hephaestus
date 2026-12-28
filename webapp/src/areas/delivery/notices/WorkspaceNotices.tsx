@@ -3,12 +3,13 @@ import { useId } from "react";
 
 import type { ConnectionProblemTypeSchema } from "@/api/schemas.gen";
 import type { WorkspaceNotice } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { definitionFor } from "@/components/common/status-def";
-import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { InlineLink } from "@/components/ui/inline-link";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
+import type { PanelState } from "@/lib/panel-state";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 
@@ -33,15 +34,12 @@ interface WorkspaceNoticesProps {
 }
 
 export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps) {
-	const heading = useId();
+	const section = useId();
 	if (state.status === "loading" || (state.status === "ready" && state.notices.length === 0)) {
 		return null;
 	}
 	return (
-		<section aria-labelledby={heading} className="space-y-3">
-			<h2 id={heading} className="text-lg font-semibold">
-				Connection notices
-			</h2>
+		<Section id={section} title="Connection notices">
 			{state.status === "error" ? (
 				<QueryErrorAlert
 					title="We could not load connection notices"
@@ -51,7 +49,7 @@ export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps
 					retrySubject="connection notices"
 				/>
 			) : (
-				<ul aria-labelledby={heading} className="rounded-xl border bg-card">
+				<ItemGroup variant="outline" render={<ul />} aria-labelledby={`${section}-title`}>
 					{state.notices.map((notice) => (
 						<NoticeRow
 							key={`${notice.tool}-${notice.cause}`}
@@ -59,9 +57,9 @@ export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps
 							workspaceSlug={workspaceSlug}
 						/>
 					))}
-				</ul>
+				</ItemGroup>
 			)}
-		</section>
+		</Section>
 	);
 }
 

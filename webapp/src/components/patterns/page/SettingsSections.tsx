@@ -1,0 +1,92 @@
+import { ChevronDown, ListIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { SectionIndex, SectionIndexBody, SectionIndexLink } from "@/components/ui/section-index";
+
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+import { SectionStack } from "./SectionStack";
+
+export interface SettingsSection {
+	/** Keep the fragment stable. Sign-in can return the reader to this section. */
+	id: string;
+	label: string;
+	icon: ReactNode;
+	content: ReactNode;
+}
+
+/** Give long settings pages one ordered list of sections and a way to jump between them. */
+export function SettingsSections({
+	sections,
+	cards = false,
+}: {
+	sections: readonly SettingsSection[];
+	/** Cards already separate adjacent regions. */
+	cards?: boolean;
+}) {
+	return (
+		<SectionIndex className="@container/settings">
+			<div className="grid items-start gap-4 @4xl/settings:grid-cols-[14rem_minmax(0,1fr)] @4xl/settings:gap-10">
+				<nav
+					aria-label="Settings sections"
+					className="sticky top-0 z-10 min-w-0 bg-background py-2 @4xl/settings:top-4 @4xl/settings:max-h-[calc(100dvh-6rem)] @4xl/settings:overflow-y-auto @4xl/settings:p-1"
+				>
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							render={<Button variant="outline" className="w-full @4xl/settings:hidden" />}
+						>
+							<ListIcon data-icon="inline-start" aria-hidden />
+							Jump to a section
+							<ChevronDown data-icon="inline-end" className="ms-auto" aria-hidden />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent className="w-(--anchor-width)">
+							{sections.map(({ id, icon, label }) => (
+								<DropdownMenuItem key={id} render={<SectionIndexLink targetId={id} />}>
+									{icon}
+									<span className="in-aria-[current=location]:font-semibold">{label}</span>
+								</DropdownMenuItem>
+							))}
+						</DropdownMenuContent>
+					</DropdownMenu>
+					<ul className="hidden flex-col gap-1 @4xl/settings:flex">
+						{sections.map(({ id, icon, label }) => (
+							<li key={id}>
+								<SectionIndexLink
+									targetId={id}
+									className={buttonVariants({
+										variant: "quiet",
+										className:
+											"w-full justify-start text-start aria-[current=location]:bg-highlight-wash aria-[current=location]:font-semibold aria-[current=location]:text-highlight",
+									})}
+								>
+									{icon}
+									{label}
+								</SectionIndexLink>
+							</li>
+						))}
+					</ul>
+				</nav>
+				<SectionIndexBody
+					className="max-w-3xl min-w-0"
+					render={cards ? <div className="space-y-5" /> : <SectionStack />}
+				>
+					{sections.map(({ id, content }) => (
+						<div
+							key={id}
+							id={id}
+							tabIndex={-1}
+							className="min-w-0 scroll-mt-20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring [&_:focus]:scroll-mt-20 [&_[id]]:scroll-mt-20"
+						>
+							{content}
+						</div>
+					))}
+				</SectionIndexBody>
+			</div>
+		</SectionIndex>
+	);
+}

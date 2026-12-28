@@ -21,10 +21,9 @@ import type {
 	PublicActivityChange,
 	WorkspacePublicActivityState,
 } from "@/areas/workspaces/admin/settings/WorkspacePublicActivitySettings";
-import { combineReadFailures, panelState } from "@/components/common/panel-state";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { useRetryView } from "@/components/common/use-retry-view";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { useRetryView } from "@/hooks/use-retry-view";
+import { combineReadFailures, panelState } from "@/lib/panel-state";
+import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -163,7 +162,7 @@ export function useWorkspacePublicActivity({
 	} else {
 		failure = combineReadFailures(
 			[settings, live === undefined ? policyQuery : undefined],
-			(problem) => !queryErrorIsRetryable(problem),
+			(problem) => !problemIsRetryable(problem),
 		);
 		state = failure ?? { status: "loading" };
 	}
@@ -193,7 +192,7 @@ export function useWorkspacePublicActivity({
  * failure beside it. A refusal, or a read that never succeeded, shows nothing.
  */
 function lastRead<TData, TError>(query: UseQueryResult<TData, TError>) {
-	if (query.isRefetchError && queryErrorIsRetryable(query.error)) {
+	if (query.isRefetchError && problemIsRetryable(query.error)) {
 		return {
 			data: query.data,
 			refreshFailure: combineReadFailures([query]),

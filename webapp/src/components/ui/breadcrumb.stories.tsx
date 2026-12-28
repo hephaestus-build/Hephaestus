@@ -24,8 +24,9 @@ const meta = preview.meta({
 		BreadcrumbSeparator,
 		BreadcrumbEllipsis,
 	},
-	tags: ["autodocs"],
 	parameters: { layout: "centered" },
+	argTypes: { dir: { control: "inline-radio", options: ["ltr", "rtl"] } },
+	args: { dir: "ltr" },
 	render: (args) => (
 		<div className="grid gap-3">
 			<Breadcrumb {...args}>

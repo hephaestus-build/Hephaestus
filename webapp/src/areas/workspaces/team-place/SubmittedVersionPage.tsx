@@ -2,18 +2,17 @@ import { keepFocus } from "@ui-sdk/core";
 import type { ReactElement } from "react";
 
 import { cn } from "cn";
-import { FOCUS_RING_INSET } from "@/components/common/focus";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
-import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { FOCUS_RING_INSET } from "@/components/ui/focus";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
 
 import { type SubmittedVersionData, submittedVersionTitle } from "./SubmittedVersions";
 import { EVIDENCE_GONE } from "./team-threads";
@@ -90,25 +89,22 @@ function goToCited(element: HTMLElement | null) {
 /** One submitted version as it was captured. It never changes, and it is read-only. */
 export function SubmittedVersionPage({ state, citedElement, teamLink }: SubmittedVersionPageProps) {
 	return (
-		<StandardPageSurface>
-			<PageLayout>
-				<div className="flex flex-col gap-1">
-					<PageHeader
-						title={
-							state.status === "ready" ? submittedVersionTitle(state.version) : "Submitted version"
-						}
-						description={<InlineLink render={teamLink}>Back to the team</InlineLink>}
-					/>
-					{/* Not the header's description: that is a paragraph, and the time's tooltip is not phrasing content. */}
-					{state.status === "ready" && (
-						<div className="text-sm text-muted-foreground">
+		<PageLayout>
+			<PageHeader
+				back={<PageBackLink render={teamLink}>Back to the team</PageBackLink>}
+				title={
+					state.status === "ready" ? submittedVersionTitle(state.version) : "Submitted version"
+				}
+				description={
+					state.status === "ready" && (
+						<>
 							Submitted <RelativeTime value={state.version.submittedAt} />
-						</div>
-					)}
-				</div>
-				<VersionContent state={state} citedElement={citedElement} />
-			</PageLayout>
-		</StandardPageSurface>
+						</>
+					)
+				}
+			/>
+			<VersionContent state={state} citedElement={citedElement} />
+		</PageLayout>
 	);
 }
 
@@ -144,7 +140,7 @@ function VersionContent({
 	return (
 		<Section
 			title="Captured content"
-			description="The text that Hephaestus got with this version. Later changes to the work are not in it."
+			description="This version preserves the text as submitted. Later edits do not change it."
 		>
 			{leftOut.length > 0 && (
 				<Alert>

@@ -1,14 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 
-import { practiceFormLevel } from "@/areas/practices/admin/practices/practice-search";
 import {
 	PRACTICE_SCRIPT_GUIDE_DEFS,
 	type PracticeScriptFix,
 } from "@/areas/reviews/vocabulary/practice-script-run-status-defs";
-import { DocLink } from "@/components/common/DocLink";
-import { InlineLink } from "@/components/common/InlineLink";
-import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { DocLink } from "@/components/patterns/details/DocLink";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
+import { InlineLink } from "@/components/ui/inline-link";
 
 export interface PracticeScriptFixLinkProps {
 	workspaceSlug: string;
@@ -37,7 +37,7 @@ export function PracticeScriptFixLink({
 		);
 	if (fix.kind === "GUIDE") {
 		return (
-			<DocLink doc={PRACTICE_SCRIPT_GUIDE_DEFS[fix.guide].doc} className="font-medium">
+			<DocLink doc={PRACTICE_SCRIPT_GUIDE_DEFS[fix.guide].doc}>
 				{PRACTICE_SCRIPT_GUIDE_DEFS[fix.guide].label}
 				{context}
 			</DocLink>
@@ -52,7 +52,7 @@ export function PracticeScriptFixLink({
 					search={detailSearch(practiceFormLevel(practiceSlug))}
 				/>
 			}
-			className="inline-flex items-center gap-1 font-medium"
+			tone="action"
 		>
 			Edit the script
 			{context}

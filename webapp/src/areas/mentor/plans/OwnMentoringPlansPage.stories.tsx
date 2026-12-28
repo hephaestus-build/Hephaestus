@@ -1,5 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { withStandardPage } from "@/stories/decorators";
 
 import { OWN_PLAN, ownPlanWith } from "./fixtures";
 import { type OwnMentoringPlansReady, OwnMentoringPlansPage } from "./OwnMentoringPlansPage";
@@ -21,9 +22,10 @@ const ready = (state: Partial<OwnMentoringPlansReady> = {}) => ({
 const DONE_AT = new Date("2027-01-20T10:00:00Z");
 
 const meta = preview.meta({
+	decorators: [withStandardPage],
 	component: OwnMentoringPlansPage,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: { state: ready() },
 });
 
@@ -33,7 +35,7 @@ export const Default = meta.story({
 		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent(
 			"Next: First demo, 22 January 2027",
 		);
-		await expect(canvas.getByText(/ask Grace Hopper/u)).toBeVisible();
+		await expect(canvas.getByText(/Ask Grace Hopper/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Mark as done (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith({
 			planId: OWN_PLAN.id,
@@ -51,7 +53,7 @@ export const MilestoneDone = meta.story({
 	args: { state: ready({ plans: [ownPlanWith({ status: "DONE", doneAt: DONE_AT })] }) },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent("Feedback from three users");
-		await expect(canvas.getByText("You marked it as done on 20 January 2027.")).toBeVisible();
+		await expect(canvas.getByText("Marked as done on 20 January 2027.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Mark as not done (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({ milestone: "first-demo", status: "OPEN" }),
@@ -102,7 +104,7 @@ export const NothingOpen = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("You have no open milestone in this plan.")).toBeVisible();
+		await expect(canvas.getByText("No open milestones.")).toBeVisible();
 	},
 });
 
@@ -112,7 +114,7 @@ export const YouAreTheContact = meta.story({
 		state: ready({ plans: [{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }] }),
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText(/You are the person to ask about this plan/u)).toBeVisible();
+		await expect(canvas.getByText(/sees your name as the person to ask/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Take my name off" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(onLeaveContact).not.toHaveBeenCalled();
@@ -143,7 +145,7 @@ export const SeveralPlansNarrow = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("heading", { level: 2 })).toHaveLength(2);
-		await expect(canvas.getAllByText(/^If you have a question/u)).toHaveLength(1);
+		await expect(canvas.getAllByText(/^Questions about this plan/u)).toHaveLength(1);
 	},
 });
 

@@ -14,7 +14,6 @@ import { getPullRequestStateIcon, type PullRequestState } from "./provider-icons
  * with their correct icons and color tokens.
  */
 const meta = preview.meta({
-	tags: ["autodocs"],
 	parameters: {
 		layout: "centered",
 		docs: {

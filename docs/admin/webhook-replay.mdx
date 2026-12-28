@@ -15,7 +15,7 @@ An event becomes a failed event in these cases:
 - A stored GitLab event has no valid proof of the webhook registration that sent it. Its `errorClass` ends with `UnprovenDeliveryException`.
 
 After a provider outage, replay its failed events when the provider answers again.
-A failed event keeps its payload in the provider event inbox for 30 days (`hephaestus.connections.inbox.failed-event-retention`).
+A failed event keeps its payload in the provider event inbox for 30 days (`hephaestus.connections.inbox.failed-event-retention`), unless an erasure ends or deletes it before.
 [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) has every retention time.
 The 10 times, the 6 hours and the 30 days are defaults.
 
@@ -89,5 +89,5 @@ If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to
 
 | Message | API answer | Cause |
 | --- | --- | --- |
-| **We could not replay event …** | `404` | The record is not a failed event of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. A [closed workspace](/user/workspace#a-closed-workspace) has no resume: it must be reopened first. |
+| **We could not replay event …** | `404` | The record is not a failed event of that workspace. Someone replayed it already, its retention time ended, an erasure ended or deleted it, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. A [closed workspace](/user/workspace#a-closed-workspace) has no resume: it must be reopened first. |
 | **The replay could not be recorded.** | `503` on an installation replay | The server could not write the audit record. It queued nothing. Try again. |

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -17,11 +18,12 @@ public class RepeatedSummaryCheck {
     /**
      * Whether {@code body} repeats the last summary confirmed on the work. A summary whose note Hephaestus closed as
      * fixed is not repeated by the same words: the problem came back, and only a new note says so where Hephaestus
-     * never reopens a thread.
+     * never reopens a thread. Only the words count: an earlier release changed the white space of a summary before it
+     * stored and posted it.
      */
     public boolean repeats(long workspaceId, long itemId, long developerId, String body) {
         return feedback.findLastConfirmedSummary(workspaceId, itemId, developerId)
-                .filter(prior -> body.equals(prior.getBody()))
+                .filter(prior -> words(body).equals(words(prior.getBody())))
                 .filter(prior -> copies.findClosedAsFixed(
                                 workspaceId,
                                 copies
@@ -31,5 +33,9 @@ public class RepeatedSummaryCheck {
                                         .toList())
                         .isEmpty())
                 .isPresent();
+    }
+
+    private static String words(@Nullable String body) {
+        return body == null ? "" : body.replaceAll("\\s+", "");
     }
 }

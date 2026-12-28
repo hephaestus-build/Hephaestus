@@ -1,5 +1,5 @@
 import type { ItemEvent, ItemRef, ReviewLineage, ReviewRef } from "@/api/types.gen";
-import { definitionFor, type BadgeVariant } from "@/components/common/status-def";
+import { definitionFor, type BadgeVariant } from "@/components/patterns/status/status-def";
 
 import {
 	itemEventReasonSentence,

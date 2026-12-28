@@ -1,5 +1,5 @@
 import { type ComponentProps, useState } from "react";
-import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { LoginProviderView } from "@/api/types.gen";
@@ -80,13 +80,10 @@ const meta = preview.meta({
 	component: LoginProvidersTable,
 	render: (args) => <ConfirmingTable {...args} />,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
-		pending: false,
+		state: { status: "ready" },
 		providers,
-		loading: false,
-		isError: false,
-		mutatingIds: new Set<string>(),
+		pending: { changes: new Set<string>(), toggles: new Set<string>() },
 		confirming: null,
 		onConfirmingChange: fn(),
 		dependentAccounts: { status: "ready", count: 0 },
@@ -94,37 +91,53 @@ const meta = preview.meta({
 		onToggleEnabled: fn(),
 		onDelete: fn(),
 		onAdd: fn(),
-		onRetry: fn(),
 		removedFocusId: "login-providers-heading",
 	},
 });
 
-/**
- * Populated, including an env-seeded row (badged "Seeded"). Provider types render as human labels —
- * never the raw `GITHUB` / `OUTLINE` enum — and each row exposes its redirect URI as a readonly,
- * copyable field for registering on the upstream OAuth app.
- */
+/** Copy the full redirect URI even when the field shows only part of it. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("ACME GitLab");
 		canvas.getByText("ACME Outline");
 		// The type column shows "Outline", never the raw enum "OUTLINE".
 		canvas.getByText("Outline");
+		await expect(
+			within(canvas.getByRole("row", { name: /ACME Outline/u })).getByText("Connect only"),
+		).toBeVisible();
+		await expect(
+			within(canvas.getByRole("row", { name: /ACME GitLab/u })).queryByText("Connect only"),
+		).toBeNull();
 		await expect(canvas.queryByText("OUTLINE")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("GITLAB")).not.toBeInTheDocument();
 		// The env-seeded row carries the "Seeded" badge; the admin-created ones do not.
 		canvas.getByText("Seeded");
-		canvas.getByRole("button", { name: /Copy redirect URI for GitHub/iu });
+		const copy = canvas.getByRole("button", { name: "Copy redirect URI for GitHub" });
+		const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+		try {
+			await userEvent.click(copy);
+			await expect(write).toHaveBeenCalledWith(providers[0]?.redirectUri);
+			await waitFor(async () => expect(copy).toHaveAttribute("data-copied"));
+			await expect(copy).toHaveFocus();
+		} finally {
+			write.mockRestore();
+		}
 	},
 });
 
 /** A row mid-mutation disables its own toggle/edit/delete so concurrent edits can't race. */
 export const RowBusy = meta.story({
-	args: { mutatingIds: new Set(["github"]) },
+	args: { pending: { changes: new Set<string>(), toggles: new Set(["github"]) } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: /Edit GitHub/iu })).toBeDisabled();
-		await expect(canvas.getByRole("button", { name: /Edit ACME GitLab/iu })).toBeEnabled();
-		await expect(canvas.getByRole("switch", { name: /Disable GitHub/iu })).toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: /Edit GitHub/iu })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await expect(canvas.getByRole("button", { name: /Edit ACME GitLab/iu })).not.toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await expect(canvas.getByRole("switch", { name: "GitHub" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);
@@ -136,8 +149,8 @@ export const ConfirmDisable = meta.story({
 	args: { dependentAccounts: { status: "ready", count: 12 } },
 	play: async ({ args, canvas }) => {
 		const dialog = await openConfirmByKeyboard(
-			canvas.getByRole("switch", { name: "Disable GitHub" }),
-			"Disable login provider “GitHub”?",
+			canvas.getByRole("switch", { name: "GitHub" }),
+			"Disable provider “GitHub”?",
 			"Cancel",
 			"[Space]",
 		);
@@ -151,9 +164,7 @@ export const ConfirmDisable = meta.story({
 			false,
 		);
 		await expectDismissed("alertdialog");
-		await waitFor(async () =>
-			expect(canvas.getByRole("switch", { name: "Disable GitHub" })).toHaveFocus(),
-		);
+		await waitFor(async () => expect(canvas.getByRole("switch", { name: "GitHub" })).toHaveFocus());
 	},
 });
 
@@ -161,7 +172,7 @@ export const ConfirmDisable = meta.story({
 export const ConfirmDisableWhileCounting = meta.story({
 	args: { dependentAccounts: { status: "loading" } },
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("switch", { name: "Disable GitHub" }));
+		await userEvent.click(canvas.getByRole("switch", { name: "GitHub" }));
 		const dialog = await screen.findByRole("alertdialog");
 		await expect(within(dialog).getByRole("status")).toHaveTextContent(/^Counting the accounts/u);
 		const confirm = within(dialog).getByRole("button", { name: "Disable provider" });
@@ -176,7 +187,7 @@ export const ConfirmDisableWhileCounting = meta.story({
 export const EnableInOneStep = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("switch", { name: "Enable ACME GitLab" }));
+		await userEvent.click(canvas.getByRole("switch", { name: "ACME GitLab" }));
 		await expect(args.onToggleEnabled).toHaveBeenCalledWith(
 			expect.objectContaining({ registrationId: "gitlab-acme" }),
 			true,
@@ -185,18 +196,19 @@ export const EnableInOneStep = meta.story({
 	},
 });
 
-/** Deleting is a destructive, irreversible action: one hoisted dialog, destructive confirm button. */
+/** A provider used only to connect accounts has no sign-in dependencies. */
 export const ConfirmDelete = meta.story({
-	args: { dependentAccounts: { status: "ready", count: undefined } },
+	args: { dependentAccounts: { status: "loading" } },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Delete ACME Outline/iu }));
 		const dialog = await screen.findByRole("alertdialog");
 		await expect(within(dialog).getByRole("heading")).toHaveTextContent(
-			"Delete login provider “ACME Outline”?",
+			"Delete provider “ACME Outline”?",
 		);
-		await expect(
-			within(dialog).getByText("1 to 4 accounts sign in only with this provider"),
-		).toBeVisible();
+		await expect(dialog).toHaveTextContent(
+			"People can no longer connect accounts with this provider.",
+		);
+		await expect(dialog).not.toHaveTextContent(/sign in|Counting the accounts/u);
 
 		const confirm = within(dialog).getByRole("button", { name: "Delete provider" });
 		await userEvent.click(confirm);
@@ -212,9 +224,7 @@ export const ConfirmDeleteNamesTheConfiguration = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Delete GitHub" }));
 		const dialog = await screen.findByRole("alertdialog");
-		await expect(dialog).toHaveTextContent(
-			"the next start of the server can add it again and turn it on",
-		);
+		await expect(dialog).toHaveTextContent("restarting the server can add and enable it again");
 		await expect(dialog).not.toHaveTextContent("You cannot undo this");
 	},
 });
@@ -231,11 +241,14 @@ export const LongProviderName = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: `Delete ${longName}` }));
-		await expectFitsDialog(`Delete login provider “${longName}”?`);
+		await expectFitsDialog(`Delete provider “${longName}”?`);
 		await userEvent.keyboard("{Escape}");
 		await expectDismissed("alertdialog");
-		await userEvent.click(canvas.getByRole("switch", { name: `Disable ${longName}` }));
-		await expectFitsDialog(`Disable login provider “${longName}”?`);
+		await userEvent.click(canvas.getByRole("switch", { name: longName }));
+		await expectFitsDialog(`Disable provider “${longName}”?`);
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed("alertdialog");
+		await waitFor(async () => expect(canvas.getByRole("switch", { name: longName })).toHaveFocus());
 	},
 });
 
@@ -249,8 +262,11 @@ async function expectFitsDialog(name: string) {
  * confirmation dismissed mid-delete has somewhere to return focus.
  */
 export const DeletePending = meta.story({
-	args: { mutatingIds: new Set(["outline-acme"]) },
+	args: { pending: { changes: new Set(["outline-acme"]), toggles: new Set<string>() } },
 	play: async ({ canvas }) => {
+		const toggle = canvas.getByRole("switch", { name: "ACME Outline" });
+		await expect(toggle).not.toHaveAttribute("aria-busy", "true");
+		await expect(toggle).toBeDisabled();
 		const trigger = canvas.getByRole("button", { name: /Delete ACME Outline/iu });
 		await expect(trigger).toHaveAttribute("aria-disabled", "true");
 		trigger.focus();
@@ -262,7 +278,7 @@ export const DeletePending = meta.story({
 export const Empty = meta.story({
 	args: { providers: [] },
 	play: async ({ args, canvas }) => {
-		canvas.getByText(/No login providers yet/iu);
+		canvas.getByText(/No sign-in providers yet/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /Add provider/iu }));
 		await expect(args.onAdd).toHaveBeenCalled();
 	},
@@ -272,20 +288,29 @@ export const Empty = meta.story({
 export const ErrorState = meta.story({
 	args: {
 		providers: [],
-		isError: true,
-		error: { detail: "Upstream database unavailable." },
+		state: {
+			status: "error",
+			error: { detail: "Upstream database unavailable." },
+			pending: false,
+			onRetry: fn(),
+		},
 	},
 	play: async ({ args, canvas }) => {
-		canvas.getByText(/We could not load login providers/iu);
+		canvas.getByText(/We could not load sign-in providers/iu);
 		canvas.getByText(/Upstream database unavailable/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/iu }));
-		await expect(args.onRetry).toHaveBeenCalled();
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalled();
 	},
 });
 
 /** Loading: skeleton rows inside the real table shell, so the layout doesn't jump on arrival. */
 export const Loading = meta.story({
-	args: { providers: [], loading: true },
+	args: { providers: [], state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("table", { name: "Sign-in providers", busy: true }),
+		).toBeVisible();
+	},
 });
 
 /** The page's part: the delete runs, and the list is read again without the provider. */
@@ -293,18 +318,16 @@ function DeleteThatEnds({ onDelete }: { onDelete: (provider: LoginProviderView) 
 	const [state, setState] = useState({ providers, deleting: new Set<string>() });
 	return (
 		<div className="space-y-4">
-			<h1 id="login-providers-heading" tabIndex={-1} className="type-display text-3xl">
-				Login providers
+			<h1 id="login-providers-heading" tabIndex={-1} className="text-3xl type-display">
+				Sign-in providers
 			</h1>
 			<ConfirmingTable
 				confirming={null}
 				onConfirmingChange={fn()}
 				dependentAccounts={{ status: "ready", count: 0 }}
-				pending={false}
+				state={{ status: "ready" }}
 				providers={state.providers}
-				loading={false}
-				isError={false}
-				mutatingIds={state.deleting}
+				pending={{ changes: state.deleting, toggles: new Set<string>() }}
 				onEdit={fn()}
 				onToggleEnabled={fn()}
 				onDelete={(provider) => {
@@ -336,7 +359,7 @@ export const DeleteByKeyboard = meta.story({
 	play: async ({ args, canvas }) => {
 		const dialog = await openConfirmByKeyboard(
 			canvas.getByRole("button", { name: "Delete ACME Outline" }),
-			"Delete login provider “ACME Outline”?",
+			"Delete provider “ACME Outline”?",
 		);
 		await userEvent.tab();
 		await expect(within(dialog).getByRole("button", { name: "Delete provider" })).toHaveFocus();
@@ -361,7 +384,7 @@ export const DismissedWhileDeleting = meta.story({
 	render: (args) => <DeleteThatEnds onDelete={args.onDelete} />,
 	play: async ({ canvas }) => {
 		const trigger = canvas.getByRole("button", { name: "Delete ACME Outline" });
-		const dialog = await openConfirmByKeyboard(trigger, "Delete login provider “ACME Outline”?");
+		const dialog = await openConfirmByKeyboard(trigger, "Delete provider “ACME Outline”?");
 		await userEvent.tab();
 		await userEvent.keyboard("{Enter}");
 		await userEvent.keyboard("{Escape}");
@@ -371,7 +394,7 @@ export const DismissedWhileDeleting = meta.story({
 
 		endStandInRequests();
 		await waitFor(async () =>
-			expect(canvas.getByRole("heading", { name: "Login providers" })).toHaveFocus(),
+			expect(canvas.getByRole("heading", { name: "Sign-in providers" })).toHaveFocus(),
 		);
 	},
 });

@@ -86,19 +86,16 @@ export function PracticeVisualEditor({
 				)}
 			</div>
 			{hasText(uploadError) && (
-				<div
-					role="alert"
-					className="text-sm font-normal text-destructive"
-					id="practice-visual-upload-error"
-				>
+				<FieldError match role="alert" id="practice-visual-upload-error">
 					{uploadError}
-				</div>
+				</FieldError>
 			)}
 
 			<Field invalid={hasText(svgError)}>
 				<FieldLabel>SVG markup</FieldLabel>
 				<Textarea
 					id="practice-visual-svg"
+					ref={(control) => control?.setCustomValidity(svgError ?? "")}
 					value={value.svg}
 					onChange={(event) => {
 						setRewrites((count) => count + 1);
@@ -120,6 +117,7 @@ export function PracticeVisualEditor({
 						<FieldLabel>Description *</FieldLabel>
 						<Textarea
 							id="practice-visual-alt"
+							ref={(control) => control?.setCustomValidity(altError ?? "")}
 							value={value.alt}
 							onChange={(event) => onChange({ ...value, alt: event.target.value })}
 							placeholder="Say what the picture shows and what it means…"

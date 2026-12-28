@@ -1,5 +1,5 @@
 import { use } from "react";
-import { definitionFor, type BadgeVariant } from "@/components/common/status-def";
+import { definitionFor, type BadgeVariant } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
 import type { ItemRef, ReviewRef } from "@/api/types.gen";
@@ -206,7 +206,7 @@ function GapText({ from, to }: { from: Date; to: Date }) {
 	return (
 		<span
 			className={cn(
-				"text-2xs text-muted-foreground tabular-nums",
+				"text-xs text-muted-foreground tabular-nums",
 				slow && "font-medium text-warning",
 			)}
 		>

@@ -1,6 +1,6 @@
 import { type SubmitEvent, useState } from "react";
 
-import { REVIEWED_BY_LABELS } from "@/areas/practices/admin/practice-editor/reviewed-by";
+import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {

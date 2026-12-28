@@ -7,13 +7,14 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { partClass } from "@/components/ui/part-class";
+import { getInitials } from "@/lib/avatar";
 
 /**
  * **Use it** to identify a person from a photo or initials.
  * **Not for** a project logo. Use an image with appropriate alternative text.
  *
  * Give the image and fallback the same accessible name. When the name is already alongside,
- * use an empty alt and hide the initials from assistive technology.
+ * use PersonAvatar to hide the redundant photo and initials from assistive technology.
  *
  * [UI SDK](https://ui-sdk.dev/docs/react/components/avatar)
  */
@@ -36,10 +37,23 @@ function Avatar({
 	);
 }
 
-/** The photo. The SDK keeps the fallback visible until the image loads. */
-function AvatarImage({ className, ...props }: React.ComponentProps<typeof AvatarImagePrimitive>) {
+/** Leave the initials in place for a blank URL. The SDK handles loading and failed requests. */
+function AvatarImage({
+	className,
+	src,
+	...props
+}: React.ComponentProps<typeof AvatarImagePrimitive>) {
+	const source = typeof src === "string" && src.trim() === "" ? undefined : src;
+	if (
+		props.render == null &&
+		source == null &&
+		(props.srcSet == null || props.srcSet.trim() === "")
+	) {
+		return null;
+	}
 	return (
 		<AvatarImagePrimitive
+			src={source}
 			className={partClass("aspect-square size-full rounded-full object-cover", className)}
 			{...props}
 		/>
@@ -59,6 +73,25 @@ function AvatarFallback({
 			)}
 			{...props}
 		/>
+	);
+}
+
+/** A decorative photo beside a name. Without a usable image, show initials from the name or login. */
+function PersonAvatar({
+	person,
+	...props
+}: Pick<React.ComponentProps<typeof Avatar>, "size" | "className" | "ref"> & {
+	person: {
+		avatarUrl?: string | null;
+		name?: string | null;
+		login?: string | null;
+	};
+}) {
+	return (
+		<Avatar {...props} aria-hidden>
+			<AvatarImage src={person.avatarUrl ?? undefined} alt="" />
+			<AvatarFallback>{getInitials(person.name, person.login)}</AvatarFallback>
+		</Avatar>
 	);
 }
 
@@ -107,4 +140,12 @@ function AvatarGroupCount({ className, ...props }: React.ComponentProps<"div">) 
 	);
 }
 
-export { Avatar, AvatarBadge, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage };
+export {
+	Avatar,
+	AvatarBadge,
+	AvatarFallback,
+	AvatarGroup,
+	AvatarGroupCount,
+	AvatarImage,
+	PersonAvatar,
+};

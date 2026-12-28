@@ -43,7 +43,7 @@ export function TeamCard({
 								{team.name}
 							</Heading>
 							{team.hidden && (
-								<span className="rounded bg-muted px-1.5 py-0.5 text-2xs tracking-wide text-muted-foreground uppercase">
+								<span className="rounded bg-muted px-1.5 py-0.5 text-xs tracking-wide text-muted-foreground uppercase">
 									Hidden
 								</span>
 							)}
