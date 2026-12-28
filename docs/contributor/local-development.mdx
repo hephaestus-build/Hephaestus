@@ -342,7 +342,7 @@ Declare its price or explicitly mark it as having no metered API cost.
 Activate it.
 Bind it to a purpose (`PRACTICE_REVIEW` or `CONVERSATION`) on the workspace's **AI models** page.
 
-For an automated local end-to-end setup, use `vp run dev:e2e:setup`. It creates the connection, model, and model assignment through the application API.
+For an automated local end-to-end setup, use `vp run dev:e2e:setup`. It creates the connection for GitLab and uses an existing connection for GitHub. It sets up the model and its assignment through the application API.
 It reads provider credentials from `E2E_*` environment variables.
 Thus, they stay outside source control and command-line history.
 
