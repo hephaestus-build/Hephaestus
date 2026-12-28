@@ -172,6 +172,46 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepAdviceWhenARetractionFindsTheCommentAlreadyMissing(boolean restoreUnconfirmed) {
+        long ws = workspace.getId();
+        UUID nextReview = review();
+        String empty = contextFor(nextReview);
+        prepare(false);
+        sender.send(ws, feedbackId);
+        var earlier = children().getFirst();
+        String said = contextFor(nextReview);
+        assertThat(said).isNotEqualTo(empty);
+        if (restoreUnconfirmed) {
+            UUID firstMark = mark(supportingResult.getId());
+            settleRetraction();
+            remove(firstMark);
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE comment_placement SET readback='TRANSIENT', seen='UNKNOWN' WHERE copy_id=?",
+                            earlier.getId());
+        }
+        provider.physical.remove(earlier.getId());
+
+        UUID mark = mark(supportingResult.getId());
+        settleRetraction();
+        assertThat(children().getFirst().shownState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        assertThat(context.getBean(FeedbackReadService.class)
+                        .detail(ws, feedbackId)
+                        .markedComment())
+                .isNull();
+        remove(mark);
+
+        var missing = children().getFirst();
+        assertThat(missing.deletedOnWork()).isTrue();
+        assertThat(missing.countsAsSaidOnWork()).isTrue();
+        assertThat(missing.restoreUnconfirmed()).isFalse();
+        assertThat(contextFor(nextReview)).isEqualTo(said);
+        assertThat(provider.summaryCreates).isOne();
+        assertThat(provider.updates).isEqualTo(restoreUnconfirmed ? 2 : 1);
+    }
+
     @Test
     void shouldPostAPieceWhoseComposerAlreadyReadTheOtherReviewsFeedback() {
         sibling(developerId, itemId, FeedbackCopyState.POSTED);
@@ -871,7 +911,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 assertThat(after.get(1).getState()).isEqualTo(FeedbackCopyState.POSTED);
                 settleRetraction();
                 assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
-                assertThat(provider.physical).doesNotContainKey(note.getId());
+                assertThat(provider.physical).containsEntry(note.getId(), "This feedback was withdrawn.");
                 assertThat(provider.summaryCreates).isZero();
                 assertThat(provider.noteCreates).isZero();
             }

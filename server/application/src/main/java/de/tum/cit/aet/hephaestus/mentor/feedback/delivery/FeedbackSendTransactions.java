@@ -673,14 +673,10 @@ public class FeedbackSendTransactions {
     private boolean asksForCorrection(Feedback row, List<FeedbackCopy> children) {
         long workspaceId = row.getWorkspaceId();
         boolean withdrawn = visibility.withdrawn(workspaceId, row.getId());
-        var removed = copies.copyIdsToRemove(workspaceId, row.getId());
+        var marked = copies.incorrectCopyIds(workspaceId, row.getId());
         return children.stream()
                 .anyMatch(c -> c.getLastError() == null
-                        && !c.deletedOnWork()
-                        && (c.needsRemoval()
-                                || (c.getState() == FeedbackCopyState.POSTED
-                                        ? withdrawn || removed.contains(c.getId())
-                                        : c.getRemovalAskedAt() != null && c.restoreUnconfirmed())));
+                        && CopyCorrectionTransactions.owesRemoval(c, marked.contains(c.getId()), withdrawn, false));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

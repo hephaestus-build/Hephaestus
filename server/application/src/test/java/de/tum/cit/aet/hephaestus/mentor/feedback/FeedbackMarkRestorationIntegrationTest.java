@@ -519,6 +519,31 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(provider.noteCreates).isEqualTo(2);
     }
 
+    @Test
+    void shouldTakeBackACommentWhoseEarlierRestoreLostItsAnswer() {
+        prepare(false);
+        long ws = workspace.getId();
+        sender.send(ws, feedbackId);
+        UUID firstMark = mark(supportingResult.getId());
+        newSender().send(ws, feedbackId);
+        remove(firstMark);
+        var copy = children().getFirst();
+        assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET readback='TRANSIENT', seen='UNKNOWN' WHERE copy_id=?",
+                        copy.getId());
+        provider.physical.put(copy.getId(), Objects.requireNonNull(current().getBody()));
+
+        mark(supportingResult.getId());
+        newSender().send(ws, feedbackId);
+
+        assertThat(provider.updates).isEqualTo(2);
+        assertThat(provider.physical).containsEntry(copy.getId(), "This feedback was withdrawn.");
+        assertThat(children().getFirst().restoreUnconfirmed()).isFalse();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+    }
+
     /** The same send tries again. Nobody has to press anything for a comment whose removal got no answer. */
     @Test
     void shouldTakeTheCommentsOfAMarkedResultBackWhenTheProviderAnswersOnlyTheSecondTime() {
@@ -535,11 +560,13 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .hasSize(2);
 
         provider.updateFailure = Failure.NONE;
-        provider.retraction = CopyUpdateKind.GONE;
+        provider.retraction = CopyUpdateKind.EDITED;
         due();
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
-        assertThat(provider.physical.values()).containsExactly("This feedback was withdrawn.");
+        assertThat(provider.physical.values())
+                .containsOnly("This feedback was withdrawn.")
+                .hasSize(2);
     }
 
     @Test
@@ -1195,7 +1222,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     private void providerRefuses(boolean refuses) {
         provider.updateFailure = refuses ? Failure.BEFORE_CREATE : Failure.NONE;
-        provider.retraction = refuses ? CopyUpdateKind.TRANSIENT : CopyUpdateKind.GONE;
+        provider.retraction = refuses ? CopyUpdateKind.TRANSIENT : CopyUpdateKind.EDITED;
         provider.deletion = refuses ? CopyUpdateKind.TRANSIENT : CopyUpdateKind.GONE;
     }
 

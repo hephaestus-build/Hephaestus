@@ -104,7 +104,7 @@ public class PostedCopyCorrector {
                 .findFirst()
                 .orElseGet(() -> CopyUpdateReceipt.transientFailure(copy.getId(), "Deletion receipt is unavailable."));
         if (update.kind() == CopyUpdateKind.UNSUPPORTED) return false;
-        apply(copy, update, owner);
+        apply(copy, update, owner, false);
         return true;
     }
 
@@ -153,7 +153,7 @@ public class PostedCopyCorrector {
                                 null,
                                 // A withdrawal's words are not generated, so they carry no record.
                                 null));
-        apply(copy, result, owner);
+        apply(copy, result, owner, true);
     }
 
     private void correctNote(FeedbackCopy copy, CommentTarget target, ActionAttempt owner) {
@@ -178,7 +178,7 @@ public class PostedCopyCorrector {
         var update = matching.getFirst().retract(target, List.of(receipt(copy))).stream()
                 .filter(r -> r.copyId().equals(copy.getId()))
                 .findFirst();
-        if (update.isPresent()) apply(copy, update.get(), owner);
+        if (update.isPresent()) apply(copy, update.get(), owner, true);
         else
             transactions.correctionError(
                     copy.getWorkspaceId(),
@@ -189,10 +189,14 @@ public class PostedCopyCorrector {
                     " Correction receipt is unavailable.");
     }
 
-    private void apply(FeedbackCopy copy, CopyUpdateReceipt receipt, ActionAttempt owner) {
+    private void apply(FeedbackCopy copy, CopyUpdateReceipt receipt, ActionAttempt owner, boolean retraction) {
         if (!copy.getId().equals(receipt.copyId())
                 || (receipt.externalRef() != null && !Objects.equals(reference(copy), receipt.externalRef())))
             throw new IllegalArgumentException("Correction must address the original copy.");
+        if (retraction && receipt.kind() == CopyUpdateKind.GONE) {
+            transactions.missingComment(copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId());
+            return;
+        }
         switch (receipt.kind()) {
             case EDITED, GONE ->
                 transactions.correction(

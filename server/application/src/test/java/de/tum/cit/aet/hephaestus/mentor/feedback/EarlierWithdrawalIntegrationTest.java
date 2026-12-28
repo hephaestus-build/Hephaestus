@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
@@ -25,14 +24,15 @@ class EarlierWithdrawalIntegrationTest extends AbstractFeedbackCardIntegrationTe
 
         run();
 
-        assertThat(provider.physical.values()).containsExactly("This feedback was withdrawn.");
+        assertThat(provider.physical.values())
+                .containsOnly("This feedback was withdrawn.")
+                .hasSize(2);
         assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
         assertThat(card(page).path("copyState").asString()).isEqualTo("WITHDRAWN");
     }
 
     @Test
     void shouldKeepCommentsOffTheWorkWhenAnEarlierRestoreStillWaited() {
-        provider.retraction = CopyUpdateKind.EDITED;
         var page = posted();
         withdraw();
         run();

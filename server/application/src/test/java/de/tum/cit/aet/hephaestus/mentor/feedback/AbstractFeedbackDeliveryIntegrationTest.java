@@ -750,7 +750,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         Failure summaryFailure = Failure.NONE, noteFailure = Failure.NONE, updateFailure = Failure.NONE;
         LookupPresence readback = LookupPresence.FOUND;
         LiveHead head = LiveHead.CURRENT;
-        CopyUpdateKind retraction = CopyUpdateKind.GONE;
+        CopyUpdateKind retraction = CopyUpdateKind.EDITED;
         CopyUpdateKind deletion = CopyUpdateKind.GONE;
 
         /** Whether the workspace now uses another account than the one that wrote the copies, which may edit none. */
@@ -966,6 +966,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         retracted.add(receipt.copyId());
                         corrected.add(receipt.copyId());
                         if (retraction == CopyUpdateKind.GONE) physical.remove(receipt.copyId());
+                        if (retraction == CopyUpdateKind.EDITED)
+                            physical.computeIfPresent(receipt.copyId(), (id, body) -> "This feedback was withdrawn.");
                         return new CopyUpdateReceipt(
                                 receipt.copyId(), retraction, receipt.externalRef(), receipt.externalUrl(), null);
                     })

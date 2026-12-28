@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.MarkRemovalScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,26 @@ public class CopyCorrectionTransactions {
     public void correction(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, String state) {
         store.lock(workspaceId, feedbackId);
         if (owns(owner)) copies.confirmCorrection(workspaceId, feedbackId, copyId, state);
+    }
+
+    /** A retraction found that the provider no longer has the comment. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void missingComment(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+        store.lock(workspaceId, feedbackId);
+        if (!owns(owner)) return;
+        var copy = copies.lockByFeedbackId(workspaceId, feedbackId).stream()
+                .filter(c -> c.getId().equals(copyId))
+                .findFirst()
+                .orElseThrow();
+        if (copy.getRemovalAskedAt() != null) {
+            copies.confirmCorrection(workspaceId, feedbackId, copyId, FeedbackCopyState.RETRACTED.name());
+            return;
+        }
+        // A missing comment settles the earlier uncertain restore. Keep the posting receipt as prior advice.
+        if (copy.restoreUnconfirmed())
+            copies.confirmCorrection(workspaceId, feedbackId, copyId, FeedbackCopyState.POSTED.name());
+        var ref = copy.getExternalRef();
+        if (ref != null) copies.removed(workspaceId, List.of(feedbackId), List.of(ref));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

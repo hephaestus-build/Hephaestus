@@ -71,7 +71,8 @@ public class FeedbackMarkListener {
                 && children.stream()
                         .anyMatch(c -> incorrect.contains(c.getId())
                                 && (c.needsRemoval()
-                                        || (c.getState() == FeedbackCopyState.POSTED && !c.deletedOnWork())))) {
+                                        || ((c.getState() == FeedbackCopyState.POSTED || c.restoreUnconfirmed())
+                                                && !c.deletedOnWork())))) {
             var send = sendQueue.current(workspaceId, id);
             if (send.isEmpty() || send.get().getState() == FeedbackSendState.DONE)
                 sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
