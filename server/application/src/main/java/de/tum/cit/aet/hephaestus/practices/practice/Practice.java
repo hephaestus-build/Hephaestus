@@ -91,6 +91,10 @@ public class Practice {
     @Column(name = "feedback_mode", length = 16)
     private @Nullable FeedbackMode feedbackMode;
 
+    @Column(name = "sending_decided", nullable = false)
+    @ColumnDefault("false")
+    private boolean sendingDecided;
+
     /**
      * Whether this override lets a copy appear on the work. False keeps Results, the practice page and the
      * conversation, and drops only the work. An override only narrows: it cannot turn on what the workspace turned off.

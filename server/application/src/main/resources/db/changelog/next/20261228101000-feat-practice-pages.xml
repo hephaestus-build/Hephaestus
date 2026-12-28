@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798452600000-1" author="hephaestus">
+        <comment>Keep the current delivery rules when feedback moves from group to practice. Rollback restores empty group overrides. The practices keep the copied rules.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.practice_group, public.practice, public.practice_settings IN SHARE ROW EXCLUSIVE MODE;
+ALTER TABLE public.practice
+    ADD COLUMN sending_decided boolean NOT NULL DEFAULT true;
+ALTER TABLE public.practice ALTER COLUMN sending_decided SET DEFAULT false;
+UPDATE public.practice SET sending_decided = false WHERE state = 'DRAFT';
+
+CREATE TEMP TABLE practice_delivery_before ON COMMIT DROP AS
+SELECT p.id, p.workspace_id,
+       COALESCE(p.feedback_mode, g.feedback_mode, s.default_feedback_mode, 'AUTOMATIC') AS mode,
+       (s.default_feedback_mode IS NOT NULL AND s.work_copy_enabled
+           AND (p.feedback_mode IS NULL OR p.work_copy_enabled)
+           AND (g.feedback_mode IS NULL OR g.work_copy_enabled)) AS work_copy
+FROM public.practice p
+LEFT JOIN public.practice_group g ON g.id = p.group_id AND g.workspace_id = p.workspace_id
+LEFT JOIN public.practice_settings s ON s.workspace_id = p.workspace_id;
+
+UPDATE public.practice p
+SET feedback_mode = COALESCE(p.feedback_mode, g.feedback_mode),
+    work_copy_enabled = (p.feedback_mode IS NULL OR p.work_copy_enabled) AND g.work_copy_enabled
+FROM public.practice_group g
+WHERE g.id = p.group_id AND g.workspace_id = p.workspace_id AND g.feedback_mode IS NOT NULL;
+
+ALTER TABLE public.practice_group
+    DROP CONSTRAINT ck_practice_group_feedback_mode,
+    DROP COLUMN feedback_mode,
+    DROP COLUMN work_copy_enabled;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM practice_delivery_before b
+        LEFT JOIN public.practice p ON p.id = b.id AND p.workspace_id = b.workspace_id
+        LEFT JOIN public.practice_settings s ON s.workspace_id = b.workspace_id
+        WHERE p.id IS NULL
+           OR b.mode IS DISTINCT FROM COALESCE(p.feedback_mode, s.default_feedback_mode, 'AUTOMATIC')
+           OR b.work_copy IS DISTINCT FROM (s.default_feedback_mode IS NOT NULL AND s.work_copy_enabled
+                AND (p.feedback_mode IS NULL OR p.work_copy_enabled))
+    ) THEN
+        RAISE EXCEPTION 'A practice delivery rule changed during migration.';
+    END IF;
+END $$;
+        ]]></sql>
+        <rollback>
+            <sql>
+ALTER TABLE public.practice_group
+    ADD COLUMN feedback_mode varchar(16)
+        CONSTRAINT ck_practice_group_feedback_mode CHECK (feedback_mode IN ('OFF', 'ON_REQUEST', 'AUTOMATIC')),
+    ADD COLUMN work_copy_enabled boolean NOT NULL DEFAULT true;
+ALTER TABLE public.practice DROP COLUMN sending_decided;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

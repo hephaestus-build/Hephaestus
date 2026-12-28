@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.DeliveredPracticeFeedback;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
@@ -51,7 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @ConditionalOnServerRole
-public class PracticePageFeedbackService {
+public class PracticePageFeedbackService implements DeliveredPracticeFeedback {
 
     /** How long the page shows a closed card. */
     public static final Duration CLOSED_CARD_STAYS = Duration.ofDays(30);
@@ -77,6 +78,19 @@ public class PracticePageFeedbackService {
 
     private final FeedbackStoreService store;
     private final FeedbackCardService cards;
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canRead(long workspaceId, long practiceId) {
+        var current = currentDeveloperLookup.currentDeveloperId();
+        if (current.isEmpty()) return false;
+        var delivered =
+                feedbackRepository.findReadablePracticePage(workspaceId, List.of(current.orElseThrow())).stream()
+                        .filter(piece -> piece.getDeliveredAt() != null)
+                        .toList();
+        return words.worded(workspaceId, delivered, false).stream()
+                .anyMatch(card -> card.practice().id() == practiceId);
+    }
 
     /**
      * The person's cards, newest first. A card whose words the page shows is {@code FEEDBACK}, or {@code REPLACED} when

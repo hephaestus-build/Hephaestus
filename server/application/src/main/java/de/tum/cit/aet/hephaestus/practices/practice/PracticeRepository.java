@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -85,11 +84,11 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         String getVersions();
     }
 
-    record Member(long groupId, long id, @Nullable FeedbackMode mode, boolean workCopy) {}
+    record Member(long groupId, long id) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$Member(
-            p.group.id, p.id, p.feedbackMode, p.workCopyEnabled)
+            p.group.id, p.id)
         FROM Practice p WHERE p.workspace.id = :workspaceId AND p.group.id IN :ids ORDER BY p.id
         """)
     List<Member> membersWithDrafts(long workspaceId, Collection<Long> ids);

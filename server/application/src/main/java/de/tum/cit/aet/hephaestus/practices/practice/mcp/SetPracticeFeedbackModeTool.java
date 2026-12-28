@@ -36,8 +36,8 @@ class SetPracticeFeedbackModeTool implements McpTool {
             {"type": "object", "required": ["slug", "feedbackMode"], "additionalProperties": false,
              "properties": {
                "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
-               "feedbackMode": {"enum": ["OFF", "ON_REQUEST", "AUTOMATIC", null],
-                 "description": "null makes the practice inherit its group's or the workspace's mode"},
+               "feedbackMode": {"enum": ["OFF", "AUTOMATIC", null],
+                 "description": "null makes the practice follow the workspace"},
                "workCopyEnabled": {"type": ["boolean", "null"],
                  "description": "Whether a copy of the feedback may appear on the work. Omit or null leaves it as it is. It applies only with a feedbackMode: a null feedbackMode resets the override and this switch, which reads true again"}}}
             """;
@@ -59,8 +59,8 @@ class SetPracticeFeedbackModeTool implements McpTool {
                 new McpTools.Text(
                         "set_practice_feedback_mode",
                         "Set a practice's feedback mode",
-                        "Sets how a practice's feedback reaches people: OFF, ON_REQUEST (reviewed, but never sent on the"
-                                + " work or unasked) or AUTOMATIC, or null to inherit. Undo it with this tool and the"
+                        "Sets how a practice's feedback reaches people: OFF, AUTOMATIC, or null to follow the workspace."
+                                + " Undo it with this tool and the"
                                 + " earlier feedbackMode.override from get_practice. workCopyEnabled turns the copy on the"
                                 + " work on or off for this practice and cannot turn on what a wider scope turned off."
                                 + " It needs a feedbackMode, so changing only the switch of a practice that inherits its"

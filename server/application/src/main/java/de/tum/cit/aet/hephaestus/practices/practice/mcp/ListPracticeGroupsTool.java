@@ -28,10 +28,10 @@ class ListPracticeGroupsTool implements McpTool {
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["groups"], "additionalProperties": false,
              "properties": {"groups": {"type": "array", "items": {
-               "type": "object", "required": ["slug", "name", "position", "shownToPeople", "feedbackMode"], "additionalProperties": false,
+               "type": "object", "required": ["slug", "name", "position", "shownToPeople"], "additionalProperties": false,
                "properties": {"slug": {"type": "string"}, "name": {"type": "string"}, "position": {"type": "integer"},
-                              "shownToPeople": {"type": "boolean"}, "feedbackMode": %s}}}}}
-            """.formatted(McpProjections.FEEDBACK_MODE_SCHEMA);
+                              "shownToPeople": {"type": "boolean"}}}}}}
+            """;
 
     private final PracticeGroupService groups;
     private final CatalogOriginPresenter presenter;
@@ -44,7 +44,7 @@ class ListPracticeGroupsTool implements McpTool {
                 jsonMapper,
                 "list_practice_groups",
                 "List practice groups",
-                "Lists the practice groups of this workspace with their position and feedback mode.",
+                "Lists the practice groups of this workspace in their display order.",
                 McpTools.NO_INPUT,
                 OUTPUT_SCHEMA);
     }
@@ -59,18 +59,12 @@ class ListPracticeGroupsTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         WorkspaceContext context = WorkspaceContextHolder.getContext();
         List<Group> rows = presenter.presentGroups(context.id(), groups.listGroups(context, null)).stream()
-                .map(group -> new Group(
-                        group.slug(),
-                        group.name(),
-                        group.position(),
-                        group.shownToPeople(),
-                        McpProjections.FeedbackMode.of(group.feedbackMode())))
+                .map(group -> new Group(group.slug(), group.name(), group.position(), group.shownToPeople()))
                 .toList();
         return McpTools.result(new Result(rows));
     }
 
     record Result(List<Group> groups) {}
 
-    record Group(
-            String slug, String name, int position, boolean shownToPeople, McpProjections.FeedbackMode feedbackMode) {}
+    record Group(String slug, String name, int position, boolean shownToPeople) {}
 }

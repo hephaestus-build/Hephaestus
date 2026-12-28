@@ -37,8 +37,8 @@ class SetDefaultFeedbackModeTool implements McpTool {
             {"type": "object", "required": ["etag", "defaultFeedbackMode"], "additionalProperties": false,
              "properties": {
                "etag": {"type": "string", "description": "The etag that get_practice_settings returned; nothing is saved if the settings changed since"},
-               "defaultFeedbackMode": {"enum": ["OFF", "ON_REQUEST", "AUTOMATIC", null],
-                 "description": "The mode of every practice and group that sets none; null stores no default: nothing then posts on the work and the switch reads off"},
+               "defaultFeedbackMode": {"enum": ["OFF", "AUTOMATIC", null],
+                 "description": "The mode of every practice that follows the workspace. A null value clears the default and turns off copies on the work."},
                "workCopyEnabled": {"type": ["boolean", "null"],
                  "description": "Whether a copy of the feedback may appear on the work. Omit or null leaves it as it is. With a null defaultFeedbackMode it is ignored and the switch is stored off"}}}
             """;
@@ -57,7 +57,7 @@ class SetDefaultFeedbackModeTool implements McpTool {
                 new McpTools.Text(
                         "set_default_feedback_mode",
                         "Set the default feedback mode",
-                        "Sets the feedback mode of every practice and group in this workspace that sets none. A null"
+                        "Sets the feedback mode of every practice that follows the workspace. A null"
                                 + " mode stores no default: the workspace then posts nothing on the work, and the work copy"
                                 + " switch is stored off whatever workCopyEnabled says. A mode alone does not turn the copy on"
                                 + " the work on: set workCopyEnabled to true too. Turning it on while the workspace has no"
