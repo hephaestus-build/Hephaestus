@@ -796,8 +796,8 @@ If a server with another digest claims the review, the review ends with `ENGINE_
 `ReviewEngines.check` compares the digest before the claim loads the plan or asks for the source, the budget or a model.
 For a scan, `ScanDriver` gets the same check each time it locks the scan, before it lists, reuses or queues anything.
 If an erasure holds the copy lock, the claim defers the run and the scan waits for a later tick.
-A held review ends at its first claim after the hold.
-The first upgrade marks all unfinished reviews as `before-steps`, including those on hold. Each one thus ends in the same way.
+A held review is checked at its first claim after the hold.
+The [upgrade guide](../admin/upgrade#reviews-that-wait-during-an-upgrade) distinguishes the initial migration from later engine changes.
 Hephaestus does not compose feedback again for a completed review of another build. Posted feedback stays.
 The current engine can repair feedback for an older review without a build.
 A cancellation ends the runs and settles open calls in the same transaction. The old lease cannot write again.

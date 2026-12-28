@@ -132,6 +132,12 @@ Do not put the current time, random values or attempt numbers in the request.
 The host can reuse an answer that still passes its checks.
 See [Call identity and replay](./practice-script-runner.mdx#call-identity-and-replay).
 
+## Test workflow decisions
+
+Add a `*.workflow.test.ts` file with cases for the decisions that the workflow code makes.
+Use captured records and scripted answers to check those decisions.
+Run `vp run test:agents` from the repository root.
+
 ## When a workflow stops
 
 | What happened | What to check |
