@@ -22,8 +22,6 @@ export interface ReviewInput {
 	review: WorkflowPackage;
 	/** Epoch milliseconds. */
 	deadline: number;
-	/** Tokens that the review had at its start, null without a limit. It is the same in each attempt. */
-	budget: number | null;
 	/** Without a quick model, the strong one serves both. */
 	models: { strong: ReviewModel; quick: ReviewModel | null };
 	limits: {
@@ -45,6 +43,8 @@ export interface ReviewModel {
 export interface ReviewPractice extends Practice {
 	/** The entry in `workflows`: "default", or the practice's own. */
 	workflow: string;
+	/** Tokens: what the review had at its start, divided by its practices. The same in each attempt. Null without a limit. */
+	budget: number | null;
 }
 
 export interface WorkflowPackage {
@@ -99,18 +99,23 @@ export interface Failure {
 /** One `agent()` or `workflow()` call in the journal. The server keeps one row for each key in a review and copy. */
 export interface Call {
 	/**
-	 * SHA-256 of the practice and what the model gets: prompt, tools, schema, model, effort; then the count of equal
-	 * calls before. No name, order, parent or digest of a file. Equal keys in two tests are equal questions.
+	 * SHA-256 of `input`, the workflow that calls, the branch, and how many equal inputs this branch asked before. A branch
+	 * does one thing after another, so the key does not depend on who was faster.
 	 */
 	key: string;
+	/**
+	 * SHA-256 of the practice's slug and what the model gets: prompt, tools, schema, model, effort. Of a workflow: slug, name
+	 * and arguments. No digest of a file. Equal inputs in two tests are equal questions.
+	 */
+	input: string;
 	/** The parent workflow’s row id from begin(). Absent when review.ts makes the call. */
 	parent?: string;
 	kind: "AGENT" | "WORKFLOW";
-	/** A title of `meta`, so it holds no words of a person. */
+	/** A title of the frozen `meta`, at most 128 characters, so it holds no words of a person. */
 	phase?: string;
 	/**
 	 * Digits only: `2.3` is the third item of the second `parallel` or `pipeline` of its workflow, `2.3/1.1` one inside
-	 * it. Absent in line.
+	 * it. Absent in line. At most 255 characters.
 	 */
 	branch?: string;
 	label?: string;
