@@ -21,6 +21,23 @@ public class WorkspaceSettingsService {
     private final WorkspaceRepository workspaceRepository;
     private final AuditLog configAudit;
 
+    @Transactional
+    public Workspace updateName(Long workspaceId, String displayName) {
+        Workspace workspace = requireWorkspaceForUpdate(workspaceId);
+        String previous = workspace.getDisplayName();
+        if (previous.equals(displayName)) {
+            return workspace;
+        }
+        workspace.setDisplayName(displayName);
+        configAudit.record(ConfigAuditEntry.updated(
+                ConfigAuditEntityType.WORKSPACE_NAME,
+                workspaceId,
+                workspaceId,
+                new WorkspaceAuditSnapshots.NameSnapshot(previous),
+                new WorkspaceAuditSnapshots.NameSnapshot(displayName)));
+        return workspaceRepository.save(workspace);
+    }
+
     public boolean isAdminPasskeyRequired(Long workspaceId) {
         return requireWorkspace(workspaceId).isAdminPasskeyRequired();
     }

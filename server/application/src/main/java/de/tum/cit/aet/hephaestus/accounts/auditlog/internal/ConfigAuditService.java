@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -25,6 +26,13 @@ class ConfigAuditService implements ConfigAuditQuery {
 
     private final ConfigAuditEventRepository repository;
     private final AuditAccounts accounts;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ConfigAuditEntryViewDTO> getForWorkspace(Long workspaceId, Long id) {
+        return repository.findByWorkspaceIdAndId(workspaceId, id)
+                .map(event -> withIdentities(List.of(event)).getFirst());
+    }
 
     @Override
     @Transactional(readOnly = true)

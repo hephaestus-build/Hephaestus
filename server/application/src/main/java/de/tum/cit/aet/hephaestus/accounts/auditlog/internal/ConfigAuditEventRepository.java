@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -22,6 +23,10 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEvent, Long> {
+    @Query(value = "SELECT * FROM config_audit_event WHERE workspace_id = :workspaceId AND id = :id",
+            nativeQuery = true)
+    Optional<ConfigAuditEvent> findByWorkspaceIdAndId(Long workspaceId, Long id);
+
     String FILTER_PREDICATES = """
           AND (CAST(:#{#f.entityTypeNames()} AS text[]) IS NULL OR e.entity_type = ANY(CAST(:#{#f.entityTypeNames()} AS text[])))
           AND (CAST(:#{#f.entityId()} AS text) IS NULL OR e.entity_id = CAST(:#{#f.entityId()} AS text))
