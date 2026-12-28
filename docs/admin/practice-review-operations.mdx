@@ -192,26 +192,25 @@ The server exports these meters.
 ## Why a workflow stopped [#the-trace-line]
 
 Open **Practices → Practice reviews → Reviews** and select the review.
-Check the status and reason for each practice. Several practices can share a workflow.
-A failure in one practice can leave the others with results.
+Check the status and reason of the practice.
+Other practices can still have results.
 
-| What you find | What to do |
+| Reason | What to check |
 | --- | --- |
-| The workflow has a fault (`WORKFLOW_FAILED`) | Ask the workspace admin to correct the workflow and test the new version. |
-| The workflow did not read a source (`EVIDENCE_NOT_READ`) | Check the selected version, its sources and the path through the steps. A step name alone proves no read. |
-| The source refused access | Check access to the revision. Do not treat a failed read as evidence about the work. |
-| The workflow read the source but gave a wrong answer | Ask the workspace admin to [compare versions](/user/practices#compare-versions) on the same case. |
-| A model is missing | Check the [model requirements](./practice-scripts.mdx) of the affected practice. |
-| The run reached a limit | Check the elapsed time, budget and size of the work before you retry. |
+| The work was not captured | Check the capture status and the practice's required sources. |
+| The work was not read | Check whether the workflow read its required sources or sent all their parts to agents that answered. |
+| Access or permission stopped the review | Check access to the source version and the AI rules of the workspace. |
+| The workflow must be rewritten | Ask the workspace admin to save a compatible workflow or choose Standard. |
+| The workflow has a fault | Read the file location or call reason. Correct the workflow and test a new version. |
+| The model could not answer | Check the [model requirements](./practice-scripts.mdx) and the call reason. |
+| The provider is unavailable | Check the provider connection. The review can continue after the provider recovers. |
+| The budget, time or another limit ran out | Check the reason, the workspace budget and the size of the captured work. |
 
-If the review ended before the practice did and recorded no reason, the line says **This review has no record of its run**.
+If a review gives access to its calls, the journal shows the state of each workflow or agent call.
+Use the failure reason and its location to identify the work that stopped.
+Calls of another person's personal review stay private.
 
-If the review program stored steps, **Steps** stands below **Every practice**.
-It shows the name and the state of each step. A failed step also shows its reason.
-The steps say what the program did. They do not prove that a source was read.
-The steps of a personal review stay private, so the section shows only a sentence that says so.
-
-For a refusal after the workflow gave an answer, check the [admission reason](/contributor/practice-review-glossary#admission-reasons).
+For a result refusal, see [result admission](/contributor/practice-review-pipeline#admit-results).
 
 ## Fixed limits
 

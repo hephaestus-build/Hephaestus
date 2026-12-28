@@ -1,111 +1,145 @@
 ---
 title: Write a practice workflow
-description: How to make a repeatable decision from captured work, run a child workflow and resume after an interruption.
+description: Write a TypeScript workflow that checks captured work and returns one result for a practice.
+page_type: how-to
 ---
 
-Put the entry point in `workflow.ts` of the [workflow package](./practice-catalog.mdx#workflow-packages).
-In `workflow.json`, give each step a unique `name`, a short `label` and a `kind`.
-Include the steps of child workflows.
-The server checks the names and kinds before the steps run.
+A practice workflow checks one practice on captured work.
+It exports a literal `meta` and an async default function from `workflow.ts`.
+The function receives the frozen `practice` and returns a `Result`.
+The practice definition declares the sources that the workflow can read.
 
-## Run a child workflow
-
-A child workflow is another file of the package. This example checks each open assignment in one.
-In `workflow.json`, list `child` as `WORKFLOW` with `"file": "lib/child.ts"`, and `check-practice` as `AGENT`.
-Only a `WORKFLOW` step has a `file`. It names a file in `lib/`.
-Include `review-agent` in the `modelPurposes` of each practice.
-
-The file `child.ts` in `lib/` checks the practice:
-
-```ts
-import { defineWorkflow } from "@hephaestus/practice-scripts";
-
-export default defineWorkflow(async (ctx) => {
-  const { part } = ctx.input as { part: string };
-  const context = [{ label: "Part of the work", value: part }];
-  await ctx.review("check-practice", ctx.assignments[0], { context });
-});
-```
-
-`workflow.ts` calls it:
-
-```ts
-import { defineWorkflow } from "@hephaestus/practice-scripts";
-
-export default defineWorkflow(async (ctx) => {
-  await ctx.each(ctx.assignments, async () => {
-    await ctx.workflow("child", "lib/child.ts", { part: "server" });
-  });
-});
-```
-
-- The child reads the third argument as `ctx.input`. `ctx.workflow` returns what the child returns. Both are JSON.
-- In a round of `ctx.each`, the child gets the assignment of the round. Outside a round, it gets all of them.
-- A `ctx.review` or `ctx.decide` of the child counts for its practice like one of the caller. The returned value is only data.
-- The child uses the model purposes, the budget and the deadline of its caller.
-- A failed child is a failed step of its caller.
-- To call one file two times in a round, list two steps with that file, such as `server-part` and `webapp-part`.
-- Only `workflow.ts` can start a child workflow.
-
-All workflows and review sessions of one review run in one sandbox, as one system user.
-A child workflow has its own process, and gets only its input and the captured work.
-Each review session has its own conversation and its own folder for temporary files.
-It is no protection against a session that looks for the files of another one.
-
-The result of a practice is what its last `ctx.decide` returned, or else its last `ctx.review`.
-It counts only if the program finished the practice: its round of `ctx.each` ended without a failed step or an error.
-A result from outside `ctx.each` counts only if the whole program ends normally.
-To add instructions, put them in a package file and set the option `prompt` to its path, for example `"prompts/check.md"`.
+[Practice files](/user/practice-files#the-folder) gives the folder layout.
+[Result admission](./practice-review-pipeline.mdx#admit-results) gives the checks that a returned result must pass.
 
 ## Decide from the captured work
 
-For a practice that uses only code, set `modelPurposes` to `[]`.
-Use the following steps inside `ctx.each` to keep the reads and failures of each assignment separate.
-Outside `ctx.each`, a failed step ends the program even if you catch the error.
-This rule also applies in a child workflow.
+This workflow checks the first nonblank line of an Outline document.
+Declare `docs.document.core` in the practice's sources.
+The workflow reads the body and cites the first line that contains text.
 
-A failed step affects the assignment it names or the assignment of its round.
-This includes a step that the program names twice in one round.
-A failed shared step affects all assignments that the program did not finish.
-A step that `workflow.json` does not list, a step limit or a lost gateway stops the [whole run](./agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package).
+```ts
+import { notRead, work, type Result } from "@hephaestus/workflow";
 
-1. Read the work in `ctx.read("read-record", async (from) => …)`, a `READ` step.
-   Use the [domain kits](./practice-script-runner.mdx) with `from`.
-   Wait for each read before the callback returns. If a reply is still pending, the step fails.
-   Read shared files outside `ctx.each`. These reads count for all assignments.
-   Never use a read from one round as proof in another round.
-   If you catch a file error, treat the file as unknown. The host records the failure.
-   A failed or incomplete search or listing fails the step even if you catch the error.
-2. Give `await ctx.decide("decide", assignment, value)` the outcome, explanation and evidence.
-   This `CODE` step takes a [candidate](./practice-script-runner.mdx#candidate-proof).
-   The host measures coverage. Read the required and cited sources in full. A citation alone does not count as a read.
+export const meta = { name: "Check the purpose heading", phases: [], models: [] };
 
-To edit a review, pass the edited candidate through `ctx.decide`. An edit without it changes nothing.
-Keep the coverage field unchanged. If you change the outcome or any citation, the host measures coverage from the program's own reads.
-A change to the summary alone keeps the review's coverage.
+export default async function checkHeading(): Promise<Result> {
+  const lines = await work.as("docs.document").body();
+  const first = lines?.find(({ text }) => text.trim() !== "");
+  if (first === undefined) {
+    notRead("The captured document has no nonblank line to check.");
+  }
+  if (first.text.trim() === "## Purpose") {
+    return {
+      outcome: "MET",
+      reason: "The document starts with the purpose heading.",
+      evidence: [first.evidence],
+    };
+  }
+  return {
+    outcome: "NOT_MET",
+    reason: "The first line uses a different heading or contains other text.",
+    problems: [{
+      severity: "MINOR",
+      what: "The first nonblank line must be the purpose heading.",
+      evidence: [first.evidence],
+    }],
+  };
+}
+```
 
-Each change to the text needs the records that the program asked for. If one was not captured or a read failed, the practice has no result.
+Set `models: []` in `meta` when the workflow uses code alone.
+Call `notRead(why)` when the workflow lacks material it needs to decide.
+The reason appears with a stopped practice.
+Use `COULD_NOT_DETERMINE` when the work you read leaves a question open.
 
-If the program cannot decide, throw an error inside `ctx.each`. That practice then ends without a result.
-Use `UnratedError` with one of the [accepted reasons](./practice-script-runner.mdx#the-program-of-a-workflow-package) if the cause is the captured work. Any other error reads as a fault of the workflow.
-Do not turn a missing capture into a judgment about the work.
+## Ask an agent
+
+This workflow checks a practice whose captured work fits in one part.
+`judge(practice)` supplies the criteria and the instructions for the four outcomes.
+The `result` schema checks the shape of the agent's answer.
+
+```ts
+import { agent, judge, notRead, result, work, type Practice, type Result } from "@hephaestus/workflow";
+
+export const meta = { name: "Check one part", phases: [{ title: "Check" }] };
+
+export default async function checkPart({ practice }: { practice: Practice }): Promise<Result> {
+  const parts = await work.parts();
+  const [part] = parts;
+  if (part === undefined || parts.length !== 1) {
+    notRead("This workflow needs exactly one part of captured work.");
+  }
+  return agent(judge(practice), {
+    phase: "Check",
+    work: part,
+    schema: result,
+  });
+}
+```
+
+Name a phase from `meta` when the workflow has more than one phase.
+Pass captured parts in `work` and previous answers or other JSON values in `data`.
+Keep the task text separate from those values.
+Without a schema, `agent` returns the last text of the session.
+
+With a schema, set `check: (value) => …` to enforce a rule of your workflow.
+Return a short correction message or return `undefined` to accept the value.
+The check runs on the answer after the host verifies its quotes.
+It can run again when the host reuses an answer.
+
+## Work with several parts
+
+| Function | Use |
+| --- | --- |
+| `work.parts({ sources, files })` | Get parts that fit in a prompt. Filter by declared sources or path. The default omits the repository tree. |
+| `work.as(kind)` | Read a typed view of the captured work. For example, read the body of a document or the files in a change. |
+| `parallel` | Pass functions that can run independently. Results keep the order of the functions. |
+| `pipeline` | Pass items and up to three functions. Each item runs its stages in order. Other items can run at the same time. |
+| `decideEach` | Get one schema-checked decision for each numbered item. It can split the items across agents. |
+| `batches` | Group JSON values that fit beside a prompt, its schema and its work. |
+| `log` | Record a short message in the workflow call. |
+
+Use `parallel` or `pipeline` for concurrent calls.
+Collect branch results after they finish.
+Both functions wait for all branches before they report the first error in input order.
+
+## Run a child workflow
+
+Use the key of a workflow in the same workspace as a literal name.
+The server freezes the files of the called workflow with the caller's version.
+Call `workflow(name, args, { schema, phase })` to pass JSON arguments to its default function.
+The child uses the same practice, sources, rights and limits as its caller.
+The child runs in the caller's process and can be called one level deep.
+If you omit `schema`, its return value must satisfy `result`.
+
+## Choose a model and plan work
+
+Pass `model: "strong"` for the default model or `model: "quick"` for a smaller task.
+If the review has no quick model, the strong model handles the request.
+The host selects an effort that the model supports.
+
+Use `budget.total` for the practice's initial token allowance.
+It is `null` if there is no token limit.
+Use `budget.spent()` or `budget.remaining()` to plan another call.
+A branch counts calls that it has waited for. After branches join, their usage counts together.
 
 ## Write for replay
 
-An attempt can start the program again from the beginning, also in the same sandbox after a technical failure.
-Keep no value, file, process or connection that the parent must recover from memory or the sandbox.
-Rebuild values from the captured work and the [stored steps](./agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package).
+An interrupted review can start an open workflow again from the beginning.
+Use stable inputs and keep the order of independent items stable.
+Do not put the current time, random values or attempt numbers in the request.
+The host can reuse an answer that still passes its checks.
+See [Call identity and replay](./practice-script-runner.mdx#call-identity-and-replay).
 
-Use stable step names. An attempt can have fewer open assignments.
-Use the assignment itself in the loop. Its position can change.
+## When a workflow stops
 
-Keep the clock, random values, addresses, tokens and attempt numbers out of the options of `ctx.review`.
-In a later attempt, a review with other options runs again and is paid again.
-In the retry in the same sandbox, its practice ends with `WORKFLOW_FAILED` instead.
-Put no side effect outside a step.
+| What happened | What to check |
+| --- | --- |
+| The trial reports a file, line and column | Correct the workflow type error before you try it again. |
+| The answer tool reports a refusal | Read the reason. It can name a quote, a result check or a rule from your `check` function. |
+| The practice says the work was not read | Check its declared sources and the parts that its program read or sent to agents. |
+| The request exceeds a size limit | Check the reported size. Split the work or data into smaller groups. |
+| The workflow reports a fault | Read the failing call and its location. Check that the program waits for all its work and returns a result. |
 
-On replay, each read, each decision and each child workflow runs again against the captured copy.
-Only a finished `ctx.review` with the same options returns its stored candidate.
-
-If a session stops before the server stores its answer, all its calls can run again.
-After a server failure, even a call that reached the provider can repeat if its answer is unknown.
+[Why a workflow stopped](/admin/practice-review-operations#the-trace-line) lists operator actions.

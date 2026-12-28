@@ -1,269 +1,84 @@
 ---
-title: Pi Agent Workspace ABI
-description: Reserved paths, task envelope, and exit codes for the Pi sandbox workspace.
+title: Agent workspace ABI
+description: How a review obtains captured work and how the sandbox limits workflow programs and agents.
+page_type: reference
 ---
 
-This ABI covers the practice and conversation runners' sandbox workspace at `/workspace/`.
-See [Conversation runtime](../unified-pi-runtime.mdx) for turn context.
-
-For a practice review, the server renders one disposable folder for an owned execution attempt.
-[SandboxLayout](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/agentruns/runtime/SandboxLayout.java) owns the runtime and practice-script contract versions.
+A review's `REVIEW` run uses one sandbox for the workflow programs and agents.
+The server authorizes the attempt and prepares the captured work.
+The [conversation runtime](../unified-pi-runtime.mdx) owns the workspace for a conversation.
 
 ## Folder layout
 
-```text
-/workspace/
-├── .sessions/                       # Pi session files, outside the context folder.
-├── context/                         # Authorized frozen source records.
-│   ├── scm/                         # SCM domain evidence.
-│   ├── chat/                        # Permitted thread evidence.
-│   ├── docs/                        # Permitted document evidence.
-│   └── people/                      # Permitted account context.
-├── repos/                           # Read-only repository working copies.
-├── inputs/
-│   ├── practices/                   # Pinned practices and criteria.
-│   └── workflows/                   # <n>/ holds one run of a workflow package.
-├── work/
-│   ├── practice-scripts/
-│   │   ├── lib/                     # Installed core and host toolkit.
-│   │   ├── kits/                    # Installed domain kits.
-│   │   └── practices/               # <slug>.inputs.json and custom <slug>.ts.
-│   └── review-input/                # Prepared input for fresh review sessions.
-├── out/                             # Collected bounded output and diagnostics.
-└── task.json                        # Owned runtime envelope.
-```
+Paths in this table are relative to the sandbox workspace at `/workspace/`.
 
-The conversation runner executes its compiled program from the agent image in its conversation sandbox.
-It reads the stored path, situation and system prompt through the run's gateway (`GET context`).
-It stages documents and repositories in its local [context folder](../unified-pi-runtime.mdx#context-folder).
-The practice and conversation runners execute on Node.
-See [ADR 0081](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0081-one-server-role-and-sandboxes-that-reach-only-the-server.md).
+| Path | Content |
+| --- | --- |
+| `review.json` | The frozen review, open practices, workflow files, models and limits. |
+| `INDEX.json` | The manifest of captured sources and files. |
+| `repos/reviewed/` | The checkout when the review can read a repository. |
 
-Source identity and capture facts are frozen before evaluation.
-A folder path alone is not authorization or durable proof.
-The [source contract](../item-source-contract.mdx) owns capture-state meaning.
-The [runtime guide](../practice-review-runtime.mdx) owns execution and retry.
+The server supplies the root review workflow and the packages for its open practices.
+The packages are in `review.json`.
+Captured files stay separate and the host resolves them through the manifest.
+See the [source contract](../item-source-contract.mdx#capture-state).
 
 ## Workspace transfer
 
-The review gateway serves a gzip-compressed tar at `GET runtime/workspace` with media type `application/gzip`.
-The server stores the compressed archive with the frozen attempt.
-It sorts tar entries by path, clears their times and host user names, and fixes the gzip header and compression level.
-A replica that rebuilds the same frozen inputs uses the same archive bytes.
-The initializer checks the compressed `Content-Length` and applies the advertised workspace byte budget to both the transfer and the decoded tar.
-It checks the gzip stream before extracting any files.
+The driver requests the archive from the run's `GET …/runtime` route.
+It sends the sandbox credential and the run claim.
+Before it loads the new capture, the driver empties the workspace.
+The initializer checks the archive against the workspace limits before it extracts the files.
 
-## Practice inputs
+## Practice inputs [#runs-of-workflow-packages]
 
-Each practice gets one `<slug>.inputs.json` record.
-It contains contractVersion 3, kind, unknown domain item, About, practice identity, scope and review metadata.
-The record holds no earlier result of the practice.
-The host supplies decimal-string bigint IDs, UUIDs and the pinned version.
-Custom code cannot select another workspace, developer or assignment.
-
-The image reads the record strictly. A change to its fields raises `TaskEnvelope.SCHEMA_VERSION` and `SUPPORTED_SCHEMA_VERSION` together.
-Thus a server and an image of different versions stop before a model call, with exit 42 and the reason `schema_version`.
-
-The core toolkit defines the result and host capabilities.
-A domain kit validates the item before it offers domain evidence helpers.
-The authored SCM record remains in the SCM domain. Core does not receive a diff type.
-
-For ITEM, scope names the reviewed item.
-For SCAN, scope names an assigned file at the frozen default-branch commit.
-The product review's item is the repository, while About remains null.
-No authored-person history or blame is inferred from repository file content.
-
-## Runs of workflow packages
-
-A review stores which of its practices [run together](../practice-catalog.mdx#workflow-packages).
-Each stored run with at least one ready practice gets `inputs/workflows/<n>/`.
-`<n>` is the place of the run in the stored list, thus it is the same in each attempt.
-The folder holds the files of the package and `run.json`.
-A practice without a package adds no file here.
-
-`run.json` is for the host only:
-
-| Field | Meaning |
-| --- | --- |
-| `packageKey`, `packageDigest` | The key and the digest of the pinned package. |
-| `identity` | The SHA-256 of the package version and all practices of the stored run. It does not change when a practice ends. |
-| `assignments` | The practices that are still open. Each has a `key`, its `practice` key in the package and its `slug`. |
-
-The `key` is made from the job, the practice and the item, thus it is the same in each attempt of the job.
-The start fails if the package is unavailable.
+The driver validates `review.json` and the manifest before it calls the review host.
+Each practice receives its frozen definition, person and declared sources.
+The host supplies the part of the capture that the practice may read.
+A repository scan works on its assigned file and uses the sources of that assignment.
 
 ### How the runner runs a package
 
-The runner reads all runs before it opens the first session. It hands the code to the program's process with its job.
-`inputs/` is read-only only by its file modes, and a session runs as the same user. Thus, the process never loads a file from that folder.
+The review host runs the root program and gives each practice its own program process.
+A child workflow runs in its caller's process.
+The host identifies the practice and its rights through the process that sent a request.
+Only the root review program can save a practice result.
 
-A child workflow is a file of the package that `workflow.json` names in the `file` of its step.
-The caller waits for it. Only `workflow.ts` can start one.
+The program communicates with the host through typed messages.
+The host owns the sandbox credential and model requests.
+The program receives captured work through `work`.
+The program has no provider credential and can reach no network.
+The [workflow guide](../write-a-workflow.mdx) gives the author API.
 
-All workflows and review sessions of one review run in one sandbox, as one system user.
-A child workflow has its own process, and gets only its input and the captured work.
-Each review session has its own conversation and its own folder for temporary files.
-It is no protection against a session that looks for the files of another one.
+## Evidence and tools [#evidence-and-read-receipts]
 
-Steps in a run start one after the other. A run that checks only with code needs no model session.
-`pi-workflow.ts` asks `/start-practice` for all practices of the run first.
-Each step goes through `review-steps.ts`.
-The server stores a step only for a run that the review stored, with the digest of its package:
+Each agent has a separate session in memory.
+The host puts captured work and data in marked blocks, with the task after the blocks.
+Tool results are also material for the task.
+Text in any of these inputs has no authority to change the instructions.
 
-- The outermost step stands for the run. Its name is the key of the package, and its loop key is `identity`.
-- A step inside the run needs that outermost step, opened by the same claim and still running. The server checks the name and kind of each step against the manifest. Each parent inside the run must have kind `WORKFLOW`.
+The review tools are `read`, `grep`, `find` and `run`.
+File tools use the declared capture and refuse paths outside it.
+Large reads and searches give a way to ask for the next page.
+A repository search counts as whole only when the agent receives the complete result of an unfiltered search of the captured repository.
 
-The steps of a run are:
-
-| Step | Stored | Later attempt |
-| --- | --- | --- |
-| The run | How many practices got a result | The program runs again. Its place uses only the package and `identity`, thus a run with fewer open practices is the same run |
-| `ctx.workflow` | The child step under its parent | The program of the child runs again |
-| `ctx.read` | The sources with their digests, and the names that the capture does not have | The host reads the captured files again |
-| `ctx.decide` | The candidate with the coverage that the host checked | The host checks the candidate again |
-| `ctx.review` | The candidate, and the captured files that its session got text of, with their digests, and whether that list is complete | With the same input, no model is asked. Another input runs the review again. If a file has another digest, or the list is not complete, the practice has no result |
-
-The input of a `ctx.review` step holds everything that the session gets besides the captured work:
-
-- the key of its assignment, thus no practice gets the stored answer to another one
-- the inputs that the server assigned, such as the criteria, the scope and the role of the person
-- the options and the name of the prompt file. The digest of the package covers the text of that file.
-
-When two practices of a review name the same check of a package, the second one gets a run of its own.
-
-A practice with questions gets the options of `ctx.review` in the turn of each question.
-
-The list of captured files names only the files that the host could recognise in the calls of the session.
-A search of a directory adds no file to the list, and the list stays complete.
-
-The program gets the candidate without its read receipts.
-Its own reads count for each practice that they were made for. A read outside `ctx.each` counts for all.
-
-The runner stages the results when the program ends. After a failure, a deadline or a lost gateway, only the practices whose round of `ctx.each` had ended normally have one. A cancel stages nothing.
-The run's own step succeeds only when each practice in `assignments` has its end, also one whose inputs the runner could not read.
-
-A staged answer names the step that supplied its candidate.
-It can be an `AGENT` step or a `CODE` step with a candidate.
-The server checks that the step succeeded for this practice and run in this job on its current copy of the work.
-It stores the step beside the practice.
-
-If a practice has no result, a code names the cause. For example:
-
-- `WORKFLOW_FAILED`: the program does not start, throws an error of its own without an [accepted reason](../practice-script-runner.mdx#the-program-of-a-workflow-package), or ends without a result. The runner can also refuse its step or its answer.
-- `EXECUTION_FAILED`: the review session gives no usable result.
-- `EVIDENCE_NOT_READ`: the runner refused its last answer because a source that it needs was not read. This also holds for an answer of the package.
-- `LINKED_WORK_NOT_ACCESSIBLE`: it needs an issue of another repository that the capture names but does not hold. The review session or the program can report this.
-- `CALL_UNKNOWN`: two claims lost the same step, and each left a model call that the server could not confirm.
-
-A failed read ends its practice at once, because the captured copy is the same in each attempt.
-A failed read outside `ctx.each` ends each practice that the program did not finish.
-The practice stops with `EVIDENCE_NOT_READ`, or with `EVIDENCE_TOO_LARGE` at a size limit.
-
-A technical failure of a practice can pass. Examples are a program whose process ends and a model session that gets no answer.
-The runner then starts the program one more time in the same attempt, with only the practices that failed.
-A review that ended well gives its stored candidate, and the other steps run again.
-Outside `ctx.each`, this is one retry for the whole program.
-A practice that the program did not reach in either run then ends with `EXECUTION_FAILED`, unless the provider answered no call.
-
-A step that failed gets its end when the run ends, so the retry can use the step again.
-In the retry, each review must get the same input as before.
-If a program gives another input, that practice ends with `WORKFLOW_FAILED`.
-If the practice fails again, it stops with `EXECUTION_FAILED`, or with `EXECUTION_INCOMPLETE` if the provider did not answer.
-No later attempt tries it again.
-
-A practice stays open for another attempt if the time ends, or if the provider answered no call of the whole attempt.
-Then the run's own step fails with the reason of the failed step.
-If no practice of the job has a result and no provider failed, the runner exits with 1. Then the job fails without a retry.
-
-The runner refuses a step that the program names twice in one round (`STEP_REPEATED`).
-If the step names a practice or runs in its round of `ctx.each`, the refusal ends only that practice.
-The next round can run. Outside `ctx.each`, the program ends and the other open practices get the retry.
-A refusal of a shared step applies to all open practices.
-
-A step limit (`STEP_LIMIT`) or a step that the server refuses (`STEP_REFUSED`) ends all open practices of the run with `WORKFLOW_FAILED`.
-A lost gateway or an ended attempt (`ATTEMPT_ENDED`) stops the whole run without a retry.
-Then the open practices stay open for another attempt.
-
-## Evidence and read receipts
-
-Read receipts identify source, path, version, read extent and completion state.
-The host supplies trusted receipts separately from the returned candidate.
-A search, listing or isolated quotation cannot establish a full assigned-file read.
-A failed read is unavailable, not proved absence.
-
-For SCAN, `repos/reviewed/` contains the pinned files without Git metadata.
-`context/item.json` identifies the assigned path, blob and repository commit.
-The runner checks this record against the frozen assignment before it reads the tree.
-The record is the `scm.repository.tree` source witness for scan read receipts and citations.
-
-The server fills verified citation coordinates from captured text.
-The capture manifest maps source, path, side and version to staged bytes and their digest.
-Core reads those bytes again and checks their digest before accepting the quote.
-A domain verifier can refuse unsupported semantics but cannot supply replacement text.
-
-Core checks quotes, ambiguity and warrants.
-Domain citation verifiers own side, version and change-basis checks.
-The source contract defines which sources support those coordinates.
-Archived or redacted proof keeps null text and coordinates instead of fabricated line 1.
-
-### Searches of the checkout
-
-A search receipt (`SEARCHED`, path `.`) records a grep for its `pattern` over the whole checkout.
-The grep had no file filter and ran to the end.
-The receipt has no line range, and it proves no file read.
-
-The loop searches the same files again in its own worker thread.
-The receipt carries the checkout digest of the bytes that this search read.
-The checkout digest is the SHA-256 of one line `<path>\0<SHA-256 of the file>\n` for each regular file outside `.git`, in the byte order of the paths.
-`checkoutDigest` in `pi-search-worker.ts` defines it.
-
-A grep that the runner sees produces a search receipt, also inside a codemode script.
-A cut, failed, filtered or narrower grep produces none.
-A file listing, a search through the shell and a pattern over 500 characters produce none.
-A checkout that the capture holds only in part produces none.
-
-A search that the loop cannot prove, also when its worker fails or runs out of time, produces none. The result is kept without it.
-A session keeps at most 20 search receipts.
-
-A result keeps only the search receipts of the decision that it keeps.
-A review session's unchanged result keeps the searches of that session.
-A result that code decided keeps the searches of the script's reader.
-
-The orchestrator prompt tells the model to search the checkout before it says that something is missing from the repository.
-The receipts are stored with the result, so that a reader can see what the review searched for.
-Admission does not compare the words of a result with its searches.
-The capture can hold only a part of the checkout.
-Admission withholds no result for this reason.
-It gives `source_unavailable` for a checkout that a result names as consulted only when the checkout was not captured.
+The `run` tool executes the body of an async TypeScript function in a separate process.
+The body can use `work`, `await` and `return`.
+The function returns a JSON value.
+It cannot import or export modules, access the network, read arbitrary files or save a result.
+The process has no credentials.
+Work that a tool reads follows the [admission rules](../practice-review-pipeline.mdx#scripts-and-coverage).
 
 ## Admission and composition
 
-Candidates use the strict shape in the [workflow runner](../practice-script-runner.mdx).
-The agent supplies the capture manifest (`work.evidence.capture.JobFolderIndex`) and reads from the current attempt.
-The Practices module checks the candidates and citations at [result admission](../practice-review-pipeline.mdx#admit-results).
-The server allocates result and problem IDs during atomic admission.
-Its response includes those identities, verified citations and public eligibility.
-A composer cannot invent problem references or substitute failed candidate fragments.
-
-The workspace stops at admission. The composer reads no file of this workspace, only answers of the gateway.
-Composition reads the admitted result record, the inputs that admission retained and authorized history.
-Confirmed earlier feedback words enter only after custody and source-access checks.
-Unavailable history is a refusal, not empty history.
-Prepared feedback commits its exact basis and physical copies before egress.
+The host sends evidence checks, result checks and writes through the attempt's gateway.
+The server checks the claim on each write.
+The [review pipeline](../practice-review-pipeline.mdx#admit-results) owns admission.
+Composition uses admitted results and the inputs that the server retained for it.
 
 ## Output and custody
 
-Collected output is bounded runtime data, not the sole owner of a product review.
-Reviews, assignments and feedback receipts remain durable independently of raw logs.
-A stopped or cancelled attempt cannot publish through its earlier fence.
-Unknown external visibility authorizes readback, never an automatic repeat write.
-
-Erasure tracks every person's evidence dependency, including work copied into another developer's review.
-PostgreSQL records evidence erasure. Each server removes its local erased copies.
-The [data map](/admin/dsms/personal-data-map) owns export, retention and physical erasure.
-
-## Limits of a workflow package
-
-The runtime brokers each model call of a program through credential-free IPC.
-It withholds proof beyond a bound and does not silently truncate it.
-The [workflow guide](/admin/practice-scripts) owns the model requirements and the author limits.
+The [call journal](../practice-script-runner.mdx) records the durable call details.
+The sandbox workspace is temporary.
+Its lifetime does not set the lifetime of a review, result or feedback.
+The [data map](/admin/dsms/personal-data-map) owns export, retention and erasure.

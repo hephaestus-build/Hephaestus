@@ -196,7 +196,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
   A cast usually indicates that the upstream type is wrong. Use `satisfies`.
 - Validate anything crossing a trust boundary: a webhook body, a hand-parsed stream, or a `JSON.parse`.
   Use a discriminated union, or a `zod` schema where the tree has zod.
-  Only the SPA, the extension, and the practice script toolkit have zod.
+  Only the SPA, the extension, and the practice workflow toolkit have zod.
   Never log a token, a secret, or a raw request body.
 - A leading `_` marks only what the language or a tool reads that way, never something private.
   Separate import groups with blank lines where evaluation order matters. Oxfmt sorts within a group.
