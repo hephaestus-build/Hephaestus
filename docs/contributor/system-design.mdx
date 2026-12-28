@@ -285,7 +285,7 @@ These tests apply the module rules:
 | Mentoring code uses the injected `Clock`. Only classes in `mentoring-database-clock.txt` can still read the database clock. | `SystemClockArchTest` |
 
 `foreign-uses.txt` lists each module and the hidden type, entity or repository of another module that it uses.
-Remove the line when the last use goes away. You cannot add or replace a line.
+Remove the line when the last use goes away. After a rename, change the name in the line. The list cannot get longer.
 The rule for entities and repositories also applies when the owner is open.
 
 A table without an entity gets its owner in `TableOwners.NATIVE_TABLES`.
