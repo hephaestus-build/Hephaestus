@@ -242,6 +242,10 @@ export const PRACTICE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/practices/reviews",
 		heading: "Reviews",
 	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview": {
+		url: "/w/acme/admin/practices/reviews/overview",
+		heading: "Reviews",
+	},
 	"/_authenticated/w/$workspaceSlug/overview": {
 		url: "/w/acme/overview",
 		heading: "Overview",

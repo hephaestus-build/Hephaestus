@@ -18,6 +18,7 @@ const member: CommandListInputs = {
 
 const ADMIN = [
 	"workspace-overview",
+	"practice-reviews",
 	"all-reviews",
 	"review-observations",
 	"review-problems",
@@ -105,9 +106,9 @@ describe("commandList", () => {
 	it("adds member onboarding for the owner", () => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual([
-			...ADMIN.slice(0, 11),
+			...ADMIN.slice(0, -1),
 			"member-onboarding",
-			...ADMIN.slice(11),
+			"workspace-audit-log",
 		]);
 	});
 
@@ -182,7 +183,7 @@ describe("commandList", () => {
 		["teams", "Teams"],
 		["feedback-history", "Feedback you sent"],
 		["user-settings", "User settings"],
-		["all-reviews", "Practice reviews"],
+		["practice-reviews", "Practice reviews"],
 		["review-settings", "Review settings"],
 		["mentoring-plans", "Manage mentoring plans"],
 		["workspace-settings", "Workspace settings"],
