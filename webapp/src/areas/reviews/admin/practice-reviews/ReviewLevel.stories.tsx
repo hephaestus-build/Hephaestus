@@ -878,14 +878,14 @@ export const PartialScan = meta.story({
 			practices: reviewDetailScanManyJobs.practices.slice(0, 1).flatMap((practice) => [
 				{
 					...practice,
-					itemCounts: { listed: 4, reviewed: 4, reused: 1, withheld: 0, notReviewed: 0 },
+					itemCounts: { listed: 4, reviewed: 4, withheld: 0, notReviewed: 0 },
 				},
 				{
 					...practice,
 					practiceSlug: "states-its-license",
 					practiceName: "The repository states its license",
 					level: "ITEM" as const,
-					itemCounts: { listed: 1, reviewed: 1, reused: 0, withheld: 0, notReviewed: 0 },
+					itemCounts: { listed: 1, reviewed: 1, withheld: 0, notReviewed: 0 },
 				},
 			]),
 		}),
@@ -894,7 +894,7 @@ export const PartialScan = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Its observations cover only the work it reached.")).toBeVisible();
-		await expect(panel.getByText("Files: 3 reviewed, 1 reused, 4 listed")).toBeVisible();
+		await expect(panel.getByText("Files: 4 reviewed, 4 listed")).toBeVisible();
 		// A practice about the repository itself judges no file, so its row counts none.
 		await expect(panel.getByText("The repository states its license")).toBeVisible();
 		await expect(panel.getAllByText(/^Files:/u)).toHaveLength(1);
@@ -1131,7 +1131,7 @@ const COVERED: ReviewFileCoverage = {
 			practiceName: "Thin controllers",
 			level: "MEMBER",
 			item: null,
-			counts: { listed: 0, notReviewed: 1, reused: 0, reviewed: 1, withheld: 0 },
+			counts: { listed: 0, notReviewed: 1, reviewed: 1, withheld: 0 },
 		},
 	],
 	files: [
@@ -1305,7 +1305,7 @@ export const AmbiguousHistoricalResults = meta.story({
 				status: "WITHHELD",
 				reason: "LEGACY_AMBIGUOUS_RESULTS",
 				results: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
-				itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 1, notReviewed: 0 },
+				itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
 			})),
 		}),
 	},

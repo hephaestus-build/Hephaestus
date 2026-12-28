@@ -43,7 +43,7 @@ const pair = (practiceSlug: string, resultId: string | null): ReviewPair => ({
 	resultId,
 });
 
-const COUNTS = { listed: 0, notReviewed: 0, reused: 0, reviewed: 1, withheld: 0 };
+const COUNTS = { listed: 0, notReviewed: 0, reviewed: 1, withheld: 0 };
 
 function coverageOf(reviewId: string, resultId: string): ReviewFileCoverage {
 	return {
