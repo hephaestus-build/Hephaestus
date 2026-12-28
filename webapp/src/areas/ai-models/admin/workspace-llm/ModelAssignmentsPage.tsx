@@ -1,13 +1,23 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
+import { actorDisplay, changeSummary } from "@/areas/operations/admin/audit/config-audit-format";
+import { groupsOf } from "@/areas/reviews/admin/overview/resource-groups";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { DocLink } from "@/components/patterns/details/DocLink";
+import { BucketBars } from "@/components/patterns/metrics/BucketBars";
+import { weekBuckets } from "@/components/patterns/metrics/week-buckets";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
+import { useNow } from "@/hooks/use-now";
+import { formatNumber } from "@/lib/numbers";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { modelActivity } from "./model-activity";
 
 import type {
 	ModelAssignment,
 	ModelAssignmentRequest,
+	RecentModelUsage,
+	ConfigAuditEntryView,
 	AvailableLlmModel,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
@@ -16,7 +26,6 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { LoadState } from "@/lib/panel-state";
 
-import { DataHandlingMark } from "@/areas/ai-models/vocabulary/DataHandlingMark";
 import {
 	UNKNOWN_MODEL_PURPOSE_DEF,
 	MODEL_PURPOSE_DEFS,
@@ -39,6 +48,7 @@ import {
 	type DataHandlingTier,
 	DATA_HANDLING_DEFS,
 	DATA_HANDLING_TIERS,
+	UNKNOWN_DATA_HANDLING_DEF,
 	MEMBER_AI_CHOICE_DEFS,
 } from "@/components/practice-vocabulary/data-handling-defs";
 import {
@@ -65,14 +75,15 @@ export function bindingTargetKey({ purpose, tier }: BindingTarget): string {
 export type BindingWrite = "SAVE" | "CLEAR";
 
 interface PurposeGroup {
-	title: string;
 	rule: string;
+	title: string;
+
 	purposes: ModelPurpose[];
 }
 
 const REVIEWS_GROUP: PurposeGroup = {
 	title: "Reviews and conversations",
-	rule: "Practice reviews use one model: the first ready assignment of In-house, Cloud, then Not declared. Members who chose In-house get a review only from the In-house one. In a conversation, Cloud members get the Cloud assignment, or the In-house one when Cloud is not ready. In-house members get only the In-house one. Members who chose No AI get neither.",
+	rule: "No AI turns off reviews and mentoring.",
 	purposes: MODEL_PURPOSES,
 };
 
@@ -107,6 +118,10 @@ function servingBinding(
 }
 
 export interface ModelAssignmentsPageProps {
+	recentUsage?: RecentModelUsage[];
+	lastChange?: ConfigAuditEntryView;
+	historyFailure?: RefreshFailure;
+
 	workspaceSlug: string;
 	state: LoadState;
 	bindings: ModelAssignment[];
@@ -135,6 +150,9 @@ export interface ModelAssignmentsPageProps {
 
 export function ModelAssignmentsPage({
 	workspaceSlug,
+	recentUsage,
+	lastChange,
+	historyFailure,
 	state,
 	usage,
 	providerPanel,
@@ -149,7 +167,6 @@ export function ModelAssignmentsPage({
 				title={PAGE_LABELS["workspace-ai-models"]}
 				description={
 					<>
-						Choose the models that run practice reviews and conversations.{" "}
 						<DocLink doc="membersAiChoices">
 							How a member’s AI choice limits which model serves them
 						</DocLink>
@@ -195,12 +212,106 @@ export function ModelAssignmentsPage({
 				{state.status === "loading" && <PurposeGroupsSkeleton />}
 				{state.status === "ready" && (
 					<>
-						<PurposeGroups workspaceSlug={workspaceSlug} {...ready} />
+						<PurposeGroups recentUsage={recentUsage} workspaceSlug={workspaceSlug} {...ready} />
+						{lastChange?.id != null && (
+							<p className="flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted-foreground">
+								<Link
+									to="/w/$workspaceSlug/settings/audit"
+									params={{ workspaceSlug }}
+									search={{ entry: lastChange.id }}
+									className="text-foreground underline-offset-4 hover:underline"
+								>
+									Last model change
+								</Link>
+								<span>
+									{actorDisplay(lastChange).primary} {changeSummary(lastChange)}
+								</span>
+								<RelativeTime value={lastChange.occurredAt} />
+							</p>
+						)}
+						{historyFailure && (
+							<QueryErrorAlert
+								title="We could not load recent model activity"
+								{...historyFailure}
+							/>
+						)}
+						{recentUsage && recentUsage.length > 0 && (
+							<Section title="Last 7 days">
+								<ModelHistory rows={recentUsage} models={ready.availableModels} />
+							</Section>
+						)}
 						{providerPanel}
 					</>
 				)}
 			</div>
 		</PageLayout>
+	);
+}
+
+function ModelHistory({ rows, models }: { rows: RecentModelUsage[]; models: AvailableLlmModel[] }) {
+	const now = useNow();
+	const history = Array.from(
+		groupsOf(rows, (row) => row.scope + row.modelId),
+		([key, items]) => {
+			const model = models.find((candidate) => candidate.scope + candidate.id === key);
+			const activity = modelActivity(items);
+			const days = weekBuckets(
+				items.map((row) => ({ day: row.day, amount: row.calls })),
+				now,
+			);
+			return {
+				key,
+				model,
+				activity,
+				days,
+				name: model?.displayName ?? items.at(-1)?.model ?? "Removed model",
+			};
+		},
+	).sort((a, b) => b.activity.calls - a.activity.calls);
+	return (
+		<ul aria-label="Model calls in the last 7 days" className="divide-y border-y">
+			{history.map(({ key, name, activity, model, days }) => (
+				<li
+					key={key}
+					className="grid items-center gap-3 py-4 text-sm md:grid-cols-[minmax(0,1.3fr)_10rem_minmax(0,1.7fr)] md:gap-6"
+				>
+					<div className="min-w-0">
+						<h3 className="font-medium wrap-anywhere">{name}</h3>
+						{model && <p className="text-muted-foreground">{model.connectionDisplayName}</p>}
+						<dl className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+							{activity.purposes.map(({ name: purpose, count }) => (
+								<div key={purpose} className="flex gap-1">
+									<dt>{purpose}</dt>
+									<dd className="tabular-nums">{formatNumber(count)}</dd>
+								</div>
+							))}
+						</dl>
+					</div>
+					<BucketBars
+						name={`${name} calls`}
+						bucket="DAY"
+						span={undefined}
+						rows={days}
+						inspectable
+						showAxis={false}
+						fill="var(--color-muted-foreground)"
+					/>
+					<dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-4 md:text-right">
+						{[
+							["Calls", formatNumber(activity.calls)],
+							["Failed calls", formatNumber(activity.failures)],
+							["Avg per call", activity.time],
+							["AI spend", activity.spend],
+						].map(([label, value]) => (
+							<div key={label}>
+								<dt className="text-xs text-muted-foreground">{label}</dt>
+								<dd className="font-medium">{value}</dd>
+							</div>
+						))}
+					</dl>
+				</li>
+			))}
+		</ul>
 	);
 }
 
@@ -448,14 +559,30 @@ function TierCellView({ cell, off }: { cell: TierCell; off: boolean }) {
 		>
 			{/* Below `md` the header is gone, so each cell names its column with the icon. */}
 			<ColumnIcon className="size-3.5 shrink-0 text-muted-foreground md:hidden" aria-hidden />
-			<span className={column.tier === "UNDECLARED" ? "shrink-0" : "sr-only"}>
+			<span
+				className={
+					column.tier === "UNDECLARED"
+						? "shrink-0"
+						: "shrink-0 whitespace-nowrap text-muted-foreground md:sr-only"
+				}
+			>
 				{column.label}:{" "}
 			</span>
 			{binding !== undefined && (
 				<>
 					<CellModel model={model} />
 					{off && <span className="sr-only"> (not used while practice reviews are off)</span>}
-					{otherTier && <DataHandlingMark tier={binding.dataHandlingTier} />}
+					{otherTier && (
+						<span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+							{
+								definitionFor(
+									DATA_HANDLING_DEFS,
+									binding.dataHandlingTier,
+									UNKNOWN_DATA_HANDLING_DEF,
+								).label
+							}
+						</span>
+					)}
 				</>
 			)}
 			{binding === undefined && (
@@ -475,7 +602,7 @@ function CellModel({ model }: { model: AvailableLlmModel | undefined }) {
 	return (
 		<>
 			<AiMark brand={model?.brand} size="sm" />
-			<span className="min-w-0 truncate" title={name}>
+			<span className="min-w-0 wrap-anywhere whitespace-normal" title={name}>
 				{name}
 			</span>
 		</>
@@ -489,6 +616,7 @@ interface PurposeRowProps extends RowProps {
 }
 
 function PurposeRow({
+	recentUsage,
 	view,
 	linked,
 	rowRef,
@@ -558,6 +686,7 @@ function PurposeRow({
 						}
 						return (
 							<ModelAssignmentEditor
+								recentUsage={recentUsage}
 								key={`${key}:${saveRevisions?.[key] ?? 0}`}
 								target={target}
 								binding={binding}

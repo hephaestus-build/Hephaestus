@@ -19,6 +19,8 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 import {
 	getLlmUsageReportOptions,
+	listRecentModelUsageOptions,
+	listWorkspaceConfigAuditEventsOptions,
 	getLlmUsageReportQueryKey,
 	getMemberOnboardingOptions,
 	getWorkspaceOptions,
@@ -170,6 +172,15 @@ function ModelsContainer() {
 		availableModelsQuery.isError,
 		availableModelsQuery.error,
 	);
+	const recentOptions = listRecentModelUsageOptions({ path: { workspaceSlug } });
+	const recent = useQuery(recentOptions);
+	const auditOptions = listWorkspaceConfigAuditEventsOptions({
+		path: { workspaceSlug },
+		query: { size: 1, entityType: ["MODEL_ASSIGNMENT", "WORKSPACE_LLM_MODEL"] },
+	});
+	const audit = useQuery(auditOptions);
+	useQueryReadRefusal(recentOptions.queryKey, recent.isError, recent.error);
+	useQueryReadRefusal(auditOptions.queryKey, audit.isError, audit.error);
 	const usageQuery = useQuery({
 		...getLlmUsageReportOptions({ path: { workspaceSlug }, query: { month: currentMonthUtc() } }),
 		staleTime: 60_000,
@@ -187,6 +198,7 @@ function ModelsContainer() {
 			queryClient.invalidateQueries({
 				queryKey: listModelAssignmentsQueryKey({ path: { workspaceSlug } }),
 			}),
+			queryClient.invalidateQueries(auditOptions),
 			queryClient.invalidateQueries(getMemberOnboardingOptions({ path: { workspaceSlug } })),
 		]);
 
@@ -296,6 +308,9 @@ function ModelsContainer() {
 				/>
 			}
 			usage={usageQuery.data}
+			recentUsage={recent.isError ? undefined : recent.data}
+			lastChange={audit.isError ? undefined : audit.data?.content[0]}
+			historyFailure={combineReadFailures([recent, audit], isRefusal)}
 			focusPurpose={focusPurpose}
 			onFocusPurposeClosed={() => {
 				void setSearch((previous) => ({ ...previous, purpose: undefined }), { replace: true });

@@ -11,3 +11,22 @@ export function groupsOf<T, K>(rows: T[], key: (item: T) => K) {
 	}
 	return groups;
 }
+
+export function resourcePurpose(operation: string) {
+	switch (operation) {
+		case "REVIEW": {
+			return "Reviews";
+		}
+		case "TURN":
+		case "FEEDBACK":
+		case "MENTORING": {
+			return "Mentoring";
+		}
+		case "CALIBRATION": {
+			return "Calibration";
+		}
+		default: {
+			return "Other";
+		}
+	}
+}

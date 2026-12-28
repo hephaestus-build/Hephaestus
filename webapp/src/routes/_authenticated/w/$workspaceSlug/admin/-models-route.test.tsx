@@ -47,6 +47,8 @@ beforeEach(() => {
 	server.use(
 		...new ConversationFake("acme").handlers(),
 		...new ConversationFake("other").handlers(),
+		http.get("*/workspaces/:workspaceSlug/config-audit", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/:workspaceSlug/llm/usage/recent-models", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),

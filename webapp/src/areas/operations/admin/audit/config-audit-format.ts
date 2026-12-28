@@ -174,7 +174,9 @@ export function subjectLabel(entry: ConfigAuditEntryView): { label: string; hint
 	const id = entry.entityId;
 	if (entry.entityType === "MODEL_ASSIGNMENT" && hasText(id)) {
 		const purpose = definitionFor(MODEL_PURPOSE_DEFS, id, undefined);
-		if (purpose) {return { label: `${type} for ${purpose.title}`, hint: id };}
+		if (purpose) {
+			return { label: `${type} for ${purpose.title}`, hint: id };
+		}
 	}
 	if (typeof name === "string" && hasText(name) && type !== "Workspace name") {
 		return {

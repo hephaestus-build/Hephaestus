@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { mockAvailableModels } from "./fixtures";
@@ -94,5 +94,52 @@ export const AnswerCeiling = meta.story({
 			),
 		).toBeVisible();
 		await expect(args.onSave).not.toHaveBeenCalled();
+	},
+});
+
+export const CompareRates = meta.story({
+	args: {
+		recentUsage: [
+			{
+				scope: "SHARED",
+				modelId: 2,
+				model: "Local Llama",
+				day: new Date("2026-07-12T00:00:00Z"),
+				calls: 120,
+				failures: 2,
+				meanSeconds: 2.4,
+				costUsd: 0,
+				incompleteCost: false,
+				inputTokens: 1_000_000,
+				outputTokens: 20_000,
+				cacheReadTokens: 0,
+				cacheWriteTokens: 0,
+				operation: "REVIEW",
+				timedCalls: 120,
+			},
+		],
+		availableModels: [
+			...mockAvailableModels,
+			{
+				scope: "WORKSPACE",
+				id: 2,
+				displayName: "Campus Qwen",
+				connectionDisplayName: "Campus",
+				dataHandlingTier: "IN_HOUSE",
+				pricingMode: "PRICED",
+				per1mInputUsd: 2,
+				per1mOutputUsd: 5,
+				reasoningEffort: "HIGH",
+			},
+		],
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("combobox"));
+		await userEvent.click(await screen.findByRole("option", { name: /^Campus Qwen/u }));
+		await expect(canvas.getByRole("columnheader", { name: "Now" })).toBeVisible();
+		await expect(canvas.getByText("$2.10")).toBeVisible();
+		await expect(
+			canvas.getByText(/Currently serves In-house, Cloud, and No choice yet/u),
+		).toBeVisible();
 	},
 });

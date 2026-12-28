@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Bot, UserCog } from "lucide-react";
 
 import type { ConfigAuditEntryView } from "@/api/types.gen";
@@ -91,7 +92,13 @@ export function ConfigAuditTable({
 								</TableCell>
 							)}
 							{(["path", "before", "after"] as const).map((side) => (
-								<TableCell key={side} className="max-w-48 min-w-0 tabular-nums">
+								<TableCell
+									key={side}
+									className={cn(
+										"max-w-48 min-w-0 tabular-nums",
+										shown.length === 0 && "@max-3xl/audit:hidden",
+									)}
+								>
 									<span
 										aria-hidden
 										className="hidden text-xs text-muted-foreground @max-3xl/audit:block"
@@ -106,11 +113,11 @@ export function ConfigAuditTable({
 												return (
 													<span
 														key={change.path}
-														className={
-															side === "after"
-																? "block truncate"
-																: "block truncate text-muted-foreground"
-														}
+														className={cn(
+															"block",
+															side !== "after" && "text-muted-foreground",
+															shown.length === 1 ? "wrap-anywhere whitespace-normal" : "truncate",
+														)}
 														title={side === "path" ? change.path : value}
 													>
 														{value}
