@@ -109,8 +109,10 @@ public class MembershipController {
                     boolean active,
             @RequestParam(defaultValue = "false") boolean hidden,
             @RequestParam(defaultValue = "false") boolean former,
+            @RequestParam(defaultValue = "false") boolean withoutTeam,
             @ParameterObject @PageableDefault(size = 50, sort = "joinedAt") Pageable pageable) {
-        var page = workspaceMembershipService.listMembers(context.id(), q, team, active, hidden, former, pageable);
+        var page = workspaceMembershipService.listMembers(
+                context.id(), q, team, active, hidden, former, withoutTeam, pageable);
         var accountIds = page.getContent().stream()
                 .map(member -> Objects.requireNonNull(member.getAccountId()))
                 .toList();

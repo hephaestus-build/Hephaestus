@@ -186,6 +186,64 @@ public class MembershipService {
             boolean hiddenOnly,
             boolean formerOnly,
             Pageable pageable) {
+        return listMembers(workspaceId, query, teamId, activeOnly, hiddenOnly, formerOnly, false, pageable);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<Membership> listMembers(
+            long workspaceId,
+            @Nullable String query,
+            @Nullable Long teamId,
+            boolean activeOnly,
+            boolean hiddenOnly,
+            boolean formerOnly,
+            boolean withoutTeam,
+            Pageable pageable) {
+        return listMembers(
+                workspaceId,
+                query,
+                teamId,
+                activeOnly,
+                hiddenOnly,
+                formerOnly,
+                false,
+                withoutTeam,
+                List.of(),
+                pageable);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<Membership> listDirectoryMembers(
+            long workspaceId,
+            @Nullable String query,
+            @Nullable Long teamId,
+            boolean withoutTeam,
+            Collection<Long> excludedTeams,
+            Pageable pageable) {
+        return listMembers(
+                workspaceId,
+                query,
+                teamId,
+                false,
+                false,
+                false,
+                !access.isAdmin(),
+                withoutTeam,
+                excludedTeams,
+                pageable);
+    }
+
+    private Page<Membership> listMembers(
+            long workspaceId,
+            @Nullable String query,
+            @Nullable Long teamId,
+            boolean activeOnly,
+            boolean hiddenOnly,
+            boolean formerOnly,
+            boolean visibleCurrentOnly,
+            boolean withoutTeam,
+            Collection<Long> excludedTeams,
+            Pageable pageable) {
         var order = pageable.getSort().stream()
                 .map(key -> {
                     var field = switch (key.getProperty()) {
@@ -203,7 +261,7 @@ public class MembershipService {
         var filter = new MembershipSearch.Filter(
                 workspaceId,
                 provider.findIdentityProviderId(workspaceId).orElse(null),
-                teamId == null
+                teamId == null && !withoutTeam
                         ? null
                         : workspaces
                                 .findById(workspaceId)
@@ -214,6 +272,9 @@ public class MembershipService {
                 activeOnly,
                 hiddenOnly,
                 formerOnly,
+                visibleCurrentOnly,
+                withoutTeam,
+                excludedTeams.isEmpty() ? List.of(-1L) : excludedTeams,
                 access.isAdmin());
         var ids = memberSearch.findMembers(filter, order, pageable);
         var rows = new HashMap<Long, Membership>();

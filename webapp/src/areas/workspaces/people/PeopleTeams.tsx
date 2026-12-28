@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
 
 import type { TeamInfo } from "@/api/types.gen";
 import { visibleTeamTree } from "@/areas/workspaces/teams/visible-team-tree";
@@ -15,10 +14,12 @@ import { hasText } from "@/lib/text";
 interface PeopleTeamsProps {
 	workspaceSlug: string;
 	teams: readonly TeamInfo[];
+	search: string;
+	onSearch: (q: string) => void;
+	manage?: boolean;
 }
 
-export function PeopleTeams({ workspaceSlug, teams }: PeopleTeamsProps) {
-	const [search, setSearch] = useState("");
+export function PeopleTeams({ workspaceSlug, teams, search, onSearch, manage }: PeopleTeamsProps) {
 	const words = search.trim().toLowerCase();
 	const { roots, childrenOf } = visibleTeamTree([...teams]);
 	const topLevel = [...roots, ...teams.filter(({ hidden }) => hidden)];
@@ -81,11 +82,21 @@ export function PeopleTeams({ workspaceSlug, teams }: PeopleTeamsProps) {
 				{team.labels.length > 0 && (
 					<p>Review labels: {[...new Set(team.labels.map((label) => label.name))].join(", ")}</p>
 				)}
+				{manage && team.repositories.length > 0 && (
+					<p>
+						{team.repositories
+							.map(
+								({ nameWithOwner, hiddenFromContributions }) =>
+									`${nameWithOwner}${hiddenFromContributions ? " (hidden)" : ""}`,
+							)
+							.join(", ")}
+					</p>
+				)}
 			</div>
 		);
 		if (nested) {
 			return (
-				<section key={team.id} className="space-y-3 border-l pl-4">
+				<section key={team.id} id={`team-${team.id}`} className="space-y-3 border-l pl-4">
 					<h4>{name}</h4>
 					{context}
 					{members}
@@ -94,7 +105,7 @@ export function PeopleTeams({ workspaceSlug, teams }: PeopleTeamsProps) {
 			);
 		}
 		return (
-			<Card key={team.id}>
+			<Card key={team.id} id={`team-${team.id}`}>
 				<CardHeader>
 					<CardTitle className="flex items-center gap-2">
 						<h3>{name}</h3>
@@ -122,10 +133,26 @@ export function PeopleTeams({ workspaceSlug, teams }: PeopleTeamsProps) {
 					aria-label="Search teams"
 					placeholder="Search teams…"
 					value={search}
-					onChange={(event) => setSearch(event.target.value)}
+					onChange={(event) => onSearch(event.target.value)}
 				/>
-				{visible.length === 0 && <p className="text-sm text-muted-foreground">No teams match.</p>}
+				{teams.length === 0 && (
+					<p className="text-sm text-muted-foreground">Teams appear after the provider syncs.</p>
+				)}
+				{teams.length > 0 && visible.length === 0 && (
+					<p className="text-sm text-muted-foreground">No teams match.</p>
+				)}
 				{visible.map((team) => renderTeam(team))}
+				{words === "" && (
+					<Section title="No team" level={3}>
+						<Link
+							to="/w/$workspaceSlug/people"
+							params={{ workspaceSlug }}
+							search={{ all: true, team: "none" }}
+						>
+							See people without a team
+						</Link>
+					</Section>
+				)}
 			</div>
 		</Section>
 	);

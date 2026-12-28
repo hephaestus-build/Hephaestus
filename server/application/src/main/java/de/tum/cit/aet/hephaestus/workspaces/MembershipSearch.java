@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import java.util.Collection;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -26,6 +27,9 @@ public interface MembershipSearch {
             boolean activeOnly,
             boolean hiddenOnly,
             boolean formerOnly,
+            boolean visibleCurrentOnly,
+            boolean withoutTeam,
+            Collection<Long> excludedTeams,
             boolean includeHiddenTeamMembers) {}
 
     Page<Long> findMembers(Filter filter, List<Order> order, Pageable page);

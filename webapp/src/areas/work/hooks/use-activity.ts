@@ -204,7 +204,8 @@ export function useActivityPerson({
 		placeholderData: keepSameSubject({ workspaceSlug, userId, team, repo }),
 	});
 	const current = query.isPlaceholderData ? undefined : query.data;
-	const before = comparePrevious && current ? previousPeriod(period, current) : undefined;
+	const before =
+		comparePrevious && current?.comparisonAvailable ? previousPeriod(period, current) : undefined;
 	const earlierOptions = optionsFor({ ...scopeQuery(scope), ...before?.query });
 	const earlier = useQuery({
 		...earlierOptions,
@@ -223,7 +224,7 @@ export function useActivityPerson({
 					stale: false as const,
 					span: { from: data.from, to: data.to },
 					previous:
-						before && earlier.data
+						before && earlier.data?.comparisonAvailable && !earlier.isError
 							? { tally: tallyOf(earlier.data.counts, earlier.data.breakdown), name: before.name }
 							: undefined,
 				},

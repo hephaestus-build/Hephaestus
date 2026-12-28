@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
@@ -36,6 +38,7 @@ public class ActivityService {
     private final ActivityWorkAssembler workAssembler;
     private final ActivityPeopleService people;
     private final ActivityPeopleQueryRepository peopleQueries;
+    private final WorkspaceAccessService access;
     private final Clock clock;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -124,13 +127,16 @@ public class ActivityService {
         var coverage = peopleQueries.coverage(scope);
         var counted = scope.of(actors(scope, range));
         if (counted.actorIds().isEmpty() || counted.repositoryIds().isEmpty()) {
-            return new ActivitySummaryDTO(range.from(), range.to(), coverage, ZERO_WORK, List.of());
+            return new ActivitySummaryDTO(range.from(), range.to(), coverage, false, ZERO_WORK, List.of());
         }
         var buckets = peopleQueries.summarize(counted, range);
         return new ActivitySummaryDTO(
                 range.from(),
                 range.to(),
                 coverage,
+                coverage.covers(range)
+                        && (access.isAdmin()
+                                || SmallCounts.enough(counted.actorIds().size())),
                 buckets.getFirst().toCount(),
                 buckets.stream()
                         .skip(1)

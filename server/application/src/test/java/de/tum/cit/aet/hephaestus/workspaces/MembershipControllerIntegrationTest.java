@@ -111,11 +111,21 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     void shouldListPeopleWithoutWorkAndKeepAnotherWorkspacesPeopleOut() {
+        User owner = persistUser("directory-owner");
         User reader = persistUser("directory-reader");
         User within = persistUser("directory-within");
+        User hidden = persistUser("directory-hidden");
+        User former = persistUser("directory-former");
         User outside = persistUser("directory-outside");
-        Workspace workspace = createWorkspace("people-test", "People test", "people-test", AccountType.ORG, reader);
+        Workspace workspace = createWorkspace("people-test", "People test", "people-test", AccountType.ORG, owner);
+        ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
         ensureMembership(workspace, within, WorkspaceRole.MEMBER);
+        var concealed = ensureMembership(workspace, hidden, WorkspaceRole.MEMBER);
+        concealed.setHidden(true);
+        workspaceMembershipRepository.saveAndFlush(concealed);
+        var left = ensureMembership(workspace, former, WorkspaceRole.MEMBER);
+        left.setLeftAt(left.getJoinedAt());
+        workspaceMembershipRepository.saveAndFlush(left);
         createWorkspace("people-other", "People other", "people-other", AccountType.ORG, outside);
         String token = "mock-jwt-member-" + accountId(reader);
 
@@ -130,6 +140,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .jsonPath("$.content[?(@.id=='" + accountId(within) + "')]")
                 .isNotEmpty()
                 .jsonPath("$.content[?(@.id=='" + accountId(outside) + "')]")
+                .isEmpty()
+                .jsonPath("$.content[?(@.id=='" + accountId(hidden) + "')]")
+                .isEmpty()
+                .jsonPath("$.content[?(@.id=='" + accountId(former) + "')]")
                 .isEmpty()
                 .jsonPath("$.content[0].role")
                 .doesNotExist();
@@ -146,13 +160,25 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(Long.toString(accountId(within)))
                 .jsonPath("$.feedback")
                 .doesNotExist();
+        for (User unavailable : List.of(outside, hidden, former)) {
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(unavailable))
+                    .headers(headers -> headers.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound();
+        }
         webTestClient
                 .get()
-                .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(outside))
-                .headers(headers -> headers.setBearerAuth(token))
+                .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(former))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(owner)))
                 .exchange()
                 .expectStatus()
-                .isNotFound();
+                .isOk()
+                .expectBody()
+                .jsonPath("$.formerMember")
+                .isEqualTo(true);
     }
 
     @Test
@@ -382,6 +408,21 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(2)
                 .jsonPath("$.content[0].account.id")
                 .isEqualTo(Long.toString(accountId(beta)));
+        var noLocalTeam = persistUser("member-with-only-a-foreign-team");
+        ensureMembership(workspace, noLocalTeam, WorkspaceRole.MEMBER);
+        teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, noLocalTeam, TeamMembership.Role.MEMBER));
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members?withoutTeam=true", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[?(@.account.id=='" + accountId(noLocalTeam) + "')]")
+                .isNotEmpty()
+                .jsonPath("$.content[?(@.account.id=='" + accountId(alpha) + "')]")
+                .isEmpty();
         webTestClient
                 .get()
                 .uri("/workspaces/{slug}/members?team={team}", workspace.getWorkspaceSlug(), foreignTeam.getId())

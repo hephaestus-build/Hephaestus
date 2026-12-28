@@ -39,6 +39,9 @@ export const WithWork = meta.story({
 	},
 });
 export const NoWork = meta.story({ args: { state: { status: "ready", person: theo } } });
+export const WorkRequiresMembership = meta.story({
+	args: { state: { status: "ready", person: theo }, workRestricted: true },
+});
 export const FormerMember = meta.story({
 	args: { state: { status: "ready", person: { ...theo, formerMember: true } } },
 });

@@ -2285,6 +2285,42 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     class EveryMemberReads {
 
         @Test
+        void shouldOfferWorkspaceComparisonsOnlyForACompletePeriodWithEnoughContributors() {
+            var old = Instant.parse(FROM).minus(Duration.ofDays(1));
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -991L, old, monitored);
+            for (int index = 0; index < 5; index++) {
+                var contributor = index == 0 ? ada : persistUser("comparison-" + index);
+                record(
+                        contributor,
+                        ActivityEventType.ISSUE_CREATED,
+                        ActivityTargetType.ISSUE,
+                        -995L - index,
+                        DAY,
+                        monitored);
+                if (index == 3) {
+                    jdbc.update(COMPLETE_HISTORY, workspace.getId());
+                    get("/summary", uri -> uri)
+                            .isOk()
+                            .expectBody(ActivitySummaryDTO.class)
+                            .value(result ->
+                                    assertThat(result.comparisonAvailable()).isFalse());
+                }
+            }
+            get("/summary", uri -> uri)
+                    .isOk()
+                    .expectBody(ActivitySummaryDTO.class)
+                    .value(result -> assertThat(result.comparisonAvailable()).isTrue());
+
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET issue_backfill_high_water_mark=NULL WHERE workspace_id=?",
+                    workspace.getId());
+            get("/summary", uri -> uri)
+                    .isOk()
+                    .expectBody(ActivitySummaryDTO.class)
+                    .value(result -> assertThat(result.comparisonAvailable()).isFalse());
+        }
+
+        @Test
         void shouldReadEventsAndSummaryOnlyForRepositoriesEveryMemberMayRead() {
             Repository restrictedRepository = repository("activity-org/events-restricted", true);
             restricted.add(restrictedRepository.getId());

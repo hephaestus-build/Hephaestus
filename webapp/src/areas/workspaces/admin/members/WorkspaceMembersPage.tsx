@@ -27,8 +27,7 @@ interface WorkspaceMembersPageProps {
 	showHidden?: boolean;
 	showFormer?: boolean;
 	onShowFormer?: (show: boolean) => void;
-	grouped?: boolean;
-	onGroup?: (grouped: boolean) => void;
+	onGroup?: () => void;
 	onShowHidden?: (show: boolean) => void;
 	members: WorkspaceMemberRow[];
 	rowCount: number;
@@ -63,7 +62,6 @@ export function WorkspaceMembersPage({
 	showHidden,
 	showFormer,
 	onShowFormer,
-	grouped,
 	onGroup,
 	onShowHidden,
 	members,
@@ -127,7 +125,6 @@ export function WorkspaceMembersPage({
 							showHidden={showHidden}
 							showFormer={showFormer}
 							onShowFormer={onShowFormer}
-							grouped={grouped}
 							onGroup={onGroup}
 							onShowHidden={onShowHidden}
 							rowCount={rowCount}

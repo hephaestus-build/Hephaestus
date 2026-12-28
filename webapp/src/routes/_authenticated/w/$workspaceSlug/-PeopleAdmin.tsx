@@ -446,7 +446,18 @@ export function PeopleAdmin() {
 				}
 				teamDirectory={
 					teamTree ? (
-						<TeamDirectory workspaceSlug={params.workspaceSlug} teams={teams} state={teamsState} />
+						<TeamDirectory
+							workspaceSlug={params.workspaceSlug}
+							teams={teams}
+							state={teamsState}
+							search={search.teamSearch ?? ""}
+							onSearch={(teamSearch) => {
+								void setSearch(
+									(previous) => ({ ...previous, teamSearch: teamSearch || undefined }),
+									{ replace: true },
+								);
+							}}
+						/>
 					) : undefined
 				}
 				members={members}
@@ -456,9 +467,8 @@ export function PeopleAdmin() {
 						: (selected, change) => bulk.mutate({ selected, change, slug: workspaceSlug })
 				}
 				savingBulk={bulk.isPending}
-				grouped={search.grouped === true}
-				onGroup={(grouped) => {
-					void setSearch((previous) => ({ ...previous, grouped: grouped || undefined }), {
+				onGroup={() => {
+					void setSearch((previous) => ({ ...previous, tree: true }), {
 						replace: true,
 					});
 				}}
@@ -554,12 +564,9 @@ export function PeopleAdmin() {
 }
 
 function TeamDirectory({
-	workspaceSlug,
-	teams,
 	state,
-}: {
-	workspaceSlug: string;
-	teams: Parameters<typeof PeopleTeams>[0]["teams"];
+	...teams
+}: Parameters<typeof PeopleTeams>[0] & {
 	state: ReturnType<typeof queryLoadState>;
 }) {
 	if (state.status === "loading") {
@@ -568,7 +575,7 @@ function TeamDirectory({
 	if (state.status === "error") {
 		return <QueryErrorAlert title="We could not load teams" {...state} />;
 	}
-	return <PeopleTeams workspaceSlug={workspaceSlug} teams={teams} />;
+	return <PeopleTeams {...teams} manage />;
 }
 
 function HiddenPeople({ workspaceSlug }: { workspaceSlug: string }) {

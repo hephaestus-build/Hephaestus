@@ -74,6 +74,20 @@ export const Empty = meta.story({
 	},
 });
 
+export const NoHiddenMembers = meta.story({
+	args: { members: [], rowCount: 0, showHidden: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No members are hidden.")).toBeVisible();
+	},
+});
+
+export const NoFormerMembers = meta.story({
+	args: { members: [], rowCount: 0, showFormer: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No members have left this workspace.")).toBeVisible();
+	},
+});
+
 export const TeamsUnavailable = meta.story({
 	args: {
 		members,

@@ -91,7 +91,7 @@ export function memberEntries({
 							keywords: ["workspace activity", "team activity", "contributions", "contributors"],
 						},
 					] satisfies NavigationPage[])
-				: [{ id: "activity", link: work, keywords: ["my work"] }]),
+				: ([{ id: "activity", link: work, keywords: ["my work"] }] satisfies NavigationPage[])),
 			{
 				id: "my-reviews",
 				tab: "Reviews of your work",

@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
@@ -10,7 +10,7 @@ import { PeopleTeams } from "./PeopleTeams";
 const meta = preview.meta({
 	component: PeopleTeams,
 	decorators: [withStandardPage],
-	args: { workspaceSlug: "orbit", teams: orbitTeams },
+	args: { workspaceSlug: "orbit", teams: orbitTeams, search: "", onSearch: fn() },
 });
 
 export const Default = meta.story({
@@ -22,6 +22,10 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("link", { name: /^Mina Sato/u })).toHaveAttribute(
 			"href",
 			"/w/orbit/people/scm-10",
+		);
+		await expect(canvas.getByRole("link", { name: "See people without a team" })).toHaveAttribute(
+			"href",
+			"/w/orbit/people?all=true&team=none",
 		);
 	},
 });

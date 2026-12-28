@@ -111,7 +111,7 @@ async function follow(linked = false, codeHost = true) {
 
 it("keeps code work tabs out of a linked review in a workspace without a code host", async () => {
 	await follow(true, false);
-	expect(screen.queryByRole("navigation", { name: "Work", exact: true })).toBeNull();
+	expect(screen.queryByRole("navigation", { name: "Work" })).toBeNull();
 });
 
 it("reads a running review again until it has ended, and never in a hidden tab", async () => {

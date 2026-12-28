@@ -34,8 +34,9 @@ class WorkspacePeopleController {
             WorkspaceContext context,
             @RequestParam(required = false) @Size(max = 200) @Nullable String q,
             @Parameter(schema = @Schema(type = "string")) @RequestParam(required = false) @Positive @Nullable Long team,
+            @RequestParam(defaultValue = "false") boolean withoutTeam,
             @ParameterObject @PageableDefault(size = 30) Pageable pageable) {
-        return OffsetPageDTO.from(people.list(context.id(), q, team, pageable));
+        return OffsetPageDTO.from(people.list(context.id(), q, team, withoutTeam, pageable));
     }
 
     @GetMapping("/{personId}")

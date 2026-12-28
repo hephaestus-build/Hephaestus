@@ -828,6 +828,7 @@ const breakdown = {
 export const ownActivity = {
 	from: people.from,
 	to: people.to,
+	comparisonAvailable: true,
 	kind: "PERSON",
 	person: ada,
 	counts: quiet,
@@ -1161,6 +1162,7 @@ export function workspaceHandlers() {
 				from: people.from,
 				to: people.to,
 				coverage: people.coverage,
+				comparisonAvailable: false,
 				total: {
 					breakdown,
 					comments: quiet.comments,

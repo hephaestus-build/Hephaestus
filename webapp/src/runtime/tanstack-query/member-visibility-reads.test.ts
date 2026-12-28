@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import {
 	getActivityPeopleQueryKey,
+	getActivitySummaryQueryKey,
+	getActivityWorkEventsInfiniteQueryKey,
 	getAllTeamsQueryKey,
 	getPublicActivityQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -19,9 +21,21 @@ describe("member visibility reads", () => {
 			query: { team: "core" },
 		});
 		const acmePublic = getPublicActivityQueryKey({ path: { slug: "acme" } });
+		const acmeSummary = getActivitySummaryQueryKey({ path: { workspaceSlug: "acme" } });
+		const eventKey = (workspaceSlug: string) =>
+			getActivityWorkEventsInfiniteQueryKey({ path: { workspaceSlug, workId: 7 } });
 		const betaPublic = getPublicActivityQueryKey({ path: { slug: "beta" } });
 		const betaTeams = getAllTeamsQueryKey({ path: { workspaceSlug: "beta" } });
-		for (const key of [acmeTeams, acmePeople, acmePublic, betaPublic, betaTeams]) {
+		for (const key of [
+			acmeTeams,
+			acmePeople,
+			acmePublic,
+			acmeSummary,
+			eventKey("acme"),
+			betaPublic,
+			betaTeams,
+			eventKey("beta"),
+		]) {
 			queryClient.setQueryData(key, ["Bob"]);
 		}
 
@@ -29,8 +43,11 @@ describe("member visibility reads", () => {
 
 		expect(queryClient.getQueryData(acmeTeams)).toBeUndefined();
 		expect(queryClient.getQueryData(acmePeople)).toBeUndefined();
+		expect(queryClient.getQueryData(acmeSummary)).toBeUndefined();
+		expect(queryClient.getQueryData(eventKey("acme"))).toBeUndefined();
 		expect(queryClient.getQueryData(acmePublic)).toBeUndefined();
 		expect(queryClient.getQueryData(betaPublic)).toStrictEqual(["Bob"]);
 		expect(queryClient.getQueryData(betaTeams)).toStrictEqual(["Bob"]);
+		expect(queryClient.getQueryData(eventKey("beta"))).toStrictEqual(["Bob"]);
 	});
 });

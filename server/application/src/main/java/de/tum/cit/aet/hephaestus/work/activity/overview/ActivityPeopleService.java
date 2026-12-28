@@ -276,6 +276,7 @@ public class ActivityPeopleService {
         return new ActivityPersonDetailDTO(
                 range.from(),
                 range.to(),
+                own && queries.coverage(scope).covers(range),
                 total.person(),
                 total.kind(),
                 total.counts(),

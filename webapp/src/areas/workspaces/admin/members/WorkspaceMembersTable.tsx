@@ -106,8 +106,7 @@ interface WorkspaceMembersTableProps {
 	showHidden?: boolean;
 	showFormer?: boolean;
 	onShowFormer?: (show: boolean) => void;
-	grouped?: boolean;
-	onGroup?: (grouped: boolean) => void;
+	onGroup?: () => void;
 	onShowHidden?: (show: boolean) => void;
 
 	members: WorkspaceMemberRow[];
@@ -348,7 +347,6 @@ export function WorkspaceMembersTable({
 	showHidden,
 	showFormer,
 	onShowFormer,
-	grouped,
 	onGroup,
 	onShowHidden,
 	members,
@@ -409,8 +407,8 @@ export function WorkspaceMembersTable({
 		({ membership }) => membership.publicActivityAnswered !== null,
 	);
 	const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({
-		username: view.sort === "username",
-		joined: false,
+		username: true,
+		joined: true,
 	});
 	// Identity matters as much as the value: `useTable` republishes controlled state on every render,
 	// so a fresh array here writes the sorting atom every time the parent re-renders.
@@ -683,6 +681,7 @@ export function WorkspaceMembersTable({
 
 	const teamFilterItems = [
 		{ value: "all", label: "All teams" },
+		{ value: "none", label: "No team" },
 		...sortedTeams.map((team) => ({ value: team.id.toString(), label: team.name })),
 	];
 
@@ -729,7 +728,13 @@ export function WorkspaceMembersTable({
 	const noMatchesMessage =
 		hasText(view.q) || view.team !== "all"
 			? "Try a different search or team."
-			: "This workspace has no members yet.";
+			: showFormer && showHidden
+				? "No former members are hidden."
+				: showFormer
+					? "No members have left this workspace."
+					: showHidden
+						? "No members are hidden."
+						: "This workspace has no members yet.";
 	const emptyMessage = rowCount > 0 ? "Choose another page." : noMatchesMessage;
 
 	let body: ReactElement | ReactElement[];
@@ -786,47 +791,7 @@ export function WorkspaceMembersTable({
 			</TableRow>
 		);
 	};
-	if (grouped === true && workspaceSlug !== undefined && sortedTeams.length > 0) {
-		const groups = sortedTeams.filter(
-			(team) => view.team === "all" || view.team === String(team.id),
-		);
-		const groupRows = (teamId: number) =>
-			rows.filter(({ original }) => {
-				const login = original.membership.account.identities.find(
-					(identity) => getProviderLabel(identity.provider) === providerLabel,
-				)?.login;
-				return (teamsFor.get(login?.toLowerCase() ?? "") ?? []).some((team) => team.id === teamId);
-			});
-		const unassigned = rows.filter(({ original }) => {
-			const login = original.membership.account.identities.find(
-				(identity) => getProviderLabel(identity.provider) === providerLabel,
-			)?.login;
-			return !teamsFor.has(login?.toLowerCase() ?? "");
-		});
-		body = [
-			...groups.map((team) => (
-				<Fragment key={team.id}>
-					<TableRow variant="static">
-						<TableCell colSpan={table.getVisibleLeafColumns().length}>
-							<h2>
-								<PeopleLink
-									subject={{ kind: "team", name: team.name }}
-									render={
-										<Link
-											to="/w/$workspaceSlug/teams/$teamId"
-											params={{ workspaceSlug, teamId: String(team.id) }}
-										/>
-									}
-								/>
-							</h2>
-						</TableCell>
-					</TableRow>
-					{groupRows(team.id).map(renderRow)}
-				</Fragment>
-			)),
-			...unassigned.map(renderRow),
-		];
-	} else if (rows.length > 0) {
+	if (rows.length > 0) {
 		body = rows.map(renderRow);
 	} else {
 		body = (
@@ -880,9 +845,9 @@ export function WorkspaceMembersTable({
 				</Select>
 				<div className="flex flex-wrap items-center gap-1">
 					{onGroup && teams.length > 0 && (
-						<Toggle variant="outline" pressed={grouped === true} onPressedChange={onGroup}>
+						<Button variant="outline" onClick={onGroup}>
 							Group by team
-						</Toggle>
+						</Button>
 					)}
 					{onShowFormer && (
 						<Toggle variant="outline" pressed={showFormer === true} onPressedChange={onShowFormer}>

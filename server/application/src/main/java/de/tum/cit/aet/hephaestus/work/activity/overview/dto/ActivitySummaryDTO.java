@@ -11,6 +11,7 @@ public record ActivitySummaryDTO(
         @NonNull Instant from,
         @NonNull Instant to,
         @NonNull ActivityCoverageDTO coverage,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean comparisonAvailable,
         @NonNull Count total,
         @NonNull List<Count> weeks) {
     @Schema(name = "ActivitySummaryCount")

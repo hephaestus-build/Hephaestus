@@ -25,10 +25,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")(
 			.catch(undefined),
 		team: z.coerce
 			.string()
-			.regex(/^[1-9][0-9]*$/u)
+			.regex(/^(?:[1-9][0-9]*|none)$/u)
 			.optional()
 			.catch(undefined),
-		grouped: z.boolean().optional().catch(undefined),
+		teamSearch: z.string().max(200).optional().catch(undefined),
 		all: z.boolean().optional().catch(undefined),
 		tree: z.boolean().optional().catch(undefined),
 		former: z.boolean().optional().catch(undefined),
@@ -71,7 +71,13 @@ function MemberDirectory() {
 	const path = { workspaceSlug };
 	const peopleOptions = listWorkspacePeopleOptions({
 		path,
-		query: { q: search.q, team: search.team, page: search.page ?? 0, size: search.size ?? 10 },
+		query: {
+			q: search.q,
+			team: search.team === "none" ? undefined : search.team,
+			withoutTeam: search.team === "none" || undefined,
+			page: search.page ?? 0,
+			size: search.size ?? 10,
+		},
 	});
 	const { role } = useWorkspaceAccess();
 	const teamsOptions = getAllTeamsOptions({ path });
@@ -101,11 +107,9 @@ function MemberDirectory() {
 			teamsState={queryLoadState(teams)}
 			search={search.q ?? ""}
 			team={search.team}
-			grouped={search.grouped === true}
+			teamSearch={search.teamSearch ?? ""}
 			showAll={search.all === true}
-			onShowAll={(all) =>
-				setFilter({ all: all || undefined, grouped: undefined, q: undefined, team: undefined })
-			}
+			onShowAll={(all) => setFilter({ all: all || undefined, q: undefined, team: undefined })}
 			page={search.page ?? 0}
 			pageCount={people.data?.totalPages ?? 0}
 			pageLinks={{
@@ -115,7 +119,7 @@ function MemberDirectory() {
 			}}
 			onSearch={(q) => setFilter({ q: q || undefined })}
 			onTeam={(team) => setFilter({ team })}
-			onGroup={(grouped) => setFilter({ grouped: grouped || undefined })}
+			onTeamSearch={(teamSearch) => setFilter({ teamSearch: teamSearch || undefined })}
 			onReset={() => setFilter({ q: undefined, team: undefined })}
 		/>
 	);

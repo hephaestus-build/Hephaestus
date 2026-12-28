@@ -19,13 +19,13 @@ const meta = preview.meta({
 		state: { status: "ready" },
 		teamsState: { status: "ready" },
 		search: "",
-		grouped: false,
+		teamSearch: "",
 		page: 0,
 		pageCount: 1,
 		pageLinks: { getHref: (page) => `?page=${page - 1}` },
 		onSearch: fn(),
 		onTeam: fn(),
-		onGroup: fn(),
+		onTeamSearch: fn(),
 		onShowAll: fn(),
 		onReset: fn(),
 	},
@@ -39,7 +39,7 @@ export const Directory = meta.story({
 			"/w/orbit/people/7",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Group by team" }));
-		await expect(args.onGroup).toHaveBeenCalledWith(true);
+		await expect(args.onShowAll).toHaveBeenCalledWith(false);
 	},
 });
 
@@ -58,8 +58,6 @@ export const Teams = meta.story({
 		await expect(args.onShowAll).toHaveBeenCalledWith(true);
 	},
 });
-
-export const Grouped = meta.story({ args: { grouped: true } });
 
 export const Large = meta.story({
 	args: { people: orbitPeople.slice(0, 5), pageCount: 60, showAll: true },

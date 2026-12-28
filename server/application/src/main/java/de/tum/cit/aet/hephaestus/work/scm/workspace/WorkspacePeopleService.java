@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleService;
@@ -44,14 +45,15 @@ class WorkspacePeopleService {
     private final WorkspacePeopleQueryRepository reads;
     private final ActivityPeopleService activity;
 
-    Page<WorkspacePersonDTO> list(long workspaceId, @Nullable String query, @Nullable Long teamId, Pageable pageable) {
+    Page<WorkspacePersonDTO> list(
+            long workspaceId, @Nullable String query, @Nullable Long teamId, boolean withoutTeam, Pageable pageable) {
         var organization = workspaces.organizationId(workspaceId);
         Set<Long> excluded = excludedTeams(workspaceId, organization.orElse(null));
         var page = PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), 50), Sort.by("name"));
         if (teamId != null && (organization.isEmpty() || excluded.contains(teamId))) {
             return Page.empty(page);
         }
-        var members = memberships.listMembers(workspaceId, query, teamId, false, page);
+        var members = memberships.listDirectoryMembers(workspaceId, query, teamId, withoutTeam, excluded, page);
         var profiles = profiles(workspaceId, members.getContent(), organization.orElse(null), excluded);
         return members.map(member -> Objects.requireNonNull(profiles.get(member.getAccountId())));
     }
@@ -86,8 +88,15 @@ class WorkspacePeopleService {
     private WorkspacePersonDTO memberProfile(
             long workspaceId, long accountId, @Nullable Long organization, Set<Long> excluded) {
         var member = memberships.getMembership(workspaceId, accountId);
-        return Objects.requireNonNull(
-                profiles(workspaceId, List.of(member), organization, excluded).get(accountId));
+        if (!access.isAdmin() && (member.isHidden() || member.getLeftAt() != null)) {
+            throw new EntityNotFoundException("Person", accountId);
+        }
+        var profile =
+                profiles(workspaceId, List.of(member), organization, excluded).get(accountId);
+        if (profile == null) {
+            throw new EntityNotFoundException("Person", accountId);
+        }
+        return profile;
     }
 
     private Map<Long, WorkspacePersonDTO> profiles(
@@ -110,13 +119,15 @@ class WorkspacePeopleService {
                         .map(WorkspacePeopleQueryRepository.Actor::getUserId)
                         .toList());
         var result = new LinkedHashMap<Long, WorkspacePersonDTO>();
+        boolean admin = access.isAdmin();
         for (Membership member : members) {
             long accountId = Objects.requireNonNull(member.getAccountId());
             var account = Objects.requireNonNull(references.get(accountId));
+            if (!admin && account.status() != Account.Status.ACTIVE && account.status() != Account.Status.UNCLAIMED) {
+                continue;
+            }
             var actor = account.identities().isEmpty() ? null : actors.get(accountId);
-            var teamNames = actor == null || (member.isHidden() && !access.isAdmin())
-                    ? List.<TeamNameDTO>of()
-                    : teams.getOrDefault(actor.getUserId(), List.of());
+            var teamNames = actor == null ? List.<TeamNameDTO>of() : teams.getOrDefault(actor.getUserId(), List.of());
             result.put(accountId, describe(account, member, actor, teamNames));
         }
         return result;

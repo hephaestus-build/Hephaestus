@@ -1,12 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { UsersRoundIcon } from "lucide-react";
-import type { ReactNode } from "react";
 
 import type { TeamInfo, WorkspacePerson } from "@/api/types.gen";
 import { PeopleLink } from "@/components/patterns/details/PeopleLink";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { Section } from "@/components/patterns/page/Section";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -24,7 +22,6 @@ import {
 	TableRow,
 	TableSkeleton,
 } from "@/components/ui/table";
-import { Toggle } from "@/components/ui/toggle";
 import type { LoadState } from "@/lib/panel-state";
 
 import { PeopleTeams } from "./PeopleTeams";
@@ -37,14 +34,14 @@ interface PeopleDirectoryPageProps {
 	teamsState: LoadState;
 	search: string;
 	team?: string;
-	grouped: boolean;
+	teamSearch: string;
 	showAll?: boolean;
 	page: number;
 	pageCount: number;
 	pageLinks: PaginationLinks;
 	onSearch: (q: string) => void;
 	onTeam: (team: string | undefined) => void;
-	onGroup: (grouped: boolean) => void;
+	onTeamSearch: (q: string) => void;
 	onShowAll?: (showAll: boolean) => void;
 	onReset: () => void;
 }
@@ -57,14 +54,14 @@ export function PeopleDirectoryPage({
 	teamsState,
 	search,
 	team,
-	grouped,
+	teamSearch,
 	showAll,
 	page,
 	pageCount,
 	pageLinks,
 	onSearch,
 	onTeam,
-	onGroup,
+	onTeamSearch,
 	onShowAll,
 	onReset,
 }: PeopleDirectoryPageProps) {
@@ -105,57 +102,9 @@ export function PeopleDirectoryPage({
 		</TableRow>
 	);
 
-	const groups = teams
-		.filter(({ id }) => team === undefined || String(id) === team)
-		.map((group) => ({
-			group,
-			members: people.filter((person) => person.teams.some(({ id }) => id === group.id)),
-		}))
-		.filter(({ group, members }) => members.length > 0 || group.membershipCount === 0);
-	const ungrouped = people.filter((person) => person.teams.length === 0);
-	let body: ReactNode;
-	if (grouped && teamsState.status === "ready") {
-		body = (
-			<div className="space-y-5">
-				{groups.map(({ group, members }) => (
-					<Section
-						key={group.id}
-						title={
-							<PeopleLink
-								subject={{ kind: "team", name: group.name }}
-								render={
-									<Link
-										to="/w/$workspaceSlug/teams/$teamId"
-										params={{ workspaceSlug, teamId: String(group.id) }}
-									/>
-								}
-							/>
-						}
-					>
-						{members.length > 0 ? (
-							<PeopleTable showTeams={showTeams}>{members.map(personRow)}</PeopleTable>
-						) : (
-							<p className="text-sm text-muted-foreground">No team members</p>
-						)}
-					</Section>
-				))}
-				{ungrouped.length > 0 && (
-					<Section title="No team">
-						<PeopleTable showTeams={showTeams}>{ungrouped.map(personRow)}</PeopleTable>
-					</Section>
-				)}
-			</div>
-		);
-	} else {
-		body = <PeopleTable showTeams={showTeams}>{people.map(personRow)}</PeopleTable>;
-	}
-
 	const hasFilter = search.length > 0 || team !== undefined;
 	const browsingTeams =
-		!hasFilter &&
-		!grouped &&
-		showAll !== true &&
-		(teams.length > 0 || teamsState.status === "loading");
+		!hasFilter && showAll !== true && (teams.length > 0 || teamsState.status === "loading");
 	return (
 		<PageLayout>
 			<PageHeader title="People" />
@@ -183,6 +132,7 @@ export function PeopleDirectoryPage({
 								value={team ?? "all"}
 								items={[
 									{ value: "all", label: "All teams" },
+									{ value: "none", label: "No team" },
 									...teams.map(({ id, name }) => ({ value: String(id), label: name })),
 								]}
 								onValueChange={(value) =>
@@ -194,13 +144,9 @@ export function PeopleDirectoryPage({
 								</SelectTrigger>
 								<SelectContent aria-label="Teams" />
 							</Select>
-							<Toggle
-								variant="outline"
-								pressed={grouped}
-								onPressedChange={(pressed) => onGroup(pressed)}
-							>
+							<Button variant="outline" onClick={() => onShowAll?.(false)}>
 								Group by team
-							</Toggle>
+							</Button>
 						</>
 					)}
 				</FilterToolbar>
@@ -213,7 +159,7 @@ export function PeopleDirectoryPage({
 			)}
 			{state.status === "ready" &&
 				!browsingTeams &&
-				(people.length === 0 && (!grouped || groups.length === 0) ? (
+				(people.length === 0 ? (
 					<EmptyState
 						icon={<UsersRoundIcon />}
 						title={hasFilter ? "No people match" : "No people yet"}
@@ -226,7 +172,7 @@ export function PeopleDirectoryPage({
 						}
 					/>
 				) : (
-					body
+					<PeopleTable showTeams={showTeams}>{people.map(personRow)}</PeopleTable>
 				))}
 			{state.status === "ready" && !browsingTeams && (
 				<Pagination
@@ -239,7 +185,14 @@ export function PeopleDirectoryPage({
 			{teamsState.status === "error" && (
 				<QueryErrorAlert title="We could not load teams" {...teamsState} />
 			)}
-			{browsingTeams && <PeopleTeams workspaceSlug={workspaceSlug} teams={teams} />}
+			{browsingTeams && (
+				<PeopleTeams
+					workspaceSlug={workspaceSlug}
+					teams={teams}
+					search={teamSearch}
+					onSearch={onTeamSearch}
+				/>
+			)}
 		</PageLayout>
 	);
 }

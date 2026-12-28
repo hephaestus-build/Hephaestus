@@ -27,11 +27,14 @@ class ScmMemberSearchRepository implements MembershipSearch {
           AND (NOT :hiddenOnly OR m.hidden)
           AND (NOT :formerOnly OR NOT m.is_current)
           AND (NOT :activeOnly OR (m.is_current AND a.status='ACTIVE'))
+          AND (NOT :visibleCurrentOnly OR (m.is_current AND NOT m.hidden AND a.status IN ('ACTIVE','UNCLAIMED')))
           AND (:query IS NULL OR (a.status NOT IN ('DELETING','DELETED')
             AND (strpos(lower(a.display_name),lower(:query))>0 OR strpos(lower(u.login),lower(:query))>0
                 OR strpos(lower(u.name),lower(:query))>0)))
           AND (:teamId IS NULL OR ((:includeHiddenTeamMembers OR NOT m.hidden) AND EXISTS (SELECT 1 FROM team_membership tm JOIN team t ON t.id=tm.team_id
             WHERE tm.user_id=u.id AND t.id=:teamId AND t.organization_id=:organizationId)))
+          AND (NOT :withoutTeam OR NOT EXISTS (SELECT 1 FROM team_membership tm JOIN team t ON t.id=tm.team_id
+            WHERE tm.user_id=u.id AND t.organization_id=:organizationId AND t.id NOT IN (:excludedTeams)))
         """;
 
     @PersistenceContext
@@ -59,6 +62,9 @@ class ScmMemberSearchRepository implements MembershipSearch {
                 .setParameter("activeOnly", filter.activeOnly())
                 .setParameter("hiddenOnly", filter.hiddenOnly())
                 .setParameter("formerOnly", filter.formerOnly())
+                .setParameter("visibleCurrentOnly", filter.visibleCurrentOnly())
+                .setParameter("withoutTeam", filter.withoutTeam())
+                .setParameterList("excludedTeams", filter.excludedTeams())
                 .setParameter("includeHiddenTeamMembers", filter.includeHiddenTeamMembers());
     }
 

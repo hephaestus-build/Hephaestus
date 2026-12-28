@@ -20,6 +20,7 @@ interface PersonPageProps {
 	state: PanelState<{ person: WorkspacePerson }>;
 	own: boolean;
 	work?: ReactNode;
+	workRestricted?: boolean;
 	adminActions?: ReactElement;
 	workActions?: ReactElement;
 	backToWork?: boolean;
@@ -30,6 +31,7 @@ export function PersonPage({
 	state,
 	own,
 	work,
+	workRestricted,
 	workActions,
 	backToWork,
 	adminActions,
@@ -113,7 +115,11 @@ export function PersonPage({
 						</Section>
 					)}
 					<Section title="Work" actions={workActions}>
-						{work ?? <p className="text-sm text-muted-foreground">No work to show.</p>}
+						{work ?? (
+							<p className="text-sm text-muted-foreground">
+								{workRestricted ? "Only workspace members can see work." : "No work to show."}
+							</p>
+						)}
 					</Section>
 				</>
 			)}

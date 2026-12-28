@@ -184,6 +184,7 @@ function Person() {
 				}))}
 				own={ownProfile}
 				adminActions={adminActions}
+				workRestricted={role === undefined}
 				work={
 					unavailableScope ??
 					(!scope.enabled || workMissing ? undefined : (
