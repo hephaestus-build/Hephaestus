@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import {
 	BOARD_CLARITY,
@@ -15,9 +16,15 @@ import { OfferReviewSetupDialog } from "./OfferReviewSetupDialog";
 import type { TeamReviewPractice } from "./team-projects";
 
 const meta = preview.meta({
-	parameters: { docs: modalDocs },
+	parameters: { docs: isolatedDocs },
 	component: OfferReviewSetupDialog,
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onClose={args.onClose}>
+			{({ open, onClose }) => (
+				<OfferReviewSetupDialog {...args} team={open ? args.team : null} onClose={onClose} />
+			)}
+		</DialogExample>
+	),
 	args: {
 		team: WAYFINDING,
 		practices: PRACTICES,

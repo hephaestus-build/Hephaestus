@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ScrollText } from "lucide-react";
 import type { ReactNode } from "react";
+import type { PanelState } from "@/lib/panel-state";
 
 import type { AuthEventView } from "@/api/types.gen";
 import {
@@ -10,8 +11,9 @@ import {
 	severityScreenReaderPrefix,
 } from "@/areas/operations/admin/audit/audit-format";
 import { refLabel } from "@/areas/operations/admin/audit/ref-label";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	Card,
@@ -21,44 +23,25 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";
 
 interface RecentAuthActivityCardProps {
-	events: AuthEventView[];
-	loading?: boolean;
-	/** Set when the log could not be read, so the empty state never doubles as "nothing happened". */
-	error?: unknown;
-	onRetry?: () => void;
-	pending: boolean;
+	state: PanelState<{ events: AuthEventView[] }>;
 }
 
-export function RecentAuthActivityCard({
-	events,
-	loading = false,
-	error,
-	onRetry,
-	pending,
-}: RecentAuthActivityCardProps) {
-	const failed = error != null;
+export function RecentAuthActivityCard({ state }: RecentAuthActivityCardProps) {
 	let body: ReactNode;
-	if (failed) {
+	if (state.status === "error") {
 		body = (
 			<QueryErrorAlert
-				error={error}
+				error={state.error}
 				title="We could not load recent activity"
-				pending={pending}
-				onRetry={onRetry}
+				pending={state.pending}
+				onRetry={state.onRetry}
 			/>
 		);
-	} else if (loading) {
+	} else if (state.status === "loading") {
 		body = (
 			<div className="space-y-3">
 				{["a", "b", "c", "d"].map((row) => (
@@ -66,24 +49,12 @@ export function RecentAuthActivityCard({
 				))}
 			</div>
 		);
-	} else if (events.length === 0) {
-		body = (
-			<Empty>
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<ScrollText aria-hidden />
-					</EmptyMedia>
-					<EmptyTitle>No activity yet</EmptyTitle>
-					<EmptyDescription>
-						Sign-ins and role changes will show up here as they happen.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
-		);
+	} else if (state.events.length === 0) {
+		body = <EmptyState variant="plain" icon={<ScrollText aria-hidden />} title="No activity yet" />;
 	} else {
 		body = (
 			<ul className="space-y-2.5">
-				{events.map((event) => {
+				{state.events.map((event) => {
 					const severity = eventSeverity(event.eventType, event.result);
 					const screenReaderPrefix = severityScreenReaderPrefix(severity);
 					const actor =
@@ -102,7 +73,7 @@ export function RecentAuthActivityCard({
 							) : null}
 							<RelativeTime
 								value={event.occurredAt}
-								className="ml-auto shrink-0 text-xs whitespace-nowrap"
+								className="ms-auto shrink-0 text-xs whitespace-nowrap"
 							/>
 						</li>
 					);
@@ -114,8 +85,8 @@ export function RecentAuthActivityCard({
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle>Recent activity</CardTitle>
-				<CardDescription>Latest authentication and admin events</CardDescription>
+				<CardTitle render={<h2>Recent activity</h2>} />
+				<CardDescription>Sign-ins and account changes</CardDescription>
 				<CardAction>
 					<Link
 						to="/admin/audit"
@@ -123,7 +94,7 @@ export function RecentAuthActivityCard({
 						className={buttonVariants({ variant: "ghost", size: "sm" })}
 					>
 						View audit log
-						<ArrowRight aria-hidden />
+						<ArrowRight data-icon="inline-end" className="rtl:rotate-180" aria-hidden />
 					</Link>
 				</CardAction>
 			</CardHeader>

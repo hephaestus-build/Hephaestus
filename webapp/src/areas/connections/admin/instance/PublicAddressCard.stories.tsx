@@ -28,14 +28,13 @@ function ready(address: PublicAddress): Extract<PublicAddressCardState, { status
 const meta = preview.meta({
 	component: PublicAddressCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { state: ready(ALLOWED), pending: false, onConfirm: fn() },
 });
 
 const MOVED = "This server moved here…";
 const RESUME = "Allow changes again…";
 const HOLD = "Hold changes again…";
-const WAITS = "Until you allow changes:";
+const WAITS = "While changes are on hold";
 
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
@@ -160,7 +159,7 @@ export const ConfirmTheHold = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: HOLD }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Hold changes again?" });
-		await expect(dialog).toHaveTextContent("A change that already started can still finish.");
+		await expect(dialog).toHaveTextContent("Changes in progress can finish.");
 		await userEvent.click(within(dialog).getByRole("button", { name: "Hold changes" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({ action: "hold" });
 	},

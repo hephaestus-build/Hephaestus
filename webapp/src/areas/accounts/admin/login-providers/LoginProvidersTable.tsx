@@ -1,4 +1,6 @@
-import { Copy, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Plus } from "lucide-react";
+import type { LoadState } from "@/lib/panel-state";
+import { LINK_ONLY_PROVIDER_TYPES } from "@/lib/sign-in-providers";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import {
@@ -6,9 +8,10 @@ import {
 	DependentAccountsNotice,
 	type ProviderRemoval,
 } from "@/areas/accounts/admin/login-providers/DependentAccountsNotice";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -21,18 +24,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
-import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { Skeleton } from "@/components/ui/skeleton";
+import { CopyButton } from "@/components/ui/copy-button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -40,8 +36,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { copyToClipboard } from "@/lib/clipboard";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 
 /** The open confirmation. It names its provider by id, so it reads the row of the current list. */
@@ -52,14 +47,8 @@ export interface ProviderConfirm {
 
 interface LoginProvidersTableProps {
 	providers: LoginProviderView[];
-	loading: boolean;
-	isError: boolean;
-	/** The thrown query error, surfaced through the shared error alert. */
-	error?: unknown;
-	/** Refetch the provider list after a failure. */
-	onRetry?: () => void;
-	pending: boolean;
-	mutatingIds: ReadonlySet<string>;
+	state: LoadState;
+	pending: { changes: ReadonlySet<string>; toggles: ReadonlySet<string> };
 	onEdit: (provider: LoginProviderView) => void;
 	/** The confirmation belongs to the page, which counts the accounts that it warns about. */
 	confirming: ProviderConfirm | null;
@@ -77,16 +66,17 @@ interface LoginProvidersTableProps {
 	removedFocusId: string;
 }
 
-const SKELETON_ROWS = ["a", "b", "c"];
+const SKELETON_COLUMNS = ["w-40", "w-20", "w-60", "w-9", null];
 
+function connectsOnly(provider: LoginProviderView) {
+	return LINK_ONLY_PROVIDER_TYPES.has(provider.type);
+}
+
+/** Copy the redirect URI when you register a provider. Before disabling or deleting it, check how many accounts would lose their only sign-in method. */
 export function LoginProvidersTable({
 	providers,
-	loading,
-	isError,
-	error,
-	onRetry,
+	state,
 	pending,
-	mutatingIds,
 	onEdit,
 	confirming,
 	onConfirmingChange,
@@ -104,177 +94,164 @@ export function LoginProvidersTable({
 	const disabling = confirming?.removal === "disable" ? target : undefined;
 	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 
-	const isDeletePending = deleting !== undefined && mutatingIds.has(deleting.registrationId);
+	const showAccounts = target !== undefined && !connectsOnly(target);
+	const accountsPending = showAccounts && dependentAccounts.status === "loading";
+	const isDeletePending = deleting !== undefined && pending.changes.has(deleting.registrationId);
 
-	if (isError) {
+	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				error={error}
-				title="We could not load login providers"
-				pending={pending}
-				onRetry={onRetry}
+				title="We could not load sign-in providers"
+				{...state}
 				retryRef={keepFocusOnPage}
 			/>
 		);
 	}
-
-	if (loading) {
-		return <LoadingRows />;
-	}
-
-	if (providers.length === 0) {
+	const loading = state.status === "loading";
+	if (!loading && providers.length === 0) {
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<KeyRound aria-hidden />
-					</EmptyMedia>
-					<EmptyTitle>No login providers yet</EmptyTitle>
-					<EmptyDescription>
-						Add one so users can sign in, or connect a Slack or Outline account in User settings.
-					</EmptyDescription>
-				</EmptyHeader>
-				{onAdd && (
-					<EmptyContent>
+			<EmptyState
+				icon={<KeyRound aria-hidden />}
+				title="No sign-in providers yet"
+				description="Add a provider so people can sign in or connect an account."
+				action={
+					onAdd && (
 						<Button onClick={onAdd}>
 							<Plus className="size-4" aria-hidden />
 							Add provider
 						</Button>
-					</EmptyContent>
-				)}
-			</Empty>
+					)
+				}
+			/>
 		);
 	}
 
 	return (
 		<>
-			<Table aria-label="Sign-in providers">
+			<Table aria-label="Sign-in providers" aria-busy={loading || undefined}>
 				<TableHeader>
 					<TableRow>
-						<TableHead>Provider</TableHead>
-						<TableHead>Type</TableHead>
-						<TableHead>Redirect URI</TableHead>
-						<TableHead>Enabled</TableHead>
-						<TableHead className="text-right">Actions</TableHead>
+						<TableHead scope="col">Provider</TableHead>
+						<TableHead scope="col">Type</TableHead>
+						<TableHead scope="col">Redirect URI</TableHead>
+						<TableHead scope="col">Enabled</TableHead>
+						<TableHead scope="col" className="text-end">
+							Actions
+						</TableHead>
 					</TableRow>
 				</TableHeader>
-				<TableBody>
-					{providers.map((provider) => {
-						const busy = mutatingIds.has(provider.registrationId);
-						const redirectInputId = `lp-redirect-${provider.registrationId}`;
-						return (
-							<TableRow key={provider.registrationId}>
-								<TableCell>
-									<div className="font-medium">{provider.displayName}</div>
-									<div className="text-xs text-muted-foreground">
-										{provider.registrationId}
-										{provider.seededFromEnv === true && (
-											<Badge variant="outline" className="ml-2 align-middle">
-												Seeded
-											</Badge>
+				{loading ? (
+					<TableSkeleton columns={SKELETON_COLUMNS} rows={3} />
+				) : (
+					<TableBody>
+						{providers.map((provider) => {
+							const toggling = pending.toggles.has(provider.registrationId);
+							const busy = toggling || pending.changes.has(provider.registrationId);
+							return (
+								<TableRow key={provider.registrationId}>
+									<TableHead
+										scope="row"
+										variant="body"
+										className="max-w-64 min-w-40 align-middle font-normal wrap-anywhere"
+									>
+										<div className="font-medium">{provider.displayName}</div>
+										<div className="text-xs text-muted-foreground">
+											{provider.registrationId}
+											{provider.seededFromEnv === true && (
+												<Badge variant="outline" className="ms-2 align-middle">
+													Seeded
+												</Badge>
+											)}
+										</div>
+										<div className="text-xs text-muted-foreground">{provider.baseUrl}</div>
+									</TableHead>
+									<TableCell>
+										<Badge variant="secondary">
+											{getProviderLabel(provider.type, "Another provider")}
+										</Badge>
+										{connectsOnly(provider) && (
+											<div className="mt-1 text-xs text-muted-foreground">Connect only</div>
 										)}
-									</div>
-									<div className="text-xs text-muted-foreground">{provider.baseUrl}</div>
-								</TableCell>
-								<TableCell>
-									<Badge variant="secondary">
-										{getProviderLabel(provider.type, "Another provider")}
-									</Badge>
-								</TableCell>
-								<TableCell>
-									<InputGroup className="max-w-[24rem]">
-										<InputGroupInput
-											id={redirectInputId}
-											readOnly
-											value={provider.redirectUri}
-											aria-label={`Redirect URI for ${provider.displayName}`}
-											onFocus={(event) => event.currentTarget.select()}
-										/>
-										<Tooltip>
-											<TooltipTrigger
-												render={
-													<InputGroupButton
-														size="icon-xs"
-														aria-label={`Copy redirect URI for ${provider.displayName}`}
-														onClick={() =>
-															copyToClipboard(provider.redirectUri, "Redirect URI copied")
-														}
-													>
-														<Copy aria-hidden />
-													</InputGroupButton>
-												}
+									</TableCell>
+									<TableCell>
+										<InputGroup className="max-w-96 min-w-52">
+											<InputGroupInput
+												readOnly
+												value={provider.redirectUri}
+												aria-label={`Redirect URI for ${provider.displayName}`}
+												onFocus={(event) => event.currentTarget.select()}
 											/>
-											<TooltipContent>Copy redirect URI</TooltipContent>
-										</Tooltip>
-									</InputGroup>
-								</TableCell>
-								<TableCell>
-									<div className="flex items-center gap-2">
-										<Switch
-											checked={provider.enabled}
-											pending={busy}
-											aria-busy={busy}
-											aria-label={`${provider.enabled === true ? "Disable" : "Enable"} ${provider.displayName}`}
-											data-agent-confirm={`Turns sign-in with ${provider.displayName} on or off for everyone.`}
-											// The switch shows the saved value, so it refuses the change and asks for it instead.
-											onCheckedChange={(checked, details) => {
-												details.cancel();
-												if (checked) {
-													onToggleEnabled(provider, true);
-												} else {
-													onConfirmingChange({
-														registrationId: provider.registrationId,
-														removal: "disable",
-													});
+											<InputGroupAddon align="inline-end">
+												<CopyButton
+													aria-label={`Copy redirect URI for ${provider.displayName}`}
+													value={provider.redirectUri}
+												/>
+											</InputGroupAddon>
+										</InputGroup>
+									</TableCell>
+									<TableCell>
+										<div className="flex items-center gap-2">
+											<Switch
+												checked={provider.enabled}
+												pending={toggling}
+												disabled={pending.changes.has(provider.registrationId)}
+
+												aria-label={provider.displayName}
+												data-agent-confirm={
+													connectsOnly(provider)
+														? `Turns new account connections with ${provider.displayName} on or off for everyone.`
+														: `Turns sign-in with ${provider.displayName} on or off for everyone.`
 												}
-											}}
-										/>
-									</div>
-								</TableCell>
-								<TableCell className="text-right">
-									<div className="flex justify-end gap-1">
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon"
-											aria-label={`Edit ${provider.displayName}`}
+												// The switch shows the saved value, so it refuses the change and asks for it instead.
+												onCheckedChange={(checked, details) => {
+													details.cancel();
+													if (checked) {
+														onToggleEnabled(provider, true);
+													} else {
+														onConfirmingChange({
+															registrationId: provider.registrationId,
+															removal: "disable",
+														});
+													}
+												}}
+											/>
+										</div>
+									</TableCell>
+									<TableCell className="text-end">
+										<EditDeleteActions
+											name={provider.displayName}
 											disabled={busy}
-											onClick={() => onEdit(provider)}
-										>
-											<Pencil className="size-4" aria-hidden />
-										</Button>
-										{/* Focusable while busy: a confirmation dismissed mid-delete returns focus here. */}
-										<Button
-											ref={keepFocusOnPage}
-											type="button"
-											variant="ghost"
-											size="icon"
-											aria-label={`Delete ${provider.displayName}`}
-											disabled={busy}
-											focusableWhenDisabled
-											onClick={() =>
+											deleteRef={keepFocusOnPage}
+											onEdit={() => onEdit(provider)}
+											onDelete={() =>
 												onConfirmingChange({
 													registrationId: provider.registrationId,
 													removal: "delete",
 												})
 											}
-										>
-											<Trash2 className="size-4 text-destructive" aria-hidden />
-										</Button>
-									</div>
-								</TableCell>
-							</TableRow>
-						);
-					})}
-				</TableBody>
+										/>
+									</TableCell>
+								</TableRow>
+							);
+						})}
+					</TableBody>
+				)}
 			</Table>
 
 			<ConfirmDialog
 				subject={disabling ?? null}
-				title={(provider) => `Disable login provider “${provider.displayName}”?`}
-				description="Nobody can sign in or connect an account with this provider until you enable it again. Existing connected accounts stay connected."
-				details={() => <DependentAccountsNotice accounts={dependentAccounts} removal="disable" />}
-				detailsPending={dependentAccounts.status === "loading"}
+				title={(provider) => `Disable provider “${provider.displayName}”?`}
+				description={(provider) =>
+					connectsOnly(provider)
+						? "People cannot connect new accounts until you enable this provider again. Existing accounts stay connected."
+						: "People cannot sign in or connect accounts with this provider until you enable it again. Existing accounts stay connected."
+				}
+				details={
+					showAccounts
+						? () => <DependentAccountsNotice accounts={dependentAccounts} removal="disable" />
+						: undefined
+				}
+				detailsPending={accountsPending}
 				confirmLabel="Disable provider"
 				onConfirm={(provider) => onToggleEnabled(provider, false)}
 				onClose={() => onConfirmingChange(null)}
@@ -292,22 +269,25 @@ export function LoginProvidersTable({
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle className="wrap-anywhere">
-							Delete login provider “{deleting?.displayName}”?
+							Delete provider “{deleting?.displayName}”?
 						</AlertDialogTitle>
 						<AlertDialogDescription>
-							Nobody can sign in or connect an account with this provider after that. No account is
-							deleted, but people who sign in with this provider need another one. If the
-							configuration of the server still sets this provider, the next start of the server can
-							add it again and turn it on. To keep it off, disable it instead.
+							{deleting && connectsOnly(deleting)
+								? "People can no longer connect accounts with this provider."
+								: "People who sign in with this provider will need another way to sign in."}{" "}
+							No accounts are deleted. If the server configuration still lists the provider,
+							restarting the server can add and enable it again. To keep it off, disable it instead.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
-					<DependentAccountsNotice accounts={dependentAccounts} removal="delete" />
+					{showAccounts && (
+						<DependentAccountsNotice accounts={dependentAccounts} removal="delete" />
+					)}
 					<AlertDialogFooter>
 						<AlertDialogCancel>Cancel</AlertDialogCancel>
 						{/* When the deleted row leaves, UI SDK returns focus to its neighbour. */}
 						<AlertDialogAction
 							variant="destructive"
-							pending={isDeletePending || dependentAccounts.status === "loading"}
+							pending={isDeletePending || accountsPending}
 							onClick={() => {
 								if (deleting !== undefined) {
 									onDelete(deleting);
@@ -320,47 +300,5 @@ export function LoginProvidersTable({
 				</AlertDialogContent>
 			</AlertDialog>
 		</>
-	);
-}
-
-/** Skeleton rows in the real table shell, so the layout does not jump when the data lands. */
-function LoadingRows() {
-	return (
-		<Table aria-label="Sign-in providers">
-			<TableHeader>
-				<TableRow>
-					<TableHead>Provider</TableHead>
-					<TableHead>Type</TableHead>
-					<TableHead>Redirect URI</TableHead>
-					<TableHead>Enabled</TableHead>
-					<TableHead className="text-right">Actions</TableHead>
-				</TableRow>
-			</TableHeader>
-			<TableBody>
-				{SKELETON_ROWS.map((id) => (
-					<TableRow key={`loading-${id}`}>
-						<TableCell>
-							<Skeleton className="h-4 w-32" />
-							<Skeleton className="mt-2 h-3 w-20" />
-						</TableCell>
-						<TableCell>
-							<Skeleton className="h-5 w-16" />
-						</TableCell>
-						<TableCell>
-							<Skeleton className="h-8 w-64" />
-						</TableCell>
-						<TableCell>
-							<Skeleton className="h-5 w-9" />
-						</TableCell>
-						<TableCell>
-							<div className="flex justify-end gap-1">
-								<Skeleton className="size-8" />
-								<Skeleton className="size-8" />
-							</div>
-						</TableCell>
-					</TableRow>
-				))}
-			</TableBody>
-		</Table>
 	);
 }

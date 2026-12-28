@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import jakarta.persistence.EntityManager;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
@@ -59,6 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderSyncLocks {
 
     private final WorkspaceRepository workspaces;
+    private final EntityManager entityManager;
     private final GitProviderRegistry providers;
     // PeopleRegistryService exists in the server role only. A sync reads it only to name someone or end a membership.
     private final ObjectProvider<PeopleRegistry> people;
@@ -83,14 +85,16 @@ public class ProviderSyncLocks {
     private Optional<ProviderSync> hold(long workspaceId, Collection<PersonIdentity> identities) {
         var held = Set.copyOf(identities);
         if (!held.isEmpty()) people.getObject().holdBeforeEnsuring(held);
-        return workspaces
-                .findByIdForUpdate(workspaceId)
-                .map(workspace -> new ProviderSync(
-                        workspace,
-                        held,
-                        held.isEmpty()
-                                ? new PeopleRegistry.HeldAccounts(Set.of(), Set.of())
-                                : people.getObject().holdAccounts(held),
-                        accountId -> people.getObject().tryHoldUnerased(accountId)));
+        return workspaces.findByIdForUpdate(workspaceId).map(workspace -> {
+            // The locking query returns a workspace that this transaction loaded before with its earlier values.
+            entityManager.refresh(workspace);
+            return new ProviderSync(
+                    workspace,
+                    held,
+                    held.isEmpty()
+                            ? new PeopleRegistry.HeldAccounts(Set.of(), Set.of())
+                            : people.getObject().holdAccounts(held),
+                    accountId -> people.getObject().tryHoldUnerased(accountId));
+        });
     }
 }

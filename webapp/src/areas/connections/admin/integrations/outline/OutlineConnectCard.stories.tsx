@@ -25,7 +25,6 @@ import { OUTLINE_HEADING_ID, OutlineConnectCard } from "./OutlineConnectCard";
 const meta = preview.meta({
 	component: OutlineConnectCard,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		connected: false,
 		nextAction: "CONNECT",
@@ -102,7 +101,9 @@ export const ConnectError = meta.story({
 		errorMessage: "The Outline API rejected the key (401).",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/rejected the key/iu)).toBeVisible();
+		const alert = canvas.getByRole("alert");
+		await expect(alert).toHaveTextContent("We could not connect Outline");
+		await expect(alert).toHaveTextContent(/rejected the key/iu);
 	},
 });
 

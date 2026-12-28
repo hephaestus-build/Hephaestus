@@ -15,13 +15,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 import {
 	completeRange,
@@ -115,13 +109,7 @@ function ReserveForm({
 								<SelectTrigger className="w-full">
 									<SelectValue placeholder="Select a workspace" />
 								</SelectTrigger>
-								<SelectContent aria-label="Workspace">
-									{workspaces.map(({ id, label }) => (
-										<SelectItem key={id} value={id}>
-											{label}
-										</SelectItem>
-									))}
-								</SelectContent>
+								<SelectContent aria-label="Workspace" />
 							</Select>
 							{missingWorkspace && <FieldError match>Choose a workspace.</FieldError>}
 						</Field>

@@ -1,8 +1,8 @@
 import { useLocation } from "@tanstack/react-router";
 
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { type CredentialDraft, saveDraft } from "@/lib/sign-in-draft";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -20,14 +20,14 @@ export default function CredentialConfirmationDialog({
 	returnFocusId,
 	draft,
 }: CredentialConfirmationDialogProps) {
-	const { signIn, retry, ...options } = useConfirmAccess(true);
+	const { state, onSignIn } = useConfirmAccess(true);
 	const contentRef = useFocusOnLeave(returnFocusId);
 	const path = useLocation({ select: (location) => location.pathname });
 	const account = useAuth().getUserId();
 	return (
 		<ConfirmAccessDialog
-			{...options}
 			open
+			state={state}
 			contentRef={contentRef}
 			maxAgeSeconds={maxAgeSeconds}
 			onOpenChange={(open) => {
@@ -35,12 +35,11 @@ export default function CredentialConfirmationDialog({
 					onDismiss();
 				}
 			}}
-			onRetry={retry}
 			onSignIn={(registrationId) => {
 				if (account !== undefined && draft) {
 					saveDraft(`confirm-access:${account}:${path}`, draft);
 				}
-				signIn(registrationId);
+				onSignIn(registrationId);
 			}}
 		/>
 	);

@@ -1,13 +1,20 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { ALAN, WAYFINDING } from "./fixtures";
 import { RemoveTeamMemberDialog } from "./RemoveTeamMemberDialog";
 
 const meta = preview.meta({
 	component: RemoveTeamMemberDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onClose={args.onClose}>
+			{({ open, onClose }) => (
+				<RemoveTeamMemberDialog {...args} removal={open ? args.removal : null} onClose={onClose} />
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs },
 	args: { removal: { team: WAYFINDING, member: ALAN }, onConfirm: fn(), onClose: fn() },
 });
 

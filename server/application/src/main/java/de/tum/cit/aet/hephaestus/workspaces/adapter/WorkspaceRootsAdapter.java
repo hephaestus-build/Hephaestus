@@ -157,11 +157,16 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
-    public void linkOrganization(long workspaceId, long organizationId) {
-        var workspace = locked(workspaceId);
-        if (Objects.equals(workspace.getOrganizationId(), organizationId)) return;
+    public boolean linkOrganization(long workspaceId, long organizationId) {
+        var workspace = workspaces.findConnectableByIdForUpdate(workspaceId).orElse(null);
+        if (workspace == null) return false;
+        // The caller can have loaded the workspace before the lock, and the query then returns that earlier state.
+        Objects.requireNonNull(entityManager).refresh(workspace);
+        Long linked = workspace.getOrganizationId();
+        if (linked != null) return linked == organizationId;
         workspace.setOrganizationId(organizationId);
         workspaces.save(workspace);
+        return true;
     }
 
     @Override

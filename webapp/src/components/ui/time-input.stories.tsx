@@ -14,9 +14,15 @@ import { expectGenuinelyDisabled, expectInvalidFieldBorder } from "@/test/contro
  */
 const meta = preview.meta({
 	component: TimeInput,
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
-	args: { defaultValue: "09:30", locale: "en-US", onValueChange: fn() },
+	parameters: { layout: "padded", controls: { include: ["locale", "disabled", "readOnly"] } },
+	argTypes: { locale: { control: "select", options: ["en-US", "en-GB", "de-DE"] } },
+	args: {
+		defaultValue: "09:30",
+		locale: "en-US",
+		disabled: false,
+		readOnly: false,
+		onValueChange: fn(),
+	},
 	render: (args) => (
 		<Field className="max-w-60">
 			<FieldLabel>Send the summary at</FieldLabel>
@@ -26,7 +32,7 @@ const meta = preview.meta({
 	),
 });
 
-/** The label focuses the hour, the focused part has an Ember fill, and a step reports the 24-hour value. */
+/** Change the locale to compare the 12-hour and 24-hour clocks. The stored time uses 24 hours. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const group = canvas.getByRole("group", { name: "Send the summary at" });
@@ -46,13 +52,11 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** Typing `230p` in an empty field gives half past two in the afternoon, and reports it once. */
 export const TypeATime = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: null },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.tab();
@@ -65,7 +69,6 @@ export const TypeATime = meta.story({
 
 /** Arrow keys move between the parts and step them. Backspace empties a part, and the value is then `null`. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const minute = canvas.getByRole("spinbutton", { name: "minute" });
 		const period = canvas.getByRole("spinbutton", { name: "AM/PM" });
@@ -85,7 +88,6 @@ export const Keyboard = meta.story({
 
 /** Pasting fills every part. */
 export const Paste = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { hourCycle: 24 },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("spinbutton", { name: "hour" }));
@@ -100,9 +102,15 @@ export const Paste = meta.story({
 
 /** A 24-hour locale has no AM or PM. `granularity` adds the seconds. */
 export const ClockWithSeconds = meta.story({
-	args: { locale: "de-DE", granularity: "second", defaultValue: "18:45:30" },
+	args: {
+		firstSegmentId: "first-time-part",
+		locale: "de-DE",
+		granularity: "second",
+		defaultValue: "18:45:30",
+	},
 	play: async ({ canvas }) => {
 		const parts = canvas.getAllByRole("spinbutton");
+		await expect(parts[0]).toHaveAttribute("id", "first-time-part");
 		await expect(parts).toHaveLength(3);
 		await expect(parts[0]).toHaveValue("18");
 		await expect(parts[2]).toHaveValue("30");
@@ -111,6 +119,7 @@ export const ClockWithSeconds = meta.story({
 
 /** A time after `max` stays as typed and is marked, so the form can explain the limit. */
 export const OutOfRangeIsKept = meta.story({
+	parameters: { controls: { include: ["disabled", "readOnly"] } },
 	args: { min: "08:00", max: "18:00", defaultValue: "17:30", hourCycle: 24 },
 	play: async ({ args, canvas, userEvent }) => {
 		const group = canvas.getByRole("group", { name: "Send the summary at" });

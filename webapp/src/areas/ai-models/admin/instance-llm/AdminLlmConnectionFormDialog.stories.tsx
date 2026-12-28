@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import type { LlmConnection } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -26,8 +27,8 @@ const mockConnection: LlmConnection = {
 
 const meta = preview.meta({
 	component: AdminLlmConnectionFormDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: renderDialog(AdminLlmConnectionFormDialog),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		open: true,
 		onOpenChange: fn(),
@@ -36,7 +37,7 @@ const meta = preview.meta({
 		onCreate: fn(),
 		onUpdate: fn(),
 		onProbe: fn(),
-		isProbing: false,
+		onProbeSaved: fn(),
 		onProbed: fn(),
 	},
 });
@@ -64,14 +65,13 @@ export const Submitting = meta.story({
 export const SavedProbeRefused = meta.story({
 	args: {
 		editing: mockConnection,
-		onProbeSaved: fn<NonNullable<AdminLlmConnectionFormDialogProps["onProbeSaved"]>>(
-			(_id, callbacks) =>
-				callbacks.onSuccess({
-					reachable: false,
-					models: [],
-					statusCode: 401,
-					message: "The provider answered with HTTP 401.",
-				}),
+		onProbeSaved: fn<AdminLlmConnectionFormDialogProps["onProbeSaved"]>((_id, callbacks) =>
+			callbacks.onSuccess({
+				reachable: false,
+				models: [],
+				statusCode: 401,
+				message: "The provider answered with HTTP 401.",
+			}),
 		),
 	},
 	play: async () => {
@@ -90,7 +90,15 @@ export const SavedProbeRefused = meta.story({
 });
 
 export const Probing = meta.story({
-	args: { isProbing: true },
+	args: { editing: mockConnection },
+	play: async () => {
+		const dialog = within(await screen.findByRole("dialog"));
+		const trigger = dialog.getByRole("button", { name: "Test saved connection" });
+		await userEvent.click(trigger);
+		await expect(trigger).toHaveTextContent("Testing…");
+		await expect(trigger).toHaveAttribute("aria-disabled", "true");
+		await expect(trigger).toHaveFocus();
+	},
 });
 
 export const DiscoveryUnsupported = meta.story({

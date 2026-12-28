@@ -29,6 +29,15 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndSourceKey(
             long workspaceId, long itemId, String name, String sourceKey);
 
+    /** Null if unseen, false if the opening could neither be pinned nor identified by a fence. */
+    @Nullable
+    @Query(value = """
+            SELECT bool_or(stop_reason IS DISTINCT FROM 'NO_RECORD') FROM item_event
+            WHERE workspace_id = :workspaceId AND item_id = :itemId AND name = :name
+            """, nativeQuery = true)
+    Boolean hasOpeningRecord(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("name") String name);
+
     /** The source key of the newest occasion of this name. Null if there is none, or if it has no key. */
     @Query(value = """
             SELECT source_key FROM item_event

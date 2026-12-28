@@ -3,10 +3,10 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { PracticeStanding } from "@/api/types.gen";
-import { InfoTip } from "@/components/common/InfoTip";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";
-import { expectSettledVisible } from "@/stories/overlay";
+import { expectSettledVisible, settledPopup } from "@/stories/overlay";
 import { practicesByGroup } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
@@ -44,7 +44,6 @@ const loadingRow = (
 const meta = preview.meta({
 	component: PracticeTable<PracticeStanding>,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		"aria-label": "Practices",
 		sort: DEFAULT_PRACTICE_GROUP_SORT,
@@ -190,13 +189,11 @@ export const OpensFromTheStandingCell = meta.story({
 		// A tap opens the sentence, not the row.
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => {
-			await expect(badge).toHaveAttribute("aria-expanded", "false");
+			await expect(document.querySelector("[data-slot='tooltip-content'][data-open]")).toBeNull();
 		});
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
 		await expect(onOpen).not.toHaveBeenCalled();
-		await waitFor(async () => {
-			await expect(badge).toHaveAttribute("aria-expanded", "true");
-		});
+		await settledPopup();
 		// The row's own link is the keyboard path, and Enter on it still opens the row.
 		within(row)
 			.getByRole("button", { name: "Open practice Describe what changed and why" })

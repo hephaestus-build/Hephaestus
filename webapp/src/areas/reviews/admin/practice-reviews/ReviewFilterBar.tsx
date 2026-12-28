@@ -1,10 +1,12 @@
-import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { ResultCount } from "@/components/common/ResultCount";
-import { Button } from "@/components/ui/button";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { ResultCount } from "@/components/patterns/results/ResultCount";
 
-import { type AppliedFacetPill, AppliedFacetPills } from "./AppliedFacetPills";
+import {
+	type AppliedFacetPill,
+	AppliedFacetPills,
+} from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import { hasAppliedScope } from "./review-scope";
 import { ReviewScopeFilters, type ScopeFiltersProps } from "./ReviewScopeFilters";
 
@@ -43,20 +45,14 @@ export function ReviewFilterBar({
 	return (
 		<>
 			<ReviewScopeFilters {...scopeProps} onClear={onClearScope} />
-			<div role="group" aria-label="Filters" className="space-y-2">
-				{/* Chips wrap side by side at every width: a phone fits two or three to a line. */}
-				<div className="flex flex-wrap items-center gap-2">
+			<div className="space-y-2">
+				<FilterToolbar
+					hasFilter={hasFacet}
+					onReset={onReset}
+					actions={<ResultCount total={total} noun={noun} hasFilter={hasFilter} />}
+				>
 					{facets}
-					{hasFacet && (
-						<Button variant="ghost" size="sm" className="h-8" onClick={onReset}>
-							Reset
-							<XIcon aria-hidden data-icon="inline-end" />
-						</Button>
-					)}
-					<div className="basis-full sm:ml-auto sm:basis-auto">
-						<ResultCount total={total} noun={noun} hasFilter={hasFilter} />
-					</div>
-				</div>
+				</FilterToolbar>
 				<div className="flex flex-wrap gap-2 empty:hidden">
 					<AppliedFacetPills pills={pills} />
 					{referencePills}

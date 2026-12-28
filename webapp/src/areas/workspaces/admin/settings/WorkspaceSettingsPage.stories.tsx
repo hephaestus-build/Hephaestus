@@ -1,12 +1,18 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { PageBack } from "@/components/patterns/details/PageBack";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { withStandardPage } from "@/stories/decorators";
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
 import { WorkspaceMcpClientGrantsSection } from "./WorkspaceMcpClientGrantsSection";
 
-import { WorkspaceSettingsPage, type WorkspaceSettingsPageProps } from "./WorkspaceSettingsPage";
+import {
+	WorkspaceSettingsHeader,
+	WorkspaceSettingsPage,
+	type WorkspaceSettingsPageProps,
+} from "./WorkspaceSettingsPage";
 
 const publicActivity = {
 	workspaceName: "AET",
@@ -41,7 +47,15 @@ const meta = preview.meta({
 		chromatic: { viewports: [320, 1440] },
 	},
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
+	render: (args) => (
+		<PageLayout>
+			<WorkspaceSettingsHeader
+				back={<PageBack parent={{ path: `/w/${args.workspaceSlug}`, name: "workspace home" }} />}
+			/>
+			<WorkspaceSettingsPage {...args} />
+		</PageLayout>
+	),
+	tags: ["page"],
 	args: {
 		workspaceSlug: "ase",
 		practicesEnabled: true,
@@ -54,12 +68,8 @@ const meta = preview.meta({
 			confirmation: {
 				open: false,
 				onOpenChange: fn(),
-				providers: [],
-				loading: false,
-				error: false,
+				state: { status: "ready" as const, providers: [] },
 				onSignIn: fn(),
-				retrying: false,
-				onRetry: fn(),
 			},
 		},
 	},
@@ -88,9 +98,12 @@ export const HiddenPeople = meta.story({
 		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
 		await expect(capabilities.getByRole("link", { name: "Hidden people" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/settings#hidden-people-heading",
+			"/w/ase/admin/settings#hidden-people",
 		);
-		const hidden = within(canvas.getByRole("region", { name: "Hidden people" }));
+		const section = canvas.getByRole("region", { name: "Hidden people" });
+		const target = section.closest("#hidden-people");
+		await expect(target).toHaveAttribute("tabindex", "-1");
+		const hidden = within(section);
 		await expect(hidden.getByText("Ada Lovelace")).toBeVisible();
 		await expect(hidden.getByRole("button", { name: "Show again" })).toBeEnabled();
 	},
@@ -100,7 +113,7 @@ export const PracticeReviewsOff = meta.story({
 	args: { practicesEnabled: false },
 	play: async ({ canvas }) => {
 		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
-		await expect(capabilities.getByText(/^Off\./u)).toBeVisible();
+		await expect(capabilities.getByText("Off")).toBeVisible();
 	},
 });
 
@@ -109,7 +122,7 @@ export const WithConnectedMcpClients = meta.story({
 	args: {
 		mcpClients: (
 			<WorkspaceMcpClientGrantsSection
-				pending={false}
+				state={{ status: "ready" }}
 				grants={[
 					{
 						id: "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b",
@@ -123,7 +136,6 @@ export const WithConnectedMcpClients = meta.story({
 						expiresAt: daysAfter(4),
 					},
 				]}
-				onRetry={fn()}
 				onRevoke={fn()}
 			/>
 		),

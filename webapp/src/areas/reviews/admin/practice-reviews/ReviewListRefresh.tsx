@@ -1,4 +1,4 @@
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 /** The failed read beside the rows it could not update, including a loaded empty list. */

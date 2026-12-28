@@ -97,7 +97,6 @@ async function expectAssetsLoaded({ canvas }: StoryContext, assets: readonly Ass
 }
 
 const meta = preview.meta({
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 });
 
@@ -271,7 +270,7 @@ export const BrandColor = meta.story({
 					aria-label={theme}
 					className={cn(theme, "space-y-5 bg-background p-6 text-foreground")}
 				>
-					<h2 className="type-display text-2xl">Ember</h2>
+					<h2 className="text-2xl type-display">Ember</h2>
 					<div className="h-16 rounded-lg bg-brand" />
 					<code>--brand</code>
 					<div className="mt-5 flex items-center justify-between rounded-lg bg-highlight-wash p-4">

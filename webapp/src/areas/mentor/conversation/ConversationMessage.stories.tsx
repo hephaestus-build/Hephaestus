@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, fn, userEvent } from "storybook/test";
+import { expect, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,6 @@ import {
 const meta = preview.meta({
 	component: ConversationMessage,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { message: QUESTION, developer: DEVELOPER },
 	decorators: [
 		(Story) => (
@@ -36,7 +35,18 @@ const meta = preview.meta({
 /** The developer's message, signed with their name. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Ada Lovelace")).toBeVisible();
+		const name = canvas.getByText("Ada Lovelace");
+		await expect(name).toBeVisible();
+		const avatar = name.closest("[data-slot=message]")?.querySelector("[data-slot=message-avatar]");
+		if (!avatar) {
+			throw new Error("Missing message avatar");
+		}
+		await expect(avatar).toHaveAttribute("aria-hidden", "true");
+		const label = name.getBoundingClientRect();
+		const image = avatar.getBoundingClientRect();
+		await expect(
+			Math.abs(label.top + label.height / 2 - (image.top + image.height / 2)),
+		).toBeLessThan(1);
 		await expect(canvas.queryByText("Slack")).toBeNull();
 	},
 });
@@ -88,7 +98,6 @@ export const LinkOnlyAnswers = meta.story({
 					workspaceSlug={WORKSPACE_SLUG}
 					developer={DEVELOPER}
 					state={ready({ entries: [{ ...ANSWER_WITH_FEEDBACK, ...args.message }, second] })}
-					onCopy={fn()}
 				/>
 			</div>
 		);

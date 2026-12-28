@@ -81,7 +81,7 @@ class SlackDataEraserTest extends BaseUnitTest {
 
         eraser.eraseWorkspace(42L);
 
-        verify(events).deleteQueuedAndHandledByProducer(42L, IntegrationKind.SLACK, "MENTOR");
+        verify(events).deleteForDisconnect(42L, IntegrationKind.SLACK, "MENTOR");
 
         // The Slack notices, joins and consent announcements of the workspace.
         verify(actions)
@@ -119,7 +119,7 @@ class SlackDataEraserTest extends BaseUnitTest {
         var order = inOrder(slackMonitoredChannelRepository, contextFence, events, conversationEntries, actions);
         order.verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
         order.verify(contextFence).exclude(List.of(42L));
-        order.verify(events).deleteQueuedAndHandledByProducer(42L, IntegrationKind.SLACK, "MENTOR");
+        order.verify(events).deleteForDisconnect(42L, IntegrationKind.SLACK, "MENTOR");
         order.verify(conversationEntries).redactSlackEntries(42L);
         order.verify(actions).eraseKinds(eq(42L), anyList());
     }

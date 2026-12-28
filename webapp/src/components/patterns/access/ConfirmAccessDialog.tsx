@@ -1,0 +1,94 @@
+import { formatDuration, intervalToDuration } from "date-fns";
+import type { ReactNode, Ref } from "react";
+
+import type { IdentityProviderView } from "@/api/types.gen";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogBody,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
+import { SignInProviderButton } from "./SignInProviderButton";
+
+export interface ConfirmAccessDialogProps {
+	open: boolean;
+	contentRef?: Ref<HTMLDivElement>;
+	onOpenChange: (open: boolean) => void;
+	/**
+	 * Registrations this account can confirm with — the caller has already intersected what the
+	 * instance offers with what the account is linked to. Offering anything else resolves or
+	 * provisions a *different* account and signs the operator out of their own session.
+	 */
+	state: PanelState<{ providers: IdentityProviderView[] }>;
+	/** How recent the sign-in has to be, in whole seconds, when the server named a window. */
+	maxAgeSeconds?: number;
+	onSignIn: (registrationId: string) => void;
+}
+
+function signInWindow(maxAgeSeconds: number): string {
+	return formatDuration(intervalToDuration({ start: 0, end: maxAgeSeconds * 1000 }));
+}
+
+/** The caller offers only connected accounts. A successful sign-in returns to the page without repeating the action. */
+export function ConfirmAccessDialog({
+	open,
+	contentRef,
+	onOpenChange,
+	state,
+	maxAgeSeconds,
+	onSignIn,
+}: ConfirmAccessDialogProps) {
+	let body: ReactNode;
+	if (state.status === "loading") {
+		body = (
+			<>
+				<span className="sr-only">Loading sign-in options…</span>
+				<Skeleton className="h-9 w-full" />
+			</>
+		);
+	} else if (state.status === "error") {
+		body = (
+			<>
+				<p role="alert">We could not load the sign-in options.</p>
+				<Button variant="outline" pending={state.pending} onClick={state.onRetry}>
+					{state.pending ? "Retrying…" : "Retry"}
+				</Button>
+			</>
+		);
+	} else if (state.providers.length === 0) {
+		body = <p>None of your connected accounts can confirm access. Contact your instance admin.</p>;
+	} else {
+		body = state.providers.map((provider) => (
+			<SignInProviderButton
+				key={provider.registrationId ?? provider.displayName}
+				provider={provider}
+				onSignIn={onSignIn}
+			/>
+		));
+	}
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent ref={contentRef}>
+				<DialogHeader>
+					<DialogTitle>Confirm access</DialogTitle>
+					{state.status === "ready" && state.providers.length > 0 && (
+						<DialogDescription>
+							{maxAgeSeconds === undefined
+								? "Sign in again, then retry your action."
+								: `Sign in again, then retry your action within ${signInWindow(maxAgeSeconds)}.`}
+						</DialogDescription>
+					)}
+				</DialogHeader>
+				<DialogBody className="flex flex-col gap-2" aria-busy={state.status === "loading"}>
+					{body}
+				</DialogBody>
+			</DialogContent>
+		</Dialog>
+	);
+}

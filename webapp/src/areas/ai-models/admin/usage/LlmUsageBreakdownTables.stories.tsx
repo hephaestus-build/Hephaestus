@@ -85,7 +85,6 @@ function report(overrides: Partial<WorkspaceLlmUsageReport> = {}): WorkspaceLlmU
 const meta = preview.meta({
 	component: LlmUsageByJobTypeTable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { report: report(), purses: ["SHARED", "OWN_PROVIDER"] },
 });
 
@@ -213,6 +212,9 @@ export const SubCentAveragePerRun = meta.story({
 
 export const Loading = meta.story({
 	args: { report: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("table", { name: "AI spend by use", busy: true })).toBeVisible();
+	},
 });
 
 export const Empty = meta.story({
@@ -237,6 +239,9 @@ export const ByDay = meta.story({
 
 export const ByDayLoading = meta.story({
 	render: () => <LlmUsageByDayTable purses={["SHARED", "OWN_PROVIDER"]} />,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("table", { name: "AI spend by day", busy: true })).toBeVisible();
+	},
 });
 
 export const ByDayEmpty = meta.story({

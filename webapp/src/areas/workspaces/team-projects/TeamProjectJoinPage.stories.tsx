@@ -34,7 +34,7 @@ function JoinFlow({ outcome }: { outcome: "joined" | "refused" | "reopen" }) {
 
 const meta = preview.meta({
 	component: TeamProjectJoinPage,
-	tags: ["autodocs"],
+	tags: ["page"],
 	parameters: { layout: "fullscreen" },
 	args: { state: { status: "preview", team, onJoin: fn() } },
 });
@@ -48,16 +48,19 @@ export const Preview = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText("Team Lighthouse")).toBeVisible();
 		await expect(canvas.getByText("Practice Lab")).toBeVisible();
-		await expect(canvas.getByText(/member of the workspace as well/u)).toBeVisible();
-		await expect(canvas.getByText(/The team AI rule sets the AI/u)).toBeVisible();
-		await expect(canvas.getByText(/applies to your own conversations only/u)).toBeVisible();
-		await expect(canvas.getByText(/stays with the team, except the notes/u)).toBeVisible();
+		await expect(canvas.getByText(/also join this workspace/u)).toBeVisible();
+		await expect(canvas.getByText(/The workspace chooses the AI/u)).toBeVisible();
+		await expect(canvas.getByText(/personal AI settings do not apply/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/personal conversations with Hephaestus stay private/u),
+		).toBeVisible();
+		await expect(canvas.getByText(/stay with the team, except for your notes/u)).toBeVisible();
 		// Only the person presses Join, so a browser assistant says what it does (ADR 0170 decision 3).
-		await expect(canvas.getByRole("button", { name: "Join" })).toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: "Join team project" })).toHaveAttribute(
 			"data-agent-confirm",
-			"Joins you to Team Lighthouse in Practice Lab.",
+			"Join this team project and its workspace.",
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Join team project" }));
 		if (args.state.status === "preview") {
 			await expect(args.state.onJoin).toHaveBeenCalledOnce();
 		}
@@ -90,7 +93,7 @@ export const JoinFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You did not join")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Join" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Join team project" })).toBeEnabled();
 	},
 });
 
@@ -105,7 +108,11 @@ export const WorkspaceMemberAlready = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Practice Lab")).toBeVisible();
-		await expect(canvas.queryByText(/member of the workspace as well/u)).toBeNull();
+		await expect(canvas.queryByText(/also join this workspace/u)).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Join team project" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Join this team project.",
+		);
 	},
 });
 
@@ -122,9 +129,8 @@ export const JoinUnconfirmed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not confirm that you joined")).toBeVisible();
 		await expect(canvas.queryByText("You did not join")).toBeNull();
-		await expect(canvas.getByText(/joining again changes nothing/u)).toBeVisible();
-		await expect(canvas.queryByText("Nothing changes until you select Join.")).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Join" })).toBeEnabled();
+		await expect(canvas.getByText(/only join once/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Join team project" })).toBeEnabled();
 	},
 });
 
@@ -134,16 +140,17 @@ export const Joined = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "You joined the team" })).toBeVisible();
+		await expect(canvas.getByText("You also joined this workspace.")).toBeVisible();
 		await expect(canvas.getByText("Practice Lab")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Open your team" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Open team project" })).toHaveAttribute(
 			"href",
 			"/w/practice-lab/team-projects/c1000000-0000-4000-8000-000000000001",
 		);
-		await expect(canvas.getByRole("link", { name: "Open the workspace" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Open workspace" })).toHaveAttribute(
 			"href",
 			"/w/practice-lab",
 		);
-		await expect(canvas.queryByRole("button", { name: "Join" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Join team project" })).toBeNull();
 	},
 });
 
@@ -155,7 +162,7 @@ export const Refused = meta.story({
 	args: { state: { status: "refused" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This link does not work")).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "Join" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Join team project" })).toBeNull();
 	},
 });
 
@@ -167,8 +174,8 @@ export const Reopen = meta.story({
 	args: { state: { status: "reopen" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Open the link again")).toBeVisible();
-		await expect(canvas.getByText(/does not hold the join link/u)).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "Join" })).toBeNull();
+		await expect(canvas.getByText(/open the full link/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Join team project" })).toBeNull();
 		await expect(canvas.queryByText("This link does not work")).toBeNull();
 		await expect(canvas.queryByText(/You joined/u)).toBeNull();
 	},
@@ -200,7 +207,7 @@ export const LoadError = meta.story({
 export const NoFacts = meta.story({
 	args: { state: { status: "preview", team: { ...team, disclosures: [] }, onJoin: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading", { name: "As a member of the team" })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Team access" })).toBeNull();
 	},
 });
 
@@ -222,10 +229,10 @@ export const UnknownFact = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const facts = canvas.getByRole("heading", {
-			name: "As a member of the team",
+			name: "Team access",
 		}).nextElementSibling;
 		await expect(facts?.querySelectorAll("li")).toHaveLength(1);
-		await expect(canvas.getByText(/whole history/u)).toBeVisible();
+		await expect(canvas.getByText(/full history/u)).toBeVisible();
 	},
 });
 
@@ -240,7 +247,7 @@ export const OnlyUnknownFacts = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading", { name: "As a member of the team" })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Team access" })).toBeNull();
 	},
 });
 
@@ -257,7 +264,7 @@ export const LongTeamName = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Join" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Join team project" })).toBeVisible();
 	},
 });
 
@@ -265,7 +272,7 @@ export const LongTeamName = meta.story({
 export const JoinMovesFocusToResult = meta.story({
 	render: () => <JoinFlow outcome="joined" />,
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Join team project" }));
 		await expect(canvas.getByRole("heading", { name: "You joined the team" })).toHaveFocus();
 	},
 });
@@ -274,7 +281,7 @@ export const JoinMovesFocusToResult = meta.story({
 export const RefusedAfterJoinMovesFocus = meta.story({
 	render: () => <JoinFlow outcome="refused" />,
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Join team project" }));
 		await expect(canvas.getByRole("heading", { name: "Join a team project" })).toHaveFocus();
 	},
 });
@@ -283,7 +290,7 @@ export const RefusedAfterJoinMovesFocus = meta.story({
 export const ReopenAfterPreviewMovesFocus = meta.story({
 	render: () => <JoinFlow outcome="reopen" />,
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Join team project" }));
 		await expect(canvas.getByRole("heading", { name: "Join a team project" })).toHaveFocus();
 		await expect(canvas.getByText("Open the link again")).toBeVisible();
 	},
@@ -304,8 +311,13 @@ export const UnbrokenNames = meta.story({
 		},
 	},
 	play: async ({ canvas, canvasElement }) => {
-		await expect(canvas.getByRole("button", { name: "Join" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Join team project" })).toBeVisible();
 		const page = canvasElement.ownerDocument.documentElement;
+		const region = canvas
+			.getByRole("region", { name: "Join a team project" })
+			.getBoundingClientRect();
+		await expect(region.left).toBeGreaterThan(0);
+		await expect(region.right).toBeLessThan(page.clientWidth);
 		await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
 	},
 });

@@ -47,15 +47,11 @@ export function ActivityRepositoryTable({
 					<TableHead className="sticky left-0 z-20 bg-card pl-3 text-muted-foreground">
 						Repository
 					</TableHead>
-					<TableHead numeric className="w-px text-right text-muted-foreground">
+					<TableHead numeric className="w-px text-muted-foreground">
 						Contributions
 					</TableHead>
 					{CATEGORIES.map((category) => (
-						<TableHead
-							key={category}
-							numeric
-							className="w-px text-right text-muted-foreground last:pr-3"
-						>
+						<TableHead key={category} numeric className="w-px text-muted-foreground last:pr-3">
 							<ActivityCountHeader category={category} providerType={providerType} />
 						</TableHead>
 					))}
@@ -71,11 +67,11 @@ export function ActivityRepositoryTable({
 									{repository.key}
 								</span>
 							</TableCell>
-							<TableCell numeric className="text-right font-semibold">
+							<TableCell numeric className="font-semibold">
 								{counts.contributions === 0 ? <NoneMark /> : counts.contributions}
 							</TableCell>
 							{CATEGORIES.map((category) => (
-								<TableCell key={category} numeric className="text-right last:pr-3">
+								<TableCell key={category} numeric className="last:pr-3">
 									<ActivityCountCell
 										category={category}
 										counts={counts}

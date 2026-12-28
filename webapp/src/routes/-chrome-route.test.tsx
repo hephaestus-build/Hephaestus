@@ -45,7 +45,7 @@ describe("app chrome on a route with no workspace in the URL", () => {
 	it("keeps Activity reachable from /settings in the sidebar", async () => {
 		renderRouteAt("/settings");
 
-		const activity = await screen.findByRole("link", { name: "Activity" }, ROUTE_RENDER_WAIT);
+		const activity = await screen.findByRole("link", { name: "Your activity" }, ROUTE_RENDER_WAIT);
 		expect(activity.getAttribute("href")).toBe("/w/acme/activity");
 	});
 
@@ -55,7 +55,7 @@ describe("app chrome on a route with no workspace in the URL", () => {
 
 		await user.click(await screen.findByRole("link", { name: "Back to app" }, ROUTE_RENDER_WAIT));
 
-		const activity = await screen.findByRole("link", { name: "Activity" }, ROUTE_RENDER_WAIT);
+		const activity = await screen.findByRole("link", { name: "Your activity" }, ROUTE_RENDER_WAIT);
 		expect(activity.getAttribute("href")).toBe("/w/acme/activity");
 	});
 });

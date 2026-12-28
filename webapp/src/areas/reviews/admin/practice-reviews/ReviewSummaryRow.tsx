@@ -1,17 +1,16 @@
 import type { ReviewSummary } from "@/api/types.gen";
-import { definitionFor, type StatusDef } from "@/components/common/status-def";
+import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 
-import { RecordTimeCell } from "@/areas/reviews/practice-trace/RecordTable";
-import { type ReviewColumn, ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
+import { type RecordTableColumn, RecordTimeCell } from "@/areas/reviews/practice-trace/RecordTable";
+import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import {
 	localDateOfUtcDay,
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { useNow } from "@/components/common/use-now";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	COMPLETED_WITHOUT_TEXT,
@@ -22,6 +21,7 @@ import {
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
 import { TableCell } from "@/components/ui/table";
+import { useNow } from "@/hooks/use-now";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
@@ -29,7 +29,7 @@ import type { RowReviewRequest } from "./RequestReviewAction";
 import { reviewLevel } from "./review-levels";
 import { useTracked } from "./use-tracked";
 
-export const REVIEW_SUMMARY_COLUMNS: readonly ReviewColumn[] = [
+export const REVIEW_SUMMARY_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Started by", className: "w-44" },
 	rowActionsColumn({ request: true }),
 	ROW_OPEN_COLUMN,

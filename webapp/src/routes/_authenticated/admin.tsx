@@ -7,12 +7,13 @@ import {
 	useMatchRoute,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { readRetry } from "@/components/common/panel-state";
+import { readRetry } from "@/lib/panel-state";
 import type { Route as RootRoute } from "@/routes/__root";
 
 import { adminGetSilentModeOptions } from "@/api/@tanstack/react-query.gen";
 import { SilentModeBanner } from "@/areas/delivery/admin/instance/SilentModeBanner";
-import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { problemIsRetryable } from "@/lib/problem-detail";
 import { isAppAdmin, resolveCurrentUser } from "@/runtime/auth/guard";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -41,7 +42,7 @@ function AdminLayout() {
 	const silentModeQuery = useQuery(silentModeOptions);
 	useQueryReadRefusal(silentModeOptions.queryKey, silentModeQuery.isError, silentModeQuery.error);
 	const silentMode =
-		silentModeQuery.isError && !queryErrorIsRetryable(silentModeQuery.error)
+		silentModeQuery.isError && !problemIsRetryable(silentModeQuery.error)
 			? undefined
 			: silentModeQuery.data;
 	// The settings page owns this query's error; a second alert here would just stack on it.

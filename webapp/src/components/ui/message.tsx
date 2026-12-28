@@ -16,7 +16,8 @@ function MessageGroup({ className, ...props }: React.ComponentProps<"div">) {
  * **Use it** to keep a speaker, their words and the actions on those words together.
  * **Not for** a day boundary or delivery update. Use Marker.
  *
- * Keep the author before the message in reading order. Hide a redundant avatar when the name is visible.
+ * Put MessageAvatar, MessageHeader and MessageContent next to each other in that order.
+ * An empty MessageAvatar reserves the same column for a follow-up without repeating the photo.
  */
 function Message({
 	className,
@@ -28,7 +29,7 @@ function Message({
 			data-slot="message"
 			data-align={align}
 			className={cn(
-				"group/message relative flex w-full min-w-0 items-start gap-2.5 text-sm data-[align=end]:flex-row-reverse",
+				"group/message relative grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-y-1 text-sm",
 				className,
 			)}
 			{...props}
@@ -42,7 +43,7 @@ function MessageAvatar({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="message-avatar"
 			className={cn(
-				"flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground select-none",
+				"col-start-1 row-start-1 me-2.5 flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground select-none group-data-[align=end]/message:col-start-3 group-data-[align=end]/message:ms-2.5 group-data-[align=end]/message:me-0 empty:invisible empty:h-0",
 				className,
 			)}
 			{...props}
@@ -50,13 +51,13 @@ function MessageAvatar({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-/** Groups the header, one or more passages and any footer. */
+/** Groups passages, sources and actions under the byline. */
 function MessageContent({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="message-content"
 			className={cn(
-				"flex w-full min-w-0 flex-col gap-1.5 wrap-anywhere group-data-[align=end]/message:items-end",
+				"col-start-2 flex min-w-0 flex-col gap-1.5 wrap-anywhere group-data-[align=end]/message:items-end",
 				className,
 			)}
 			{...props}
@@ -70,7 +71,7 @@ function MessageHeader({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="message-header"
 			className={cn(
-				"flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-foreground group-has-data-[slot=message-avatar]/message:min-h-8 group-data-[align=end]/message:justify-end *:[time]:text-xs *:[time]:font-normal *:[time]:text-muted-foreground",
+				"col-start-2 row-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold wrap-anywhere text-foreground group-has-data-[slot=message-avatar]/message:min-h-8 group-data-[align=end]/message:justify-end [&>time]:text-xs [&>time]:font-normal [&>time]:text-muted-foreground",
 				className,
 			)}
 			{...props}
@@ -84,7 +85,7 @@ function MessageFooter({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="message-footer"
 			className={cn(
-				"flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground group-data-[align=end]/message:justify-end",
+				"col-start-2 flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground group-data-[align=end]/message:justify-end",
 				className,
 			)}
 			{...props}

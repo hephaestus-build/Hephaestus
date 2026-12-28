@@ -3,36 +3,48 @@ import path from "node:path";
 import { defineMain } from "@storybook/react-vite/node";
 import { mergeConfig } from "vite";
 
+// oxlint-disable-next-line import/no-relative-parent-imports -- Use the same task names as the library.
+import { groups } from "../src/stories/primitive-groups.ts";
+// oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads this configuration outside the app resolver.
+import { productAreas, patternGroups } from "../src/stories/story-groups.ts";
 import { storybookChunkBudgets } from "./chunk-budgets.ts";
+import { sharedStories, componentIndex } from "./shared-stories.ts";
 
 const require = createRequire(import.meta.url);
 
 function getAbsolutePath(value: string): string {
 	return path.dirname(require.resolve(path.join(value, "package.json")));
 }
+const shared = sharedStories();
+
 export default defineMain({
-	// A title starts at the segment that says something: `ai-models/admin/workspace-llm/ModelPicker`, not
-	// `areas/ai-models/admin/workspace-llm/ModelPicker`; the runtime's few stories keep their `runtime` root.
 	stories: [
-		{ directory: "../src/components", files: "**/*.@(mdx|stories.ts|stories.tsx)" },
-		{ directory: "../src/areas", files: "**/*.stories.@(ts|tsx)" },
-		{ directory: "../src/runtime", titlePrefix: "runtime", files: "**/*.stories.@(ts|tsx)" },
+		{ directory: "../src/components", files: "design-system/**/*.@(mdx|stories.ts|stories.tsx)" },
+		{
+			directory: "../src/components",
+			titlePrefix: "design-system",
+			files: "@(brand|icons)/**/*.stories.@(ts|tsx)",
+		},
+		...shared.entries,
+		{ directory: "../src/areas", titlePrefix: "product", files: "**/*.stories.@(ts|tsx)" },
+		{
+			directory: "../src/components/figma",
+			titlePrefix: "product/Figma plugin",
+			files: "**/*.stories.@(ts|tsx)",
+		},
 	],
 	storySorts: [
 		{
 			order: [
 				"design-system",
-				["Foundations", "Library"],
+				["Foundations", "Library", "Workflows", "brand", "icons", "examples", "Checks", "Tools"],
 				"ui",
-				"brand",
-				"icons",
-				"common",
-				"layout",
-				"command-palette",
-				"keyboard-shortcuts",
-				"practice-vocabulary",
+				groups.map(({ name }) => name),
+				"patterns",
+				Object.values(patternGroups),
+				"product",
+				productAreas.map(({ id }) => id),
 				"*",
-				"runtime",
 			],
 		},
 		{ method: "alphabetical" },
@@ -120,12 +132,17 @@ export default defineMain({
 			"@tanstack/react-query-devtools",
 			"@tanstack/react-router-devtools",
 		];
+		const { graph, parts } = componentIndex(shared.titles);
 		// Stories render the form contract; the production runtime check exercises Monaco itself.
 		return mergeConfig(viteConfig, {
+			define: {
+				__STORY_IMPORTS__: JSON.stringify(graph),
+				__PRIMITIVE_PARTS__: JSON.stringify(parts),
+			},
 			resolve: {
 				alias: [
 					{
-						find: /^@\/components\/common\/CodeEditor$/u,
+						find: /^@\/areas\/practices\/admin\/practice-editor\/CodeEditor$/u,
 						replacement: path.resolve(import.meta.dirname, "../src/test/code-editor.mock.tsx"),
 					},
 				],

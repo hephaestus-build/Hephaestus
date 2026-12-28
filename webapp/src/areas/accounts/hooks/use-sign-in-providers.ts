@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { listIdentityProvidersOptions } from "@/api/@tanstack/react-query.gen";
 import type { SignInOptions } from "@/areas/accounts/auth/SignInButtons";
-import { queryLoadState } from "@/components/common/panel-state";
+import { queryLoadState } from "@/lib/panel-state";
 
 /** Discovery changes only when an operator reconfigures sign-in. */
 const PROVIDER_STALE_TIME_MS = 5 * 60 * 1000;

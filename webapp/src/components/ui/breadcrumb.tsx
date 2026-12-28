@@ -3,14 +3,15 @@ import { ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "cn";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import type { ElementProps } from "@/components/ui/element-props";
 
 /**
  * **Use it** for a path from the parent pages to the current page.
  * **Not for** changing pages in a result set. Use Pagination.
  *
- * Link the ancestors and end with BreadcrumbPage. A location inside a page can use
- * `aria-current="location"`. Give each navigation landmark a distinct name.
+ * Link the ancestors and end with BreadcrumbPage. For a path within a page, set
+ * `current="location"` on BreadcrumbList. Give each navigation landmark a distinct name.
  *
  * [APG breadcrumb](https://www.w3.org/WAI/ARIA/apg/patterns/breadcrumb/)
  */
@@ -24,22 +25,24 @@ function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">) {
 function BreadcrumbList({
 	className,
 	compact = false,
+	current = "page",
 	...props
 }: React.ComponentProps<"ol"> & {
+	/** A path within the same page ends at a location, such as a drawer level. */
+	current?: "page" | "location";
 	/** Keep a panel path on one line. Put earlier levels in a menu when space runs out. */
 	compact?: boolean;
 }) {
 	return (
-		<ol
-			data-slot="breadcrumb-list"
+		<CurrentList
+			currentId="destination"
+			kind={current}
+			render={<ol {...props} />}
 			className={cn(
 				"flex min-w-0 items-center text-sm wrap-anywhere text-muted-foreground",
-				compact
-					? "flex-nowrap gap-1 [&_[data-slot=breadcrumb-page]]:truncate"
-					: "flex-wrap gap-1.5",
+				compact ? "flex-nowrap gap-1 [&_[data-current]]:truncate" : "flex-wrap gap-1.5",
 				className,
 			)}
-			{...props}
 		/>
 	);
 }
@@ -73,14 +76,16 @@ function BreadcrumbLink({ className, render, ...props }: ElementProps<"a">) {
 	);
 }
 
-/** Mark the current page as text. Use `aria-current="location"` for a location within a page. */
-function BreadcrumbPage({ className, ...props }: React.ComponentProps<"span">) {
+/** The destination is text, so only ancestors take a tab stop. */
+function BreadcrumbPage({
+	className,
+	...props
+}: Omit<React.ComponentProps<"span">, "aria-current">) {
 	return (
-		<span
-			data-slot="breadcrumb-page"
-			aria-current="page"
+		<CurrentListItem
+			itemId="destination"
 			className={cn("font-medium text-foreground", className)}
-			{...props}
+			render={<span {...props} />}
 		/>
 	);
 }

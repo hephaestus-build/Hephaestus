@@ -10,7 +10,7 @@ import type {
 	ScanDefinition,
 } from "@/api/types.gen";
 import type { AboutRole } from "@/areas/practices/vocabulary/about-role-labels";
-import type { FormError } from "@/components/common/FormErrorSummary";
+import type { FormError } from "@/components/patterns/forms/form-error";
 import { hasText } from "@/lib/text";
 
 import { type AppliesWhenDraft, appliesWhenDraftOf, parseAppliesWhen } from "./applies-when";
@@ -40,7 +40,7 @@ import {
 	type ReviewedByDraft,
 	reviewedByDraftOf,
 	reviewedByOf,
-	REVIEWED_BY_FIELD_ID,
+	reviewerFieldId,
 	type ReviewedByProblem,
 	reviewedByProblem,
 } from "./reviewed-by";
@@ -343,7 +343,7 @@ export function draftErrors(
 						reveal: reveals.revealScript,
 					}
 				: {
-						fieldId: REVIEWED_BY_FIELD_ID,
+						fieldId: reviewerFieldId(draft.reviewedBy.by),
 						message: "The kept practice script is too long. Choose Hephaestus to shorten it.",
 					}),
 		mode === "create" &&

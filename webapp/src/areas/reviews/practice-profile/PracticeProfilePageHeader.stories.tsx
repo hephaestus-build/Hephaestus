@@ -14,7 +14,6 @@ const LEGEND = "Practices by standing";
 const meta = preview.meta({
 	component: PracticeProfilePageHeader,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		latestReview: {
 			reviewId: "5d1e2a3b-0000-4000-8000-000000000909",
@@ -104,7 +103,7 @@ export const LongWorkLabel = meta.story({
 		latestReview: {
 			reviewId: "5d1e2a3b-0000-4000-8000-000000000909",
 			at: inStoryYear("09-09T14:10"),
-			item: document(1, "Queue retry policy for the notification pipeline"),
+			item: document(1, "Queue retry policy for the notification pipeline of the course platform"),
 			status: "COMPLETE",
 			feedbackAfterReview: null,
 			progress: null,
@@ -204,7 +203,9 @@ export const ExplainsTheRing = meta.story({
 		const panel = within(await settledPopup());
 		await expect(panel.getByText(/It is not a grade\./u)).toBeVisible();
 		await expect(panel.getByText(/Gray means no standing yet/u)).toBeVisible();
-		await expect(panel.getByText(/Related practices form a practice group/u)).toBeVisible();
+		await expect(
+			panel.getByText(/A practice group brings related practices together/u),
+		).toBeVisible();
 	},
 });
 
@@ -301,7 +302,16 @@ export const MobileReflow = meta.story({
 		chromatic: { viewports: [320] },
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: expectNoPageOverflow,
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		const title = canvas.getByText("Latest review");
+		const work = canvas.getByText(/after #releases/u);
+		await expect(title.getBoundingClientRect().height).toBeLessThanOrEqual(18);
+		await expect(work.scrollWidth).toBeLessThanOrEqual(work.clientWidth);
+		await expect(work.getBoundingClientRect().top).toBeGreaterThan(
+			title.getBoundingClientRect().top,
+		);
+	},
 });
 
 export const FeedbackNotWritten = meta.story({

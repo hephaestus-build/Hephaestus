@@ -148,9 +148,12 @@ const meta = preview.meta({
 		ComboboxEmpty,
 		ComboboxStatus,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
-	args: { onValueChange: fn() },
+	parameters: {
+		layout: "padded",
+		controls: { include: ["autoHighlight", "loop", "disabled", "readOnly"] },
+	},
+	args: { autoHighlight: false, loop: true, disabled: false, readOnly: false, onValueChange: fn() },
+	argTypes: { autoHighlight: { control: "boolean" } },
 	render: (args) => <PracticeField {...args} />,
 });
 
@@ -192,7 +195,6 @@ export const Default = meta.story({
 
 /** The roles, the names and every key of the APG combobox pattern. */
 export const Pattern = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas }) => {
 		const input = practiceInput(canvas);
 		await checkPattern(input, "combobox");
@@ -202,13 +204,11 @@ export const Pattern = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** The button opens the whole list with the choice checked. Its popup is as wide as the field. */
 export const OpenWithThePointer = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: "review-early" },
 	play: async ({ args, canvas, userEvent }) => {
 		const input = practiceInput(canvas);
@@ -237,7 +237,6 @@ export const OpenWithThePointer = meta.story({
 
 /** Text is only a search. Escape puts the chosen name back and changes no value. */
 export const EscapeRestoresTheChoice = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: "review-early" },
 	play: async ({ args, canvas, userEvent }) => {
 		const input = practiceInput(canvas);
@@ -265,7 +264,6 @@ export const NoMatches = meta.story({
 
 /** Clear follows the field in the tab order. It sets the value to `null` and returns focus to the field. */
 export const ClearFromTheKeyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: "review-early" },
 	play: async ({ args, canvas, userEvent }) => {
 		const clear = canvas.getByRole("button", { name: "Clear practice" });
@@ -310,10 +308,15 @@ export const Groups = meta.story({
 	},
 });
 
+function multipleOptions({ autoHighlight, loop, disabled, readOnly }: SingleProps) {
+	return { autoHighlight, loop, disabled, readOnly };
+}
+
 /** A choice becomes a chip and the list stays open. Backspace in the empty field removes the last chip. */
 export const Multiple = meta.story({
-	render: () => (
+	render: (args) => (
 		<PracticesField
+			{...multipleOptions(args)}
 			defaultValue={["small-changes"]}
 			note={<FieldDescription>Choose the practices that this review checks.</FieldDescription>}
 		/>
@@ -340,8 +343,9 @@ export const Multiple = meta.story({
 
 /** From the start of the field, the arrow keys reach a chip with a solid focus line, and Delete removes it. */
 export const ChipsFromTheKeyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
-	render: () => <PracticesField defaultValue={["small-changes", "review-early"]} />,
+	render: (args) => (
+		<PracticesField {...multipleOptions(args)} defaultValue={["small-changes", "review-early"]} />
+	),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(practicesInput(canvas));
 		await userEvent.keyboard("{Escape}{ArrowLeft}{ArrowLeft}");
@@ -355,9 +359,11 @@ export const ChipsFromTheKeyboard = meta.story({
 
 /** A pointer removes one chip with its button, or every chip with Clear. */
 export const ChipsWithThePointer = meta.story({
-	tags: ["!dev", "!autodocs"],
-	render: () => (
-		<PracticesField defaultValue={["small-changes", "review-early", "test-behavior"]} />
+	render: (args) => (
+		<PracticesField
+			{...multipleOptions(args)}
+			defaultValue={["small-changes", "review-early", "test-behavior"]}
+		/>
 	),
 	play: async ({ canvas, userEvent }) => {
 		const remove = canvas.getByRole("button", { name: "Remove Ask for a review early" });
@@ -393,6 +399,7 @@ export const PartialResults = meta.story({
 
 /** The first request shows progress and never the message for no matches. */
 export const Loading = meta.story({
+	parameters: { controls: { include: ["disabled", "readOnly"] } },
 	args: {
 		items: [],
 		status: "loading",
@@ -416,6 +423,7 @@ export const Loading = meta.story({
 
 /** A failed request keeps the current choice and says how to try again. */
 export const ErrorState = meta.story({
+	parameters: { controls: { include: ["disabled", "readOnly"] } },
 	name: "Error",
 	args: {
 		defaultValue: "review-early",
@@ -441,9 +449,9 @@ export const ErrorState = meta.story({
 
 /** `details.cancel()` refuses a change, here one that removes the last practice. */
 export const RefusesAChange = meta.story({
-	tags: ["!dev", "!autodocs"],
-	render: () => (
+	render: (args) => (
 		<PracticesField
+			{...multipleOptions(args)}
 			defaultValue={["small-changes"]}
 			onValueChange={(value, details) => {
 				if (value.length === 0) {
@@ -464,7 +472,11 @@ export const Invalid = meta.story({
 	render: (args) => (
 		<div className="grid gap-6">
 			<PracticeField {...args} invalid note={<FieldError match>Choose a practice.</FieldError>} />
-			<PracticesField invalid note={<FieldError match>Choose at least one practice.</FieldError>} />
+			<PracticesField
+				{...multipleOptions(args)}
+				invalid
+				note={<FieldError match>Choose at least one practice.</FieldError>}
+			/>
 		</div>
 	),
 	play: async ({ canvas }) => {
@@ -482,7 +494,7 @@ export const Disabled = meta.story({
 	render: (args) => (
 		<div className="grid gap-6">
 			<PracticeField {...args} />
-			<PracticesField defaultValue={["small-changes"]} disabled />
+			<PracticesField {...multipleOptions(args)} defaultValue={["small-changes"]} />
 		</div>
 	),
 	play: async ({ canvas }) => {
@@ -500,7 +512,7 @@ export const ReadOnly = meta.story({
 	render: (args) => (
 		<div className="grid gap-6">
 			<PracticeField {...args} />
-			<PracticesField defaultValue={["small-changes"]} readOnly />
+			<PracticesField {...multipleOptions(args)} defaultValue={["small-changes"]} />
 		</div>
 	),
 	play: async ({ args, canvas, userEvent }) => {
@@ -528,8 +540,12 @@ const LONG_PRACTICES = [
 /** At 320 px a chip shortens its name inside the field, and the list wraps the same name in full. */
 export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	render: () => (
-		<PracticesField items={LONG_PRACTICES} defaultValue={["context", "contract"]}>
+	render: (args) => (
+		<PracticesField
+			{...multipleOptions(args)}
+			items={LONG_PRACTICES}
+			defaultValue={["context", "contract"]}
+		>
 			<ComboboxList>
 				{LONG_PRACTICES.map(({ value, label }) => (
 					<ComboboxItem key={value} value={value} label={label} />
@@ -556,9 +572,9 @@ export const Reflow = meta.story({
 
 /** The chips and buttons follow the reading direction, and ArrowRight moves back to a chip. */
 export const RightToLeft = meta.story({
-	render: () => (
+	render: (args) => (
 		<div dir="rtl">
-			<PracticesField defaultValue={["small-changes"]} />
+			<PracticesField {...multipleOptions(args)} defaultValue={["small-changes"]} />
 		</div>
 	),
 	play: async ({ canvas, userEvent }) => {

@@ -17,6 +17,23 @@ function serveProviders(providers: WorkspaceProviders) {
 }
 
 describe("workspace provider availability", () => {
+	it("offers a retry instead of configuration advice when the GitHub request fails", async () => {
+		const user = userEvent.setup();
+		const setupUrl = "https://github.com/apps/hephaestus/installations/new";
+		server.use(
+			http.get("*/workspaces/providers", () => HttpResponse.json({ status: 503 }, { status: 503 })),
+		);
+		renderRouteAt("/workspaces/new/github");
+
+		await screen.findByText("We could not load the GitHub setup", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("GitHub App not configured")).toBeNull();
+		serveProviders({ creationPolicy: "ADMIN_ONLY", available: [{ kind: "GITHUB", setupUrl }] });
+		await user.click(screen.getByRole("button", { name: "Retry" }));
+		const install = await screen.findByRole("link", { name: /Install GitHub App/u });
+		expect(install.getAttribute("href")).toBe(setupUrl);
+		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Connect GitHub" }));
+	});
+
 	it("shows the empty state without a GitHub setup link when no provider is configured", async () => {
 		serveProviders({ creationPolicy: "SELF_SERVICE", available: [] });
 		renderRouteAt("/workspaces/new");
@@ -84,5 +101,8 @@ describe("workspace provider availability", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		expect(install.getAttribute("href")).toBe(installationUrl);
+		await user.click(screen.getByRole("link", { name: "Back to provider selection" }));
+		await screen.findByRole("heading", { name: "Create workspace" });
+		expect(screen.getByRole("link", { name: "Back to app" }).getAttribute("href")).toBe("/");
 	});
 });

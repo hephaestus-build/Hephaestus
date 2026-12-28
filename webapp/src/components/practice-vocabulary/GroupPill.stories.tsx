@@ -7,7 +7,6 @@ const meta = preview.meta({
 	component: GroupPill,
 	parameters: { layout: "centered" },
 	args: { slug: "review-ready-work", name: "Review-ready work" },
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story();

@@ -14,16 +14,12 @@ const meta = preview.meta({
 		layout: "padded",
 		chromatic: { viewports: [1440] },
 	},
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "aet",
 		schedules: [],
 		recentBatches: [],
-		loading: false,
-		isError: false,
-		isRunStatusError: false,
-		onRetry: fn(),
-		pending: false,
+		scheduleLoad: { status: "ready" },
+		runLoad: { status: "ready" },
 		onCreate: fn(),
 		onReplace: fn(),
 		onSetEnabled: fn(),
@@ -116,10 +112,12 @@ export const Running = meta.story({
 
 /** While a change saves, no action of the row starts another one. */
 export const SavingAChange = meta.story({
-	args: { schedules: [schedule()], pending: true },
+	args: { schedules: [schedule()], pending: { scheduleId: schedule().id, action: "toggle" } },
 	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("button", { name: "Pause checking pull or merge requests" }),
+		).toHaveAttribute("aria-busy", "true");
 		for (const name of [
-			"Pause checking pull or merge requests",
 			"Edit the recurring check on pull or merge requests",
 			"Delete the recurring check on pull or merge requests",
 		]) {
@@ -281,7 +279,7 @@ export const EveryKindScheduled = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { loading: true },
+	args: { scheduleLoad: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("button", { name: "Start checking pull or merge requests" }),
@@ -290,7 +288,9 @@ export const Loading = meta.story({
 });
 
 export const Error = meta.story({
-	args: { isError: true },
+	args: {
+		scheduleLoad: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/could not load recurring checks/iu)).toBeVisible();
 		await expect(canvas.getByText(/keep running/iu)).toBeVisible();
@@ -334,7 +334,10 @@ export const RunLimitReached = meta.story({
 });
 
 export const RunStatusUnavailable = meta.story({
-	args: { schedules: [schedule()], isRunStatusError: true },
+	args: {
+		schedules: [schedule()],
+		runLoad: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load recent run statuses")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Pause checking/u })).toBeEnabled();

@@ -33,7 +33,6 @@ const runningJob: SyncJob = {
 const meta = preview.meta({
 	component: WorkspaceIntegrationOverviewCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		statusState: { status: "ready" },
 		workspaceSlug: "demo",

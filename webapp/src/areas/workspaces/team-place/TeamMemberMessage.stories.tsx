@@ -1,15 +1,12 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { MessageStatus } from "@/areas/mentor/conversation/MessageStatus";
-
 import { DELETED_QUESTION, FORMER_MEMBER, QUESTION, YOU } from "./fixtures";
 import { TeamMemberMessage } from "./TeamMemberMessage";
 
 const meta = preview.meta({
 	component: TeamMemberMessage,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { message: QUESTION },
 	decorators: [
 		(Story) => (
@@ -58,30 +55,19 @@ export const Deleted = meta.story({
 	},
 });
 
-/** The question waits for Hephaestus, with the personal conversation's status line and words. */
-export const AnswerQueued = meta.story({
-	render: (args) => (
-		<TeamMemberMessage {...args}>
-			<MessageStatus state={{ kind: "queued", next: true }} subject="Alan Turing's question" />
-		</TeamMemberMessage>
-	),
+/** The team sees that the answer is pending. No queue position is available. */
+export const WaitingForAnswer = meta.story({
+	args: { message: { ...QUESTION, answerState: "WAITING" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Queued. This is answered next.")).toBeVisible();
+		await expect(canvas.getByText(/Hephaestus has not answered yet/u)).toBeVisible();
 	},
 });
 
-/** The answer could not finish. The question stays, with the state text the route takes from the registry. */
-export const AnswerFailed = meta.story({
-	render: (args) => (
-		<TeamMemberMessage {...args}>
-			<MessageStatus
-				state={{ kind: "failed", reason: "Hephaestus could not finish this answer." }}
-				subject="Alan Turing's question"
-			/>
-		</TeamMemberMessage>
-	),
+/** The question stays in the discussion when Hephaestus cannot answer it. */
+export const NotAnswered = meta.story({
+	args: { message: { ...QUESTION, answerState: "NOT_ANSWERED" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Which user need/u)).toBeVisible();
-		await expect(canvas.getByText("Hephaestus could not finish this answer.")).toBeVisible();
+		await expect(canvas.getByText("Hephaestus did not answer this question.")).toBeVisible();
 	},
 });

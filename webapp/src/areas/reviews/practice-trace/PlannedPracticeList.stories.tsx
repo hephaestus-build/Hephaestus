@@ -53,7 +53,6 @@ function groupOf(heading: HTMLElement) {
 const meta = preview.meta({
 	component: PlannedPracticeList,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		elapsedMs: 300_000,
 		practices: [

@@ -1,6 +1,6 @@
 import { CircleCheckIcon, CircleDashedIcon, CircleSlashIcon, LoaderIcon } from "lucide-react";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /**
  * Where one row of Get started stands for the reader, in the words of a task list. Each comes from the

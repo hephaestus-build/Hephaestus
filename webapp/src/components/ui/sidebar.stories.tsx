@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { SIDEBAR_SHORTCUT } from "@/lib/keyboard-shortcuts";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -62,21 +63,18 @@ const meta = preview.meta({
 		SidebarSeparator,
 		SidebarTrigger,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "fullscreen" },
-	decorators: [
-		(Story, { viewMode }) =>
-			viewMode === "docs" ? (
-				<div className="relative h-[27rem] overflow-auto [&_[data-slot=sidebar-container]]:absolute [&_[data-slot=sidebar-container]]:h-full [&_[data-slot=sidebar-wrapper]]:min-h-full">
-					<Story />
-				</div>
-			) : (
-				<Story />
-			),
-	],
-	args: { collapsible: "icon" },
-	render: (args) => (
-		<SidebarProvider dir={args.dir}>
+	parameters: { layout: "fullscreen", controls: { include: ["side", "variant", "collapsible"] } },
+	argTypes: {
+		side: { options: ["left", "right"], control: "inline-radio" },
+		variant: { options: ["sidebar", "floating", "inset"], control: "inline-radio" },
+		collapsible: { options: ["icon", "offcanvas", "none"], control: "inline-radio" },
+	},
+	args: { collapsible: "icon", side: "left", variant: "sidebar" },
+	render: (args, { viewMode }) => (
+		<SidebarProvider
+			shortcut={viewMode === "story" ? SIDEBAR_SHORTCUT.keys[0] : undefined}
+			dir={args.dir}
+		>
 			<Workspace {...args} />
 		</SidebarProvider>
 	),
@@ -133,7 +131,6 @@ function Workspace({
 											<SidebarMenuItem key={label}>
 												<SidebarMenuButton
 													isActive={current === label}
-													aria-current={current === label ? "page" : undefined}
 													tooltip={label === "Reviews" ? "Reviews (3 unread)" : label}
 													render={<a href={href} />}
 													onClick={(event) => {
@@ -169,7 +166,7 @@ function Workspace({
 						<span className="font-medium">{current}</span>
 					</div>
 					<div className="mx-auto max-w-3xl space-y-3 px-5 py-6 sm:px-8">
-						<h1 className="type-display text-xl">{titles[current]}</h1>
+						<h1 className="text-xl type-display">{titles[current]}</h1>
 						{settings ? (
 							<p className="text-sm text-muted-foreground">
 								You see {showMerged ? "all pull requests" : "open pull requests"} in Activity.
@@ -239,17 +236,31 @@ export const DesktopNavigation = meta.story({
 	},
 });
 
-/** A cancelled trigger leaves both the sidebar and its observer alone. */
+const onOpenChange = fn();
+const railClick = fn();
+
+/** Compare a cancelled toggle with one that changes the panel. */
 export const TriggerEvents = meta.story({
-	tags: ["!dev", "!autodocs"],
-	play: async ({ mount, userEvent }) => {
-		const onOpenChange = fn();
-		const canvas = await mount(
-			<SidebarProvider onOpenChange={onOpenChange}>
-				<SidebarTrigger onClick={(event) => event.preventDefault()} aria-label="Cancelled toggle" />
-				<SidebarTrigger />
-			</SidebarProvider>,
-		);
+	args: { dir: "ltr" },
+	argTypes: { dir: { control: "inline-radio", options: ["ltr", "rtl"] } },
+	parameters: { controls: { include: ["dir"] } },
+	render: ({ dir }) => (
+		<SidebarProvider
+			dir={dir}
+			onOpenChange={onOpenChange}
+			className="relative min-h-24 items-center justify-center gap-6"
+		>
+			<SidebarTrigger onClick={(event) => event.preventDefault()} aria-label="Cancelled toggle" />
+			<SidebarRail className="start-4" aria-label="Collapse from edge" onClick={railClick} />
+			<SidebarRail
+				className="end-0"
+				aria-label="Keep panel open"
+				onClick={(event) => event.preventDefault()}
+			/>
+			<SidebarTrigger />
+		</SidebarProvider>
+	),
+	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Toggle sidebar" });
 		await userEvent.click(canvas.getByRole("button", { name: "Cancelled toggle" }));
 		await expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -259,12 +270,41 @@ export const TriggerEvents = meta.story({
 		await userEvent.click(trigger);
 		await expect(trigger).toHaveAttribute("aria-expanded", "true");
 		await expect(onOpenChange.mock.calls).toStrictEqual([[false], [true]]);
+		await userEvent.click(canvas.getByRole("button", { name: "Keep panel open" }));
+		await expect(trigger).toHaveAttribute("aria-expanded", "true");
+		await userEvent.click(canvas.getByRole("button", { name: "Collapse from edge" }));
+		await expect(railClick).toHaveBeenCalledOnce();
+		await expect(trigger).toHaveAttribute("aria-expanded", "false");
+	},
+});
+
+/** Only the shell takes the shortcut. A sidebar inside a page keeps its state. */
+export const EmbeddedKeepsItsState = meta.story({
+	render: () => (
+		<>
+			<SidebarProvider shortcut={SIDEBAR_SHORTCUT.keys[0]} className="min-h-0">
+				<SidebarTrigger />
+			</SidebarProvider>
+			<SidebarProvider className="min-h-0">
+				<SidebarTrigger aria-label="Toggle embedded navigation" />
+			</SidebarProvider>
+		</>
+	),
+	parameters: { controls: { disable: true }, docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.keyboard("{Control>}b{/Control}");
+		await expect(canvas.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
+		await expect(
+			canvas.getByRole("button", { name: "Toggle embedded navigation" }),
+		).toHaveAttribute("aria-expanded", "true");
 	},
 });
 
 /** A folded menu keeps the focused link and reveals its tooltip. */
 export const IconOnlyNavigation = meta.story({
-	tags: ["!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const nav = canvas.getByRole("navigation", { name: "Primary" });
 		const panel = nav.closest("[data-slot=sidebar]");
@@ -310,9 +350,10 @@ export const IconOnlyNavigation = meta.story({
 
 /** The mobile sheet traps focus and returns it to its trigger on close. */
 export const MobileNavigation = meta.story({
-	tags: ["!autodocs"],
+	parameters: { docs: { story: { inline: false, height: "32rem" } } },
+	args: { id: "mobile-navigation", className: "mobile-panel", ref: fn() },
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Toggle sidebar" });
 		await expect(trigger).toHaveAttribute("aria-expanded", "false");
 		await expect(canvas.queryByRole("navigation", { name: "Primary" })).toBeNull();
@@ -326,6 +367,9 @@ export const MobileNavigation = meta.story({
 		const close = sheet.getByRole("button", { name: "Close navigation" });
 		const settings = navigation.getByRole("link", { name: "Settings" });
 		await expect(dialog).toHaveAttribute("data-mobile", "true");
+		await expect(dialog).toHaveAttribute("id", "mobile-navigation");
+		await expect(dialog).toHaveClass("mobile-panel");
+		await expect(args.ref).toHaveBeenCalledWith(dialog);
 		await expect(dialog).toHaveAttribute("data-open");
 		await expect(trigger).toHaveAttribute("aria-expanded", "true");
 		await waitFor(async () => expect(close).toHaveFocus());
@@ -348,12 +392,17 @@ export const MobileNavigation = meta.story({
 		);
 		await userEvent.keyboard("{Control>}b{/Control}");
 		await waitFor(async () => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+
+		await userEvent.click(trigger);
+		const last = await screen.findByRole("dialog", { name: "Navigation" });
+		await userEvent.click(within(last).getByRole("button", { name: "Close navigation" }));
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		await expect(screen.queryByRole("dialog")).toBeNull();
 	},
 });
 
 /** Right-to-left navigation starts at the right edge and keeps its tab order. */
 export const RightToLeftNavigation = meta.story({
-	tags: ["!autodocs"],
 	args: { dir: "rtl", side: "right" },
 	play: async ({ canvas, userEvent }) => {
 		const nav = canvas.getByRole("navigation", { name: "Primary" });
@@ -372,7 +421,6 @@ export const RightToLeftNavigation = meta.story({
 
 /** Hidden links leave the tab order until the navigation reopens. */
 export const Offcanvas = meta.story({
-	tags: ["!autodocs"],
 	args: { collapsible: "offcanvas" },
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Toggle sidebar" });
@@ -391,7 +439,6 @@ export const Offcanvas = meta.story({
 
 /** Loading rows reserve the same space as the links without adding tab stops. */
 export const Loading = meta.story({
-	tags: ["!autodocs"],
 	render: (args) => (
 		<SidebarProvider dir={args.dir}>
 			<Workspace {...args} loading />
@@ -410,6 +457,5 @@ export const Loading = meta.story({
 /** The selected item and keyboard focus stay distinct on dark surfaces. */
 export const DarkMode = meta.story({
 	...DesktopNavigation.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });

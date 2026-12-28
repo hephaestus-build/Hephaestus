@@ -1,44 +1,37 @@
 import { formatDistanceStrict } from "date-fns";
-import { AlertCircleIcon, ChevronDownIcon, HistoryIcon } from "lucide-react";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { ChevronDownIcon, HistoryIcon } from "lucide-react";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
-import { cn } from "cn";
 import type { SyncJob, SyncJobProgress } from "@/api/types.gen";
-import { DotSeparator } from "@/components/common/DotSeparator";
-import { FOCUS_RING } from "@/components/common/focus";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { TablePagination } from "@/components/common/TablePagination";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { Pagination } from "@/components/ui/pagination";
+import { DotSeparator } from "@/components/ui/separator";
 import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+	TableSkeleton,
+	Table,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
+import { SyncErrorTip } from "./SyncErrorTip";
 
 import { jobDef, jobTriggerLabel, jobTypeLabel, phaseLabel } from "./sync-format";
 
 export interface WorkspaceSyncJobsTableProps {
 	jobs: SyncJob[];
 	followedJobId?: number;
-	loading?: boolean;
-	isError?: boolean;
-	error?: unknown;
-	onRetry?: () => void;
-	pending: boolean;
-	/** Reading the jobs again failed; the jobs last read stay, with the failure above them. */
-	refreshFailure?: RefreshFailure;
+	state: RetainedReadState;
 	page?: number;
 	totalPages?: number;
 	onPageChange?: (page: number) => void;
@@ -81,53 +74,37 @@ function hasProgressDetail(progress: SyncJobProgress): boolean {
 	);
 }
 
-/**
- * The last progress report the job persisted, as a labelled detail list.
- *
- * Deliberately absent: "Triggered by". `triggeredByUserId` ships on every manual job, but it is an
- * account id and this client has no endpoint that resolves one to a person — there is no account
- * lookup in the generated API at all. Rendering "Triggered by 42" would answer the accountability
- * question with a number the admin still has to go look up by hand, so the field stays unrendered.
- * The Type column already says *how* the job started; only *who* is missing.
- */
+// A manual run has a user ID, but the client cannot resolve it to a name here.
 function JobProgressPanel({ progress }: { progress: SyncJobProgress }) {
 	const { phase, currentStep, currentRepository, unitsCompleted, unitsTotal } = progress;
 	const hasUnits = unitsCompleted != null || unitsTotal != null;
 
 	return (
-		<dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1 bg-muted/30 px-2 py-2 text-sm">
-			{hasText(phase) && (
-				<>
-					<dt className="text-muted-foreground">Phase</dt>
-					<dd>
+		<div className="bg-muted/30 p-3">
+			<DescriptionList>
+				{hasText(phase) && (
+					<DescriptionListRow label="Phase">
 						<Badge variant="secondary">{phaseLabel(phase)}</Badge>
-					</dd>
-				</>
-			)}
-			{hasText(currentStep) && (
-				<>
-					<dt className="text-muted-foreground">Step</dt>
-					{/* The step is a whole sentence and the point of the panel, so it wraps here rather than
-					    truncating — the row above is where space is scarce, not this one. */}
-					<dd className="wrap-anywhere">{currentStep}</dd>
-				</>
-			)}
-			{hasText(currentRepository) && (
-				<>
-					<dt className="text-muted-foreground">Resource</dt>
-					<dd className="font-mono text-xs">{currentRepository}</dd>
-				</>
-			)}
-			{hasUnits && (
-				<>
-					<dt className="text-muted-foreground">Units in phase</dt>
-					<dd className="tabular-nums">
-						{(unitsCompleted == null ? undefined : formatNumber(unitsCompleted)) ?? "–"}
-						{unitsTotal != null && ` / ${formatNumber(unitsTotal)}`}
-					</dd>
-				</>
-			)}
-		</dl>
+					</DescriptionListRow>
+				)}
+				{hasText(currentStep) && (
+					<DescriptionListRow label="Step">{currentStep}</DescriptionListRow>
+				)}
+				{hasText(currentRepository) && (
+					<DescriptionListRow label="Resource">
+						<span className="font-mono text-xs">{currentRepository}</span>
+					</DescriptionListRow>
+				)}
+				{hasUnits && (
+					<DescriptionListRow label="Units in phase">
+						<span className="tabular-nums">
+							{unitsCompleted == null ? "–" : formatNumber(unitsCompleted)}
+							{unitsTotal != null && ` / ${formatNumber(unitsTotal)}`}
+						</span>
+					</DescriptionListRow>
+				)}
+			</DescriptionList>
+		</div>
 	);
 }
 
@@ -188,7 +165,7 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 			</TableCell>
 			<TableCell>
 				<StatusBadge def={jobDef(job)} wrap />
-				{followed && <span className="ml-2 text-xs text-muted-foreground">This run</span>}
+				{followed && <span className="ms-2 text-xs text-muted-foreground">This run</span>}
 			</TableCell>
 			{/* Type and trigger are one fact read as one phrase — "Reconciliation · scheduled" — not two
 			    columns, since the trigger would repeat the same word down every row of a scheduled connection. */}
@@ -203,25 +180,12 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 				<RelativeTime value={started} />
 			</TableCell>
 			<TableCell className="text-muted-foreground">{formatDuration(job)}</TableCell>
-			<TableCell numeric className="text-right text-muted-foreground">
+			<TableCell numeric className="text-muted-foreground">
 				{formatItems(job)}
 			</TableCell>
 			<TableCell className="text-right">
 				{hasText(job.errorSummary) && (
-					<HoverCard>
-						<HoverCardTrigger
-							render={
-								<button
-									type="button"
-									aria-label={`Show error for sync ${job.id}`}
-									className={cn("inline-flex cursor-help rounded-sm", FOCUS_RING)}
-								/>
-							}
-						>
-							<AlertCircleIcon className="size-4 text-destructive" aria-hidden />
-						</HoverCardTrigger>
-						<HoverCardContent className="w-80 wrap-anywhere">{job.errorSummary}</HoverCardContent>
-					</HoverCard>
+					<SyncErrorTip label={`Show error for sync ${job.id}`} message={job.errorSummary} />
 				)}
 			</TableCell>
 		</TableRow>
@@ -243,39 +207,36 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 	);
 }
 
+/** Inspect a sync run, its progress and any error. Use the exact start time to match a run to server logs. */
 export function WorkspaceSyncJobsTable({
 	jobs,
 	followedJobId,
-	loading = false,
-	isError = false,
-	error,
-	onRetry,
-	pending,
-	refreshFailure,
+	state,
 	page,
 	totalPages,
 	onPageChange,
 }: WorkspaceSyncJobsTableProps) {
-	if (isError) {
+	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				error={error}
+				error={state.error}
 				title="We could not load the sync history"
-				pending={pending}
-				onRetry={onRetry}
+				pending={state.pending}
+				onRetry={state.onRetry}
 			/>
 		);
 	}
 
-	if (loading) {
+	if (state.status === "loading") {
 		return (
-			<Table aria-label="Sync jobs">
+			<Table aria-busy aria-label="Sync jobs">
 				<JobsTableHeader />
-				<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={5} />
+				<TableSkeleton columns={SKELETON_COLUMNS} />
 			</Table>
 		);
 	}
 
+	const { refreshFailure } = state;
 	const refreshAlert = refreshFailure !== undefined && (
 		<QueryErrorAlert title="The sync history may be out of date" {...refreshFailure} />
 	);
@@ -284,17 +245,11 @@ export function WorkspaceSyncJobsTable({
 		return (
 			<div className="space-y-3">
 				{refreshAlert}
-				<Empty variant="outlined">
-					<EmptyHeader>
-						<EmptyMedia variant="icon">
-							<HistoryIcon />
-						</EmptyMedia>
-						<EmptyTitle>No syncs yet</EmptyTitle>
-						<EmptyDescription>
-							Initial syncs, reconciliations and manual triggers appear here as they run.
-						</EmptyDescription>
-					</EmptyHeader>
-				</Empty>
+				<EmptyState
+					icon={<HistoryIcon />}
+					title="No syncs yet"
+					description="Initial syncs, reconciliations and manual triggers appear here as they run."
+				/>
 			</div>
 		);
 	}
@@ -310,11 +265,11 @@ export function WorkspaceSyncJobsTable({
 			</Table>
 
 			{page != null && totalPages != null && onPageChange != null && (
-				<TablePagination
+				<Pagination
 					className="justify-end"
-					page={page}
-					totalPages={totalPages}
-					onPageChange={onPageChange}
+					page={page + 1}
+					pageCount={totalPages}
+					onPageChange={(next) => onPageChange(next - 1)}
 				/>
 			)}
 		</div>

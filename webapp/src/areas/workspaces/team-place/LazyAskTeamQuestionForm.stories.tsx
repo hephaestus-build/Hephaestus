@@ -10,7 +10,6 @@ import {
 const meta = preview.meta({
 	component: LazyAskTeamQuestionForm,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { text: "", onTextChange: fn(), onAsk: fn() },
 	decorators: [
 		(Story) => (

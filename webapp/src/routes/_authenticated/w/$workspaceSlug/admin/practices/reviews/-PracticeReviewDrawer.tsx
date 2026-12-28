@@ -1,5 +1,7 @@
 import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import {
 	getItemFactsOptions,
@@ -61,14 +63,14 @@ import {
 import { RefusalFixLink } from "@/areas/reviews/practice-trace/RefusalFixLink";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
-import { combineReadFailures, panelState } from "@/components/common/panel-state";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { AlertRegion } from "@/components/ui/alert";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 export interface PracticeReviewDrawerProps {
@@ -628,12 +630,23 @@ function PracticeLevelRead({
 		state = failure;
 	} else if (practicesQuery.data === undefined || optionsQuery.data === undefined) {
 		state = { status: "loading" };
+	} else if (practice === undefined) {
+		state = { status: "missing" };
 	} else {
 		state = {
 			status: "ready",
 			practice,
-			definitionOptions: optionsQuery.data,
-			groupName: groupsQuery.data?.find((group) => group.slug === practice?.groupSlug)?.name,
+			definition: (
+				<WorkspacePracticeDefinitionPreview
+					slug={practice.slug}
+					kind={practice.kind}
+					definition={currentDefinition(practice)}
+					version={practice.currentVersion.number}
+					options={optionsQuery.data}
+					headingLevel={4}
+				/>
+			),
+			groupName: groupsQuery.data?.find((group) => group.slug === practice.groupSlug)?.name,
 		};
 	}
 	return (

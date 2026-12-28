@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -15,8 +16,18 @@ const [bob] = workspaceMemberRows([unclaimedMember]);
  */
 const meta = preview.meta({
 	component: WorkspaceRemoveMemberDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onClose={args.onClose}>
+			{({ open, onClose }) => (
+				<WorkspaceRemoveMemberDialog
+					{...args}
+					member={open ? args.member : null}
+					onClose={onClose}
+				/>
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: { member: bob ?? null, onConfirm: fn(), onClose: fn() },
 });
 

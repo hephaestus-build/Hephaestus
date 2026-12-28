@@ -1,9 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { BrainCircuit } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
-import { DocLink } from "@/components/common/DocLink";
-import { definitionFor, type StatusDef } from "@/components/common/status-def";
+import { DocLink } from "@/components/patterns/details/DocLink";
+import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import type {
@@ -13,8 +12,8 @@ import type {
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
 import { purseCap } from "@/areas/ai-models/admin/usage/usage-utils";
-import type { LoadState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import type { LoadState } from "@/lib/panel-state";
 
 import { DataHandlingMark } from "@/areas/ai-models/vocabulary/DataHandlingMark";
 import {
@@ -30,11 +29,11 @@ import {
 	type PurposeStatus,
 	purposeStatus,
 } from "@/areas/ai-models/vocabulary/purpose-status-defs";
-import { StatusBadge } from "@/components/common/StatusBadge";
 import { AiMark } from "@/components/icons/AiMark";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
 	type DataHandlingTier,
 	DATA_HANDLING_DEFS,
@@ -50,7 +49,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { BudgetExhaustedAlert } from "./BudgetExhaustedAlert";
+import { BudgetExhaustedAlert } from "@/areas/ai-models/admin/usage/BudgetExhaustedAlert";
 import { ModelAssignmentEditor, modelOf } from "./ModelAssignmentEditor";
 
 export interface BindingTarget {
@@ -146,7 +145,6 @@ export function ModelAssignmentsPage({
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<BrainCircuit />}
 				title="AI models"
 				description={
 					<>

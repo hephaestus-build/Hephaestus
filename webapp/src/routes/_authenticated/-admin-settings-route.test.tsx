@@ -147,7 +147,7 @@ describe("silent mode", () => {
 		reads.answer = failed(503);
 		const { dialog, confirm } = await confirmTurnOff(user);
 		await screen.findByText("We could not verify the current instance settings");
-		await within(dialog).findByText(/The current settings could not be verified/u);
+		await within(dialog).findByText(/We could not verify the current settings/u);
 		expect(confirm).toHaveProperty("disabled", true);
 
 		reads.answer = ok(engaged(2));

@@ -44,6 +44,26 @@ describe("ThemeProvider", () => {
 		document.documentElement.className = "";
 	});
 
+	it("keeps a theme change inside one example when two share the page", () => {
+		document.documentElement.classList.add("light");
+		render(
+			<>
+				<ThemeProvider scope="subtree" defaultTheme="light">
+					<ThemeButtons />
+				</ThemeProvider>
+				<ThemeProvider scope="subtree" defaultTheme="light">
+					<span>Second example</span>
+				</ThemeProvider>
+			</>,
+		);
+		const button = screen.getByRole("button", { name: "Dark" });
+		fireEvent.click(button);
+		expect(button.closest(".dark")).not.toBeNull();
+		expect(screen.getByText("Second example").closest(".dark")).toBeNull();
+		expect(paintedTheme()).toBe("light");
+		expect(readThemeCookie(document.cookie)).toBeUndefined();
+	});
+
 	it("takes the theme from the cookie", () => {
 		setThemeCookie("dark");
 

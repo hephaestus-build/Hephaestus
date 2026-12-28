@@ -22,7 +22,6 @@ import { WorkspaceSyncFreshnessBanner } from "./WorkspaceSyncFreshnessBanner";
 const meta = preview.meta({
 	component: WorkspaceSyncFreshnessBanner,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 	// `onlineManager` is a module-level singleton, so a story that fakes offline must put it back or
 	// it leaks into every story that runs after it.
 	beforeEach: () => {

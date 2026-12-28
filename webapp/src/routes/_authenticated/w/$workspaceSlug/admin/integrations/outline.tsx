@@ -14,16 +14,15 @@ import {
 	OUTLINE_HEADING_ID,
 } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
-import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { OutlineIcon } from "@/components/icons/brand";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { PageBack, workspaceIntegrationsBackParent } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminHead } from "@/lib/page-title";
 
@@ -65,7 +64,7 @@ function OutlineIntegrationPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<OutlineIcon className="size-6" />}
+				back={<PageBack parent={workspaceIntegrationsBackParent(slug)} />}
 				title="Outline"
 				description="Mirror Outline collections so that Hephaestus can use their documents in its answers."
 			/>
@@ -111,9 +110,7 @@ function OutlineIntegrationPage() {
 					{hasConnection && (
 						<Card>
 							<CardHeader>
-								<WorkspaceIntegrationCardHeading>
-									Collection sync state
-								</WorkspaceIntegrationCardHeading>
+								<CardTitle render={<h2>Collection sync state</h2>} />
 							</CardHeader>
 							<CardContent>
 								<WorkspaceSyncResourcesTable {...outline.syncResourcesProps} />

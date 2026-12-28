@@ -8,19 +8,13 @@ import {
 	SCAN_ENTRY_DEFS,
 	SCAN_EXCLUSION_SENTENCES,
 } from "@/areas/reviews/vocabulary/scan-entry-defs";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor, type StatusDef } from "@/components/common/status-def";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { reviewReasonSentence } from "@/components/practice-vocabulary/review-status-defs";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import { Tree, TreeSkeleton } from "@/components/ui/tree";
 import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
 
 import { type CoverageTree, coverageTree, type NodeCoverage } from "./coverage-tree";
 
@@ -75,15 +69,12 @@ export function FileCoverageTree({
 	);
 	if (tree.items.length === 0 && wholeRepository.length === 0) {
 		return (
-			<Empty>
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<FolderXIcon aria-hidden />
-					</EmptyMedia>
-					<EmptyTitle>No files in this review</EmptyTitle>
-					<EmptyDescription>The review planned no practice for any file.</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				variant="plain"
+				icon={<FolderXIcon aria-hidden />}
+				title="No files in this review"
+				description="The review planned no practice for any file."
+			/>
 		);
 	}
 	return (

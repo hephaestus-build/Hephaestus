@@ -44,16 +44,15 @@ function SegmentedControl(…)
 const meta = preview.meta({
 	component: SegmentedControl,
 	subcomponents: { SegmentedControlItem },
-	tags: ["autodocs"],
 	args: { "aria-label": "Time range", defaultValue: "30", onValueChange: fn() },
 	render: (args) => …,
 });
 ```
 
-- **Checked:** `tags: ["autodocs"]` on the meta. The preview does not turn on autodocs for every file, and a primitive without a docs page has no page for the manifest.
+- The preview enables Autodocs for every story. The index check requires a Docs page for each component.
 - **Checked:** `subcomponents` names every other part that the primitive file exports. It is the anatomy: the docs page shows a props table for each part.
 - `meta.component` is the root part. Never name a wrapper or a harness there (DESIGN.md § Component contract).
-- **Checked:** a story with `globals: { theme: "dark" }`. Name it `DarkMode`. If it repeats a light example, set `tags: ["!dev", "!autodocs"]` to keep the visual test out of the sidebar and docs.
+- **Checked:** a story with `globals: { theme: "dark" }`. Name it `DarkMode`. Keep it visible beside the light example.
 - **Checked:** for a primitive that renders a UI SDK component that a person operates, a play that drives the keyboard: `checkPattern` from `@ui-sdk/core/testing`, `userEvent.keyboard` or `userEvent.tab`.
   `NOT_OPERATED` in the script names the components that take no input, such as `progress` and `separator`.
   Use `checkPattern(root, "<pattern>")` in `Default` where the SDK knows the pattern. It checks the roles, names, the single tab stop and every key of the pattern.

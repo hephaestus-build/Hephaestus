@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { combineReadFailures, panelState, readRetry } from "@/components/common/panel-state";
+import type { SlackConsentTarget } from "@/areas/connections/admin/integrations/slack-channels/consent-terms";
+import { combineReadFailures, panelState, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	createConnectionMutation,
@@ -15,10 +17,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 
 import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
-import type {
-	WorkspaceSlackChannelsSettingsProps,
-	SlackConsentTarget,
-} from "@/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings";
+import type { WorkspaceSlackChannelsSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings";
 import type { WorkspaceSlackConnectionSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import { useSlackConsentHistory } from "@/areas/connections/hooks/use-slack-consent-history";
@@ -29,8 +28,7 @@ import {
 } from "@/areas/connections/lib/disconnect-target";
 import { erasingPollInterval } from "@/areas/connections/lib/erasing-poll";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -53,8 +51,7 @@ export function useSlackIntegration(
 	// A failed refresh that can be retried keeps the connection this key last read, and what is open on
 	// it, beside the failure. A refusal withdraws it at once, before its entry is evicted, so nothing
 	// the connection owns stays actionable.
-	const connectionRetained =
-		catalogQuery.isRefetchError && queryErrorIsRetryable(catalogQuery.error);
+	const connectionRetained = catalogQuery.isRefetchError && problemIsRetryable(catalogQuery.error);
 	const catalog = !catalogQuery.isError || connectionRetained ? catalogQuery.data : undefined;
 	const entry = catalog?.find((e) => e.kind === "SLACK");
 	const connectionId = liveConnectionId(entry);
@@ -73,8 +70,6 @@ export function useSlackIntegration(
 		connectionId,
 		isConnectionActive,
 		nextAction: entry?.nextAction,
-		isConnectionLoading: isLoading,
-		connectionError: loadError,
 		connectionReads: [catalogQuery],
 		resourceNoun: "channel",
 		resourceNounPlural: "channels",
@@ -102,11 +97,7 @@ export function useSlackIntegration(
 		slackChannelsQuery.isError,
 		slackChannelsQuery.error,
 	);
-	// A retryable failed refresh keeps the channels this key last read, with the failure beside them.
-	// A refusal, or a read that never succeeded, shows none.
-	const channelsRetained =
-		slackChannelsQuery.isRefetchError && queryErrorIsRetryable(slackChannelsQuery.error);
-	const channelsFailed = slackChannelsQuery.isError && !channelsRetained;
+	const channels = retainedRead(slackChannelsQuery);
 
 	// The channels Slack lists for the picker are a separate read: its failure stays in the picker,
 	// and the monitored channels and the pasted-reference path do not depend on it.
@@ -343,19 +334,8 @@ export function useSlackIntegration(
 		connectionSettingsProps: connectionSettings(),
 		channelsSettingsProps: {
 			hasSlackConnection: isConnectionActive,
-			channels: isConnectionActive && !channelsFailed ? (slackChannelsQuery.data ?? []) : [],
-			loading: isConnectionActive && slackChannelsQuery.isLoading,
-			isError: isConnectionActive && channelsFailed,
-			error: slackChannelsQuery.error,
-			...readRetry(slackChannelsQuery),
-			refreshFailure:
-				isConnectionActive && channelsRetained
-					? {
-							error: slackChannelsQuery.error,
-
-							...readRetry(slackChannelsQuery),
-						}
-					: undefined,
+			channels: isConnectionActive ? (channels.data ?? []) : [],
+			state: isConnectionActive ? channels.state : { status: "ready" },
 			channelCandidates: candidatesQuery.isError ? [] : (candidatesQuery.data ?? []),
 			candidatesLoading: candidatesQuery.isLoading,
 			candidatesFailure: candidatesQuery.isError

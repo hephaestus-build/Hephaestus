@@ -8,9 +8,9 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
 import { parseGroupAdoptionPreview } from "@/areas/practices/admin/practices/catalog-adoption";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 import type { ResetToCatalogState } from "@/areas/practices/admin/practices/WorkspaceResetToCatalogDialog";
-import { combineReadFailures } from "@/components/common/panel-state";
+import { combineReadFailures } from "@/lib/panel-state";
+import { currentDefinition } from "@/lib/practice-definition";
 import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 
 import {

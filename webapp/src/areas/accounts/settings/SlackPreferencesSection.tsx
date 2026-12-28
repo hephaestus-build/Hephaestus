@@ -1,19 +1,13 @@
 import { type ReactNode, useState } from "react";
+import type { PanelState } from "@/lib/panel-state";
 
 import type { WorkspaceSlackPreferences } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { SlackIcon } from "@/components/icons/brand";
+import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -51,12 +45,8 @@ export interface SlackPreferencesSectionProps {
 	personalContextPendingSlugs?: ReadonlySet<string>;
 	/** Why a workspace's last withdrawal of the personal context did not apply. */
 	personalContextErrors?: ReadonlyMap<string, unknown>;
-	loading?: boolean;
-	isError?: boolean;
-	/** The thrown query error behind `isError`. */
-	error?: unknown;
-	onRetry?: () => void;
-	pending: boolean;
+	/** Failed refreshes keep cached rows so the reader can still withdraw access. */
+	state: PanelState<{ pending: boolean; onReload: () => void }>;
 }
 
 const NO_WORKSPACES: ReadonlySet<string> = new Set();
@@ -73,15 +63,12 @@ export function SlackPreferencesSection({
 	personalContextPendingSlugs = NO_WORKSPACES,
 	personalContextErrors = NO_ERRORS,
 	changedWorkspaceSlugs = NO_WORKSPACES,
-	loading = false,
-	isError = false,
-	error,
-	onRetry,
-	pending,
+	state,
 }: SlackPreferencesSectionProps) {
 	const rows = workspaces.map((workspace) => {
 		const { removed, slackAccountConnected, bindingRevision } = workspace;
-		const canAllow = !removed && slackAccountConnected && hasText(bindingRevision) && !isError;
+		const canAllow =
+			!removed && slackAccountConnected && hasText(bindingRevision) && state.status === "ready";
 		// Whatever happened to the connection, a grant that is left can be withdrawn.
 		const personalContext = workspace.personalContext.granted && (
 			<SlackPersonalContextField
@@ -100,11 +87,12 @@ export function SlackPreferencesSection({
 				canAllow={canAllow}
 				changed={changedWorkspaceSlugs.has(workspace.workspaceSlug)}
 				// A failed read has its own Retry above the rows.
-				onReload={isError ? undefined : onRetry}
-				reloading={pending}
-				isUpdating={updatingWorkspaceSlugs.has(workspace.workspaceSlug)}
+				reload={state.status === "ready" ? state : undefined}
+				update={{
+					pending: updatingWorkspaceSlugs.has(workspace.workspaceSlug),
+					onToggle: onToggleChannelMessages,
+				}}
 				personalContextPending={personalContextPendingSlugs.has(workspace.workspaceSlug)}
-				onToggleChannelMessages={onToggleChannelMessages}
 				personalContext={personalContext}
 			/>
 		);
@@ -113,25 +101,19 @@ export function SlackPreferencesSection({
 	// A rejected choice reports in its own row. The read after it can remove that row. A failed
 	// withdrawal needs no such place: its field goes only when the grant is gone.
 	const listed = new Set(workspaces.map(({ workspaceSlug }) => workspaceSlug));
-	const lostItsPlace = !loading && [...changedWorkspaceSlugs].some((slug) => !listed.has(slug));
+	const lostItsPlace =
+		state.status !== "loading" && [...changedWorkspaceSlugs].some((slug) => !listed.has(slug));
 
 	let body: ReactNode;
-	if (loading) {
+	if (state.status === "loading") {
 		body = <WorkspacePreferenceSkeleton />;
-	} else if (isError && rows.length === 0) {
-		body = (
-			<QueryErrorAlert
-				error={error}
-				title="We could not load your Slack preferences"
-				pending={pending}
-				onRetry={onRetry}
-			/>
-		);
+	} else if (state.status === "error" && rows.length === 0) {
+		body = <QueryErrorAlert title="We could not load your Slack preferences" {...state} />;
 	} else if (!isSlackLinked) {
 		body = (
 			<div className="space-y-3">
-				<ItemGroup>
-					<Item variant="outline" role="listitem">
+				<ItemGroup variant="outline">
+					<Item variant="row" role="listitem">
 						<ItemMedia variant="icon">
 							<SlackIcon />
 						</ItemMedia>
@@ -139,14 +121,13 @@ export function SlackPreferencesSection({
 							<ItemTitle>Slack is not connected</ItemTitle>
 							<ItemDescription>
 								{rows.length > 0
-									? "You can still turn off the use of your channel messages. Connect Slack again to allow them."
-									: "Connect Slack to manage your channel-message preference from Hephaestus."}
+									? "You can still turn this setting off. Reconnect Slack to turn it on."
+									: "Connect Slack to choose whether Hephaestus can use your channel messages."}
 							</ItemDescription>
 						</ItemContent>
 						<ItemActions>
 							{canConnectSlack ? (
 								<Button variant="outline" size="sm" onClick={onConnectSlack}>
-									<SlackIcon className="mr-1.5 size-3.5" />
 									Connect Slack
 								</Button>
 							) : (
@@ -160,8 +141,8 @@ export function SlackPreferencesSection({
 		);
 	} else if (workspaces.length === 0) {
 		body = (
-			<ItemGroup>
-				<Item variant="outline" role="listitem">
+			<ItemGroup variant="outline">
+				<Item variant="row" role="listitem">
 					<ItemMedia variant="icon">
 						<SlackIcon />
 					</ItemMedia>
@@ -171,7 +152,7 @@ export function SlackPreferencesSection({
 							<Badge variant="success">Connected</Badge>
 						</ItemTitle>
 						<ItemDescription>
-							None of your Hephaestus workspaces is connected to this Slack workspace.
+							This Slack workspace is not connected to any of your Hephaestus workspaces.
 						</ItemDescription>
 					</ItemContent>
 				</Item>
@@ -182,35 +163,21 @@ export function SlackPreferencesSection({
 	}
 
 	return (
-		<section className="space-y-4" aria-labelledby="slack-preferences-heading">
-			<div className="space-y-1">
-				<div className="flex items-center gap-2">
-					<SlackIcon className="size-5" />
-					<h2 id="slack-preferences-heading" className="type-display text-xl">
-						Slack
-					</h2>
-				</div>
-				<p className="text-sm text-muted-foreground">
-					Connect your Slack account, and choose whether Hephaestus can use your messages in
-					monitored channels.
-				</p>
-			</div>
-
+		<Section
+			title="Slack"
+			size="lg"
+			description="Choose whether Hephaestus can review your messages in monitored channels."
+		>
 			{lostItsPlace && (
 				<Alert urgent>
 					<AlertTitle>Your change was not saved. Check your Slack connection.</AlertTitle>
 				</Alert>
 			)}
-			{isError && rows.length > 0 && (
-				<QueryErrorAlert
-					error={error}
-					title="We could not refresh your Slack preferences"
-					pending={pending}
-					onRetry={onRetry}
-				/>
+			{state.status === "error" && rows.length > 0 && (
+				<QueryErrorAlert title="We could not refresh your Slack preferences" {...state} />
 			)}
 			{body}
-		</section>
+		</Section>
 	);
 }
 
@@ -247,26 +214,22 @@ function WorkspacePreferenceSkeleton() {
 
 interface WorkspacePreferenceRowProps {
 	workspace: WorkspaceSlackPreferences;
-	isUpdating: boolean;
+	update: { pending: boolean; onToggle: SlackPreferencesSectionProps["onToggleChannelMessages"] };
 	personalContextPending: boolean;
 	canAllow: boolean;
 	changed: boolean;
-	onReload?: () => void;
-	reloading: boolean;
-	onToggleChannelMessages: SlackPreferencesSectionProps["onToggleChannelMessages"];
+	reload?: Extract<SlackPreferencesSectionProps["state"], { status: "ready" }>;
 	/** The workspace's personal-context field, below its channel-message preference. */
 	personalContext: ReactNode;
 }
 
 function WorkspacePreferenceRow({
 	workspace,
-	isUpdating,
+	update,
 	personalContextPending,
 	canAllow,
 	changed,
-	onReload,
-	reloading,
-	onToggleChannelMessages,
+	reload,
 	personalContext,
 }: WorkspacePreferenceRowProps) {
 	const switchId = `slack-channel-messages-${workspace.workspaceSlug}`;
@@ -277,7 +240,7 @@ function WorkspacePreferenceRow({
 	const unverified =
 		!workspace.removed && workspace.slackAccountConnected && !hasText(workspace.bindingRevision);
 	// The workspace's own write ends with a read, which can still verify the connection.
-	const settling = isUpdating || personalContextPending;
+	const settling = update.pending || personalContextPending;
 	const refusalId = allowRefused && !(unverified && settling) ? `${switchId}-refusal` : undefined;
 
 	// Turning the toggle OFF *deletes* already-collected channel messages — irreversible, so it is
@@ -289,7 +252,7 @@ function WorkspacePreferenceRow({
 		details.cancel();
 		if (checked) {
 			if (canAllow && hasText(workspace.bindingRevision)) {
-				onToggleChannelMessages(workspace.workspaceSlug, true, workspace.bindingRevision);
+				update.onToggle(workspace.workspaceSlug, true, workspace.bindingRevision);
 			}
 			return;
 		}
@@ -328,9 +291,14 @@ function WorkspacePreferenceRow({
 						{unverified ? (
 							<>
 								You can still turn settings off. Reload your preferences before turning them on.
-								{onReload && (
-									<Button variant="outline" size="sm" pending={reloading} onClick={onReload}>
-										{reloading ? "Reloading…" : "Reload preferences"}
+								{reload && (
+									<Button
+										variant="outline"
+										size="sm"
+										pending={reload.pending}
+										onClick={reload.onReload}
+									>
+										{reload.pending ? "Reloading…" : "Reload preferences"}
 									</Button>
 								)}
 							</>
@@ -361,8 +329,8 @@ function WorkspacePreferenceRow({
 					aria-describedby={refusalId}
 					// Read-only and pending, not disabled: a confirmed turn-off gives focus back to this switch.
 					readOnly={allowRefused}
-					pending={isUpdating}
-					aria-busy={isUpdating}
+					pending={update.pending}
+					aria-busy={update.pending}
 					data-agent-hidden
 					data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the observations and feedback about you that came from them.`}
 				/>
@@ -370,18 +338,11 @@ function WorkspacePreferenceRow({
 
 			{personalContext}
 
-			<AlertDialog
-				open={confirmingOff}
-				onOpenChange={(open) => {
-					if (!open && !isUpdating) {
-						setConfirmingOff(false);
-					}
-				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Stop using your channel messages?</AlertDialogTitle>
-						<AlertDialogDescription>
+			<AlertDialog open={confirmingOff} onOpenChange={setConfirmingOff}>
+				<ConfirmDialogContent
+					title="Stop using your channel messages?"
+					description={
+						<>
 							Hephaestus will stop reading your messages in monitored channels of{" "}
 							{workspace.workspaceName}. It will{" "}
 							<strong>
@@ -389,22 +350,13 @@ function WorkspacePreferenceRow({
 								the observations and feedback about you that came from them
 							</strong>
 							. Your messages in Slack itself are untouched. You cannot undo this.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={isUpdating}>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							pending={isUpdating}
-							onClick={() => {
-								onToggleChannelMessages(workspace.workspaceSlug, false);
-								setConfirmingOff(false);
-							}}
-						>
-							Stop using and delete
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
+						</>
+					}
+					confirmLabel="Stop using and delete"
+					confirmVariant="destructive"
+					pending={update.pending}
+					onConfirm={() => update.onToggle(workspace.workspaceSlug, false)}
+				/>
 			</AlertDialog>
 		</div>
 	);
@@ -413,11 +365,11 @@ function WorkspacePreferenceRow({
 /** Who can make it possible again to allow channel messages, and how. */
 function refusalText({ removed, slackAccountConnected }: WorkspaceSlackPreferences): string {
 	if (removed) {
-		return "An admin of this workspace must connect Slack again before you can allow your channel messages.";
+		return "Ask a workspace admin to reconnect Slack before you can turn this setting on.";
 	}
 	return slackAccountConnected
-		? "Reload your preferences to allow your channel messages."
-		: "Connect Slack again to allow your channel messages.";
+		? "Reload your preferences to turn this setting on."
+		: "Reconnect Slack to turn this setting on.";
 }
 
 function channelCountText(count = 0): string {

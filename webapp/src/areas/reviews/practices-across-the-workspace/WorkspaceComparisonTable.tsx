@@ -12,6 +12,7 @@ import {
 } from "@/areas/reviews/vocabulary/PracticeTable";
 import type { StandingBasis } from "@/areas/reviews/vocabulary/standing-basis-defs";
 import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
+import { CurrentListItem } from "@/components/ui/current-list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell, TableHead } from "@/components/ui/table";
 
@@ -82,6 +83,7 @@ export function WorkspaceComparisonTable({
 				</p>
 			)}
 			<PracticeTableFrame
+				currentId={markedKey}
 				aria-label={label}
 				aria-describedby={nobodyYet ? reasonId : undefined}
 				columns={3}
@@ -99,10 +101,14 @@ export function WorkspaceComparisonTable({
 				rows={rows}
 				rowKey={(row) => row.key}
 				renderRow={(row) => (
-					<PracticeTableRow
-						open={row.key === openKey}
-						marked={row.key === markedKey}
-						link={{ ...rowLink(row), name: row.name }}
+					<CurrentListItem
+						itemId={row.key}
+						render={
+							<PracticeTableRow
+								open={row.key === openKey}
+								link={{ ...rowLink(row), name: row.name }}
+							/>
+						}
 					>
 						<SubjectCell
 							badge={
@@ -126,7 +132,7 @@ export function WorkspaceComparisonTable({
 								<WorkspaceSplitBar split={row.split} yourStanding={row.yourStanding} />
 							)}
 						</TableCell>
-					</PracticeTableRow>
+					</CurrentListItem>
 				)}
 				empty={{ icon: <ClipboardCheckIcon />, ...empty }}
 				loading={state.status === "loading"}

@@ -5,7 +5,6 @@ import { AskTeamQuestionForm, QUESTION_MAX_LENGTH } from "./AskTeamQuestionForm"
 
 const meta = preview.meta({
 	component: AskTeamQuestionForm,
-	tags: ["autodocs"],
 	args: { text: "", onTextChange: fn(), onAsk: fn() },
 });
 

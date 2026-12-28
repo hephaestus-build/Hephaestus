@@ -1,7 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { useState } from "react";
 import { beforeAll, assert, expect, it, vi } from "vitest";
+import { openConversationPanel } from "@/test/open-conversation-panel";
+import type { MainConversationProps } from "./-ConversationView";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
@@ -16,13 +19,33 @@ beforeAll(async () => {
 	await loadRouteCode("/w/acme/teams");
 }, ROUTE_RENDER_WAIT.timeout);
 
-// The conversation renders only while the panel is open, so this fails the panel the moment the
-// developer opens it.
+const failure = vi.hoisted(() => ({ always: true }));
 vi.mock("./-ConversationView", () => ({
-	MainConversation: () => {
-		throw new Error("Hephaestus conversation failed to render");
+	MainConversation: ({ pageContext, threadActions }: MainConversationProps) => {
+		if (failure.always) {
+			throw new Error("Conversation failed");
+		}
+		const thread = threadActions("test-thread");
+		return (
+			<>
+				{pageContext?.chip}
+				<button type="button" onClick={"onRead" in thread ? thread.onRead : undefined}>
+					Read replies
+				</button>
+			</>
+		);
 	},
-	ThreadConversation: () => null,
+	ThreadConversation: ({ parentEntryId }: { parentEntryId: string }) => {
+		const [failed, setFailed] = useState(false);
+		if (failed) {
+			throw new Error("Thread failed");
+		}
+		return (
+			<button type="button" onClick={() => setFailed(true)}>
+				Fail {parentEntryId}
+			</button>
+		);
+	},
 }));
 
 /**
@@ -33,15 +56,15 @@ async function toastSaying(text: string): Promise<HTMLElement> {
 	const elapsed = deferred();
 	// oxlint-disable-next-line no-restricted-globals -- the toast must outlive the frames in which a dismissed toast would leave
 	setTimeout(elapsed.resolve, 500);
-	await elapsed.promise;
+	await act(async () => elapsed.promise);
 	const toast = screen.getByText(text).closest<HTMLElement>("[data-slot=toast]");
 	assert(toast !== null, `"${text}" is not in a toast.`);
 	expect(toast.dataset.endingStyle).toBeUndefined();
 	return toast;
 }
 
-it("offers Retry, then a page load once Retry did not help, and goes when Hephaestus is back", async () => {
-	const user = userEvent.setup();
+function mountConversation(alwaysFail: boolean) {
+	failure.always = alwaysFail;
 	const ready: WorkspaceOnboarding = {
 		...workspaceOnboarding(),
 		aiOptions: [
@@ -55,23 +78,52 @@ it("offers Retry, then a page load once Retry did not help, and goes when Hephae
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(ready)),
 		...new ConversationFake("acme").handlers(),
 	);
-	renderRouteAtWithRouter("/w/acme/teams");
-	const openConversation = async () =>
-		user.click(await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT));
+	return renderRouteAtWithRouter("/w/acme/teams");
+}
 
-	await openConversation();
+it("retains the open thread and a removed page attachment across Retry", async () => {
+	const user = userEvent.setup();
+	mountConversation(false);
+	await openConversationPanel(user);
+	await user.click(
+		await screen.findByRole("button", { name: "Do not send this page with your message" }),
+	);
+	await user.click(screen.getByRole("button", { name: "Read replies" }));
+	await user.click(await screen.findByRole("button", { name: "Fail test-thread" }));
+	const error = await screen.findByRole("listitem", { name: "We could not open Ask Hephaestus." });
+	await user.click(within(error).getByRole("button", { name: "Retry" }));
+	await screen.findByRole("button", { name: "Fail test-thread" });
+	await user.click(screen.getByRole("button", { name: "Back to the conversation" }));
+	await screen.findByRole("button", { name: "Read replies" });
+	expect(screen.queryByText("From Teams")).toBeNull();
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("heading", { name: /^Ask Hephaestus/u })),
+	);
+});
+
+it("removes the retry action when its workspace leaves", async () => {
+	const user = userEvent.setup();
+	const view = mountConversation(true);
+	await openConversationPanel(user);
+	await screen.findByRole("listitem", { name: "We could not open Ask Hephaestus." });
+	await act(async () => view.router.navigate({ href: "/settings" }));
+	await waitFor(() => expect(screen.queryByText("We could not open Ask Hephaestus.")).toBeNull());
+});
+
+it("retries the panel and offers a reload if the same draft still cannot open", async () => {
+	const user = userEvent.setup();
+	mountConversation(true);
+	await openConversationPanel(user);
 	const first = await toastSaying("We could not open Ask Hephaestus.");
-	expect(screen.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull();
+	within(first).getByRole("button", { name: "Close message" });
 	// The page under it still works.
 	screen.getByRole("heading", { name: "Teams" });
 
-	// Retry renders the panel again: the header button is back and the message goes.
+	// Retry opens the same draft again.
 	await user.click(within(first).getByRole("button", { name: "Retry" }));
-	await screen.findByRole("button", { name: "Ask Hephaestus" });
+
 	await waitFor(() => expect(screen.queryByText("We could not open Ask Hephaestus.")).toBeNull());
 
-	// It fails again on open, so the message says Retry ran and offers a page load instead.
-	await openConversation();
 	const again = await toastSaying("Ask Hephaestus still could not open.");
 	within(again).getByRole("button", { name: "Reload page" });
 	expect(within(again).queryByRole("button", { name: "Retry" })).toBeNull();

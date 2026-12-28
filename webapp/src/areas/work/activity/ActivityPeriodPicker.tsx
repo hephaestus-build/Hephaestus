@@ -2,11 +2,11 @@ import { format, subMonths } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { useState } from "react";
 
-import { RangeControls } from "@/components/common/RangeControls";
-import { useNow } from "@/components/common/use-now";
+import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { Button } from "@/components/ui/button";
 import { Calendar, CalendarMonth, CalendarNavigation } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { useNow } from "@/hooks/use-now";
 import { fromDayParam, toDayParam } from "@/lib/date-range-search";
 
 import {

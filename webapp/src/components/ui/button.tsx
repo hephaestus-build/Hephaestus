@@ -1,13 +1,6 @@
 import { type ButtonActionDetails, Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import type {
-	ComponentProps,
-	FocusEvent,
-	KeyboardEvent,
-	MouseEvent,
-	PointerEvent,
-	ReactNode,
-} from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 
 import { cn } from "cn";
 import { Spinner } from "@/components/ui/spinner";
@@ -23,7 +16,7 @@ const FILLED_FOCUS =
 // A table cell sizes its column from the smallest width of its content. A label that may break
 // anywhere has a smallest width of one character. So in a cell the label stays on one line.
 const buttonVariants = cva(
-	"group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium wrap-anywhere whitespace-normal transition-[color,background-color,border-color,text-decoration-color,box-shadow,scale] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:pointer-events-none disabled:opacity-50 in-[td,th]:whitespace-nowrap aria-invalid:border-destructive motion-safe:active:scale-[0.97] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	"group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium wrap-anywhere whitespace-normal transition-[color,background-color,border-color,text-decoration-color,box-shadow,scale] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:pointer-events-none disabled:opacity-50 in-[td,th]:whitespace-nowrap aria-disabled:not-aria-busy:opacity-50 aria-invalid:border-destructive motion-safe:active:scale-[0.97] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 	{
 		variants: {
 			variant: {
@@ -76,14 +69,6 @@ const buttonVariants = cva(
 	},
 );
 
-function markPress(element: HTMLElement, pressed: boolean) {
-	// Browsers do not consistently match `:active` while Enter is held.
-	element.toggleAttribute(
-		"data-pressed",
-		pressed && !element.matches(":disabled, [aria-disabled=true]"),
-	);
-}
-
 /**
  * **Use it** to run one action. Start with a verb, such as “Save changes”.
  * **Not for** a list of actions. Use DropdownMenu. For navigation, pass a link to `render`.
@@ -115,45 +100,6 @@ function Button({
 		onClick?: (event: MouseEvent<HTMLButtonElement>, details: ButtonActionDetails) => void;
 	}) {
 	const showSpinner = usePendingSpinner(pending);
-	const pressEvents =
-		variant === "action"
-			? {
-					onPointerDown(event: PointerEvent<HTMLButtonElement>) {
-						props.onPointerDown?.(event);
-						if (event.button === 0 && !event.defaultPrevented) {
-							markPress(event.currentTarget, true);
-						}
-					},
-					onPointerUp(event: PointerEvent<HTMLButtonElement>) {
-						markPress(event.currentTarget, false);
-						props.onPointerUp?.(event);
-					},
-					onPointerLeave(event: PointerEvent<HTMLButtonElement>) {
-						markPress(event.currentTarget, false);
-						props.onPointerLeave?.(event);
-					},
-					onPointerCancel(event: PointerEvent<HTMLButtonElement>) {
-						markPress(event.currentTarget, false);
-						props.onPointerCancel?.(event);
-					},
-					onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-						props.onKeyDown?.(event);
-						if (!event.defaultPrevented && (event.key === "Enter" || event.key === " ")) {
-							markPress(event.currentTarget, true);
-						}
-					},
-					onKeyUp(event: KeyboardEvent<HTMLButtonElement>) {
-						if (event.key === "Enter" || event.key === " ") {
-							markPress(event.currentTarget, false);
-						}
-						props.onKeyUp?.(event);
-					},
-					onBlur(event: FocusEvent<HTMLButtonElement>) {
-						markPress(event.currentTarget, false);
-						props.onBlur?.(event);
-					},
-				}
-			: undefined;
 	return (
 		<ButtonPrimitive
 			className={cn(
@@ -175,7 +121,6 @@ function Button({
 			}
 			data-variant={variant}
 			{...props}
-			{...pressEvents}
 			// A press on a disabled button starts nothing, not even in a part that renders it: a tooltip
 			// trigger would take it as a press and keep the reason shut until the pointer left.
 			{...((disabled || pending) && { onPointerDown: undefined, onMouseDown: undefined })}

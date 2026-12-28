@@ -1,8 +1,8 @@
 import { PeopleIcon } from "@primer/octicons-react";
 import { cn } from "cn";
-import { definitionFor } from "@/components/common/status-def";
 import { GitLabUsersIcon } from "@/components/icons/gitlab-icons";
 import type { IconComponent } from "@/components/icons/provider-icons";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 import { capitalise } from "@/lib/text";
 

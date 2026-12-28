@@ -5,7 +5,7 @@ import { ITEM_KIND } from "@/lib/item-kinds";
 import { withProvider } from "@/stories/decorators";
 import { settledPopup } from "@/stories/overlay";
 
-import { statusValues } from "@/components/common/status-def";
+import { statusValues } from "@/components/patterns/status/status-def";
 import { PRACTICE_GROUP_STANDING_DEFS } from "./practice-group-standing-defs";
 import { StandingBadge } from "./StandingBadge";
 
@@ -16,7 +16,6 @@ import { StandingBadge } from "./StandingBadge";
 const meta = preview.meta({
 	component: StandingBadge,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { standing: "STRENGTH", scope: "group" },
 	decorators: [withProvider("GITHUB")],
 });
@@ -72,8 +71,8 @@ export const WithItsWork = meta.story({
 	args: { scope: "practice", support: fourPieces },
 	play: async ({ canvas }) => {
 		// No count beside the badge: it lives in the sentence, which a screen reader hears too.
-		const SR_ONLY = { ignore: "script, style, .sr-only" };
-		await expect(canvas.queryByText(/pieces? of work|pull requests/u, SR_ONLY)).toBeNull();
+		const CLOSED_TOOLTIP = { ignore: "script, style, [role=tooltip]" };
+		await expect(canvas.queryByText(/pieces? of work|pull requests/u, CLOSED_TOOLTIP)).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Going well" })).toHaveAccessibleDescription(
 			/11 pull requests were reviewed for this practice/u,
 		);
@@ -102,7 +101,9 @@ export const EarlyRead = meta.story({
 	args: { scope: "practice", support: { ...fourPieces, standingWork: 1, reviewedWork: 1 } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.queryByText(/pieces? of work|pull request/u, { ignore: "script, style, .sr-only" }),
+			canvas.queryByText(/pieces? of work|pull request/u, {
+				ignore: "script, style, [role=tooltip]",
+			}),
 		).toBeNull();
 		await userEvent.hover(canvas.getByRole("button", { name: "Going well" }));
 		const tooltip = await settledPopup();
@@ -126,8 +127,8 @@ export const OnGitLab = meta.story({
 });
 
 /**
- * A tap opens the sentence and a second tap closes it: the sentence is a popover, as every (i)
- * button's is, since a tooltip never opens on touch.
+ * A tap opens the sentence and a second tap closes it: a tap toggles this tooltip, where
+ * a plain tooltip stays closed on touch.
  */
 export const TapToRead = meta.story({
 	args: { scope: "practice", support: fourPieces },
@@ -136,10 +137,9 @@ export const TapToRead = meta.story({
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
 		const popup = await settledPopup();
 		await expect(popup).toHaveTextContent("11 pull requests were reviewed for this practice.");
-		await expect(badge).toHaveAttribute("aria-expanded", "true");
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
 		await waitFor(async () => {
-			await expect(document.querySelector("[data-slot='popover-content']")).toBeNull();
+			await expect(document.querySelector("[data-slot='tooltip-content'][data-open]")).toBeNull();
 		});
 	},
 });
@@ -154,7 +154,7 @@ export const EscapeCloses = meta.story({
 		await expect(await settledPopup()).toHaveTextContent("Read from your last 4 reviewed");
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => {
-			await expect(document.querySelector("[data-slot='popover-content']")).toBeNull();
+			await expect(document.querySelector("[data-slot='tooltip-content'][data-open]")).toBeNull();
 		});
 		await expect(badge).toHaveFocus();
 	},

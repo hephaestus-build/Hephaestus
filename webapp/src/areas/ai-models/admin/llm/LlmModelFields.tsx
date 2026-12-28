@@ -1,8 +1,8 @@
 import { AlertTriangle, ChevronDown, ChevronsUpDownIcon } from "lucide-react";
 import { useState } from "react";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import type { LlmModelLimits } from "@/api/types.gen";
-import { FactList } from "@/areas/accounts/auth/FactList";
 import {
 	type FieldErrors,
 	type LlmModelFormField,
@@ -16,13 +16,17 @@ import {
 	type ReasoningEffort,
 	type ReasoningEffortChoice,
 } from "@/areas/ai-models/lib/reasoning-effort";
-import { definitionFor, type StatusDefs, statusValues } from "@/components/common/status-def";
 import {
 	AI_MODEL_BRANDS,
 	AI_MODEL_BRAND_META,
 	type AiModelBrand,
 } from "@/components/icons/ai-model-brand-logos";
 import { AiMark } from "@/components/icons/AiMark";
+import {
+	definitionFor,
+	type StatusDefs,
+	statusValues,
+} from "@/components/patterns/status/status-def";
 import {
 	UNKNOWN_DATA_HANDLING_DEF,
 	DATA_HANDLING_DEFS,
@@ -58,6 +62,7 @@ import {
 } from "@/components/ui/select";
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { Switch } from "@/components/ui/switch";
+import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 
 import { PriceModeEditor, type PriceModeValue } from "./PriceModeEditor";
@@ -210,8 +215,6 @@ function FactChoice<TValue extends string>({
 	);
 }
 
-const formatTokens = (count: number) => count.toLocaleString("en-US");
-
 /** Where a limit's value comes from, and what the field does to it. */
 function limitHint(
 	value: number | undefined,
@@ -225,13 +228,13 @@ function limitHint(
 			return "You set this value. Clear it to use the provider's value, if it reports one.";
 		}
 		case "DISCOVERED": {
-			return `The provider reports ${formatTokens(value)}. Enter a value to override it.`;
+			return `The provider reports ${formatNumber(value)}. Enter a value to override it.`;
 		}
 		case "CATALOG": {
-			return `The provider's documentation states ${formatTokens(value)}. Enter a value to override it.`;
+			return `The provider's documentation states ${formatNumber(value)}. Enter a value to override it.`;
 		}
 		case "DERIVED": {
-			return `${formatTokens(value)}: a quarter of the context window, at most 16,384. Enter a value to override it.`;
+			return `${formatNumber(value)}: a quarter of the context window, at most 16,384. Enter a value to override it.`;
 		}
 	}
 }
@@ -510,11 +513,15 @@ export function LlmModelFields({
 							Choose who operates this model to declare it.
 						</p>
 					) : (
-						<FactList
-							facts={
-								definitionFor(DATA_HANDLING_DEFS, previewTier, UNKNOWN_DATA_HANDLING_DEF).facts
-							}
-						/>
+						<DescriptionList variant="stacked">
+							{definitionFor(DATA_HANDLING_DEFS, previewTier, UNKNOWN_DATA_HANDLING_DEF).facts.map(
+								({ icon: Icon, term, detail }) => (
+									<DescriptionListRow key={term} icon={<Icon />} label={term}>
+										{detail}
+									</DescriptionListRow>
+								),
+							)}
+						</DescriptionList>
 					)}
 				</div>
 			</FieldSet>
@@ -583,13 +590,7 @@ export function LlmModelFields({
 								<SelectTrigger id={`${idPrefix}-reasoning-effort`}>
 									<SelectValue />
 								</SelectTrigger>
-								<SelectContent aria-labelledby={`${idPrefix}-reasoning-effort-label`}>
-									{REASONING_EFFORT_CHOICES.map((choice) => (
-										<SelectItem key={choice.value} value={choice.value}>
-											{choice.label}
-										</SelectItem>
-									))}
-								</SelectContent>
+								<SelectContent aria-labelledby={`${idPrefix}-reasoning-effort-label`} />
 							</Select>
 							<FieldDescription>
 								Provider default sends no effort setting. Supported levels and defaults depend on

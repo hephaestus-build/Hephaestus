@@ -135,7 +135,13 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
                     workspaceId);
             return;
         }
-        workspaces.linkOrganization(workspaceId, organizationId);
+        if (!workspaces.linkOrganization(workspaceId, organizationId)) {
+            log.info(
+                    "Skipped organization link: reason=workspaceTakesNoLink, orgId={}, workspaceId={}",
+                    organizationId,
+                    workspaceId);
+            return;
+        }
         log.debug("Linked organization to workspace: orgId={}, workspaceId={}", organizationId, workspaceId);
     }
 }

@@ -1,3 +1,4 @@
+import { keepFocus } from "@ui-sdk/core";
 import { GripVertical } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
@@ -30,15 +31,15 @@ export interface SortableCatalogEntry {
 	slug: string;
 }
 
-/** Restores focus to the control that started a move, after the move remounts it. */
-export type ActionTriggerRef = (node: HTMLButtonElement | null) => void;
-
 /**
  * A menu that calls these renders outside the row, with `container`. UI SDK's `move` puts focus back
  * on the control at the same place in the moved row, and counts the items of a menu open in the row,
  * which are gone once the menu closes.
  */
 export interface CatalogMoveActions {
+	/** Attach to the actions button and the menu content. A move can replace the button. */
+	triggerRef: (node: HTMLButtonElement | null) => void;
+	finalFocus: () => HTMLButtonElement | null;
 	canMoveDown: boolean;
 	canMoveUp: boolean;
 	moveDown: () => void;
@@ -69,17 +70,9 @@ export interface SortableCatalogTreeProps<
 	onPlaceEntry: (entrySlug: string, groupSlug: string | null, position: number) => void;
 	renderGroupLeading?: (group: TGroup) => ReactNode;
 	renderGroupMeta?: (group: TGroup) => ReactNode;
-	renderGroupActions: (
-		group: TGroup,
-		actions: CatalogMoveActions,
-		actionTriggerRef: ActionTriggerRef,
-	) => ReactNode;
+	renderGroupActions: (group: TGroup, actions: CatalogMoveActions) => ReactNode;
 	renderEntryContent: (entry: TEntry) => ReactNode;
-	renderEntryActions: (
-		entry: TEntry,
-		actions: CatalogEntryMoveActions,
-		actionTriggerRef: ActionTriggerRef,
-	) => ReactNode;
+	renderEntryActions: (entry: TEntry, actions: CatalogEntryMoveActions) => ReactNode;
 	getEmptyLabel: (groupSlug: string | null, total: number) => ReactNode;
 	unassignedLabel?: string;
 }
@@ -118,9 +111,8 @@ export function SortableCatalogTree<
 }: SortableCatalogTreeProps<TGroup, TEntry>) {
 	const [collapsedGroups, setCollapsedGroups] = useState<readonly string[]>([]);
 	// The control that started a move, until the move's save settles. `sawSave` tells a render that
-	// has not yet seen the save start from one that sees it end. `menu` is the actions menu that
-	// started a menu move.
-	const focusAfterMove = useRef<{ key: string; sawSave: boolean; menu: Element | null } | null>(
+	// has not yet seen the save start from one that sees it end.
+	const focusAfterMove = useRef<{ key: string; sawSave: boolean; node?: HTMLButtonElement } | null>(
 		null,
 	);
 	const instructionsId = useId();
@@ -169,7 +161,6 @@ export function SortableCatalogTree<
 			focusAfterMove.current = {
 				key: `${source === "menu" ? "action" : "grip"}:${kind}:${slug}`,
 				sawSave: false,
-				menu: source === "menu" ? (document.activeElement?.closest('[role="menu"]') ?? null) : null,
 			};
 		}
 	};
@@ -190,20 +181,20 @@ export function SortableCatalogTree<
 			if (saving) {
 				target.sawSave = true;
 			}
-			const active = document.activeElement;
-			// The menu that started the move closes with focus inside it, and a closed one leaves focus
-			// on the document. Focus in any other menu belongs to the reader.
-			const lost =
-				active === null ||
-				active === document.body ||
-				(target.menu !== null && target.menu.contains(active));
-			if (lost && !node.disabled) {
-				node.focus();
-			}
+			target.node = node;
+			keepFocus(() => (node.isConnected && !node.disabled ? node : undefined));
 			if (!saving && target.sawSave) {
 				focusAfterMove.current = null;
 			}
 		};
+
+	const menuFocus = (key: string, saving: boolean) => ({
+		triggerRef: registerFocusTarget(key, saving),
+		finalFocus: () => {
+			const target = focusAfterMove.current;
+			return target?.key === key ? (target.node ?? null) : null;
+		},
+	});
 
 	return (
 		<catalogOrder.Root
@@ -300,32 +291,29 @@ export function SortableCatalogTree<
 										)}
 										{renderEntryContent(entry)}
 										<ItemActions className="ml-auto">
-											{renderEntryActions(
-												entry,
-												{
-													canMoveUp,
-													canMoveDown,
-													moveUp: () => {
-														if (canMoveUp) {
-															moveEntry(slug, source, index - 1);
-														}
-													},
-													moveDown: () => {
-														if (canMoveDown) {
-															moveEntry(slug, source, index + 1);
-														}
-													},
-													currentGroupSlug,
-													canMoveTo,
-													moveTo: (destination) => {
-														if (canMoveTo(destination)) {
-															const bucket = bucketOf(destination);
-															moveEntry(slug, bucket, entryLists[bucket]?.length ?? 0);
-														}
-													},
+											{renderEntryActions(entry, {
+												...menuFocus(`action:entry:${slug}`, saving),
+												canMoveUp,
+												canMoveDown,
+												moveUp: () => {
+													if (canMoveUp) {
+														moveEntry(slug, source, index - 1);
+													}
 												},
-												registerFocusTarget(`action:entry:${slug}`, saving),
-											)}
+												moveDown: () => {
+													if (canMoveDown) {
+														moveEntry(slug, source, index + 1);
+													}
+												},
+												currentGroupSlug,
+												canMoveTo,
+												moveTo: (destination) => {
+													if (canMoveTo(destination)) {
+														const bucket = bucketOf(destination);
+														moveEntry(slug, bucket, entryLists[bucket]?.length ?? 0);
+													}
+												},
+											})}
 										</ItemActions>
 									</catalogOrder.Entry>
 								);
@@ -414,24 +402,21 @@ export function SortableCatalogTree<
 												</span>
 											</AccordionTrigger>
 											<div className="ml-auto flex items-center gap-2">
-												{renderGroupActions(
-													group,
-													{
-														canMoveUp,
-														canMoveDown,
-														moveUp: () => {
-															if (canMoveUp) {
-																moveGroup(slug, index - 1);
-															}
-														},
-														moveDown: () => {
-															if (canMoveDown) {
-																moveGroup(slug, index + 1);
-															}
-														},
+												{renderGroupActions(group, {
+													...menuFocus(`action:group:${slug}`, disabled),
+													canMoveUp,
+													canMoveDown,
+													moveUp: () => {
+														if (canMoveUp) {
+															moveGroup(slug, index - 1);
+														}
 													},
-													registerFocusTarget(`action:group:${slug}`, disabled),
-												)}
+													moveDown: () => {
+														if (canMoveDown) {
+															moveGroup(slug, index + 1);
+														}
+													},
+												})}
 											</div>
 										</div>
 										<AccordionContent

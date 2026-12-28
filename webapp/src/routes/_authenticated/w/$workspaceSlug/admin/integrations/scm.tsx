@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { WebhookIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
+import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
@@ -12,7 +12,6 @@ import { isActiveSyncJob } from "@/areas/connections/admin/integrations/sync-for
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
 import { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
-import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
 import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceRepositoriesSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoriesSettings";
@@ -26,21 +25,20 @@ import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrati
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useScmIntegration } from "@/areas/connections/hooks/use-scm-integration";
 import { scmProviderOf } from "@/areas/connections/lib/scm-provider";
-import { OutboundMark } from "@/components/common/outbound-link";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { useRetryView } from "@/components/common/use-retry-view";
-import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageBack, workspaceIntegrationsBackParent } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { OutboundMark } from "@/components/ui/inline-link";
+import { useRetryView } from "@/hooks/use-retry-view";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 
 import { useConnectResult } from "./-connect-result";
 import { connectResultSearch } from "./-connect-result-search";
 
-const SCM_ICONS = { GITHUB: GitHubIcon, GITLAB: GitLabIcon };
 const SYNC_HISTORY_ID = "scm-sync-history";
 
 // The status and history reads can arrive in either order. The same run cannot go backwards.
@@ -131,8 +129,8 @@ function ScmIntegrationPage() {
 	// Only GitHub connects at the provider. GitLab connects with a token on this page.
 	useConnectResult("GitHub", search, scm.connectionStored);
 	const { syncStatusHeaderProps: header, jobHistoryProps: history, connectionId } = scm;
-	const canReadRun = !header.error || queryErrorIsRetryable(header.error.cause);
-	const status = header.error ? undefined : header.status;
+	const canReadRun = header.state.status !== "error" || problemIsRetryable(header.state.error);
+	const status = header.state.status === "error" ? undefined : header.status;
 	const knownJob = receipt.connectionId === connectionId ? receipt.job : undefined;
 	const followedJob = canReadRun ? followSyncJob(knownJob, status, history.jobs) : undefined;
 	if (receipt.connectionId !== connectionId || receipt.job !== followedJob) {
@@ -141,13 +139,13 @@ function ScmIntegrationPage() {
 
 	let runDetails: string | undefined;
 	if (followedJob) {
-		if (header.error) {
+		if (header.state.status === "error") {
 			runDetails = "Details could not load. Status unconfirmed.";
-		} else if (history.isError || history.refreshFailure) {
+		} else if (retainedReadFailure(history.state)) {
 			runDetails = "Details could not load.";
 		} else if (
-			!history.loading &&
-			!header.triggeringType &&
+			history.state.status === "ready" &&
+			(header.pendingCommand == null || header.pendingCommand === "CANCEL") &&
 			!history.jobs.some((job) => job.id === followedJob.id)
 		) {
 			runDetails = "This run is outside this page.";
@@ -155,10 +153,9 @@ function ScmIntegrationPage() {
 	}
 	const cleanupId = cleanupConnection ?? scm.cleanupConnectionId;
 	const { kind, label, hasConnection, isConnectionActive, isManagedAtProvider } = scm;
-	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
 
 	// A Retry holds what the reads showed, never the actions: a sync or cancel answers while it runs.
-	const { triggeringType, isCancelling, onSync, onBackfill, onCancel, ...headerReads } = header;
+	const { pendingCommand, onSync, onBackfill, onCancel, ...headerReads } = header;
 	const { view: shownHeader, failure: headerRetry } = useRetryView(
 		slug,
 		{
@@ -174,7 +171,7 @@ function ScmIntegrationPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<ProviderIcon className="size-6" />}
+				back={<PageBack parent={workspaceIntegrationsBackParent(slug)} />}
 				title={label}
 				description={`Connection health, repositories and sync activity for this workspace’s ${label} connection.`}
 			/>
@@ -200,13 +197,19 @@ function ScmIntegrationPage() {
 					) : undefined
 				}
 				{...shownHeader.header}
-				triggeringType={triggeringType}
-				isCancelling={isCancelling}
+				pendingCommand={pendingCommand}
 				onSync={onSync}
 				onBackfill={onBackfill}
 				onCancel={onCancel}
-				pending={headerRetry?.pending ?? false}
-				onRetry={headerRetry?.onRetry}
+				state={
+					shownHeader.header.state.status === "error" && headerRetry
+						? {
+								...shownHeader.header.state,
+								pending: headerRetry.pending,
+								onRetry: headerRetry.onRetry,
+							}
+						: shownHeader.header.state
+				}
 				syncRun={shownHeader.syncRun}
 			/>
 
@@ -228,7 +231,7 @@ function ScmIntegrationPage() {
 			{hasConnection && (
 				<Card>
 					<CardHeader>
-						<WorkspaceIntegrationCardHeading>Repository sync state</WorkspaceIntegrationCardHeading>
+						<CardTitle render={<h2>Repository sync state</h2>} />
 					</CardHeader>
 					<CardContent>
 						<WorkspaceSyncResourcesTable

@@ -276,7 +276,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
     }
 
     private void turnOn() {
-        jdbc.update("INSERT INTO instance_settings (id, public_usage_allowed)"
+        jdbc.update("INSERT INTO public_usage_policy (id, public_usage_allowed)"
                 + " VALUES (1, true) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = true");
     }
 
@@ -324,7 +324,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
 
     /** An admin's switch change, committed at once; like every settings change, it raises the row's version. */
     private void switchPublicUsage(boolean on) {
-        jdbc.update("UPDATE instance_settings SET public_usage_allowed = ?, version = version + 1 WHERE id = 1", on);
+        jdbc.update("UPDATE public_usage_policy SET public_usage_allowed = ?, version = version + 1 WHERE id = 1", on);
     }
 
     /**

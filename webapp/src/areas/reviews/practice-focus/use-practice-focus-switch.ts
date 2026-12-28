@@ -1,6 +1,6 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 
-import { detailStackKey } from "@/components/layout/detail-drawer/detail-stack";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 
 import {
 	focusSwitchHistory,
@@ -12,7 +12,7 @@ import {
 export interface PracticeFocusSwitch {
 	/** The same group or practice in the reader's own Practice profile. */
 	toProfile: (focus: PracticeFocus) => void;
-	/** The same group, with the practice marked, on Practices across the workspace. */
+	/** The same group, with the practice marked, on Workspace practices. */
 	toWorkspace: (focus: PracticeFocus) => void;
 }
 

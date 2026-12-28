@@ -1,11 +1,11 @@
 import type { ReactElement, ReactNode } from "react";
 
-import { HIT_AREA_24 } from "@/components/common/focus";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { HIT_AREA_24 } from "@/components/ui/focus";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 
 export interface OwnTeamProject {
 	id: string;

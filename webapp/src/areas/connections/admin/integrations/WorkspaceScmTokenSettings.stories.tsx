@@ -11,7 +11,6 @@ import { SCM_CONNECTION_HEADING_ID, WorkspaceScmTokenSettings } from "./Workspac
 const meta = preview.meta({
 	component: WorkspaceScmTokenSettings,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		providerLabel: "GitHub",
 		pending: false,
@@ -166,7 +165,10 @@ export const FailedReplacementKeepsDraft = meta.story({
 	play: async ({ args, canvas }) => {
 		const input = canvas.getByLabelText("New personal access token");
 		await userEvent.type(input, "replacement-token");
+		await userEvent.click(canvas.getByRole("button", { name: "Show token" }));
+		await expect(input).toHaveAttribute("type", "text");
 		await userEvent.click(canvas.getByRole("button", { name: "Replace token" }));
+		await expect(input).toHaveAttribute("type", "password");
 		await expect(args.onSave).toHaveBeenCalledWith("replacement-token");
 		await expect(input).toHaveValue("replacement-token");
 		await expect(

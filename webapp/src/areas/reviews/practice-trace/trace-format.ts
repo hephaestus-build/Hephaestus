@@ -1,5 +1,5 @@
 import type { ItemEvent, ReviewRequestOutcome } from "@/api/types.gen";
-import type { ReviewSectionId } from "@/areas/practices/admin/practices/review/review-sections";
+import type { ReviewSectionId } from "@/components/practice-vocabulary/practice-setup-address";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 
 export type FoundBy = ItemEvent["foundBy"];

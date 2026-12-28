@@ -22,7 +22,6 @@ import { AllPracticeGroupsTable } from "./AllPracticeGroupsTable";
 const meta = preview.meta({
 	decorators: [withProvider("GITHUB")],
 	component: AllPracticeGroupsTable,
-	tags: ["autodocs"],
 	args: {
 		groups,
 		standings: groupStandings,
@@ -102,6 +101,7 @@ export const PracticeGroupInfo = meta.story({
 		canvas.getByRole("button", { name: /Standing/u }).focus();
 		await userEvent.tab();
 		await expect(button).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
 		const panel = await screen.findByRole("dialog", { name: "About practice groups" });
 		await expect(panel).toHaveTextContent("A practice group is a named set of related practices.");
 	},

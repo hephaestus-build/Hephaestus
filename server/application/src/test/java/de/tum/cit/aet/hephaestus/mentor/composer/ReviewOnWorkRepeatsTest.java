@@ -35,8 +35,7 @@ public class ReviewOnWorkRepeatsTest {
                     List.of(
                             new Evidence.Problem("p1", List.of(LINE, LINE), DROPPED),
                             new Evidence.Problem("p2", List.of(LINE), "scheme-1:" + "a".repeat(64)),
-                            new Evidence.Problem("p3", List.of(LINE), null)),
-                    List.of()));
+                            new Evidence.Problem("p3", List.of(LINE), null))));
     private static final String FIRST =
             "The new catch returns null and records nothing. Record or rethrow the failure so it stays visible.";
     private static final String EARLIER = "This catch hides the failure. Record it so the cause is not lost.";
@@ -327,11 +326,7 @@ public class ReviewOnWorkRepeatsTest {
         var results = Map.of(
                 "r1",
                 new Evidence.Result(
-                        practice,
-                        false,
-                        "NOT_MET",
-                        List.of(new Evidence.Problem("p1", List.of(LINE), identity)),
-                        List.of()));
+                        practice, false, "NOT_MET", List.of(new Evidence.Problem("p1", List.of(LINE), identity))));
         var draft = draft();
         note(draft, "p1", 0, FIRST);
         var review = ReviewOnWork.read(draft, results, true, Map.of());

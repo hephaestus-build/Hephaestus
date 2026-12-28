@@ -6,7 +6,6 @@ import { PriceModeEditor } from "./PriceModeEditor";
 const meta = preview.meta({
 	component: PriceModeEditor,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		audience: "instance",
 		idPrefix: "story-price",

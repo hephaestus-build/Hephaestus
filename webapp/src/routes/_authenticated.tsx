@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { lazy } from "react";
 
-import { PageSkeleton } from "@/components/layout/PageSkeleton";
+import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { useBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
 import { browserHasModelContext } from "@/lib/page-tools/model-context";
 import { useAuth } from "@/runtime/auth/AuthContext";

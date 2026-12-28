@@ -16,7 +16,7 @@ import type { PracticeProposal } from "@/api/types.gen";
 import { PracticeDeletionChangedDialog } from "@/areas/practices/admin/practices/PracticeDeletionChangedDialog";
 import { WorkspacePracticeProposals } from "@/areas/practices/admin/practices/WorkspacePracticeProposals";
 import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
-import { panelState } from "@/components/common/panel-state";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import {

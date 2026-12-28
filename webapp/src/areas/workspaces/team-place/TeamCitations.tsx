@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import { InlineLink } from "@/components/common/InlineLink";
+import { InlineLink } from "@/components/ui/inline-link";
 
 import type { TeamAnchor, TeamCitation } from "./team-place-entries";
 

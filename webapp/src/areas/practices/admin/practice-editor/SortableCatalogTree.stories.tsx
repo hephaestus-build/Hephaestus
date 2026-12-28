@@ -202,11 +202,11 @@ function CatalogTreeHarness({
 					);
 				}}
 				onPlaceEntry={place}
-				renderGroupActions={(group, move, actionTriggerRef) => (
+				renderGroupActions={(group, move) => (
 					<Button
 						variant="outline"
 						size="sm"
-						ref={actionTriggerRef}
+						ref={move.triggerRef}
 						aria-disabled={!move.canMoveDown}
 						aria-label={`Group down: ${group.name}`}
 						onClick={move.moveDown}
@@ -215,12 +215,12 @@ function CatalogTreeHarness({
 					</Button>
 				)}
 				renderEntryContent={(entry) => <span className="min-w-0 truncate">{entry.name}</span>}
-				renderEntryActions={(entry, move, actionTriggerRef) => (
+				renderEntryActions={(entry, move) => (
 					<DropdownMenu>
 						<DropdownMenuTrigger
 							render={
 								<Button
-									ref={actionTriggerRef}
+									ref={move.triggerRef}
 									variant="ghost"
 									size="sm"
 									aria-label={`More actions for ${entry.name}`}
@@ -230,7 +230,7 @@ function CatalogTreeHarness({
 							Actions
 						</DropdownMenuTrigger>
 						{/* Outside the row: `CatalogMoveActions` says why. */}
-						<DropdownMenuContent align="end" container={document.body}>
+						<DropdownMenuContent align="end" container={document.body} finalFocus={move.finalFocus}>
 							<DropdownMenuItem aria-disabled={!move.canMoveUp} onSelect={move.moveUp}>
 								Move up
 							</DropdownMenuItem>
@@ -265,11 +265,44 @@ function CatalogTreeHarness({
 	);
 }
 
-/** No `autodocs`: these stories render a harness, whose props would be published as the API. */
 const meta = preview.meta({
 	component: CatalogTreeHarness,
-	parameters: { layout: "padded" },
-	args: { onPlaceEntry: fn(), onReorderGroups: fn() },
+	parameters: {
+		docs: {
+			description: {
+				component:
+					"Drag a practice or use its actions menu to change its position or group. Try a move while another change is saving to see which destinations stay available.",
+			},
+		},
+		layout: "padded",
+		controls: { include: ["holdSave", "rejectPlacement", "disabledEntries", "disabledGroups"] },
+	},
+	argTypes: {
+		holdSave: { control: "boolean", description: "Keep a move pending until you finish the save." },
+		rejectPlacement: { control: "boolean", description: "Reject the move and restore the row." },
+		disabledEntries: {
+			control: {
+				type: "check",
+				labels: Object.fromEntries(entries.map(({ slug, name }) => [slug, name])),
+			},
+			options: entries.map(({ slug }) => slug),
+		},
+		disabledGroups: {
+			control: {
+				type: "inline-check",
+				labels: Object.fromEntries(groups.map(({ slug, name }) => [slug, name])),
+			},
+			options: groups.map(({ slug }) => slug),
+		},
+	},
+	args: {
+		holdSave: false,
+		rejectPlacement: false,
+		disabledEntries: [],
+		disabledGroups: [],
+		onPlaceEntry: fn(),
+		onReorderGroups: fn(),
+	},
 });
 
 const openActions = async (canvas: StoryContext<HarnessProps>["canvas"], name: string) => {
@@ -344,6 +377,7 @@ export const MovingBetweenGroupsKeepsFocusOnTheRow = meta.story({
 });
 
 export const AGroupWithAMoveInFlightIsNotADestination = meta.story({
+	name: "Unavailable destination",
 	args: { blockedDestinations: ["quality"] },
 	play: async ({ args, canvas }) => {
 		const menu = await openActions(canvas, "Explain what changed and why");
@@ -417,6 +451,7 @@ export const ReorderingInsideAGroup = meta.story({
 });
 
 export const AGroupWithItsOwnMoveInFlightHoldsItsPosition = meta.story({
+	name: "Saving a group",
 	args: { disabledGroups: ["delivery"] },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Group down: Delivery" })).toHaveAttribute(
@@ -441,6 +476,7 @@ export const AGroupWithItsOwnMoveInFlightHoldsItsPosition = meta.story({
 });
 
 export const ARowWithItsOwnMoveInFlightCannotLeaveEither = meta.story({
+	name: "Saving a practice",
 	args: { disabledEntries: ["explain-why"] },
 	play: async ({ args, canvas }) => {
 		const pinned = await openActions(canvas, "Explain what changed and why");
@@ -465,6 +501,7 @@ export const ARowWithItsOwnMoveInFlightCannotLeaveEither = meta.story({
 });
 
 export const FilteringHidesRowsWithoutShrinkingTheCounts = meta.story({
+	name: "Filtered practices",
 	args: { visible: ["explain-why", "tests-with-changes"] },
 	play: async ({ canvas }) => {
 		const delivery = canvas.getByRole("button", { name: /^Delivery/u });
@@ -513,6 +550,7 @@ export const DraggingARowPastTheNextRowsMidpoint = meta.story({
 });
 
 export const TouchMovesAPracticeBetweenGroups = meta.story({
+	name: "Move by touch",
 	play: async ({ args, canvas }) => {
 		const destination = rowOf(canvas, "Tests ship with the change").getBoundingClientRect();
 
@@ -625,6 +663,7 @@ const firstPractice = "Small, reviewable changes";
 const firstPracticeHandle = `Reorder ${firstPractice}`;
 
 export const KeyboardMovesAPracticeBetweenGroups = meta.story({
+	name: "Move with the keyboard",
 	play: async ({ args, canvas }) => {
 		const quality = canvas.getByRole("button", { name: /^Quality/u });
 		await userEvent.click(quality);
@@ -696,6 +735,7 @@ export const ActionsRemainPressableBesideTheHandle = meta.story({
 });
 
 export const FailedPersistenceRestoresTheSavedOrder = meta.story({
+	name: "Save failed",
 	args: { rejectPlacement: true },
 	play: async ({ args, canvas }) => {
 		canvas.getByRole("button", { name: firstPracticeHandle }).focus();
@@ -899,6 +939,7 @@ export const AFinishedSaveLeavesAnotherRowsOpenMenuAlone = meta.story({
 });
 
 export const MovingToUnassignedCountsPracticesWhoseGroupIsGone = meta.story({
+	name: "Missing group",
 	args: { withMissingGroup: true },
 	play: async ({ canvas }) => {
 		const unassigned = canvas.getByText("Unassigned").parentElement;
@@ -934,6 +975,7 @@ export const AGroupNamedUnassignedCountsOnlyItsOwnRows = meta.story({
 });
 
 export const NarrowViewport = meta.story({
+	name: "Phone",
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {

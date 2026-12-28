@@ -6,7 +6,6 @@ import { InstanceOperatorStatementCard } from "./InstanceOperatorStatementCard";
 const meta = preview.meta({
 	component: InstanceOperatorStatementCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",

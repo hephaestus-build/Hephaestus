@@ -17,7 +17,16 @@ const commits = [
 const meta = preview.meta({
 	component: ScrollArea,
 	subcomponents: { ScrollBar },
-	tags: ["autodocs"],
+	argTypes: {
+		type: { control: "inline-radio", options: ["auto", "always", "hover", "scroll"] },
+		viewportClassName: {
+			control: {
+				type: "inline-radio",
+				labels: { "max-h-32": "8rem", "max-h-48": "12rem", "max-h-96": "24rem" },
+			},
+			options: ["max-h-32", "max-h-48", "max-h-96"],
+		},
+	},
 	parameters: { layout: "padded" },
 	args: { type: "auto", viewportClassName: "max-h-48" },
 	render: (args) => (
@@ -74,7 +83,6 @@ export const Fits = meta.story({
 
 /** Tab moves directly to the link and scrolls the whole focus ring into view. */
 export const LinkBelowTheFold = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { viewport: { value: "reflow" } },
 	args: { type: "hover" },
 	render: (args) => (
@@ -121,6 +129,5 @@ export const DarkMode = meta.story({
 		await userEvent.tab();
 		await expect(viewport).toHaveFocus();
 	},
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

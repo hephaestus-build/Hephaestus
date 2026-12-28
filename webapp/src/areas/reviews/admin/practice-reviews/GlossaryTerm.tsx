@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
-import { FOCUS_RING } from "@/components/common/focus";
+import { FOCUS_RING } from "@/components/ui/focus";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { splitTerms, TRACE_TERMS, type TraceTerm } from "./trace-glossary";

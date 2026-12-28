@@ -1,10 +1,10 @@
 import { expect, fn, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 import type { ItemEvent, ReviewRef } from "@/api/types.gen";
 
-import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
+import { eventLabel, reviewItem, trackerIssue } from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -22,9 +22,7 @@ import {
 	pullRequestReviewItem,
 	resultCounts,
 	reviewDetailCompleted,
-	reviewItem,
 	reviews,
-	trackerIssue,
 } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
@@ -65,9 +63,9 @@ const withheldEvents = reviewItemEvents.slice(0, 1).map((event) => ({
 
 const meta = preview.meta({
 	component: WorkLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 	args: {
 		workspaceSlug: "demo",
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },

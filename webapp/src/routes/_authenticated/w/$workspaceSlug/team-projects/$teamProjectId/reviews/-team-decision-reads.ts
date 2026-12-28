@@ -29,7 +29,7 @@ import type {
 import type { TeamDecisionData } from "@/areas/workspaces/team-place/team-decisions";
 import type { TeamMemberRef } from "@/areas/workspaces/team-place/team-place-entries";
 import type { TeamDecisionListState } from "@/areas/workspaces/team-place/TeamDecisionList";
-import { readRetry } from "@/components/common/panel-state";
+import { readRetry } from "@/lib/panel-state";
 import { isProblemType, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { isNotFound } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-review-reads";
 

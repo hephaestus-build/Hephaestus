@@ -13,7 +13,7 @@ import { AuthErrorPage } from "./AuthErrorPage";
 const meta = preview.meta({
 	component: AuthErrorPage,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: { code: "oauth_failure", next: { kind: "sign-in" } },
 });
 

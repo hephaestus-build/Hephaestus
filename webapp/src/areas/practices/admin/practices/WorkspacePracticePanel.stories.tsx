@@ -1,14 +1,10 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
-import {
-	catalogOrigin,
-	inheritedFeedbackMode,
-	mockPractices,
-	practiceScript,
-} from "@/areas/practices/admin/practices/fixtures";
+import { mockPractices, practiceScript } from "@/areas/practices/admin/practices/fixtures";
+import { catalogOrigin, inheritedFeedbackMode } from "@/mocks/fixtures/practice";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
@@ -47,7 +43,7 @@ const scripted = ready({
 
 const meta = preview.meta({
 	component: WorkspacePracticePanel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		workspaceSlug: "demo",
@@ -67,7 +63,6 @@ const meta = preview.meta({
 			{(level) => <WorkspacePracticePanel {...args} {...level} />}
 		</InLevelStack>
 	),
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({

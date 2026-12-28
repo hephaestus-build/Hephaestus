@@ -9,12 +9,42 @@ import { expectFocusRing } from "@/stories/focus";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { themeColor } from "@/stories/theme-color";
 
-/** `pending` and its timing are described on `Button`; `webapp/DESIGN.md` § Loading and errors owns the rule. */
 const meta = preview.meta({
 	component: Button,
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
-	args: { children: "Save", onClick: fn() },
+	parameters: {
+		layout: "padded",
+	},
+	args: {
+		children: "Save",
+		variant: "default",
+		size: "default",
+		shape: "default",
+		disabled: false,
+		focusableWhenDisabled: false,
+		pending: false,
+		onClick: fn(),
+	},
+	argTypes: {
+		children: { control: "text" },
+		variant: {
+			control: "select",
+			options: [
+				"default",
+				"secondary",
+				"outline",
+				"ghost",
+				"quiet",
+				"link",
+				"action",
+				"destructive",
+				"destructive-outline",
+				"warning-outline",
+			],
+		},
+		size: { control: "inline-radio", options: ["xs", "sm", "default", "lg", "inline"] },
+		shape: { control: "inline-radio", options: ["default", "pill"] },
+		focusableWhenDisabled: { if: { arg: "disabled" } },
+	},
 });
 
 /** The spinner is decoration, hidden from assistive technology, so no query by role finds it. */
@@ -66,44 +96,61 @@ export const Destructive = meta.story({
 
 export const DestructiveDark = meta.story({
 	...Destructive.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
-/**
- * Hover tints the button and focus draws the ring, so a pointer over one button does not look like the
- * focus on it. Only a press or a chosen state fills it.
- */
+/** Enter activates on keydown. Space and a pointer hold the fill until release. */
 export const ActionStates = meta.story({
 	args: { variant: "action", children: "Track this work" },
-	render: (args) => (
-		<div className="flex flex-wrap gap-3">
-			<Button {...args} />
-			<Button {...args} data-pressed="">
-				Tracked work
-			</Button>
-		</div>
-	),
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Track this work" });
-		const chosen = canvas.getByRole("button", { name: "Tracked work" });
-		await expect(getComputedStyle(chosen).backgroundColor).toBe(themeColor(chosen, "primary"));
+		const primary = themeColor(button, "primary");
+		const rest = themeColor(button, "button-outline");
 		await userEvent.tab();
 		await expectFocusRing(button);
-		await expect(getComputedStyle(button).backgroundColor).toBe(
-			themeColor(button, "button-outline"),
-		);
+		await expect(button).not.toHaveAttribute("aria-pressed");
+		await expect(getComputedStyle(button).backgroundColor).toBe(rest);
+		const { user, keyboardSource } = changeSourceInput(userEvent);
+		await user.keyboard("{Enter>}");
+		await expect(args.onClick).toHaveBeenCalledOnce();
+		await user.keyboard("{/Enter}");
+		await user.keyboard("[Space>]");
+		await expect(args.onClick).toHaveBeenCalledOnce();
+		// Synthetic keyboard events in the Storybook canvas never set the browser's :active state.
+		if (keyboardSource === "keyboard") {
+			await waitFor(async () => expect(getComputedStyle(button).backgroundColor).toBe(primary));
+		}
+		await user.keyboard("[/Space]");
+		await expect(args.onClick).toHaveBeenCalledTimes(2);
+		await expect(button).toHaveFocus();
+		await waitFor(async () => expect(getComputedStyle(button).backgroundColor).toBe(rest));
+		await user.click(button);
+		await expect(args.onClick).toHaveBeenCalledTimes(3);
+		await expect(button.matches(":active")).toBe(false);
 	},
 });
 
 export const ActionStatesDark = meta.story({
 	...ActionStates.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
+});
+
+/** Keep an unavailable action in the tab order when focus reveals why it is unavailable. */
+export const FocusableWhenDisabled = meta.story({
+	args: { disabled: true, focusableWhenDisabled: true },
+	play: async ({ args, canvas, userEvent }) => {
+		const button = canvas.getByRole("button", { name: "Save" });
+		await userEvent.tab();
+		await expect(button).toHaveFocus();
+		await expect(getComputedStyle(button).opacity).toBe("0.5");
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onClick).not.toHaveBeenCalled();
+	},
 });
 
 /** An action that has taken longer than a second: the spinner stands in for the leading icon. */
 export const Pending = meta.story({
+	argTypes: { children: { control: false } },
 	args: {
 		pending: true,
 		children: (
@@ -123,10 +170,11 @@ export const Pending = meta.story({
 	},
 });
 
-function SaveOnPress({ onClick }: Pick<ComponentProps<typeof Button>, "onClick">) {
+function SaveOnPress({ onClick, children, ...props }: ComponentProps<typeof Button>) {
 	const [saving, setSaving] = useState(false);
 	return (
 		<Button
+			{...props}
 			pending={saving}
 			onClick={(event, details) => {
 				onClick?.(event, details);
@@ -134,7 +182,7 @@ function SaveOnPress({ onClick }: Pick<ComponentProps<typeof Button>, "onClick">
 			}}
 		>
 			<SaveIcon aria-hidden />
-			{saving ? "Saving…" : "Save"}
+			{saving ? "Saving…" : typeof children === "string" && children}
 		</Button>
 	);
 }
@@ -144,7 +192,8 @@ function SaveOnPress({ onClick }: Pick<ComponentProps<typeof Button>, "onClick">
  * and the focus stays on the button. The spinner follows only after the delay.
  */
 export const PendingAfterPress = meta.story({
-	render: ({ onClick }) => <SaveOnPress onClick={onClick} />,
+	parameters: { controls: { include: ["children", "variant", "size", "shape", "disabled"] } },
+	render: (args) => <SaveOnPress {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
 		const button = canvas.getByRole("button", { name: "Saving…" });
@@ -152,6 +201,7 @@ export const PendingAfterPress = meta.story({
 		// Not the native attribute, which would drop the focus of the reader who pressed it.
 		await expect(button).not.toHaveAttribute("disabled");
 		await expect(button).toHaveAttribute("aria-busy", "true");
+		await expect(getComputedStyle(button).opacity).toBe("1");
 		await expect(button).toHaveFocus();
 		await expect(button.querySelector(SPINNER)).toBeNull();
 		await expect(button.querySelector("svg.lucide-save")).toBeVisible();

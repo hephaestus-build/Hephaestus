@@ -8,7 +8,6 @@ import { TraceRefusalAlert } from "./TraceRefusalAlert";
 const meta = preview.meta({
 	component: TraceRefusalAlert,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		refusal: {
 			status: "REFUSED",

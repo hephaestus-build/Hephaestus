@@ -2,7 +2,6 @@
 # Mapped entities without a detected constructor, factory call or SQL insert. Remove a line when a writer lands.
 de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeature | The account flags map existing opt-ins that replaced realm roles.
 de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalBackupHorizonRow | The backup job supplies the recovery horizon outside the application.
-de.tum.cit.aet.hephaestus.operations.release.ReleaseStart | Older servers still record starts in this table after a downgrade.
 de.tum.cit.aet.hephaestus.mentor.contact.MentorContactSettings | No code reads or writes the row. The person export and erasure cover the table.
 de.tum.cit.aet.hephaestus.reviews.growth.GrowthPoint | The growth history maps one outcome per practice and work item. No writer was detected.
 de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamPlacement | The placement mapping tracks pending team assignments. No writer was detected.

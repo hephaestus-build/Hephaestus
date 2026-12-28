@@ -10,7 +10,7 @@ import type { ReviewFeedbackDetail } from "@/api/types.gen";
 import { PRACTICE_REVIEW_READS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { isDeliveryInProgress } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { deliveryCheck, withdrawalCorrection } from "@/areas/reviews/vocabulary/feedback-send-defs";
-import { type PanelState, panelState } from "@/components/common/panel-state";
+import { type PanelState, panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 

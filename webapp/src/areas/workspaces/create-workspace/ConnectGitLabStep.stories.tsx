@@ -31,7 +31,6 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	tags: ["autodocs"],
 });
 
 /** Empty initial state — no token entered yet. */

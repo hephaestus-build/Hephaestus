@@ -847,7 +847,7 @@ const ownActivity = {
 
 /**
  * The workspace `acme`, its administration and the reader's own pages in it. The conversation has an
- * answer that the reader has not read, the state in which opening the drawer writes the read.
+ * answer that the reader has not read, so opening the conversation records a read.
  */
 export function workspaceHandlers() {
 	const conversations = [WORKSPACE, GITLAB_WORKSPACE].map((slug) => {

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PlugZap } from "lucide-react";
 import { type ReactNode, useId } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
 import {
@@ -17,18 +17,18 @@ import { useFailedEventsCheck } from "@/areas/connections/hooks/use-failed-event
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
 import { erasingPollInterval } from "@/areas/connections/lib/erasing-poll";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
-import { queryLoadState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/")({
-	head: workspaceAdminHead("Integrations"),
+	head: workspaceAdminHead(PAGE_LABELS.integrations),
 	// The same integration can appear in another workspace, so a switch
 	// would otherwise leave a sync this workspace never asked for pending on the matching card.
 	remountDeps: ({ params }) => params.workspaceSlug,
@@ -82,8 +82,7 @@ function IntegrationsOverview() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<PlugZap />}
-				title="Integrations"
+				title={PAGE_LABELS.integrations}
 				description="Check the health and sync activity of each connection, and start a sync."
 				headingId={catalogQuery.isSuccess ? headingId : undefined}
 			/>

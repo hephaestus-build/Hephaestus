@@ -14,7 +14,7 @@ const retry = fn();
 const meta = preview.meta({
 	component: TeamProjectPage,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
+	tags: ["page"],
 	decorators: [withStandardPage],
 	args: {
 		state: {
@@ -24,7 +24,8 @@ const meta = preview.meta({
 				members: [{ displayName: "Ada Lovelace" }, { displayName: "Alan Turing" }],
 			},
 		},
-		reviewsLink: <a href="#reviews">Open reviews</a>,
+		teamsLink: <a href="#teams" />,
+		reviewsLink: <a href="#reviews" />,
 		versions: (
 			<SubmittedVersions
 				state={{ status: "ready", versions: [] }}
@@ -41,7 +42,8 @@ const meta = preview.meta({
 /** Who is in the team, what it submitted, the way to its reviews, and the way out. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Team Wayfinding" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 2, name: "2 members" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 1, name: "Team Wayfinding" })).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "2 members" })).toHaveTextContent(
 			"Ada LovelaceAlan Turing",
 		);

@@ -1,5 +1,5 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { ReviewDetail, ReviewFileCoverage, ReviewJob } from "@/api/types.gen";
 import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
@@ -10,7 +10,7 @@ import {
 	WITHHELD_CONTENT,
 } from "@/areas/reviews/vocabulary/review-content-state";
 import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { formatCalendarDate } from "@/lib/dates";
 import { withPageBehind } from "@/stories/decorators";
@@ -82,17 +82,16 @@ const factValue = (panel: HTMLElement, label: string) =>
 
 const meta = preview.meta({
 	component: ReviewLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 	args: {
 		workspaceSlug: "demo",
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		review: ready(reviewDetailCompleted),
 		eventLabel,
 		feedbackChecks: { status: "ready", checks: [] },
-		onCancel: fn(),
-		cancelPending: false,
+		cancellation: { onCancel: fn(), pending: false },
 		onRequestReview: fn(),
 	},
 	argTypes: { path: { control: false }, eventLabel: { control: false } },
@@ -508,9 +507,8 @@ export const Running = meta.story({
 let cancelAnswer = deferred();
 
 /**
- * Cancel review from the keyboard. The dialog opens on its safe choice, and Escape closes only the
- * dialog, not the level under it. A confirmed cancel holds focus on the action while it runs. When the
- * review stops, the action and its dialog go, and focus goes to the action that takes its place.
+ * Escape keeps the review open. Confirming returns focus to the pending action.
+ * When the review stops, focus moves to Request another review.
  */
 export const CancelByKeyboard = meta.story({
 	args: { review: ready(reviewDetailRunning) },
@@ -528,14 +526,16 @@ export const CancelByKeyboard = meta.story({
 							{...args}
 							{...level}
 							review={ready(review)}
-							cancelPending={cancelling}
-							onCancel={() => {
-								args.onCancel();
-								set({ review, cancelling: true });
-								// The route's answer: the review stopped, and the read shows it.
-								void cancelAnswer.promise.then(() => {
-									set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
-								});
+							cancellation={{
+								pending: cancelling,
+								onCancel: () => {
+									args.cancellation.onCancel();
+									set({ review, cancelling: true });
+									// The route's answer: the review stopped, and the read shows it.
+									void cancelAnswer.promise.then(() => {
+										set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
+									});
+								},
 							}}
 						/>
 					)}
@@ -574,8 +574,12 @@ export const CancelByKeyboard = meta.story({
 		const confirmCancel = within(again).getByRole("button", { name: "Cancel review" });
 		await expect(confirmCancel).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
-		await expect(args.onCancel).toHaveBeenCalledOnce();
-		await expect(confirmCancel).toHaveFocus();
+		await expect(args.cancellation.onCancel).toHaveBeenCalledOnce();
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(async () => expect(cancel).toHaveFocus());
+		await userEvent.keyboard("{Enter}");
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
+		await expect(args.cancellation.onCancel).toHaveBeenCalledOnce();
 		cancelAnswer.resolve();
 
 		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
@@ -675,7 +679,14 @@ function continuedReview(status: ReviewDetail["status"], job: Partial<ReviewJob>
  * request; the 15 min before the second attempt were not a queue, and its 4 min were not the run.
  */
 export const ContinuedPastItsFirstAttempt = meta.story({
-	args: { review: ready(continuedReview("PARTIAL", {})) },
+	args: {
+		review: ready(
+			continuedReview("PARTIAL", {
+				errorMessage: "The repository was unavailable.",
+				status: "FAILED",
+			}),
+		),
+	},
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
@@ -692,6 +703,10 @@ export const ContinuedPastItsFirstAttempt = meta.story({
 		await expect(historyList).not.toHaveTextContent(/15 min|running|Retry due/u);
 		const execution = panel.getByRole("list", { name: "Jobs" });
 		await expect(execution).toHaveTextContent("Attempt 2");
+		await expect(
+			within(execution).getByRole("button", { name: "Copy error for Attempt 2" }),
+		).toBeEnabled();
+		await expect(execution).toHaveTextContent("The repository was unavailable.");
 		// Traces and logs find an attempt by its job id; the random submission reference finds nothing.
 		await expect(execution).toHaveTextContent(
 			"Job ID 0a0a0a0a-1111-4111-8111-000000000101, as hephaestus.job.id in traces and job.id in logs",

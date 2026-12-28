@@ -1,6 +1,6 @@
 import { BadgeCheckIcon, CircleHelpIcon, FilePenLineIcon, ScaleIcon } from "lucide-react";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** What a later review shows about a recorded team decision. Only evidence for every part of the note is "Fully evidenced". */
 export type RevisitConclusion =

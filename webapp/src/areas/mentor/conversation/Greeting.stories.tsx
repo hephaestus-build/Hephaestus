@@ -12,7 +12,6 @@ import { Greeting } from "./Greeting";
 const meta = preview.meta({
 	component: Greeting,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { onAsk: fn() },
 });
 

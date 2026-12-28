@@ -3,14 +3,14 @@ import type { ReactElement, ReactNode } from "react";
 import { cn } from "cn";
 import type { ReviewPractice } from "@/api/types.gen";
 import { PERSONAL_OUTCOMES } from "@/areas/reviews/vocabulary/review-content-state";
-import { InlineLink } from "@/components/common/InlineLink";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { type Outcome, OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import {
 	REVIEW_PRACTICE_STATUS_DEFS,
 	type ReviewPracticeStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
+import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Table,
 	TableBody,
@@ -134,13 +134,13 @@ export function PlannedPracticeList({
 								Observation
 							</TableHead>
 							{columns.calls && (
-								<TableHead scope="col" numeric className="text-right">
+								<TableHead scope="col" numeric>
 									Model calls
 								</TableHead>
 							)}
 							{columns.times && (
 								<>
-									<TableHead scope="col" numeric className="text-right">
+									<TableHead scope="col" numeric>
 										Length
 									</TableHead>
 									<TableHead scope="col" className="w-2/5 min-w-40">
@@ -267,7 +267,7 @@ function StatusGroup({
 						{practice.detail}
 					</TableCell>
 					{columns.calls && (
-						<TableCell numeric className="text-right align-top">
+						<TableCell numeric className="align-top">
 							{practice.calls !== null && formatNumber(practice.calls)}
 						</TableCell>
 					)}
@@ -347,7 +347,7 @@ function TimeCells({
 	const start = startedMs !== null && `Started after ${durationText(startedMs / 1000)}`;
 	return (
 		<>
-			<TableCell numeric className="text-right align-top">
+			<TableCell numeric className="align-top">
 				{lengthMs !== null && `${durationText(lengthMs / 1000)}${running ? " so far" : ""}`}
 			</TableCell>
 			<TableCell className="align-top">

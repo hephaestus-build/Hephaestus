@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSub
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -28,6 +30,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +48,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** An event that fails while the provider refuses the credential of its connection waits for a working one. */
@@ -92,6 +96,12 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @BeforeEach
     void clean() {
@@ -240,6 +250,38 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE connection SET problems = CAST(? AS jsonb) WHERE id = ?", refusal, connection.getId());
 
         assertThat(claim(event).id()).isEqualTo(event);
+    }
+
+    @Test
+    void shouldLeaveBusyEventsForTheNextRetentionPassWhenAnErasureHoldsThem() {
+        var slack = connected(IntegrationKind.SLACK);
+        long failed = stored(slack, "failed");
+        assertThat(store.dead(failed, claim(failed).leaseEpoch(), "Failure", Duration.ZERO))
+                .isTrue();
+        long credential = stored(slack, "credential");
+        refuse(slack);
+        failures.handleFailure(claim(credential), unauthorized());
+        long resume = stored(slack, "resume");
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", slack.getWorkspaceId());
+        Instant cutoff = Instant.now().plusSeconds(3600);
+
+        var meeting = meetings.meet(
+                Tx.stopping(
+                        () -> Objects.requireNonNull(transactions.execute(status -> jdbc.queryForList(
+                                "SELECT id FROM provider_event WHERE workspace_id = ? ORDER BY id FOR UPDATE",
+                                Long.class,
+                                slack.getWorkspaceId()))),
+                        "ORDER BY id FOR UPDATE"),
+                Tx.running(() -> {
+                    assertThat(store.deleteEnded(cutoff, cutoff)).isZero();
+                    return store.deleteWaiting(cutoff);
+                }));
+
+        assertThat(meeting.secondWaited()).isFalse();
+        assertThat(meeting.first()).containsExactly(failed, credential, resume);
+        assertThat(meeting.second()).isEqualTo(new ProviderEventStore.Expired(0, 0));
+        assertThat(store.deleteEnded(cutoff, cutoff)).isOne();
+        assertThat(store.deleteWaiting(cutoff)).isEqualTo(new ProviderEventStore.Expired(1, 1));
     }
 
     @Test

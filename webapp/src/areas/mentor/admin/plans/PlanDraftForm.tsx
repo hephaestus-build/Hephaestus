@@ -1,8 +1,8 @@
 import { useId } from "react";
 
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { TimeZoneCombobox } from "@/components/common/TimeZoneCombobox";
-import { Section } from "@/components/layout/Section";
+import { TimeZoneSelect } from "@/components/patterns/forms/TimeZoneSelect";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -92,7 +92,7 @@ export function PlanDraftForm({
 						<Field invalid={problems.has("startsOn")}>
 							<FieldLabel>First day</FieldLabel>
 							<DateInput
-								id={`${id}-startsOn`}
+								firstSegmentId={`${id}-startsOn`}
 								value={form.startsOn || null}
 								onValueChange={(day) => set({ startsOn: day ?? "" })}
 							/>
@@ -101,7 +101,7 @@ export function PlanDraftForm({
 						<Field invalid={problems.has("endsOn")}>
 							<FieldLabel>Last day</FieldLabel>
 							<DateInput
-								id={`${id}-endsOn`}
+								firstSegmentId={`${id}-endsOn`}
 								value={form.endsOn || null}
 								onValueChange={(day) => set({ endsOn: day ?? "" })}
 							/>
@@ -110,7 +110,7 @@ export function PlanDraftForm({
 					</div>
 					<Field invalid={problems.has("timeZone")}>
 						<FieldLabel htmlFor={`${id}-timeZone`}>Time zone</FieldLabel>
-						<TimeZoneCombobox
+						<TimeZoneSelect
 							id={`${id}-timeZone`}
 							value={form.timeZone}
 							zones={TIME_ZONES}

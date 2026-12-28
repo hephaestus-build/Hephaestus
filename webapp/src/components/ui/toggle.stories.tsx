@@ -1,5 +1,6 @@
 import type { StoryContext } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import type { ComponentProps } from "react";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Toggle } from "@/components/ui/toggle";
@@ -9,26 +10,46 @@ import { themeColor } from "@/stories/theme-color";
 
 const meta = preview.meta({
 	component: Toggle,
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
-	args: { children: "Set by hand", variant: "outline" },
+	parameters: {
+		layout: "padded",
+		controls: { include: ["children", "variant", "size", "disabled"] },
+	},
+	args: {
+		children: "Set by hand",
+		variant: "outline",
+		size: "default",
+		disabled: false,
+		onPressedChange: fn(),
+	},
+	argTypes: {
+		children: { control: "text" },
+		variant: {
+			control: "select",
+			options: ["default", "outline", "quiet", "chip", "filled", "action", "button"],
+		},
+		size: { control: "inline-radio", options: ["sm", "default", "lg"] },
+	},
 });
 
-/** One toggle, driven by the controls panel. */
+/** A press changes the selection and keeps the button’s name. */
 export const Default = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		const toggle = canvas.getByRole("button", { name: "Set by hand" });
 		await expect(toggle).not.toHaveAttribute("data-pressed");
 		await expect(toggle).toHaveAttribute("aria-pressed", "false");
 		await expect(getComputedStyle(toggle).borderTopColor).toBe(
 			themeColor(toggle, "button-outline-edge", "border-top-color"),
 		);
+		await userEvent.click(toggle);
+		await expect(toggle).toHaveAttribute("aria-pressed", "true");
+		await expect(args.onPressedChange).toHaveBeenCalledWith(true, expect.anything());
+		await userEvent.click(toggle);
+		await expect(toggle).toHaveAttribute("aria-pressed", "false");
 	},
 });
 
 export const DefaultDark = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -47,7 +68,6 @@ export const Pressed = meta.story({
 
 export const PressedDark = meta.story({
 	...Pressed.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -97,7 +117,6 @@ export const FocusedWhilePressed = meta.story({
 
 export const FocusedWhilePressedDark = meta.story({
 	...FocusedWhilePressed.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -107,21 +126,23 @@ export const FocusedWhilePressedDark = meta.story({
  * pointer over an element and so never match `:hover`. Comparing the pressed toggle against it is
  * still the regression this file exists for: it fails the moment selection borrows that fill back.
  */
-function StateBoard() {
+function StateBoard({ size }: Pick<ComponentProps<typeof Toggle>, "size">) {
 	return (
 		<div className="flex flex-col gap-6">
 			<div className="flex flex-wrap items-center gap-3">
-				<Toggle variant="outline" defaultPressed>
+				<Toggle size={size} variant="outline" defaultPressed>
 					Selected
 				</Toggle>
-				<Toggle variant="outline">Not selected</Toggle>
-				<Toggle variant="outline" className="bg-muted text-foreground">
+				<Toggle size={size} variant="outline">
+					Not selected
+				</Toggle>
+				<Toggle size={size} variant="outline" className="bg-muted text-foreground">
 					Hovered
 				</Toggle>
-				<Toggle variant="outline" disabled>
+				<Toggle size={size} variant="outline" disabled>
 					Disabled
 				</Toggle>
-				<Toggle variant="outline" disabled defaultPressed>
+				<Toggle size={size} variant="outline" disabled defaultPressed>
 					Disabled and selected
 				</Toggle>
 			</div>
@@ -195,31 +216,16 @@ async function expectSegmentsJoinOnce(canvas: StoryContext["canvas"]) {
 
 /** Every state side by side, so a treatment that collides with another one is visible at a glance. */
 export const States = meta.story({
-	// A board of fixed states, not one toggle: there is no single set of args for the panel to drive,
-	// so it says so rather than offering controls that edit nothing.
-	parameters: { controls: { disable: true } },
-	render: () => <StateBoard />,
+	parameters: { controls: { include: ["size"] } },
+	render: ({ size }) => <StateBoard size={size} />,
 	play: async ({ canvas }) => {
 		await expectDistinctStates(canvas);
 		await expectSegmentsJoinOnce(canvas);
 	},
 });
 
-/**
- * The same board with the brighter ember used on dark surfaces. The class
- * sits on a wrapper rather than on the theme global so that the Docs page can show both palettes at
- * once instead of repainting itself.
- */
+/** Compare the same states on a dark surface. */
 export const StatesOnDark = meta.story({
-	tags: ["!dev", "!autodocs"],
-	parameters: { controls: { disable: true } },
-	render: () => (
-		<div className="dark rounded-lg border border-border bg-background p-4 text-foreground">
-			<StateBoard />
-		</div>
-	),
-	play: async ({ canvas }) => {
-		await expectDistinctStates(canvas);
-		await expectSegmentsJoinOnce(canvas);
-	},
+	...States.input,
+	globals: { theme: "dark" },
 });

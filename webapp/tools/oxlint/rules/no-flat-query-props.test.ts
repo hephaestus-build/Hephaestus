@@ -4,6 +4,7 @@ import { noFlatQueryProps } from "./no-flat-query-props.ts";
 const filename = "src/components/Panel.tsx";
 ruleTester.run("no-flat-query-props", noFlatQueryProps, {
 	valid: [
+		{ filename, code: "type Props = {loading:boolean; saveFailed?:boolean}" },
 		{ filename: "src/hooks/use-query.ts", code: "type Query = {isError:boolean}" },
 		...["hooks/use-query.ts", "lib/query.ts"].map((file) => ({
 			filename: `src/areas/accounts/${file}`,
@@ -24,10 +25,17 @@ ruleTester.run("no-flat-query-props", noFlatQueryProps, {
 		},
 		{
 			filename: "src/areas/accounts/settings/AiChoiceSection.tsx",
-			code: "type Props = {isError?: boolean}",
+			code: "type Props = {state: LoadState}",
 		},
 	],
 	invalid: [
+		...[
+			"interface Props {loading:boolean; error?:unknown}",
+			"type Props = {loadFailure?:Failure; readonly loading?:boolean}",
+			'interface Props {["onRetry"]: () => void; loading?:boolean}',
+			"type Props = {loading:boolean; loadError?:unknown}",
+			"type Props = {loading:boolean; retryPending:boolean}",
+		].map((code) => ({ filename, code, errors: [{ messageId: "flat" }] })),
 		...[
 			"isLoading",
 			"isPending",
@@ -55,12 +63,7 @@ ruleTester.run("no-flat-query-props", noFlatQueryProps, {
 		{
 			filename: "src/areas/accounts/settings/AiChoiceSection.tsx",
 			code: "type Props = {isError?: boolean}; type More = {isError:boolean}",
-			errors: [{ messageId: "flat" }],
-		},
-		{
-			filename: "src/areas/accounts/settings/AiChoiceSection.tsx",
-			code: "type Props = {state: LoadState}",
-			errors: [{ messageId: "removed" }],
+			errors: [{ messageId: "flat" }, { messageId: "flat" }],
 		},
 	],
 });

@@ -38,8 +38,8 @@ describe("cn", () => {
 			"data-open:animate-in data-open:fade-in-0 data-closed:animate-out",
 		],
 		[
-			"font-sans font-medium font-[family-name:var(--font-display)]",
-			"font-medium font-[family-name:var(--font-display)]",
+			"font-sans font-medium font-[family-name:var(--font-mono)]",
+			"font-medium font-[family-name:var(--font-mono)]",
 		],
 		["group/field custom-widget p-2 p-4", "group/field custom-widget p-4"],
 	])("merges %s", (input, expected) => {

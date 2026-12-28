@@ -6,7 +6,6 @@ import { ModelAccessScopeChoice } from "./ModelAccessScopeChoice";
 const meta = preview.meta({
 	component: ModelAccessScopeChoice,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		idPrefix: "story-access",
 		label: "Initial workspace access",

@@ -7,7 +7,6 @@ import { RecordTeamDecisionForm } from "./RecordTeamDecisionForm";
 const meta = preview.meta({
 	component: ProblemDecisionAction,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		hasDecision: false,
 		open: false,

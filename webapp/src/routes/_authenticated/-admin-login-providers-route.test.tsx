@@ -50,10 +50,8 @@ function renderLoginProvidersRoute() {
 }
 
 async function openDisable(name: string) {
-	fireEvent.click(
-		await screen.findByRole("switch", { name: `Disable ${name}` }, ROUTE_RENDER_WAIT),
-	);
-	return screen.findByRole("alertdialog", { name: `Disable login provider “${name}”?` });
+	fireEvent.click(await screen.findByRole("switch", { name, checked: true }, ROUTE_RENDER_WAIT));
+	return screen.findByRole("alertdialog", { name: `Disable provider “${name}”?` });
 }
 
 async function disable(name: string) {
@@ -63,7 +61,7 @@ async function disable(name: string) {
 	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 }
 
-describe("instance login providers route", () => {
+describe("instance sign-in providers route", () => {
 	it("keeps each provider's toggle pending independently when two run at once", async () => {
 		const slowToggle = deferred();
 		let slowToggleCalls = 0;
@@ -86,14 +84,14 @@ describe("instance login providers route", () => {
 		await waitFor(() => expect(slowToggleCalls).toBe(1));
 		await disable("GitLab");
 		await waitFor(() =>
-			expect(screen.getByRole("switch", { name: "Disable GitLab" }).getAttribute("aria-busy")).toBe(
-				"false",
-			),
+			expect(
+				screen.getByRole("switch", { name: "GitLab", checked: true }).getAttribute("aria-busy"),
+			).toBeNull(),
 		);
 
-		expect(screen.getByRole("switch", { name: "Disable GitHub" }).getAttribute("aria-busy")).toBe(
-			"true",
-		);
+		expect(
+			screen.getByRole("switch", { name: "GitHub", checked: true }).getAttribute("aria-busy"),
+		).toBe("true");
 		// Busy, and still focusable: a confirmation dismissed mid-delete returns focus to it.
 		expect(
 			screen.getByRole("button", { name: "Delete GitHub" }).getAttribute("aria-disabled"),
@@ -104,9 +102,9 @@ describe("instance login providers route", () => {
 
 		slowToggle.resolve();
 		await waitFor(() =>
-			expect(screen.getByRole("switch", { name: "Disable GitHub" }).getAttribute("aria-busy")).toBe(
-				"false",
-			),
+			expect(
+				screen.getByRole("switch", { name: "GitHub", checked: true }).getAttribute("aria-busy"),
+			).toBeNull(),
 		);
 	});
 
@@ -157,7 +155,9 @@ describe("instance login providers route", () => {
 		// The refused change is abandoned, not replayed, and the row still shows the server's state.
 		expect(changes).toBe(1);
 		expect(
-			screen.getByRole("switch", { name: "Disable Team GitLab" }).getAttribute("aria-checked"),
+			screen
+				.getByRole("switch", { name: "Team GitLab", checked: true })
+				.getAttribute("aria-checked"),
 		).toBe("true");
 	});
 });
@@ -226,7 +226,7 @@ function serveProviderList(answer: () => Response) {
 
 function refusal(status: number) {
 	return HttpResponse.json(
-		{ status, detail: "Login providers are not available to you." },
+		{ status, detail: "Sign-in providers are not available to you." },
 		{ status },
 	);
 }
@@ -250,7 +250,7 @@ function fillCreateForm(form: HTMLElement, registrationId: string) {
 	fireEvent.change(within(form).getByLabelText("Client ID"), {
 		target: { value: `${registrationId}-client` },
 	});
-	fireEvent.change(within(form).getByLabelText("Client secret"), {
+	fireEvent.input(within(form).getByLabelText("Client secret"), {
 		target: { value: `${registrationId}-secret` },
 	});
 }
@@ -262,7 +262,7 @@ function isOpen(name: string) {
 
 async function openCreateForm() {
 	fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
-	return screen.findByRole("dialog", { name: "Add login provider" });
+	return screen.findByRole("dialog", { name: "Add sign-in provider" });
 }
 
 async function dismissForm(form: HTMLElement, name: string) {
@@ -272,7 +272,18 @@ async function dismissForm(form: HTMLElement, name: string) {
 
 const answerBothProviders = () => HttpResponse.json([github, acmeGitLab]);
 
-describe("the accounts that sign in only with a login provider", () => {
+describe("accounts that depend on a provider for sign-in", () => {
+	it("skips the sign-in count for a provider that only connects accounts", async () => {
+		serveProviderList(() => HttpResponse.json([{ ...provider("slack", "Slack"), type: "SLACK" }]));
+		const counted = serveDependentAccounts(() => HttpResponse.json({ count: 0 }));
+		renderRouteAt("/admin/login-providers");
+		fireEvent.click(await screen.findByRole("button", { name: "Delete Slack" }, ROUTE_RENDER_WAIT));
+		const dialog = await screen.findByRole("alertdialog", { name: "Delete provider “Slack”?" });
+		expect(
+			within(dialog).getByRole<HTMLButtonElement>("button", { name: "Delete provider" }).disabled,
+		).toBe(false);
+		expect(counted).toStrictEqual([]);
+	});
 	it("are counted again for each confirmation, before a disable and before a delete", async () => {
 		let count: number | undefined = 12;
 		const writes: ProviderWrite[] = [];
@@ -303,7 +314,7 @@ describe("the accounts that sign in only with a login provider", () => {
 		count = undefined;
 		fireEvent.click(await screen.findByRole("button", { name: "Delete ACME GitLab" }));
 		const third = await screen.findByRole("alertdialog", {
-			name: "Delete login provider “ACME GitLab”?",
+			name: "Delete provider “ACME GitLab”?",
 		});
 		await within(third).findByText("1 to 4 accounts sign in only with this provider");
 		expect(counted).toStrictEqual(["github", "github", "gitlab-acme"]);
@@ -365,7 +376,7 @@ describe("the accounts that sign in only with a login provider", () => {
 
 		renderLoginProvidersRoute();
 		fireEvent.click(
-			await screen.findByRole("switch", { name: "Enable GitHub" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("switch", { name: "GitHub", checked: false }, ROUTE_RENDER_WAIT),
 		);
 		await waitFor(() =>
 			expect(writes).toStrictEqual([
@@ -377,7 +388,7 @@ describe("the accounts that sign in only with a login provider", () => {
 	});
 });
 
-describe("deleting a login provider", () => {
+describe("deleting a sign-in provider", () => {
 	it("shows the provider as deleted on 503 journal-pending", async () => {
 		let providers = [provider("github", "GitHub"), provider("gitlab", "ACME GitLab")];
 		server.use(
@@ -396,18 +407,18 @@ describe("deleting a login provider", () => {
 			await screen.findByRole("button", { name: "Delete ACME GitLab" }, ROUTE_RENDER_WAIT),
 		);
 		const confirm = await screen.findByRole("alertdialog", {
-			name: "Delete login provider “ACME GitLab”?",
+			name: "Delete provider “ACME GitLab”?",
 		});
 		await within(confirm).findByText(NO_ACCOUNT);
 		fireEvent.click(within(confirm).getByRole("button", { name: "Delete provider" }));
 
-		await screen.findByText("Login provider deleted. The recovery copy is pending.");
+		await screen.findByText("Sign-in provider deleted. The recovery copy is pending.");
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 		expect(screen.queryByRole("button", { name: "Delete ACME GitLab" })).toBeNull();
 	});
 });
 
-describe("instance login provider dialogs", () => {
+describe("instance sign-in provider dialogs", () => {
 	it("keeps another provider's open edit when a row toggle settles, and closes it on its own save", async () => {
 		let githubRow: Wire<LoginProviderView> = github;
 		let acmeRow: Wire<LoginProviderView> = acmeGitLab;
@@ -432,15 +443,15 @@ describe("instance login provider dialogs", () => {
 		await disable("GitHub");
 		await waitFor(() => expect(writes).toHaveLength(1));
 		fireEvent.click(screen.getByRole("button", { name: "Edit ACME GitLab" }));
-		const form = await screen.findByRole("dialog", { name: "Edit login provider" });
+		const form = await screen.findByRole("dialog", { name: "Edit sign-in provider" });
 		fireEvent.change(within(form).getByLabelText("Display name"), {
 			target: { value: "ACME GitLab EU" },
 		});
 
 		toggle.resolve();
-		await screen.findByRole("switch", { name: "Enable GitHub", hidden: true });
+		await screen.findByRole("switch", { name: "GitHub", checked: false, hidden: true });
 		expect(
-			isOpen("Edit login provider"),
+			isOpen("Edit sign-in provider"),
 			"The settled toggle leaves the other provider's form open",
 		).toBe(true);
 		expect(within(form).getByLabelText<HTMLInputElement>("Display name").value).toBe(
@@ -452,7 +463,7 @@ describe("instance login provider dialogs", () => {
 
 		fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
 		await waitFor(() =>
-			expect(screen.queryByRole("dialog", { name: "Edit login provider" })).toBeNull(),
+			expect(screen.queryByRole("dialog", { name: "Edit sign-in provider" })).toBeNull(),
 		);
 		await screen.findByRole("button", { name: "Edit ACME GitLab EU" });
 		expect(writes.at(-1)).toStrictEqual({
@@ -466,16 +477,16 @@ describe("instance login provider dialogs", () => {
 
 		// A toggle in flight on one row does not hold another provider's form.
 		toggle = deferred();
-		fireEvent.click(screen.getByRole("switch", { name: "Enable GitHub" }));
+		fireEvent.click(screen.getByRole("switch", { name: "GitHub", checked: false }));
 		await waitFor(() => expect(writes).toHaveLength(3));
 		fireEvent.click(screen.getByRole("button", { name: "Edit ACME GitLab EU" }));
-		const next = await screen.findByRole("dialog", { name: "Edit login provider" });
+		const next = await screen.findByRole("dialog", { name: "Edit sign-in provider" });
 		expect(
 			within(next).getByRole<HTMLButtonElement>("button", { name: "Save changes" }).disabled,
 		).toBe(false);
-		await dismissForm(next, "Edit login provider");
+		await dismissForm(next, "Edit sign-in provider");
 		toggle.resolve();
-		await screen.findByRole("switch", { name: "Disable GitHub" });
+		await screen.findByRole("switch", { name: "GitHub", checked: true });
 		expect(writes.map(({ path }) => path)).toStrictEqual([
 			"/admin/login-providers/github",
 			"/admin/login-providers/gitlab-acme",
@@ -508,14 +519,14 @@ describe("instance login provider dialogs", () => {
 		);
 
 		renderLoginProvidersRoute();
-		await screen.findByRole("switch", { name: "Disable GitHub" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("switch", { name: "GitHub", checked: true }, ROUTE_RENDER_WAIT);
 
 		// The first form is sent, then dismissed while its save is out (ADR 0027).
 		const first = await openCreateForm();
 		fillCreateForm(first, "gitlab-acme");
 		fireEvent.click(within(first).getByRole("button", { name: "Add provider" }));
 		await waitFor(() => expect(writes).toHaveLength(1));
-		await dismissForm(first, "Add login provider");
+		await dismissForm(first, "Add sign-in provider");
 
 		// The form opened next saves on its own while the dismissed save is still out, and closes.
 		const second = await openCreateForm();
@@ -533,9 +544,9 @@ describe("instance login provider dialogs", () => {
 		listed = [github, outlineRow];
 		answers[1].resolve(HttpResponse.json(outlineRow, { status: 201 }));
 		await waitFor(() =>
-			expect(screen.queryByRole("dialog", { name: "Add login provider" })).toBeNull(),
+			expect(screen.queryByRole("dialog", { name: "Add sign-in provider" })).toBeNull(),
 		);
-		await screen.findByRole("switch", { name: "Disable ACME Outline" });
+		await screen.findByRole("switch", { name: "ACME Outline", checked: true });
 
 		// The dismissed save settling later leaves the draft opened since.
 		const third = await openCreateForm();
@@ -544,8 +555,10 @@ describe("instance login provider dialogs", () => {
 		});
 		listed = [github, acmeGitLab, outlineRow];
 		answers[0].resolve(HttpResponse.json(acmeGitLab, { status: 201 }));
-		await screen.findByRole("switch", { name: "Disable ACME GitLab", hidden: true });
-		expect(isOpen("Add login provider"), "The first save leaves the form opened since").toBe(true);
+		await screen.findByRole("switch", { name: "ACME GitLab", checked: true, hidden: true });
+		expect(isOpen("Add sign-in provider"), "The first save leaves the form opened since").toBe(
+			true,
+		);
 		expect(within(third).getByLabelText<HTMLInputElement>("Registration ID").value).toBe(
 			"gitlab-lab",
 		);
@@ -554,7 +567,7 @@ describe("instance login provider dialogs", () => {
 		fillCreateForm(third, "gitlab-lab");
 		fireEvent.click(within(third).getByRole("button", { name: "Add provider" }));
 		await waitFor(() => expect(writes).toHaveLength(3));
-		await dismissForm(third, "Add login provider");
+		await dismissForm(third, "Add sign-in provider");
 		const fourth = await openCreateForm();
 		fireEvent.change(within(fourth).getByLabelText("Registration ID"), {
 			target: { value: "gitlab-dev" },
@@ -562,7 +575,7 @@ describe("instance login provider dialogs", () => {
 		answers[2].resolve(HttpResponse.json(STEP_UP_REQUIRED, { status: 403 }));
 		await screen.findByText(STEP_UP_REQUIRED.detail);
 		expect(screen.queryByRole("dialog", { name: "Confirm access" })).toBeNull();
-		expect(isOpen("Add login provider")).toBe(true);
+		expect(isOpen("Add sign-in provider")).toBe(true);
 		expect(within(fourth).getByLabelText<HTMLInputElement>("Registration ID").value).toBe(
 			"gitlab-dev",
 		);
@@ -573,7 +586,7 @@ describe("instance login provider dialogs", () => {
 		await waitFor(() => expect(writes).toHaveLength(4));
 		answers[3].resolve(HttpResponse.json(STEP_UP_REQUIRED, { status: 403 }));
 		const ask = await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(screen.queryByRole("dialog", { name: "Add login provider" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: "Add sign-in provider" })).toBeNull();
 		fireEvent.click(within(ask).getByRole("button", { name: "Close" }));
 		await waitFor(() =>
 			expect(screen.queryByRole("dialog", { name: "Confirm access" })).toBeNull(),
@@ -608,24 +621,24 @@ describe("instance login provider dialogs", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Edit ACME GitLab" }, ROUTE_RENDER_WAIT),
 		);
-		const form = await screen.findByRole("dialog", { name: "Edit login provider" });
+		const form = await screen.findByRole("dialog", { name: "Edit sign-in provider" });
 		fireEvent.change(within(form).getByLabelText("Display name"), {
 			target: { value: "ACME GitLab EU" },
 		});
 
 		answer = () => refusal(403);
 		await rereadProviders(queryClient);
-		await screen.findByText("You do not have access to login providers");
+		await screen.findByText("You do not have access to sign-in providers");
 		await waitFor(() =>
 			expect(
-				screen.queryByRole("dialog", { name: "Edit login provider" }),
+				screen.queryByRole("dialog", { name: "Edit sign-in provider" }),
 				"A refused list takes back the open edit",
 			).toBeNull(),
 		);
 
 		answer = () => refusal(503);
 		await rereadProviders(queryClient);
-		await screen.findByText("We could not load login providers");
+		await screen.findByText("We could not load sign-in providers");
 		expect(screen.queryByText("ACME GitLab")).toBeNull();
 		expect(screen.queryByRole("dialog")).toBeNull();
 
@@ -641,8 +654,8 @@ describe("instance login provider dialogs", () => {
 		});
 		answer = () => refusal(403);
 		await rereadProviders(queryClient);
-		await screen.findByText("You do not have access to login providers");
-		expect(isOpen("Add login provider")).toBe(true);
+		await screen.findByText("You do not have access to sign-in providers");
+		expect(isOpen("Add sign-in provider")).toBe(true);
 		expect(within(draft).getByLabelText<HTMLInputElement>("Registration ID").value).toBe(
 			"outline-acme",
 		);
@@ -667,16 +680,16 @@ describe("instance login provider dialogs", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Delete ACME GitLab" }, ROUTE_RENDER_WAIT),
 		);
-		await screen.findByRole("alertdialog", { name: "Delete login provider “ACME GitLab”?" });
+		await screen.findByRole("alertdialog", { name: "Delete provider “ACME GitLab”?" });
 
 		answer = () => refusal(403);
 		await rereadProviders(queryClient);
-		await screen.findByText("You do not have access to login providers");
+		await screen.findByText("You do not have access to sign-in providers");
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 
 		answer = () => refusal(503);
 		await rereadProviders(queryClient);
-		await screen.findByText("We could not load login providers");
+		await screen.findByText("We could not load sign-in providers");
 		expect(screen.queryByText("ACME GitLab")).toBeNull();
 
 		const renamed = { ...acmeGitLab, displayName: "ACME GitLab EU" };
@@ -689,11 +702,11 @@ describe("instance login provider dialogs", () => {
 		).toBeNull();
 
 		fireEvent.click(screen.getByRole("button", { name: "Delete ACME GitLab EU" }));
-		await screen.findByRole("alertdialog", { name: "Delete login provider “ACME GitLab EU”?" });
+		await screen.findByRole("alertdialog", { name: "Delete provider “ACME GitLab EU”?" });
 		answer = () => HttpResponse.json([github, { ...acmeGitLab, displayName: "ACME GitLab West" }]);
 		await rereadProviders(queryClient);
 		const confirm = await screen.findByRole("alertdialog", {
-			name: "Delete login provider “ACME GitLab West”?",
+			name: "Delete provider “ACME GitLab West”?",
 		});
 		fireEvent.click(within(confirm).getByRole("button", { name: "Delete provider" }));
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());

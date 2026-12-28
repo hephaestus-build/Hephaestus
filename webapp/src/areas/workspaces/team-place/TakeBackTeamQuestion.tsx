@@ -1,8 +1,8 @@
 import { useState } from "react";
 
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Button } from "@/components/ui/button";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 export interface TakeBackTeamQuestionProps {
 	/** This question's take-back is in flight. */
@@ -18,10 +18,7 @@ export interface TakeBackTeamQuestionProps {
 	headingId: string;
 }
 
-/**
- * Takes back the member's own question, after a confirmation. Its words and the member's name leave the discussion for
- * good, Hephaestus's answer to it loses its words, and the message keeps its place as a removed message.
- */
+/** Confirms removal of the question, its author’s name and the answer. The thread keeps a placeholder. */
 export function TakeBackTeamQuestion({
 	pending = false,
 	failed = false,
@@ -50,7 +47,7 @@ export function TakeBackTeamQuestion({
 			<ConfirmDialog
 				subject={confirming ? true : null}
 				title={() => "Take back your question?"}
-				description="Your question and your name leave the discussion for good, and Hephaestus’s answer to it loses its words. The message keeps its place as a removed message. You cannot undo this."
+				description="This removes your name, your question and Hephaestus’s answer from the discussion. A placeholder marks the removed message. You cannot undo this."
 				confirmLabel="Take back question"
 				onConfirm={onTakeBack}
 				onClose={() => setConfirming(false)}

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { panelState } from "@/lib/panel-state";
 
 import {
 	getOwnMembershipQueryKey,
@@ -32,19 +33,13 @@ export function useLeaveWorkspace(): LeaveWorkspaceSectionProps {
 		},
 	});
 	return {
-		workspaces: (workspaces.data ?? []).map((workspace) => ({
-			slug: workspace.workspaceSlug,
-			name: workspace.displayName,
+		state: panelState(workspaces, (rows) => ({
+			status: "ready" as const,
+			workspaces: rows.map(({ workspaceSlug, displayName }) => ({
+				slug: workspaceSlug,
+				name: displayName,
+			})),
 		})),
-		loading: workspaces.isPending,
-		loadFailure: workspaces.isError
-			? {
-					retrying: workspaces.isFetching,
-					onRetry: () => {
-						void workspaces.refetch();
-					},
-				}
-			: undefined,
 		leavingSlug: leave.isPending ? leave.variables.path.workspaceSlug : undefined,
 		leaveError: leave.error == null ? undefined : problemDetailOf(leave.error),
 		onLeave: async (workspaceSlug) => {

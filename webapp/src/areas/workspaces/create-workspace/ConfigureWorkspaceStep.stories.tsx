@@ -1,9 +1,11 @@
-import { expect, fn, userEvent } from "storybook/test";
+import { useId } from "react";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { Button } from "@/components/ui/button";
-import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
 
 import type { GitLabGroup } from "@/api/types.gen";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { Button } from "@/components/ui/button";
+import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
 
 import { ConfigureWorkspaceStep } from "./ConfigureWorkspaceStep";
 import { ProjectScopeField } from "./ProjectScopeField";
@@ -56,7 +58,6 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	tags: ["autodocs"],
 });
 
 /**
@@ -142,7 +143,7 @@ export const TypingInsideTheSlug = meta.story({
 			tokenValidationResult: { username: "admin-user", userId: 42 },
 		}),
 	],
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const slug = canvas.getByRole<HTMLInputElement>("textbox", { name: "Short name" });
 		await userEvent.type(slug, "New ", { initialSelectionStart: 3, initialSelectionEnd: 3 });
 		await expect(slug).toHaveValue("my-New custom-workspace");
@@ -207,10 +208,10 @@ const shortName = withWizardState({
  */
 export const SlugTooShortFromName = meta.story({
 	decorators: [shortName],
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const slug = canvas.getByRole("textbox", { name: "Short name" });
 		await expect(slug).toHaveValue("qa");
-		await expect(slug).toBeValid();
+		await expect(slug).not.toHaveAttribute("aria-invalid");
 		await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
 
 		await userEvent.click(slug);
@@ -220,12 +221,26 @@ export const SlugTooShortFromName = meta.story({
 	},
 });
 
-/** The same step after the reader pressed "Create workspace": every field shows its problem. */
+function CreateForm(args: React.ComponentProps<typeof ConfigureWorkspaceStep>) {
+	const formId = useId();
+	return (
+		<>
+			<ConfigureWorkspaceStep {...args} formId={formId} />
+			<form id={formId} onSubmit={(event) => event.preventDefault()}>
+				<Button type="submit">Create workspace</Button>
+			</form>
+		</>
+	);
+}
+
+/** Submitting a generated short name brings the user to the field that needs a correction. */
 export const SlugTooShortAfterCreate = meta.story({
-	args: { showErrors: true },
+	render: (args) => <CreateForm {...args} />,
 	decorators: [shortName],
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Create workspace" }));
 		const slug = canvas.getByRole("textbox", { name: "Short name" });
+		await expect(slug).toHaveFocus();
 		await expect(slug).toHaveAttribute("aria-invalid", "true");
 		await expect(slug).toHaveAccessibleDescription(`Used in URLs: /w/qa ${shortSlug}`);
 		await expect(canvas.getByRole("textbox", { name: "Display name" })).toBeValid();
@@ -237,7 +252,7 @@ export const SlugTooShortAfterCreate = meta.story({
  * what to enter, and the address under it is only an example.
  */
 export const SlugEmptyFromNonLatinNameAfterCreate = meta.story({
-	args: { showErrors: true },
+	render: (args) => <CreateForm {...args} />,
 	decorators: [
 		withWizardState({
 			step: 3,
@@ -247,8 +262,10 @@ export const SlugEmptyFromNonLatinNameAfterCreate = meta.story({
 			tokenValidationResult: { username: "admin-user", userId: 42 },
 		}),
 	],
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Create workspace" }));
 		const slug = canvas.getByRole("textbox", { name: "Short name" });
+		await expect(slug).toHaveFocus();
 		await expect(slug).toHaveValue("");
 		await expect(slug).toBeInvalid();
 		await expect(slug).toHaveAccessibleDescription(
@@ -269,9 +286,9 @@ export const SlugEnteredNotYetLeft = meta.story({
 			tokenValidationResult: { username: "admin-user", userId: 42 },
 		}),
 	],
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const slug = canvas.getByRole("textbox", { name: "Short name" });
-		await expect(slug).toBeValid();
+		await expect(slug).not.toHaveAttribute("aria-invalid");
 		await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
 		await expect(slug).toHaveAccessibleDescription("Used in URLs: /w/he");
 
@@ -296,13 +313,10 @@ export const ConfirmAccess = meta.story({
 		<CredentialChallenge returnFocusId="wizard-heading">
 			{(ask) => (
 				<>
-					<h1 id="wizard-heading" tabIndex={-1}>
-						Configure workspace
-					</h1>
+					<PageHeader headingId="wizard-heading" title="Configure workspace" />
 					<ConfigureWorkspaceStep {...args} formId="workspace-details" />
 					<form
 						id="workspace-details"
-						noValidate
 						onSubmit={(event) => {
 							event.preventDefault();
 							ask();
@@ -314,7 +328,7 @@ export const ConfirmAccess = meta.story({
 			)}
 		</CredentialChallenge>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("textbox", { name: "Display name" }), "{Enter}");
 		await expectCredentialChallenge();
 	},

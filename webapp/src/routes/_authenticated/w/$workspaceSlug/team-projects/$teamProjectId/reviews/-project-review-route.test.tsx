@@ -468,6 +468,9 @@ describe("the list of the team's reviews", () => {
 		page.reviews.answer = ok({ content: [open] });
 		const { queryClient, router } = renderRouteAtWithRouter(PAGE);
 		await screen.findByRole("heading", { name: "No reviews yet" }, ROUTE_RENDER_WAIT);
+		expect(screen.getByRole("link", { name: "Back to the team" }).getAttribute("href")).toBe(
+			`/w/acme/team-projects/${TEAM}`,
+		);
 
 		const nextPage = deferred();
 		page.reviews.answer = pages(
@@ -543,7 +546,7 @@ describe("the project review page", () => {
 		expect(
 			main.getByRole("link", { name: "See what this review covered" }).getAttribute("href"),
 		).toBe(COVERAGE_PAGE);
-		expect(screen.getByRole("link", { name: "Submitted versions" }).getAttribute("href")).toBe(
+		expect(screen.getByRole("link", { name: "Back to the team" }).getAttribute("href")).toBe(
 			`/w/acme/team-projects/${TEAM}`,
 		);
 
@@ -1827,7 +1830,9 @@ describe("the choice that Hephaestus offers the team", () => {
 		await user.click(openChoice);
 		const problem = await findProblem(PROBLEM_SUMMARY);
 		const form = within(await problem.findByRole("form", FORM));
-		expect(document.activeElement?.textContent).toBe(PROBLEM_SUMMARY);
+		const focusedProblem = document.activeElement;
+		expect(focusedProblem?.textContent).toBe(PROBLEM_SUMMARY);
+		expect(focusedProblem?.id).toBe(`problem-${PROBLEM}`);
 		const note = noteIn(form);
 		expect(note.value).toBe("");
 		expect(note.placeholder).toBe(
@@ -1838,8 +1843,10 @@ describe("the choice that Hephaestus offers the team", () => {
 		const words = note.value;
 		expect(words).toMatch(/We will check the route\.$/u);
 		await user.click(form.getByRole("radio", { name: /^Acted on/u }));
-		// The choice does not take the words of a form that is open.
-		await user.click(choice.getByRole("button", opener));
+		// Returning to the draft is a link to the same problem, not another form.
+		const resume = choice.getByRole("link", { name: "Continue your decision" });
+		expect(resume.getAttribute("href")).toBe(`#problem-${PROBLEM}`);
+		await user.click(resume);
 		expect(note.value).toBe(words);
 		expect(OPTION_TEXTS.filter((text) => words.includes(text))).toStrictEqual([]);
 		await nextFrame();

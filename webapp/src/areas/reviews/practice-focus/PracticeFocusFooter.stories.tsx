@@ -1,10 +1,10 @@
 import { expect, fn, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { ACROSS_THE_WORKSPACE } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import { CAME_FROM_YOUR_PROFILE } from "@/areas/reviews/practices-across-the-workspace/WorkspaceComparisonTable";
 import { WorkspaceGroupLevel } from "@/areas/reviews/practices-across-the-workspace/WorkspaceGroupLevel";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { ProfileGroupLevelExample } from "@/stories/practice-profile-levels";
@@ -27,7 +27,7 @@ const meta = preview.meta({
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 	component: PracticeFocusFooter,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		...FOCUS_FOOTER_COPY.profileGroup,
@@ -44,7 +44,6 @@ const meta = preview.meta({
 			{(_entry, level) => <ProfileGroupLevelExample nested={level.nested} />}
 		</DetailDrawerStack>
 	),
-	tags: ["autodocs"],
 });
 
 /** The Practice profile's group level: the way out to the workspace's split of the same group. */
@@ -56,12 +55,9 @@ export const ProfileGroupLevel = meta.story({
 		});
 		await expectSettledVisible(button);
 		await expectFullSizeSwitch();
-		// An outline button at rest, as the admin Practice reviews' row actions are: not the dark
-		// primary fill, which only a press shows.
 		await expect(getComputedStyle(button).color).toBe(
 			getComputedStyle(level.getByRole("heading", { name: "Practices in this group" })).color,
 		);
-		// How it answers hover, focus and a press is `ActionButton`'s, and its stories show it.
 		await userEvent.click(button);
 		await expect(args.onSwitch).toHaveBeenCalledOnce();
 	},
@@ -89,7 +85,10 @@ export const WorkspaceGroupLevelWithMarkedPractice = meta.story({
 			{(_entry, level) => (
 				<WorkspaceGroupLevel
 					nested={level.nested}
-					path={{ behind: [{ label: ACROSS_THE_WORKSPACE, depth: 0 }], onClose: noop }}
+					path={{
+						behind: [{ label: PAGE_LABELS["practices-across-the-workspace"], depth: 0 }],
+						onClose: noop,
+					}}
 					state={{ status: "ready", group: PACKAGING_GROUP }}
 					onGoToPractice={noop}
 					focusPracticeSlug="explain-the-change"

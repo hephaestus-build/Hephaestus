@@ -115,7 +115,7 @@ const meta = preview.meta({
 		onPlacePractice: fn(),
 		onResetOrder: fn(),
 	},
-	tags: ["autodocs"],
+	tags: ["page"],
 });
 
 export const Everything = meta.story();

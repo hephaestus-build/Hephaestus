@@ -13,9 +13,9 @@ import {
 	AlertDialogMedia,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { firstNonBlank, hasText } from "@/lib/text";
+import { hasText } from "@/lib/text";
 
-import { APP_ROLE_LABELS, type AppRole } from "./account-labels";
+import { accountName, APP_ROLE_LABELS, type AppRole } from "./account-labels";
 
 export interface ChangeRoleDialogProps {
 	/** The user whose role is being changed; `null` keeps the dialog closed. */
@@ -50,7 +50,7 @@ export function ChangeRoleDialog({
 	const isAdmin = user?.appRole === "APP_ADMIN";
 	const nextRole: AppRole = isAdmin ? "USER" : "APP_ADMIN";
 	const granting = nextRole === "APP_ADMIN";
-	const name = firstNonBlank(user?.displayName, user?.primaryEmail) ?? "this account";
+	const name = accountName(user);
 
 	return (
 		<AlertDialog open={user !== null} onOpenChange={onOpenChange}>
@@ -65,13 +65,13 @@ export function ChangeRoleDialog({
 					<AlertDialogDescription>
 						{granting ? (
 							<>
-								<strong>{name}</strong> gets the {APP_ROLE_LABELS[nextRole]} role. It gives full
-								access to administer this instance, including managing other users.
+								<strong>{name}</strong> gets the {APP_ROLE_LABELS[nextRole]} role. They can manage
+								the instance and other accounts.
 							</>
 						) : (
 							<>
-								<strong>{name}</strong> goes back to the {APP_ROLE_LABELS[nextRole]} role and loses
-								access to administer this instance.
+								<strong>{name}</strong> loses instance admin access and returns to the{" "}
+								{APP_ROLE_LABELS[nextRole]} role.
 							</>
 						)}
 					</AlertDialogDescription>

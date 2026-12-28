@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
-import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	addRepositoryToMonitorMutation,
@@ -42,13 +42,12 @@ import { disconnectTargetOf } from "@/areas/connections/lib/disconnect-target";
 import { erasingPollInterval } from "@/areas/connections/lib/erasing-poll";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { scmProviderOf } from "@/areas/connections/lib/scm-provider";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
+import { problemIsRetryable, isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /** Whether a failed refresh can be retried, so the data this key last read still stands beside it. */
 function refreshRetryable(query: { isRefetchError: boolean; error: unknown }) {
-	return query.isRefetchError && queryErrorIsRetryable(query.error);
+	return query.isRefetchError && problemIsRetryable(query.error);
 }
 
 function workspaceScmProvider(
@@ -82,7 +81,7 @@ function gitHubStored(catalog: {
 }
 
 function readRefused(state: { status: string; error: unknown } | undefined) {
-	return state?.status === "error" && !queryErrorIsRetryable(state.error);
+	return state?.status === "error" && !problemIsRetryable(state.error);
 }
 
 function useScmCredentialMetadata(
@@ -164,8 +163,6 @@ export function useScmIntegration(
 		connectionId,
 		isConnectionActive,
 		nextAction: entry?.nextAction,
-		isConnectionLoading: workspaceQuery.isLoading || catalogQuery.isLoading,
-		connectionError: workspaceQuery.error ?? catalogQuery.error,
 		connectionReads: [workspaceQuery, catalogQuery],
 		resourceNoun: "repository",
 		resourceNounPlural: "repositories",
@@ -183,9 +180,7 @@ export function useScmIntegration(
 	);
 	// A failed refresh that can be retried keeps the rows, and a Stop open on one, beside the failure.
 	// A refusal, or a read that never succeeded, shows none.
-	const repositoriesRetained = refreshRetryable(repositoriesQuery);
-	const repositoriesFailed = repositoriesQuery.isError && !repositoriesRetained;
-	const refetchRepositories = readRetry(repositoriesQuery);
+	const repositories = retainedRead(repositoriesQuery);
 
 	// Only an active GitLab connection has a project choice or stopped projects; the server refuses
 	// both reads for any other, and removes stopped work only while the connection is active.
@@ -194,8 +189,7 @@ export function useScmIntegration(
 	const stoppedQueryOptions = getStoppedGitLabProjectsOptions({ path: { workspaceSlug } });
 	const stoppedQuery = useQuery({ ...stoppedQueryOptions, enabled: followsGitLabGroup });
 	useQueryReadRefusal(stoppedQueryOptions.queryKey, stoppedQuery.isError, stoppedQuery.error);
-	const stoppedRetained = refreshRetryable(stoppedQuery);
-	const stoppedFailed = stoppedQuery.isError && !stoppedRetained;
+	const stopped = retainedRead(stoppedQuery);
 
 	// Whether Get started still asks an admin to set up the workspace follows the connection and its repositories.
 	const setupQueryKey = getWorkspaceSetupQueryKey({ path: { workspaceSlug } });
@@ -243,9 +237,7 @@ export function useScmIntegration(
 	const selectionQueryOptions = getGitLabRepositorySelectionOptions({ path: { workspaceSlug } });
 	const selectionQuery = useQuery({ ...selectionQueryOptions, enabled: followsGitLabGroup });
 	useQueryReadRefusal(selectionQueryOptions.queryKey, selectionQuery.isError, selectionQuery.error);
-	const selectionRetained = refreshRetryable(selectionQuery);
-	const selectionFailed = selectionQuery.isError && !selectionRetained;
-	const selectionRetry = readRetry(selectionQuery);
+	const selection = retainedRead(selectionQuery);
 
 	const changeSelection = useMutation({
 		...updateGitLabRepositorySelectionMutation(),
@@ -361,19 +353,11 @@ export function useScmIntegration(
 		gitHubReconnectProps: useGitHubReconnect(workspaceSlug, workspaceData?.accountLogin, entry),
 		connectionStored: gitHubStored(catalogQuery),
 		projectSelectionProps: {
-			selection: selectionFailed ? undefined : selectionQuery.data?.repositorySelection,
-			loading: selectionQuery.isLoading,
-			error: selectionFailed ? selectionQuery.error : null,
-			refreshFailure: selectionRetained
-				? {
-						error: selectionQuery.error,
-						...selectionRetry,
-					}
-				: undefined,
-			onRetry: selectionRetry.onRetry,
-			retryPending: selectionRetry.pending,
-			pending: changeSelection.isPending,
-			saveError: changeSelection.error,
+			selection: selection.data?.repositorySelection,
+			state: selection.state,
+			saveState: changeSelection.isError
+				? { status: "error", error: changeSelection.error }
+				: { status: changeSelection.isPending ? "pending" : "idle" },
 			onSelectionChange: handleSelectionChange,
 		} satisfies ComponentProps<typeof WorkspaceGitLabProjectSelection>,
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
@@ -390,22 +374,18 @@ export function useScmIntegration(
 			onSave: handleReplaceToken,
 		} satisfies ComponentProps<typeof WorkspaceScmTokenSettings>,
 		repositoriesSettingsProps: {
-			repositories: (repositoriesFailed ? [] : (repositoriesQuery.data ?? [])).map((repo) => ({
+			repositories: (repositories.data ?? []).map((repo) => ({
 				nameWithOwner: repo,
 			})),
 			provider: kind,
 			providerLabel: label,
-			loading: repositoriesQuery.isLoading,
-			error: repositoriesFailed ? repositoriesQuery.error : null,
-			refreshFailure: repositoriesRetained
-				? {
-						error: repositoriesQuery.error,
-						...refetchRepositories,
-					}
+			state: repositories.state,
+			addState: addRepository.isError
+				? { status: "error", error: addRepository.error }
+				: { status: addRepository.isPending ? "pending" : "idle" },
+			removingRepository: removeRepository.isPending
+				? removeRepository.variables.query.nameWithOwner
 				: undefined,
-			addRepositoryError: addRepository.error,
-			isAddingRepository: addRepository.isPending,
-			isRemovingRepository: removeRepository.isPending,
 			onAddRepository: async (nameWithOwner: string) => {
 				try {
 					await addRepository.mutateAsync({ path: { workspaceSlug }, query: { nameWithOwner } });
@@ -417,21 +397,10 @@ export function useScmIntegration(
 			onRemoveRepository: (nameWithOwner: string) => {
 				removeRepository.mutate({ path: { workspaceSlug }, query: { nameWithOwner } });
 			},
-			...refetchRepositories,
 		} satisfies ComponentProps<typeof WorkspaceRepositoriesSettings>,
 		stoppedProjectsProps: {
-			projects: stoppedFailed ? [] : (stoppedQuery.data ?? []),
-			loading: stoppedQuery.isLoading,
-			error: stoppedFailed ? stoppedQuery.error : null,
-			refreshFailure: stoppedRetained
-				? {
-						error: stoppedQuery.error,
-
-						...readRetry(stoppedQuery),
-					}
-				: undefined,
-			...readRetry(stoppedQuery),
-			// The confirmation names one listed Stop; its root and receipt are sent as listed.
+			projects: stopped.data ?? [],
+			state: stopped.state,
 			onRemove: async ({ repositoryItemId, stopReceipt }: GitLabStoppedProject) => {
 				await removeStoppedProject.mutateAsync({
 					path: { workspaceSlug, repositoryItemId },

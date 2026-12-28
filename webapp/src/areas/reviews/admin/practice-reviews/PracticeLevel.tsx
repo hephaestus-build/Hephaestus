@@ -1,21 +1,21 @@
 import { Link } from "@tanstack/react-router";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
-import type { Practice, PracticeDefinitionOptions, PracticeVersion } from "@/api/types.gen";
-import { PRACTICE_DEFINITION_FIELDS } from "@/areas/practices/admin/practices/practice-definition-fields";
-import { practiceFormLevel } from "@/areas/practices/admin/practices/practice-search";
-import { PracticeDefinitionSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
-import { WorkspacePracticeDefinition } from "@/areas/practices/admin/practices/WorkspacePracticeDefinition";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { detailStackKey } from "@/components/layout/detail-drawer/detail-stack";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { SectionStack } from "@/components/layout/SectionStack";
+import type { ReactElement } from "react";
+import type { Practice, PracticeVersion } from "@/api/types.gen";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { SectionStack } from "@/components/patterns/page/SectionStack";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { FEEDBACK_MODE_DEFS } from "@/components/practice-vocabulary/feedback-mode-defs";
 import { FeedbackModeSourceNote } from "@/components/practice-vocabulary/FeedbackModeSourceNote";
+import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
+import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
 import { DrawerBody } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
+import type { PanelState } from "@/lib/panel-state";
+import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
 import { feedbackModeSourceOf } from "@/lib/practice-feedback-mode";
 import { hasText } from "@/lib/text";
 
@@ -33,15 +33,14 @@ export interface PracticeLevelProps {
 	workspaceSlug: string;
 	nested?: boolean;
 	path: LevelPath;
-	/**
-	 * The practice as Practice setup defines it, with the options its definition is read against;
-	 * `practice` is `undefined` for one the workspace no longer has.
-	 */
-	practice: PanelState<{
-		practice: Practice | undefined;
-		definitionOptions: PracticeDefinitionOptions;
-		groupName?: string;
-	}>;
+	practice:
+		| PanelState<{
+				practice: Practice;
+				/** Practice setup supplies the definition under this sheet's level-three heading. */
+				definition: ReactElement;
+				groupName?: string;
+		  }>
+		| { status: "missing" };
 	/** Every stored version of its definition, newest first, with what changed in each. */
 	versions?: PanelState<{ versions: PracticeVersion[] }>;
 }
@@ -53,7 +52,7 @@ export function PracticeLevel({
 	practice: state,
 	versions,
 }: PracticeLevelProps) {
-	const practice = state.status === "ready" ? state.practice : undefined;
+	const record = state.status === "ready" ? state.practice : undefined;
 	const groupName = state.status === "ready" ? state.groupName : undefined;
 	const header = (
 		<ReviewLevelHeader
@@ -62,36 +61,34 @@ export function PracticeLevel({
 			kind="practice"
 			loading={state.status === "loading"}
 			chips={
-				practice && (
+				record && (
 					<SheetStatusLine
 						status={
-							<StatusBadge
-								def={definitionFor(FEEDBACK_MODE_DEFS, practice.feedbackMode.effective)}
-							/>
+							<StatusBadge def={definitionFor(FEEDBACK_MODE_DEFS, record.feedbackMode.effective)} />
 						}
 						flag={
 							<FeedbackModeSourceNote
-								source={feedbackModeSourceOf(practice.feedbackMode, "PRACTICE", groupName ?? null)}
+								source={feedbackModeSourceOf(record.feedbackMode, "PRACTICE", groupName ?? null)}
 								className="text-muted-foreground"
 							/>
 						}
 						at={
-							practice.updatedAt === null
-								? { label: "created", date: practice.createdAt }
-								: { label: "changed", date: practice.updatedAt }
+							record.updatedAt === null
+								? { label: "created", date: record.createdAt }
+								: { label: "changed", date: record.updatedAt }
 						}
 					/>
 				)
 			}
-			title={practice && (practice.currentVersion.name ?? practice.slug)}
+			title={record && (record.currentVersion.name ?? record.slug)}
 			description={
-				practice && (
+				record && (
 					<InlineLink
 						render={
 							<Link
 								to="/w/$workspaceSlug/admin/practices"
 								params={{ workspaceSlug }}
-								search={{ detail: [detailStackKey(practiceFormLevel(practice.slug))] }}
+								search={{ detail: [detailStackKey(practiceFormLevel(record.slug))] }}
 							/>
 						}
 					>
@@ -101,7 +98,7 @@ export function PracticeLevel({
 			}
 		/>
 	);
-	if (state.status !== "ready") {
+	if (state.status === "loading" || state.status === "error") {
 		return (
 			<>
 				{header}
@@ -120,7 +117,7 @@ export function PracticeLevel({
 			</>
 		);
 	}
-	if (practice === undefined) {
+	if (state.status === "missing") {
 		return (
 			<>
 				{header}
@@ -132,19 +129,14 @@ export function PracticeLevel({
 			</>
 		);
 	}
+	const { practice } = state;
 	return (
 		<>
 			{header}
 			<DrawerBody className="pt-2">
 				<SectionStack>
 					<SheetSection part="what" foldKey={levelFoldKey("practice", "what")}>
-						<WorkspacePracticeDefinition
-							practice={practice}
-							definitionOptions={state.definitionOptions}
-							groupName={groupName}
-							showStanding={false}
-							headingLevel={4}
-						/>
+						{state.definition}
 					</SheetSection>
 					<SheetSection
 						part="state"

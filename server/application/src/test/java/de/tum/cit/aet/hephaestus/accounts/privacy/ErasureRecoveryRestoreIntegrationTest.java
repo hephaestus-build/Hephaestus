@@ -67,6 +67,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -204,6 +206,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private ApplicationContext beans;
+
+    @Autowired
+    private ProviderEventStore inbox;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -355,6 +360,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldDisconnectAgainAConnectionThatARestoreBroughtBack() throws Exception {
+        long event = StoredEventHandling.stored(inbox, jdbc, workspace.getId(), "github.org.app.issues");
         var backup = Backup.of(jdbc, workspace.getId());
         ConnectionFixtures.disconnect(
                 connectionLifecycle,
@@ -385,6 +391,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .as("erasure releases the credential at once")
                 .isNull();
         assertThat(monitors.findByWorkspaceId(workspace.getId())).isEmpty();
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE id = ?", event))
+                .containsEntry("state", "DONE")
+                .containsEntry("bytes", 0);
         // The same manifest is safe after a restart.
         recover(manifest);
         assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
@@ -406,6 +416,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         slack.setCredentials(new BearerToken("xoxb-restored", null), credentials);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
+        long failed = StoredEventHandling.leased(inbox, jdbc, workspace.getId(), "slack.T-restore.C-restore.message");
+        assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
         long message = slackMessage("1700000201.000100", "Words that wait for the date");
         var beforeRemoval = Backup.of(jdbc, workspace.getId());
         Instant eraseAfter = Instant.now().plus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MICROS);
@@ -429,12 +441,18 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest.formatted(erased));
         assertThat(connections.findById(slackId).orElseThrow().getEraseAfter()).isNull();
         assertThat(slackRows("C-restore")).isZero();
+        assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, failed))
+                .isEmpty();
 
         betweenRemovalAndErasure.restore();
+        assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, failed))
+                .isEqualTo("DEAD");
         assertThat(slackRows("C-restore")).isOne();
         recover(manifest.formatted(removed + "," + erased));
         assertThat(connections.findById(slackId).orElseThrow().getEraseAfter()).isNull();
         assertThat(slackRows("C-restore")).isZero();
+        assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, failed))
+                .isEmpty();
 
         beforeRemoval.restore();
         assertThat(connections.findById(slackId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);

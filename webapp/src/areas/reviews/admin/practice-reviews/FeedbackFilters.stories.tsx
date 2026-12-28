@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
 import { StatefulPatch } from "@/stories/stateful";
@@ -12,23 +12,15 @@ import {
 	FeedbackFilters,
 	type FeedbackFiltersProps,
 } from "./FeedbackFilters";
-import { practiceGroups, workspacePractices } from "./fixtures";
-import { practiceFacetOptions } from "./ResultFilters";
+
 import { clearedScope } from "./review-scope";
 import type { FeedbackSearch } from "./review-search";
-import { STORY_GROUPS } from "./story-scope-sources";
 
 const UNFILTERED = {
 	state: undefined,
 	destination: undefined,
 	withheldFamily: undefined,
 } satisfies FeedbackSearch;
-
-const PRACTICES: FacetSource = {
-	options: practiceFacetOptions(workspacePractices, practiceGroups),
-	loading: false,
-	isError: false,
-};
 
 /**
  * The Feedback list's toolbar, on its own. It reports a patch and renders what it is given; which
@@ -37,16 +29,15 @@ const PRACTICES: FacetSource = {
  */
 const meta = preview.meta({
 	component: FeedbackFilters,
-	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
+	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		search: UNFILTERED,
 		onPatch: fn(),
 		onReset: fn(),
 		onClearScope: fn(),
 		groups: STORY_GROUPS,
-		practices: PRACTICES,
+		practices: STORY_PRACTICES,
 		total: 11,
 	},
 	// Controlled: `selected` on every facet comes back through the same `search` the choice is
@@ -158,7 +149,7 @@ export const APracticeOnAPhone = meta.story({
 
 /** The practices are still on their way, so the facet is disabled rather than offering nothing. */
 export const WhileThePracticesLoad = meta.story({
-	args: { practices: { options: [], loading: true, isError: false } },
+	args: { practices: { options: [], status: "pending" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "Practice" })).toBeDisabled();
 	},
@@ -171,7 +162,7 @@ function ArrivingPractices(props: FeedbackFiltersProps) {
 		<>
 			<FeedbackFilters
 				{...props}
-				practices={loading ? { options: [], loading: true, isError: false } : props.practices}
+				practices={loading ? { options: [], status: "pending" } : props.practices}
 			/>
 			<Button onClick={() => setLoading(false)}>Load the practices</Button>
 		</>
@@ -203,7 +194,7 @@ export const ThePracticesArriveOnAPhone = ThePracticesArrive.extend({
 });
 
 export const ThePracticesCouldNotBeLoaded = meta.story({
-	args: { practices: { options: [], loading: false, isError: true } },
+	args: { practices: { options: [], status: "error" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
 		await screen.findByText("We could not load practices");

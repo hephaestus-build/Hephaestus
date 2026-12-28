@@ -8,9 +8,8 @@ import { WorkspaceRepositoriesSettings } from "./WorkspaceRepositoriesSettings";
 const meta = preview.meta({
 	component: WorkspaceRepositoriesSettings,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
-		pending: false,
+		state: { status: "ready" },
 		repositories: [
 			{ nameWithOwner: "octocat/Hello-World" },
 			{ nameWithOwner: "microsoft/vscode" },
@@ -18,11 +17,7 @@ const meta = preview.meta({
 		],
 		provider: "GITHUB",
 		providerLabel: "GitHub",
-		loading: false,
-		error: null,
-		addRepositoryError: null,
-		isAddingRepository: false,
-		isRemovingRepository: false,
+		addState: { status: "idle" },
 		onAddRepository: fn(async () => true),
 		onRemoveRepository: fn(),
 	},
@@ -126,7 +121,7 @@ export const RemoveConfirmUnknownProvider = meta.story({
 
 export const RemoveInProgress = meta.story({
 	args: {
-		isRemovingRepository: true,
+		removingRepository: "microsoft/vscode",
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(
@@ -157,7 +152,7 @@ export const RemoveHoldsDialogOpen = meta.story({
 export const Loading = meta.story({
 	args: {
 		repositories: [],
-		loading: true,
+		state: { status: "loading" },
 	},
 });
 
@@ -173,19 +168,22 @@ export const Empty = meta.story({
 export const LoadError = meta.story({
 	args: {
 		repositories: [],
-		loading: false,
-		error: Object.assign(new Error("request failed"), {
-			status: 503,
-			detail: "The repositories service is unavailable.",
-		}),
-		onRetry: fn(),
+		state: {
+			status: "error",
+			pending: false,
+			error: Object.assign(new Error("request failed"), {
+				status: 503,
+				detail: "The repositories service is unavailable.",
+			}),
+			onRetry: fn(),
+		},
 	},
 	play: async ({ args, canvas }) => {
 		canvas.getByText(/could not load the monitored repositories/iu);
 		canvas.getByText(/repositories service is unavailable/iu);
 		await expect(canvas.queryByLabelText("Add a repository")).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
-		await expect(args.onRetry).toHaveBeenCalledTimes(1);
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledTimes(1);
 	},
 });
 
@@ -195,13 +193,16 @@ export const RefreshFailed = meta.story({
 		repositories: [{ nameWithOwner: "acme/platform/api" }],
 		provider: "GITLAB",
 		providerLabel: "GitLab",
-		refreshFailure: {
-			error: Object.assign(new Error("request failed"), {
-				status: 503,
-				detail: "GitLab is unavailable.",
-			}),
-			pending: false,
-			onRetry: fn(),
+		state: {
+			status: "ready",
+			refreshFailure: {
+				error: Object.assign(new Error("request failed"), {
+					status: 503,
+					detail: "GitLab is unavailable.",
+				}),
+				pending: false,
+				onRetry: fn(),
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -221,13 +222,16 @@ export const RefreshFailed = meta.story({
 export const RefreshRetrying = meta.story({
 	args: {
 		...RefreshFailed.input.args,
-		refreshFailure: {
-			error: Object.assign(new Error("request failed"), {
-				status: 503,
-				detail: "GitLab is unavailable.",
-			}),
-			pending: true,
-			onRetry: fn(),
+		state: {
+			status: "ready",
+			refreshFailure: {
+				error: Object.assign(new Error("request failed"), {
+					status: 503,
+					detail: "GitLab is unavailable.",
+				}),
+				pending: true,
+				onRetry: fn(),
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -245,11 +249,15 @@ export const ListRefused = meta.story({
 		repositories: [],
 		provider: "GITLAB",
 		providerLabel: "GitLab",
-		error: Object.assign(new Error("request failed"), {
-			status: 403,
-			detail: "You cannot manage this workspace’s source control.",
-		}),
-		onRetry: fn(),
+		state: {
+			status: "error",
+			pending: false,
+			error: Object.assign(new Error("request failed"), {
+				status: 403,
+				detail: "You cannot manage this workspace’s source control.",
+			}),
+			onRetry: fn(),
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to the monitored repositories");
@@ -263,10 +271,13 @@ export const ListRefused = meta.story({
 
 export const AddValidationError = meta.story({
 	args: {
-		addRepositoryError: Object.assign(new Error("request failed"), {
-			status: 404,
-			detail: "Repository owner/name was not found, or the token cannot see it.",
-		}),
+		addState: {
+			status: "error",
+			error: Object.assign(new Error("request failed"), {
+				status: 404,
+				detail: "Repository owner/name was not found, or the token cannot see it.",
+			}),
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/was not found, or the token cannot see it/iu);
@@ -282,10 +293,13 @@ export const AddFailedKeepsPath = meta.story({
 		provider: "GITLAB",
 		providerLabel: "GitLab",
 		onAddRepository: fn(async () => false),
-		addRepositoryError: Object.assign(new Error("request failed"), {
-			status: 503,
-			detail: "GitLab is unavailable.",
-		}),
+		addState: {
+			status: "error",
+			error: Object.assign(new Error("request failed"), {
+				status: 503,
+				detail: "GitLab is unavailable.",
+			}),
+		},
 	},
 	play: async ({ canvas }) => {
 		const input = canvas.getByLabelText("Add a repository");
@@ -301,6 +315,6 @@ export const AddFailedKeepsPath = meta.story({
 
 export const AddingRepository = meta.story({
 	args: {
-		isAddingRepository: true,
+		addState: { status: "pending" },
 	},
 });

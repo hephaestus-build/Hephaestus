@@ -9,18 +9,23 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 const meta = preview.meta({
 	component: FileInput,
 	subcomponents: { FileInputTrigger, FileInputDropzone },
-	tags: ["autodocs"],
-	args: { accept: ".svg", onValueChange: fn(), onReject: fn() },
-	render: (args) => (
-		<FileInput {...args}>
-			{({ value }) => (
-				<FileInputDropzone>
-					<span className="min-w-0 wrap-anywhere">{value[0]?.name ?? "Drop an SVG here"}</span>
-					<FileInputTrigger>Choose SVG</FileInputTrigger>
-				</FileInputDropzone>
-			)}
-		</FileInput>
-	),
+	parameters: { layout: "padded", controls: { include: ["multiple", "disabled"] } },
+	args: { accept: ".svg", multiple: false, disabled: false, onValueChange: fn(), onReject: fn() },
+	render: ({ multiple = false, ...args }) => {
+		const prompt = multiple ? "Drop SVG files here" : "Drop an SVG here";
+		return (
+			<FileInput {...args} multiple={multiple}>
+				{({ value }) => (
+					<FileInputDropzone>
+						<span className="min-w-0 wrap-anywhere">
+							{value.length > 0 ? value.map((file) => file.name).join(", ") : prompt}
+						</span>
+						<FileInputTrigger>{multiple ? "Choose SVG files" : "Choose SVG"}</FileInputTrigger>
+					</FileInputDropzone>
+				)}
+			</FileInput>
+		);
+	},
 });
 
 /** The trigger is the only tab stop. Enter requests the native picker. */
@@ -39,6 +44,19 @@ export const Default = meta.story({
 		} finally {
 			input.removeEventListener("click", requested);
 		}
+	},
+});
+
+/** Selecting another file adds it to the list. */
+export const Multiple = meta.story({
+	args: { multiple: true },
+	play: async ({ canvas, canvasElement, args }) => {
+		const first = new File(["<svg/>"], "icon.svg");
+		const second = new File(["<svg/>"], "banner.svg");
+		chooseFile(canvasElement, first);
+		chooseFile(canvasElement, second);
+		await expect(await canvas.findByText("icon.svg, banner.svg")).toBeVisible();
+		await expect(args.onValueChange).toHaveBeenLastCalledWith([first, second], expect.anything());
 	},
 });
 
@@ -102,6 +120,5 @@ export const Disabled = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });

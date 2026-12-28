@@ -6,7 +6,17 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 const meta = preview.meta({
 	component: Spinner,
-	tags: ["autodocs"],
+	args: { className: "size-4" },
+	argTypes: {
+		className: {
+			options: ["size-3", "size-4"],
+			control: {
+				type: "inline-radio",
+				labels: { "size-3": "Compact (0.75rem)", "size-4": "Default (1rem)" },
+			},
+		},
+	},
+	parameters: { controls: { include: ["className"] } },
 	globals: { viewport: { value: "reflow" } },
 });
 
@@ -43,6 +53,5 @@ export const NamedStatus = meta.story({
 
 export const DarkMode = meta.story({
 	...Decorative.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

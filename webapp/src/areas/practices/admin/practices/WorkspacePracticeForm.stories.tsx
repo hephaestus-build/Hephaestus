@@ -1,22 +1,21 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { withPageBehind } from "@/stories/decorators";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow, expectPanelContentInset } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
-import {
-	definitionOf,
-	mockDefinitionOptions,
-} from "@/areas/practices/admin/practice-editor/fixtures";
+import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
+import { definitionOf, mockPracticeOf } from "@/mocks/fixtures/practice";
 
-import { mockGroups, mockPracticeOf, mockScriptedPractice, practiceScript } from "./fixtures";
-import { GUARDED_LEVEL_KINDS, practiceFormLevel } from "./practice-search";
+import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
+import { mockGroups, mockScriptedPractice, practiceScript } from "./fixtures";
+import { GUARDED_LEVEL_KINDS } from "./practice-search";
 import { WorkspacePracticeForm } from "./WorkspacePracticeForm";
 import { WorkspacePracticeFormLevel } from "./WorkspacePracticeFormLevel";
 
@@ -25,8 +24,7 @@ const editSubmit = fn();
 
 const meta = preview.meta({
 	component: WorkspacePracticeForm,
-	parameters: { docs: modalDocs, layout: "fullscreen", chromatic: { viewports: [1440] } },
-	tags: ["autodocs"],
+	parameters: { docs: isolatedDocs, layout: "fullscreen", chromatic: { viewports: [1440] } },
 	decorators: [withPageBehind],
 	args: {
 		mode: "create",

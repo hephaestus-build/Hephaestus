@@ -7,7 +7,6 @@ import { ResearchDayFields } from "./ResearchDayFields";
 const meta = preview.meta({
 	component: ResearchDayFields,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		value: { firstDay: "2026-06-01", lastDay: "2026-06-07", firstDayUnknown: false },
 		onChange: fn(),
