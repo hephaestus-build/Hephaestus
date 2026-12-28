@@ -3,6 +3,7 @@ import { CircleCheck, CircleDashed, CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { AdminWorkspaceDetails } from "@/api/types.gen";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -119,6 +120,7 @@ export function AdminWorkspacePage({
 			{details && (
 				<>
 					<Section
+						id="owner"
 						title="Workspace details"
 						actions={
 							onAppointOwner && (
@@ -151,6 +153,7 @@ export function AdminWorkspacePage({
 						</DescriptionList>
 					</Section>
 					<Section
+						id="budget"
 						title="Shared-model budget"
 						actions={
 							canOpen ? (
@@ -180,7 +183,26 @@ export function AdminWorkspacePage({
 							</ul>
 						)}
 					</Section>
-					<Section title="Integrations">
+					<Section
+						id="integrations"
+						title="Integrations"
+						actions={
+							canOpen ? (
+								<Button
+									size="sm"
+									variant="outline"
+									render={
+										<Link
+											to="/w/$workspaceSlug/integrations"
+											params={{ workspaceSlug: details.workspace.workspaceSlug }}
+										/>
+									}
+								>
+									Open integrations
+								</Button>
+							) : undefined
+						}
+					>
 						{details.integrations.length === 0 ? (
 							<p className="text-sm text-muted-foreground">No integrations are connected.</p>
 						) : (
@@ -190,9 +212,23 @@ export function AdminWorkspacePage({
 										key={integration.kind}
 										label={getProviderLabel(integration.kind)}
 									>
-										<StatusBadge def={integrationStatus(integration)} />
+										<div className="flex flex-wrap items-center gap-2">
+											<StatusBadge def={integrationStatus(integration)} />
+											{integration.refused && integration.refusedSince != null && (
+												<span className="text-xs text-muted-foreground">
+													Reported <RelativeTime value={integration.refusedSince} />
+												</span>
+											)}
+										</div>
 									</DescriptionListRow>
 								))}
+								<DescriptionListRow label="Last successful sync">
+									{details.lastSuccessfulSyncAt == null ? (
+										"None recorded"
+									) : (
+										<RelativeTime value={details.lastSuccessfulSyncAt} />
+									)}
+								</DescriptionListRow>
 							</DescriptionList>
 						)}
 					</Section>

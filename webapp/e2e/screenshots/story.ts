@@ -284,7 +284,7 @@ const courseReviews = [...recentReviewDays, ...previousReviewDays]
 			origin: index % 7 === 0 ? "REQUEST" : "EVENT",
 		} as const;
 	})
-	.toSorted((left, right) => right.createdAt.localeCompare(left.createdAt));
+	.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
 
 function courseOutcome(index: number, practice: number): ResultOutcome {
 	const spot = (index * 3 + practice) % 10;

@@ -187,6 +187,6 @@ describe("instance overview configuration readiness", () => {
 		);
 		renderRouteAt("/admin");
 		await screen.findByText("Configuration readiness is unavailable", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByText("Delivery")).not.toBeNull();
+		expect(screen.getByRole("button", { name: /Turn on silent mode/u })).not.toBeNull();
 	});
 });

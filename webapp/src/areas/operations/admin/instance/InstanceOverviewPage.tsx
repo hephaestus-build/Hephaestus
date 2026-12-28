@@ -13,11 +13,13 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
+import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCostUsd } from "@/lib/money";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { RecentAuthActivityCard } from "./RecentAuthActivityCard";
 import { WorkspaceTotals } from "./WorkspaceTotals";
 
@@ -43,11 +45,7 @@ function serverFaults(overview: InstanceOverview) {
 			title: fact.subject,
 			detail: fact.explanation,
 			action: (
-				<Button
-					size="sm"
-					variant="outline"
-					render={<Link to="/admin/settings" hash="configuration" />}
-				>
+				<Button size="sm" variant="outline" render={<Link to="/admin" hash="configuration" />}>
 					View configuration
 				</Button>
 			),
@@ -58,7 +56,7 @@ function serverFaults(overview: InstanceOverview) {
 			id: "release-check",
 			title: "The release check could not finish",
 			action: (
-				<Button size="sm" variant="outline" render={<Link to="/admin/settings" hash="release" />}>
+				<Button size="sm" variant="outline" render={<Link to="/admin" hash="release" />}>
 					Open release check
 				</Button>
 			),
@@ -102,6 +100,60 @@ function serverFaults(overview: InstanceOverview) {
 					Show workspaces
 				</Button>
 			),
+		});
+	}
+	for (const connection of overview.refusedConnections ?? []) {
+		const provider = getProviderLabel(connection.kind);
+		faults.push({
+			id: `connection-${connection.workspaceId}-${connection.kind}`,
+			title: `${connection.workspaceName} · ${provider} refused the connection`,
+			detail: connection.since != null && (
+				<>
+					Reported <RelativeTime value={connection.since} />
+				</>
+			),
+			action: (
+				<Button
+					size="sm"
+					variant="outline"
+					render={
+						<Link
+							to="/admin/workspaces/$workspaceId"
+							params={{ workspaceId: String(connection.workspaceId) }}
+							hash="integrations"
+						/>
+					}
+				>
+					Open connection
+				</Button>
+			),
+		});
+	}
+	const owners = overview.ownerlessWorkspaces ?? [];
+	if (owners.length > 0) {
+		faults.push({
+			id: "ownerless",
+			title: count(
+				owners.length,
+				"workspace has no active owner",
+				"workspaces have no active owner",
+			),
+			detail: owners.map(({ id, name }, index) => (
+				<span key={id}>
+					{index > 0 && " · "}
+					<InlineLink
+						render={
+							<Link
+								to="/admin/workspaces/$workspaceId"
+								params={{ workspaceId: String(id) }}
+								hash="owner"
+							/>
+						}
+					>
+						{name}
+					</InlineLink>
+				</span>
+			)),
 		});
 	}
 	if (overview.feedbackToCleanUp != null && overview.feedbackToCleanUp > 0) {
@@ -185,9 +237,11 @@ function serverUnchecked(overview: InstanceOverview) {
 export function InstanceOverviewPage({
 	state,
 	silentMode,
+	readiness,
 }: {
 	state: OverviewState;
 	silentMode: ReactNode;
+	readiness?: ReactNode;
 }) {
 	return (
 		<PageLayout width="focused">
@@ -208,6 +262,7 @@ export function InstanceOverviewPage({
 				/>
 			)}
 			{state.status === "ready" && <OverviewFacts {...state} />}
+			{readiness}
 		</PageLayout>
 	);
 }
@@ -220,38 +275,64 @@ function OverviewFacts({
 }: Extract<OverviewState, { status: "ready" }>) {
 	const decisions = [
 		overview.installationsAwaitingApproval != null && overview.installationsAwaitingApproval > 0 ? (
-			<InlineLink
+			<Decision
 				key="installations"
-				render={<Link to="/admin/workspaces/access" hash="github-installations" />}
-			>
-				{count(
+				title={count(
 					overview.installationsAwaitingApproval,
 					"GitHub installation waits",
 					"GitHub installations wait",
 				)}
-			</InlineLink>
+				action={
+					<Button
+						size="sm"
+						variant="outline"
+						render={<Link to="/admin/workspaces/access" hash="github-installations" />}
+					>
+						Review installations
+					</Button>
+				}
+			/>
 		) : null,
 		overview.workspacesWithoutBudget != null && overview.workspacesWithoutBudget > 0 ? (
-			<InlineLink
+			<Decision
 				key="budgets"
-				render={<Link to="/admin/workspaces" search={{ health: "no-budget" }} />}
-			>
-				{count(
+				title={count(
 					overview.workspacesWithoutBudget,
 					"workspace has no budget",
 					"workspaces have no budget",
 				)}
-			</InlineLink>
+				action={
+					<Button
+						size="sm"
+						variant="outline"
+						render={<Link to="/admin/workspaces" search={{ health: "no-budget" }} />}
+					>
+						Choose budgets
+					</Button>
+				}
+			/>
 		) : null,
 		overview.catalogUpdates != null && overview.catalogUpdates > 0 ? (
-			<InlineLink key="catalog" render={<Link to="/admin/catalog" />}>
-				{count(overview.catalogUpdates, "catalog update", "catalog updates")}
-			</InlineLink>
+			<Decision
+				key="catalog"
+				title={count(overview.catalogUpdates, "catalog update", "catalog updates")}
+				action={
+					<Button size="sm" variant="outline" render={<Link to="/admin/catalog" />}>
+						Review catalog updates
+					</Button>
+				}
+			/>
 		) : null,
 		overview.release?.status === "UPDATE_AVAILABLE" ? (
-			<InlineLink key="release" render={<Link to="/admin/settings" hash="release" />}>
-				A new version is available
-			</InlineLink>
+			<Decision
+				key="release"
+				title="A new version is available"
+				action={
+					<Button size="sm" variant="outline" render={<Link to="/admin" hash="release" />}>
+						Review release
+					</Button>
+				}
+			/>
 		) : null,
 	].filter((decision) => decision !== null);
 	const signIn = overview.configuration?.find((fact) => fact.id === "auth.login-provider");
@@ -286,15 +367,12 @@ function OverviewFacts({
 				refreshFailed={refreshFailed}
 				retrying={pending}
 				onRetry={onRetry}
-				statusNote="Use your monitoring to check server uptime and backups."
 			/>
 			{decisions.length > 0 && (
 				<OverviewDecisions>
-					<ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-						{decisions.map((decision) => (
-							<li key={decision.key}>{decision}</li>
-						))}
-					</ul>
+					<ItemGroup variant="outline" render={<ul />}>
+						{decisions}
+					</ItemGroup>
 				</OverviewDecisions>
 			)}
 			{workspaceCount != null &&
@@ -315,15 +393,13 @@ function OverviewFacts({
 				rows={[
 					{
 						id: "release",
-						label: (
-							<InlineLink render={<Link to="/admin/settings" hash="release" />}>Version</InlineLink>
-						),
+						label: <InlineLink render={<Link to="/admin" hash="release" />}>Version</InlineLink>,
 						value: overview.release?.running.version ?? "Could not check",
 					},
 					{
 						id: "configuration",
 						label: (
-							<InlineLink render={<Link to="/admin/settings" hash="configuration" />}>
+							<InlineLink render={<Link to="/admin" hash="configuration" />}>
 								Configuration
 							</InlineLink>
 						),
@@ -336,9 +412,7 @@ function OverviewFacts({
 					},
 					{
 						id: "models",
-						label: (
-							<InlineLink render={<Link to="/admin/models/usage" />}>Shared AI models</InlineLink>
-						),
+						label: <InlineLink render={<Link to="/admin/models" />}>Shared AI models</InlineLink>,
 						value:
 							models == null ? (
 								"Could not check"
@@ -368,5 +442,16 @@ function OverviewFacts({
 				<RecentAuthActivityCard state={{ status: "ready", events: recentActivity }} />
 			)}
 		</>
+	);
+}
+
+function Decision({ title, action }: { title: string; action: ReactNode }) {
+	return (
+		<Item render={<li />} variant="row">
+			<ItemContent>
+				<ItemTitle>{title}</ItemTitle>
+			</ItemContent>
+			<ItemActions>{action}</ItemActions>
+		</Item>
 	);
 }

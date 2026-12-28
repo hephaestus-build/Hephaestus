@@ -98,6 +98,14 @@ function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 		http.get("*/admin/settings/silent-mode", () =>
 			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
 		),
+		http.get("*/admin/workspaces/health", () =>
+			HttpResponse.json({
+				refusedWorkspaceIds: [],
+				unchosenBudgetWorkspaceIds: [],
+				workspaces: [],
+			}),
+		),
+		http.get("*/admin/llm/usage", () => HttpResponse.json({ workspaces: [] })),
 		http.get("*/admin/workspaces/:id", ({ params }) => {
 			const workspace = served.rows.find((row) => row.id === Number(params.id));
 			return workspace === undefined

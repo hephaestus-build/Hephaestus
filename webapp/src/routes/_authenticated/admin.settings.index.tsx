@@ -50,7 +50,8 @@ import {
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { InlineLink } from "@/components/ui/inline-link";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { instanceAdminHead } from "@/lib/page-title";
 import { panelState, queryLoadState, readRetry } from "@/lib/panel-state";
@@ -62,12 +63,11 @@ import {
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { ServerReadiness } from "./-ServerReadiness";
 
 export const Route = createFileRoute("/_authenticated/admin/settings/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-settings"]),
 	beforeLoad: ({ location, search }) => {
-		if (location.hash === "silent-mode" || location.hash === "held-sends") {
+		if (["silent-mode", "held-sends", "configuration", "release"].includes(location.hash)) {
 			throw redirect({ to: "/admin", search, hash: location.hash, replace: true });
 		}
 	},
@@ -345,9 +345,16 @@ function InstanceSettingsPage() {
 						label: "Your passkeys",
 						icon: <KeyRound aria-hidden />,
 						content: (
-							<InlineLink render={<Link to="/settings" hash="passkeys" />}>
-								Manage your passkeys
-							</InlineLink>
+							<Card>
+								<CardHeader>
+									<CardTitle>Your passkeys</CardTitle>
+									<CardAction>
+										<Button variant="outline" render={<Link to="/settings" hash="passkeys" />}>
+											Manage passkeys
+										</Button>
+									</CardAction>
+								</CardHeader>
+							</Card>
 						),
 					},
 					{
@@ -435,8 +442,6 @@ function InstanceSettingsPage() {
 					},
 				]}
 			/>
-
-			<ServerReadiness />
 
 			<ConfirmAccessDialog
 				open={challenge !== undefined}

@@ -6,12 +6,16 @@ import type {
 	AdminLlmUsageReport,
 	AdminWorkspaceDetails,
 	AdminWorkspaceLlmUsage,
+	ConsentStatus,
+	FailedEvent,
 	FeedbackItem,
+	GitHubInstallation,
 	LlmConnection,
 	LlmModel,
 	LoginProviderView,
 	PersonDataRequest,
 	ProductFeedbackDestinations,
+	ProviderResourceCleanup,
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
@@ -65,6 +69,35 @@ const findWorkspace = (id: string | readonly string[] | undefined) =>
 	workspaces.find(({ workspace }) => String(workspace.id) === id);
 
 const createdAt = new Date(daysAgo(60));
+const pendingInstallation = {
+	installationId: 321,
+	accountLogin: "harbour-lab-tools",
+	accountType: "ORGANIZATION",
+	joinsWorkspace: false,
+	receivedAt: new Date(daysAgo(1)),
+	status: "PENDING",
+	waitsFor: "APPROVAL",
+} satisfies GitHubInstallation;
+const failedEvent = {
+	id: 4821,
+	provider: "GITHUB",
+	errorClass: "ProviderTimeout",
+	receivedAt: new Date(daysAgo(2)),
+	failedAt: new Date(daysAgo(2)),
+} satisfies FailedEvent;
+const resourceCleanup = {
+	id: "17",
+	createdAt: new Date(daysAgo(4)),
+	kind: "GITLAB",
+	resourceType: "GROUP_HOOK",
+	state: "CONFIRMATION_REQUIRED",
+	release: "AVAILABLE",
+	origin: "https://gitlab.example",
+	identityHash: "demo-group-hook",
+	parentId: "orbit-archive",
+	owners: [],
+	replacementInUse: false,
+} satisfies ProviderResourceCleanup;
 const modelConnection: LlmConnection = {
 	id: 1,
 	slug: "orbit-lab",
@@ -251,8 +284,15 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 		}),
 		http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
 		http.get(`*/admin/person-data/${restoreRequest.id}`, () => HttpResponse.json(restoreRequest)),
-		http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
-		http.get("*/admin/provider-resource-cleanup", () => HttpResponse.json(emptyPage)),
+		http.get("*/admin/failed-events", () => HttpResponse.json({ content: [failedEvent] })),
+		http.get("*/admin/provider-resource-cleanup", () =>
+			HttpResponse.json({
+				...emptyPage,
+				content: [resourceCleanup],
+				totalElements: 1,
+				totalPages: 1,
+			}),
+		),
 		http.get("*/admin/audit", () => HttpResponse.json({ content: authAuditRows })),
 		http.get("*/admin/audit/count", () => HttpResponse.json({ total: authAuditRows.length })),
 		http.get("*/admin/config-audit", ({ request }) =>
@@ -263,6 +303,7 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 		),
 		http.get("*/admin/configuration-readiness", () => HttpResponse.json(pilotServer.configuration)),
 		http.get("*/admin/release", () => HttpResponse.json(pilotServer.release)),
+		http.post("*/admin/release/checks", () => HttpResponse.json(pilotServer.release)),
 		http.get("*/admin/email/status", () => HttpResponse.json(pilotServer.email)),
 		http.get("*/admin/login-providers", () => HttpResponse.json([signIn])),
 		http.get("*/admin/llm/connections", () => HttpResponse.json([modelConnection])),
@@ -320,7 +361,15 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 				someNotListed: false,
 			}),
 		),
-		http.get("*/admin/research-disclosures/availability", () => HttpResponse.json(false)),
-		http.get("*/admin/github-installations", () => HttpResponse.json([])),
+		http.get("*/admin/research-disclosures/availability", () => HttpResponse.json(true)),
+		http.get("*/user/consent", () =>
+			HttpResponse.json({
+				completed: true,
+				noticeVersion: "1",
+				participateInResearch: false,
+				researchOrganization: "Orbit Teaching Lab",
+			} satisfies ConsentStatus),
+		),
+		http.get("*/admin/github-installations", () => HttpResponse.json([pendingInstallation])),
 	];
 }

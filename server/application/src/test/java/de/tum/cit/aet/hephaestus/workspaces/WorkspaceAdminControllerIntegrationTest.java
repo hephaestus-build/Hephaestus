@@ -12,8 +12,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +53,9 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ConnectionProblemService connectionProblems;
+
+    @Autowired
+    private SyncJobRepository syncJobs;
 
     @Autowired
     private WorkspaceRepository workspaceRows;
@@ -186,6 +195,16 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .findActiveId(refused.getId(), IntegrationKind.GITLAB)
                 .orElseThrow();
         connectionProblems.report(connection, refused.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
+        var sync = new SyncJob(
+                refused.getId(),
+                connection,
+                IntegrationKind.GITLAB,
+                SyncJobType.INITIAL,
+                SyncJobTrigger.LIFECYCLE,
+                null);
+        sync.setStatus(SyncJobStatus.SUCCEEDED);
+        sync.setFinishedAt(Instant.parse("2026-10-25T10:00:00Z"));
+        syncJobs.save(sync);
 
         webTestClient
                 .get()
@@ -198,7 +217,24 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .jsonPath("$.refusedWorkspaceIds[?(@ == %d)]", refused.getId())
                 .isNotEmpty()
                 .jsonPath("$.refusedWorkspaceIds[?(@ == %d)]", working.getId())
+                .isEmpty()
+                .jsonPath("$.workspaces[?(@.workspaceId == %d)].lastSuccessfulSyncAt", refused.getId())
+                .isEqualTo(List.of("2026-10-25T10:00:00Z"))
+                .jsonPath("$.workspaces[?(@.workspaceId == %d)].lastSuccessfulSyncAt", working.getId())
                 .isEmpty();
+
+        webTestClient
+                .get()
+                .uri("/admin/overview")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.refusedConnections[?(@.workspaceId == %d)].kind", refused.getId())
+                .isEqualTo(List.of("GITLAB"))
+                .jsonPath("$.refusedConnections[?(@.workspaceId == %d)].since", refused.getId())
+                .isNotEmpty();
     }
 
     @Test

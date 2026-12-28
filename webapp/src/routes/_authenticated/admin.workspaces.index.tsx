@@ -6,10 +6,12 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
+	adminGetLlmUsageReportOptions,
 	adminGetWorkspaceHealthOptions,
 	adminListWorkspacesOptions,
 	listGitHubInstallationsOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { currentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
 import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -40,9 +42,13 @@ function AdminWorkspacesPage() {
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
 	const list = retainedRead(listQuery);
 	const healthOptions = adminGetWorkspaceHealthOptions();
-	const healthQuery = useQuery({ ...healthOptions, enabled: health !== undefined });
+	const healthQuery = useQuery(healthOptions);
 	useQueryReadRefusal(healthOptions.queryKey, healthQuery.isError, healthQuery.error);
 	const healthRead = retainedRead(healthQuery);
+	const usageOptions = adminGetLlmUsageReportOptions({ query: { month: currentMonthUtc() } });
+	const usageQuery = useQuery(usageOptions);
+	useQueryReadRefusal(usageOptions.queryKey, usageQuery.isError, usageQuery.error);
+	const usage = retainedRead(usageQuery);
 	const installations = useQuery(listGitHubInstallationsOptions());
 	const awaiting = installations.isError
 		? undefined
@@ -128,6 +134,8 @@ function AdminWorkspacesPage() {
 
 			<AdminWorkspacesTable
 				workspaces={workspaces}
+				operationalStatus={healthRead.state.status === "error" ? null : healthRead.data?.workspaces}
+				usage={usage.state.status === "error" ? null : usage.data?.workspaces}
 				state={state}
 				hasSearch={term.length > 0 || health !== undefined}
 			/>

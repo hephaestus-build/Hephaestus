@@ -9,6 +9,7 @@ import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { AdminSilentMode } from "./-AdminSilentMode";
+import { useServerReadiness } from "./-ServerReadiness";
 
 export const Route = createFileRoute("/_authenticated/admin/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-overview"]),
@@ -20,13 +21,14 @@ function AdminOverviewRoute() {
 	const query = useQuery(options);
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const { data, state } = retainedRead(query);
+	const { cards, release, configuration } = useServerReadiness();
 
 	const page =
 		data === undefined
 			? undefined
 			: {
 					status: "ready" as const,
-					overview: data,
+					overview: { ...data, release, configuration },
 					refreshFailed: query.isError,
 					pending: query.isFetching,
 					onRetry: () => {
@@ -36,6 +38,7 @@ function AdminOverviewRoute() {
 	return (
 		<InstanceOverviewPage
 			silentMode={<AdminSilentMode />}
+			readiness={cards}
 			state={page ?? (state.status === "ready" ? { status: "loading" } : state)}
 		/>
 	);

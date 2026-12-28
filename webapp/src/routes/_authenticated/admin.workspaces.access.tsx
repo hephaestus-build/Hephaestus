@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Github, OctagonAlert, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
@@ -25,6 +26,7 @@ import { DocLink } from "@/components/patterns/details/DocLink";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
+import { SettingsSections } from "@/components/patterns/page/SettingsSections";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
@@ -116,7 +118,6 @@ function GitHubInstallationDecisions() {
 
 	return (
 		<Section
-			id="github-installations"
 			title="GitHub installations"
 			description={creationPolicy === undefined ? undefined : DESCRIPTIONS[creationPolicy]}
 		>
@@ -159,11 +160,29 @@ function AdminWorkspaceAccessPage() {
 	return (
 		<PageLayout>
 			<PageHeader title={PAGE_LABELS["workspace-service-access"]} />
-			<GitHubInstallationDecisions />
-			<InstallationFailedEvents />
-			<div id="provider-resource-cleanup">
-				<ProviderResourceCleanups {...cleanups} />
-			</div>
+			<SettingsSections
+				cards
+				sections={[
+					{
+						id: "github-installations",
+						label: "GitHub installations",
+						icon: <Github aria-hidden />,
+						content: <GitHubInstallationDecisions />,
+					},
+					{
+						id: "failed-events",
+						label: "Failed events",
+						icon: <OctagonAlert aria-hidden />,
+						content: <InstallationFailedEvents />,
+					},
+					{
+						id: "provider-resource-cleanup",
+						label: "Provider resource cleanup",
+						icon: <Trash2 aria-hidden />,
+						content: <ProviderResourceCleanups {...cleanups} />,
+					},
+				]}
+			/>
 		</PageLayout>
 	);
 }
@@ -173,7 +192,6 @@ function InstallationFailedEvents() {
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	return (
 		<Section
-			id="failed-events"
 			title="Failed events"
 			description={
 				<>

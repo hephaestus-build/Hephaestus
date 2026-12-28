@@ -40,7 +40,7 @@ function lastRead<TData>(query: UseQueryResult<TData, unknown>): {
 	return { data: query.isError ? undefined : query.data };
 }
 
-export function ServerReadiness() {
+export function useServerReadiness() {
 	const queryClient = useQueryClient();
 	const releaseOptions = adminGetReleaseOptions();
 	const releaseQuery = useQuery(releaseOptions);
@@ -92,14 +92,18 @@ export function ServerReadiness() {
 		readinessState = { status: "error", error: readinessQuery.error, ...retryReadiness };
 	}
 
-	return (
+	const cards = (
 		<>
-			<div id="configuration">
+			<div id="configuration" className="space-y-2">
 				<InstanceConfigurationReadinessCard state={readinessState} />
+				<p className="text-sm text-muted-foreground">
+					Use your monitoring to check server uptime and backups.
+				</p>
 			</div>
 			<div id="release">
 				<InstanceReleaseCard state={releaseState} />
 			</div>
 		</>
 	);
+	return { cards, release: release.data, configuration: readiness.data };
 }

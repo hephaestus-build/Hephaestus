@@ -8,9 +8,16 @@ import {
 	UnplugIcon,
 	XIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
-import type { AdminWorkspaceView } from "@/api/types.gen";
+import type {
+	AdminWorkspaceLlmUsage,
+	AdminWorkspaceView,
+	WorkspaceOperationalStatus,
+} from "@/api/types.gen";
+import { purseCap, unchosenState } from "@/areas/ai-models/admin/usage/usage-utils";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	definitionFor,
@@ -31,6 +38,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { asDate, formatDate } from "@/lib/dates";
+import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { FEWER_THAN_SMALLEST } from "@/lib/small-counts";
 import { hasText } from "@/lib/text";
@@ -40,6 +48,8 @@ export interface AdminWorkspacesTableProps {
 	workspaces: AdminWorkspaceView[];
 	state: RetainedReadState;
 	hasSearch: boolean;
+	operationalStatus?: WorkspaceOperationalStatus[] | null;
+	usage?: AdminWorkspaceLlmUsage[] | null;
 }
 
 type WorkspaceStatus = AdminWorkspaceView["status"];
@@ -97,7 +107,19 @@ function formatCreatedAt(value: AdminWorkspaceView["createdAt"]): string {
 	return date ? formatDate(date) : "–";
 }
 
-const SKELETON_COLUMNS = ["w-28", "w-24", "w-16", "w-14", "w-20", "w-8", "w-20", null];
+const SKELETON_COLUMNS = [
+	"w-28",
+	"w-24",
+	"w-16",
+	"w-14",
+	"w-20",
+	"w-8",
+	"w-20",
+	"w-24",
+	"w-20",
+	"w-20",
+	null,
+];
 
 function WorkspacesTableHeader() {
 	return (
@@ -112,6 +134,9 @@ function WorkspacesTableHeader() {
 					Members
 				</TableHead>
 				<TableHead scope="col">Created</TableHead>
+				<TableHead scope="col">Connections</TableHead>
+				<TableHead scope="col">Last successful sync</TableHead>
+				<TableHead scope="col">Shared budget this month</TableHead>
 				<TableHead scope="col" className="text-right">
 					<span className="sr-only">Actions</span>
 				</TableHead>
@@ -124,7 +149,13 @@ function WorkspacesTableHeader() {
  * Metadata only: a workspace's content is reached through its administration or a user view, never
  * listed here.
  */
-export function AdminWorkspacesTable({ workspaces, state, hasSearch }: AdminWorkspacesTableProps) {
+export function AdminWorkspacesTable({
+	workspaces,
+	state,
+	hasSearch,
+	operationalStatus,
+	usage,
+}: AdminWorkspacesTableProps) {
 	if (state.status === "error") {
 		return <QueryErrorAlert title="We could not load workspaces" {...state} />;
 	}
@@ -155,6 +186,8 @@ export function AdminWorkspacesTable({ workspaces, state, hasSearch }: AdminWork
 	}
 
 	const ownerless = workspaces.filter(canAppointWorkspaceOwner).length;
+	const statusById = new Map(operationalStatus?.map((row) => [row.workspaceId, row]));
+	const usageBySlug = new Map(usage?.map((row) => [row.workspaceSlug, row]));
 
 	return (
 		<>
@@ -178,9 +211,10 @@ export function AdminWorkspacesTable({ workspaces, state, hasSearch }: AdminWork
 				<WorkspacesTableHeader />
 				<TableBody>
 					{workspaces.map((ws) => (
-						<TableRow key={ws.id}>
+						<TableRow key={ws.id} className="relative">
 							<TableCell className="font-medium">
 								<InlineLink
+									className="after:absolute after:inset-0"
 									render={
 										<Link
 											to="/admin/workspaces/$workspaceId"
@@ -217,6 +251,10 @@ export function AdminWorkspacesTable({ workspaces, state, hasSearch }: AdminWork
 							<TableCell className="text-sm whitespace-nowrap text-muted-foreground">
 								{formatCreatedAt(ws.createdAt)}
 							</TableCell>
+							<WorkspaceOperationalCells
+								status={operationalStatus === null ? null : statusById.get(ws.id)}
+								usage={usage === null ? null : usageBySlug.get(ws.workspaceSlug)}
+							/>
 							<TableCell className="text-right">
 								{ws.status === "PURGED" ? (
 									<span className="text-sm text-muted-foreground">Available when active</span>
@@ -227,7 +265,11 @@ export function AdminWorkspacesTable({ workspaces, state, hasSearch }: AdminWork
 											to="/w/$workspaceSlug/settings"
 											params={{ workspaceSlug: ws.workspaceSlug }}
 											aria-label={`Open administration of ${ws.displayName}`}
-											className={buttonVariants({ variant: "outline", size: "sm" })}
+											className={buttonVariants({
+												variant: "outline",
+												size: "sm",
+												className: "relative z-10",
+											})}
 										>
 											<Settings aria-hidden />
 											Open administration
@@ -239,6 +281,64 @@ export function AdminWorkspacesTable({ workspaces, state, hasSearch }: AdminWork
 					))}
 				</TableBody>
 			</Table>
+		</>
+	);
+}
+
+function WorkspaceOperationalCells({
+	status,
+	usage,
+}: {
+	status?: WorkspaceOperationalStatus | null;
+	usage?: AdminWorkspaceLlmUsage | null;
+}) {
+	const emptyStatus = status === null ? "Could not check" : "—";
+	const sync = status?.lastSuccessfulSyncAt;
+	let budget: ReactNode = usage === null ? "Could not check" : "—";
+	if (usage != null) {
+		const shared = purseCap(usage, "SHARED");
+		let limit = unchosenState(shared.choice) === null ? "No limit" : "No budget chosen";
+		if (shared.capUsd != null) {
+			limit = `of ${formatCapUsd(shared.capUsd)}`;
+		}
+		budget = (
+			<>
+				<span className="tabular-nums">{formatCostUsd(shared.spendUsd)} confirmed</span>
+				<p className="text-muted-foreground">{limit}</p>
+				{shared.verdict === "UNVERIFIABLE" && (
+					<p className="text-muted-foreground">Some cost is unknown</p>
+				)}
+			</>
+		);
+	}
+	let connections: ReactNode = emptyStatus;
+	let lastSync: ReactNode = emptyStatus;
+	if (status != null) {
+		lastSync = sync == null ? "None recorded" : <RelativeTime value={sync} />;
+		connections =
+			status.integrations.length === 0 ? (
+				"None"
+			) : (
+				<ul>
+					{status.integrations.map((connection) => (
+						<li key={connection.kind}>
+							{getProviderLabel(connection.kind)}
+							{connection.refused && " · Refused"}
+							{!connection.refused && connection.state === "DISCONNECTED" && " · Disconnected"}
+							{!connection.refused &&
+								connection.state === "ACTIVE" &&
+								connection.problems.length > 0 &&
+								" · Needs attention"}
+						</li>
+					))}
+				</ul>
+			);
+	}
+	return (
+		<>
+			<TableCell>{connections}</TableCell>
+			<TableCell>{lastSync}</TableCell>
+			<TableCell>{budget}</TableCell>
 		</>
 	);
 }

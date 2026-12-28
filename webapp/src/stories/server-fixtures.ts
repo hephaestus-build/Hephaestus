@@ -40,7 +40,7 @@ export function courseLedger(workspaceSlug: string, month: string) {
 	const unpricedEventCount = rows.reduce((total, row) => total + row.unpriced, 0);
 	const events = rows.reduce((total, row) => total + row.events, 0);
 	const byDay: LlmUsageByDay[] = [...daily.entries()]
-		.toSorted(([left], [right]) => left.localeCompare(right))
+		.sort(([left], [right]) => left.localeCompare(right))
 		.map(([day, row]) => ({
 			day: new Date(`${day}T00:00:00.000Z`),
 			events: row.events,
@@ -69,6 +69,24 @@ export function courseLedger(workspaceSlug: string, month: string) {
 }
 
 const orbitLedger = courseLedger(orbitCourse.slug, courseMonth);
+const orbitId = 1;
+const harbourId = 2;
+const connectionRefusedAt = new Date(daysAgo(2));
+
+export const pilotWorkspaces: AdminWorkspaceView[] = Object.values(story.workspaces).map(
+	(workspace, index) => ({
+		id: index + 1,
+		workspaceSlug: workspace.slug,
+		displayName: workspace.name,
+		status: "ACTIVE",
+		accountLogin: workspace.slug,
+		providerType: "GITHUB",
+		ownerLogin: index === 0 ? story.people.theo.name : undefined,
+		hasOwner: index === 0,
+		memberCount: workspace.slug === orbitCourse.slug ? orbitCourse.people.length : undefined,
+		createdAt: new Date(daysAgo(60)),
+	}),
+);
 
 export const openServer: InstanceOverview = {
 	checkedAt: NOW,
@@ -87,6 +105,15 @@ export const openServer: InstanceOverview = {
 			roles: ["SERVER"],
 			documentationUrl: "/admin/settings/sign-in",
 		},
+		{
+			id: "email.outgoing",
+			requirement: "OPTIONAL",
+			status: "SATISFIED",
+			subject: "Outgoing email",
+			explanation: "The server has an address for outgoing email.",
+			roles: ["SERVER"],
+			documentationUrl: "/admin/settings#email",
+		},
 	],
 	email: { configured: true, waitingForRetry: 0 },
 	workspaceCount: Object.keys(story.workspaces).length,
@@ -94,6 +121,8 @@ export const openServer: InstanceOverview = {
 	visibleMemberships: orbitCourse.people.length,
 	membershipsWithheld: true,
 	refusedWorkspaces: 0,
+	refusedConnections: [],
+	ownerlessWorkspaces: [],
 	workspacesWithoutBudget: 0,
 	installationsAwaitingApproval: 0,
 	catalogUpdates: 0,
@@ -125,8 +154,42 @@ export const openServer: InstanceOverview = {
 
 export const pilotServer: InstanceOverview = {
 	...openServer,
+	release: {
+		status: "UPDATE_AVAILABLE",
+		running: {
+			channel: "RELEASE",
+			environment: "production",
+			roles: ["SERVER"],
+			version: "1.0.0",
+			commit: "a".repeat(40),
+			image: `ghcr.io/hephaestus-build/server@sha256:${"b".repeat(64)}`,
+		},
+		runningSince: new Date(daysAgo(12)),
+		lastAttempt: new Date(daysAgo(1)),
+		lastSuccess: new Date(daysAgo(1)),
+		nextCheck: new Date(NOW.getTime() + 60 * 60_000),
+		latest: {
+			version: "1.1.0",
+			publishedAt: new Date(daysAgo(3)),
+			notesUrl: "https://github.com/hephaestus-build/Hephaestus/releases/tag/v1.1.0",
+			schemaMigrations: true,
+		},
+		history: [],
+	},
 	refusedWorkspaces: 1,
+	refusedConnections: [
+		{
+			workspaceId: orbitId,
+			workspaceName: orbitCourse.name,
+			kind: "SLACK",
+			since: connectionRefusedAt,
+		},
+	],
+	ownerlessWorkspaces: pilotWorkspaces
+		.filter((workspace) => !workspace.hasOwner)
+		.map(({ id, displayName }) => ({ id, name: displayName })),
 	workspacesWithoutBudget: 1,
+	installationsAwaitingApproval: 1,
 	catalogUpdates: 1,
 	models:
 		openServer.models == null
@@ -136,21 +199,6 @@ export const pilotServer: InstanceOverview = {
 					costUnavailable: courseLedger(harbourCourse.slug, courseMonth).unpricedEventCount > 0,
 				},
 };
-
-export const pilotWorkspaces: AdminWorkspaceView[] = Object.values(story.workspaces).map(
-	(workspace, index) => ({
-		id: index + 1,
-		workspaceSlug: workspace.slug,
-		displayName: workspace.name,
-		status: "ACTIVE",
-		accountLogin: workspace.slug,
-		providerType: "GITHUB",
-		ownerLogin: index === 0 ? story.people.theo.name : undefined,
-		hasOwner: index === 0,
-		memberCount: workspace.slug === orbitCourse.slug ? orbitCourse.people.length : undefined,
-		createdAt: new Date(daysAgo(60)),
-	}),
-);
 
 const [orbit] = pilotWorkspaces;
 if (orbit === undefined) {
@@ -182,8 +230,15 @@ export const orbitDetails: AdminWorkspaceDetails = {
 	sharedModels: [courseModel],
 	integrations: [
 		{ kind: "GITHUB", state: "ACTIVE", problems: [], refused: false },
-		{ kind: "SLACK", state: "ACTIVE", problems: ["CREDENTIAL_REFUSED"], refused: true },
+		{
+			kind: "SLACK",
+			state: "ACTIVE",
+			problems: ["CREDENTIAL_REFUSED"],
+			refused: true,
+			refusedSince: connectionRefusedAt,
+		},
 	],
+	lastSuccessfulSyncAt: new Date(NOW.getTime() - 3 * 60 * 60_000),
 };
 
 export const orbitAudit: ConfigAuditEntryView = {
@@ -204,6 +259,11 @@ export const orbitAudit: ConfigAuditEntryView = {
 
 export const serverHealth: AdminWorkspaceHealth = {
 	refusedWorkspaceIds: [orbit.id],
-	unchosenBudgetWorkspaceIds: [2],
+	unchosenBudgetWorkspaceIds: [harbourId],
+	workspaces: pilotWorkspaces.map(({ id }) => ({
+		workspaceId: id,
+		integrations: id === orbit.id ? orbitDetails.integrations : [],
+		lastSuccessfulSyncAt: id === orbit.id ? orbitDetails.lastSuccessfulSyncAt : undefined,
+	})),
 };
 export const silentModeOff: SilentMode = { engaged: false, etag: '"1"' };

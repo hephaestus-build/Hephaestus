@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { orbitDetails, serverHealth } from "@/stories/server-fixtures";
 
 import { AdminWorkspacesTable } from "./AdminWorkspacesTable";
 
@@ -106,6 +107,23 @@ export const WithheldMemberCount = meta.story({
 	play: async ({ canvas }) => {
 		const suspended = canvas.getByRole("row", { name: /Intro Course/u });
 		await expect(within(suspended).getByText("Fewer than 5")).toBeVisible();
+	},
+});
+
+export const OperationalStatus = meta.story({
+	args: {
+		workspaces: [orbitDetails.workspace],
+		operationalStatus: serverHealth.workspaces,
+		usage: [orbitDetails.usage],
+	},
+	play: async ({ canvas }) => {
+		const row = canvas.getByRole("row", { name: /Orbit Labs/u });
+		await expect(within(row).getByText("Slack · Refused")).toBeVisible();
+		await expect(within(row).getByText("of $100")).toBeVisible();
+		await expect(within(row).getByRole("link", { name: "Orbit Labs" })).toHaveAttribute(
+			"href",
+			"/admin/workspaces/1",
+		);
 	},
 });
 
