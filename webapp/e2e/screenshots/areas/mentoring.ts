@@ -6,6 +6,9 @@ import type {
 	MentoringDeliverySummary,
 	MentoringFeedbackPeriod,
 	ReviewFeedbackDetail,
+	ReviewFeedbackCounts,
+	ReviewResult,
+	ReviewSummary,
 	MentoringPlan,
 	MentoringPlanSummary,
 	ModelAssignment,
@@ -360,6 +363,168 @@ function courseOverview(course: MentoringCourse, url: URL) {
 	return { ...practiceReviewOverview, buckets };
 }
 
+function scopedReviewRows(course: MentoringCourse, url: URL) {
+	const from = Date.parse(url.searchParams.get("from") ?? daysAgo(70));
+	const to = Date.parse(url.searchParams.get("to") ?? NOW.toISOString());
+	const reviewId = url.searchParams.get("reviewId");
+	const resultId = url.searchParams.get("resultId");
+	const itemId = url.searchParams.get("itemId");
+	const kinds = url.searchParams.getAll("itemKind").flatMap((kind) => kind.split(","));
+	const groups = url.searchParams.getAll("groupSlug").flatMap((group) => group.split(","));
+	const practices = url.searchParams
+		.getAll("practiceSlug")
+		.flatMap((practice) => practice.split(","));
+	const statuses = url.searchParams.getAll("status").flatMap((status) => status.split(","));
+	const outcomes = url.searchParams.getAll("outcome").flatMap((outcome) => outcome.split(","));
+	const byReview = Map.groupBy(course.observations, ({ reviewId: id }) => id);
+	const reviews = course.reviews.filter(
+		(row) =>
+			(reviewId === null || row.id === reviewId) &&
+			(itemId === null || row.item.label.slice(1) === itemId) &&
+			(kinds.length === 0 || kinds.includes(row.item.kind)) &&
+			((groups.length === 0 && practices.length === 0) ||
+				(byReview.get(row.id) ?? []).some(
+					({ practice }) =>
+						(groups.length === 0 || groups.includes(practice.group.slug)) &&
+						(practices.length === 0 ||
+							practices.includes(practice.workspacePracticeSlug) ||
+							practices.includes(practice.slug)),
+				)),
+	);
+	const allowed = new Map(reviews.map((row) => [row.id, row]));
+	const results = course.observations.filter(
+		(row) =>
+			allowed.has(row.reviewId) &&
+			(resultId === null || row.id === resultId) &&
+			inPeriod(row.recordedAt, from, to) &&
+			(groups.length === 0 || groups.includes(row.practice.group.slug)) &&
+			(practices.length === 0 ||
+				practices.includes(row.practice.workspacePracticeSlug) ||
+				practices.includes(row.practice.slug)) &&
+			(outcomes.length === 0 || outcomes.includes(row.outcome)),
+	);
+	return {
+		reviews: reviews.filter(
+			(row) =>
+				inPeriod(row.createdAt, from, to) &&
+				(statuses.length === 0 || statuses.includes(row.status)),
+		),
+		results,
+		allowed,
+		byReview,
+	};
+}
+
+function feedbackStates(rows: MentoringCourse["feedback"]): ReviewFeedbackCounts {
+	const count = (state: string) => rows.filter((row) => row.state === state).length;
+	return {
+		ready: count("READY"),
+		delivered: count("DELIVERED"),
+		failed: count("FAILED"),
+		withheld: count("WITHHELD"),
+		rejected: count("REJECTED"),
+		replaced: count("REPLACED"),
+		unconfirmed: count("UNCONFIRMED"),
+	};
+}
+
+function courseReviewLists(base: string, course: MentoringCourse, canRead: boolean) {
+	const list = `${base}/practices/reviews`;
+	return [
+		http.get(list, ({ request }) => {
+			const url = new URL(request.url);
+			if (!canRead) {
+				return new HttpResponse(null, { status: 403 });
+			}
+			const { reviews, byReview } = scopedReviewRows(course, url);
+			const rows = reviews.map((row): Wire<ReviewSummary> => {
+				const results = byReview.get(row.id) ?? [];
+				const count = (outcome: string) =>
+					results.filter((result) => result.outcome === outcome).length;
+				return {
+					activeJobCount: 0,
+					audience: { kind: "OPERATIONAL", teamProjectId: null },
+					batchId: null,
+					change: null,
+					completedAt: row.completedAt,
+					contentState: "SHOWN",
+					coverage: [],
+					createdAt: row.createdAt,
+					feedback: feedbackStates(course.feedback.filter(({ reviewId }) => reviewId === row.id)),
+					feedbackAfterReview: null,
+					id: row.id,
+					item: row.item,
+					itemVersion: null,
+					jobCount: 1,
+					kind: "ITEM",
+					model: "GPT-4o mini",
+					orderedAt: row.createdAt,
+					origin: "EVENT",
+					practices: [],
+					progress: null,
+					results: {
+						met: count("MET"),
+						notMet: count("NOT_MET"),
+						couldNotDetermine: count("COULD_NOT_DETERMINE"),
+						doesNotApply: count("DOES_NOT_APPLY"),
+					},
+					reviewedVersion: null,
+					sealedAt: results.length === 0 ? null : row.completedAt,
+					setup: null,
+					startedBy: null,
+					status: row.status,
+					stopReason: null,
+					versionKind: "ITEM_REVISION",
+				};
+			});
+			return HttpResponse.json(
+				pageOf(url.searchParams.get("sort") === "OLDEST" ? rows.toReversed() : rows, url),
+			);
+		}),
+		http.get(`${list}/results`, ({ request }) => {
+			const url = new URL(request.url);
+			if (!canRead) {
+				return new HttpResponse(null, { status: 403 });
+			}
+			const { results, allowed } = scopedReviewRows(course, url);
+			const rows = results.flatMap((row): Wire<ReviewResult>[] => {
+				const review = allowed.get(row.reviewId);
+				if (review === undefined) {
+					return [];
+				}
+				return [
+					{
+						acceptedAt: null,
+						anchors: [],
+						capturedAt: review.createdAt,
+						currentness: "CURRENT",
+						feedback: feedbackStates(course.feedback.filter(({ resultId }) => resultId === row.id)),
+						id: row.id,
+						item: review.item,
+						markedIncorrectAt: row.markedIncorrectAt,
+						notRead: null,
+						origin: "EVENT",
+						outcome: row.outcome,
+						practiceName: row.practice.name,
+						practiceSlug: row.practice.workspacePracticeSlug,
+						problemCount: row.problem === null ? 0 : 1,
+						problems: row.problem === null ? [] : [{ ...row.problem, severity: "MINOR" }],
+						recordedAt: row.recordedAt,
+						reviewId: row.reviewId,
+						severity: row.problem === null ? null : "MINOR",
+						summary: row.problem?.summary ?? null,
+						unverifiableReason: null,
+						withheld: false,
+					},
+				];
+			});
+			return HttpResponse.json(
+				pageOf(url.searchParams.get("sort") === "OLDEST" ? rows.toReversed() : rows, url),
+			);
+		}),
+	];
+}
+
 function definitionOptions(course: MentoringCourse): PracticeDefinitionOptions {
 	const workKinds = new Map(course.work.map(({ item }) => [item.kind, item.provider]));
 	return {
@@ -415,6 +580,7 @@ function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["r
 	const workspace = courseWorkspace(course);
 	return [
 		http.get(base, () => HttpResponse.json(workspace)),
+		...courseReviewLists(base, course, true),
 		http.get(`${base}/members/me`, () =>
 			HttpResponse.json(
 				ownMembership(role, {
@@ -460,14 +626,15 @@ function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["r
 		),
 		http.get(`${base}/practices/reviews/feedback/locations`, () => HttpResponse.json([])),
 		http.get(`${base}/practices/reviews/feedback/reasons`, () => HttpResponse.json([])),
-		http.get(`${base}/practices/reviews/tab-counts`, () =>
-			HttpResponse.json({
-				reviews: course.reviews.length,
-				results: course.observations.length,
-				problems: course.observations.filter(({ problem }) => problem !== null).length,
+		http.get(`${base}/practices/reviews/tab-counts`, ({ request }) => {
+			const { reviews, results } = scopedReviewRows(course, new URL(request.url));
+			return HttpResponse.json({
+				reviews: reviews.length,
+				results: results.length,
+				problems: results.filter(({ problem }) => problem !== null).length,
 				feedback: 0,
-			}),
-		),
+			});
+		}),
 
 		http.get(`${base}/practices/definition-options`, () =>
 			HttpResponse.json(definitionOptions(course)),
@@ -550,6 +717,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		etag: '"1"',
 	};
 	return [
+		...courseReviewLists(base, orbitCourse, canReadDelivery),
 		...(canReadDelivery
 			? [
 					http.get("*/api/workspaces", () =>
@@ -652,13 +820,11 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		),
 		http.get(`${base}/practices/reviews/tab-counts`, ({ request }) => {
 			const url = new URL(request.url);
-			const from = Date.parse(url.searchParams.get("from") ?? daysAgo(70));
-			const to = Date.parse(url.searchParams.get("to") ?? NOW.toISOString());
+			const { reviews: matchedReviews, results } = scopedReviewRows(orbitCourse, url);
 			return HttpResponse.json({
-				reviews: orbitCourse.reviews.filter(({ createdAt }) => inPeriod(createdAt, from, to))
-					.length,
-				results: orbitCourse.observations.length,
-				problems: orbitCourse.observations.filter(({ problem }) => problem !== null).length,
+				reviews: matchedReviews.length,
+				results: results.length,
+				problems: results.filter(({ problem }) => problem !== null).length,
 				feedback: filterRecords(url).length,
 			});
 		}),
