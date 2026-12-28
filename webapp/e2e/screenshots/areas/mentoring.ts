@@ -200,6 +200,15 @@ function privatePeriod(
 	};
 }
 
+function comparisonPeriod(): Wire<MentoringFeedbackPeriod> {
+	return {
+		from: new Date(previousStart).toISOString(),
+		to: new Date(currentStart).toISOString(),
+		stages: [],
+		withholdingReasons: [],
+	};
+}
+
 function inPeriod(date: string | null, from: number, to: number) {
 	if (date === null) {
 		return false;
@@ -220,7 +229,7 @@ for (const row of publicComments) {
 
 export const summary: Wire<MentoringDeliverySummary> = {
 	current: privatePeriod(currentStart, currentEnd),
-	previous: privatePeriod(previousStart, currentStart),
+	previous: comparisonPeriod(),
 	openFailures: (["FAILED", "UNCONFIRMED"] as const).flatMap((state) => {
 		const comments = failures(state);
 		const oldest = comments.at(-1)?.attemptedAt;
@@ -422,7 +431,7 @@ function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["r
 		http.get(`${base}/practices/reviews/feedback/delivery-summary`, () =>
 			HttpResponse.json({
 				current: privatePeriod(currentStart, currentEnd, course),
-				previous: privatePeriod(previousStart, currentStart, course),
+				previous: comparisonPeriod(),
 				openFailures: [],
 				postedByDay: [],
 				publicOutcomes: [],

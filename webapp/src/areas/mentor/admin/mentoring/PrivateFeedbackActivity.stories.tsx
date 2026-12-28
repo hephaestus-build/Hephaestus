@@ -14,16 +14,6 @@ const meta = preview.meta({
 			stages: [
 				{ stage: "PREPARED", pieces: 21 },
 				{ stage: "SENT", pieces: 14 },
-				{ stage: "WITHHELD", pieces: 7 },
-			],
-			withholdingReasons: [],
-		},
-		previous: {
-			from: daysBefore(14),
-			to: daysBefore(7),
-			stages: [
-				{ stage: "PREPARED", pieces: 17 },
-				{ stage: "SENT", pieces: 12 },
 				{ stage: "WITHHELD" },
 			],
 			withholdingReasons: [],
@@ -31,12 +21,12 @@ const meta = preview.meta({
 	},
 });
 
-export const TwoWeeks = meta.story({
+export const LatestCompleteWeek = meta.story({
 	play: async ({ canvas }) => {
 		const table = within(
-			canvas.getByRole("table", { name: "Private feedback across two complete weeks" }),
+			canvas.getByRole("table", { name: "Private feedback in the last complete week" }),
 		);
-		const sent = within(table.getByRole("row", { name: /Sent 14 12/u }));
+		const sent = within(table.getByRole("row", { name: /Sent 14/u }));
 		await expect(sent.getByRole("cell", { name: "14" })).toBeVisible();
 		const withheld = within(table.getByRole("row", { name: /^Withheld or failed/u }));
 		withheld.getByText("Count withheld");

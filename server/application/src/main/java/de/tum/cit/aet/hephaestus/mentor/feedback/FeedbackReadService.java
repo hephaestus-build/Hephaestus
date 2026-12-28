@@ -102,7 +102,7 @@ public class FeedbackReadService {
                 .toList();
         return new MentoringDeliverySummary(
                 privateFeedbackPeriod(workspaceId, from, to),
-                privateFeedbackPeriod(workspaceId, previousFrom, from),
+                new MentoringFeedbackPeriod(previousFrom, from, List.of(), List.of()),
                 failures,
                 posted,
                 outcomes);

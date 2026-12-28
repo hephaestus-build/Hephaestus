@@ -125,10 +125,7 @@ export function MentoringFeedbackPage({
 			{deliveryAvailable && activity}
 			{deliveryAvailable && deliveryBreakdown}
 			{deliveryAvailable && privateDelivery && summary.status === "ready" && (
-				<PrivateFeedbackActivity
-					current={summary.summary.current}
-					previous={summary.summary.previous}
-				/>
+				<PrivateFeedbackActivity current={summary.summary.current} />
 			)}
 			{publicDelivery && (
 				<Section

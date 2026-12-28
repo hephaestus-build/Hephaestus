@@ -715,8 +715,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo(5)
                 .jsonPath("$.current.stages[2].pieces")
                 .isEqualTo(5)
-                .jsonPath("$.previous.stages[0].pieces")
-                .isEqualTo(0);
+                .jsonPath("$.previous.stages")
+                .isEmpty();
     }
 
     @Test

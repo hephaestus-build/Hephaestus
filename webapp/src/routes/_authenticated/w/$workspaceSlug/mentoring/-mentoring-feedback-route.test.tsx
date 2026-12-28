@@ -34,7 +34,7 @@ function serveFeedback() {
 		previous: {
 			from: "2026-10-06T00:00:00Z",
 			to: "2026-10-13T00:00:00Z",
-			stages: [{ stage: "SENT", pieces: 10 }, { stage: "WITHHELD" }],
+			stages: [],
 			withholdingReasons: [],
 		},
 		openFailures: [
@@ -106,7 +106,7 @@ it("stops and starts new feedback while delivery counts stay available", async (
 		['"3"', "PAUSED"],
 		['"4"', "ACTIVE"],
 	]);
-	await screen.findByRole("table", { name: "Private feedback across two complete weeks" });
+	await screen.findByRole("table", { name: "Private feedback in the last complete week" });
 });
 
 it("replaces a saved legacy default and saves the workspace's copy choice with its ETag", async () => {
