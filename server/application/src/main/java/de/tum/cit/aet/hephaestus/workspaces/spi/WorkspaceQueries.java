@@ -12,6 +12,8 @@ public interface WorkspaceQueries {
 
     Optional<ReviewWorkspace> findByIdForUpdate(long workspaceId);
 
+    long countActiveTeamWorkspaces(List<Long> workspaceIds);
+
     List<RepositoryTarget> reviewRepositoryTargets(long workspaceId);
 
     @Nullable

@@ -42,7 +42,7 @@ class PracticeGroupStandingIntegrationTest extends BaseIntegrationTest {
     @Test
     void emptyShownGroupHasAnExplicitNotObservedStanding() {
         var group = new PracticeGroup();
-        group.setWorkspace(scenario.workspace());
+        group.setWorkspaceId(scenario.workspace().getId());
         group.setSlug("testing");
         group.setName("Testing");
         groups.saveAndFlush(group);
@@ -59,7 +59,7 @@ class PracticeGroupStandingIntegrationTest extends BaseIntegrationTest {
     @Test
     void hiddenGroupIsNotShownOnTheDevelopersPage() {
         var group = new PracticeGroup();
-        group.setWorkspace(scenario.workspace());
+        group.setWorkspaceId(scenario.workspace().getId());
         group.setSlug("hidden");
         group.setName("Hidden");
         group.setShownToPeople(false);
@@ -75,7 +75,7 @@ class PracticeGroupStandingIntegrationTest extends BaseIntegrationTest {
     @Test
     void shownGroupCarriesItsAuthoredDescriptionIconAndColorBesideAHiddenOne() {
         var shown = new PracticeGroup();
-        shown.setWorkspace(scenario.workspace());
+        shown.setWorkspaceId(scenario.workspace().getId());
         shown.setSlug("testing");
         shown.setName("Testing");
         shown.setDescription("How we test what we ship.");
@@ -83,7 +83,7 @@ class PracticeGroupStandingIntegrationTest extends BaseIntegrationTest {
         shown.setColor("teal");
         groups.saveAndFlush(shown);
         var hidden = new PracticeGroup();
-        hidden.setWorkspace(scenario.workspace());
+        hidden.setWorkspaceId(scenario.workspace().getId());
         hidden.setSlug("hidden");
         hidden.setName("Hidden");
         hidden.setShownToPeople(false);
@@ -109,7 +109,7 @@ class PracticeGroupStandingIntegrationTest extends BaseIntegrationTest {
     @Test
     void groupWithoutAuthoredMetadataSendsNulls() {
         var group = new PracticeGroup();
-        group.setWorkspace(scenario.workspace());
+        group.setWorkspaceId(scenario.workspace().getId());
         group.setSlug("testing");
         group.setName("Testing");
         groups.saveAndFlush(group);

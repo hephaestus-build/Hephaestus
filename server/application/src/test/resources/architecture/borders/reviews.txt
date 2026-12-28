@@ -36,7 +36,7 @@ Mentor team_message_source database-writes x3
 Practices AppliesWhen x2
 Practices AppliesWhenClause x2
 Practices GroupRefDTO x5
-Practices PracticeDefinition x24
+Practices PracticeDefinition x22
 Practices PracticeGuidance x2
 Practices PracticeQuestion x3
 Practices PracticeReadSource x6

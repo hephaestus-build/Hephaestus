@@ -96,7 +96,7 @@ class PracticeGroupServiceTest extends BaseUnitTest {
         original.setId(30L);
         var practice = new Practice();
         practice.setId(40L);
-        practice.setWorkspace(workspace);
+        practice.setWorkspaceId(workspace.getId());
         practice.setKind(new ItemKind("scm.pull_request"));
         practice.setGroup(original);
         practice.setPosition(9);

@@ -74,6 +74,14 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
+    public long countActiveTeamWorkspaces(List<Long> workspaceIds) {
+        return workspaceIds.isEmpty()
+                ? 0
+                : workspaces.countByIdInAndStatusAndKind(
+                        workspaceIds, Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM);
+    }
+
+    @Override
     public List<RepositoryTarget> reviewRepositoryTargets(long workspaceId) {
         return targets.findByWorkspaceId(workspaceId).stream()
                 .map(row -> new RepositoryTarget(row.getRepositoryMonitorId(), row.getBaseBranches()))

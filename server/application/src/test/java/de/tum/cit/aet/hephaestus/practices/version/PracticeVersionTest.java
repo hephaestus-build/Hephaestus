@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -54,10 +53,8 @@ class PracticeVersionTest extends BaseUnitTest {
     }
 
     private static Practice practice() {
-        var workspace = new Workspace();
-        workspace.setId(41L);
         var practice = new Practice();
-        practice.setWorkspace(workspace);
+        practice.setWorkspaceId(41L);
         practice.setKind(new ItemKind("scm.pull_request"));
         practice.setSlug("clear-feedback");
         return practice;

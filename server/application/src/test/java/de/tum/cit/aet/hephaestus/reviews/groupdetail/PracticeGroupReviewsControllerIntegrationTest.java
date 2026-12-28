@@ -53,7 +53,7 @@ class PracticeGroupReviewsControllerIntegrationTest extends BaseIntegrationTest 
     @Test
     void emptyGroupReturnsAnEmptyReviewPage() {
         var group = new PracticeGroup();
-        group.setWorkspace(scenario.workspace());
+        group.setWorkspaceId(scenario.workspace().getId());
         group.setSlug("empty-group");
         group.setName("Empty group");
         groups.saveAndFlush(group);

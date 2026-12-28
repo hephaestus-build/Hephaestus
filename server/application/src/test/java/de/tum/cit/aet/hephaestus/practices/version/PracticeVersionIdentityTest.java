@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -95,11 +94,9 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
     }
 
     private static Practice practice() {
-        var workspace = new Workspace();
-        workspace.setId(41L);
         var practice = new Practice();
         practice.setId(7L);
-        practice.setWorkspace(workspace);
+        practice.setWorkspaceId(41L);
         practice.setKind(new ItemKind("scm.pull_request"));
         practice.setSlug("scope-one-reviewable-change");
         return practice;
