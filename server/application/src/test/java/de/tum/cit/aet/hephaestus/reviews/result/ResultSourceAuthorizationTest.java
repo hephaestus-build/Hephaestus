@@ -222,13 +222,17 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     @Test
     void shouldRefuseAResultFromAnUnreadablePracticeVersionWhenItsMakerRefuses() {
         var copy = quotedPerson(7).withMadeChange(true);
-        account(7, Account.Status.ACTIVE, AiChoice.NO_AI);
         var pinned = resultBuilder(result).practiceVersionId(42L).build();
-        var facts = withSourceKinds(pinned.facts(), List.of("scm.pull-request.core"));
+        var facts = withSourceKinds(pinned.facts(), List.of());
         when(practices.contents(1, Set.of(42L))).thenReturn(Map.of());
+        account(7, Account.Status.ACTIVE, AiChoice.NO_AI);
 
         assertThat(authorization.authorized(facts, receipt(List.of(copy)), purpose))
                 .isFalse();
+
+        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
+        assertThat(authorization.authorized(facts, receipt(List.of(copy)), purpose))
+                .isTrue();
     }
 
     /** Each reason for which nobody can tell whether a result read the change, and one result that tells it. */
