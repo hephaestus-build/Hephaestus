@@ -174,6 +174,16 @@ await it("a route redirect cannot hide behind an import name or expression body"
 	assert.ok(findings(route, source).some((finding) => finding.rule === "route-alias"));
 });
 
+await it("allows published review reports to move only to the same review's report", () => {
+	const file =
+		"webapp/src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx";
+	const destination = "/w/$workspaceSlug/reviews/$reviewId/report";
+	const source = `beforeLoad: ({params, search, location}) => { throw redirect({ to: "${destination}", params, search, hash: location.hash, replace: true }); }`;
+	assert.deepEqual(findings(file, source), []);
+	assert.equal(findings(file, source.replace(destination, "/other")).at(0)?.rule, "route-alias");
+	assert.equal(findings(route, source).at(0)?.rule, "route-alias");
+});
+
 await it("a comparison with a permanent redirect is no redirect, and one beside it is refused", () => {
 	const comparison = "return answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY);";
 	assert.deepEqual(findings(server, comparison), []);

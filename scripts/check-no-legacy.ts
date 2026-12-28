@@ -111,6 +111,7 @@ function redirectOnlyRoute(
 /** Review links in posted feedback, reports and workspace documentation keep their public addresses. */
 const publishedReviewLinks: Readonly<Record<string, string>> = {
 	"admin/practices/review.tsx": "/w/$workspaceSlug/reviews/settings",
+	"admin/practices/reviews_.$reviewId.report.tsx": "/w/$workspaceSlug/reviews/$reviewId/report",
 	"feedback.$itemId.tsx": "/w/$workspaceSlug/work/$itemId",
 };
 
