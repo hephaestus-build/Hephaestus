@@ -1,14 +1,6 @@
 import { HttpResponse, http } from "msw";
 
-import {
-	daysAgo,
-	NOW,
-	orbitCourse,
-	seminarCourse,
-	story,
-	studioCourse,
-	WORKSPACE,
-} from "#screenshot-story";
+import { daysAgo, NOW, seminarCourse, story, studioCourse, WORKSPACE } from "#screenshot-story";
 import type {
 	ActivityWork,
 	ActivityWorkList,
@@ -24,7 +16,7 @@ import type {
 import { zVisibilityUpdate } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { ownMembership } from "@/mocks/fixtures/workspaces";
 import {
 	alex,
 	facets,
@@ -41,8 +33,6 @@ import {
 	workspaceSummary,
 	workspaceWork,
 } from "@/stories/work-and-people-story-data";
-
-import { onboarding } from "../workspace.ts";
 
 const path = `*/workspaces/${WORKSPACE}`;
 const teams = new Map(orbitTeams.map((team) => [String(team.id), team]));
@@ -176,7 +166,7 @@ const reader = (cookies: Readonly<Record<string, string>>) => {
 	return identity === "theo" ? personForWork("theo") : alex;
 };
 
-function courseDirectoryHandlers(role: WorkspaceMembership["role"]) {
+function courseDirectoryHandlers() {
 	return [studioCourse, seminarCourse].flatMap((course) => {
 		const url = `*/workspaces/${course.slug}`;
 		const people: WorkspacePerson[] = course.people.map(({ id, name, login }) => ({
@@ -187,20 +177,6 @@ function courseDirectoryHandlers(role: WorkspaceMembership["role"]) {
 			teams: [],
 		}));
 		return [
-			http.get(`${url}/onboarding/me`, () => HttpResponse.json({ ...onboarding, enabled: false })),
-			http.get(`${url}/members/me`, ({ cookies }) => {
-				const person = reader(cookies);
-				return HttpResponse.json(
-					ownMembership(role, {
-						account: {
-							id: String(person.id),
-							displayName: person.name,
-							status: "ACTIVE",
-							identities: [],
-						},
-					}),
-				);
-			}),
 			http.get(`${url}/members`, () =>
 				HttpResponse.json({
 					content: people.map((person) =>
@@ -240,20 +216,7 @@ function courseDirectoryHandlers(role: WorkspaceMembership["role"]) {
 export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => {
 	const mayManage = hasMinimumWorkspaceRole(role, "ADMIN") || instanceAdmin;
 	return [
-		http.get("*/workspaces", () =>
-			HttpResponse.json([
-				workspaceListItem(WORKSPACE, { displayName: orbitCourse.name, practicesEnabled: true }),
-				...[studioCourse, seminarCourse].map((course, index) =>
-					workspaceListItem(course.slug, {
-						id: index + 10,
-						displayName: course.name,
-						providerType: undefined,
-						practicesEnabled: true,
-					}),
-				),
-			]),
-		),
-		...courseDirectoryHandlers(role),
+		...courseDirectoryHandlers(),
 		http.get("*/workspaces/providers", () =>
 			HttpResponse.json({
 				creationPolicy: "SELF_SERVICE",

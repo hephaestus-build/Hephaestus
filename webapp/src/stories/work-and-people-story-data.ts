@@ -387,7 +387,7 @@ export function workspaceEvents(
 					: [],
 			),
 		);
-	const events = sourceEvents.toSorted((left, right) =>
+	const events = sourceEvents.sort((left, right) =>
 		left.occurredAt.localeCompare(right.occurredAt),
 	);
 	return {
@@ -397,14 +397,16 @@ export function workspaceEvents(
 }
 
 function fixtureEventTime(last: string, kind: ActivityKind) {
-	const minutesBefore =
-		kind === opened || kind === issue
-			? 300
-			: kind.startsWith("REVIEW_")
-				? 140
-				: kind === comment
-					? 65
-					: 0;
+	const delays: Partial<Record<ActivityKind, number>> = {
+		PULL_REQUEST_OPENED: 300,
+		ISSUE_OPENED: 300,
+		REVIEW_APPROVED: 140,
+		REVIEW_CHANGES_REQUESTED: 140,
+		REVIEW_COMMENTED: 140,
+		COMMENTED: 65,
+	};
+	const minutesBefore = delays[kind] ?? 0;
+
 	return new Date(Date.parse(last) - minutesBefore * 60_000).toISOString();
 }
 

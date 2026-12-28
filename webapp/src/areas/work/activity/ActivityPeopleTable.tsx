@@ -26,7 +26,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import {
+	getProviderTerms,
+	projectActivityLabel,
+	type ProviderType,
+} from "@/lib/provider/provider-terms";
 import { nameOrder } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
@@ -327,7 +331,7 @@ export function ActivityPeopleTable({
 				<div aria-busy={stale || undefined} data-stale={stale}>
 					<ActivityEmpty
 						providerType={providerType}
-						peopleTitle={emptyTitle(repo.length > 0, unnamedNotCounted)}
+						peopleTitle={emptyTitle(providerType, repo.length > 0, unnamedNotCounted)}
 						syncing={syncing}
 					/>
 				</div>
@@ -448,13 +452,19 @@ function Figure({ count, strong = false }: { count: number; strong?: boolean }) 
  * What the list says when it has no row: where it may leave contributors out uncounted, it does not
  * say there was no activity.
  */
-function emptyTitle(filtered: boolean, unnamedNotCounted: boolean): string {
+function emptyTitle(
+	providerType: ProviderType,
+	filtered: boolean,
+	unnamedNotCounted: boolean,
+): string {
 	if (unnamedNotCounted) {
 		return filtered
 			? "No one named in these repositories in this range"
 			: "No one named in this range";
 	}
-	return filtered ? "No activity in these repositories in this range" : "No activity in this range";
+	return filtered
+		? `No activity in these ${getProviderTerms(providerType).repositories.toLowerCase()} in this range`
+		: `No ${projectActivityLabel(providerType).toLowerCase()} in this range`;
 }
 
 /** "12 people", or what a search leaves of them: "3 of 12 people". */

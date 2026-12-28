@@ -38,7 +38,11 @@ import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { formatNumber } from "@/lib/numbers";
-import { type ProviderType, toScmProviderType } from "@/lib/provider/provider-terms";
+import {
+	projectActivityLabel,
+	type ProviderType,
+	toScmProviderType,
+} from "@/lib/provider/provider-terms";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
@@ -91,7 +95,7 @@ export function WorkspaceActivity() {
 	const setView = (view: Partial<WorkSearch>) => {
 		void setSearch((previous) => ({ ...previous, ...view }), { state: true, replace: true });
 	};
-	const personLink = (person: { id: number }) => (
+	const personLink = (person: { id: number | string }) => (
 		<Link
 			to="/w/$workspaceSlug/people/$personId"
 			params={{ workspaceSlug, personId: `scm-${person.id}` }}
@@ -202,7 +206,7 @@ function WorkspaceWeeklyWork({
 	providerType: ProviderType;
 	search: WorkSearch;
 	week: ActivityWeekPicker;
-	personLink: (person: { id: number }) => ReactElement;
+	personLink: (person: { id: number | string }) => ReactElement;
 }) {
 	const summary = useWorkspaceSummary(scope, true);
 	const selection = selectedActivityWeek(summary, week.day);
@@ -223,14 +227,14 @@ function WorkspaceWeeklyWork({
 	}
 	return (
 		<>
-			<Section size="lg" title="Work by week">
+			<Section size="lg" title={`${projectActivityLabel(providerType)} by week`}>
 				<ActivityWeeklySummary
 					state={summary}
 					week={week}
 					providerType={providerType}
 					categoryLink={(activityCategory, label) => (
 						<InlineLink
-							className="inline-flex w-fit items-center gap-2 font-medium"
+							className="w-fit"
 							render={
 								<Link
 									params={{ workspaceSlug: scope.workspaceSlug }}
@@ -239,7 +243,7 @@ function WorkspaceWeeklyWork({
 								/>
 							}
 						>
-							{label}
+							<span className="inline-flex items-center gap-2 font-medium">{label}</span>
 						</InlineLink>
 					)}
 				/>

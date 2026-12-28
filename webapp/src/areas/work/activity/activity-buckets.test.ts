@@ -5,11 +5,9 @@ import { type ActivityTally, tallyOf } from "./activity-tally";
 
 const ZERO = tallyOf(
 	{
-		activeWeeks: 0,
 		comments: 0,
 		contributions: 0,
 		issuesOpened: 0,
-		peopleHelped: 0,
 		pullRequestsMerged: 0,
 		pullRequestsOpened: 0,
 		pullRequestsReviewed: 0,

@@ -123,6 +123,27 @@ export const zActivitySparklineWeek = z.object({
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zActivitySummaryCount = z.object({
+	breakdown: zActivityBreakdown,
+	comments: z.int(),
+	issuesOpened: z.int(),
+	pullRequestsMerged: z.int(),
+	pullRequestsOpened: z.int(),
+	pullRequestsReviewed: z.int(),
+	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * Work in the same scope as the member timeline. Each change reviewed counts once in each bucket.
+ */
+export const zActivitySummary = z.object({
+	coverage: zActivityCoverage,
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	total: zActivitySummaryCount,
+	weeks: z.array(zActivitySummaryCount),
+});
+
 export const zActivityTeam = z.object({
 	id: z.int(),
 	key: z.string(),
@@ -957,27 +978,6 @@ export const zConversationVoteRequest = z.object({
 });
 
 export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
-
-export const zCount = z.object({
-	breakdown: zActivityBreakdown.optional(),
-	comments: z.int().optional(),
-	issuesOpened: z.int().optional(),
-	pullRequestsMerged: z.int().optional(),
-	pullRequestsOpened: z.int().optional(),
-	pullRequestsReviewed: z.int().optional(),
-	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
-
-/**
- * Work in the same scope as the member timeline. Each change reviewed counts once in each bucket.
- */
-export const zActivitySummary = z.object({
-	coverage: zActivityCoverage.optional(),
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	total: zCount.optional(),
-	weeks: z.array(zCount).optional(),
-});
 
 export const zCreatePracticeGroupRequest = z.object({
 	color: z.string().min(0).max(32).nullable(),
@@ -8888,18 +8888,18 @@ export const zActivityPersonDetail = z.object({
 /**
  * The person the ledger counts this event for, which for a merge or close is the work's author.
  */
-export const zEvent = z.object({
-	id: z.uuid().optional(),
-	kind: zActivityKind.optional(),
-	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	person: zUserInfo.optional(),
+export const zActivityWorkEvent = z.object({
+	id: z.uuid(),
+	kind: zActivityKind,
+	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	person: zUserInfo,
 });
 
 /**
  * Recorded events on one piece of work, in time order.
  */
 export const zActivityWorkEvents = z.object({
-	events: z.array(zEvent).optional(),
+	events: z.array(zActivityWorkEvent),
 	nextPage: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })

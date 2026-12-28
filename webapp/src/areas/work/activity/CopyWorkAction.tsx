@@ -90,7 +90,7 @@ function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
 		}
 		case "ready": {
 			return state.copy.count === 0 ? (
-				<p className="text-sm">No activity in this range.</p>
+				<p className="text-sm">There is no work in this range to copy.</p>
 			) : (
 				<CodeBlock size="sm">
 					<CodeBlockContent wrap aria-label="Text to copy">

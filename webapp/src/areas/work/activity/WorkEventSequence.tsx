@@ -1,9 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState, type ReactElement } from "react";
 
-import { getActivityWorkEventsQueryKey } from "@/api/@tanstack/react-query.gen";
-import { getActivityWorkEvents } from "@/api/sdk.gen";
+import { getActivityWorkEventsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import type { UserInfo } from "@/api/types.gen";
+import type { ActivityScope } from "@/areas/work/hooks/use-activity";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { FOCUS_RING } from "@/components/ui/focus";
@@ -14,7 +14,6 @@ import { readRetry } from "@/lib/panel-state";
 import { type ProviderType, workReference } from "@/lib/provider/provider-terms";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import type { ActivityScope } from "../hooks/use-activity";
 import { ActionChip } from "./ActionChip";
 import { periodQuery } from "./activity-period";
 import type { ActivityWorkLogItem } from "./ActivityWorkLog";
@@ -31,7 +30,7 @@ export function WorkEventSequence({
 	personLink: (person: UserInfo) => ReactElement;
 }) {
 	const [open, setOpen] = useState(false);
-	const work = item.work;
+	const { work } = item;
 	if (work?.id === undefined) {
 		return null;
 	}
@@ -53,7 +52,7 @@ export function WorkEventSequence({
 				/>
 			)}
 			{work.htmlUrl !== undefined && (
-				<InlineLink className="text-sm" href={work.htmlUrl} external>
+				<InlineLink size="sm" href={work.htmlUrl} external>
 					Open work at source
 				</InlineLink>
 			)}
@@ -78,22 +77,13 @@ function WorkEvents({
 		team: scope.team,
 		repo: scope.repo && [...scope.repo],
 	};
-	const queryKey = getActivityWorkEventsQueryKey({ path, query });
+	const options = getActivityWorkEventsInfiniteOptions({ path, query });
 	const events = useInfiniteQuery({
-		queryKey,
+		...options,
 		initialPageParam: 0,
-		queryFn: async ({ pageParam, signal }) =>
-			(
-				await getActivityWorkEvents({
-					path,
-					query: { ...query, page: pageParam },
-					signal,
-					throwOnError: true,
-				})
-			).data,
 		getNextPageParam: (last) => last.nextPage,
 	});
-	useQueryReadRefusal(queryKey, events.isError, events.error);
+	useQueryReadRefusal(options.queryKey, events.isError, events.error);
 	if (events.isPending) {
 		return <Skeleton className="h-12 w-full" aria-label="Loading work events" />;
 	}
@@ -106,7 +96,7 @@ function WorkEvents({
 			/>
 		);
 	}
-	const rows = events.data?.pages.flatMap((page) => page.events) ?? [];
+	const rows = events.data.pages.flatMap((page) => page.events);
 	return (
 		<div className="space-y-3">
 			{rows.length === 0 ? (

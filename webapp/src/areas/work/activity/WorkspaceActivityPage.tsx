@@ -8,7 +8,11 @@ import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/QueryErrorAlert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
+import {
+	getProviderTerms,
+	projectActivityLabel,
+	type ProviderType,
+} from "@/lib/provider/provider-terms";
 
 import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
@@ -184,7 +188,7 @@ export function WorkspaceActivityPage({
 						)}
 						<Section
 							size="lg"
-							title="Activity by person"
+							title={`${projectActivityLabel(providerType)} by person`}
 							description={contributionsNote(providerType)}
 						>
 							<ActivityPeopleTable

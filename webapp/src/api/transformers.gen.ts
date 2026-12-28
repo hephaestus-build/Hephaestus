@@ -1634,7 +1634,7 @@ export const getActivityPersonWorkListResponseTransformer = async (
 	return data;
 };
 
-const countSchemaResponseTransformer = (data: any) => {
+const activitySummaryCountSchemaResponseTransformer = (data: any) => {
 	if (data.start) {
 		data.start = new Date(data.start);
 	}
@@ -1642,21 +1642,11 @@ const countSchemaResponseTransformer = (data: any) => {
 };
 
 const activitySummarySchemaResponseTransformer = (data: any) => {
-	if (data.coverage) {
-		data.coverage = activityCoverageSchemaResponseTransformer(data.coverage);
-	}
-	if (data.from) {
-		data.from = new Date(data.from);
-	}
-	if (data.to) {
-		data.to = new Date(data.to);
-	}
-	if (data.total) {
-		data.total = countSchemaResponseTransformer(data.total);
-	}
-	if (data.weeks) {
-		data.weeks = data.weeks.map((item: any) => countSchemaResponseTransformer(item));
-	}
+	data.coverage = activityCoverageSchemaResponseTransformer(data.coverage);
+	data.from = new Date(data.from);
+	data.to = new Date(data.to);
+	data.total = activitySummaryCountSchemaResponseTransformer(data.total);
+	data.weeks = data.weeks.map((item: any) => activitySummaryCountSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -1681,17 +1671,13 @@ export const getActivityWorkListResponseTransformer = async (
 	return data;
 };
 
-const eventSchemaResponseTransformer = (data: any) => {
-	if (data.occurredAt) {
-		data.occurredAt = new Date(data.occurredAt);
-	}
+const activityWorkEventSchemaResponseTransformer = (data: any) => {
+	data.occurredAt = new Date(data.occurredAt);
 	return data;
 };
 
 const activityWorkEventsSchemaResponseTransformer = (data: any) => {
-	if (data.events) {
-		data.events = data.events.map((item: any) => eventSchemaResponseTransformer(item));
-	}
+	data.events = data.events.map((item: any) => activityWorkEventSchemaResponseTransformer(item));
 	return data;
 };
 

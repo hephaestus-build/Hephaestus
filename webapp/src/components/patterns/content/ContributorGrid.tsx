@@ -65,7 +65,10 @@ export function ContributorGrid({
 						<span className="flex w-full flex-col gap-0.5 px-1 text-center text-xs leading-tight wrap-anywhere">
 							<span
 								title={compact ? person.name : undefined}
-								className={cn("font-medium", compact ? "truncate" : "text-sm leading-tight")}
+								className={cn(
+									"font-medium",
+									compact ? "relative truncate" : "text-sm leading-tight",
+								)}
 							>
 								{person.name}
 								{mark}

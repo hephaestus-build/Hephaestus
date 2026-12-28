@@ -324,7 +324,7 @@ describe("Your activity", () => {
 
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
 		await screen.findByText(/A sync is still running/u, undefined, ROUTE_RENDER_WAIT);
-		screen.getByText("No activity in this range");
+		screen.getByText("No repository activity in this range");
 		expect(progress).toHaveLength(1);
 	});
 
@@ -1343,13 +1343,9 @@ describe("Workspace activity", () => {
 		assert(section);
 		await user.click(within(section).getByText(/#21.*Pull request 21/u));
 		await within(section).findByRole("link", { name: "Bob" });
-		expect(
-			within(section)
-				.getAllByRole("listitem")
-				.map(({ textContent }) => textContent),
-		).toStrictEqual(
-			expect.arrayContaining([expect.stringContaining("Ada"), expect.stringContaining("Bob")]),
-		);
+		const [opened, approved] = within(section).getAllByRole("listitem");
+		expect(opened).toHaveTextContent("Ada");
+		expect(approved).toHaveTextContent("Bob");
 		expect(
 			readsOf("/activity/work/21/events").map(({ searchParams }) =>
 				Object.fromEntries(searchParams),

@@ -145,6 +145,9 @@ public class ActivityService {
             Set<String> repositoryKeys,
             ActivityPeopleRangeParams params,
             int page) {
+        if (page > Integer.MAX_VALUE / EVENT_PAGE_SIZE) {
+            return new ActivityWorkEventsDTO(List.of(), null);
+        }
         var scope = workspaceScope(workspaceId, team, repositoryKeys);
         var range = params.resolve(clock, () -> peopleQueries.findEarliest(scope));
         var counted = scope.of(actors(scope, range));

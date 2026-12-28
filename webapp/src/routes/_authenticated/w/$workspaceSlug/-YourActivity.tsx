@@ -86,8 +86,7 @@ export function YourActivity() {
 		(repo) => historyRepos?.includes(repo) === true,
 	);
 	const historyExcluded =
-		historyRepos !== undefined &&
-		(historyRepos.length === 0 || (search.repo !== undefined && selectedHistory.length === 0));
+		search.repo !== undefined && historyRepos !== undefined && selectedHistory.length === 0;
 	const scope = {
 		workspaceSlug,
 		period,

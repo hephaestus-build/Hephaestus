@@ -122,7 +122,7 @@ export const Loading = meta.story({
 		const panel = await openPerson(canvas, userEvent);
 		await expect(panel.getByRole("heading", { level: 2, name: "Ada Lovelace" })).toBeVisible();
 		panel.getByText("Loading this person’s activity…");
-		await expect(panel.queryByText("No activity in this range")).not.toBeInTheDocument();
+		await expect(panel.queryByText("No repository activity in this range")).not.toBeInTheDocument();
 	},
 });
 

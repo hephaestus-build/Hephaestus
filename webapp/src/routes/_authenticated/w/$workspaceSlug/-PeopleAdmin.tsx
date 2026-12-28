@@ -445,10 +445,9 @@ export function PeopleAdmin() {
 					) : undefined
 				}
 				teamDirectory={
-					(teamTree && (
+					teamTree ? (
 						<TeamDirectory workspaceSlug={params.workspaceSlug} teams={teams} state={teamsState} />
-					)) ||
-					undefined
+					) : undefined
 				}
 				members={members}
 				onBulkChange={

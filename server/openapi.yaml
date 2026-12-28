@@ -26015,11 +26015,47 @@ components:
           type: string
           format: date-time
         total:
-          $ref: "#/components/schemas/Count"
+          $ref: "#/components/schemas/ActivitySummaryCount"
         weeks:
           type: array
           items:
-            $ref: "#/components/schemas/Count"
+            $ref: "#/components/schemas/ActivitySummaryCount"
+      required:
+      - coverage
+      - from
+      - to
+      - total
+      - weeks
+    ActivitySummaryCount:
+      type: object
+      properties:
+        breakdown:
+          $ref: "#/components/schemas/ActivityBreakdown"
+        comments:
+          type: integer
+          format: int64
+        issuesOpened:
+          type: integer
+          format: int64
+        pullRequestsMerged:
+          type: integer
+          format: int64
+        pullRequestsOpened:
+          type: integer
+          format: int64
+        pullRequestsReviewed:
+          type: integer
+          format: int64
+        start:
+          type: string
+          format: date-time
+      required:
+      - breakdown
+      - comments
+      - issuesOpened
+      - pullRequestsMerged
+      - pullRequestsOpened
+      - pullRequestsReviewed
     ActivityTeam:
       type: object
       properties:
@@ -26084,6 +26120,26 @@ components:
       - id
       - lastOccurredAt
       - people
+    ActivityWorkEvent:
+      type: object
+      description: "The person the ledger counts this event for, which for a merge\
+        \ or close is the work's author."
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ActivityKind"
+        occurredAt:
+          type: string
+          format: date-time
+        person:
+          $ref: "#/components/schemas/UserInfo"
+      required:
+      - id
+      - kind
+      - occurredAt
+      - person
     ActivityWorkEvents:
       type: object
       description: "Recorded events on one piece of work, in time order."
@@ -26091,10 +26147,12 @@ components:
         events:
           type: array
           items:
-            $ref: "#/components/schemas/Event"
+            $ref: "#/components/schemas/ActivityWorkEvent"
         nextPage:
           type: integer
           format: int32
+      required:
+      - events
     ActivityWorkList:
       type: object
       description: "All activity in a time range, or none of it when the range holds\
@@ -28812,29 +28870,6 @@ components:
           type: string
       required:
       - notes
-    Count:
-      type: object
-      properties:
-        breakdown:
-          $ref: "#/components/schemas/ActivityBreakdown"
-        comments:
-          type: integer
-          format: int64
-        issuesOpened:
-          type: integer
-          format: int64
-        pullRequestsMerged:
-          type: integer
-          format: int64
-        pullRequestsOpened:
-          type: integer
-          format: int64
-        pullRequestsReviewed:
-          type: integer
-          format: int64
-        start:
-          type: string
-          format: date-time
     CoverageOmission:
       type: object
       properties:
@@ -29951,21 +29986,6 @@ components:
           description: One listed copy or more may still exist. Never with externalCopiesRemoved
       required:
       - externalCopiesRemoved
-    Event:
-      type: object
-      description: "The person the ledger counts this event for, which for a merge\
-        \ or close is the work's author."
-      properties:
-        id:
-          type: string
-          format: uuid
-        kind:
-          $ref: "#/components/schemas/ActivityKind"
-        occurredAt:
-          type: string
-          format: date-time
-        person:
-          $ref: "#/components/schemas/UserInfo"
     EvidenceCitation:
       type: object
       properties:

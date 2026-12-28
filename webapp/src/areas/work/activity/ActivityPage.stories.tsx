@@ -139,7 +139,7 @@ export const FirstWeek = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No repository activity in this range")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).not.toBeInTheDocument();
 	},
 });
@@ -222,7 +222,9 @@ export const ReadsFailed = meta.story({
 		await expect(canvas.getByText("We could not load activity")).toBeVisible();
 		// A failed read is no claim that there is nothing.
 		await expect(canvas.queryByText("Nothing needs you")).not.toBeInTheDocument();
-		await expect(canvas.queryByText("No activity in this range")).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByText("No repository activity in this range"),
+		).not.toBeInTheDocument();
 	},
 });
 

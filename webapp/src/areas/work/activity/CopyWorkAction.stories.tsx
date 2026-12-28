@@ -87,7 +87,7 @@ export const Empty = meta.story({
 	args: { state: { status: "ready", copy: { ...complete, count: 0 } } },
 	play: async () => {
 		const panel = await dialog();
-		await expect(panel.getByText("No activity in this range.")).toBeVisible();
+		await expect(panel.getByText("There is no work in this range to copy.")).toBeVisible();
 		await expect(panel.queryByRole("button", { name: /^Copy/u })).not.toBeInTheDocument();
 	},
 });

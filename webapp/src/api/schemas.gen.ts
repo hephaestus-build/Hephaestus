@@ -537,15 +537,57 @@ export const ActivitySummarySchema = {
 			format: "date-time",
 		},
 		total: {
-			$ref: "#/components/schemas/Count",
+			$ref: "#/components/schemas/ActivitySummaryCount",
 		},
 		weeks: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/Count",
+				$ref: "#/components/schemas/ActivitySummaryCount",
 			},
 		},
 	},
+	required: ["coverage", "from", "to", "total", "weeks"],
+} as const;
+
+export const ActivitySummaryCountSchema = {
+	type: "object",
+	properties: {
+		breakdown: {
+			$ref: "#/components/schemas/ActivityBreakdown",
+		},
+		comments: {
+			type: "integer",
+			format: "int64",
+		},
+		issuesOpened: {
+			type: "integer",
+			format: "int64",
+		},
+		pullRequestsMerged: {
+			type: "integer",
+			format: "int64",
+		},
+		pullRequestsOpened: {
+			type: "integer",
+			format: "int64",
+		},
+		pullRequestsReviewed: {
+			type: "integer",
+			format: "int64",
+		},
+		start: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: [
+		"breakdown",
+		"comments",
+		"issuesOpened",
+		"pullRequestsMerged",
+		"pullRequestsOpened",
+		"pullRequestsReviewed",
+	],
 } as const;
 
 export const ActivityTeamSchema = {
@@ -623,6 +665,29 @@ export const ActivityWorkSchema = {
 	required: ["actions", "id", "lastOccurredAt", "people"],
 } as const;
 
+export const ActivityWorkEventSchema = {
+	type: "object",
+	description:
+		"The person the ledger counts this event for, which for a merge or close is the work's author.",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		kind: {
+			$ref: "#/components/schemas/ActivityKind",
+		},
+		occurredAt: {
+			type: "string",
+			format: "date-time",
+		},
+		person: {
+			$ref: "#/components/schemas/UserInfo",
+		},
+	},
+	required: ["id", "kind", "occurredAt", "person"],
+} as const;
+
 export const ActivityWorkEventsSchema = {
 	type: "object",
 	description: "Recorded events on one piece of work, in time order.",
@@ -630,7 +695,7 @@ export const ActivityWorkEventsSchema = {
 		events: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/Event",
+				$ref: "#/components/schemas/ActivityWorkEvent",
 			},
 		},
 		nextPage: {
@@ -638,6 +703,7 @@ export const ActivityWorkEventsSchema = {
 			format: "int32",
 		},
 	},
+	required: ["events"],
 } as const;
 
 export const ActivityWorkListSchema = {
@@ -3825,39 +3891,6 @@ export const CopyWordsSchema = {
 	required: ["notes"],
 } as const;
 
-export const CountSchema = {
-	type: "object",
-	properties: {
-		breakdown: {
-			$ref: "#/components/schemas/ActivityBreakdown",
-		},
-		comments: {
-			type: "integer",
-			format: "int64",
-		},
-		issuesOpened: {
-			type: "integer",
-			format: "int64",
-		},
-		pullRequestsMerged: {
-			type: "integer",
-			format: "int64",
-		},
-		pullRequestsOpened: {
-			type: "integer",
-			format: "int64",
-		},
-		pullRequestsReviewed: {
-			type: "integer",
-			format: "int64",
-		},
-		start: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-} as const;
-
 export const CoverageOmissionSchema = {
 	type: "object",
 	properties: {
@@ -5231,28 +5264,6 @@ export const ErasureRequestSchema = {
 		},
 	},
 	required: ["externalCopiesRemoved"],
-} as const;
-
-export const EventSchema = {
-	type: "object",
-	description:
-		"The person the ledger counts this event for, which for a merge or close is the work's author.",
-	properties: {
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		kind: {
-			$ref: "#/components/schemas/ActivityKind",
-		},
-		occurredAt: {
-			type: "string",
-			format: "date-time",
-		},
-		person: {
-			$ref: "#/components/schemas/UserInfo",
-		},
-	},
 } as const;
 
 export const EvidenceCitationSchema = {

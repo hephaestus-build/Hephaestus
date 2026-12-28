@@ -208,11 +208,21 @@ export type ActivitySparklineWeek = {
  * Work in the same scope as the member timeline. Each change reviewed counts once in each bucket.
  */
 export type ActivitySummary = {
-	coverage?: ActivityCoverage;
-	from?: Date;
-	to?: Date;
-	total?: Count;
-	weeks?: Array<Count>;
+	coverage: ActivityCoverage;
+	from: Date;
+	to: Date;
+	total: ActivitySummaryCount;
+	weeks: Array<ActivitySummaryCount>;
+};
+
+export type ActivitySummaryCount = {
+	breakdown: ActivityBreakdown;
+	comments: number;
+	issuesOpened: number;
+	pullRequestsMerged: number;
+	pullRequestsOpened: number;
+	pullRequestsReviewed: number;
+	start?: Date;
 };
 
 export type ActivityTeam = {
@@ -255,10 +265,20 @@ export type ActivityWork = {
 };
 
 /**
+ * The person the ledger counts this event for, which for a merge or close is the work's author.
+ */
+export type ActivityWorkEvent = {
+	id: string;
+	kind: ActivityKind;
+	occurredAt: Date;
+	person: UserInfo;
+};
+
+/**
  * Recorded events on one piece of work, in time order.
  */
 export type ActivityWorkEvents = {
-	events?: Array<Event>;
+	events: Array<ActivityWorkEvent>;
 	nextPage?: number;
 };
 
@@ -1947,16 +1967,6 @@ export type CopyWords = {
 	summary?: string;
 };
 
-export type Count = {
-	breakdown?: ActivityBreakdown;
-	comments?: number;
-	issuesOpened?: number;
-	pullRequestsMerged?: number;
-	pullRequestsOpened?: number;
-	pullRequestsReviewed?: number;
-	start?: Date;
-};
-
 export type CoverageOmission = {
 	count?: number;
 	items?: Array<string>;
@@ -2708,16 +2718,6 @@ export type ErasureRequest = {
 	 * One listed copy or more may still exist. Never with externalCopiesRemoved
 	 */
 	externalCopiesUnconfirmed?: boolean;
-};
-
-/**
- * The person the ledger counts this event for, which for a merge or close is the work's author.
- */
-export type Event = {
-	id?: string;
-	kind?: ActivityKind;
-	occurredAt?: Date;
-	person?: UserInfo;
 };
 
 export type EvidenceCitation = {

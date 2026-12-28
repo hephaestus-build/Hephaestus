@@ -4,7 +4,7 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import { projectActivityLabel, type ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";
 import { type ActivityPeriod, periodLabel } from "./activity-period";
@@ -75,7 +75,13 @@ export function PersonActivitySections({
 	const stale = repositories?.status === "ready" && repositories.stale;
 	return (
 		<>
-			<Section level={level} size="lg" title={periodLabel(period)} actions={periodActions}>
+			<Section
+				level={level}
+				size="lg"
+				title={periodLabel(period)}
+				description={projectActivityLabel(providerType)}
+				actions={periodActions}
+			>
 				{summary}
 			</Section>
 			{selectedWeek && (
