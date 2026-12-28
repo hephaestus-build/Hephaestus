@@ -41,7 +41,15 @@ class HomeReadsTest extends BaseUnitTest {
         var departing = workspace(3, "departing");
         var refused = workspace(4, "refused");
         var card = new HomeFeedbackPreviewDTO(
-                UUID.randomUUID(), "Test a missing value", "Write tests", "tests", Instant.EPOCH, true, true, null);
+                UUID.randomUUID(),
+                "Test a missing value",
+                "Write tests",
+                "tests",
+                Instant.EPOCH,
+                true,
+                true,
+                null,
+                null);
         when(memberships.activeTeamWorkspaces(ACCOUNT)).thenReturn(List.of(current, broken, departing, refused));
         when(memberships.activeTeamWorkspace(ACCOUNT, current.id())).thenReturn(Optional.of(current));
         when(memberships.activeTeamWorkspace(ACCOUNT, broken.id())).thenReturn(Optional.of(broken));

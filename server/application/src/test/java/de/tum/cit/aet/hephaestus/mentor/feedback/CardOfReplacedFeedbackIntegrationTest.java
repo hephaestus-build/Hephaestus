@@ -247,6 +247,8 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
             assertThat(copy.path("id").asString()).isEqualTo(first.toString());
             assertThat(copy.path("isNew").asBoolean()).isFalse();
             assertThat(copy.path("open").asBoolean()).isFalse();
+            assertThat(copy.path("pattern").isNull() || copy.path("pattern").isMissingNode())
+                    .isTrue();
             assertThat(copy.path("workItemId").asString())
                     .isEqualTo(oldCard.path("item").path("id").asString());
         });

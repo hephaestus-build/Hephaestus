@@ -144,6 +144,13 @@ public class PracticePageFeedbackService {
         return shown.values().stream().sorted(NEWEST_FIRST).toList();
     }
 
+    public record HomeFeedbackPatternDTO(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            int cleanCount,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            int cleanNeeded) {}
+
     public record HomeFeedbackPreviewDTO(
             @NonNull UUID id,
             @NonNull String headline,
@@ -157,7 +164,9 @@ public class PracticePageFeedbackService {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             boolean open,
 
-            @Nullable String workItemId) {}
+            @Nullable String workItemId,
+
+            @Nullable HomeFeedbackPatternDTO pattern) {}
 
     @Transactional(readOnly = true)
     public List<HomeFeedbackPreviewDTO> previews(long workspaceId, long accountId) {
@@ -181,7 +190,8 @@ public class PracticePageFeedbackService {
                                         piece.getCreatedAt(),
                                         false,
                                         false,
-                                        copy.item().id()))
+                                        copy.item().id(),
+                                        null))
                                 : Stream.empty();
                     });
             var work = onWork(workspaceId, feedbackRepository.findDeliveredOnWork(workspaceId, accountId));
@@ -214,6 +224,8 @@ public class PracticePageFeedbackService {
         var headline = card.withdrawn() || feedback.getDestination() == FeedbackDestination.ON_WORK
                 ? null
                 : PracticePageFeedbackBody.headlineOf(feedback.getBody());
+        boolean open = !card.withdrawn() && card.closedAt() == null && feedback.getState() != FeedbackState.REPLACED;
+        boolean onWork = feedback.getDestination() == FeedbackDestination.ON_WORK;
         return new HomeFeedbackPreviewDTO(
                 feedback.getId(),
                 headline == null ? title : headline,
@@ -221,9 +233,11 @@ public class PracticePageFeedbackService {
                 card.practice().slug(),
                 feedback.getCreatedAt(),
                 feedback.getSeenAt() == null,
-                !card.withdrawn() && card.closedAt() == null && feedback.getState() != FeedbackState.REPLACED,
-                feedback.getDestination() == FeedbackDestination.ON_WORK
-                        ? Long.toString(feedback.getReviewedItemId())
+                open,
+                onWork ? Long.toString(feedback.getReviewedItemId()) : null,
+                open && !onWork
+                        ? new HomeFeedbackPatternDTO(
+                                card.resolution().cleanWork().size(), WorkResolution.CLEAN_NEEDED)
                         : null);
     }
 
