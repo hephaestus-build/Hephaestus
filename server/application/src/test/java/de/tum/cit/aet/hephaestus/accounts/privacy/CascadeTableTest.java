@@ -721,6 +721,7 @@ class CascadeTableTest extends BaseUnitTest {
             "mentor_source",
             "mentoring_plan_person",
             "mentoring_plan_person_milestone",
+            "mentoring_plan_seen",
             "milestone",
             "notification_subscription",
             "oauth_state_nonce",

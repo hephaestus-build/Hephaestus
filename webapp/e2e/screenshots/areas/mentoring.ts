@@ -28,7 +28,9 @@ const planDocument = {
 export const ownPlan: Wire<OwnMentoringPlan> = {
 	id: planId,
 	plan: planDocument,
-	planIsForYou: true,
+	inAudience: true,
+	publishedVersion: 1,
+	homeNew: false,
 	youAreContact: false,
 	contactName: story.people.theo.name,
 	ownMilestones: [
@@ -140,7 +142,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			canReadDelivery
 				? HttpResponse.json({
 						content: [comment],
-						number: 0,
+						page: 0,
 						size: 25,
 						totalElements: 1,
 						totalPages: 1,
@@ -156,12 +158,22 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			canReadDelivery ? HttpResponse.json(plan) : new HttpResponse(null, { status: 403 }),
 		),
 		http.get(`${base}/admin/mentoring-plans/${planId}/versions`, () => HttpResponse.json([])),
+		http.get(`${base}/mentoring-plans/${planId}`, () => {
+			if (instanceAdmin) {
+				return new HttpResponse(null, { status: 404 });
+			}
+			return HttpResponse.json(
+				canReadDelivery
+					? { ...ownPlan, inAudience: false, youAreContact: true, ownMilestones: [] }
+					: ownPlan,
+			);
+		}),
 		http.get(`${base}/mentoring-plans`, () =>
 			HttpResponse.json(
 				instanceAdmin
 					? []
 					: canReadDelivery
-						? [{ ...ownPlan, planIsForYou: false, youAreContact: true, ownMilestones: [] }]
+						? [{ ...ownPlan, inAudience: false, youAreContact: true, ownMilestones: [] }]
 						: [ownPlan],
 			),
 		),

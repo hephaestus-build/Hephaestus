@@ -8,6 +8,7 @@ import "@tanstack/react-router";
 declare module "@tanstack/react-router" {
 	interface HistoryState {
 		autoGreeting?: boolean;
+		feedbackDiscussion?: { id: string; label: string };
 		/** Reply opens a thread at its composer. A link to the same URL opens it for reading. */
 		replyInThread?: boolean;
 		/** Stamped by {@link import("@/components/patterns/details/drawer/DetailStackLink").DetailStackLink} on the entry it pushes, so a dismiss knows it can go back rather than forward to a shorter URL. */

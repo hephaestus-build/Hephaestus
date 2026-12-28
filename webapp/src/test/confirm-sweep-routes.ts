@@ -43,7 +43,9 @@ export const ACCOUNT_ROUTES = {
 		url: "/product-feedback",
 		heading: "Product feedback you sent",
 	},
-	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
+	"/_authenticated/home/": { url: "/home", heading: "Home" },
+	"/_authenticated/home/feedback": { url: "/home/feedback", heading: "Your feedback" },
+	"/_authenticated/home/plans": { url: "/home/plans", heading: "All plans" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
 		heading: "Open an integration from workspace administration",

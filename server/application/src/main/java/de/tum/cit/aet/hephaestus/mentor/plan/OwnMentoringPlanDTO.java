@@ -9,7 +9,7 @@ import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-/** A published plan as a person sees it. It does not say who the plan is for. */
+/** A published plan as its reader sees it. It includes the reader’s own role. */
 record OwnMentoringPlanDTO(
         @NonNull UUID id,
         @NonNull PlanDocument plan,
@@ -24,8 +24,9 @@ record OwnMentoringPlanDTO(
         @Schema(requiredMode = RequiredMode.REQUIRED, description = "True when you are that person")
         boolean youAreContact,
 
-        @Schema(requiredMode = RequiredMode.REQUIRED, description = "True when the plan is for you")
-        boolean planIsForYou) {
+        @Schema(requiredMode = RequiredMode.REQUIRED) boolean inAudience,
+        @Schema(requiredMode = RequiredMode.REQUIRED) int publishedVersion,
+        @Schema(requiredMode = RequiredMode.REQUIRED) boolean homeNew) {
 
     @Schema(name = "OwnMilestone")
     record OwnMilestoneDTO(

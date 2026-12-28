@@ -1,15 +1,19 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { listOwnItemReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import { useState } from "react";
+import {
+	listMyHomeFeedbackOptions,
+	listOwnItemReviewsInfiniteOptions,
+} from "@/api/@tanstack/react-query.gen";
 import { ItemFeedbackPage, NO_ITEM_FEEDBACK } from "@/areas/mentor/feedback/ItemFeedbackPage";
 import { OwnFeedbackList } from "@/areas/mentor/feedback/OwnFeedbackList";
-import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-review-history";
 import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
 import { reviewFeedState } from "@/areas/reviews/profile/reviews";
 import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
+import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
 
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
@@ -43,7 +47,13 @@ function ItemFeedbackRoute() {
 		...offsetPageParams,
 	});
 	useQueryReadRefusal(listOptions.queryKey, reviews.isError, reviews.error);
-	const responses = useFeedbackResponseWrite(workspaceSlug);
+	const home = useQuery(listMyHomeFeedbackOptions());
+	const rows = home.isSuccess
+		? home.data.feedback.filter(
+				(row) => row.workspace.slug === workspaceSlug && row.feedback.workItemId === itemId,
+			)
+		: [];
+	const [selected, setSelected] = useState<string>();
 	const { practicesEnabled } = useWorkspaceFeatures(workspaceSlug);
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviews.fetchStatus);
 	const feed = reviewFeedState(reviews, pausedNextPage);
@@ -60,22 +70,35 @@ function ItemFeedbackRoute() {
 				)
 			}
 			reviews={
-				<ReviewFeed
-					feed={feed}
-					renderFeedback={(feedback) => (
-						<OwnFeedbackList feedback={feedback} responses={responses} />
+				<>
+					{rows.length > 0 && (
+						<HomeFeedbackList
+							rows={rows}
+							showWorkspace={false}
+							selected={selected}
+							onSelect={setSelected}
+						/>
 					)}
-					skeletonRows={2}
-					emptyTitle={NO_ITEM_FEEDBACK.title}
-					emptyDescription={NO_ITEM_FEEDBACK.description}
-				/>
+					<ReviewFeed
+						feed={feed}
+						renderFeedback={(pieces) => (
+							<OwnFeedbackList
+								feedback={pieces.filter(
+									(piece) => !rows.some(({ feedback }) => feedback.id === piece.id),
+								)}
+							/>
+						)}
+						skeletonRows={2}
+						emptyTitle={NO_ITEM_FEEDBACK.title}
+						emptyDescription={NO_ITEM_FEEDBACK.description}
+					/>
+				</>
 			}
 			profileLink={
 				practicesEnabled === true ? (
 					<Link
-						to="/w/$workspaceSlug/practices"
-						params={{ workspaceSlug }}
-						search={{ view: "yours" }}
+						to="/home/feedback"
+						search={{ workspace: workspaceSlug, chromeWorkspace: workspaceSlug }}
 					/>
 				) : undefined
 			}

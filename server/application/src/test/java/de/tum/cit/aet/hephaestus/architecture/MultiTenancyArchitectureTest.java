@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationP
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
+import de.tum.cit.aet.hephaestus.mentor.plan.HomeController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
@@ -313,6 +314,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // The caller's own memberships: the workspaces come from their active membership rows, and each one is
             // read through its own context and membership check (WorkAcrossWorkspacesIntegrationTest).
             WorkAcrossWorkspacesController.class,
+            HomeController.class,
             // The records that an instance admin delivered for the caller's access request: a delivery answers only
             // the account that its preview froze, across every workspace, and 404 to anyone else
             // (PersonDataDeliveryIntegrationTest).

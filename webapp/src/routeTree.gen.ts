@@ -22,7 +22,6 @@ import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated/integrations'
-import { Route as AuthenticatedOurWorkRouteImport } from './routes/_authenticated/our-work'
 import { Route as AuthenticatedPairRouteImport } from './routes/_authenticated/pair'
 import { Route as AuthenticatedProductFeedbackRouteImport } from './routes/_authenticated/product-feedback'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
@@ -45,6 +44,9 @@ import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authen
 import { Route as AuthenticatedAdminUsageRouteImport } from './routes/_authenticated/admin.usage'
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated/admin.users'
 import { Route as AuthenticatedAdminWorkspacesRouteImport } from './routes/_authenticated/admin.workspaces'
+import { Route as AuthenticatedHomeIndexRouteImport } from './routes/_authenticated/home/index'
+import { Route as AuthenticatedHomeFeedbackRouteImport } from './routes/_authenticated/home/feedback'
+import { Route as AuthenticatedHomePlansRouteImport } from './routes/_authenticated/home/plans'
 import { Route as AuthenticatedMcpAuthorizeRouteImport } from './routes/_authenticated/mcp.authorize'
 import { Route as AuthenticatedWWorkspaceSlugRouteRouteImport } from './routes/_authenticated/w/$workspaceSlug/route'
 import { Route as WWorkspaceSlugIndexRouteImport } from './routes/w.$workspaceSlug.index'
@@ -169,11 +171,6 @@ const AuthenticatedIntegrationsRoute =
     path: '/integrations',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
-const AuthenticatedOurWorkRoute = AuthenticatedOurWorkRouteImport.update({
-  id: '/our-work',
-  path: '/our-work',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedPairRoute = AuthenticatedPairRouteImport.update({
   id: '/pair',
   path: '/pair',
@@ -297,6 +294,22 @@ const AuthenticatedAdminWorkspacesRoute =
     path: '/workspaces',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
+const AuthenticatedHomeIndexRoute = AuthenticatedHomeIndexRouteImport.update({
+  id: '/home/',
+  path: '/home/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedHomeFeedbackRoute =
+  AuthenticatedHomeFeedbackRouteImport.update({
+    id: '/home/feedback',
+    path: '/home/feedback',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedHomePlansRoute = AuthenticatedHomePlansRouteImport.update({
+  id: '/home/plans',
+  path: '/home/plans',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedMcpAuthorizeRoute =
   AuthenticatedMcpAuthorizeRouteImport.update({
     id: '/mcp/authorize',
@@ -667,7 +680,6 @@ export interface FileRoutesByFullPath {
   '/usage': typeof UsageRoute
   '/admin': typeof AuthenticatedAdminRouteWithChildren
   '/integrations': typeof AuthenticatedIntegrationsRoute
-  '/our-work': typeof AuthenticatedOurWorkRoute
   '/pair': typeof AuthenticatedPairRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -690,9 +702,12 @@ export interface FileRoutesByFullPath {
   '/admin/usage': typeof AuthenticatedAdminUsageRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
   '/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
+  '/home/feedback': typeof AuthenticatedHomeFeedbackRoute
+  '/home/plans': typeof AuthenticatedHomePlansRoute
   '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
+  '/home/': typeof AuthenticatedHomeIndexRoute
   '/w/$workspaceSlug/': typeof WWorkspaceSlugIndexRoute
   '/w/$workspaceSlug/admin': typeof AuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren
   '/w/$workspaceSlug/mentoring': typeof AuthenticatedWWorkspaceSlugMentoringRouteRouteWithChildren
@@ -761,7 +776,6 @@ export interface FileRoutesByTo {
   '/unsubscribe': typeof UnsubscribeRoute
   '/usage': typeof UsageRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
-  '/our-work': typeof AuthenticatedOurWorkRoute
   '/pair': typeof AuthenticatedPairRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -783,9 +797,12 @@ export interface FileRoutesByTo {
   '/admin/usage': typeof AuthenticatedAdminUsageRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
   '/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
+  '/home/feedback': typeof AuthenticatedHomeFeedbackRoute
+  '/home/plans': typeof AuthenticatedHomePlansRoute
   '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
+  '/home': typeof AuthenticatedHomeIndexRoute
   '/join/$workspaceSlug/confirm': typeof AuthenticatedJoinWorkspaceSlugConfirmRoute
   '/w/$workspaceSlug/conversation': typeof AuthenticatedWWorkspaceSlugConversationRoute
   '/w/$workspaceSlug/example': typeof AuthenticatedWWorkspaceSlugExampleRoute
@@ -851,7 +868,6 @@ export interface FileRoutesById {
   '/usage': typeof UsageRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRouteWithChildren
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
-  '/_authenticated/our-work': typeof AuthenticatedOurWorkRoute
   '/_authenticated/pair': typeof AuthenticatedPairRoute
   '/_authenticated/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
@@ -874,9 +890,12 @@ export interface FileRoutesById {
   '/_authenticated/admin/usage': typeof AuthenticatedAdminUsageRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
   '/_authenticated/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
+  '/_authenticated/home/feedback': typeof AuthenticatedHomeFeedbackRoute
+  '/_authenticated/home/plans': typeof AuthenticatedHomePlansRoute
   '/_authenticated/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
+  '/_authenticated/home/': typeof AuthenticatedHomeIndexRoute
   '/w/$workspaceSlug/': typeof WWorkspaceSlugIndexRoute
   '/_authenticated/w/$workspaceSlug/admin': typeof AuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren
   '/_authenticated/w/$workspaceSlug/mentoring': typeof AuthenticatedWWorkspaceSlugMentoringRouteRouteWithChildren
@@ -948,7 +967,6 @@ export interface FileRouteTypes {
     | '/usage'
     | '/admin'
     | '/integrations'
-    | '/our-work'
     | '/pair'
     | '/product-feedback'
     | '/settings'
@@ -971,9 +989,12 @@ export interface FileRouteTypes {
     | '/admin/usage'
     | '/admin/users'
     | '/admin/workspaces'
+    | '/home/feedback'
+    | '/home/plans'
     | '/mcp/authorize'
     | '/w/$workspaceSlug/login'
     | '/admin/'
+    | '/home/'
     | '/w/$workspaceSlug/'
     | '/w/$workspaceSlug/admin'
     | '/w/$workspaceSlug/mentoring'
@@ -1042,7 +1063,6 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/usage'
     | '/integrations'
-    | '/our-work'
     | '/pair'
     | '/product-feedback'
     | '/settings'
@@ -1064,9 +1084,12 @@ export interface FileRouteTypes {
     | '/admin/usage'
     | '/admin/users'
     | '/admin/workspaces'
+    | '/home/feedback'
+    | '/home/plans'
     | '/mcp/authorize'
     | '/w/$workspaceSlug/login'
     | '/admin'
+    | '/home'
     | '/join/$workspaceSlug/confirm'
     | '/w/$workspaceSlug/conversation'
     | '/w/$workspaceSlug/example'
@@ -1131,7 +1154,6 @@ export interface FileRouteTypes {
     | '/usage'
     | '/_authenticated/admin'
     | '/_authenticated/integrations'
-    | '/_authenticated/our-work'
     | '/_authenticated/pair'
     | '/_authenticated/product-feedback'
     | '/_authenticated/settings'
@@ -1154,9 +1176,12 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/usage'
     | '/_authenticated/admin/users'
     | '/_authenticated/admin/workspaces'
+    | '/_authenticated/home/feedback'
+    | '/_authenticated/home/plans'
     | '/_authenticated/mcp/authorize'
     | '/w/$workspaceSlug/login'
     | '/_authenticated/admin/'
+    | '/_authenticated/home/'
     | '/w/$workspaceSlug/'
     | '/_authenticated/w/$workspaceSlug/admin'
     | '/_authenticated/w/$workspaceSlug/mentoring'
@@ -1327,13 +1352,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIntegrationsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/our-work': {
-      id: '/_authenticated/our-work'
-      path: '/our-work'
-      fullPath: '/our-work'
-      preLoaderRoute: typeof AuthenticatedOurWorkRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/pair': {
       id: '/_authenticated/pair'
       path: '/pair'
@@ -1487,6 +1505,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/workspaces'
       preLoaderRoute: typeof AuthenticatedAdminWorkspacesRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/home/': {
+      id: '/_authenticated/home/'
+      path: '/home'
+      fullPath: '/home/'
+      preLoaderRoute: typeof AuthenticatedHomeIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/home/feedback': {
+      id: '/_authenticated/home/feedback'
+      path: '/home/feedback'
+      fullPath: '/home/feedback'
+      preLoaderRoute: typeof AuthenticatedHomeFeedbackRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/home/plans': {
+      id: '/_authenticated/home/plans'
+      path: '/home/plans'
+      fullPath: '/home/plans'
+      preLoaderRoute: typeof AuthenticatedHomePlansRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/mcp/authorize': {
       id: '/_authenticated/mcp/authorize'
@@ -2170,13 +2209,15 @@ const AuthenticatedWWorkspaceSlugRouteRouteWithChildren =
 interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRouteWithChildren
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
-  AuthenticatedOurWorkRoute: typeof AuthenticatedOurWorkRoute
   AuthenticatedPairRoute: typeof AuthenticatedPairRoute
   AuthenticatedProductFeedbackRoute: typeof AuthenticatedProductFeedbackRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedVerifyPasskeyRoute: typeof AuthenticatedVerifyPasskeyRoute
   AuthenticatedWWorkspaceSlugRouteRoute: typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
+  AuthenticatedHomeFeedbackRoute: typeof AuthenticatedHomeFeedbackRoute
+  AuthenticatedHomePlansRoute: typeof AuthenticatedHomePlansRoute
   AuthenticatedMcpAuthorizeRoute: typeof AuthenticatedMcpAuthorizeRoute
+  AuthenticatedHomeIndexRoute: typeof AuthenticatedHomeIndexRoute
   AuthenticatedJoinWorkspaceSlugConfirmRoute: typeof AuthenticatedJoinWorkspaceSlugConfirmRoute
   AuthenticatedWorkspacesNewGithubRoute: typeof AuthenticatedWorkspacesNewGithubRoute
   AuthenticatedWorkspacesNewGitlabRoute: typeof AuthenticatedWorkspacesNewGitlabRoute
@@ -2186,14 +2227,16 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRouteWithChildren,
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
-  AuthenticatedOurWorkRoute: AuthenticatedOurWorkRoute,
   AuthenticatedPairRoute: AuthenticatedPairRoute,
   AuthenticatedProductFeedbackRoute: AuthenticatedProductFeedbackRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedVerifyPasskeyRoute: AuthenticatedVerifyPasskeyRoute,
   AuthenticatedWWorkspaceSlugRouteRoute:
     AuthenticatedWWorkspaceSlugRouteRouteWithChildren,
+  AuthenticatedHomeFeedbackRoute: AuthenticatedHomeFeedbackRoute,
+  AuthenticatedHomePlansRoute: AuthenticatedHomePlansRoute,
   AuthenticatedMcpAuthorizeRoute: AuthenticatedMcpAuthorizeRoute,
+  AuthenticatedHomeIndexRoute: AuthenticatedHomeIndexRoute,
   AuthenticatedJoinWorkspaceSlugConfirmRoute:
     AuthenticatedJoinWorkspaceSlugConfirmRoute,
   AuthenticatedWorkspacesNewGithubRoute: AuthenticatedWorkspacesNewGithubRoute,

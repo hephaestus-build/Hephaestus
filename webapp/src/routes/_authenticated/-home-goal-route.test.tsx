@@ -18,10 +18,15 @@ const GOAL = "*/user/personal-goal";
 const FIELD = "What do you want to get better at?";
 const WORDS = "Write review comments that say why a change matters.";
 
-beforeAll(async () => loadRouteCode("/our-work"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/home"), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() => {
 	// The page needs no workspace: the account has none.
-	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
+	server.use(
+		http.get("*/workspaces", () => HttpResponse.json([])),
+		http.get("*/user/home/feedback", () => HttpResponse.json({ feedback: [], unavailable: [] })),
+		http.get("*/user/home/plans", () => HttpResponse.json({ plans: [], unavailable: [] })),
+		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
+	);
 });
 
 it("saves a first goal at revision 0 for an account with no workspace", async () => {
@@ -34,7 +39,7 @@ it("saves a first goal at revision 0 for an account with no workspace", async ()
 		}),
 	);
 	const user = userEvent.setup();
-	renderRouteAt("/our-work");
+	renderRouteAt("/home");
 	await user.type(await screen.findByRole("textbox", { name: FIELD }, ROUTE_RENDER_WAIT), WORDS);
 	await user.click(screen.getByRole("button", { name: "Save goal" }));
 
@@ -68,7 +73,7 @@ it("offers an old goal the active workspaces, and says where answers use it afte
 		}),
 	);
 	const user = userEvent.setup();
-	renderRouteAt("/our-work?chromeWorkspace=library");
+	renderRouteAt("/home?chromeWorkspace=library");
 	await screen.findByText(/No answer uses your goal now/u, undefined, ROUTE_RENDER_WAIT);
 
 	await user.click(screen.getByRole("combobox", { name: "Use it in private answers in" }));
@@ -91,7 +96,7 @@ it("offers Forget but no save while the workspaces are unknown, and a save after
 		http.get(GOAL, () => HttpResponse.json({ revision: 1, words: WORDS, usedIn: null })),
 	);
 	const user = userEvent.setup();
-	renderRouteAt("/our-work");
+	renderRouteAt("/home");
 	await screen.findByText(
 		"We could not load your workspaces, so you cannot save now",
 		undefined,
@@ -134,7 +139,7 @@ it("reloads the goal and says so when an edit names a stale revision", async () 
 		}),
 	);
 	const user = userEvent.setup();
-	renderRouteAt("/our-work");
+	renderRouteAt("/home");
 	await user.type(await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT), " Today.");
 	await user.click(screen.getByRole("button", { name: "Save changes" }));
 
@@ -150,7 +155,7 @@ it("says so when the goal changed elsewhere while the person types, and shows th
 	server.use(http.get(GOAL, () => HttpResponse.json(current)));
 	const queryClient = testQueryClient();
 	const user = userEvent.setup();
-	renderRouteAt("/our-work", queryClient);
+	renderRouteAt("/home", queryClient);
 	await user.type(await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT), " Today.");
 
 	// A window focus or a recovered session refetches the goal; another tab saved it meanwhile.
@@ -167,7 +172,7 @@ it("shows a goal that changed elsewhere without a notice when nothing was being 
 	let current = { revision: 1, words: WORDS };
 	server.use(http.get(GOAL, () => HttpResponse.json(current)));
 	const queryClient = testQueryClient();
-	renderRouteAt("/our-work", queryClient);
+	renderRouteAt("/home", queryClient);
 	await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT);
 
 	current = { revision: 2, words: elsewhere };
@@ -183,7 +188,7 @@ it("says that the person forgot the goal when they edited the field before Forge
 		http.delete(GOAL, () => HttpResponse.json({ revision: 3, words: null })),
 	);
 	const user = userEvent.setup();
-	renderRouteAt("/our-work");
+	renderRouteAt("/home");
 	await user.type(await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT), " Sooner.");
 	const regions = screen.getAllByRole("status");
 	await user.click(screen.getByRole("button", { name: "Forget goal" }));
@@ -211,7 +216,7 @@ it("forgets the goal at its revision, and a new goal saves after the forget", as
 		}),
 	);
 	const user = userEvent.setup();
-	renderRouteAt("/our-work");
+	renderRouteAt("/home");
 	await user.click(await screen.findByRole("button", { name: "Forget goal" }, ROUTE_RENDER_WAIT));
 	await user.click(
 		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget goal" }),
@@ -235,7 +240,7 @@ it("says so when the goal changed elsewhere after a Forget failed and the person
 	);
 	const queryClient = testQueryClient();
 	const user = userEvent.setup();
-	renderRouteAt("/our-work", queryClient);
+	renderRouteAt("/home", queryClient);
 	await user.click(await screen.findByRole("button", { name: "Forget goal" }, ROUTE_RENDER_WAIT));
 	await user.click(
 		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget goal" }),
@@ -261,7 +266,7 @@ it("asks for a recent sign-in when the server refuses to forget, and keeps the g
 		),
 	);
 	const user = userEvent.setup();
-	renderRouteAt("/our-work");
+	renderRouteAt("/home");
 	await user.click(await screen.findByRole("button", { name: "Forget goal" }, ROUTE_RENDER_WAIT));
 	await user.click(
 		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget goal" }),

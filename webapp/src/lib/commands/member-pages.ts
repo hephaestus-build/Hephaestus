@@ -187,23 +187,6 @@ export function accountPages(workspaceSlug?: string) {
 			],
 		},
 		{
-			id: "personal-goal",
-			link: linkOptions({ to: "/our-work", search }),
-			keywords: ["our work", "learning goal"],
-		},
-		...(workspaceSlug === undefined
-			? []
-			: [
-					{
-						id: "your-mentoring-plans" as const,
-						link: linkOptions({
-							to: "/w/$workspaceSlug/mentoring-plans",
-							params: { workspaceSlug },
-						}),
-						keywords: ["milestones"],
-					},
-				]),
-		{
 			id: "feedback-history",
 			link: linkOptions({ to: "/product-feedback", search }),
 			keywords: ["feedback you sent", "reports", "bug reports"],

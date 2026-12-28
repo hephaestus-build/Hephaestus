@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { readRetry } from "@/lib/panel-state";
 
@@ -16,25 +15,12 @@ import {
 	type GoalWriteFailure,
 } from "@/areas/work/our-work/GoalEditor";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { pageHead } from "@/lib/page-title";
 import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import type { Route as RootRoute } from "@/routes/__root";
 
-export const Route = createFileRoute("/_authenticated/our-work")({
-	search: {
-		middlewares: [retainSearchParams<typeof RootRoute.types.fullSearchSchema>(["chromeWorkspace"])],
-	},
-	head: pageHead(PAGE_LABELS["personal-goal"]),
-	component: OurWorkPage,
-});
-
-function OurWorkPage() {
+export function HomeGoal() {
 	const queryClient = useQueryClient();
 	const goalQuery = useQuery(getPersonalGoalOptions());
 	const [stale, setStale] = useState(false);
@@ -121,8 +107,7 @@ function OurWorkPage() {
 	}
 
 	return (
-		<PageLayout>
-			<PageHeader title={PAGE_LABELS["personal-goal"]} description="Only you can see your goal." />
+		<>
 			<GoalEditor
 				state={state}
 				onSave={(revision, words, workspaceSlug) => {
@@ -145,7 +130,7 @@ function OurWorkPage() {
 				maxAgeSeconds={challenge?.maxAgeSeconds}
 				{...confirmAccess}
 			/>
-		</PageLayout>
+		</>
 	);
 }
 

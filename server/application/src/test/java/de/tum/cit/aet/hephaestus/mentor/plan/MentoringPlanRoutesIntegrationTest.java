@@ -305,11 +305,11 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(own(ada)).singleElement().satisfies(seen -> {
             assertThat(seen.contactName()).isEqualTo("Bo Hidden");
             assertThat(seen.youAreContact()).isFalse();
-            assertThat(seen.planIsForYou()).isTrue();
+            assertThat(seen.inAudience()).isTrue();
         });
         assertThat(own(bo)).singleElement().satisfies(seen -> {
             assertThat(seen.youAreContact()).isTrue();
-            assertThat(seen.planIsForYou()).isFalse();
+            assertThat(seen.inAudience()).isFalse();
             assertThat(seen.ownMilestones()).isEmpty();
         });
 
@@ -560,7 +560,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         plan = ok(audience(plan, PlanAudience.NAMED_PEOPLE, ada, bo));
         var both = own(bo).getFirst();
         assertThat(both.youAreContact()).isTrue();
-        assertThat(both.planIsForYou()).isTrue();
+        assertThat(both.inAudience()).isTrue();
         assertThat(milestone(bo, plan, "merged", OwnMilestoneStatus.DONE, 0).status())
                 .isEqualTo(OwnMilestoneStatus.DONE);
 
@@ -782,7 +782,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(changing.join()).isEqualTo(404);
         assertThat(ownRows(bo)).isEmpty();
         assertThat(own(bo).getFirst().youAreContact()).isTrue();
-        assertThat(own(bo).getFirst().planIsForYou()).isFalse();
+        assertThat(own(bo).getFirst().inAudience()).isFalse();
     }
 
     @Test

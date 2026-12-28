@@ -20,7 +20,9 @@ export const OWN_PLAN: OwnMentoringPlan = {
 	],
 	contactName: "Grace Hopper",
 	youAreContact: false,
-	planIsForYou: true,
+	inAudience: true,
+	publishedVersion: 1,
+	homeNew: false,
 };
 
 /** The plan with other words of the person about its first milestones. */

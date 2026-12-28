@@ -125,6 +125,7 @@ erDiagram
         VARCHAR(16) audience "NOT NULL"
         UUID audience_team_id
         BIGINT reviewed_item_id "NOT NULL"
+        TIMESTAMPTZ seen_at
     }
 
     FeedbackCopiedIdentity {
@@ -196,6 +197,10 @@ erDiagram
         VARCHAR(16) usefulness
         TEXT comment
         TIMESTAMPTZ created_at "NOT NULL"
+        UUID answer_id
+        TIMESTAMPTZ answered_at
+        TIMESTAMPTZ rated_at
+        TEXT rating_note
     }
 
     FeedbackSetting {
@@ -488,12 +493,20 @@ erDiagram
         TIMESTAMPTZ done_at
     }
 
+    MentoringPlanSeen {
+        BIGINT account_id PK,FK
+        UUID plan_id PK,FK
+        INTEGER version PK
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
     MentoringPlanVersion {
         UUID plan_id PK,FK
         INTEGER number PK
         BIGINT workspace_id FK "NOT NULL"
         JSONB document "NOT NULL"
         TIMESTAMPTZ published_at "NOT NULL"
+        BOOLEAN home_new "NOT NULL"
     }
 
     PersonalGoal {
@@ -792,6 +805,8 @@ erDiagram
     %% Many-to-Many relationships
     ProjectTeam }o--o{ MentorTeamOwner : has
     Workspace }o--o{ MentorTeamOwner : has
+    Account }o--o{ MentoringPlanSeen : has
+    MentoringPlan }o--o{ MentoringPlanSeen : has
     Account }o--o{ WorkCopyGeneration : has
     Workspace }o--o{ WorkCopyGeneration : has
 

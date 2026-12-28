@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -24,8 +25,8 @@ import {
 const card = NEW_FEEDBACK_CARD;
 
 /** The headline of a card with its words; a copy-only card has none. */
-function headlineOf(entry: PracticeFeedbackCardProps["card"]): string {
-	if (isCopyOnly(entry)) {
+function headlineOf(entry: PracticeFeedbackCardProps["card"] | undefined): string {
+	if (entry === undefined || isCopyOnly(entry)) {
 		throw new Error("A copy-only card has no headline");
 	}
 	return entry.headline;
@@ -1451,4 +1452,70 @@ export const OpensItsObservation = meta.story({
 			pullRequest(22).url,
 		);
 	},
+});
+
+const disclosure = {
+	id: card.feedbackId,
+	headline: card.headline,
+	practice: card.practiceName,
+	workspace: "Orbit Labs",
+	state: "new",
+	open: true,
+	onOpenChange: fn(),
+} as const;
+
+function OpenableCard() {
+	const [open, setOpen] = useState(false);
+	return (
+		<PracticeFeedbackCard
+			disclosure={{
+				...disclosure,
+				open,
+				onOpenChange: setOpen,
+				detail: { status: "ready", card },
+			}}
+			why={<button type="button">Why?</button>}
+			discuss={<button type="button">Discuss</button>}
+			onResolve={fn()}
+			onDisagree={fn()}
+		/>
+	);
+}
+
+export const Disclosure = meta.story({
+	render: () => <OpenableCard />,
+	play: async ({ canvas }) => {
+		const trigger = canvas.getByRole("button", { name: /Orbit Labs/u });
+		await expect(trigger).toHaveAttribute("aria-expanded", "false");
+		await expect(canvas.queryByRole("article")).toBeNull();
+		await userEvent.click(trigger);
+		await expect(canvas.getByText("Work reviewed for this practice")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "I fixed this" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Does not fit my work" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Disagree" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Why?" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Discuss" })).toBeVisible();
+	},
+});
+
+export const DisclosureOpening = meta.story({
+	render: () => (
+		<PracticeFeedbackCard disclosure={{ ...disclosure, detail: { status: "loading" } }} />
+	),
+});
+
+export const DisclosureUnavailable = meta.story({
+	render: () => (
+		<PracticeFeedbackCard
+			disclosure={{
+				...disclosure,
+				detail: {
+					status: "error",
+					error: new Error("Read unavailable"),
+					pending: false,
+					onRetry: fn(),
+				},
+			}}
+		/>
+	),
 });

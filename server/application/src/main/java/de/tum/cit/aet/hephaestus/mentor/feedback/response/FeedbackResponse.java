@@ -57,6 +57,18 @@ public class FeedbackResponse {
     @Column(name = "comment", nullable = true, columnDefinition = "TEXT")
     private @Nullable String comment;
 
+    @Column(name = "answer_id", columnDefinition = "UUID")
+    private @Nullable UUID answerId;
+
+    @Column(name = "answered_at")
+    private @Nullable Instant answeredAt;
+
+    @Column(name = "rated_at")
+    private @Nullable Instant ratedAt;
+
+    @Column(name = "rating_note", columnDefinition = "TEXT")
+    private @Nullable String ratingNote;
+
     @ColumnDefault("CURRENT_TIMESTAMP")
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

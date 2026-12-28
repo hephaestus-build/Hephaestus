@@ -36,7 +36,7 @@ export const Default = meta.story({
 			"Next: First demo, 22 January 2027",
 		);
 		await expect(canvas.getByText(/Ask Grace Hopper/u)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Mark as done (First demo)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Done (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith({
 			planId: OWN_PLAN.id,
 			milestone: "first-demo",
@@ -54,7 +54,7 @@ export const MilestoneDone = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent("Feedback from three users");
 		await expect(canvas.getByText("Marked as done on 20 January 2027.")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Mark as not done (First demo)" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Undo (First demo)" }));
 		await expect(onChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({ milestone: "first-demo", status: "OPEN" }),
 		);
@@ -79,9 +79,7 @@ export const MilestoneMoved = meta.story({
 		const [first] = within(canvas.getByRole("list", { name: /^Milestones of/u })).getAllByRole(
 			"listitem",
 		);
-		await expect(first).toHaveTextContent(
-			"11 February 2027, 20 days later than the plan’s 22 January 2027",
-		);
+		await expect(first).toHaveTextContent("11 February 2027 · In the plan: 22 January 2027");
 		// The move put another milestone in front of it.
 		await expect(canvas.getByText(/^Next:/u)).toHaveTextContent("Feedback from three users");
 		await userEvent.click(canvas.getByRole("button", { name: "Use the plan’s date (First demo)" }));
@@ -184,7 +182,7 @@ export const MemberPlan = meta.story({
 		await expect(
 			canvas.getByRole("heading", { name: "Final project plan", level: 1 }),
 		).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Mark as done (First demo)" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Done (First demo)" })).toBeVisible();
 	},
 });
 
@@ -192,12 +190,12 @@ export const ContactOnly = meta.story({
 	args: {
 		detail: true,
 		state: ready({
-			plans: [{ ...OWN_PLAN, planIsForYou: false, youAreContact: true, ownMilestones: [] }],
+			plans: [{ ...OWN_PLAN, inAudience: false, youAreContact: true, ownMilestones: [] }],
 		}),
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Take my name off" })).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /Mark as done/u })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /^Done/u })).toBeNull();
 	},
 });

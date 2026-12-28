@@ -115,6 +115,13 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     Optional<Feedback> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
+    @Modifying
+    @Query("""
+        UPDATE Feedback f SET f.seenAt = :seenAt
+        WHERE f.workspaceId = :workspaceId AND f.developerId = :accountId AND f.id IN :ids AND f.seenAt IS NULL
+        """)
+    void markSeen(long workspaceId, long accountId, Collection<UUID> ids, Instant seenAt);
+
     /** Feedback by id, as today's routes show it: a team review's feedback reads as unknown. */
     default Optional<Feedback> findShown(UUID id, long workspaceId) {
         return findShownByIds(List.of(id), workspaceId).stream().findFirst();
@@ -341,6 +348,16 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         """, nativeQuery = true)
     List<Feedback> findReadablePracticePage(
             @Param("workspaceId") long workspaceId, @Param("developerIds") Collection<Long> developerIds);
+
+    @Query(value = """
+        SELECT f.* FROM feedback f
+        WHERE f.workspace_id = :workspaceId AND f.person_account_id = :accountId
+          AND f.destination = 'ON_WORK' AND f.delivered_at IS NOT NULL
+          AND f.state IN ('DELIVERED', 'REPLACED', 'UNCONFIRMED', 'FAILED')
+          AND\s""" + FeedbackAudience.SHOWN + """
+        ORDER BY f.created_at DESC, f.id DESC
+        """, nativeQuery = true)
+    List<Feedback> findDeliveredOnWork(long workspaceId, long accountId);
 
     /** A replaced feedback {@code f} that the practice page keeps for the answer given before its replacement came. */
     String KEPT_FOR_ITS_ANSWER = """

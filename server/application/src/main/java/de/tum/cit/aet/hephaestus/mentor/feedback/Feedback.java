@@ -147,6 +147,9 @@ public class Feedback {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "seen_at")
+    private @Nullable Instant seenAt;
+
     @Column(name = "delivered_at", nullable = true)
     private @Nullable Instant deliveredAt;
 }

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { MilestoneIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, type Ref, useId, useState } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
@@ -54,6 +55,7 @@ export interface OwnMentoringPlansReady extends PlanActions {
 
 export interface OwnMentoringPlansPageProps {
 	state: PanelState<OwnMentoringPlansReady>;
+	step?: string;
 	back?: ReactNode;
 	detail?: boolean;
 	linkToPlan?: (id: string) => ReactElement;
@@ -62,6 +64,7 @@ export interface OwnMentoringPlansPageProps {
 /** Milestones and dates are private to the member. Changes to the contact affect the shared plan. */
 export function OwnMentoringPlansPage({
 	state,
+	step,
 	back,
 	detail = false,
 	linkToPlan,
@@ -84,17 +87,19 @@ export function OwnMentoringPlansPage({
 				/>
 			);
 		} else if (linkToPlan === undefined) {
-			content = <OwnMentoringPlanSections {...state} headingId={headingId} detail={detail} />;
+			content = (
+				<OwnMentoringPlanSections {...state} headingId={headingId} detail={detail} step={step} />
+			);
 		} else {
 			content = (
 				<ItemGroup variant="outline" aria-label="Your mentoring plans">
-					{state.plans.map(({ id, plan, planIsForYou, youAreContact }) => (
+					{state.plans.map(({ id, plan, inAudience, youAreContact }) => (
 						<Item variant="row" role="listitem" key={id}>
 							<ItemContent>
 								<ItemTitle>
 									<InlineLink render={linkToPlan(id)}>{plan.name ?? PLAN_WITHOUT_NAME}</InlineLink>
 								</ItemTitle>
-								{youAreContact && !planIsForYou && <ItemDescription>Person to ask</ItemDescription>}
+								{youAreContact && !inAudience && <ItemDescription>Person to ask</ItemDescription>}
 							</ItemContent>
 						</Item>
 					))}
@@ -111,7 +116,7 @@ export function OwnMentoringPlansPage({
 					detail ? (selected?.plan.name ?? "Mentoring plan") : PAGE_LABELS["your-mentoring-plans"]
 				}
 				description={
-					detail && selected?.planIsForYou === true
+					detail && selected?.inAudience === true
 						? "Only you can see your progress and changes to milestone dates."
 						: undefined
 				}
@@ -143,8 +148,14 @@ export function OwnMentoringPlanSections({
 	headingId,
 	detail = false,
 	embedded = false,
+	step,
 	...actions
-}: OwnMentoringPlansReady & { headingId: string; detail?: boolean; embedded?: boolean }) {
+}: OwnMentoringPlansReady & {
+	headingId: string;
+	detail?: boolean;
+	embedded?: boolean;
+	step?: string;
+}) {
 	const [leaving, setLeaving] = useState<OwnMentoringPlan | null>(null);
 	return (
 		<>
@@ -154,6 +165,7 @@ export function OwnMentoringPlanSections({
 					own={own}
 					detail={detail}
 					embedded={embedded}
+					step={step}
 					contact={
 						<PlanContact
 							own={own}
@@ -201,7 +213,7 @@ function PlanSection({
 				</p>
 			)}
 			{contact}
-			{!own.planIsForYou && !embedded && (
+			{!own.inAudience && !embedded && (
 				<ul aria-label="Plan milestones" className="space-y-2 text-sm">
 					{own.plan.milestones?.map((step) => (
 						<li key={step.key}>
@@ -214,7 +226,7 @@ function PlanSection({
 					))}
 				</ul>
 			)}
-			{own.planIsForYou && (
+			{own.inAudience && (
 				<>
 					<p className="text-sm wrap-anywhere">
 						{next === undefined ? (
@@ -231,6 +243,7 @@ function PlanSection({
 								key={milestone.milestone}
 								planId={own.id}
 								milestone={milestone}
+								highlighted={step === milestone.milestone}
 								{...actions}
 							/>
 						))}
@@ -284,10 +297,11 @@ function PlanContact({
 function MilestoneRow({
 	planId,
 	milestone: own,
+	highlighted,
 	pendingChanges,
 	onChange,
 	onMove,
-}: PlanActions & { planId: string; milestone: PersonalMilestone }) {
+}: PlanActions & { planId: string; milestone: PersonalMilestone; highlighted: boolean }) {
 	const id = useId();
 	const leaveOutRef = useFocusOnLeave(id);
 	const moveRef = useFocusOnLeave(id);
@@ -325,7 +339,10 @@ function MilestoneRow({
 		<li
 			id={id}
 			tabIndex={-1}
-			className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 focus-visible:outline-hidden"
+			className={cn(
+				"flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 focus-visible:outline-hidden",
+				highlighted && "bg-muted",
+			)}
 		>
 			<div className="min-w-0 flex-1 basis-52 space-y-1">
 				<div className="flex flex-wrap items-center gap-2">
@@ -349,13 +366,13 @@ function MilestoneRow({
 			<div className="flex flex-wrap items-center gap-2">
 				{open
 					? changeButton(
-							"Mark as done",
+							"Done",
 							{ status: "DONE", daysLater },
 							`Marks ${name} as done, for you alone.`,
 							{ variant: "outline" },
 						)
 					: changeButton(
-							status === "DONE" ? "Mark as not done" : "Bring back",
+							status === "DONE" ? "Undo" : "Bring back",
 							{ status: "OPEN", daysLater },
 							`Opens ${name} again, for you alone.`,
 							{ variant: "outline" },
