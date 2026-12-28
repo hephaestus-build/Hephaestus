@@ -10,16 +10,16 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 @WorkspaceScopedController
 @TeamOnly
@@ -37,7 +37,8 @@ public class PracticePageFeedbackController {
         return feedback.getOwnPracticePageFeedback(workspace.id());
     }
 
-    public record SeenFeedbackRequestDTO(@NonNull @Size(min = 1, max = 25) List<@NonNull UUID> ids) {}
+    public record SeenFeedbackRequestDTO(
+            @NonNull @Size(min = 1, max = 25) List<@NonNull UUID> ids) {}
 
     @PostMapping("/seen")
     @ResponseStatus(HttpStatus.NO_CONTENT)

@@ -1311,6 +1311,11 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, ?, 'merged', ?, 3, false, now())
                 """, person.account(), plan, person.workspace());
         seeded.add(new SeededRow("mentoring_plan_person_milestone", Map.of("plan_id", plan)));
+        owner.update("""
+                INSERT INTO mentoring_plan_seen(account_id, plan_id, version, workspace_id)
+                VALUES (?, ?, 1, ?)
+                """, person.account(), plan, person.workspace());
+        seeded.add(new SeededRow("mentoring_plan_seen", Map.of("plan_id", plan)));
     }
 
     /** Erasure removes personal references while preserving security notices addressed to other accounts. */

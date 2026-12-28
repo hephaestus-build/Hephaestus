@@ -109,7 +109,8 @@ class OwnMentoringPlans {
             long workspaceId, UUID planId, String milestone, long accountId, @Nullable Instant doneAt) {
         var seen = requireMilestone(workspaceId, planId, milestone, accountId);
         if (doneAt == null) {
-            changes.markDone(workspaceId, accountId, planId, milestone, clock.instant().truncatedTo(ChronoUnit.MILLIS));
+            changes.markDone(
+                    workspaceId, accountId, planId, milestone, clock.instant().truncatedTo(ChronoUnit.MILLIS));
         } else if (changes.clearDone(workspaceId, accountId, planId, milestone, doneAt) == 0) {
             changes.undoDoneWithMovedDate(workspaceId, accountId, planId, milestone, doneAt);
         }
@@ -185,15 +186,18 @@ class OwnMentoringPlans {
         return new OwnMentoringPlanDTO(
                 publication.planId(),
                 plan,
-                (publication.inAudience() ? plan.milestones() : List.<PlanDocument.Milestone>of()).stream()
-                        .map(milestone -> describe(
-                                milestone.key(),
-                                PlanSchedule.dateOf(plan, person, milestone.key()),
-                                person.milestone(milestone.key())))
-                        .toList(),
+                (publication.inAudience() ? plan.milestones() : List.<PlanDocument.Milestone>of())
+                        .stream()
+                                .map(milestone -> describe(
+                                        milestone.key(),
+                                        PlanSchedule.dateOf(plan, person, milestone.key()),
+                                        person.milestone(milestone.key())))
+                                .toList(),
                 contact == null ? null : contact.displayName(),
                 contact != null && contact.id() == accountId,
-                publication.inAudience(), publication.version(), publication.homeNew());
+                publication.inAudience(),
+                publication.version(),
+                publication.homeNew());
     }
 
     private static OwnMilestoneDTO describe(String key, LocalDate date, OwnMilestone own) {

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import de.tum.cit.aet.hephaestus.mentor.plan.HomeController;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationP
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
+import de.tum.cit.aet.hephaestus.mentor.plan.HomeController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;

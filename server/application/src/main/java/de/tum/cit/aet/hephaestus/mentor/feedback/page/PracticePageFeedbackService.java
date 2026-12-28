@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCardService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCardDTO;
@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -27,7 +28,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.EntityManager;
@@ -42,7 +42,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -110,10 +109,12 @@ public class PracticePageFeedbackService {
                 .collect(Collectors.toUnmodifiableSet());
         Instant now = clock.instant();
         var page = resultVisibility.asOneRead(
-                workspaceId, () -> page(workspaceId, words.worded(workspaceId, locked, true), now)
-                        .stream()
-                        .filter(card -> card.withdrawn() || stays.contains(card.feedback().getId())
-                                || card.closedAt() == null || !card.closedAt().plus(CLOSED_CARD_STAYS).isBefore(now))
+                workspaceId,
+                () -> page(workspaceId, words.worded(workspaceId, locked, true), now).stream()
+                        .filter(card -> card.withdrawn()
+                                || stays.contains(card.feedback().getId())
+                                || card.closedAt() == null
+                                || !card.closedAt().plus(CLOSED_CARD_STAYS).isBefore(now))
                         .toList());
         var itemIds = page.stream()
                 .flatMap(card -> Stream.concat(
@@ -157,18 +158,29 @@ public class PracticePageFeedbackService {
             @org.jspecify.annotations.NonNull String practice,
             @org.jspecify.annotations.NonNull String practiceSlug,
             @org.jspecify.annotations.NonNull Instant preparedAt,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean isNew,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean open,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean isNew,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean open,
+
             @Nullable String workItemId) {}
 
     @Transactional(readOnly = true)
     public List<HomeFeedbackPreviewDTO> previews(long workspaceId, long accountId) {
         return resultVisibility.asOneRead(workspaceId, () -> {
-            var patterns = page(workspaceId,
-                    words.worded(workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, List.of(accountId)), false),
+            var patterns = page(
+                    workspaceId,
+                    words.worded(
+                            workspaceId,
+                            feedbackRepository.findReadablePracticePage(workspaceId, List.of(accountId)),
+                            false),
                     clock.instant());
             var work = onWork(workspaceId, feedbackRepository.findDeliveredOnWork(workspaceId, accountId));
-            return Stream.concat(patterns.stream(), work.stream()).map(PracticePageFeedbackService::preview).toList();
+            return Stream.concat(patterns.stream(), work.stream())
+                    .map(PracticePageFeedbackService::preview)
+                    .toList();
         });
     }
 
@@ -176,10 +188,15 @@ public class PracticePageFeedbackService {
     public boolean hasNew(long workspaceId, long accountId) {
         return resultVisibility.asOneRead(workspaceId, () -> {
             var patterns = feedbackRepository.findReadablePracticePage(workspaceId, List.of(accountId)).stream()
-                    .filter(row -> row.getSeenAt() == null).toList();
+                    .filter(row -> row.getSeenAt() == null)
+                    .toList();
             if (words.worded(workspaceId, patterns, false).stream().anyMatch(row -> !row.withdrawn())) return true;
-            return !onWork(workspaceId, feedbackRepository.findDeliveredOnWork(workspaceId, accountId).stream()
-                    .filter(row -> row.getSeenAt() == null).toList()).isEmpty();
+            return !onWork(
+                            workspaceId,
+                            feedbackRepository.findDeliveredOnWork(workspaceId, accountId).stream()
+                                    .filter(row -> row.getSeenAt() == null)
+                                    .toList())
+                    .isEmpty();
         });
     }
 
@@ -187,54 +204,84 @@ public class PracticePageFeedbackService {
         var feedback = card.feedback();
         var title = Objects.requireNonNull(card.practice().current().title());
         var headline = card.withdrawn() || feedback.getDestination() == FeedbackDestination.ON_WORK
-                ? null : PracticePageFeedbackBody.headlineOf(feedback.getBody());
-        return new HomeFeedbackPreviewDTO(feedback.getId(), headline == null ? title : headline,
-                title, card.practice().slug(), feedback.getCreatedAt(), feedback.getSeenAt() == null,
+                ? null
+                : PracticePageFeedbackBody.headlineOf(feedback.getBody());
+        return new HomeFeedbackPreviewDTO(
+                feedback.getId(),
+                headline == null ? title : headline,
+                title,
+                card.practice().slug(),
+                feedback.getCreatedAt(),
+                feedback.getSeenAt() == null,
                 !card.withdrawn() && card.closedAt() == null && feedback.getState() != FeedbackState.REPLACED,
                 feedback.getDestination() == FeedbackDestination.ON_WORK
-                        ? Long.toString(feedback.getReviewedItemId()) : null);
+                        ? Long.toString(feedback.getReviewedItemId())
+                        : null);
     }
 
     private List<Card> onWork(long workspaceId, List<Feedback> rows) {
         if (rows.isEmpty()) return List.of();
         var evidence = basis.cardEvidence(workspaceId, rows);
-        var practices = basis.practices(workspaceId, evidence.values().stream().flatMap(List::stream).toList());
+        var practices = basis.practices(
+                workspaceId, evidence.values().stream().flatMap(List::stream).toList());
         var ids = rows.stream().map(Feedback::getId).toList();
         var withdrawn = visibility.withdrawnAt(workspaceId, ids);
         var answers = responses.findCurrentForFeedbackIds(workspaceId, ids).stream()
                 .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponses::dto));
-        return rows.stream().flatMap(row -> {
-            var support = evidence.getOrDefault(row.getId(), List.of());
-            if (support.isEmpty() || support.stream().anyMatch(result -> !practices.containsKey(result.practiceId()))) {
-                return Stream.empty();
-            }
-            var answer = answers.get(row.getId());
-            var closure = FeedbackClosure.onOwnPage(
-                    null, PracticePageFeedbackBasis.resolvedByDeveloperAt(answer), null,
-                    PracticePageFeedbackBasis.disagreedAt(answer));
-            var withdrawnAt = withdrawn.get(row.getId());
-            return Stream.of(new Card(row, support, Objects.requireNonNull(practices.get(support.getFirst().practiceId())),
-                    WorkResolution.NONE, answer, closure == null ? null : closure.at(),
-                    closure == null ? null : closure.by(), withdrawnAt != null));
-        }).toList();
+        return rows.stream()
+                .flatMap(row -> {
+                    var support = evidence.getOrDefault(row.getId(), List.of());
+                    if (support.isEmpty()
+                            || support.stream().anyMatch(result -> !practices.containsKey(result.practiceId()))) {
+                        return Stream.empty();
+                    }
+                    var answer = answers.get(row.getId());
+                    var closure = FeedbackClosure.onOwnPage(
+                            null,
+                            PracticePageFeedbackBasis.resolvedByDeveloperAt(answer),
+                            null,
+                            PracticePageFeedbackBasis.disagreedAt(answer));
+                    var withdrawnAt = withdrawn.get(row.getId());
+                    return Stream.of(new Card(
+                            row,
+                            support,
+                            Objects.requireNonNull(
+                                    practices.get(support.getFirst().practiceId())),
+                            WorkResolution.NONE,
+                            answer,
+                            closure == null ? null : closure.at(),
+                            closure == null ? null : closure.by(),
+                            withdrawnAt != null));
+                })
+                .toList();
     }
 
     private static boolean eligible(Feedback row, long accountId) {
         if (row.getDeveloperId() != accountId) return false;
         return switch (row.getDestination()) {
-            case PRACTICE_PAGE -> row.getState() == FeedbackState.READY || row.getState() == FeedbackState.DELIVERED
-                    || row.getState() == FeedbackState.REPLACED && row.getDeliveredAt() != null;
-            case ON_WORK -> row.getDeliveredAt() != null
-                    && (FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.getState()) || row.getState() == FeedbackState.REPLACED);
+            case PRACTICE_PAGE ->
+                row.getState() == FeedbackState.READY
+                        || row.getState() == FeedbackState.DELIVERED
+                        || row.getState() == FeedbackState.REPLACED && row.getDeliveredAt() != null;
+            case ON_WORK ->
+                row.getDeliveredAt() != null
+                        && (FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.getState())
+                                || row.getState() == FeedbackState.REPLACED);
             default -> false;
         };
     }
 
     private List<Card> ownCards(long workspaceId, List<Feedback> rows, Instant now, boolean recordRead) {
-        var patterns = rows.stream().filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE).toList();
-        var work = rows.stream().filter(row -> row.getDestination() == FeedbackDestination.ON_WORK).toList();
-        return Stream.concat(page(workspaceId, words.worded(workspaceId, patterns, recordRead), now).stream(),
-                onWork(workspaceId, work).stream()).toList();
+        var patterns = rows.stream()
+                .filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE)
+                .toList();
+        var work = rows.stream()
+                .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK)
+                .toList();
+        return Stream.concat(
+                        page(workspaceId, words.worded(workspaceId, patterns, recordRead), now).stream(),
+                        onWork(workspaceId, work).stream())
+                .toList();
     }
 
     @Transactional
@@ -243,23 +290,32 @@ public class PracticePageFeedbackService {
         if (!removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) {
             throw unknown(id);
         }
-        var rows = lockedAsTheyStand(workspaceId, feedbackRepository.findShownByIds(List.of(id), workspaceId)
-                .stream().filter(row -> eligible(row, accountId)).toList());
+        var rows = lockedAsTheyStand(
+                workspaceId,
+                feedbackRepository.findShownByIds(List.of(id), workspaceId).stream()
+                        .filter(row -> eligible(row, accountId))
+                        .toList());
         var now = clock.instant();
-        var card = resultVisibility.asOneRead(workspaceId, () -> ownCards(workspaceId, rows, now, true))
-                .stream().findFirst().orElseThrow(() -> unknown(id));
-        var references = items.items(workspaceId, Stream.concat(
-                        card.evidence().stream().map(ResultFacts::itemId),
-                        card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId))
-                .collect(Collectors.toSet()));
-        var copy = cards.copies(workspaceId, accountId, List.of(id), false).cards().get(id);
+        var card = resultVisibility.asOneRead(workspaceId, () -> ownCards(workspaceId, rows, now, true)).stream()
+                .findFirst()
+                .orElseThrow(() -> unknown(id));
+        var references = items.items(
+                workspaceId,
+                Stream.concat(
+                                card.evidence().stream().map(ResultFacts::itemId),
+                                card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId))
+                        .collect(Collectors.toSet()));
+        var copy =
+                cards.copies(workspaceId, accountId, List.of(id), false).cards().get(id);
         var readAt = card.feedback().getDeliveredAt();
-        if (!card.withdrawn() && card.feedback().getState() == FeedbackState.READY
+        if (!card.withdrawn()
+                && card.feedback().getState() == FeedbackState.READY
                 && store.recordFirstRead(card.feedback(), accountId, now)) {
             readAt = now;
         }
         var summary = card.feedback().getDestination() == FeedbackDestination.ON_WORK
-                ? cards.onWorkSummary(card.feedback()) : copy == null ? null : copy.summary();
+                ? cards.onWorkSummary(card.feedback())
+                : copy == null ? null : copy.summary();
         return toCard(card, references, readAt, summary);
     }
 
@@ -268,10 +324,12 @@ public class PracticePageFeedbackService {
         long accountId = currentDeveloperLookup.currentDeveloperIdElseThrow();
         if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) return;
         var rows = feedbackRepository.findShownByIds(ids, workspaceId).stream()
-                .filter(row -> eligible(row, accountId)).toList();
+                .filter(row -> eligible(row, accountId))
+                .toList();
         var now = clock.instant();
-        var shown = resultVisibility.asOneRead(workspaceId, () -> ownCards(workspaceId, rows, now, false))
-                .stream().map(card -> card.feedback().getId()).toList();
+        var shown = resultVisibility.asOneRead(workspaceId, () -> ownCards(workspaceId, rows, now, false)).stream()
+                .map(card -> card.feedback().getId())
+                .toList();
         if (!shown.isEmpty()) feedbackRepository.markSeen(workspaceId, accountId, shown, now);
     }
 
@@ -313,8 +371,7 @@ public class PracticePageFeedbackService {
         Map<Long, Integer> counts = new LinkedHashMap<>();
         for (long developerId : developerIds) {
             counts.put(developerId, (int)
-                    page(workspaceId, byDeveloper.getOrDefault(developerId, List.of()), clock.instant())
-                            .stream()
+                    page(workspaceId, byDeveloper.getOrDefault(developerId, List.of()), clock.instant()).stream()
                             .filter(card -> !card.withdrawn() && card.closedAt() == null)
                             .count());
         }

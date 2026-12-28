@@ -39,10 +39,18 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
                 :ratingNote)
         """, nativeQuery = true)
     void appendActs(
-            UUID id, long workspaceId, UUID feedbackId, @Nullable String resolution,
-            @Nullable String usefulness, @Nullable String comment, @Nullable UUID answerId,
-            @Nullable Instant answeredAt, boolean answerChanged, @Nullable Instant ratedAt,
-            boolean ratingChanged, @Nullable String ratingNote);
+            UUID id,
+            long workspaceId,
+            UUID feedbackId,
+            @Nullable String resolution,
+            @Nullable String usefulness,
+            @Nullable String comment,
+            @Nullable UUID answerId,
+            @Nullable Instant answeredAt,
+            boolean answerChanged,
+            @Nullable Instant ratedAt,
+            boolean ratingChanged,
+            @Nullable String ratingNote);
 
     Optional<FeedbackResponse> findByIdAndWorkspaceId(UUID id, long workspaceId);
 

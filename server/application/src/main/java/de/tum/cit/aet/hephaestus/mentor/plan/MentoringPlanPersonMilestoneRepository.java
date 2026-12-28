@@ -18,8 +18,8 @@ interface MentoringPlanPersonMilestoneRepository
         extends Repository<MentoringPlanPersonMilestone, MentoringPlanPersonMilestone.Id> {
 
     /** A published plan that the person sees, and the account of its contact. */
-    record Seen(UUID planId, String document, @Nullable Long contactId,
-            int version, boolean inAudience, boolean homeNew) {}
+    record Seen(
+            UUID planId, String document, @Nullable Long contactId, int version, boolean inAudience, boolean homeNew) {}
 
     record Changed(
             long workspaceId,

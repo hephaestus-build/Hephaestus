@@ -113,8 +113,18 @@ public class FeedbackResponseService {
         }
         var id = UUID.randomUUID();
         responses.appendActs(
-                id, workspace.id(), feedbackId, resolution.name(), name(current.getUsefulness()), note, id, null,
-                true, current.getRatedAt(), false, current.getRatingNote());
+                id,
+                workspace.id(),
+                feedbackId,
+                resolution.name(),
+                name(current.getUsefulness()),
+                note,
+                id,
+                null,
+                true,
+                current.getRatedAt(),
+                false,
+                current.getRatingNote());
         return stored(workspace.id(), id);
     }
 
@@ -126,8 +136,18 @@ public class FeedbackResponseService {
         }
         var id = UUID.randomUUID();
         responses.appendActs(
-                id, workspace.id(), feedbackId, null, name(current.getUsefulness()), null, null, null,
-                false, current.getRatedAt(), false, current.getRatingNote());
+                id,
+                workspace.id(),
+                feedbackId,
+                null,
+                name(current.getUsefulness()),
+                null,
+                null,
+                null,
+                false,
+                current.getRatedAt(),
+                false,
+                current.getRatingNote());
         return stored(workspace.id(), id);
     }
 
@@ -140,8 +160,18 @@ public class FeedbackResponseService {
         }
         var id = UUID.randomUUID();
         responses.appendActs(
-                id, workspace.id(), feedbackId, name(current.getResolution()), usefulness.name(),
-                current.getComment(), current.getAnswerId(), current.getAnsweredAt(), false, null, true, note);
+                id,
+                workspace.id(),
+                feedbackId,
+                name(current.getResolution()),
+                usefulness.name(),
+                current.getComment(),
+                current.getAnswerId(),
+                current.getAnsweredAt(),
+                false,
+                null,
+                true,
+                note);
         return stored(workspace.id(), id);
     }
 
@@ -164,12 +194,14 @@ public class FeedbackResponseService {
         if (visibility.withdrawn(workspaceId, feedbackId) || feedback.getState() == FeedbackState.REPLACED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This feedback is closed.");
         }
-        return responses.findCurrent(workspaceId, feedbackId)
+        return responses
+                .findCurrent(workspaceId, feedbackId)
                 .orElseGet(() -> FeedbackResponse.builder().build());
     }
 
     private FeedbackResponseDTO stored(long workspaceId, UUID id) {
-        return FeedbackResponses.dto(responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
+        return FeedbackResponses.dto(
+                responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
     }
 
     private static @Nullable String name(@Nullable Enum<?> value) {

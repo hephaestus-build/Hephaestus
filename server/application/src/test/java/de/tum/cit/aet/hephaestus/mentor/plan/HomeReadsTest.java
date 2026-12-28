@@ -25,9 +25,14 @@ import org.mockito.Mock;
 class HomeReadsTest extends BaseUnitTest {
     private static final long ACCOUNT = 7;
 
-    @Mock MemberWorkspaces memberships;
-    @Mock PracticePageFeedbackService feedback;
-    @Mock OwnMentoringPlans plans;
+    @Mock
+    MemberWorkspaces memberships;
+
+    @Mock
+    PracticePageFeedbackService feedback;
+
+    @Mock
+    OwnMentoringPlans plans;
 
     @Test
     void shouldDropFormerMembershipAndKeepOtherResultsAndVisibleFailures() {
@@ -57,7 +62,9 @@ class HomeReadsTest extends BaseUnitTest {
             assertThat(row.workspace().slug()).isEqualTo(current.slug());
             assertThat(row.feedback()).isEqualTo(card);
         });
-        assertThat(page.unavailable()).extracting(HomeReads.HomeWorkspaceDTO::slug).containsExactly(broken.slug());
+        assertThat(page.unavailable())
+                .extracting(HomeReads.HomeWorkspaceDTO::slug)
+                .containsExactly(broken.slug());
         assertThat(WorkspaceContextHolder.getContext()).isNull();
         verify(feedback, never()).previews(refused.id(), ACCOUNT);
     }

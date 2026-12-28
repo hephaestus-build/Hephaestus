@@ -116,6 +116,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "captured_version",
                         "mentor_check_in",
                         "mentoring_plan_person_milestone",
+                        "mentoring_plan_seen",
                         "mentor_message",
                         "mentor_place",
                         "mentor_contact_settings",

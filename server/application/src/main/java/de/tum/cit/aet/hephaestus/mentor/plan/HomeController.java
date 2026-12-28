@@ -35,7 +35,9 @@ public class HomeController {
         return home.plans(PersonAct.fromPrincipal().requireSelf());
     }
 
-    public record HomeActivityDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasNew) {}
+    public record HomeActivityDTO(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean hasNew) {}
 
     @GetMapping("/activity")
     @Operation(operationId = "getMyHomeActivity", summary = "Check whether Home has something new")

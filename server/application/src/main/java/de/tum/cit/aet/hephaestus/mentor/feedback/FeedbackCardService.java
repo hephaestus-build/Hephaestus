@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO.CardProblemDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO.CopyWordsDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopySummaryDTO;
-import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -79,18 +79,26 @@ public class FeedbackCardService {
         long developerId = currentDeveloper.currentDeveloperId().orElseThrow(() -> unknown(feedbackId));
         var onWork = feedback.findShown(feedbackId, workspaceId)
                 .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK
-                        && row.getDeliveredAt() != null && row.getDeveloperId() == developerId);
+                        && row.getDeliveredAt() != null
+                        && row.getDeveloperId() == developerId);
         if (onWork.isPresent()) {
             var row = onWork.orElseThrow();
             var evidence = pageBasis.cardEvidence(workspaceId, List.of(row)).getOrDefault(feedbackId, List.of());
             var practices = pageBasis.practices(workspaceId, evidence);
-            if (evidence.isEmpty() || evidence.stream().anyMatch(result -> !practices.containsKey(result.practiceId()))) {
+            if (evidence.isEmpty()
+                    || evidence.stream().anyMatch(result -> !practices.containsKey(result.practiceId()))) {
                 throw unknown(feedbackId);
             }
-            var item = items.items(workspaceId, List.of(row.getReviewedItemId())).get(row.getReviewedItemId());
+            var item =
+                    items.items(workspaceId, List.of(row.getReviewedItemId())).get(row.getReviewedItemId());
             if (item == null) throw unknown(feedbackId);
             var facts = facts(workspaceId, developerId, List.of(row));
-            return card(row, item, facts.status(row, developerId), facts, facts.withdrawn().contains(feedbackId));
+            return card(
+                    row,
+                    item,
+                    facts.status(row, developerId),
+                    facts,
+                    facts.withdrawn().contains(feedbackId));
         }
         var carded = carded(workspaceId, developerId, List.of(feedbackId), false)
                 .cards()

@@ -31,16 +31,13 @@ class MemberWorkspacesAdapter implements MemberWorkspaces {
     @Override
     public List<WorkspaceContext> activeScmWorkspaces(long accountId) {
         var contexts = activeTeamWorkspaces(accountId);
-        Set<Long> withScm =
-                provider
-                        .findAll(contexts.stream()
-                                .map(WorkspaceContext::id)
-                                .toList())
-                        .entrySet()
-                        .stream()
-                        .filter(listing -> listing.getValue().kind() != null)
-                        .map(Map.Entry::getKey)
-                        .collect(Collectors.toSet());
+        Set<Long> withScm = provider
+                .findAll(contexts.stream().map(WorkspaceContext::id).toList())
+                .entrySet()
+                .stream()
+                .filter(listing -> listing.getValue().kind() != null)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
         return contexts.stream().filter(entry -> withScm.contains(entry.id())).toList();
     }
 
@@ -68,7 +65,8 @@ class MemberWorkspacesAdapter implements MemberWorkspaces {
 
     @Override
     public Optional<WorkspaceContext> activeTeamWorkspace(long accountId, long workspaceId) {
-        return memberships.findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
+        return memberships
+                .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
                 .flatMap(row -> WorkspaceAdmission.teamRole(row.getWorkspace(), row)
                         .map(role -> WorkspaceContext.fromWorkspace(row.getWorkspace(), Set.of(role), null)));
     }

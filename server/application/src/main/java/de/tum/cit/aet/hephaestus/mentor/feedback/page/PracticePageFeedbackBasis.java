@@ -151,7 +151,9 @@ public class PracticePageFeedbackBasis {
      * decides what a later review may send.
      */
     static @Nullable Instant disagreedAt(@Nullable FeedbackResponseDTO response) {
-        return response != null && response.resolution() == FeedbackResolution.DISAGREE ? response.answeredAt() == null ? response.createdAt() : response.answeredAt() : null;
+        return response != null && response.resolution() == FeedbackResolution.DISAGREE
+                ? response.answeredAt() == null ? response.createdAt() : response.answeredAt()
+                : null;
     }
 
     public Map<UUID, WorkResolution> workResolutions(
