@@ -46,6 +46,8 @@ import tools.jackson.databind.node.ObjectNode;
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 class ReviewSteps {
+    private static final long JOURNAL_BYTES = 16L * 1024 * 1024;
+
     private final ReviewStepRepository steps;
     private final AgentRuns runs;
     private final AgentRunAuthority authority;
@@ -120,8 +122,8 @@ class ReviewSteps {
                         || !found.getKind().equals(call.kind().name()))
                     throw refused("The call key belongs to a different call.");
                 var content = content(found);
-                // The root workflow coordinates writes. Each attempt must run it from the start.
-                if (parent != null && State.SUCCEEDED.name().equals(found.getStatus())) {
+                if (call.kind() == ReviewStepKind.AGENT
+                        && State.SUCCEEDED.name().equals(found.getStatus())) {
                     var answer = content.get("answer");
                     if (answer != null) {
                         if (!fence.runId().equals(found.getRunId()) || fence.epoch() != found.getLeaseEpoch())
@@ -157,13 +159,14 @@ class ReviewSteps {
                     call.kind().name(),
                     practice,
                     model,
-                    json.writeValueAsString(text));
+                    bounded(workspace, job.getId(), id, text));
             return new Begun(id, null);
         });
     }
 
     void end(AgentRunFence fence, UUID id, Finish end) {
         held(fence, job -> {
+            steps.lockJournal(fence.workspaceId(), job.getId());
             var row = lock(fence, job, id);
             var content = content(row);
             var update = end.content();
@@ -181,13 +184,14 @@ class ReviewSteps {
                     id,
                     state.name(),
                     end.reason() == null ? null : end.reason().name(),
-                    json.writeValueAsString(content));
+                    bounded(fence.workspaceId(), job.getId(), id, content));
             return true;
         });
     }
 
     void log(AgentRunFence fence, UUID id, JsonNode lines) {
         held(fence, job -> {
+            steps.lockJournal(fence.workspaceId(), job.getId());
             var row = lock(fence, job, id);
             if (!ReviewStepKind.WORKFLOW.name().equals(row.getKind()))
                 throw refused("Only a workflow can write a log.");
@@ -198,10 +202,17 @@ class ReviewSteps {
             }
             if (lines.size() > previous.size()) {
                 content.set("log", lines);
-                steps.log(fence.workspaceId(), id, json.writeValueAsString(content));
+                steps.log(fence.workspaceId(), id, bounded(fence.workspaceId(), job.getId(), id, content));
             }
             return true;
         });
+    }
+
+    private String bounded(long workspaceId, UUID jobId, UUID id, ObjectNode content) {
+        String text = json.writeValueAsString(content);
+        if (steps.storedBytes(workspaceId, jobId, id) + ReviewStepContent.bytes(text) > JOURNAL_BYTES)
+            throw refused(FailureReason.LIMIT.name());
+        return text;
     }
 
     private CallRow lock(AgentRunFence fence, OpenJob job, UUID id) {
@@ -240,7 +251,7 @@ class ReviewSteps {
                 int attempt = ReviewRunKind.attempt(fence.epoch());
                 var job = steps.findOpenJob(fence.workspaceId(), fence.runId(), attempt)
                         .orElseThrow(ReviewSteps::ended);
-                if (receipts.writerRefusesAi(job.getId(), fence.workspaceId(), attempt)) throw ended();
+                if (receipts.writerRefusesAiHeld(job.getId(), fence.workspaceId(), attempt)) throw ended();
                 return Optional.of(write.apply(job));
             }));
         } catch (TransientDataAccessException | TransactionTimedOutException | TeamAiRuleUnreadable unread) {

@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -62,6 +63,16 @@ class LinkedPersonAiChoices implements PersonAiChoices {
     @Override
     @Transactional(readOnly = true)
     public boolean anyRefusesAi(Collection<PersonCopyIdentity> people) {
+        return refuses(people, false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean anyRefusesAiHeld(Collection<PersonCopyIdentity> people) {
+        return refuses(people, true);
+    }
+
+    private boolean refuses(Collection<PersonCopyIdentity> people, boolean hold) {
         if (people.isEmpty()) return false;
         var addresses = jdbc
                 .query("SELECT id,type,server_url FROM identity_provider", (rs, row) -> {
@@ -75,6 +86,12 @@ class LinkedPersonAiChoices implements PersonAiChoices {
         var subjects = new SqlArrayValue(
                 "text",
                 people.stream().map(PersonCopyIdentity::subject).distinct().toArray());
+        if (hold) jdbc.queryForList("""
+                SELECT a.id FROM account a
+                WHERE EXISTS (SELECT 1 FROM identity i WHERE i.account_id=a.id
+                  AND i.provider_id=ANY(?) AND i.provider_user_key=ANY(?))
+                ORDER BY a.id FOR SHARE OF a NOWAIT
+                """, Long.class, ids, subjects);
         var links = jdbc.query(
                 """
                 SELECT i.provider_id,i.provider_user_key,NULLIF(i.provider_team_id,''),a.id,

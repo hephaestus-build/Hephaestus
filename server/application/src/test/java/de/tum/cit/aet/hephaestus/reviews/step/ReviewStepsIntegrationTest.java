@@ -114,9 +114,9 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (?,?,?,'READY',
-                  jsonb_build_object('attempt',0,'identities','[]'::jsonb,'repositories','[]'::jsonb,
+                  jsonb_build_object('attempt',?,'identities','[]'::jsonb,'repositories','[]'::jsonb,
                     'dependencies','COMPLETE','copy',jsonb_build_object('expiresAt',now()+interval '24 hours')))
-                """, id, pending.review().getWorkspaceId(), pending.jobId());
+                """, id, pending.review().getWorkspaceId(), pending.jobId(), job().getAttempt());
         jdbc.update("UPDATE review_job SET evidence_copy_id=? WHERE id=?", id, pending.jobId());
     }
 

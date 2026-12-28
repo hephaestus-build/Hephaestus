@@ -11,4 +11,7 @@ public interface PersonAiChoices {
      * counts at every address of that team.
      */
     boolean anyRefusesAi(Collection<PersonCopyIdentity> people);
+
+    /** Holds the linked accounts until the caller finishes writing. A concurrent choice makes this call retry. */
+    boolean anyRefusesAiHeld(Collection<PersonCopyIdentity> people);
 }

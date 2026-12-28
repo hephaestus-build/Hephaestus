@@ -28,6 +28,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         JOIN person_evidence_copy c ON c.id=j.evidence_copy_id AND c.workspace_id=j.workspace_id AND c.job_id=j.id
         WHERE j.workspace_id=:workspaceId AND j.run_id=:runId AND j.attempt=:attempt AND j.status='RUNNING'
           AND j.admission_digest IS NULL AND c.state='READY'
+          AND coalesce(CAST(c.payload->'copy'->>'expiresAt' AS timestamptz) > clock_timestamp(), true)
         """)
     Optional<OpenJob> findOpenJob(
             @Param("workspaceId") long workspaceId, @Param("runId") UUID runId, @Param("attempt") int attempt);
@@ -128,6 +129,12 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         SELECT count(*) FROM review_step WHERE workspace_id=:workspaceId AND job_id=:jobId
         """)
     long countCalls(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
+
+    @NativeQuery("""
+        SELECT coalesce(sum(content_bytes),0) FROM review_step
+        WHERE workspace_id=:workspaceId AND job_id=:jobId AND content IS NOT NULL AND id<>:id
+        """)
+    long storedBytes(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("id") UUID id);
 
     @NativeQuery("SELECT count(*) FROM review_step WHERE " + CURRENT + " AND kind='AGENT' AND status='RUNNING'")
     long runningAgents(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim);
@@ -243,6 +250,14 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         """)
     List<Row> findSteps(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("id") @Nullable UUID id);
+
+    @NativeQuery("""
+        SELECT CAST(j.capture->'workflowMeta' AS text) FROM review_job j
+        WHERE j.workspace_id=:workspaceId AND j.review_id=:reviewId
+          AND jsonb_typeof(j.capture->'workflowMeta')='object'
+        ORDER BY j.submitted_at,j.id
+        """)
+    List<String> findWorkflowMetadata(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     @NativeQuery("""
         SELECT practice_version_id FROM review_practice

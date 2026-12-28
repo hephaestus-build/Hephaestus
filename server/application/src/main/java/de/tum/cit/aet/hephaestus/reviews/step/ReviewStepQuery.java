@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Row;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,11 +22,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Reads the journal after the caller has admitted the reader to the review. */
@@ -34,6 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReviewStepQuery {
+    private static final TypeReference<Map<String, WorkflowMetaDTO>> META = new TypeReference<>() {};
+
     private final ReviewStepRepository steps;
     private final OwnerScope owners;
     private final PracticeVersions practices;
@@ -59,6 +65,22 @@ public class ReviewStepQuery {
         var shown = versions.values().stream()
                 .filter(version -> practiceSlugs == null || practiceSlugs.contains(version.practiceSlug()))
                 .collect(Collectors.toMap(VersionFacts::id, VersionFacts::practiceSlug));
+        var frozen = new LinkedHashMap<String, WorkflowMetaDTO>();
+        steps.findWorkflowMetadata(workspaceId, reviewId)
+                .forEach(text -> json.readValue(text, META).forEach(frozen::putIfAbsent));
+        if (!frozen.isEmpty())
+            return frozen.entrySet().stream()
+                    .flatMap(entry -> {
+                        var path = entry.getKey().split("/", 2);
+                        var name = path.length == 2 ? path[1] : path[0];
+                        if (path[0].equals("review") || path[0].equals("default"))
+                            return practiceSlugs == null
+                                    ? Stream.of(new ReviewCallsDTO.WorkflowDTO(null, name, entry.getValue()))
+                                    : Stream.empty();
+                        if (!shown.containsValue(path[0])) return Stream.empty();
+                        return Stream.of(new ReviewCallsDTO.WorkflowDTO(path[0], name, entry.getValue()));
+                    })
+                    .toList();
         var metadata = new ArrayList<ReviewCallsDTO.WorkflowDTO>();
         var root = new ClassPathResource("workflows/review.ts");
         if (practiceSlugs == null && root.exists()) {

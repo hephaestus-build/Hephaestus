@@ -10,7 +10,7 @@ public final class BundledWorkflowCheck {
         packages = new WorkflowFiles(mapper);
     }
 
-    public void check(String slug, CatalogPracticeDocument document, Map<String, String> files) {
-        packages.check(files);
+    public void check(Map<String, String> files, Map<String, Map<String, String>> workflows) {
+        packages.check(files, name -> name.equals("default") ? null : workflows.getOrDefault(name, Map.of()));
     }
 }

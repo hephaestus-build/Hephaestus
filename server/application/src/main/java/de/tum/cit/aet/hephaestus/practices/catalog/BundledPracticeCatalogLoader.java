@@ -33,7 +33,7 @@ public class BundledPracticeCatalogLoader {
             var slug = entry.slug();
             if (!remaining.remove(slug)) continue;
             try {
-                check.check(slug, entry.definition(), workflows.getOrDefault(slug, Map.of()));
+                check.check(workflows.getOrDefault(slug, Map.of()), workflows);
             } catch (IllegalArgumentException failure) {
                 throw new IllegalArgumentException("workflows/bundled/" + slug + ": " + failure.getMessage(), failure);
             }
