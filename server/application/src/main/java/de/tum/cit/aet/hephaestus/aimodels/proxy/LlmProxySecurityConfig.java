@@ -223,7 +223,12 @@ class LlmProxySecurityConfig {
                         new SandboxGatewaySourceLimitFilter(sourceLimit, objectMapper, accounting),
                         SandboxTokenAuthenticationFilter.class)
                 .addFilterBefore(
-                        bounded(GatewayLimits.MAX_STEP_BYTES, reviewBodies, bodyBudget, objectMapper, accounting),
+                        bounded(
+                                GatewayLimits.MAX_REVIEW_ANSWER_BYTES,
+                                reviewBodies,
+                                bodyBudget,
+                                objectMapper,
+                                accounting),
                         SandboxTokenAuthenticationFilter.class)
                 .addFilterBefore(
                         bounded(gatewayLimits.maxRequestBytes(), turnBodies, bodyBudget, objectMapper, accounting),

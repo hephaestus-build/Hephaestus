@@ -406,6 +406,7 @@ public class ReviewAttemptPreparation {
         stamp.put("endedBefore", baseline);
         stamp.put("programDigest", programDigest(program));
         stamp.set("program", objectMapper.valueToTree(program));
+        reviewInputs.retainMetadata(stamp, program.files());
         if (program.image() != null) stamp.put("image", program.image());
         if (program.promptDigest() != null) stamp.put("promptDigest", program.promptDigest());
         stamp.put("inputsDigest", inputsDigest);

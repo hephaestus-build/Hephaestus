@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.answers;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
@@ -11,11 +10,13 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -23,9 +24,12 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnServerRole
@@ -56,8 +60,14 @@ public class ReviewInputFiles {
                 .map(CapturedInputs::item)
                 .orElseThrow(() -> new IllegalStateException("The capture has no record for the reviewed item"));
         var packages = new LinkedHashMap<String, Package>();
+        var earlier = fromCapture(mapper, job.getCapture());
+        if (earlier != null)
+            earlier.path("workflows")
+                    .properties()
+                    .forEach(
+                            entry -> packages.put(entry.getKey(), mapper.treeToValue(entry.getValue(), Package.class)));
         var standard = workflows.defaultWorkflow();
-        packages.put("default", new Package(standard.digest(), standard.files()));
+        packages.putIfAbsent("default", new Package(standard.digest(), standard.files()));
 
         var root = mapper.createObjectNode();
         var practices = root.putArray("practices");
@@ -69,8 +79,8 @@ public class ReviewInputFiles {
             boolean usesDefault = workflow.digest().equals(standard.digest());
             String name = usesDefault ? "default" : assignment.practiceSlug();
             if (!usesDefault) {
-                if (packages.containsKey(name)) name = "practice-" + version;
-                packages.put(name, new Package(workflow.digest(), workflow.files()));
+                if (name.equals("default")) name = "practice-" + version;
+                packages.putIfAbsent(name, new Package(workflow.digest(), workflow.files()));
             }
             var value = practices.addObject();
             value.put("key", assignment.practiceSlug())
@@ -99,7 +109,7 @@ public class ReviewInputFiles {
                                 .asString(
                                         record.path("name").asString(item.kind().value()))));
         root.set("item", record);
-        root.put("scope", open.getFirst().practice().level() == PracticeLevel.MEMBER ? "SCAN" : "ITEM");
+        root.put("scope", assignments.review(job).kind() == ReviewKind.SCAN ? "SCAN" : "ITEM");
         root.put("deadline", deadline.toEpochMilli());
         root.putNull("budget"); // The server holds money, which the provider bills at its token rates.
         var limit = ReviewCallLimits.STANDARD;
@@ -109,9 +119,40 @@ public class ReviewInputFiles {
                 .put("modelCallsOfAgent", limit.modelCallsOfAgent())
                 .put("answerBytes", limit.answerBytes())
                 .put("contextTokens", contextTokens);
-        root.set("review", mapper.valueToTree(review()));
+        root.set("review", earlier == null ? mapper.valueToTree(review()) : earlier.path("review"));
         root.set("workflows", mapper.valueToTree(packages));
         return Map.of(FILE, mapper.writeValueAsBytes(root));
+    }
+
+    public void retainMetadata(ObjectNode capture, Map<String, byte[]> files) {
+        byte[] bytes = files.get(FILE);
+        if (bytes == null) return;
+        var input = mapper.readTree(bytes);
+        var meta = capture.putObject("workflowMeta");
+        var digests = capture.putObject("workflowDigests");
+        retainWorkflow(meta, digests, "review", input.path("review"));
+        input.path("workflows")
+                .properties()
+                .forEach(entry -> retainWorkflow(meta, digests, entry.getKey(), entry.getValue()));
+    }
+
+    private void retainWorkflow(ObjectNode meta, ObjectNode digests, String name, JsonNode workflow) {
+        digests.put(name, workflow.path("digest").asString());
+        var files = workflow.path("files");
+        meta.set(
+                name,
+                mapper.valueToTree(workflows.meta(files.path("workflow.ts").asString())));
+        files.properties().stream()
+                .filter(entry -> entry.getKey().matches("workflows/[^/]+/workflow\\.ts"))
+                .forEach(entry -> meta.set(
+                        name + "/" + entry.getKey().split("/")[1],
+                        mapper.valueToTree(workflows.meta(entry.getValue().asString()))));
+    }
+
+    static @Nullable JsonNode fromCapture(ObjectMapper mapper, @Nullable JsonNode capture) {
+        if (capture == null) return null;
+        var encoded = capture.path("program").path("files").path(FILE);
+        return encoded.isString() ? mapper.readTree(Base64.getDecoder().decode(encoded.asString())) : null;
     }
 
     /** The practice's digest includes its frozen callees. The two shipped packages can change independently. */

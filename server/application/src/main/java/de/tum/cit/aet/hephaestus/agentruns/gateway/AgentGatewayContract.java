@@ -171,8 +171,8 @@ final class AgentGatewayContract implements OpenApiCustomizer {
 
     /** The bounds that the filter chains of the model gateway put on each route; a test holds the two together. */
     private @Nullable BodyLimit bodyLimit(String path) {
-        if (path.startsWith(RUN_ROUTES + "review/") && !path.equals(RUN_ROUTES + "review/end"))
-            return new BodyLimit(GatewayLimits.MAX_STEP_BYTES, false);
+        if (path.equals(RUN_ROUTES + "review/evidence") || path.startsWith(RUN_ROUTES + "review/results/"))
+            return new BodyLimit(GatewayLimits.MAX_REVIEW_ANSWER_BYTES, false);
         if (path.equals(TURN_ROUTES + "partial")) return new BodyLimit(GatewayLimits.MAX_TURN_UPDATE_BYTES, false);
         if (path.equals(RUN_ROUTES + "review/calls") || path.startsWith(RUN_ROUTES + "review/calls/"))
             return new BodyLimit(GatewayLimits.MAX_REVIEW_CALL_BYTES, false);

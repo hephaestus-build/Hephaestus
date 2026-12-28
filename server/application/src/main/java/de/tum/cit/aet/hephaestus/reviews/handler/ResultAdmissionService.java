@@ -228,6 +228,7 @@ public class ResultAdmissionService {
         staging.linkTeamResults(owned, receipt, open.team());
         var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
         retained.set("admission", mapper.valueToTree(receipt));
+        retained.remove("program");
         var nonResults = new LinkedHashMap<String, JsonNode>();
         retained.path("nonResults")
                 .forEach(value -> nonResults.put(value.path("practiceSlug").asString(), value));

@@ -7,8 +7,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
 public final class Answer {
@@ -50,7 +52,11 @@ public final class Answer {
     public record End(
             @Valid @Nullable Result result,
             @Nullable Map<String, @NotNull Read> read,
-            @Valid @Nullable Failure failure) {}
+            @Valid @Nullable Failure failure) {
+        public End {
+            read = read == null ? null : Collections.unmodifiableMap(new TreeMap<>(read));
+        }
+    }
 
     public enum FailureReason {
         NOT_CAPTURED,

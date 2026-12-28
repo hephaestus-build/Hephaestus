@@ -2,34 +2,14 @@ package de.tum.cit.aet.hephaestus.agentruns.practice.live;
 
 import static de.tum.cit.aet.hephaestus.agentruns.practice.live.PracticeCriteriaCaseFixtures.FIXTURE_DIR;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
-import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
-import de.tum.cit.aet.hephaestus.mentor.proxy.dto.PrivateProgressDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmittedProblemDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmittedResultDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ProjectedCitationDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
-import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.LiveLlmCredentials;
 import de.tum.cit.aet.hephaestus.testconfig.LiveLlmTest;
 import de.tum.cit.aet.hephaestus.testconfig.ServedModels;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -39,15 +19,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -55,6 +31,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -119,6 +96,7 @@ class PracticeRunnerLiveLlmTest {
     private void runAndVerify(LiveLlmCredentials creds, ProxyStandIn proxy, @Nullable JsonNode scenario)
             throws Exception {
         PracticeSandboxSpec spec = stageWorkspace(creds, scenario);
+        proxy.workspace(workspace);
         int exitCode;
         try (var runner = LiveRunnerWorkspace.runner(workspace, spec, proxy.baseUrl(), "live-test-job-token")) {
             exitCode = LiveRunnerWorkspace.run(runner, null);
@@ -130,33 +108,9 @@ class PracticeRunnerLiveLlmTest {
             proxy.assertRequestLimitNotSpent();
         }
 
-        // The runner returns 0 on success, 1 on retry-budget exhaustion. Anything else (2 fatal,
-        // 3 watchdog kill, 42 envelope mismatch) is a real bug.
-        if (exitCode != 0 && exitCode != 1) {
-            fail("pi-runner exited with unexpected code " + exitCode
-                    + " (0=success, 1=retry-exhausted, 2=fatal, 3=watchdog, 42=envelope mismatch). "
-                    + "See [practice-runner *] output above.");
-        }
-
-        // Parse via the real production parser. The parser tolerates fallback through review-state.json
-        // and swallows malformed JSON — assertions below are what catches a real regression.
-        SandboxResult sandboxResult = buildSandboxResult(exitCode);
-        AgentResult result = new PiResultParser(MAPPER, new SimpleMeterRegistry()).parse(sandboxResult);
-
         assertThat(exitCode).as("the review completed within its budget").isZero();
-        assertThat(result.success()).isTrue();
-
-        String rawOutput = (String) result.output().get("rawOutput");
-        assertThat(rawOutput)
-                .as("result.json (or review-state.json fallback) yielded a parsed payload")
-                .isNotNull();
-
-        JsonNode parsed = MAPPER.readTree(rawOutput);
-        assertThat(parsed.path("contractVersion").asInt())
-                .as("result.json is the admission body")
-                .isEqualTo(SandboxLayout.PRACTICE_CONTRACT_VERSION);
-        JsonNode practiceResults = parsed.path("results");
-        assertThat(practiceResults.isArray()).as("results must be a JSON array").isTrue();
+        JsonNode practiceResults = proxy.results();
+        String rawOutput = MAPPER.writeValueAsString(practiceResults);
 
         Map<String, String> expected = new LinkedHashMap<>();
         if (scenario == null) {
@@ -175,18 +129,16 @@ class PracticeRunnerLiveLlmTest {
                             entry.getKey(), entry.getValue().asString()));
         }
         Map<String, String> actual = new LinkedHashMap<>();
-        for (var entry : parsed.path("nonResults")) {
-            assertThat(entry.path("reason").asString()).isEqualTo("LINKED_WORK_NOT_ACCESSIBLE");
-            assertThat(actual.put(
-                            entry.path("practiceSlug").asString(),
-                            entry.path("reason").asString()))
-                    .as("one answer per practice")
-                    .isNull();
-        }
         Map<String, String> actualSeverity = new LinkedHashMap<>();
-        for (JsonNode entry : practiceResults) {
-            String slug = entry.path("practiceSlug").asString();
-            JsonNode candidate = entry.path("candidate");
+        for (var entry : practiceResults.properties()) {
+            String slug = entry.getKey();
+            var end = entry.getValue();
+            if (end.hasNonNull("failure")) {
+                String reason = end.path("failure").path("reason").asString();
+                actual.put(slug, reason.equals("NO_ACCESS") ? "LINKED_WORK_NOT_ACCESSIBLE" : reason);
+                continue;
+            }
+            JsonNode candidate = end.path("result");
             assertThat(actual.put(slug, candidate.path("outcome").asString()))
                     .as("one result per practice")
                     .isNull();
@@ -204,7 +156,6 @@ class PracticeRunnerLiveLlmTest {
                 assertThat(candidate.has("problems")).isFalse();
             }
             assertThat(candidate.has("confidence")).isFalse();
-            assertThat(candidate.path("citations").isArray()).isTrue();
         }
         String releaseFile = System.getenv("RELEASE_FEEDBACK_EVAL_OCCASIONS");
         if (releaseFile != null && scenario != null) {
@@ -212,8 +163,6 @@ class PracticeRunnerLiveLlmTest {
             var evidence = (ObjectNode) MAPPER.readTree(Files.readAllBytes(path));
             var rows = (ArrayNode) evidence.path("cases");
             var row = rows.addObject().put("id", scenario.path("id").asString());
-            if (result.usage() != null && result.usage().model() != null)
-                row.put("runnerModel", result.usage().model());
             row.set("servedModels", MAPPER.valueToTree(proxy.servedModels()));
             row.set("results", MAPPER.valueToTree(practiceResults));
             row.set("actual", MAPPER.valueToTree(actual));
@@ -237,15 +186,7 @@ class PracticeRunnerLiveLlmTest {
                         rawOutput)
                 .isEqualTo(expectedSeverity);
 
-        // Usage diagnostics — surfaces token totals to the console so flakes show whether the call
-        // even reached the LLM. Not asserted as the watchdog branch may leave usage=0.
-        AgentResult.LlmUsage usage = result.usage();
-        if (usage != null) {
-            System.out.printf(
-                    "[practice-live] usage: model=%s, input=%s, output=%s, totalCalls=%d, cost=$%s%n",
-                    usage.model(), usage.inputTokens(), usage.outputTokens(), usage.totalCalls(), usage.costUsd());
-        }
-        System.out.printf("[practice-live] %d practiceResult(s)%n", practiceResults.size());
+        System.out.printf("[practice-live] %d practices returned an answer%n", practiceResults.size());
     }
 
     private PracticeSandboxSpec stageWorkspace(LiveLlmCredentials creds, @Nullable JsonNode scenario) throws Exception {
@@ -279,25 +220,6 @@ class PracticeRunnerLiveLlmTest {
         }
         LiveRunnerWorkspace.stageFixtureInputs(workspace, kind, definitions);
         return spec;
-    }
-
-    /**
-     * Build a {@link SandboxResult} from the on-disk {@code out/} directory, as a review sandbox
-     * uploads it, so the production parser gets the exact map shape it expects.
-     */
-    private SandboxResult buildSandboxResult(int exitCode) throws IOException {
-        Map<String, byte[]> outputFiles = new LinkedHashMap<>();
-        Path outputDir = workspace.resolve("out");
-        if (Files.isDirectory(outputDir)) {
-            try (DirectoryStream<Path> stream = Files.newDirectoryStream(outputDir)) {
-                for (Path entry : stream) {
-                    if (Files.isRegularFile(entry)) {
-                        outputFiles.put(entry.getFileName().toString(), Files.readAllBytes(entry));
-                    }
-                }
-            }
-        }
-        return new SandboxResult(exitCode, outputFiles, "", false, Duration.ZERO);
     }
 
     /**
@@ -339,37 +261,44 @@ class PracticeRunnerLiveLlmTest {
 
         private final ServedModels servedModels = new ServedModels();
 
-        /** What the runner staged. It seals with no results, as it does with the server. */
-        private final List<JsonNode> staged = new ArrayList<>();
+        private static final String REVIEW = "/internal/agent/runs/live-review/review";
+        private final Map<String, JsonNode> saved = new ConcurrentHashMap<>();
+        private @Nullable Path workspace;
+
+        void workspace(Path folder) {
+            workspace = folder;
+        }
+
+        JsonNode results() {
+            return MAPPER.valueToTree(saved);
+        }
 
         ProxyStandIn(LiveLlmCredentials creds) throws IOException {
             // Read before the client and the listener exist, so an invalid limit starts nothing.
             requestLimit = requestLimit(System.getProperty(REQUEST_LIMIT_PROPERTY));
             client = HttpClient.newHttpClient();
             server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-            server.createContext(
-                    "/start-practice",
-                    exchange -> respond(exchange, start(MAPPER.readTree(exchange.getRequestBody()))));
-            // Admission is the server's: the stand-in finds nothing to correct, so the runner keeps each result.
-            server.createContext(
-                    "/check-result",
-                    exchange -> respond(exchange, nothingToCorrect(MAPPER.readTree(exchange.getRequestBody()))));
-            server.createContext("/stage-result", exchange -> {
-                byte[] sent = exchange.getRequestBody().readAllBytes();
-                ObjectNode receipt;
-                synchronized (staged) {
-                    receipt = stage(MAPPER.readTree(sent), sent, staged);
-                }
-                respond(exchange, receipt);
+            server.createContext(REVIEW + "/calls", exchange -> {
+                if (exchange.getRequestMethod().equals("POST"))
+                    respond(
+                            exchange,
+                            MAPPER.createObjectNode()
+                                    .put("id", UUID.randomUUID().toString()));
+                else empty(exchange);
             });
-            server.createContext("/admit-results", exchange -> {
-                ObjectNode answer;
-                synchronized (staged) {
-                    answer = admit(sealed(MAPPER.readTree(exchange.getRequestBody()), staged));
-                }
-                respond(exchange, answer);
+            server.createContext(
+                    REVIEW + "/evidence",
+                    exchange -> respond(
+                            exchange,
+                            evidence(MAPPER.readTree(exchange.getRequestBody()).path("values"))));
+            server.createContext(REVIEW + "/results/check", ProxyStandIn::empty);
+            server.createContext(REVIEW + "/results/", exchange -> {
+                var route = exchange.getRequestURI().getPath();
+                saved.put(route.substring(route.lastIndexOf('/') + 1), MAPPER.readTree(exchange.getRequestBody()));
+                empty(exchange);
             });
-            // LiveRunnerWorkspace.request sets the runner's protocol: chat completions.
+            server.createContext(REVIEW + "/end", ProxyStandIn::empty);
+            server.createContext("/internal/llm/chat/completions", exchange -> forward(exchange, creds));
             server.createContext("/chat/completions", exchange -> forward(exchange, creds));
             server.createContext("/", ProxyStandIn::refuseUnknownRoute);
             executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -422,7 +351,7 @@ class PracticeRunnerLiveLlmTest {
             }
         }
 
-        private static void respond(HttpExchange exchange, ObjectNode answer) throws IOException {
+        private static void respond(HttpExchange exchange, JsonNode answer) throws IOException {
             byte[] body = MAPPER.writeValueAsBytes(answer);
             exchange.getResponseHeaders().set("content-type", "application/json");
             exchange.sendResponseHeaders(200, body.length);
@@ -431,140 +360,54 @@ class PracticeRunnerLiveLlmTest {
             }
         }
 
-        /** Keeps one practice's staged request and answers the receipt the runner checks: its slug and a digest. */
-        static ObjectNode stage(JsonNode request, byte[] sent, List<JsonNode> staged) {
-            staged.add(request);
-            JsonNode entries = request.path("results").isEmpty() ? request.path("nonResults") : request.path("results");
-            var receipt = MAPPER.createObjectNode();
-            receipt.put("practiceSlug", entries.path(0).path("practiceSlug").asString());
-            try {
-                receipt.put(
-                        "digest",
-                        HexFormat.of()
-                                .formatHex(MessageDigest.getInstance("SHA-256").digest(sent)));
-            } catch (NoSuchAlgorithmException e) {
-                throw new IllegalStateException(e);
+        private static void empty(HttpExchange exchange) throws IOException {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                exchange.sendResponseHeaders(204, -1);
             }
-            return receipt;
         }
 
-        /** The seal names no results: it stands for every staged practice, as the server reads it. */
-        static JsonNode sealed(JsonNode seal, List<JsonNode> staged) {
-            var request = (ObjectNode) seal.deepCopy();
-            var results = request.putArray("results");
-            var nonResults = request.putArray("nonResults");
-            for (JsonNode practice : staged) {
-                practice.path("results").forEach(results::add);
-                practice.path("nonResults").forEach(nonResults::add);
-            }
-            return request;
-        }
-
-        /** Admission's check of one result: the stand-in finds nothing to correct. */
-        private static ObjectNode nothingToCorrect(JsonNode request) {
-            var checked = MAPPER.treeToValue(request, AdmissionRequestDTO.class);
-            return MAPPER.valueToTree(
-                    new ResultCheckResponseDTO(checked.results().getFirst().practiceSlug(), List.of()));
-        }
-
-        /** Every practice starts current: the fixture's sources never move and no other review takes it over. */
-        private static ObjectNode start(JsonNode request) {
-            var start = MAPPER.treeToValue(request, PracticeStartRequestDTO.class);
-            return MAPPER.valueToTree(new PracticeStartResponseDTO(start.practiceSlug(), true));
-        }
-
-        /**
-         * Every candidate admitted as sent, projected as the server answers it: the result and each of its problems
-         * under the ids the server assigns, every citation indexed, nothing withheld and no line anchorable.
-         */
-        static ObjectNode admit(JsonNode request) {
-            var submitted = MAPPER.treeToValue(request, AdmissionRequestDTO.class);
-            var rows = new ArrayList<AdmittedResultDTO>();
-            for (var entry : submitted.results()) {
-                JsonNode candidate = entry.candidate();
-                UUID resultId = UUID.randomUUID();
-                var problems = new ArrayList<AdmittedProblemDTO>();
-                for (JsonNode problem : candidate.path("problems")) {
-                    problems.add(new AdmittedProblemDTO(
-                            UUID.randomUUID(),
-                            Severity.valueOf(problem.path("severity").asString()),
-                            problem.path("summary").asString(),
-                            resultId,
-                            problems.size(),
-                            null,
-                            problem.path("explanation").asString(),
-                            projected(problem.path("citations")),
-                            MAPPER.treeToValue(problem.path("basis"), ClaimBasis.class),
-                            problem.has("nextStep") ? problem.path("nextStep").asString() : null,
-                            false,
-                            null));
+        private ArrayNode evidence(JsonNode values) throws IOException {
+            var places = MAPPER.createArrayNode();
+            Path folder = workspace;
+            if (folder == null) return places;
+            var manifest = MAPPER.readTree(folder.resolve(SandboxLayout.MANIFEST_PATH));
+            for (var value : values) {
+                var place = places.addObject();
+                String path = value.path("path").asString();
+                String quote = value.path("quote").asString();
+                boolean located = false;
+                for (var text : manifest.path("citableTexts")) {
+                    if (!path.equals(text.path("path").asString())) continue;
+                    Path file =
+                            folder.resolve(text.path("stagedPath").asString()).normalize();
+                    if (!file.startsWith(folder) || !Files.isRegularFile(file)) continue;
+                    String contents = Files.readString(file);
+                    int start = contents.indexOf(quote);
+                    if (start < 0) continue;
+                    int line = 1
+                            + (int) contents.substring(0, start)
+                                    .chars()
+                                    .filter(c -> c == '\n')
+                                    .count();
+                    int last = line + (int) quote.chars().filter(c -> c == '\n').count();
+                    var found = place.putObject("place")
+                            .put("path", path)
+                            .put("quote", quote)
+                            .put("line", line)
+                            .put("endLine", last)
+                            .put("source", text.path("source").asString());
+                    if (value.path("removed").asBoolean()) found.put("removed", true);
+                    located = true;
+                    break;
                 }
-                ObjectNode evidence = (ObjectNode) candidate.path("evidence").deepCopy();
-                evidence.set("citations", MAPPER.valueToTree(projected(candidate.path("citations"))));
-                rows.add(new AdmittedResultDTO(
-                        entry.practiceSlug(),
-                        entry.itemId(),
-                        resultId,
-                        ResultOutcome.valueOf(outcomeOf(candidate)),
-                        candidate.path("summary").asString(),
-                        candidate.path("explanation").asString(),
-                        evidence,
-                        candidate.has("example") ? candidate.get("example") : null,
-                        MAPPER.treeToValue(candidate.path("coverage"), ResultCoverage.class),
-                        problems,
-                        false,
-                        false));
+                if (!located) place.put("refused", "Quote an exact place in the captured work.");
             }
-            return MAPPER.valueToTree(new AdmissionResponseDTO(
-                    AdmissionResponseDTO.CONTRACT_VERSION,
-                    submitted.reviewId(),
-                    submitted.jobId(),
-                    submitted.attempt(),
-                    ProvenanceDigest.sha256Hex(MAPPER.writeValueAsBytes(request)),
-                    rows,
-                    List.of(),
-                    null,
-                    null,
-                    null,
-                    false,
-                    new PrivateProgressDTO(List.of(), 0, 0)));
+            return places;
         }
 
-        private static String outcomeOf(JsonNode candidate) {
-            JsonNode outcome = candidate.path("outcome");
-            if (!outcome.isString()) {
-                throw new IllegalArgumentException("An admitted result needs a string outcome");
-            }
-            return ResultOutcome.valueOf(outcome.asString()).name();
-        }
-
-        static @Nullable String storedSeverity(JsonNode candidate) {
-            Severity worst = null;
-            for (JsonNode problem : candidate.path("problems")) {
-                Severity severity = Severity.valueOf(problem.path("severity").asString());
-                if (worst == null || severity.rank() < worst.rank()) worst = severity;
-            }
-            return worst == null ? null : worst.name();
-        }
-
-        private static List<ProjectedCitationDTO> projected(JsonNode citations) {
-            var projected = new ArrayList<ProjectedCitationDTO>();
-            for (JsonNode value : citations) {
-                var citation = MAPPER.treeToValue(value, EvidenceCitation.class);
-                projected.add(new ProjectedCitationDTO(
-                        citation.sourceKind().value(),
-                        citation.sourcePath(),
-                        citation.path(),
-                        citation.side(),
-                        citation.commit(),
-                        citation.startLine(),
-                        citation.endLine(),
-                        citation.quote(),
-                        citation.verification(),
-                        projected.size(),
-                        false));
-            }
-            return List.copyOf(projected);
+        static @Nullable String storedSeverity(JsonNode result) {
+            return result.path("problems").path(0).path("severity").asString(null);
         }
 
         private void forward(HttpExchange exchange, LiveLlmCredentials creds) throws IOException {

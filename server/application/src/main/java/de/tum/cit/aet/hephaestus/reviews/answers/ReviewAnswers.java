@@ -47,7 +47,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -218,19 +217,13 @@ public class ReviewAnswers {
         var whole = captured.sources.keySet().stream()
                 .filter(source -> read.get(source.value()) == Answer.Read.WHOLE && captured.whole(source))
                 .toList();
+        boolean claimsAbsence = result.findings().stream().anyMatch(problem -> problem.missing() != null);
         var required = captured.sources.entrySet().stream()
-                .filter(entry -> entry.getValue() != ReadNeed.OPTIONAL
-                        || (result.outcome() == ResultOutcome.COULD_NOT_DETERMINE
-                                && catalogs.current()
-                                        .source(entry.getKey())
-                                        .map(source -> source.appliesTo(
-                                                assignment.item().kind().value()))
-                                        .orElse(false)
-                                && captured.evidence.availableSources().contains(entry.getKey())))
+                .filter(entry -> entry.getValue() != ReadNeed.OPTIONAL)
                 .map(Map.Entry::getKey)
+                .filter(source -> claimsAbsence || !source.equals(TREE))
                 .toList();
-        if (result.outcome() != ResultOutcome.NOT_MET
-                || result.findings().stream().anyMatch(p -> p.missing() != null)) {
+        if (result.outcome() != ResultOutcome.NOT_MET || claimsAbsence) {
             for (var source : required)
                 if (!whole.contains(source)) errors.add("Read all of " + source.value() + " before making this claim.");
         }
@@ -578,10 +571,8 @@ public class ReviewAnswers {
     }
 
     private @Nullable Map<String, String> workflowDigests(@Nullable JsonNode capture, String practice) {
-        if (capture == null) return null;
-        var encoded = capture.path("program").path("files").path(ReviewInputFiles.FILE);
-        if (!encoded.isString()) return null;
-        var program = mapper.readTree(Base64.getDecoder().decode(encoded.asString()));
+        var program = ReviewInputFiles.fromCapture(mapper, capture);
+        if (program == null) return null;
         for (var entry : program.path("practices")) {
             if (!practice.equals(entry.path("key").asString())) continue;
             var workflows = program.path("workflows");
