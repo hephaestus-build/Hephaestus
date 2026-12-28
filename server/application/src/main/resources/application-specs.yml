@@ -62,8 +62,6 @@ hephaestus:
     runtime:
         webhook:
             enabled: false
-    workspace:
-        init-default: false
 springdoc:
     # The one profile whose entire job is to publish the description. Everywhere else it defaults off
     # (see application.yml) because the security carve-out that lets this profile scrape it without a

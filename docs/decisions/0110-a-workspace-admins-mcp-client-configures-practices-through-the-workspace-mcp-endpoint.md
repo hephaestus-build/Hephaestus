@@ -873,3 +873,11 @@ The tools `list_team_projects`, `set_team_review_setup` and `remove_team_review_
 ## Update — 2026-12-28: the tools list the calls of a review
 
 A review program now makes calls to workflows and agents ([ADR 0203](0203-a-review-is-one-workflow-file-and-the-server-refuses-only-rights-identity-shape-and-false-quotes.md)). `list_review_steps` is now `list_review_calls`, and `get_review_step` is now `get_review_call`. The access rules of the update of 27 December stay.
+
+## Update — 2026-12-28: the workspace MCP endpoint offers practice permissions
+
+No tool offered or accepted `plans:read` or `plans:draft`. This update withdraws both permissions.
+Every tool on the endpoint serves practices, and a client with a practice grant can list them.
+Each call still checks the scope that the tool requires.
+
+Before adding a plan tool, give it a separate permission and limit its listing to clients that have a plan grant.

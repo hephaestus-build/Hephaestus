@@ -1173,14 +1173,6 @@ export const zExportStatus = z.object({
 });
 
 /**
- * Feature flags evaluated for the current user
- */
-export const zFeatureFlags = z.object({
-	PAGE_EXPERIENCE_METRICS: z.boolean(),
-	PAGE_TOOLS: z.boolean(),
-});
-
-/**
  * Who produced a record, as an administrator sees it; absent once the account is erased.
  */
 export const zFeedbackAccountRef = z.object({

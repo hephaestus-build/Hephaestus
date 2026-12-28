@@ -93,7 +93,7 @@ for (const resource of resources) {
 			// except the explicitly authorized synthetic auth/cookie/origin differences.
 			const explicit = structuredClone(production);
 			const hephaestus = asRecord(explicit.hephaestus, "hephaestus");
-			asRecord(hephaestus.workspace, "workspace")["creation-policy"] = "ADMIN_ONLY";
+			hephaestus.workspace = { "creation-policy": "ADMIN_ONLY" };
 			hephaestus.llm = {
 				egress: { "allow-loopback": `\${HEPHAESTUS_LLM_EGRESS_ALLOW_LOOPBACK:false}` },
 			};

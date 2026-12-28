@@ -11,7 +11,6 @@ import type {
 	AccountAiChoiceRequest,
 	Contributor,
 	EmailStatus,
-	FeatureFlags,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	PersonalAiReadiness,
@@ -170,12 +169,6 @@ export const handlers = [
 	http.get("*/user", () => HttpResponse.json(currentUser)),
 	// The app chrome reads these on every signed-in page. The defaults describe an instance with
 	// nothing configured and nothing waiting; a test of one of these surfaces installs its own answer.
-	http.get("*/user/features", () =>
-		HttpResponse.json({
-			PAGE_EXPERIENCE_METRICS: false,
-			PAGE_TOOLS: false,
-		} satisfies FeatureFlags),
-	),
 	http.get("*/admin/product-feedback", () =>
 		HttpResponse.json({
 			content: [],

@@ -587,28 +587,13 @@ hephaestus:
         from-name: ${HEPHAESTUS_EMAIL_FROM_NAME:Hephaestus}
         reply-to: ${HEPHAESTUS_EMAIL_REPLY_TO:}
 
-    # PAT-mode bootstrap for local dev. init-default only gates PAT workspace creation.
-    # creation-policy decides who creates workspaces, including through a GitHub App installation.
-    # GitHubDefaultWorkspace and GitLabDefaultWorkspace check the settings for each tool.
     workspace:
         creation-policy: ${HEPHAESTUS_WORKSPACE_CREATIONPOLICY:ADMIN_ONLY}
-        init-default: true
-        default:
-            login: ${GITHUB_PAT_LOGIN:hephaestus-build}
-            token: ${GITHUB_PAT:}
-            repositories-to-monitor:
-                - hephaestus-build/Hephaestus
-                - ls1intum/Artemis
-        init-gitlab-default: ${GITLAB_WORKSPACE_INIT_DEFAULT:false}
-        gitlab-default:
-            login: ${GITLAB_GROUP_PATH:}
-            token: ${GITLAB_PAT:}
-            server-url: ${GITLAB_SERVER_URL:}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # FEATURE FLAGS (operational / development toggles)
     # ═══════════════════════════════════════════════════════════════════════════
-    # CONFIG-backed feature flags evaluated by FeatureFlagService.
+    # Deployment switches for the web app and server.
     # Each flag names its own short env var. The long relaxed-binding form
     # (HEPHAESTUS_FEATURES_FLAGS_<FLAG>) also reaches these keys and wins when both are set.
     # Pinned by FeatureFlagEnvBindingTest.

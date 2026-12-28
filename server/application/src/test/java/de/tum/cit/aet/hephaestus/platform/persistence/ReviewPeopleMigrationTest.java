@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 class ReviewPeopleMigrationTest {
     @Test
     void shouldEndAnOpenReviewWithoutDiscardingItsSavedResultOrInventingWorkflowFacts() throws Exception {
-        String changelog = "20261228154417-feat-review-call-journal.xml";
+        String changelog = "-feat-review-call-journal.xml";
         var database = PracticeMigrationFixture.historyBefore("prod", changelog);
         NativePracticeFixture.seed(database, "result-parent.sql");
         PracticeMigrationFixture.execute(
