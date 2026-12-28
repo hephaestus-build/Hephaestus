@@ -247,7 +247,7 @@ function AdminProductFeedbackPage() {
 				title="Reports"
 				description={
 					emailStatus.data?.configured === false
-						? "Email is unavailable. Check the sidebar for new reports. Resolving a report does not notify the sender."
+						? "Email is unavailable. The account button shows how many reports are waiting. Resolving a report does not notify the sender."
 						: "Resolving a report does not notify the sender."
 				}
 			>
@@ -266,7 +266,11 @@ function AdminProductFeedbackPage() {
 					/>
 					<ResultCount
 						total={feedbackQuery.data?.totalElements}
-						noun={["piece of feedback", "pieces of feedback"]}
+						noun={
+							status === "OPEN"
+								? ["report waiting", "reports waiting"]
+								: ["piece of feedback", "pieces of feedback"]
+						}
 						hasFilter={status !== "ALL"}
 					/>
 				</div>

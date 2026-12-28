@@ -207,7 +207,9 @@ export const AccountMenu = meta.story({
 export const AccountMenuInstanceAdmin = meta.story({
 	args: { session: "signed-in", isAppAdmin: true, waitingReports: 3 },
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Account/u }));
+		const account = canvas.getByRole("button", { name: /^Account, .*3 reports waiting$/u });
+		await expect(within(account).getByText("3", { exact: true })).toBeVisible();
+		await userEvent.click(account);
 		const administration = within(await screen.findByRole("menu")).getByRole("menuitem", {
 			name: /Instance administration\s*, 3 reports waiting/u,
 		});

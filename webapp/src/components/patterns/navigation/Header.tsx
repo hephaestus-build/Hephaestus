@@ -90,6 +90,9 @@ export default function Header({
 	onRetrySession,
 }: HeaderProps) {
 	const initials = getInitials(name, username);
+	const waitingFeedback =
+		isAppAdmin && waitingReports > 0 ? reportsWaiting(waitingReports) : undefined;
+	const waitingNumber = waitingReports > 99 ? "99+" : waitingReports;
 	const openingGetStarted = useRef(false);
 	const hasWorkspace = Boolean(workspaceSlug);
 	const badge = resolveHeaderBadge(version, environmentName, isProduction);
@@ -211,8 +214,8 @@ export default function Header({
 							>
 								<DropdownMenuTrigger
 									// The initials show when there is no picture, so the name holds them too (WCAG 2.5.3).
-									aria-label={`Account, ${initials}`}
-									render={<Button variant="ghost" size="icon" shape="pill" />}
+									aria-label={`Account, ${initials}${waitingFeedback ? `, ${waitingFeedback}` : ""}`}
+									render={<Button className="relative" variant="ghost" size="icon" shape="pill" />}
 								>
 									<Avatar className="hover:brightness-90">
 										<AvatarImage
@@ -221,6 +224,15 @@ export default function Header({
 										/>
 										<AvatarFallback>{initials}</AvatarFallback>
 									</Avatar>
+									{waitingFeedback && (
+										<Badge
+											variant="destructive"
+											className="pointer-events-none absolute -end-1 top-0 h-4 min-w-4 justify-center px-1 text-[10px]"
+											aria-hidden
+										>
+											{waitingNumber}
+										</Badge>
+									)}
 								</DropdownMenuTrigger>
 								<DropdownMenuContent
 									className="w-60"
@@ -275,10 +287,10 @@ export default function Header({
 										>
 											<ShieldCheck aria-hidden />
 											<span>{PAGE_LABELS["instance-administration"]}</span>
-											{waitingReports > 0 && (
+											{waitingFeedback && (
 												<Badge variant="secondary" className="ms-auto">
-													<span aria-hidden>{waitingReports > 99 ? "99+" : waitingReports}</span>
-													<span className="sr-only">, {reportsWaiting(waitingReports)}</span>
+													<span aria-hidden>{waitingNumber}</span>
+													<span className="sr-only">, {waitingFeedback}</span>
 												</Badge>
 											)}
 										</DropdownMenuItem>
