@@ -1,45 +1,9 @@
-/**
- * Opens every story of a built Storybook in a plain frame, as the Storybook interface and Chromatic
- * do, and fails when a story's play or render throws there. The story tests run the same plays in
- * Vitest, which renders inside React's `act`; this check keeps the two from drifting apart (#5911).
- *
- *   node scripts/check-story-plays.ts <storybook-static> [--concurrency 6] [--only <id-substring>]
- *
- * The check reads each story's size first: the `viewport` global, or the `defaultViewport` parameter,
- * else 1440 × 900, the width Chromatic captures. Each worker keeps one document per size and switches
- * stories inside it, as the Storybook interface does. At each switch the frame compares the page with
- * the page before its first story. A story that left something behind costs the next one a new
- * document, and the report names both.
- *
- * Code that a page loads on first use runs only once in a document. So some stories open a second time,
- * in a new document, and both attempts must pass: one story for each file that the page loaded after
- * a story began to render, each story of a shared component that opens an overlay, and the narrowest such
- * story of each other file (`coldStories`).
- *
- * Each story that fails opens once more after the others, alone, in a new browser context. The report
- * shows both attempts. The second one never clears the first.
- *
- * The accessibility scan stays off here, because the story tests own its result.
- *
- * Run it in the pinned browser image: `node scripts/ci-browser.ts node scripts/check-story-plays.ts …`.
- */
-import { once } from "node:events";
-import { createReadStream, existsSync, globSync, statSync } from "node:fs";
-import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import {
-	type Browser,
-	type BrowserContext,
-	chromium,
-	type ConsoleMessage,
-	type Page,
-	type Request,
-	type Response,
-} from "playwright";
+import type { Browser, BrowserContext, ConsoleMessage, Page, Request, Response } from "playwright";
 
-import { asArray, asRecord, asString, isRecord, readJsonFileSync } from "./lib/json.ts";
+import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 
 export interface Size {
 	width: number;
@@ -141,19 +105,17 @@ export function failures(firstPass: readonly Result[], rerun: readonly Result[])
 }
 
 /** Check the generated index so inherited tags and per-story exclusions both count. */
-export function storyIds(index: unknown, sourceFiles: string[]): string[] {
+export function assertStoryIndex(index: unknown, sourceFiles: string[]): void {
 	const missing = new Set(sourceFiles);
 	const entries = asRecord(asRecord(index, "index.json").entries, "index.json entries");
 	const docs = new Set<string>();
 	const visible = new Map<string, string>();
-	const stories: string[] = [];
 	for (const [key, value] of Object.entries(entries)) {
 		const entry = asRecord(value, key);
 		const id = asString(entry.id, `${key} id`);
 		const tags = asArray(entry.tags, `${key} tags`);
 		const title = asString(entry.title, `${key} title`);
 		if (entry.type === "story") {
-			stories.push(id);
 			missing.delete(asString(entry.importPath, `${key} importPath`).replace(/^\.\//u, ""));
 			for (const tag of ["dev", "autodocs", "test"]) {
 				if (!tags.includes(tag)) {
@@ -173,55 +135,6 @@ export function storyIds(index: unknown, sourceFiles: string[]): string[] {
 			throw new Error(`No Autodocs page for ${title} (${id}).`);
 		}
 	}
-	return stories;
-}
-
-const CONTENT_TYPES: Readonly<Record<string, string>> = {
-	".css": "text/css",
-	".html": "text/html",
-	".ico": "image/x-icon",
-	".js": "text/javascript",
-	".json": "application/json",
-	".mjs": "text/javascript",
-	".png": "image/png",
-	".svg": "image/svg+xml",
-	".woff": "font/woff",
-	".woff2": "font/woff2",
-};
-
-async function serve(root: string): Promise<{ server: Server; origin: string }> {
-	const server = createServer((request, response) => {
-		const { pathname } = new URL(request.url ?? "/", "http://127.0.0.1");
-		let file = path.join(root, decodeURIComponent(pathname));
-		if (file !== root && !file.startsWith(root + path.sep)) {
-			response.writeHead(403).end();
-			return;
-		}
-		if (existsSync(file) && statSync(file).isDirectory()) {
-			file = path.join(file, "index.html");
-		}
-		if (!existsSync(file)) {
-			response.writeHead(404).end();
-			return;
-		}
-		// MSW registers its worker from the root of the Storybook.
-		response.writeHead(200, {
-			"content-type": CONTENT_TYPES[path.extname(file)] ?? "application/octet-stream",
-			"service-worker-allowed": "/",
-			// A built asset has its hash in its name, so a second document reads it from the browser's cache.
-			...(file.startsWith(path.join(root, "assets") + path.sep)
-				? { "cache-control": "public, max-age=31536000, immutable" }
-				: {}),
-		});
-		createReadStream(file).pipe(response);
-	});
-	server.listen(0, "127.0.0.1");
-	await once(server, "listening");
-	const address = server.address();
-	if (!isRecord(address) || typeof address.port !== "number") {
-		throw new Error("The static server has no port");
-	}
-	return { server, origin: `http://127.0.0.1:${address.port}` };
 }
 
 /** What the frame saw of one Storybook channel event, reduced to what the check needs. */
@@ -936,7 +849,7 @@ async function runStory(
 }
 
 /** The document of one story. The accessibility scan stays off: the story tests own its result. */
-const storyUrl = (origin: string, id: string) =>
+export const storyUrl = (origin: string, id: string) =>
 	`${origin}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story&globals=a11y.manual:!true`;
 
 export interface Story {
@@ -1106,9 +1019,7 @@ async function readStories(
 
 export interface Pass {
 	results: Result[];
-	/** The stories that opened again on a cold page, with the reason. */
 	cold: ReadonlyMap<Story, string>;
-	coldSeconds: number;
 	documents: number;
 	/** What the stories left on the page, and the stories that found it there. */
 	leftovers: Leftover[];
@@ -1120,29 +1031,6 @@ interface Leftover {
 	/** The story that found them. */
 	before: string;
 	marks: readonly string[];
-}
-
-const MOST_REASONS = 10;
-
-/** The most frequent marks first, so that a mark which a tool adds to every story stands at the top. */
-export function describeLeftovers(leftovers: readonly Leftover[]): string {
-	const found = new Map<string, string[]>();
-	for (const { after, before, marks } of leftovers) {
-		for (const mark of marks) {
-			found.set(mark, [...(found.get(mark) ?? []), `${after} (found by ${before})`]);
-		}
-	}
-	const reasons = [...found].toSorted(([, a], [, b]) => b.length - a.length);
-	const lines = reasons
-		.slice(0, MOST_REASONS)
-		.map(
-			([mark, stories]) =>
-				`  ${stories.length} times: ${mark}, first left by ${stories.slice(0, 3).join(", ")}`,
-		);
-	if (reasons.length > MOST_REASONS) {
-		lines.push(`  and ${reasons.length - MOST_REASONS} other marks`);
-	}
-	return `Opened ${leftovers.length} new documents because a story left something behind:\n${lines.join("\n")}`;
 }
 
 const sizeKey = ({ width, height }: Size) => `${width}x${height}`;
@@ -1189,7 +1077,6 @@ export async function checkAll(
 		}
 	});
 	const cold = coldStories(visited);
-	const coldStart = performance.now();
 	await drain([...cold.keys()], async (frames, story) => {
 		const { result } = await openStory(frames, origin, story, false, budgets);
 		results.set(story.id, result);
@@ -1197,7 +1084,6 @@ export async function checkAll(
 	return {
 		results: [...results.values()].toSorted((a, b) => a.id.localeCompare(b.id)),
 		cold,
-		coldSeconds: Math.round((performance.now() - coldStart) / 1000),
 		documents,
 		leftovers,
 	};
@@ -1228,93 +1114,15 @@ const attempt = ({ outcome, detail }: Result) => `${outcome}${detail === "" ? ""
 export const describeResult = (result: Failure) =>
 	`  ${result.id} (${result.size.width} × ${result.size.height}): ${result.repeat}; first: ${attempt(result)}; again: ${result.again === undefined ? "not opened" : attempt(result.again)}${result.after === undefined ? "" : `; ran after: ${result.after.join(", ")}`}`;
 
-/** Affected stories use the same rules as the full catalog. */
+/** Affected stories must pass in every document that opened them. */
 export async function checkStoryFailures(
 	openContext: OpenContext,
 	origin: string,
 	ids: readonly string[],
 	concurrency: number,
-	report: (pass: Pass) => void = () => undefined,
 ): Promise<Failure[]> {
 	const pass = await checkAll(openContext, origin, ids, concurrency);
-	report(pass);
 	const failed = pass.results.filter(({ outcome }) => outcome !== "passed");
 	const known = failed.filter(({ outcome }) => outcome !== "unknown-size");
 	return failures(pass.results, await checkAgain(openContext, origin, known));
-}
-
-async function main(args: readonly string[]): Promise<number> {
-	const [staticDir] = args;
-	if (staticDir === undefined) {
-		throw new Error(
-			"usage: node scripts/check-story-plays.ts <storybook-static> [--concurrency 6] [--only <id-substring>]",
-		);
-	}
-	const option = (name: string) => {
-		const index = args.indexOf(name);
-		return index === -1 ? undefined : args[index + 1];
-	};
-	// More pages than the four cores of a hosted runner, because a page often waits for a timer or a file.
-	const concurrency = Number(option("--concurrency") ?? "6");
-	const only = option("--only") ?? "";
-	const root = path.resolve(staticDir);
-	const files = globSync("src/**/*.stories.{ts,tsx}", {
-		cwd: path.resolve(import.meta.dirname, "../webapp"),
-	}).map((file) => file.replaceAll("\\", "/"));
-	const ids = storyIds(readJsonFileSync(path.join(root, "index.json")), files).filter((id) =>
-		id.includes(only),
-	);
-	if (ids.length === 0) {
-		throw new Error(`No story to open: the index, --only "${only}" selects none.`);
-	}
-	const { server, origin } = await serve(root);
-	const browser = await chromium.launch();
-	try {
-		const started = Date.now();
-		const coldReasons = new Set<string>();
-		const failed = await checkStoryFailures(
-			playwrightContexts(browser),
-			origin,
-			ids,
-			concurrency,
-			({ results, cold, coldSeconds, documents, leftovers }) => {
-				console.log(
-					`Expected ${ids.length} stories from the index, ran ${results.length}, in ${documents} documents.`,
-				);
-				if (results.length !== ids.length) {
-					throw new Error("The check did not run every story of the index.");
-				}
-				const reasons = [...cold].map(([{ id }, reason]) => `  ${id}: ${reason}`);
-				console.log(
-					`Opened ${cold.size} of them again on a cold page, in ${coldSeconds} s:\n${reasons.join("\n")}`,
-				);
-				for (const reason of cold.values()) {
-					coldReasons.add(reason);
-				}
-				if (leftovers.length > 0) {
-					console.log(describeLeftovers(leftovers));
-				}
-			},
-		);
-		console.log(`${failed.length} failed, in ${Math.round((Date.now() - started) / 1000)} s.`);
-		if (failed.length > 0) {
-			console.error(
-				`These stories fail in a plain Storybook frame:\n${failed.map(describeResult).join("\n")}`,
-			);
-			return 1;
-		}
-		// Only stories that passed can open a cold page, so this says nothing about a run with failures.
-		if (only === "" && !coldReasons.has(SHARED_OVERLAY)) {
-			console.error("No shared component opened an overlay, so the check no longer sees overlays.");
-			return 1;
-		}
-		return 0;
-	} finally {
-		await browser.close();
-		server.close();
-	}
-}
-
-if (import.meta.main) {
-	process.exitCode = await main(process.argv.slice(2));
 }

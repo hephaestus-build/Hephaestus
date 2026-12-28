@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createContext, runInContext } from "node:vm";
 
-import type { LifecycleEvent, OpenContext } from "./check-story-plays.ts";
+import type { LifecycleEvent, OpenContext } from "./story-frames.ts";
 import {
 	checkRenders,
 	comparedCommits,

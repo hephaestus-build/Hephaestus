@@ -534,7 +534,6 @@ export default defineConfig({
 			]),
 			"ci:extension": run(["vp run ci:extension:static", "vp run verification:extension-build"]),
 			// The built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
-			"ci:webapp-story-plays": run("node scripts/check-story-plays.ts webapp/storybook-static"),
 
 			// Scoped selections for check:affected
 			"affected:agents": group([

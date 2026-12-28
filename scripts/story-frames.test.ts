@@ -8,7 +8,6 @@ import {
 	awaitOutcome,
 	checkAgain,
 	checkAll,
-	describeLeftovers,
 	coldStories,
 	DEFAULT_SIZE,
 	describeFailure,
@@ -25,11 +24,11 @@ import {
 	type Result,
 	type Story,
 	type Trace,
-	storyIds,
+	assertStoryIndex,
 	type ViewportRequest,
 	viewportSize,
 	WATCHED_EVENTS,
-} from "./check-story-plays.ts";
+} from "./story-frames.ts";
 
 const OPTIONS = {
 	reflow: { name: "Reflow (320px)", styles: { width: "320px", height: "568px" } },
@@ -94,23 +93,20 @@ await test("every story is visible in the sidebar and Autodocs and runs in tests
 	};
 	const docs = { ...example, id: "button--docs", type: "docs" };
 	const keyboard = { ...example, id: "button--keyboard" };
-	assert.deepEqual(storyIds({ entries: { example, keyboard, docs } }, files), [
-		example.id,
-		keyboard.id,
-	]);
+	assert.doesNotThrow(() => assertStoryIndex({ entries: { example, keyboard, docs } }, files));
 	assert.throws(
-		() => storyIds({ entries: { example, docs: { ...docs, title: "Icon" } } }, files),
+		() => assertStoryIndex({ entries: { example, docs: { ...docs, title: "Icon" } } }, files),
 		/No Autodocs page for Button/u,
 	);
 	for (const tag of example.tags) {
 		const excluded = { ...keyboard, tags: keyboard.tags.filter((entry) => entry !== tag) };
-		assert.throws(() => storyIds({ entries: { example, excluded, docs } }, files), {
+		assert.throws(() => assertStoryIndex({ entries: { example, excluded, docs } }, files), {
 			message: `Story button--keyboard is missing the "${tag}" tag.`,
 		});
 	}
-	assert.throws(() => storyIds({ entries: [] }, files), /JSON object/u);
+	assert.throws(() => assertStoryIndex({ entries: [] }, files), /JSON object/u);
 	assert.throws(
-		() => storyIds({ entries: { example, docs } }, [...files, "src/ignored.stories.tsx"]),
+		() => assertStoryIndex({ entries: { example, docs } }, [...files, "src/ignored.stories.tsx"]),
 		/No story in the index for src\/ignored\.stories\.tsx/u,
 	);
 });
@@ -780,20 +776,4 @@ await test("each second attempt opens alone, in a new browser context", async ()
 	assert.ok(results.every(({ outcome }) => outcome === "passed"));
 	assert.deepEqual(visits(), ["open a 1440", "open b 1440"]);
 	assert.equal(new Set(contexts()).size, 2);
-});
-
-void test("the report names the most frequent mark first, with the stories that left it", () => {
-	const everywhere = '<div id="new-tool-layer"> in <body>';
-	const report = describeLeftovers([
-		{ after: "z", before: "a", marks: ['<body> style="color: red"'] },
-		...["b", "c", "d", "e"].map((after) => ({ after, before: "next", marks: [everywhere] })),
-	]);
-	assert.equal(
-		report,
-		[
-			"Opened 5 new documents because a story left something behind:",
-			`  4 times: ${everywhere}, first left by b (found by next), c (found by next), d (found by next)`,
-			'  1 times: <body> style="color: red", first left by z (found by a)',
-		].join("\n"),
-	);
 });
