@@ -25,9 +25,7 @@ describe("currentnessCopy", () => {
 
 		expect(copy?.badge).toBe("Unverified result");
 		expect(copy?.note).toBe("We cannot verify what this result was based on.");
-		expect(copy?.description).toMatch(
-			/^The record of what this result was based on is missing/u,
-		);
+		expect(copy?.description).toMatch(/^The record of what this result was based on is missing/u);
 	});
 
 	it("says that the work could not be read, and the time of the work it is based on, when the work is unreadable", () => {

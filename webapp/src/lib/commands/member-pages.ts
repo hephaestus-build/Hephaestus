@@ -130,7 +130,12 @@ export function memberEntries({
 					tab: "Workspace",
 					view: "workspace",
 					link: linkOptions({ ...practices, search: { view: "workspace" } }),
-					keywords: ["workspace practices", "practices across the workspace", "results", "observations"],
+					keywords: [
+						"workspace practices",
+						"practices across the workspace",
+						"results",
+						"observations",
+					],
 				},
 				...(isAdmin ? admin.practiceSetup : []),
 			],

@@ -40,11 +40,7 @@ export const SearchWithClear = meta.story({
 	args: { variant: "soft" },
 	globals: { viewport: { value: "reflow" } },
 	render: ({ variant }) => (
-		<SearchInput
-			variant={variant}
-			aria-label="Search results"
-			placeholder="Search results"
-		/>
+		<SearchInput variant={variant} aria-label="Search results" placeholder="Search results" />
 	),
 	play: async ({ canvas, userEvent }) => {
 		const group = canvas.getByRole("group");

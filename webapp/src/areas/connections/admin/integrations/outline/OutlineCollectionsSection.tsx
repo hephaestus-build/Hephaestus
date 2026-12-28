@@ -205,9 +205,9 @@ export function OutlineCollectionsSection({
 					/>
 					<CardDescription>
 						Documents in mirrored collections are kept in sync, and Hephaestus can use them in its
-						answers to every member of this workspace. A review of a document records its
-						results on the author’s Practices page. Hephaestus writes no feedback about a
-						document and posts nothing in Outline. Pausing a collection{" "}
+						answers to every member of this workspace. A review of a document records its results on
+						the author’s Practices page. Hephaestus writes no feedback about a document and posts
+						nothing in Outline. Pausing a collection{" "}
 						<strong>freezes syncing but keeps its documents</strong>
 						{". "}Removing it <strong>erases every mirrored document</strong> from Hephaestus.
 					</CardDescription>

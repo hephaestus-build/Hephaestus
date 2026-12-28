@@ -136,7 +136,8 @@ public class PracticePageFeedbackService {
                 .filter(piece -> !shown.containsKey(piece.getId()))
                 .forEach(piece -> {
                     var copy = Objects.requireNonNull(copies.cards().get(piece.getId()));
-                    if (itemId != null && !Long.toString(itemId).equals(copy.item().id())) return;
+                    if (itemId != null
+                            && !Long.toString(itemId).equals(copy.item().id())) return;
                     shown.put(
                             piece.getId(),
                             new PracticePageCopyOnlyDTO(

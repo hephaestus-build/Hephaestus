@@ -166,8 +166,8 @@ export function SilentModeCard({
 						<DialogDescription>
 							Hephaestus will stop sending feedback, replies, reactions, and messages to GitHub,
 							GitLab, and Slack across all workspaces. It will also stop sending email. Reviews will
-							still use AI budgets and save results. Hephaestus will never post feedback
-							withheld during silent mode.
+							still use AI budgets and save results. Hephaestus will never post feedback withheld
+							during silent mode.
 						</DialogDescription>
 					</DialogHeader>
 					<Field>

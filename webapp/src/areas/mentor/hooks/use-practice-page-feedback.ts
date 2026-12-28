@@ -5,7 +5,12 @@ import {
 	getOwnFeedbackResponseOptions,
 	getOwnPracticePageFeedbackOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { PracticePageFeedback,FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
+import type {
+	PracticePageFeedback,
+	FeedbackResponse,
+	FeedbackResponseRequest,
+	GroupRef,
+} from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
@@ -22,7 +27,7 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
 export interface PracticePageFeedbackRequest {
-	itemId?:string;
+	itemId?: string;
 	workspaceSlug: string;
 	groups: GroupRef[];
 	/**
@@ -145,8 +150,11 @@ export function usePracticePageFeedback({
 	};
 	const [lastWrite, setLastWrite] = useState<WriteFrom>();
 	const feedbackQuery = useQuery({
-		...getOwnPracticePageFeedbackOptions({ path: { workspaceSlug },query:itemId === undefined ? undefined : {itemId} }),
-		gcTime:itemId===undefined ? undefined:0,
+		...getOwnPracticePageFeedbackOptions({
+			path: { workspaceSlug },
+			query: itemId === undefined ? undefined : { itemId },
+		}),
+		gcTime: itemId === undefined ? undefined : 0,
 		enabled,
 	});
 	const pageCards = feedbackQuery.data ?? [];

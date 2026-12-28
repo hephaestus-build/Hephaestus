@@ -171,9 +171,7 @@ export const TraceLoading = meta.story({
 	args: { trace: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas, first.practiceName).getByText("Met")).toBeVisible();
-		await expect(
-			canvas.getByText("Loading what each result says and its feedback."),
-		).toBeVisible();
+		await expect(canvas.getByText("Loading what each result says and its feedback.")).toBeVisible();
 	},
 });
 

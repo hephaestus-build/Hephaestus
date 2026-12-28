@@ -36,8 +36,7 @@ export const COVERAGE_MARK_DEFS = {
 		label: "Not reviewed",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
-		description:
-			"The review ended before any practice here was reviewed. This is not a result.",
+		description: "The review ended before any practice here was reviewed. This is not a result.",
 	},
 	WITHHELD: {
 		label: "Withheld",

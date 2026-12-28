@@ -60,8 +60,7 @@ const VERDICTS: Partial<Record<string, string>> = {
 	running: "This review remains open and has recorded 2 results so far.",
 	complete:
 		"This review completed after 9 min, and the one listed piece of feedback reached the developer.",
-	failed:
-		"This review failed after 9 min and recorded 1 result, with no feedback listed here.",
+	failed: "This review failed after 9 min and recorded 1 result, with no feedback listed here.",
 	"timed-out": "This review failed after 20 min with nothing recorded.",
 	cancelled: "This review was cancelled after 1 min with nothing recorded.",
 	"no-review-listed": "This trace lists no review, so it cannot tell what a review did.",

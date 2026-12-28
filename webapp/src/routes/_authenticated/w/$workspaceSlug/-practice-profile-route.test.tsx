@@ -718,9 +718,7 @@ describe("practice profile route", () => {
 		await screen.findByText("No results match your filters", undefined, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
 		const cards = await screen.findByRole("tabpanel", { name: /^Feedback/u });
-		fireEvent.click(
-			await within(cards).findByRole("button", { name: /^Open the result on /u }),
-		);
+		fireEvent.click(await within(cards).findByRole("button", { name: /^Open the result on /u }));
 
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
 		expect(router.state.location.search.observation).toBe(observation.id);

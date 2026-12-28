@@ -393,9 +393,13 @@ export const TwoOfThreeClean = meta.story({
 		).toStrictEqual([false, false, false, true, true]);
 		// The registry's icons in its tones, the same the profile and the admin pages draw, with no
 		// ground behind them.
-		await expect(
-			markers.map((marker) => marker.classList.contains("text-destructive")),
-		).toStrictEqual([true, true, true, false, false]);
+		await expect(markers.map((marker) => marker.classList.contains("text-warning"))).toStrictEqual([
+			true,
+			true,
+			true,
+			false,
+			false,
+		]);
 		await expect(markers.map((marker) => marker.classList.contains("text-success"))).toStrictEqual([
 			false,
 			false,

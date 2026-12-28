@@ -150,8 +150,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
         return new Selection(where.toString(), params, heldRuns);
     }
 
-    private static void addResultFilters(
-            StringBuilder where, Map<String, Object> params, ReviewFilterParams filter) {
+    private static void addResultFilters(StringBuilder where, Map<String, Object> params, ReviewFilterParams filter) {
         where.append(" AND q.audience='OPERATIONAL'");
         if (filter.outcome() == null
                 && filter.severity() == null

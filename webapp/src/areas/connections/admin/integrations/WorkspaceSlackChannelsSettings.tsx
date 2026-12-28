@@ -156,8 +156,8 @@ export function WorkspaceSlackChannelsSettings({
 						<strong>never into the channel</strong>. Each monitored channel gets a{" "}
 						<strong>visible announcement</strong> in the channel, and any member can{" "}
 						<strong>opt out</strong> from the app’s Home tab. Removing a channel{" "}
-						<strong>permanently erases</strong> the messages collected from it, and the results
-						and feedback that came from them.
+						<strong>permanently erases</strong> the messages collected from it, and the results and
+						feedback that came from them.
 					</CardDescription>
 					{hasSlackConnection && (
 						<CardAction>
