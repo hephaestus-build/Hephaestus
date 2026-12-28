@@ -4,8 +4,8 @@ import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReviewResult, ReviewSummary } from "@/api/types.gen";
-import { practiceReviewTiming } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
+	practiceReviewTiming,
 	resultDetail,
 	reviewDetailCompleted,
 	reviewFeedback,
@@ -608,7 +608,7 @@ describe("practice review list routes", () => {
 		await userEvent.click(activity);
 		await screen.findByRole("region", { name: "Review time" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("table", { name: "Practices by priority" }, ROUTE_RENDER_WAIT);
-		expect(timingRequests).toHaveLength(1);
+		await waitFor(() => expect(timingRequests).toHaveLength(1));
 	});
 
 	it("sends the shared practice, group, range and review to the reviews endpoint", async () => {
