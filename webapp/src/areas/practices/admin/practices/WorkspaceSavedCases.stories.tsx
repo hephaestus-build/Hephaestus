@@ -50,7 +50,7 @@ export const Empty = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText(/Saving doesn’t start a test/u)).toBeVisible();
 		await expect(
-			canvas.getByText("Only you can see this. The workflow can’t read it."),
+			canvas.getByText("Only you can see your note. The workflow can’t read it."),
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Save work" })).toBeDisabled();
 		const itemUrl = "https://github.com/example/project/pull/12";

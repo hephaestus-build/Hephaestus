@@ -35,7 +35,7 @@ import {
 	setPracticeFeedbackMode,
 	setPracticeState,
 } from "@/api/sdk.gen";
-import type { FeedbackMode, Practice, PracticeVersion } from "@/api/types.gen";
+import type { FeedbackMode, Practice, PracticeVersion, PracticeWorkflow } from "@/api/types.gen";
 import {
 	PRACTICE_FEEDBACK_VIEWS,
 	type PracticeFeedbackView,
@@ -1264,6 +1264,16 @@ function PracticeSending({
 	);
 }
 
+function practiceVersions(admin: Practice, workflow: PracticeWorkflow | undefined) {
+	// The list omits the version status. Use the workflow’s status only for the same version.
+	const current =
+		[workflow?.current, workflow?.candidate].find(
+			(version) => version?.id === admin.currentVersion.id,
+		) ?? admin.currentVersion;
+	const candidate = workflow?.candidate ?? (admin.state === "DRAFT" ? current : undefined);
+	return { current, candidate };
+}
+
 function PracticeAdminPanel({
 	admin,
 	tab,
@@ -1284,11 +1294,7 @@ function PracticeAdminPanel({
 	const path = { workspaceSlug, practiceSlug: admin.slug };
 	const workflow = reads.workflow.isError ? undefined : reads.workflow.data;
 	const change = usePracticeChange(workspaceSlug);
-	const current =
-		[workflow?.current, workflow?.candidate].find(
-			(version) => version?.id === admin.currentVersion.id,
-		) ?? admin.currentVersion;
-	const candidate = workflow?.candidate ?? (admin.state === "DRAFT" ? current : undefined);
+	const { current, candidate } = practiceVersions(admin, workflow);
 	if (tab === "tests" && search.version === undefined && workflow === undefined) {
 		return (
 			<PracticePartState
