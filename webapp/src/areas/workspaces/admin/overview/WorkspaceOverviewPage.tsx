@@ -28,6 +28,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { memberEntries } from "@/lib/commands/member-pages";
+import { toUtcDayParam } from "@/lib/date-range-search";
 import { formatCapUsd } from "@/lib/money";
 import { entryLabel, PAGE_LABELS, type PageId } from "@/lib/navigation-labels";
 import { connectionNoticeTitle } from "@/lib/provider/connection-notice-title";
@@ -343,6 +344,10 @@ export function WorkspaceOverviewPage({
 	const pause = overview?.feedback?.pause;
 	const activity = overview?.reviewActivity;
 	const budget = overview?.models?.budget;
+	const recentStart = overview && new Date(overview.checkedAt);
+	if (recentStart) {
+		recentStart.setUTCDate(recentStart.getUTCDate() - 29);
+	}
 	const updates = overview?.practiceUpdates;
 	const updateCount = updates?.total ?? 0;
 	const steps = overviewSetupSteps(overview).filter(({ page }) => member || page !== "my-reviews");
@@ -484,7 +489,19 @@ export function WorkspaceOverviewPage({
 							id: label,
 							label,
 							icon,
-							link: link(page),
+							link:
+								page === "sent-feedback" && recentStart ? (
+									<Link
+										{...links.get(page)}
+										search={{
+											from: toUtcDayParam(recentStart),
+											to: toUtcDayParam(overview.checkedAt),
+											state: ["DELIVERED"],
+										}}
+									/>
+								) : (
+									link(page)
+								),
 							status:
 								value == null || issue ? (
 									<StatusBadge

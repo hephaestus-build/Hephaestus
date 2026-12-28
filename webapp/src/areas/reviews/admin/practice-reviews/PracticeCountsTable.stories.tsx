@@ -274,10 +274,7 @@ export const NeedsALookFirst = meta.story({
 	},
 });
 
-/**
- * A long name and a marker do not make a row taller: every row keeps one line, the name truncates
- * with the whole of it on hover, and the marker stays beside it.
- */
+/** A long name wraps in its cell, and the marker remains beside it. */
 export const LongNamesAndMarkers = meta.story({
 	args: {
 		state: readyReviewOverview({
@@ -295,13 +292,12 @@ export const LongNamesAndMarkers = meta.story({
 		practices: NeedsALookFirst.input.args.practices,
 	},
 	play: async ({ canvas }) => {
-		const rows = canvas.getAllByRole("row").slice(1);
-		const heights = new Set(rows.map((row) => Math.round(row.getBoundingClientRect().height)));
-		await expect(heights.size).toBe(1);
 		const name = canvas.getByText(/^Wiki pages and the architecture/u);
-		await expect(name).toHaveAttribute("title", expect.stringContaining("with every change"));
-		await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
-		// The marker sits on the name's line, not under it.
+		await expect(name).toBeVisible();
+		await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+		await expect(name.clientHeight).toBeGreaterThan(
+			Number.parseFloat(getComputedStyle(name).lineHeight),
+		);
 		const marker = canvas.getByText("Mostly does not apply").closest("[data-marker]");
 		await expect(marker?.parentElement).toBe(name.parentElement);
 	},
