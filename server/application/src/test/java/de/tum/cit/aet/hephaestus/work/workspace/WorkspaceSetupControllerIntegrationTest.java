@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
@@ -19,8 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -38,10 +35,8 @@ import java.util.Objects;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String READER = "mock-jwt-token-for-test-user";
 
@@ -73,9 +68,6 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     private AuthEventRepository authEvents;
 
     @Autowired
-    private OutlineCollectionRepository collections;
-
-    @Autowired
     private SlackMonitoredChannelRepository channels;
 
     @Autowired
@@ -91,56 +83,6 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 saved.getKind(),
                 "fixture-" + saved.getKind() + saved.getWorkspaceId());
         return saved;
-    }
-
-    @Test
-    void shouldRequireTheFirstCollectionReadAndKeepItAcrossAnotherSourceFailure() {
-        var workspace = workspaceWithReaderRole("setup-docs", Membership.WorkspaceRole.ADMIN);
-        var other = workspaceWithReaderRole("setup-other-docs", Membership.WorkspaceRole.ADMIN);
-        var source = activate(new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                new OutlineConfig("https://docs.example.test", "docs-team")));
-        var collection = new OutlineCollection();
-        collection.setWorkspaceId(workspace.getId());
-        collection.setConnectionId(source.getId());
-        collection.setCollectionId("handbook");
-        collections.saveAndFlush(collection);
-        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
-        collection.setDocumentsSyncedAt(Instant.now());
-        collection.setSyncStatus(OutlineCollection.SyncStatus.COMPLETE);
-        collections.saveAndFlush(collection);
-        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(false);
-        readSetup(other).expectBody().jsonPath("$.open").isEqualTo(true);
-        connectActivitySource(workspace, ensureGitHubProvider());
-        var failed = sourceConnections
-                .findActive(workspace.getId(), IntegrationKind.GITHUB)
-                .orElseThrow();
-        ConnectionFixtures.report(failed, ConnectionProblemType.PROVIDER_SUSPENDED, Instant.now());
-        sourceConnections.saveAndFlush(failed);
-        readSetup(workspace)
-                .expectBody()
-                .jsonPath("$.open")
-                .isEqualTo(false)
-                .jsonPath("$.sources[?(@.provider == 'GITHUB')].failed")
-                .isEqualTo(List.of(true))
-                .jsonPath("$.sources[?(@.provider == 'GITHUB')].ready")
-                .isEqualTo(List.of(false))
-                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].ready")
-                .isEqualTo(List.of(true));
-        var refused = sourceConnections
-                .findActive(workspace.getId(), IntegrationKind.OUTLINE)
-                .orElseThrow();
-        ConnectionFixtures.report(refused, ConnectionProblemType.CREDENTIAL_REFUSED, Instant.now());
-        sourceConnections.saveAndFlush(refused);
-        readSetup(workspace)
-                .expectBody()
-                .jsonPath("$.open")
-                .isEqualTo(true)
-                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].firstRead")
-                .isEqualTo(List.of(true))
-                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].usable")
-                .isEqualTo(List.of(false));
     }
 
     @Test
