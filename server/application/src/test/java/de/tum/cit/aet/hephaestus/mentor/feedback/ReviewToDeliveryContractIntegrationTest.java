@@ -2604,7 +2604,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .hasValueSatisfying(row -> {
                         assertThat(row.getState()).isEqualTo(ReviewItemState.WITHHELD);
                         assertThat(row.getReason()).isEqualTo(expected);
-                        assertThat(row.getResultId()).isNull();
                     });
             var result = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
                     review.workspaceId(), review.reviewId());

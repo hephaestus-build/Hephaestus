@@ -513,7 +513,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                         scan.id(),
                         null,
                         200,
-                        new ScanMembershipQueries.ItemFilter(null, null, null, null, null))
+                        new ScanMembershipQueries.ItemFilter(null, null, null, null))
                 .content();
     }
 

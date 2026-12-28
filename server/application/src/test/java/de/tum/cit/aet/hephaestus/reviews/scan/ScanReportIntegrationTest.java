@@ -586,7 +586,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 scan.getId(),
                 null,
                 20,
-                new ScanMembershipQueries.ItemFilter(null, null, null, null, null));
+                new ScanMembershipQueries.ItemFilter(null, null, null, null));
         assertThat(first.content())
                 .singleElement()
                 .isInstanceOfSatisfying(
@@ -602,14 +602,14 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 null,
                 20,
                 new ScanMembershipQueries.ItemFilter(
-                        null, null, null, null, scenario.file().getPath()));
+                        null, null, null, scenario.file().getPath()));
         assertThat(reportItems
                         .items(
                                 scan.getWorkspaceId(),
                                 scan.getId(),
                                 null,
                                 20,
-                                new ScanMembershipQueries.ItemFilter(null, null, null, null, "absent-file.java"))
+                                new ScanMembershipQueries.ItemFilter(null, null, null, "absent-file.java"))
                         .content())
                 .isEmpty();
         assertThat(removed.content())
@@ -680,7 +680,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 scan.getId(),
                                 null,
                                 20,
-                                new ScanMembershipQueries.ItemFilter(null, null, null, null, null))
+                                new ScanMembershipQueries.ItemFilter(null, null, null, null))
                         .content())
                 .hasSize(1);
         assertThat(reportItems
@@ -1541,7 +1541,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         scan.getId(),
                         null,
                         20,
-                        new ScanMembershipQueries.ItemFilter(null, null, null, null, null)))
+                        new ScanMembershipQueries.ItemFilter(null, null, null, null)))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(error -> assertThat(((ResponseStatusException) error)
                                 .getStatusCode()
@@ -1586,7 +1586,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 scan.getId(),
                                 null,
                                 20,
-                                new ScanMembershipQueries.ItemFilter(null, null, null, null, null))
+                                new ScanMembershipQueries.ItemFilter(null, null, null, null))
                         .content())
                 .isEmpty();
     }
@@ -1600,7 +1600,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var foreign =
                 data.scan(data.scenario(), ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
         var before = query.report(scan.getWorkspaceId(), scan.getId());
-        var filter = new ScanMembershipQueries.ItemFilter(null, null, null, null, null);
+        var filter = new ScanMembershipQueries.ItemFilter(null, null, null, null);
         var items = reportItems
                 .items(scan.getWorkspaceId(), scan.getId(), null, 20, filter)
                 .content();

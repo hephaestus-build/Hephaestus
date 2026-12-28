@@ -182,7 +182,7 @@ final class TeamPacketFixtures {
                 was.explanation(),
                 new ResultEvidence(citations, null, null, List.of()),
                 was.example(),
-                was.coverage(),
+                was.facts(),
                 problems.stream().map(AdmittedProblemSnapshot::candidate).toList());
         return new SealedTeamResult(
                 new AdmittedResultSnapshot(row.result().id(), candidate, problems),

@@ -199,7 +199,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                         new ReviewAssignmentQuery.Recorded(
                                 ReviewStatus.FAILED,
                                 ReviewStopReason.PREPARATION_FAILED,
-                                new ReviewAssignmentQuery.AssignmentCounts(1, 0, 0, 1, 0))));
+                                new ReviewAssignmentQuery.AssignmentCounts(1, 0, 1, 0))));
         var reader = new ReviewAttemptsContentSource(
                 jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper());
         var detail = reader.read(
@@ -230,7 +230,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                         new ReviewAssignmentQuery.Recorded(
                                 ReviewStatus.PARTIAL,
                                 ReviewStopReason.READINESS_REFUSED,
-                                new ReviewAssignmentQuery.AssignmentCounts(2, 1, 0, 1, 0))));
+                                new ReviewAssignmentQuery.AssignmentCounts(2, 1, 1, 0))));
 
         var row = attempts().overview(1, 5).path("attempts").path(0);
         assertThat(row.path("assignmentCounts").path("judged").asInt()).isEqualTo(1);

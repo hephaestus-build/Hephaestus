@@ -260,29 +260,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLeaveAPracticeThatKeptItsResultOutOfTheSandbox() {
-        var job = prepare(true);
-        long practiceId = RuntimeReviewTestData.assignment(5L, null).practice().practiceId();
-        when(members.capture(eq(1L), eq(job.getReviewId()), eq(job.getId()), eq(job.getAttempt()), any(), any()))
-                .thenReturn(Set.of(practiceId));
-
-        try (var prepared = handler.prepareInputs(job)) {
-            assertThat(prepared.folderIndex()).isNotNull();
-        }
-
-        verify(catalog).inject(any(), eq(List.of()), eq(Map.of()));
-        verify(files)
-                .prepare(
-                        eq(job),
-                        any(),
-                        argThat(report ->
-                                report != null && report.decisions().stream().noneMatch(report::runs)),
-                        any(),
-                        any());
-        verify(source, never()).record(any(), any());
-    }
-
-    @Test
     void shouldPassUnreadIssuesFromCaptureToTheNextAttempt() {
         var job = RuntimeReviewTestData.job();
         var kind = new SourceKind("scm.linked-work-items");
@@ -1506,14 +1483,15 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private void storeEndsWithheldPractices(ReviewJob job) {
         var ended = new HashSet<Long>();
         when(members.endedPractices(1L, job.getReviewId(), job.getId())).thenAnswer(call -> Set.copyOf(ended));
-        when(members.capture(eq(1L), eq(job.getReviewId()), eq(job.getId()), anyInt(), any(), any()))
-                .thenAnswer(call -> {
+        doAnswer(call -> {
                     List<ReviewCaptureDecision> decisions = call.getArgument(5);
                     decisions.stream()
                             .filter(decision -> decision.status() == ReviewPracticeStatus.WITHHELD)
                             .forEach(decision -> ended.add(decision.practiceId()));
-                    return Set.<Long>of();
-                });
+                    return null;
+                })
+                .when(members)
+                .capture(eq(1L), eq(job.getReviewId()), eq(job.getId()), anyInt(), any(), any());
     }
 
     private List<ReviewCaptureDecision> allRecordedDecisions(ReviewJob job) {

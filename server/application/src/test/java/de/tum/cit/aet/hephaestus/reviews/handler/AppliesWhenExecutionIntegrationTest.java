@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -146,7 +147,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     private static final String OTHERWISE = "The change touches no Swift file.";
@@ -634,7 +634,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         try (var prepared = handler.prepareInputs(job)) {
             var report = Objects.requireNonNull(prepared.automatedReviewReadinessReport());
             assertThat(report.decisions()).noneMatch(report::runs);
-            new ReviewJobOutput(assignments, reads, mapper, store).seal(job, List.of());
+            new ReviewJobOutput(assignments, reads, mapper, store).applicability(job);
         }
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
                         job.getWorkspaceId(), job.getReviewId()))
@@ -715,16 +715,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                             inlineCommentPresent ? AppliesWhenCheck.Result.FOUND : AppliesWhenCheck.Result.NOT_FOUND);
             if (!inlineCommentPresent) {
                 var output = new ReviewJobOutput(assignments, reads, mapper, store);
-                var receipt = output.seal(job, List.of());
-                assertThat(receipt.withheldItems()).isEmpty();
-                assertThat(receipt.resultIds()).hasSize(1);
-                ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
-                var resultId = Objects.requireNonNull(job.getCapture())
-                        .path("admission")
-                        .path("resultIds")
-                        .get(0)
-                        .asString();
-                var recorded = results.findById(UUID.fromString(resultId)).orElseThrow();
+                output.applicability(job);
+                var recorded = onlyResult(job);
                 assertThat(recorded.getOutcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY);
                 assertThat(recorded.getExplanation())
                         .isEqualTo(
@@ -780,6 +772,13 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 .isFalse();
     }
 
+    private Result onlyResult(ReviewJob job) {
+        var recorded =
+                results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(job.getWorkspaceId(), job.getReviewId());
+        assertThat(recorded).hasSize(1);
+        return recorded.getFirst();
+    }
+
     @Test
     void shouldAdmitDoesNotApplyWithTheAuthoredReasonWhenChangedPathsDoNotMatch() {
         var pending = pending();
@@ -792,15 +791,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
             assertThat(Objects.requireNonNull(job.getCapture()).path("index").isEmpty())
                     .isTrue();
             var output = new ReviewJobOutput(assignments, reads, mapper, store);
-            var receipt = output.seal(job, List.of());
-            ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
+            output.applicability(job);
         }
-        var resultId = Objects.requireNonNull(job.getCapture())
-                .path("admission")
-                .path("resultIds")
-                .get(0)
-                .asString();
-        var recorded = results.findById(UUID.fromString(resultId)).orElseThrow();
+        var recorded = onlyResult(job);
         assertThat(recorded.getOutcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY);
         assertThat(recorded.getExplanation()).isEqualTo(OTHERWISE);
         assertThat(recorded.getPracticeVersionId())
