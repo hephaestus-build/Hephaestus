@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelNames;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -21,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
-public class LlmModelResolver {
+public class LlmModelResolver implements RunModelNames {
 
     private final LlmConnectionRepository llmConnectionRepository;
     private final WorkspaceLlmConnectionRepository workspaceLlmConnectionRepository;
@@ -36,6 +37,41 @@ public class LlmModelResolver {
         var model = availableModel(config);
         if (model == null) throw unavailable();
         return model;
+    }
+
+    /** Names the current model only while it is visible to the workspace. */
+    @Override
+    @Transactional(readOnly = true)
+    public String recordedModelName(long workspaceId, String reference, @Nullable String recordedName) {
+        boolean hasRecordedName = recordedName != null && !recordedName.isBlank() && !recordedName.equals(reference);
+        String fallback = hasRecordedName ? Objects.requireNonNull(recordedName) : "Model is no longer set up";
+        var parts = reference.split(":", 2);
+        if (parts.length != 2) return fallback;
+        long id;
+        try {
+            id = Long.parseLong(parts[1]);
+        } catch (NumberFormatException malformed) {
+            return fallback;
+        }
+        return switch (parts[0]) {
+            case "instance" ->
+                llmModelRepository
+                        .findVisibleById(id, workspaceId)
+                        .map(model ->
+                                !hasRecordedName || model.getUpstreamModelId().equals(recordedName)
+                                        ? model.getDisplayName()
+                                        : fallback)
+                        .orElse(fallback);
+            case "workspace" ->
+                workspaceLlmModelRepository
+                        .findByIdAndWorkspaceId(id, workspaceId)
+                        .map(model ->
+                                !hasRecordedName || model.getUpstreamModelId().equals(recordedName)
+                                        ? model.getDisplayName()
+                                        : fallback)
+                        .orElse(fallback);
+            default -> fallback;
+        };
     }
 
     /** Resolves a selected binding whose model may have become unavailable since selection. */
