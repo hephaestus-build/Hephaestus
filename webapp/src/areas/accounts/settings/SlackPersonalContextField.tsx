@@ -1,11 +1,11 @@
+import { useId } from "react";
+
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
 import { formatDate } from "@/lib/dates";
 
+import { SettingSwitch } from "./SettingsGroup";
+
 export interface SlackPersonalContextFieldProps {
-	/** Makes the field's ids unique on a page with one field per workspace. */
-	workspaceSlug: string;
 	slackWorkspaceName: string;
 	/** When the person turned it on. */
 	grantedAt?: Date;
@@ -22,45 +22,32 @@ export interface SlackPersonalContextFieldProps {
  * a grant to withdraw. Turning it off is one action and always works.
  */
 export function SlackPersonalContextField({
-	workspaceSlug,
 	slackWorkspaceName,
 	grantedAt,
 	pending,
 	error,
 	onRevoke,
 }: SlackPersonalContextFieldProps) {
-	const id = `slack-personal-context-${workspaceSlug}`;
+	const termsId = useId();
 	return (
 		<div className="space-y-3">
-			<Field orientation="horizontal">
-				<FieldContent>
-					<FieldLabel htmlFor={id}>
-						Use my personal context in Slack DMs with {slackWorkspaceName}
-					</FieldLabel>
-					<FieldDescription id={`${id}-state`}>
-						{grantedAt === undefined ? "On." : `On since ${formatDate(grantedAt)}.`}
-					</FieldDescription>
-					<FieldDescription id={`${id}-use`}>
-						Hephaestus does not use this yet. You can turn it off now, but you cannot turn it on
-						again until Hephaestus uses it.
-					</FieldDescription>
-				</FieldContent>
-				<Switch
-					id={id}
-					checked
-					pending={pending}
-					aria-busy={pending}
-					aria-describedby={`${id}-state ${id}-use ${id}-terms`}
-					data-agent-hidden
-					data-agent-confirm={`Withdraws your consent to use your personal context in your Slack DMs with ${slackWorkspaceName}.`}
-					onCheckedChange={(_checked, details) => {
-						// The switch shows the saved grant, so it stays on until the server has the change.
-						details.cancel();
-						onRevoke();
-					}}
-				/>
-			</Field>
-			<div id={`${id}-terms`} className="space-y-2 text-sm text-muted-foreground">
+			<SettingSwitch
+				label={`Use my personal context in Slack DMs with ${slackWorkspaceName}`}
+				description={
+					<>
+						{grantedAt === undefined ? "On." : `On since ${formatDate(grantedAt)}.`} Hephaestus does
+						not use this yet. You can turn it off now, but you cannot turn it on again until
+						Hephaestus uses it.
+					</>
+				}
+				checked
+				pending={pending}
+				aria-describedby={termsId}
+				data-agent-hidden
+				data-agent-confirm={`Withdraws your consent to use your personal context in your Slack DMs with ${slackWorkspaceName}.`}
+				onChange={onRevoke}
+			/>
+			<div id={termsId} className="space-y-2 text-sm text-muted-foreground">
 				<p>
 					You allowed Hephaestus to use your personal context in its answers to your Slack DMs. That
 					is your confirmed goals and agreements, your earlier decisions, the status and results of

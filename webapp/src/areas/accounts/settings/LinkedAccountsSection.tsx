@@ -84,12 +84,12 @@ export function LinkedAccountsSection({
 
 	if (state.status === "loading") {
 		return (
-			<LinkedAccountsFrame headingRef={headingRef} list="Loading connected accounts…" busy>
+			<LinkedAccountsFrame headingRef={headingRef} list="Loading connected accounts…" aria-busy>
 				{Array.from({ length: 2 }, (_, index) => (
 					<SettingsRow
 						key={index}
 						role="listitem"
-						icon={<Skeleton className="size-4" />}
+						media={<Skeleton className="size-4" />}
 						label={<Skeleton className="h-4 w-32" />}
 						description={<Skeleton className="h-4 w-44" />}
 					>
@@ -174,7 +174,7 @@ export function LinkedAccountsSection({
 						key={identity.id}
 						ref={focusHeading}
 						role="listitem"
-						icon={<Icon />}
+						media={<Icon />}
 						label={providerLabel}
 						description={
 							<>
@@ -218,7 +218,7 @@ export function LinkedAccountsSection({
 					<SettingsRow
 						key={registrationId ?? label}
 						role="listitem"
-						icon={<Icon />}
+						media={<Icon />}
 						label={label}
 						description={LINK_ONLY_RATIONALE[type]}
 					>
@@ -245,7 +245,7 @@ export function LinkedAccountsSection({
 function LinkedAccountsFrame({
 	headingRef,
 	...group
-}: Pick<SettingsGroupProps, "list" | "busy" | "notice" | "children"> & {
+}: Pick<SettingsGroupProps, "list" | "aria-busy" | "notice" | "children"> & {
 	headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
 	return (

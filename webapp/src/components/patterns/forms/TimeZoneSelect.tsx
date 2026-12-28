@@ -13,6 +13,8 @@ export interface TimeZoneSelectProps {
 	value: string;
 	zones: readonly string[];
 	disabled?: boolean;
+	/** The last choice is on its way to the server. The trigger keeps its focus. */
+	pending?: boolean;
 	savesOnChange?: boolean;
 	onChange: (timeZone: string) => void;
 }
@@ -28,6 +30,7 @@ export function TimeZoneSelect({
 	value,
 	zones,
 	disabled = false,
+	pending = false,
 	savesOnChange = false,
 	onChange,
 }: TimeZoneSelectProps) {
@@ -48,13 +51,14 @@ export function TimeZoneSelect({
 				if (savesOnChange) {
 					details.cancel();
 				}
-				if (zone !== null && zone !== value) {
+				if (!pending && zone !== null && zone !== value) {
 					onChange(zone);
 				}
 			}}
 			disabled={disabled}
 		>
 			<SelectTrigger
+				pending={pending}
 				icon={
 					<ChevronsUpDownIcon
 						aria-hidden

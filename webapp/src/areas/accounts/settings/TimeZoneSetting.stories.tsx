@@ -78,7 +78,9 @@ export const LoadFailed = meta.story({
 export const Saving = meta.story({
 	args: { state: { ...ready, pending: true } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("combobox", { name: "Time zone" })).toBeDisabled();
+		const zone = canvas.getByRole("combobox", { name: "Time zone" });
+		await expect(zone).toHaveAttribute("aria-busy", "true");
+		await expect(zone).toBeEnabled();
 	},
 });
 

@@ -9,12 +9,10 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
 import { SETTINGS } from "@/lib/commands/settings-pages";
 import { hasText } from "@/lib/text";
 
-import { SettingSkeleton, SettingsGroup, SettingsRow } from "./SettingsGroup";
+import { SettingSkeleton, SettingsGroup, SettingsRow, SettingSwitch } from "./SettingsGroup";
 import { SlackPersonalContextField } from "./SlackPersonalContextField";
 
 export interface SlackPreferencesSectionProps {
@@ -63,7 +61,6 @@ export function SlackPreferencesSection({
 		// Whatever happened to the connection, a grant that is left can be withdrawn.
 		const personalContext = workspace.personalContext.granted && (
 			<SlackPersonalContextField
-				workspaceSlug={workspace.workspaceSlug}
 				slackWorkspaceName={workspace.slackTeamName ?? workspace.slackTeamId}
 				grantedAt={workspace.personalContext.grantedAt}
 				pending={personalContextPendingSlugs.has(workspace.workspaceSlug)}
@@ -100,7 +97,7 @@ export function SlackPreferencesSection({
 		if (!isSlackLinked) {
 			connection = (
 				<SettingsRow
-					icon={<SlackIcon />}
+					media={<SlackIcon />}
 					label="Slack is not connected"
 					description={
 						rows.length > 0
@@ -120,7 +117,7 @@ export function SlackPreferencesSection({
 		} else if (rows.length === 0) {
 			connection = (
 				<SettingsRow
-					icon={<SlackIcon />}
+					media={<SlackIcon />}
 					label="Slack is connected"
 					description="This Slack workspace is not connected to any of your Hephaestus workspaces."
 				/>
@@ -132,7 +129,7 @@ export function SlackPreferencesSection({
 		<SettingsGroup
 			id="slack"
 			title={SETTINGS.slack.label}
-			busy={state.status === "loading"}
+			aria-busy={state.status === "loading"}
 			notice={
 				<>
 					{lostItsPlace && (
@@ -185,7 +182,6 @@ function WorkspacePreferenceRow({
 	reload,
 	personalContext,
 }: WorkspacePreferenceRowProps) {
-	const switchId = `slack-channel-messages-${workspace.workspaceSlug}`;
 	const channelMessagesAllowed = workspace.channelMessagesAllowed ?? true;
 	// After a Slack disconnect, or a removal of the app, the person can still turn message use off, but not on.
 	const allowRefused = !canAllow && !channelMessagesAllowed;
@@ -194,15 +190,13 @@ function WorkspacePreferenceRow({
 		!workspace.removed && workspace.slackAccountConnected && !hasText(workspace.bindingRevision);
 	// The workspace's own write ends with a read, which can still verify the connection.
 	const settling = update.pending || personalContextPending;
-	const refusalId = allowRefused && !(unverified && settling) ? `${switchId}-refusal` : undefined;
+	const showRefusal = allowRefused && !(unverified && settling);
 
 	// Turning the toggle OFF *deletes* already-collected channel messages — irreversible, so it is
 	// confirmed. Turning it ON only starts collecting from now on, so it stays instant.
 	const [confirmingOff, setConfirmingOff] = useState(false);
 
-	// The switch shows the saved value, so it refuses the change and asks for it instead.
-	const handleCheckedChange = (checked: boolean, details: { cancel: () => void }) => {
-		details.cancel();
+	const handleChange = (checked: boolean) => {
 		if (checked) {
 			if (canAllow && hasText(workspace.bindingRevision)) {
 				update.onToggle(workspace.workspaceSlug, true, workspace.bindingRevision);
@@ -255,30 +249,23 @@ function WorkspacePreferenceRow({
 				</Alert>
 			)}
 
-			<Field orientation="horizontal">
-				<FieldContent>
-					<FieldLabel>Use your channel messages</FieldLabel>
-					<FieldDescription>
+			<SettingSwitch
+				label="Use your channel messages"
+				description={
+					<>
 						Hephaestus reviews what you write in monitored channels, and uses it in answers to you
 						and to others in the same thread.
-					</FieldDescription>
-					{refusalId !== undefined && (
-						<FieldDescription id={refusalId}>{refusalText(workspace)}</FieldDescription>
-					)}
-				</FieldContent>
-				<Switch
-					id={switchId}
-					checked={channelMessagesAllowed}
-					onCheckedChange={handleCheckedChange}
-					aria-describedby={refusalId}
-					// Read-only and pending, not disabled: a confirmed turn-off gives focus back to this switch.
-					readOnly={allowRefused}
-					pending={update.pending}
-					aria-busy={update.pending}
-					data-agent-hidden
-					data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the observations and feedback about you that came from them.`}
-				/>
-			</Field>
+						{showRefusal && ` ${refusalText(workspace)}`}
+					</>
+				}
+				checked={channelMessagesAllowed}
+				onChange={handleChange}
+				// Read-only and pending, not disabled: a confirmed turn-off gives focus back to this switch.
+				readOnly={allowRefused}
+				pending={update.pending}
+				data-agent-hidden
+				data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the observations and feedback about you that came from them.`}
+			/>
 
 			{personalContext}
 
