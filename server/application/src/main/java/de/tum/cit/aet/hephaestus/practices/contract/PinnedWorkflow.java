@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.contract;
 
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The workflow package that a practice version names, and the key of the practice inside it. A package never changes, so
@@ -22,7 +23,20 @@ public record PinnedWorkflow(String practiceKey, Workflow workflow) {
             String digest,
             boolean runsTogether,
             List<Step> steps,
-            Map<String, List<String>> modelPurposes) {
+            Map<String, List<String>> modelPurposes,
+            @Nullable WorkflowContentDTO content) {
+        public Workflow(
+                long id,
+                String key,
+                int version,
+                String name,
+                String digest,
+                boolean runsTogether,
+                List<Step> steps,
+                Map<String, List<String>> modelPurposes) {
+            this(id, key, version, name, digest, runsTogether, steps, modelPurposes, null);
+        }
+
         public Workflow {
             steps = List.copyOf(steps);
             modelPurposes = Map.copyOf(modelPurposes);
