@@ -59,10 +59,6 @@ const queuedWork = [
 const practices = [
 	{
 		...story.feedback.verify,
-		practice: {
-			...story.feedback.verify.practice,
-			slug: "review-ready-work-state-how-to-verify-the-change",
-		},
 		group: {
 			slug: "review-ready-work",
 			name: "Packaging work for review",
@@ -72,10 +68,6 @@ const practices = [
 	},
 	{
 		...story.feedback.tests,
-		practice: {
-			...story.feedback.tests.practice,
-			slug: "testing-discipline-include-tests-with-the-change",
-		},
 		group: {
 			slug: "testing-discipline",
 			name: "Testing your changes",

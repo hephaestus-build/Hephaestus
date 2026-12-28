@@ -66,13 +66,14 @@ export function WorkspacePracticeList({
 	);
 	const allExpanded = groups.reduce((count, group) => count + group.rows.length, 0) <= 8;
 	return (
-		<PageLayout className="gap-4">
-			<PageHeader title="Practices" actions={actions} />
+		<PageLayout className="gap-4 @3xl/surface:gap-4">
+			<PageHeader title="Practices" />
 			{comparison}
 			{standingError}
-			<FilterToolbar hasFilter={hasFilters} onReset={onReset}>
+			<FilterToolbar hasFilter={hasFilters} onReset={onReset} actions={actions}>
 				<Input
 					type="search"
+					className="sm:w-64"
 					aria-label="Search practices"
 					placeholder="Search practices"
 					value={search}
@@ -150,12 +151,7 @@ export function WorkspacePracticeList({
 														{split.people === null ? splitTotalText(split) : NOBODY_YET}
 													</p>
 												) : (
-													<div className="flex items-center gap-2">
-														<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet />
-														<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-															{splitTotalText(split)}
-														</span>
-													</div>
+													<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet />
 												)}
 												{hasFilters && <p className="text-xs text-muted-foreground">Whole group</p>}
 											</div>

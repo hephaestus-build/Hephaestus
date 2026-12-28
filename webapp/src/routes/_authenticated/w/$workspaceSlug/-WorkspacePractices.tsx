@@ -34,7 +34,7 @@ import { EditList } from "@/components/patterns/results/EditList";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
+import { OutcomeLegend, OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Button } from "@/components/ui/button";
 import {
@@ -344,17 +344,23 @@ function practiceRowOutcomes(
 	const before = earlier == null ? undefined : exactCount(slotsTotal(resultSlots(earlier)));
 	const after = exactCount(slotsTotal(slots));
 	const delta = before === undefined || after === undefined ? undefined : after - before;
+	const legend = slots.map((slot) => ({
+		...slot,
+		link: slot.target && <ReviewListLink workspaceSlug={workspaceSlug} destination={slot.target} />,
+	}));
+	const label = "Outcomes in the last 30 days";
 	return (
 		<div className="space-y-1 text-xs text-muted-foreground [&_svg]:size-3 [&_ul]:gap-x-2 [&_ul]:text-xs">
-			<OutcomeStrip
-				label="Outcomes in the last 30 days"
-				slots={slots.map((slot) => ({
-					...slot,
-					link: slot.target && (
-						<ReviewListLink workspaceSlug={workspaceSlug} destination={slot.target} />
-					),
-				}))}
-			/>
+			{after === undefined ? (
+				<>
+					<OutcomeLegend slots={legend.filter(({ count }) => count > 0)} label={label} />
+					<p>
+						{legend.some(({ count }) => count > 0) ? "Some outcomes hidden" : "Outcomes hidden"}
+					</p>
+				</>
+			) : (
+				<OutcomeStrip slots={legend} label={label} />
+			)}
 			{delta !== undefined && (
 				<p>
 					{delta === 0
