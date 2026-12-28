@@ -232,9 +232,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO membership(workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            get_started_hidden_at,public_activity_seen,joined_at,left_at,last_left_at,never_joined)
+            get_started_hidden_at,public_activity_seen,joined_at,left_at,last_left_at,never_joined,blocked_join_link_at)
         SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            get_started_hidden_at,public_activity_seen,joined_at,left_at,last_left_at,never_joined
+            get_started_hidden_at,public_activity_seen,joined_at,left_at,last_left_at,never_joined,blocked_join_link_at
         FROM membership WHERE account_id=:source
         ON CONFLICT(workspace_id,account_id) DO UPDATE SET
             role=CASE WHEN membership.role='OWNER' OR EXCLUDED.role='OWNER' THEN 'OWNER'
@@ -251,6 +251,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             left_at=CASE WHEN membership.left_at IS NULL OR EXCLUDED.left_at IS NULL THEN NULL
                 ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END,
             last_left_at=GREATEST(membership.last_left_at,EXCLUDED.last_left_at),
+            blocked_join_link_at=GREATEST(membership.blocked_join_link_at,EXCLUDED.blocked_join_link_at),
             never_joined=membership.never_joined AND EXCLUDED.never_joined
         """, nativeQuery = true)
     int absorbAccount(@Param("target") long target, @Param("source") long source);

@@ -54,6 +54,10 @@ export const ACCOUNT_ROUTES = {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
 		heading: "Connect an MCP client",
 	},
+	"/_authenticated/join/$workspaceSlug/confirm": {
+		url: "/join/acme/confirm",
+		heading: "Join workspace",
+	},
 	"/_authenticated/pair": { url: `/pair?request=${PAIRING_REQUEST}`, heading: "Connect an editor" },
 	"/_authenticated/verify-passkey": {
 		url: "/verify-passkey",

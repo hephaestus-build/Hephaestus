@@ -41,11 +41,25 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
     @BeforeEach
     void prepareCourse() {
         slug = "design-" + UUID.randomUUID().toString().substring(0, 8);
-        var course = workspaces.save(Workspace.create(slug, "Design", null, null));
-        workspaceId = Objects.requireNonNull(course.getId());
         owner = Objects.requireNonNull(persistAccount("Ada").getId());
         student = Objects.requireNonNull(persistAccount("Alex").getId());
-        workspaceMembershipService.createMembership(course, owner, WorkspaceRole.OWNER);
+        client.post()
+                .uri("/workspaces/without-source")
+                .headers(h -> h.setBearerAuth(auth(owner)))
+                .bodyValue(Map.of("workspaceSlug", slug, "displayName", "Design"))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.accountLogin")
+                .doesNotExist()
+                .jsonPath("$.providerType")
+                .doesNotExist();
+        var course = workspaces.findByWorkspaceSlug(slug).orElseThrow();
+        workspaceId = Objects.requireNonNull(course.getId());
+        assertThat(course.getAccountLogin()).isNull();
+        assertThat(course.getAccountType()).isNull();
+        assertThat(memberships.findStandingRole(workspaceId, owner)).contains(WorkspaceRole.OWNER);
     }
 
     @Test

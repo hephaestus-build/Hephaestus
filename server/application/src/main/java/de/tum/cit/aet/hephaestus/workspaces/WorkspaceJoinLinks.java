@@ -6,11 +6,13 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +30,9 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
     private final Removals removals;
 
     public record WorkspaceJoinLinkDTO(
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) boolean available,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean available,
+
             @Nullable String token,
             @Nullable Instant expiresAt) {
         @Override
@@ -37,7 +41,8 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
         }
     }
 
-    public record WorkspaceJoinPreviewDTO(@org.jspecify.annotations.NonNull String workspaceSlug, @org.jspecify.annotations.NonNull String displayName) {}
+    public record WorkspaceJoinPreviewDTO(
+            @NonNull String workspaceSlug, @NonNull String displayName) {}
 
     record Invitation(Instant expiresAt) implements ConfigAuditSnapshot {}
 

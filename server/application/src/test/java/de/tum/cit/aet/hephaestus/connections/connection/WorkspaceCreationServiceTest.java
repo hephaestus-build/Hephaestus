@@ -124,14 +124,14 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     @Test
     void shouldCreateForTheCallerWithoutAnyProviderOperation() {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(removals.holdForAccount(3L, Removals.AccountWrite.CONTENT)).thenReturn(true);
+        when(removals.holdForAccount(3L, Removals.AccountWrite.RECORD)).thenReturn(true);
         when(workspaces.createForAccount("design", "Design", null, null, 3L))
                 .thenReturn(TestEntities.workspace(11L, "design"));
         assertThat(service.createWithoutSource(new CreateWorkspaceWithoutSourceRequestDTO("design", "Design")))
                 .isEqualTo(11L);
         InOrder order = inOrder(copies, removals, workspaces);
         order.verify(copies).holdForCapture();
-        order.verify(removals).holdForAccount(3L, Removals.AccountWrite.CONTENT);
+        order.verify(removals).holdForAccount(3L, Removals.AccountWrite.RECORD);
         order.verify(workspaces).createForAccount("design", "Design", null, null, 3L);
         verifyNoInteractions(source, followed);
     }
@@ -140,7 +140,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     void shouldRecheckAdminOnlyWithoutASource() {
         service = service(WorkspaceProperties.CreationPolicy.ADMIN_ONLY);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(removals.holdForAccount(3L, Removals.AccountWrite.CONTENT)).thenReturn(true);
+        when(removals.holdForAccount(3L, Removals.AccountWrite.RECORD)).thenReturn(true);
         when(roles.hold(3L)).thenReturn(HeldRole.USER);
         assertThatThrownBy(() ->
                         service.createWithoutSource(new CreateWorkspaceWithoutSourceRequestDTO("design", "Design")))

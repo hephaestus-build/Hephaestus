@@ -51,7 +51,8 @@ public class NewWorkspacesAdapter implements NewWorkspaces {
     @Transactional(propagation = Propagation.MANDATORY)
     public long createForPerson(
             String slug, String name, @Nullable String login, @Nullable AccountType type, long owner) {
-        if (!removals.holdForAccount(owner, Removals.AccountWrite.CONTENT)) {
+        var write = login == null ? Removals.AccountWrite.RECORD : Removals.AccountWrite.CONTENT;
+        if (!removals.holdForAccount(owner, write)) {
             throw new AccessForbiddenException("This account cannot create a workspace. Sign in again.");
         }
         if (settings.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY
