@@ -6,6 +6,7 @@ import { hasText } from "@/lib/text";
 import { closedAs } from "./sharing-copy";
 
 export interface ReportStatusLineProps {
+	sentAt?: string;
 	report: Pick<
 		MyProductFeedback,
 		"createdAt" | "state" | "route" | "issueUrl" | "issueNumber" | "issueClosedAs"
@@ -17,11 +18,11 @@ export interface ReportStatusLineProps {
  * server records, so a step without a time carries none. A filed issue that the reader may open is
  * a link.
  */
-export function ReportStatusLine({ report }: ReportStatusLineProps) {
+export function ReportStatusLine({ report, sentAt }: ReportStatusLineProps) {
 	const filed = report.state === "FILED";
 	return (
 		<p className="text-sm text-muted-foreground">
-			Sent <RelativeTime value={report.createdAt} />
+			Sent {sentAt ?? <RelativeTime value={report.createdAt} />}
 			{filed && (
 				<>
 					{" · Filed as "}

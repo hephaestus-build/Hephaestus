@@ -23,7 +23,7 @@ import {
 import {
 	AdminFeedbackList,
 	type AdminFeedbackListState,
-	type FeedbackStatusFilter,
+	FeedbackReports,
 } from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
 import { AdminProductFeedbackMoveReports } from "@/areas/operations/admin/product-feedback/AdminProductFeedbackMoveReports";
 import {
@@ -35,8 +35,7 @@ import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessD
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
-import { FilterToggle } from "@/components/patterns/results/FilterToggle";
-import { ResultCount } from "@/components/patterns/results/ResultCount";
+
 import { useClampedPage } from "@/hooks/use-clamped-page";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
@@ -50,14 +49,6 @@ const TRIAGE_KEY = ["adminTriageProductFeedback"];
 const RETRY_KEY = ["retryProductFeedbackFiling"];
 const FILE_KEY = ["fileSavedProductFeedback"];
 const CONFIRM_KEY = ["confirmProductFeedbackCleanup"];
-
-const STATUS_OPTIONS: { value: FeedbackStatusFilter; label: string }[] = [
-	{ value: "OPEN", label: "Needs you" },
-	{ value: "IN_FLIGHT", label: "On its way" },
-	{ value: "ON_GITHUB", label: "On GitHub" },
-	{ value: "RESOLVED", label: "Closed" },
-	{ value: "ALL", label: "All" },
-];
 
 export const Route = createFileRoute("/_authenticated/admin/feedback/")({
 	head: instanceAdminHead(PAGE_LABELS.reports),
@@ -244,38 +235,19 @@ function AdminProductFeedbackPage() {
 				</Section>
 			)}
 
-			<Section
-				id={showActions ? undefined : "feedback-needs-action"}
-				title="Reports"
-				description={
-					emailStatus.data?.configured === false
-						? "Email is unavailable. The account button shows how many reports are waiting. Resolving a report does not notify the sender."
-						: "Resolving a report does not notify the sender."
-				}
+			<FeedbackReports
+				showActions={showActions}
+				emailUnavailable={emailStatus.data?.configured === false}
+				status={status}
+				total={state.status === "ready" ? feedbackQuery.data?.totalElements : undefined}
+				onChange={(next) => {
+					void setSearch((previous) => ({
+						...previous,
+						status: next === "OPEN" ? undefined : next,
+						page: undefined,
+					}));
+				}}
 			>
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<FilterToggle
-						label="Show"
-						options={STATUS_OPTIONS}
-						value={status}
-						onChange={(next) => {
-							void setSearch((previous) => ({
-								...previous,
-								status: next === "OPEN" ? undefined : next,
-								page: undefined,
-							}));
-						}}
-					/>
-					<ResultCount
-						total={state.status === "ready" ? feedbackQuery.data?.totalElements : undefined}
-						noun={
-							status === "OPEN"
-								? ["report waiting", "reports waiting"]
-								: ["piece of feedback", "pieces of feedback"]
-						}
-					/>
-				</div>
-
 				<AdminProductFeedbackMoveReports
 					count={destinationsQuery.data?.reportsToMove ?? 0}
 					reportIds={destinationsQuery.data?.reportIdsToMove ?? []}
@@ -292,7 +264,7 @@ function AdminProductFeedbackPage() {
 					}
 					onFile={(item) => fileSaved.mutate({ path: { feedbackId: item.id } })}
 				/>
-			</Section>
+			</FeedbackReports>
 
 			<ConfirmAccessDialog
 				open={challenge !== undefined}

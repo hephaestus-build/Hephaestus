@@ -18,6 +18,7 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story();
+export const ExactTime = meta.story({ args: { sentAt: "20 October 2026, 9:20 am" } });
 
 /** Before it is filed, the line names only the one time the report has: when it was sent. */
 export const Sent = meta.story({

@@ -23,12 +23,11 @@ import { itemKindIcon, itemKindLabel } from "@/lib/item-kinds";
 import { formatNumber } from "@/lib/numbers";
 import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
 import { hasText } from "@/lib/text";
-import { catalogChangeCounts, catalogEntryCopy, needsReview } from "./catalog-entry-state";
+import { catalogEntryCopy, needsReview } from "./catalog-entry-state";
 import { filterCatalog } from "./catalog-filter";
 import { type CatalogSearch, catalogPracticeLevel, catalogGroupLevel } from "./catalog-search";
 import { CatalogEntryBadges } from "./CatalogEntryBadges";
 import { CatalogFilters } from "./CatalogFilters";
-import { CatalogSummary } from "./CatalogSummary";
 import { groupVersionFields } from "./hephaestus-version-fields";
 
 type Entry = CatalogPractice | CatalogGroup;
@@ -50,11 +49,7 @@ export function CatalogReader({
 	onKeep,
 }: CatalogReaderProps) {
 	const { groups, practices } = catalog;
-	const {
-		visibleGroups,
-		visiblePractices,
-		canReorder: unfiltered,
-	} = filterCatalog(groups, practices, search);
+	const { visibleGroups, visiblePractices } = filterCatalog(groups, practices, search);
 	const updates = [...groups, ...practices].filter(needsReview);
 	const currentGroups = new Set(groups.map((group) => group.slug));
 	const unassigned = visiblePractices.filter(
@@ -81,74 +76,80 @@ export function CatalogReader({
 	return (
 		<>
 			{updates.length > 0 && (
-				<Section title="Compare versions">
-					{(updates.length > 1 || !unfiltered) && (
-						<CatalogSummary
-							counts={catalogChangeCounts(catalog)}
-							reviewing={search.review}
-							onReviewChanges={() => onSearchChange({ review: true })}
-						/>
-					)}
-					<div className="divide-y rounded-xl border bg-card">
-						{updates.map((entry, index) => {
-							const practice = "definition" in entry;
-							const name = practice ? entry.definition.name : entry.name;
-							const kind = practice ? "practice" : "group";
-							const copy = catalogEntryCopy(entry, kind);
-							const action = practice ? "Choose changes" : "Review group update";
-							const target = practice
-								? catalogPracticeLevel(entry.slug)
-								: catalogGroupLevel(entry.slug);
-							const pending = keeping?.slug === entry.slug && "definition" in keeping === practice;
-							return (
-								<Collapsible
-									key={kind + entry.slug}
-									defaultOpen={index === 0}
-									className="mx-4 my-2 min-w-0"
-								>
-									<div className="flex flex-wrap items-center justify-between gap-x-4">
-										<CollapsibleSummary>{name}</CollapsibleSummary>
-										<span className="inline-flex items-center gap-1.5 text-sm text-warning">
-											<CircleAlert aria-hidden className="size-4 shrink-0" />
-											{copy.label}
-										</span>
-									</div>
-									<CollapsibleContent>
-										<div className="space-y-4 py-3 text-sm">
-											{entry.shipped === null && <p>{copy.detail}</p>}{" "}
-											{practice ? (
-												<PracticeComparison practice={entry} options={options} />
-											) : (
-												<GroupComparison group={entry} />
-											)}
-											<div className="flex flex-wrap gap-2">
-												<Button
-													size="sm"
-													variant="outline"
-													render={
-														<Link
-															to="/admin/catalog/manage"
-															search={{ ...search, ...detailSearch(target) }}
-														/>
-													}
-												>
-													{entry.state === "NO_LONGER_SHIPPED" ? "Manage entry" : action}
-												</Button>
-												<KeepVersion
-													entry={entry}
-													heading={heading}
-													pending={pending}
-													disabled={keeping !== undefined}
-													onKeep={onKeep}
-												/>
-											</div>
+				<Collapsible
+					open={search.review === true}
+					onOpenChange={(open) =>
+						onSearchChange(open ? { review: true } : { ...search, review: undefined })
+					}
+				>
+					<CollapsibleSummary>
+						<CircleAlert aria-hidden className="size-4 text-warning" />
+						{formatNumber(updates.length)} {updates.length === 1 ? "update" : "updates"} from
+						Hephaestus
+					</CollapsibleSummary>
+					<CollapsibleContent>
+						<div className="divide-y rounded-xl border bg-card">
+							{updates.map((entry, index) => {
+								const practice = "definition" in entry;
+								const name = practice ? entry.definition.name : entry.name;
+								const kind = practice ? "practice" : "group";
+								const copy = catalogEntryCopy(entry, kind);
+								const action = practice ? "Choose changes" : "Review group update";
+								const target = practice
+									? catalogPracticeLevel(entry.slug)
+									: catalogGroupLevel(entry.slug);
+								const pending =
+									keeping?.slug === entry.slug && "definition" in keeping === practice;
+								return (
+									<Collapsible
+										key={kind + entry.slug}
+										defaultOpen={index === 0}
+										className="mx-4 my-2 min-w-0"
+									>
+										<div className="flex flex-wrap items-center justify-between gap-x-4">
+											<CollapsibleSummary>{name}</CollapsibleSummary>
+											<span className="inline-flex items-center gap-1.5 text-sm text-warning">
+												<CircleAlert aria-hidden className="size-4 shrink-0" />
+												{copy.label}
+											</span>
 										</div>
-									</CollapsibleContent>
-								</Collapsible>
-							);
-						})}
-					</div>
-				</Section>
+										<CollapsibleContent>
+											<div className="space-y-4 py-3 text-sm">
+												{entry.shipped === null && <p>{copy.detail}</p>}{" "}
+												{practice ? (
+													<PracticeComparison practice={entry} options={options} />
+												) : (
+													<GroupComparison group={entry} />
+												)}
+												<div className="flex flex-wrap gap-2">
+													<Button
+														size="sm"
+														variant="outline"
+														render={
+															<Link
+																to="/admin/catalog/manage"
+																search={{ ...search, ...detailSearch(target) }}
+															/>
+														}
+													>
+														{entry.state === "NO_LONGER_SHIPPED" ? "Manage entry" : action}
+													</Button>
+													<KeepVersion
+														entry={entry}
+														heading={heading}
+														pending={pending}
+														disabled={keeping !== undefined}
+														onKeep={onKeep}
+													/>
+												</div>
+											</div>
+										</CollapsibleContent>
+									</Collapsible>
+								);
+							})}
+						</div>
+					</CollapsibleContent>
+				</Collapsible>
 			)}
 			<Section headingRef={heading} title="Practices by group">
 				<CatalogFilters search={search} practices={practices} onSearchChange={onSearchChange} />
@@ -167,7 +168,7 @@ export function CatalogReader({
 							<Collapsible key={group?.slug ?? ""} defaultOpen className="my-2">
 								<div className="flex flex-wrap items-center justify-between gap-x-3">
 									<CollapsibleSummary>{group?.name ?? "Unassigned"}</CollapsibleSummary>
-									<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+									<div className="ms-5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground sm:ms-0">
 										{group && <CatalogEntryBadges status={group} kind="group" />}
 										{entries.length > 0 && (
 											<span className="tabular-nums">
@@ -201,13 +202,20 @@ export function CatalogReader({
 												: undefined);
 										return (
 											<Collapsible key={practice.slug} className="my-1 ms-5">
-												<div className="grid items-center gap-x-4 text-sm sm:grid-cols-[minmax(0,1fr)_12rem_5rem]">
-													<CollapsibleSummary>{practice.definition.name}</CollapsibleSummary>
+												<div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-sm sm:grid-cols-[minmax(0,1fr)_12rem_5rem] sm:gap-x-4">
+													<div className="col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 ps-5 sm:col-span-1">
+														<CollapsibleSummary className="-ms-5">
+															{practice.definition.name}
+														</CollapsibleSummary>
+														{needsReview(practice) && (
+															<CatalogEntryBadges status={practice} kind="practice" />
+														)}
+													</div>
 													<span className="ms-5 flex items-center gap-2 text-muted-foreground sm:ms-0">
 														<Icon aria-hidden className="size-4 shrink-0" />
 														{itemKindLabel(practice.kind)}
 													</span>
-													<span className="ms-5 text-muted-foreground sm:ms-0 sm:text-end">
+													<span className="text-end text-muted-foreground">
 														{practice.offered ? "Included" : "Excluded"}
 													</span>
 												</div>

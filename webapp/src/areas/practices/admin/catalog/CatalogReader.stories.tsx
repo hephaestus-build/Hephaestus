@@ -108,7 +108,10 @@ export const MultipleUpdates = meta.story({
 		},
 	},
 });
-export const Keeping = meta.story({ args: { keeping: update } });
+export const ReviewUpdates = meta.story({
+	args: { ...MultipleUpdates.input.args, search: { review: true } },
+});
+export const Keeping = meta.story({ args: { keeping: update, search: { review: true } } });
 export const Empty = meta.story({ args: { catalog: { groups: [], practices: [] } } });
 export const NoMatches = meta.story({ args: { search: { q: "no match" } } });
 export const Phone = meta.story({
@@ -116,6 +119,7 @@ export const Phone = meta.story({
 	play: async () => expectNoPageOverflow(),
 });
 export const KeepSavedVersion = meta.story({
+	args: { search: { review: true } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(
 			canvas.getByText("Explain why the change is necessary and how to verify it."),

@@ -54,7 +54,7 @@ export function catalogEntryCopy(
 		case "UPDATE_WAITING": {
 			if (kind === "group") {
 				return {
-					label: "Hephaestus update available",
+					label: "Group update",
 					tone: "info",
 					detail:
 						"Applying this update would change the group’s name, description, icon, or color. Your saved version stays in place until you decide.",
@@ -63,10 +63,7 @@ export function catalogEntryCopy(
 			return {
 				// The label, not just the tone, has to say which kind of update this is: colour alone
 				// cannot carry the distinction (WCAG 2.2 SC 1.4.1).
-				label:
-					status.changeKind === "WORDING"
-						? "Hephaestus update available: wording"
-						: "Hephaestus update available: review rules",
+				label: status.changeKind === "WORDING" ? "Update: wording" : "Update: review rules",
 				tone: status.changeKind === "WORDING" ? "info" : "attention",
 				detail:
 					status.changeKind === "WORDING"
@@ -76,7 +73,7 @@ export function catalogEntryCopy(
 		}
 		case "NO_LONGER_SHIPPED": {
 			return {
-				label: "Removed from Hephaestus defaults",
+				label: "Removed by Hephaestus",
 				tone: "attention",
 				detail: status.excluded
 					? `This ${kind} is no longer a Hephaestus default and is excluded from new workspaces. Existing workspaces do not change.`

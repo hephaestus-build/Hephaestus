@@ -90,9 +90,13 @@ describe("instance catalog routes", () => {
 		mockCatalog();
 		const { router } = renderRouteAtWithRouter("/admin/catalog?q=absent");
 
-		await screen.findByText("1 Hephaestus change needs review", undefined, ROUTE_RENDER_WAIT);
-		screen.getByText("1 update would change review rules");
-		fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+		const review = await screen.findByRole(
+			"button",
+			{ name: "1 update from Hephaestus" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(review.getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(review);
 		await screen.findByRole("button", { name: "Show all entries" });
 		expect(router.state.location.search.q).toBeUndefined();
 	});
@@ -1254,12 +1258,15 @@ it("keeps the compared version with the catalog entry tag", async () => {
 		}),
 	);
 	renderRouteAt("/admin/catalog");
+	fireEvent.click(
+		await screen.findByRole("button", { name: "1 update from Hephaestus" }, ROUTE_RENDER_WAIT),
+	);
 	await screen.findByText(release.offered.criteria, {}, ROUTE_RENDER_WAIT);
 	screen.getByText(savedPractice.definition.criteria);
 	fireEvent.click(screen.getByRole("button", { name: "Keep saved version" }));
 	await screen.findByText("Saved version kept");
 	expect(ifMatch).toBe('"tag-1"');
 	await waitFor(() =>
-		expect(screen.queryByRole("heading", { name: "Compare versions" })).toBeNull(),
+		expect(screen.queryByRole("button", { name: "1 update from Hephaestus" })).toBeNull(),
 	);
 });
