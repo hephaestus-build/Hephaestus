@@ -41,7 +41,7 @@ const { adminLinks: ADMIN_LINKS } = firstReviewLinks({
 	returnTo: RETURN_TO,
 });
 
-const SETUP_SUMMARY_HREF = `/w/${WORKSPACE}/admin/settings`;
+const SETUP_SUMMARY_HREF = `/w/${WORKSPACE}/settings`;
 const REVIEW_SCOPE_HREF = `/w/${WORKSPACE}/admin/practices/review?section=automated-review`;
 const ACTIVITY_HREF = `/w/${WORKSPACE}/work?view=yours`;
 const AI_CHOICE_HREF = `/w/${WORKSPACE}/onboarding?returnTo=${RETURN_TO}`;

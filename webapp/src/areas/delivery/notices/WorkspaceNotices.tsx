@@ -68,7 +68,7 @@ function NoticeRow({ notice, workspaceSlug }: { notice: WorkspaceNotice; workspa
 	const open = notice.closedAt === undefined;
 	const title = definitionFor(titles, notice.cause, () => "Connection needs attention")(name);
 	const to =
-		definitionFor(DETAIL_ROUTE, notice.tool, undefined) ?? "/w/$workspaceSlug/admin/integrations";
+		definitionFor(DETAIL_ROUTE, notice.tool, undefined) ?? "/w/$workspaceSlug/integrations";
 	return (
 		<Item render={<li />} variant="row">
 			<ItemContent>

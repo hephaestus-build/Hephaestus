@@ -231,7 +231,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     /** The page with the control that fixes the problem, below the workspace address. */
     private static String path(Tool tool) {
-        return "/admin/integrations" + tool.page();
+        return "/integrations" + tool.page();
     }
 
     /** Where someone unsuspends the app. */
@@ -263,11 +263,11 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             String afterReconnect) {
         static Tool of(IntegrationKind kind) {
             return switch (kind) {
-                case GITHUB -> syncing(kind, "/scm", "token", "");
+                case GITHUB -> syncing(kind, "/github", "token", "");
                 case GITLAB ->
                     syncing(
                             kind,
-                            "/scm",
+                            "/gitlab",
                             "token",
                             "Give the token the Owner role on the group, or the Maintainer role on its projects. If the token already has one of these roles, ask your instance operator to check the server log.");
                 case SLACK ->

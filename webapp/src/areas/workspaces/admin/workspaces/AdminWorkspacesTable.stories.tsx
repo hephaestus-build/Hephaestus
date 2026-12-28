@@ -74,12 +74,12 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Open administration of AET" })).toHaveAttribute(
 			"href",
-			"/w/aet/admin/settings",
+			"/w/aet/settings",
 		);
 		const suspended = canvas.getByRole("row", { name: /Intro Course/u });
 		await expect(
 			within(suspended).getByRole("link", { name: "Open administration of Intro Course" }),
-		).toHaveAttribute("href", "/w/intro-course/admin/settings");
+		).toHaveAttribute("href", "/w/intro-course/settings");
 		await expect(within(suspended).queryByRole("button")).toBeNull();
 		// A workspace being deleted says why it offers no action, instead of showing dead buttons.
 		const deleted = canvas.getByRole("row", { name: /Old Course/u });

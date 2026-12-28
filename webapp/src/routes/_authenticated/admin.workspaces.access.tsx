@@ -177,12 +177,13 @@ function InstallationFailedEvents() {
 			title="Failed events"
 			description={
 				<>
-					These GitHub App installation events have no workspace.{" "}
+					These GitHub App installation events have no workspace. For events in a workspace, open
+					its Integrations page.{" "}
 					<DocLink doc="failedEventReplay">Replay a failed webhook event</DocLink>.
 				</>
 			}
 		>
-			<FailedEvents {...failedEvents} />
+			<FailedEvents {...failedEvents} showErrorClass />
 			<ConfirmAccessDialog
 				open={challenge !== undefined}
 				onOpenChange={(open) => {

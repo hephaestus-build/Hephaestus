@@ -32,10 +32,10 @@ export type RefusalFix = RefusalFixLabel &
 	(
 		| {
 				to:
-					| "/w/$workspaceSlug/admin/models"
+					| "/w/$workspaceSlug/models"
 					| "/w/$workspaceSlug/admin/practices"
-					| "/w/$workspaceSlug/admin/settings"
-					| "/w/$workspaceSlug/admin/usage";
+					| "/w/$workspaceSlug/settings"
+					| "/w/$workspaceSlug/models/usage";
 				section?: never;
 		  }
 		| { to?: never; section: ReviewSectionId }
@@ -55,9 +55,9 @@ export const REFUSAL_FIXES: Partial<Record<RefusalReason, RefusalFix>> = {
 	PRACTICES_DISABLED: { section: "automated-review", label: "Open Review: Automated review" },
 	FEEDBACK_MODE_OFF: { section: "feedback-mode", label: "Open Review: Feedback mode" },
 	NO_ACTIVE_PRACTICE: { to: "/w/$workspaceSlug/admin/practices", label: "Open Practice setup" },
-	REVIEW_MODEL_UNBOUND: { to: "/w/$workspaceSlug/admin/models", label: "Set up a review model" },
-	MODEL_UNAVAILABLE: { to: "/w/$workspaceSlug/admin/models", label: "Open AI models" },
-	BUDGET_EXHAUSTED: { to: "/w/$workspaceSlug/admin/usage", label: "Open usage and budget" },
+	REVIEW_MODEL_UNBOUND: { to: "/w/$workspaceSlug/models", label: "Set up a review model" },
+	MODEL_UNAVAILABLE: { to: "/w/$workspaceSlug/models", label: "Open AI models" },
+	BUDGET_EXHAUSTED: { to: "/w/$workspaceSlug/models/usage", label: "Open usage and budget" },
 };
 
 export const FOUND_BY_LABELS: Record<FoundBy, string> = {

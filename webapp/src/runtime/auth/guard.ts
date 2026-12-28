@@ -149,10 +149,18 @@ export const memberOnboardingGateOptions = (workspaceSlug: string) => ({
 	retry: false,
 });
 
+export function workspaceAdministrationPath(workspaceSlug: string, pathname: string): boolean {
+	const base = `/w/${encodeURIComponent(workspaceSlug)}`;
+	return ["admin", "integrations", "models", "settings"].some((section) => {
+		const path = `${base}/${section}`;
+		return pathname === path || pathname.startsWith(`${path}/`);
+	});
+}
+
 /** Whether the workspace gate sends a member who has not finished setup to it. Owners must be able to repair setup. */
 export function onboardingGateApplies(workspaceSlug: string, pathname: string): boolean {
 	const base = `/w/${encodeURIComponent(workspaceSlug)}`;
-	return pathname !== `${base}/onboarding` && !pathname.startsWith(`${base}/admin`);
+	return pathname !== `${base}/onboarding` && !workspaceAdministrationPath(workspaceSlug, pathname);
 }
 
 async function startWorkspaceReads(

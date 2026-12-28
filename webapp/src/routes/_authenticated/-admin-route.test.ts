@@ -20,10 +20,10 @@ beforeAll(
 			"/admin",
 			"/admin/users",
 			"/admin/usage",
-			"/w/hephaestus/admin/usage",
+			"/w/hephaestus/models/usage",
 			"/w/hephaestus/admin/practices",
 			"/w/hephaestus/admin/practices/releases",
-			"/w/hephaestus/admin/integrations/scm",
+			"/w/hephaestus/integrations/github",
 			"/w/hephaestus/onboarding",
 		),
 	ROUTE_RENDER_WAIT.timeout,
@@ -123,7 +123,7 @@ async function titleOf(url: string, ...handlers: HttpHandler[]) {
 describe("admin tab titles", () => {
 	it.each([
 		["/admin/usage", "AI models: Usage and budget · Instance administration · Hephaestus"],
-		["/w/hephaestus/admin/usage", "AI models: Usage and budget · Admin · Hephaestus"],
+		["/w/hephaestus/models/usage", "AI models: Usage and budget · Admin · Hephaestus"],
 	])("distinguishes %s in the tab title", async (url, title) => {
 		await expect(titleOf(url)).resolves.toBe(title);
 	});
@@ -135,7 +135,7 @@ describe("tab titles name the page the link opened", () => {
 		["/admin", "Overview · Instance administration · Hephaestus"],
 		["/w/hephaestus/admin/practices", "Practice setup · Admin · Hephaestus"],
 		["/w/hephaestus/admin/practices/releases", "Catalog updates · Admin · Hephaestus"],
-		["/w/hephaestus/admin/integrations/scm", "GitHub · Admin · Hephaestus"],
+		["/w/hephaestus/integrations/github", "GitHub · Admin · Hephaestus"],
 		["/w/hephaestus/onboarding", "Your AI choice · Hephaestus"],
 	])("titles %s", async (url, title) => {
 		await expect(titleOf(url)).resolves.toBe(title);
@@ -144,7 +144,7 @@ describe("tab titles name the page the link opened", () => {
 	it("names GitLab on a GitLab workspace's source-control page", async () => {
 		await expect(
 			titleOf(
-				"/w/hephaestus/admin/integrations/scm",
+				"/w/hephaestus/integrations/github",
 				http.get("*/workspaces", () =>
 					HttpResponse.json([workspaceListItem("hephaestus", { providerType: "GITLAB" })]),
 				),
@@ -155,7 +155,7 @@ describe("tab titles name the page the link opened", () => {
 	it("names the provider from the workspace details when the workspace list could not load", async () => {
 		await expect(
 			titleOf(
-				"/w/hephaestus/admin/integrations/scm",
+				"/w/hephaestus/integrations/github",
 				// Not an instance admin, so the workspace gate reads no details of its own.
 				appRoleHandler("APP_USER"),
 				http.get("*/workspaces", () => HttpResponse.json({ status: 503 }, { status: 503 })),
@@ -169,7 +169,7 @@ describe("tab titles name the page the link opened", () => {
 	it("names GitLab for an instance admin who is not a member of the workspace", async () => {
 		await expect(
 			titleOf(
-				"/w/hephaestus/admin/integrations/scm",
+				"/w/hephaestus/integrations/github",
 				http.get("*/workspaces", () => HttpResponse.json([])),
 				http.get("*/workspaces/:workspaceSlug", () =>
 					HttpResponse.json(workspaceDetails("GITLAB")),

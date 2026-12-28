@@ -1011,7 +1011,7 @@ export const CostPerAttempt = meta.story({
 		await expect(panel.getByText("13,000 tokens read · 614 written · 4 calls")).toBeVisible();
 		await expect(panel.getByRole("link", { name: "Usage and budget" })).toHaveAttribute(
 			"href",
-			"/w/demo/admin/usage",
+			"/w/demo/models/usage",
 		);
 	},
 });

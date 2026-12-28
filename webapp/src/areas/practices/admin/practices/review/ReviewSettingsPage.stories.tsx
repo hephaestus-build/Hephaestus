@@ -202,7 +202,7 @@ export const NoModelIsReady = meta.story({
 		await expect(await canvas.findByText("No review model selected")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Choose a review model" })).toHaveAttribute(
 			"href",
-			"/w/acme/admin/models?purpose=PRACTICE_REVIEW",
+			"/w/acme/models?purpose=PRACTICE_REVIEW",
 		);
 	},
 });

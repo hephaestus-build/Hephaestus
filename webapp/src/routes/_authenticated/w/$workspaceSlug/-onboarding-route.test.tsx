@@ -24,7 +24,7 @@ beforeAll(
 		loadRouteCode(
 			"/w/acme/practices?view=yours",
 			"/w/acme/onboarding",
-			"/w/acme/admin/onboarding",
+			"/w/acme/settings",
 			"/w/acme/work?view=yours",
 			"/w/acme/people",
 		),
@@ -721,14 +721,14 @@ describe("onboarding mutations across workspace navigation", () => {
 				});
 			}),
 		);
-		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/admin/onboarding");
+		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/settings");
 		await screen.findByRole("switch", { name: ASK_ON_FIRST_VISIT }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("switch", { name: ASK_ON_FIRST_VISIT }));
 		fireEvent.click(screen.getByRole("button", { name: "Save onboarding settings" }));
 		await waitFor(() => expect(started).toBe(true));
 		await act(async () => {
 			await router.navigate({
-				to: "/w/$workspaceSlug/admin/onboarding",
+				to: "/w/$workspaceSlug/settings",
 				params: { workspaceSlug: "other" },
 			});
 		});

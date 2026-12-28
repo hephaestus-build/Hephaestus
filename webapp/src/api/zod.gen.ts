@@ -8643,6 +8643,10 @@ export const zUpdateWorkspaceLlmModelRequest = z.object({
 	reasoningEffort: zReasoningEffort.optional(),
 });
 
+export const zUpdateWorkspaceNameRequest = z.object({
+	displayName: z.string().min(0).max(120),
+});
+
 export const zUpdateWorkspacePasskeyPolicy = z.object({
 	required: z.boolean(),
 });

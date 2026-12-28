@@ -27,7 +27,8 @@ beforeAll(async () => {
 		"/settings",
 		"/w/acme/people",
 		"/w/acme/conversation",
-		"/w/acme/admin/integrations/scm",
+		"/w/acme/integrations/github",
+		"/w/acme/integrations/gitlab",
 	);
 	await import("@/routes/-CommandPaletteContainer");
 }, ROUTE_RENDER_WAIT.timeout);
@@ -244,7 +245,7 @@ describe("repositories by name", () => {
 				await user.keyboard("{Enter}");
 
 				await waitFor(() =>
-					expect(router.state.location.pathname).toBe("/w/acme/admin/integrations/scm"),
+					expect(router.state.location.pathname).toBe(`/w/acme/integrations/${kind.toLowerCase()}`),
 				);
 				expect(new URLSearchParams(router.state.location.searchStr).get("repository")).toBe(
 					repository,
@@ -256,7 +257,7 @@ describe("repositories by name", () => {
 					ROUTE_RENDER_WAIT,
 				);
 				expect(search).toHaveProperty("value", repository);
-				expect(screen.getByRole("cell", { name: repository })).not.toBeNull();
+				await screen.findByRole("cell", { name: repository });
 				expect(screen.queryByRole("cell", { name: other })).toBeNull();
 			}
 
@@ -264,14 +265,14 @@ describe("repositories by name", () => {
 			await waitFor(() => expect(router.state.location.searchStr).toBe("?repository=acme/api"));
 			const search = screen.getByRole("searchbox", { name: "Search repositories" });
 			expect(search).toHaveProperty("value", "acme/api");
-			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
+			await screen.findByRole("cell", { name: "acme/api" });
 			expect(screen.queryByRole("cell", { name: "acme/web" })).toBeNull();
 
 			await user.clear(search);
 			await waitFor(() => expect(router.state.location.searchStr).toBe(""));
 			expect(search).toHaveProperty("value", "");
-			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
-			expect(screen.getByRole("cell", { name: "acme/web" })).not.toBeNull();
+			await screen.findByRole("cell", { name: "acme/api" });
+			await screen.findByRole("cell", { name: "acme/web" });
 		},
 	);
 });

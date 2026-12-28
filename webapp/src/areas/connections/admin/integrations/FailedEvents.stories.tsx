@@ -62,7 +62,7 @@ export const Default = meta.story({
 
 		const waiting = within(canvas.getByRole("row", { name: /GitLab event 4915/u }));
 		await expect(waiting.getByText("Replayed", { exact: true })).toBeVisible();
-		await expect(waiting.getByText("HandlerTimeoutException")).toBeVisible();
+		await expect(waiting.getByText("Timed out")).toBeVisible();
 		await expect(waiting.queryByRole("button", { name: /Replay event/u })).toBeNull();
 	},
 });

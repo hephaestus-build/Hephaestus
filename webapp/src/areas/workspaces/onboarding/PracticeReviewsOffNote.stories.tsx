@@ -7,7 +7,7 @@ const meta = preview.meta({
 	component: PracticeReviewsOffNote,
 	args: {
 		workspaceName: "Acme",
-		settingsLink: <a href="/w/acme/admin/settings" />,
+		settingsLink: <a href="/w/acme/settings" />,
 	},
 });
 
@@ -16,7 +16,7 @@ export const Default = meta.story({
 		await expect(canvas.getByText(/Practice reviews are off in Acme/u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Settings" })).toHaveAttribute(
 			"href",
-			"/w/acme/admin/settings",
+			"/w/acme/settings",
 		);
 	},
 });

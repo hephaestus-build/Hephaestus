@@ -98,7 +98,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 			conversation: <Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />,
 			...(isAdmin
 				? {
-						adminSetup: <Link to="/w/$workspaceSlug/admin/settings" params={{ workspaceSlug }} />,
+						adminSetup: <Link to="/w/$workspaceSlug/settings" params={{ workspaceSlug }} />,
 						adminIntegration: (providerType: string) =>
 							adminIntegrationLink(workspaceSlug, providerType),
 					}
@@ -111,13 +111,13 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 function adminIntegrationLink(workspaceSlug: string, providerType: string) {
 	switch (providerType) {
 		case "SLACK": {
-			return <Link to="/w/$workspaceSlug/admin/integrations/slack" params={{ workspaceSlug }} />;
+			return <Link to="/w/$workspaceSlug/integrations/slack" params={{ workspaceSlug }} />;
 		}
 		case "OUTLINE": {
-			return <Link to="/w/$workspaceSlug/admin/integrations/outline" params={{ workspaceSlug }} />;
+			return <Link to="/w/$workspaceSlug/integrations/outline" params={{ workspaceSlug }} />;
 		}
 		default: {
-			return <Link to="/w/$workspaceSlug/admin/onboarding" params={{ workspaceSlug }} />;
+			return <Link to="/w/$workspaceSlug/settings" params={{ workspaceSlug }} />;
 		}
 	}
 }

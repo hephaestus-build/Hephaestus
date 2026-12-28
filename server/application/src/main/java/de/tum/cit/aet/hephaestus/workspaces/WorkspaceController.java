@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceNameRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspacePublicActivityRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceStatusRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
@@ -54,6 +55,16 @@ public class WorkspaceController {
                 .getWorkspaceBySlug(workspaceContext.slug())
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceContext.slug()));
         return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
+    }
+
+    @PatchMapping("/name")
+    @Operation(summary = "Change the workspace display name")
+    @RequireAtLeastWorkspaceAdmin
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_FEATURES")
+    public WorkspaceDTO updateWorkspaceName(
+            WorkspaceContext workspaceContext, @Valid @RequestBody UpdateWorkspaceNameRequestDTO request) {
+        return workspaceQueryService.toWorkspaceDTO(
+                workspaceService.updateName(workspaceContext, request.displayName()));
     }
 
     @PatchMapping("/status")

@@ -51,10 +51,10 @@ export const Open = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "The app is suspended in GitHub" }),
-		).toHaveAttribute("href", "/w/ase/admin/integrations/scm");
+		).toHaveAttribute("href", "/w/ase/integrations/github");
 		await expect(canvas.getByRole("link", { name: "Slack refused access" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/integrations/slack",
+			"/w/ase/integrations/slack",
 		);
 		await expect(canvas.getByText(/connect the same Slack workspace/u)).toBeVisible();
 		await expect(canvas.queryByText(/disconnect Slack/iu)).toBeNull();
@@ -78,7 +78,7 @@ export const Webhook = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Hephaestus could not confirm a webhook in GitLab" }),
-		).toHaveAttribute("href", "/w/ase/admin/integrations/scm");
+		).toHaveAttribute("href", "/w/ase/integrations/github");
 	},
 });
 

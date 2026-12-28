@@ -1,0 +1,76 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/failed-events.tsx?tsr-split=component",
+			"growthBytes": 17083,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/github.tsx?tsr-split=component",
+			"growthBytes": 126927,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/gitlab.tsx?tsr-split=component",
+			"growthBytes": 126926,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/index.tsx?tsr-split=component",
+			"growthBytes": 31620,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 135022,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/route.tsx?tsr-split=component",
+			"growthBytes": 1511,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/integrations/slack.tsx?tsr-split=component",
+			"growthBytes": 138644,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/models/index.tsx?tsr-split=component",
+			"growthBytes": 122530,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/models/usage.tsx?tsr-split=component",
+			"growthBytes": 48691,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/settings/audit.tsx?tsr-split=component",
+			"growthBytes": 68685,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/settings/index.tsx?tsr-split=component",
+			"growthBytes": 69418,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/settings/security.tsx?tsr-split=component",
+			"growthBytes": 26983,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8254",
+			"reason": "These workspace pages keep their controls at new addresses. The browser loads each page when it opens."
+		}
+	]
+}

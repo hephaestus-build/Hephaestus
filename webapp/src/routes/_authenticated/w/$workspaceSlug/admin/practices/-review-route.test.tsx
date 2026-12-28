@@ -40,7 +40,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/w/acme/admin/practices/review", "/w/acme/admin/models"),
+	async () => loadRouteCode("/w/acme/admin/practices/review", "/w/acme/models"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -263,7 +263,7 @@ describe("review route", () => {
 		expect(screen.queryByRole("link", { name: "Hephaestus" })).toBeNull();
 		expect(
 			screen.getAllByRole("link", { name: "Settings" }).map((link) => link.getAttribute("href")),
-		).toContain("/w/tutors/admin/settings");
+		).toContain("/w/tutors/settings");
 		const automatic = await screen.findByRole(
 			"switch",
 			{ name: "Start from work activity" },
@@ -293,7 +293,7 @@ describe("review route", () => {
 			stubReaderWithRole(role);
 			renderRouteAt("/w/acme/admin/practices/review");
 			const link = await screen.findByRole("link", { name: "Open AI models" }, ROUTE_RENDER_WAIT);
-			expect(link.getAttribute("href")).toBe("/w/acme/admin/models?purpose=PRACTICE_REVIEW");
+			expect(link.getAttribute("href")).toBe("/w/acme/models?purpose=PRACTICE_REVIEW");
 		},
 	);
 

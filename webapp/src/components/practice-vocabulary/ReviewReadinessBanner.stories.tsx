@@ -69,7 +69,7 @@ export const Blocked = meta.story({
 		);
 		await expect(canvas.getByRole("link", { name: "Open AI models" })).toHaveAttribute(
 			"href",
-			"/w/acme/admin/models?purpose=PRACTICE_REVIEW",
+			"/w/acme/models?purpose=PRACTICE_REVIEW",
 		);
 	},
 });

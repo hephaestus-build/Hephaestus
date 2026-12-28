@@ -28,8 +28,8 @@ beforeAll(
 			PEOPLE,
 			"/w/acme/my-reviews",
 			"/w/acme/admin/members",
-			"/w/acme/admin/models",
-			"/w/acme/admin/usage",
+			"/w/acme/models",
+			"/w/acme/models/usage",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );
@@ -123,7 +123,7 @@ describe("the tabs of an entry", () => {
 
 	it.each([
 		{ entry: "Work", path: `${WORK}?view=yours`, tab: "Workspace" },
-		{ entry: "AI models", path: "/w/acme/admin/models", tab: "Usage and budget" },
+		{ entry: "AI models", path: "/w/acme/models", tab: "Usage and budget" },
 	])("keep the keyboard focus in $entry when the page changes", async ({ entry, path, tab }) => {
 		const user = userEvent.setup();
 		const { router } = openAs("ADMIN", path);

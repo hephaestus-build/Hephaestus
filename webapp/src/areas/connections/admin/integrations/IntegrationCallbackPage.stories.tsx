@@ -22,7 +22,7 @@ export const AnswerReceived = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Open integrations" })).toHaveAttribute(
 			"href",
-			"/w/intro-course/admin/integrations",
+			"/w/intro-course/integrations",
 		);
 	},
 });

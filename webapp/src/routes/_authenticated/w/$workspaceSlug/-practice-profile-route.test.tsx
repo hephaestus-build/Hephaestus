@@ -55,7 +55,7 @@ beforeAll(
 			"/w/acme/example",
 			"/w/acme/onboarding",
 			"/w/acme/conversation",
-			"/w/acme/admin/settings",
+			"/w/acme/settings",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );
@@ -1278,12 +1278,12 @@ describe("Get started", () => {
 				await router.invalidate();
 			});
 			const setup = await screen.findByRole("link", { name: "setup summary" }, ROUTE_RENDER_WAIT);
-			expect(setup.getAttribute("href")).toBe("/w/acme/admin/settings");
+			expect(setup.getAttribute("href")).toBe("/w/acme/settings");
 			const card = await openGetStarted("0 of 2");
 			within(card).getByText("Set up the workspace");
 			expect(
 				within(card).getByRole("link", { name: "Continue: Reconnect Slack" }).getAttribute("href"),
-			).toBe("/w/acme/admin/integrations/slack");
+			).toBe("/w/acme/integrations/slack");
 			await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		} finally {
 			server.events.removeListener("request:start", record);

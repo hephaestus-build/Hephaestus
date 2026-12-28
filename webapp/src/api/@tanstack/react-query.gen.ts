@@ -768,6 +768,10 @@ export {
 } from "./react-query/getUsersWithTeams.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
+	getWorkspaceConfigAuditEventOptions,
+	getWorkspaceConfigAuditEventQueryKey,
+} from "./react-query/getWorkspaceConfigAuditEvent.gen.js";
+export {
 	getWorkspacePasskeyPolicyOptions,
 	getWorkspacePasskeyPolicyQueryKey,
 } from "./react-query/getWorkspacePasskeyPolicy.gen.js";
@@ -1257,6 +1261,7 @@ export { updateStatusMutation } from "./react-query/updateStatus.gen.js";
 export { updateTeamVisibilityMutation } from "./react-query/updateTeamVisibility.gen.js";
 export { updateUserSettingsMutation } from "./react-query/updateUserSettings.gen.js";
 export { updateWorkspaceLlmBudgetMutation } from "./react-query/updateWorkspaceLlmBudget.gen.js";
+export { updateWorkspaceNameMutation } from "./react-query/updateWorkspaceName.gen.js";
 export { updateWorkspacePasskeyPolicyMutation } from "./react-query/updateWorkspacePasskeyPolicy.gen.js";
 export { updateWorkspaceSupportResourcesMutation } from "./react-query/updateWorkspaceSupportResources.gen.js";
 export { validateGitLabTokenMutation } from "./react-query/validateGitLabToken.gen.js";

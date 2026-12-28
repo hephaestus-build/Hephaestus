@@ -249,6 +249,11 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		],
 		confirmNotTested: true,
 	});
+	const audit = asRecord(
+		await owner.json("GET", `${place}/config-audit?entityType=WORKSPACE_LLM_MODEL`),
+		"workspace audit log",
+	);
+	const [auditEntry] = asArray(audit.content, "workspace audit entries");
 	const values: Values = {
 		account: ids.accountId,
 		batch: idOf(batch),
@@ -269,6 +274,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		label: atProvider.labelId,
 		login: ids.login,
 		milestone,
+		auditEntry: idOf(asRecord(auditEntry, "workspace audit entry")),
 		model: idOf(model),
 		modelConnection: idOf(modelConnection),
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),

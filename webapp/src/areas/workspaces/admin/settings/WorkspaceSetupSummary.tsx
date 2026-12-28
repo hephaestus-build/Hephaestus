@@ -36,7 +36,7 @@ function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 	const params = { workspaceSlug };
 	switch (id) {
 		case "repositories": {
-			return <Link to="/w/$workspaceSlug/admin/integrations/scm" params={params} />;
+			return <Link to="/w/$workspaceSlug/integrations" params={params} />;
 		}
 		case "practiceReviews": {
 			return (
@@ -53,7 +53,7 @@ function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 		case "reviewModel": {
 			return (
 				<Link
-					to="/w/$workspaceSlug/admin/models"
+					to="/w/$workspaceSlug/models"
 					params={params}
 					search={{ purpose: "PRACTICE_REVIEW" }}
 				/>

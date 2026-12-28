@@ -673,10 +673,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
                    CASE WHEN available_at > clock_timestamp() THEN available_at END AS "earliestRetryAt"
             FROM provider_event
             WHERE state = 'DEAD' AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint) AND id > :idAfter
+              AND (CAST(:provider AS text) IS NULL OR provider = :provider)
             ORDER BY id LIMIT :limit
             """, nativeQuery = true)
     List<FailedEventRow> failedEvents(
             @Param("workspaceId") @Nullable Long workspaceId,
+            @Param("provider") @Nullable String provider,
             @Param("idAfter") long idAfter,
             @Param("limit") int limit);
 

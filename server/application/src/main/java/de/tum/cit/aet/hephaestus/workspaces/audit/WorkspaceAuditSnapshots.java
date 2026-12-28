@@ -32,6 +32,8 @@ public final class WorkspaceAuditSnapshots {
         }
     }
 
+    public record NameSnapshot(String displayName) implements ConfigAuditSnapshot {}
+
     public record PasskeyPolicySnapshot(boolean required) implements ConfigAuditSnapshot {}
 
     public record VisibilitySnapshot(

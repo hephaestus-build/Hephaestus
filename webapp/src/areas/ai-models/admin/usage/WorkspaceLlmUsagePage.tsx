@@ -47,7 +47,7 @@ export function WorkspaceLlmUsagePage({
 						renderMonthLink={(nextMonth, props) => (
 							<Link
 								{...props}
-								to="/w/$workspaceSlug/admin/usage"
+								to="/w/$workspaceSlug/models/usage"
 								params={{ workspaceSlug }}
 								search={(previous) => ({ ...previous, month: nextMonth })}
 								resetScroll={false}

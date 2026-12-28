@@ -12,7 +12,7 @@ import { apiPathOf } from "@/test/api-path";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/admin/audit", "/w/acme/admin/audit"),
+	async () => loadRouteCode("/admin/audit", "/w/acme/settings/audit"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -106,11 +106,11 @@ describe("audit detail follows the read it was opened from", () => {
 				return HttpResponse.json(auditPage([settingsChange(2, "Other operator", "ARCHIVED")]));
 			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/other/admin/audit");
+		const { router } = renderRouteAtWithRouter("/w/other/settings/audit");
 		await screen.findByText("Other operator", undefined, ROUTE_RENDER_WAIT);
 		await act(async () => {
 			await router.navigate({
-				to: "/w/$workspaceSlug/admin/audit",
+				to: "/w/$workspaceSlug/settings/audit",
 				params: { workspaceSlug: "acme" },
 			});
 		});
@@ -120,7 +120,7 @@ describe("audit detail follows the read it was opened from", () => {
 		await act(async () => {
 			router.history.back();
 		});
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/other/admin/audit"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/other/settings/audit"));
 		// B answers from its cache, so its rows are ready at once; A's detail must not stand over them.
 		await screen.findByText("Other operator");
 		expect.soft(screen.queryByRole("dialog")).toBeNull();

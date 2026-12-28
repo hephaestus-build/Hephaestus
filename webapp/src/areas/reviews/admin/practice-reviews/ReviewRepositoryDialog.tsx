@@ -139,9 +139,7 @@ function ReviewRepositoryForm({
 							<FieldDescription>
 								This workspace monitors no repositories yet. Add one in{" "}
 								<InlineLink
-									render={
-										<Link to="/w/$workspaceSlug/admin/integrations" params={{ workspaceSlug }} />
-									}
+									render={<Link to="/w/$workspaceSlug/integrations" params={{ workspaceSlug }} />}
 								>
 									Integrations
 								</InlineLink>{" "}

@@ -119,7 +119,7 @@ To change the list itself, use **Add a repository** and [Stop monitoring](#stop-
 
 ### Stop monitoring a repository
 
-In a token-managed workspace, select **Stop monitoring** on the repository under **Manage repositories**.
+Under **Manage repositories**, select **Stop monitoring** for GitLab or **Stop and erase** for GitHub.
 Nothing changes in GitHub or GitLab.
 
 A stopped GitLab project stays out of later discovery, webhooks, and syncs.
@@ -134,7 +134,7 @@ Practice reviews, feedback, and conversations about that work keep their usual r
 
 :::caution
 
-**Stop monitoring** on a GitHub repository and **Remove synced work** on a GitLab project remove the repository from this workspace.
+**Stop and erase** on a GitHub repository and **Remove synced work** on a GitLab project remove the repository from this workspace.
 If no other workspace monitors or keeps the same repository, Hephaestus deletes its mirrored data.
 An answer about the repository that a member already has [stays in that member's conversation](./privacy.mdx#your-conversation).
 
@@ -309,6 +309,20 @@ A successful check clears the error and resumes sync.
 
 If the workspace does not need the repository, remove it as [Repositories](#repositories) describes.
 
+## Change the workspace name
+
+1. Open **Settings**, then **General**.
+2. Enter the new **Workspace name**.
+3. Select **Save name**.
+
+The workspace address stays the same.
+
+## Suspend a workspace
+
+1. Open **Settings**, then **General**.
+2. Select **Suspend workspace**.
+3. Confirm **Suspend workspace**.
+
 ## Resume a suspended workspace
 
 A suspended workspace syncs nothing, runs no practice reviews, and sends no feedback.
@@ -328,7 +342,6 @@ Hephaestus also erases what it stored of an issue, a comment or a repository tha
 If someone deletes a document or a collection in Outline, Hephaestus still erases the text it stored. The notice from Outline must show that the document is deleted and when it last changed. If it does not, Hephaestus erases the text only after the workspace resumes.
 
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
-A workspace is suspended when an admin suspends it through the API.
 
 Hephaestus does not collect the work that the connected tools report in the meantime.
 After the workspace resumes, the next sync brings the current work.

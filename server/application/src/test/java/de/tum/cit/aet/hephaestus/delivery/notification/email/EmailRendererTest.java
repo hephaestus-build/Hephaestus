@@ -69,7 +69,7 @@ class EmailRendererTest extends BaseUnitTest {
                                 "reviewLabel",
                                 "Review the workspace audit log",
                                 "reviewPath",
-                                "/admin/audit",
+                                "/settings/audit",
                                 "workspaceSlug",
                                 "delivery-team");
                     case WORKSPACE_CLOSED ->
@@ -91,7 +91,7 @@ class EmailRendererTest extends BaseUnitTest {
                                 "alert",
                                 "PROVIDER_SUSPENDED",
                                 "path",
-                                "/admin/settings",
+                                "/integrations/github",
                                 "providerUrl",
                                 "https://github.com/settings/installations");
                 });
@@ -101,10 +101,11 @@ class EmailRendererTest extends BaseUnitTest {
         String actionPath = switch (kind) {
             case TEST_MESSAGE -> "";
             case ACCOUNT_SECURITY_CHANGED -> "/settings";
-            case ROLE_CHANGED -> "/w/delivery-team/admin/audit";
+            case ROLE_CHANGED -> "/w/delivery-team/settings/audit";
             case PRODUCT_FEEDBACK -> "/admin/feedback";
             case PRODUCT_FEEDBACK_UPDATE -> "/product-feedback";
-            case WORKSPACE_ALERT, WORKSPACE_CLOSED -> "/w/delivery-team/admin/settings";
+            case WORKSPACE_ALERT -> "/w/delivery-team/integrations/github";
+            case WORKSPACE_CLOSED -> "/w/delivery-team/settings";
         };
         String actionUrl = EmailTestSupport.WEBAPP_URL + actionPath;
         assertThat(rendered.text()).contains(actionUrl);

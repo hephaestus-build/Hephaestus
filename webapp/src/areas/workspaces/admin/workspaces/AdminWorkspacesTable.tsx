@@ -224,7 +224,7 @@ export function AdminWorkspacesTable({ workspaces, state, hasSearch }: AdminWork
 									<div className="flex justify-end gap-2">
 										{/* A suspended workspace's administration offers only its resume and deletion. */}
 										<Link
-											to="/w/$workspaceSlug/admin/settings"
+											to="/w/$workspaceSlug/settings"
 											params={{ workspaceSlug: ws.workspaceSlug }}
 											aria-label={`Open administration of ${ws.displayName}`}
 											className={buttonVariants({ variant: "outline", size: "sm" })}

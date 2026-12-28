@@ -267,7 +267,7 @@ export const InstanceOverviewWithOwner = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Open connection administration" }),
-		).toHaveAttribute("href", "/w/platform/admin/integrations/outline?cleanupConnection=7");
+		).toHaveAttribute("href", "/w/platform/integrations/outline?cleanupConnection=7");
 		await expect(
 			canvas.getByText(
 				"Confirm that removal is complete, then release the block in connection administration.",

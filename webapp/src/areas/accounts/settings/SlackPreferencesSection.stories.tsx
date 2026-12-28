@@ -22,7 +22,6 @@ const meta = preview.meta({
 		state: { status: "ready", pending: false, onReload: fn() },
 		onConnectSlack: fn(),
 		onToggleChannelMessages: fn(),
-		onRevokePersonalContext: fn(),
 	},
 });
 
@@ -128,25 +127,6 @@ export const ConnectionChangedReloading = meta.story({
 		await expect(canvas.getByRole("button", { name: "Reloading…" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: "Use your channel messages" }));
 		await expect(args.onToggleChannelMessages).not.toHaveBeenCalled();
-		await userEvent.click(canvas.getByRole("switch", { name: /personal context/iu }));
-		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
-	},
-});
-
-/** Withdrawing access updates the row immediately. The row stays clear of errors while the preferences reload. */
-export const PersonalContextWithdrawn = meta.story({
-	args: {
-		workspaces: [{ ...workspace, bindingRevision: undefined }],
-		personalContextPendingSlugs: new Set([workspace.workspaceSlug]),
-		isSlackLinked: true,
-		canConnectSlack: true,
-		state: { status: "ready", pending: true, onReload: fn() },
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.queryByRole("switch", { name: /personal context/iu }),
-		).not.toBeInTheDocument();
-		await expect(canvas.queryByText("Check your Slack connection")).not.toBeInTheDocument();
 	},
 });
 
@@ -158,34 +138,6 @@ export const Linked = meta.story({
 	},
 });
 
-/** Access to personal context and permission to use channel messages are separate choices. */
-export const PersonalContextOn = meta.story({
-	args: {
-		workspaces: [
-			{
-				...workspace,
-				personalContext: {
-					granted: true,
-					grantedAt: daysBefore(4),
-					termsVersion: 1,
-				},
-			},
-		],
-		isSlackLinked: true,
-		canConnectSlack: true,
-	},
-	play: async ({ args, canvas }) => {
-		const grant = canvas.getByRole("switch", {
-			name: "Use my personal context in Slack DMs with hephaestus-test",
-		});
-		await expect(grant).toBeChecked();
-		await expect(canvas.getByRole("switch", { name: "Use your channel messages" })).toBeVisible();
-		await userEvent.click(grant);
-		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
-	},
-});
-
-/** Turning off message use deletes collected messages. The dialog asks for confirmation before deletion. */
 export const ConfirmTurningOff = meta.story({
 	args: {
 		workspaces: [workspace],
@@ -310,8 +262,6 @@ export const DisconnectedMessageUseOn = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Slack is not connected")).toBeVisible();
 		await expect(canvas.getByText("Slack not connected")).toBeVisible();
-		await userEvent.click(canvas.getByRole("switch", { name: /use my personal context/iu }));
-		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
 
 		await userEvent.click(canvas.getByRole("switch", { name: "Use your channel messages" }));
 		const dialog = await screen.findByRole("alertdialog");

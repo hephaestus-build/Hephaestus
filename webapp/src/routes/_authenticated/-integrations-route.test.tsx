@@ -8,6 +8,7 @@ import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { ConversationFake } from "@/test/conversation-server";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -19,15 +20,16 @@ beforeAll(
 	async () =>
 		loadRouteCode(
 			"/integrations",
-			"/w/intro-course/admin/integrations",
-			"/w/intro-course/admin/integrations/slack",
-			"/w/intro-course/admin/integrations/scm",
+			"/w/intro-course/integrations",
+			"/w/intro-course/integrations/slack",
+			"/w/intro-course/integrations/github",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
+	server.use(...new ConversationFake("intro-course").handlers());
 	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 });
 
@@ -155,7 +157,7 @@ describe("integration connection outcome", () => {
 
 		await screen.findByText("GitHub connected", undefined, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
-			expect(router.state.location.href).toBe("/w/intro-course/admin/integrations/scm"),
+			expect(router.state.location.href).toBe("/w/intro-course/integrations/github"),
 		);
 	});
 
@@ -197,7 +199,7 @@ describe("integration connection outcome", () => {
 		await screen.findByText(CONFLICT, undefined, ROUTE_RENDER_WAIT);
 		screen.getByText("We could not connect Slack");
 		expect(screen.queryByText(ADDRESS_TEXT)).toBeNull();
-		expect(router.state.location.pathname).toBe("/w/intro-course/admin/integrations/slack");
+		expect(router.state.location.pathname).toBe("/w/intro-course/integrations/slack");
 	});
 
 	it("says that the admin cancelled, and the integrations show the tool as not connected", async () => {
@@ -215,7 +217,7 @@ describe("integration connection outcome", () => {
 		await screen.findByRole("button", { name: "Connect Slack workspace" }, ROUTE_RENDER_WAIT);
 
 		await router.navigate({
-			to: "/w/$workspaceSlug/admin/integrations",
+			to: "/w/$workspaceSlug/integrations",
 			params: { workspaceSlug: "intro-course" },
 		});
 
@@ -258,7 +260,7 @@ describe("integration connection outcome", () => {
 		renderRouteAtWithRouter(failureRedirect());
 
 		const link = await screen.findByRole("link", { name: "Open integrations" }, ROUTE_RENDER_WAIT);
-		expect(link.getAttribute("href")).toBe("/w/intro-course/admin/integrations");
+		expect(link.getAttribute("href")).toBe("/w/intro-course/integrations");
 	});
 
 	it("goes back to the app when the account has no workspace", async () => {

@@ -91,7 +91,7 @@ export function AdminWorkspacePage({
 						<Button
 							render={
 								<Link
-									to="/w/$workspaceSlug/admin/settings"
+									to="/w/$workspaceSlug/settings"
 									params={{ workspaceSlug: workspace.workspaceSlug }}
 								/>
 							}

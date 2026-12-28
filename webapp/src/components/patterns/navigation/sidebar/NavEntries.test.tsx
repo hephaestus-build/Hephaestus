@@ -42,14 +42,14 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	["/w/acme/admin/practices/reviews/feedback", "Mentoring"],
 	["/w/acme/admin/mentoring-plans", "Mentoring"],
 	[`/w/acme/admin/mentoring-plans/${PLAN}`, "Mentoring"],
-	["/w/acme/admin/integrations", "Integrations"],
-	["/w/acme/admin/integrations/scm", "Integrations"],
-	["/w/acme/admin/integrations/failed-events", "Integrations"],
-	["/w/acme/admin/models", "AI models"],
-	["/w/acme/admin/usage", "AI models"],
-	["/w/acme/admin/settings", "Settings"],
-	["/w/acme/admin/onboarding", "Settings"],
-	["/w/acme/admin/audit", "Settings"],
+	["/w/acme/integrations", "Integrations"],
+	["/w/acme/integrations/github", "Integrations"],
+	["/w/acme/integrations/failed-events", "Integrations"],
+	["/w/acme/models", "AI models"],
+	["/w/acme/models/usage", "AI models"],
+	["/w/acme/settings", "Settings"],
+	["/w/acme/settings", "Settings"],
+	["/w/acme/settings/audit", "Settings"],
 ];
 
 const INSTANCE_DESTINATIONS: Destination[] = [

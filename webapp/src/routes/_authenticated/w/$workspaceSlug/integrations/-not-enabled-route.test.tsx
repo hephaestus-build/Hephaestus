@@ -1,22 +1,27 @@
 import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { ConversationFake } from "@/test/conversation-server";
 import { testReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 const SLUG = "intro-course";
-const OUTLINE_PAGE = `/w/${SLUG}/admin/integrations/outline`;
-const SLACK_PAGE = `/w/${SLUG}/admin/integrations/slack`;
+const OUTLINE_PAGE = `/w/${SLUG}/integrations/outline`;
+const SLACK_PAGE = `/w/${SLUG}/integrations/slack`;
 const OVERVIEW_PAGE = `/w/${SLUG}/admin/integrations`;
 
 beforeAll(
 	async () => loadRouteCode(OUTLINE_PAGE, SLACK_PAGE, OVERVIEW_PAGE),
 	ROUTE_RENDER_WAIT.timeout,
 );
+
+beforeEach(() => {
+	server.use(...new ConversationFake("intro-course").handlers());
+});
 
 function entry(
 	kind: IntegrationCatalogEntry["kind"],

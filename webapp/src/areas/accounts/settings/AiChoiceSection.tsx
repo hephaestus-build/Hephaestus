@@ -1,10 +1,6 @@
 import { type SubmitEvent, useId, useState } from "react";
 import type { PanelState } from "@/lib/panel-state";
 
-import {
-	PersonalUseControl,
-	type PersonalUseControlProps,
-} from "@/areas/accounts/settings/PersonalUseControl";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { AiChoiceField } from "@/components/practice-vocabulary/AiChoiceField";
@@ -16,16 +12,9 @@ export interface AiChoiceSectionProps {
 	state: PanelState<{ choice: MemberAiChoice | undefined }>;
 	onSave: (choice: MemberAiChoice) => void;
 	pending?: boolean;
-	/** Whether the choice also covers questions outside a workspace, under the form; absent until it is read. */
-	personalUse?: PersonalUseControlProps;
 }
 
-export function AiChoiceSection({
-	state,
-	onSave,
-	pending = false,
-	personalUse,
-}: AiChoiceSectionProps) {
+export function AiChoiceSection({ state, onSave, pending = false }: AiChoiceSectionProps) {
 	const choice = state.status === "ready" ? state.choice : undefined;
 	return (
 		<Section title="Your AI choice" size="lg">
@@ -40,9 +29,6 @@ export function AiChoiceSection({
 					pending={pending}
 					loading={state.status === "loading"}
 				/>
-			)}
-			{state.status === "ready" && personalUse !== undefined && (
-				<PersonalUseControl {...personalUse} />
 			)}
 		</Section>
 	);

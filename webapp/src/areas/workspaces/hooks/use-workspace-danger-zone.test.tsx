@@ -38,7 +38,7 @@ async function renderContainer() {
 		<QueryClientProvider client={queryClient}>
 			<DangerZone />
 		</QueryClientProvider>,
-		"/w/demo/admin/settings",
+		"/w/demo/settings",
 	);
 	return { ...rendered, queryClient };
 }

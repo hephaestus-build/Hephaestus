@@ -55,6 +55,7 @@ public class ScmWorkspaceController {
     private final GitLabStoppedProjectService gitLabStoppedProjectService;
 
     @GetMapping("/repositories")
+    @RequireAtLeastWorkspaceAdmin
     @Operation(summary = "List repositories monitored by a workspace")
     @ApiResponse(
             responseCode = "200",

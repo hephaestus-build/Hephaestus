@@ -14,7 +14,7 @@ import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/admin/audit", "/w/acme/admin/audit"),
+	async () => loadRouteCode("/admin/audit", "/w/acme/settings/audit"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -89,24 +89,38 @@ beforeEach(() => {
 	);
 });
 
+it("opens a linked workspace audit entry outside the first page", async () => {
+	server.use(
+		http.get("*/workspaces/acme/config-audit", () => HttpResponse.json(auditPage([]))),
+		http.get("*/workspaces/acme/config-audit/77", () =>
+			HttpResponse.json({ ...configEntry, id: 77 }),
+		),
+	);
+	renderRouteAtWithRouter("/w/acme/settings/audit?entry=77");
+	const dialog = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+	expect(dialog.textContent).toContain("Changes");
+});
+
 describe("audit read lifecycle", () => {
 	it("resumes a start-only date filter from its URL and restores it after Escape", async () => {
 		const user = userEvent.setup();
 		server.use(
 			http.get("*/workspaces/acme/config-audit", () => HttpResponse.json(auditPage([configEntry]))),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/audit?from=2026-07-01");
+		const { router } = renderRouteAtWithRouter("/w/acme/settings/audit?from=2026-07-01");
 		await user.click(
 			await screen.findByRole("button", { name: "Changed: From 1 Jul 2026" }, ROUTE_RENDER_WAIT),
 		);
 		const end = await screen.findByRole("gridcell", { name: /\b2 July 2026/u });
 		await user.click(end);
-		const completedUrl = "/w/acme/admin/audit?from=2026-07-01&to=2026-07-02";
+		const completedUrl = "/w/acme/settings/audit?from=2026-07-01&to=2026-07-02";
 		await waitFor(() => expect(router.state.location.href).toBe(completedUrl));
 
 		await user.click(screen.getByRole("gridcell", { name: /\b3 July 2026/u }));
 		await waitFor(() =>
-			expect(router.state.location.href).toBe("/w/acme/admin/audit?from=2026-07-03&to=2026-07-03"),
+			expect(router.state.location.href).toBe(
+				"/w/acme/settings/audit?from=2026-07-03&to=2026-07-03",
+			),
 		);
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(router.state.location.href).toBe(completedUrl));
@@ -114,7 +128,9 @@ describe("audit read lifecycle", () => {
 		await user.click(screen.getByRole("gridcell", { name: /\b5 July 2026/u }));
 		await user.click(screen.getByRole("gridcell", { name: /\b8 July 2026/u }));
 		await waitFor(() =>
-			expect(router.state.location.href).toBe("/w/acme/admin/audit?from=2026-07-05&to=2026-07-08"),
+			expect(router.state.location.href).toBe(
+				"/w/acme/settings/audit?from=2026-07-05&to=2026-07-08",
+			),
 		);
 	});
 
@@ -123,7 +139,9 @@ describe("audit read lifecycle", () => {
 		server.use(
 			http.get("*/workspaces/acme/config-audit", () => HttpResponse.json(auditPage([configEntry]))),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/audit?from=2026-07-01&to=2026-07-24");
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/settings/audit?from=2026-07-01&to=2026-07-24",
+		);
 		await user.click(
 			await screen.findByRole(
 				"button",
@@ -135,10 +153,12 @@ describe("audit read lifecycle", () => {
 			await screen.findByRole("dialog", { name: "Choose a changed date range" }),
 		);
 		await user.click(popup.getByRole("gridcell", { name: /\b10 July 2026/u }));
-		await user.click(screen.getByRole("heading", { name: "Settings" }));
+		await user.click(screen.getByRole("heading", { name: "Workspace settings" }));
 		await waitFor(() => {
 			expect(screen.queryByRole("dialog", { name: "Choose a changed date range" })).toBeNull();
-			expect(router.state.location.href).toBe("/w/acme/admin/audit?from=2026-07-10&to=2026-07-10");
+			expect(router.state.location.href).toBe(
+				"/w/acme/settings/audit?from=2026-07-10&to=2026-07-10",
+			);
 		});
 	});
 
@@ -147,7 +167,9 @@ describe("audit read lifecycle", () => {
 		server.use(
 			http.get("*/workspaces/acme/config-audit", () => HttpResponse.json(auditPage([configEntry]))),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/audit?from=2026-07-01&to=2026-07-24");
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/settings/audit?from=2026-07-01&to=2026-07-24",
+		);
 		await user.click(
 			await screen.findByRole(
 				"button",
@@ -164,7 +186,9 @@ describe("audit read lifecycle", () => {
 		await user.keyboard("{Escape}");
 		await waitFor(() => {
 			expect(screen.queryByRole("dialog", { name: "Choose a changed date range" })).toBeNull();
-			expect(router.state.location.href).toBe("/w/acme/admin/audit?from=2026-07-10&to=2026-07-10");
+			expect(router.state.location.href).toBe(
+				"/w/acme/settings/audit?from=2026-07-10&to=2026-07-10",
+			);
 		});
 	});
 
@@ -182,7 +206,7 @@ describe("audit read lifecycle", () => {
 				return nextWorkspace.promise;
 			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/audit");
+		const { router } = renderRouteAtWithRouter("/w/acme/settings/audit");
 		await user.click(
 			await screen.findByRole("button", { name: /^View details for/u }, ROUTE_RENDER_WAIT),
 		);
@@ -193,7 +217,7 @@ describe("audit read lifecycle", () => {
 		try {
 			await act(async () => {
 				await router.navigate({
-					to: "/w/$workspaceSlug/admin/audit",
+					to: "/w/$workspaceSlug/settings/audit",
 					params: { workspaceSlug: "other" },
 				});
 			});
@@ -203,7 +227,7 @@ describe("audit read lifecycle", () => {
 					"/workspaces/other/config-audit",
 				]),
 			);
-			expect(router.state.location.pathname).toBe("/w/other/admin/audit");
+			expect(router.state.location.pathname).toBe("/w/other/settings/audit");
 			// Soft assertions let the same run also verify that B's real response arrives independently.
 			expect.soft(screen.queryByRole("dialog")).toBeNull();
 			expect.soft(screen.queryByText("SUSPENDED", { exact: true })).toBeNull();

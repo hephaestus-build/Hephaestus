@@ -45,7 +45,7 @@ beforeAll(
 			"/w/acme/work?view=workspace",
 			"/w/acme/practices?view=yours",
 			"/w/acme/admin/members",
-			"/w/acme/admin/settings",
+			"/w/acme/settings",
 			"/settings",
 		),
 	ROUTE_RENDER_WAIT.timeout,
@@ -3089,7 +3089,7 @@ describe("Workspace activity", () => {
 			renderRouteAtWithRouter("/w/acme/work?view=yours");
 			const note = await screen.findByText(OFF_NOTE, undefined, ROUTE_RENDER_WAIT);
 			expect(within(note).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe(
-				"/w/acme/admin/settings",
+				"/w/acme/settings",
 			);
 		});
 
