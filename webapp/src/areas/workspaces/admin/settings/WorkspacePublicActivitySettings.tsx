@@ -78,7 +78,7 @@ export function WorkspacePublicActivitySettings({
 		<Section
 			size="lg"
 			title="Public activity page"
-			description="Show who contributes to this workspace’s public repositories. Anyone can view the page without signing in."
+			description={`Show who contributes to this workspace’s public ${getProviderTerms(providerType).repositories.toLowerCase()}. Anyone can view the page without signing in.`}
 		>
 			{state.status === "loading" && <Skeleton className="h-24 rounded-xl" />}
 			{state.status === "error" && (

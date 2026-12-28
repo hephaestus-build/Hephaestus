@@ -29,7 +29,7 @@ import {
 import { WorkspaceSetupLinks } from "@/areas/workspaces/admin/settings/WorkspaceSetupLinks";
 import { WorkspaceSupportResourcesSection } from "@/areas/workspaces/admin/settings/WorkspaceSupportResourcesSection";
 import { useClosedWorkspaceErasure } from "@/areas/workspaces/hooks/use-closed-workspace-erasure";
-import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
+import { useShowGetStarted } from "@/areas/workspaces/hooks/use-show-get-started";
 import { useWorkspaceDangerZone } from "@/areas/workspaces/hooks/use-workspace-danger-zone";
 import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspace-public-activity";
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
@@ -276,7 +276,7 @@ function SettingsSetupLinks({ workspaceSlug, member }: { workspaceSlug: string; 
 	const notices = useQuery(noticesOptions);
 	useQueryReadRefusal(noticesOptions.queryKey, notices.isError, notices.error);
 	const onboarding = useQuery({ ...getMemberOnboardingOptions({ path }), enabled: member });
-	const { show, showing } = useGetStartedHidden(workspaceSlug);
+	const { show, showing } = useShowGetStarted(workspaceSlug);
 
 	return (
 		<WorkspaceSetupLinks

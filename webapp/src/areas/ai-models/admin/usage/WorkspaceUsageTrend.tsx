@@ -123,7 +123,7 @@ export default function WorkspaceUsageTrend({
 						: `${formatCostUsd(spendOf(previous, purse))} confirmed in ${formatMonthLabel(previous.month)}.`}
 				</p>
 			)}
-			<ChartContainer config={series} className="aspect-auto h-52 w-full">
+			<ChartContainer config={series} className="aspect-auto h-52 w-full overflow-hidden">
 				<LineChart
 					data={points}
 					title={`${heading} confirmed spend in ${formatMonthLabel(month)}, USD`}
