@@ -3,9 +3,13 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Column type rules for the migrated schema. */
 class SchemaColumnTypeIntegrationTest extends BaseIntegrationTest {
@@ -29,5 +33,39 @@ class SchemaColumnTypeIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForList(TIMESTAMPS_WITHOUT_TIME_ZONE, String.class))
                 .as("Store these columns as timestamp with time zone")
                 .isEmpty();
+    }
+
+    @Test
+    @Transactional
+    void shouldSeedJsonObjectsInRequiredTextColumns() {
+        // Roll back the rows and the replication setting together.
+        jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+        var rows = new SchemaRowSeeder(jdbc);
+        UUID id = UUID.randomUUID();
+        String credential = id.toString();
+        rows.insert("event_publication", Map.of("id", id));
+        rows.insert("passkey_challenge", Map.of("id", id, "purpose", "REGISTER"));
+        rows.insert("passkey_credential", Map.of("id", credential));
+        rows.insert("person_data_request", Map.of("id", id, "state", "ERASING"));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT jsonb_typeof(serialized_event::jsonb) FROM event_publication WHERE id = ?",
+                        String.class,
+                        id))
+                .isEqualTo("object");
+        assertThat(jdbc.queryForObject(
+                        "SELECT jsonb_typeof(options_json::jsonb) FROM passkey_challenge WHERE id = ?",
+                        String.class,
+                        id))
+                .isEqualTo("object");
+        assertThat(jdbc.queryForObject(
+                        "SELECT jsonb_typeof(record_json::jsonb) FROM passkey_credential WHERE id = ?",
+                        String.class,
+                        credential))
+                .isEqualTo("object");
+        assertThat(jdbc.queryForObject("""
+                        SELECT jsonb_typeof(completed_json::jsonb) || ':' || jsonb_typeof(counts_json::jsonb)
+                        FROM person_data_request WHERE id = ?
+                        """, String.class, id)).isEqualTo("object:object");
     }
 }
