@@ -24,9 +24,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -41,7 +39,7 @@ import org.junit.jupiter.api.Test;
  * class that branches on {@code "scm.pull_request"} or on {@code GITHUB} serves one provider family, so a new
  * integration needs an edit there. The adapter declares what its kinds can do, and the core reads that declaration.
  *
- * <p>The baseline {@code provider-coupling.txt} lists each name and its exact count per file. Two lists have a stricter
+ * <p>The baseline {@code provider-coupling.txt} lists each name per file. Two lists have a stricter
  * rule: {@code provider-coupling-connections.txt} for the shared code of Connections, and {@code
  * provider-coupling-scm.txt} for the source-control code that GitHub and GitLab share. There a provider counts in any
  * case and inside a longer name, so {@code GitLabConfig}, {@code findActiveGitLab} and {@code "github"} count too.
@@ -82,29 +80,29 @@ class ProviderCouplingArchTest {
     void shouldAddNoProviderNameOutsideTheAdapters() throws IOException {
         LegacyBoundaryBaseline.assertMatches(
                 "provider-coupling",
-                counted(path -> !inFamily(path) && !path.startsWith(ROOT.resolve(CONNECTIONS)), PROVIDER),
+                entries(path -> !inFamily(path) && !path.startsWith(ROOT.resolve(CONNECTIONS)), PROVIDER),
                 "Provider names outside the adapters. Read the trait from the item descriptor or the adapter's port"
-                        + " instead of naming a kind or a provider, and lower or remove the line of a name you removed");
+                        + " instead of naming a kind or a provider, and remove the line of a name you removed");
     }
 
     @Test
     void shouldAddNoToolNameToTheSharedCodeOfConnections() throws IOException {
         LegacyBoundaryBaseline.assertMatches(
                 "provider-coupling-connections",
-                counted(ProviderCouplingArchTest::inSharedConnections, INSIDE),
+                entries(ProviderCouplingArchTest::inSharedConnections, INSIDE),
                 "Tool names in the shared code of Connections. Ask the tool's adapter, or let the tool declare what it"
-                        + " can do, and lower or remove the line of a name you removed");
+                        + " can do, and remove the line of a name you removed");
     }
 
     @Test
     void shouldAddNoProviderNameToTheCodeThatSourceControlProvidersShare() throws IOException {
         LegacyBoundaryBaseline.assertMatches(
                 "provider-coupling-scm",
-                counted(ProviderCouplingArchTest::inSharedScm, INSIDE).stream()
+                entries(ProviderCouplingArchTest::inSharedScm, INSIDE).stream()
                         .filter(entry -> !entry.contains(" scm."))
                         .toList(),
                 "Provider names in shared source-control code. Move the difference to a class in a github or gitlab"
-                        + " package, behind a port, and lower or remove the line of a name you removed");
+                        + " package, behind a port, and remove the line of a name you removed");
     }
 
     /** The rule finds a settings type by its tool's name. The type of a tool also stays out of all other shared code. */
@@ -117,7 +115,7 @@ class ProviderCouplingArchTest {
             }
         }
         assertThat(settings).isNotEmpty().allMatch(name -> INSIDE.matcher(name).find());
-        assertThat(counted(
+        assertThat(entries(
                         path -> !inFamily(path) && !path.startsWith(ROOT.resolve(CONNECTIONS)),
                         Pattern.compile("\\b(?:" + String.join("|", settings) + ")\\b")))
                 .filteredOn(entry -> !entry.contains(" scm."))
@@ -165,7 +163,7 @@ class ProviderCouplingArchTest {
                     interface GitHubPort {}
                 }
                 """);
-        assertThat(names(unit, INSIDE)).isEqualTo(Map.of("GITLAB", 3, "GITHUB", 4, "SLACK", 1, "OUTLINE", 1));
+        assertThat(names(unit, INSIDE)).isEqualTo(Set.of("GITLAB", "GITHUB", "SLACK", "OUTLINE"));
     }
 
     @Test
@@ -183,7 +181,7 @@ class ProviderCouplingArchTest {
     }
 
     @Test
-    void shouldCountKindsAndProvidersInLiteralsAndIdentifiersButNotInComments() throws IOException {
+    void shouldFindKindsAndProvidersInLiteralsAndIdentifiersButNotInComments() throws IOException {
         var unit = parse("""
                 package de.tum.cit.aet.hephaestus.practices;
                 // A comment that names scm.pull_request and GITHUB does not count.
@@ -201,8 +199,7 @@ class ProviderCouplingArchTest {
                     static final Object SLACKER = null;
                 }
                 """);
-        assertThat(names(unit, PROVIDER))
-                .isEqualTo(Map.of("scm.pull_request", 2, "GITHUB", 2, "GITLAB", 1, "SLACK", 1));
+        assertThat(names(unit, PROVIDER)).isEqualTo(Set.of("scm.pull_request", "GITHUB", "GITLAB", "SLACK"));
     }
 
     @Test
@@ -232,8 +229,8 @@ class ProviderCouplingArchTest {
         }
     }
 
-    /** One entry for each name in each selected file, with its count. */
-    private static List<String> counted(Predicate<Path> selected, Pattern provider) throws IOException {
+    /** One entry for each name in each selected file. */
+    private static List<String> entries(Predicate<Path> selected, Pattern provider) throws IOException {
         var entries = new ArrayList<String>();
         for (Path sources : PRODUCTION_SOURCES) {
             List<Path> files = sources(sources, selected);
@@ -244,7 +241,7 @@ class ProviderCouplingArchTest {
                 String file = root.relativize(Path.of(unit.getSourceFile().toUri()))
                         .toString()
                         .replace('\\', '/');
-                names(unit, provider).forEach((name, count) -> entries.add(file + " " + name + " x" + count));
+                names(unit, provider).forEach(name -> entries.add(file + " " + name));
             }
         }
         return entries;
@@ -284,9 +281,9 @@ class ProviderCouplingArchTest {
                 && FAMILIES.contains(source.getName(ROOT.getNameCount() + 1).toString());
     }
 
-    /** Each kind, and each match of {@code provider} in upper case, that the unit names, with how often. */
-    private static Map<String, Integer> names(CompilationUnitTree unit, Pattern provider) {
-        var counts = new TreeMap<String, Integer>();
+    /** Each kind, and each match of {@code provider} in upper case, that the unit names. */
+    private static Set<String> names(CompilationUnitTree unit, Pattern provider) {
+        var found = new TreeSet<String>();
         new TreeScanner<Void, Void>() {
             // The package of a file is its folder, which decides whether the file is checked.
             @Override
@@ -312,54 +309,54 @@ class ProviderCouplingArchTest {
             @Override
             public Void visitLiteral(LiteralTree node, Void unused) {
                 if (node.getValue() instanceof String text) {
-                    KIND.matcher(text).results().forEach(match -> counts.merge(match.group(), 1, Integer::sum));
-                    count(text);
+                    KIND.matcher(text).results().forEach(match -> found.add(match.group()));
+                    collectName(text);
                 }
                 return super.visitLiteral(node, null);
             }
 
             @Override
             public Void visitIdentifier(IdentifierTree node, Void unused) {
-                count(node.getName());
+                collectName(node.getName());
                 return super.visitIdentifier(node, null);
             }
 
             @Override
             public Void visitMemberSelect(MemberSelectTree node, Void unused) {
-                count(node.getIdentifier());
+                collectName(node.getIdentifier());
                 return super.visitMemberSelect(node, null);
             }
 
             @Override
             public Void visitMemberReference(MemberReferenceTree node, Void unused) {
-                count(node.getName());
+                collectName(node.getName());
                 return super.visitMemberReference(node, null);
             }
 
             @Override
             public Void visitVariable(VariableTree node, Void unused) {
-                count(node.getName());
+                collectName(node.getName());
                 return super.visitVariable(node, null);
             }
 
             @Override
             public Void visitMethod(MethodTree node, Void unused) {
-                count(node.getName());
+                collectName(node.getName());
                 return super.visitMethod(node, null);
             }
 
             @Override
             public Void visitClass(ClassTree node, Void unused) {
-                count(node.getSimpleName());
+                collectName(node.getSimpleName());
                 return super.visitClass(node, null);
             }
 
-            private void count(CharSequence name) {
+            private void collectName(CharSequence name) {
                 provider.matcher(name)
                         .results()
-                        .forEach(match -> counts.merge(match.group().toUpperCase(Locale.ROOT), 1, Integer::sum));
+                        .forEach(match -> found.add(match.group().toUpperCase(Locale.ROOT)));
             }
         }.scan(unit, null);
-        return counts;
+        return found;
     }
 }

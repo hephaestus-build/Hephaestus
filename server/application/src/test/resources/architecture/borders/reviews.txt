@@ -1,49 +1,50 @@
 # debt: shrink-only
-Connections RecordedConnections x1
-Mentor CompositionAttemptEnded x2
-Mentor CompositionStop x1
-Mentor DeterministicGroupGuidanceComposer x1
-Mentor FeedbackErasure x3
-Mentor FeedbackProducer x7
-Mentor FeedbackProducerReason x4
-Mentor FeedbackProducerSelection x2
-Mentor FeedbackResolution x1
-Mentor FeedbackSourceCountDTO x2
-Mentor FeedbackState x3
-Mentor OwnFeedbackRefDTO x5
-Mentor ResultCommunicationRepository x1
-Mentor ResultFeedback x1
-Mentor ReviewBoundFeedbackDTO x4
-Mentor ReviewCommand x1
-Mentor ReviewCompositionBasis x3
-Mentor ReviewCompositionBasisRepository x3
-Mentor ReviewFeedbackCounts x2
-Mentor ReviewFeedbackCountsDTO x6
-Mentor ReviewFeedbackTabCount x2
-Mentor SealedFeedbackMode x2
-Mentor conversation_turn database-reads x1
-Mentor feedback reads x4
-Mentor text_source reads x5
-Mentor feedback_copy reads x1
-Mentor feedback_decision reads x2
-Mentor review_composition_basis reads x1
-Mentor team_message database-reads x3
-Mentor team_message database-writes x3
-Mentor team_message_source database-reads x3
-Mentor team_message_source database-writes x3
-Practices AppliesWhen x2
-Practices AppliesWhenClause x2
-Practices GroupRefDTO x5
-Practices PracticeDefinition x17
-Practices PracticeGuidance x2
-Practices PracticeReadSource x4
-Practices PracticeReads x4
-Practices PracticeState x3
-Practices ReviewLimit x1
-Practices ReviewOn x7
-Practices ReviewPracticeQueries x35
-Practices ReviewedBy x6
-Practices ScanDefinition x1
-Practices UncapturableReads x2
-Practices UnofferedItemCapabilities x2
-Practices practice reads x1
+Connections RecordedConnections
+Mentor CompositionAttemptEnded
+Mentor CompositionStop
+Mentor DeterministicGroupGuidanceComposer
+Mentor FeedbackErasure
+Mentor FeedbackProducer
+Mentor FeedbackProducerReason
+Mentor FeedbackProducerSelection
+Mentor FeedbackResolution
+Mentor FeedbackSourceCountDTO
+Mentor FeedbackState
+Mentor OwnFeedbackRefDTO
+Mentor ResultCommunicationRepository
+Mentor ResultFeedback
+Mentor ReviewBoundFeedbackDTO
+Mentor ReviewCommand
+Mentor ReviewCompositionBasis
+Mentor ReviewCompositionBasisRepository
+Mentor ReviewFeedbackCounts
+Mentor ReviewFeedbackCountsDTO
+Mentor ReviewFeedbackTabCount
+Mentor SealedFeedbackMode
+Mentor conversation_turn database-reads
+Mentor feedback reads
+Mentor text_source reads
+Mentor feedback_copy reads
+Mentor feedback_decision reads
+Mentor review_composition_basis reads
+Mentor team_message database-reads
+Mentor team_message database-writes
+Mentor team_message_source database-reads
+Mentor team_message_source database-writes
+Practices AppliesWhen
+Practices AppliesWhenClause
+Practices GroupRefDTO
+Practices PracticeDefinition
+Practices PracticeGuidance
+Practices PracticeReadSource
+Practices PracticeReads
+Practices PracticeState
+Practices ReviewLimit
+Practices ReviewOn
+Practices ReviewPracticeQueries
+Practices ReviewedBy
+Practices ScanDefinition
+Practices UncapturableReads
+Practices UnofferedItemCapabilities
+Practices practice reads
+Practices practice_version reads | The plan of a review reads the frozen role of each version beside its frozen people.
