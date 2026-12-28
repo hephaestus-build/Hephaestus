@@ -32,11 +32,18 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .exchange()
                 .expectStatus()
                 .isNotFound();
-        client.get()
+        var response = client.get()
                 .uri("/workspaces/overview-target" + path)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
                 .exchange()
                 .expectStatus()
                 .isOk();
+        if (path.equals("/overview")) {
+            response.expectBody()
+                    .jsonPath("$.reviewActivity.total")
+                    .isEqualTo(0)
+                    .jsonPath("$.feedbackSent")
+                    .isEqualTo(0);
+        }
     }
 }

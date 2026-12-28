@@ -8,7 +8,7 @@ const DiagnosticReads = lazy(async () => ({
 }));
 
 export function ReviewDiagnostics({ delivery = false }: { delivery?: boolean }) {
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useState(!delivery);
 	return (
 		<Section
 			title={delivery ? "Delivery breakdown" : "Review activity"}
