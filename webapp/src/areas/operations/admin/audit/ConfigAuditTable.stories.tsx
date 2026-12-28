@@ -120,6 +120,21 @@ export const Default = meta.story({
 	},
 });
 
+export const Narrow = meta.story({
+	decorators: [
+		(Story) => (
+			<div className="max-w-sm">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const table = canvas.getByRole("table");
+		await expect(table.scrollWidth).toBeLessThanOrEqual(table.clientWidth);
+		await expect(canvas.getAllByRole("button", { name: /View details/u })[0]).toBeVisible();
+	},
+});
+
 export const Impersonation = meta.story({
 	args: { state: loaded([impersonatedUpdate]) },
 	play: async ({ canvas, args }) => {

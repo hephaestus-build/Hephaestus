@@ -117,9 +117,14 @@ function AuditRows<Entry extends AuditRecord>({
 
 	return (
 		<>
-			<Table bordered aria-busy={!list || list.isLoadingMore || undefined}>
+			<Table
+				bordered
+				containerClassName={log === "changes" && list ? "@container/audit" : undefined}
+				className="@max-3xl/audit:block"
+				aria-busy={!list || list.isLoadingMore || undefined}
+			>
 				<TableCaption className="sr-only">{caption}</TableCaption>
-				<TableHeader>
+				<TableHeader className="@max-3xl/audit:sr-only">
 					<TableRow>
 						<TableHead scope="col" className="w-px">
 							Time
@@ -135,22 +140,23 @@ function AuditRows<Entry extends AuditRecord>({
 					</TableRow>
 				</TableHeader>
 				{list && (
-					<TableBody>
+					<TableBody className="@max-3xl/audit:block">
 						{list.rows.map((entry) => {
 							const { label, cells } = renderEntry(entry);
 							const reference = entry.id == null ? "" : `, ${record} #${entry.id}`;
 							return (
 								<TableRow
 									key={entry.id}
+									className="@max-3xl/audit:grid @max-3xl/audit:grid-cols-3 @max-3xl/audit:items-center"
 									variant={
 										open && detail?.id != null && detail.id === entry.id ? "highlighted" : "default"
 									}
 								>
-									<TableCell className="whitespace-nowrap text-muted-foreground">
+									<TableCell className="whitespace-nowrap text-muted-foreground @max-3xl/audit:col-span-2">
 										<RelativeTime value={entry.occurredAt} />
 									</TableCell>
 									{cells}
-									<TableCell className="text-right">
+									<TableCell className="text-right @max-3xl/audit:col-start-3 @max-3xl/audit:row-start-1">
 										<Button
 											variant="ghost"
 											size="sm"

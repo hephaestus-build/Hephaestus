@@ -68,7 +68,7 @@ export function ConfigAuditTable({
 					label: `${subject.label}, ${actionLabel(entry.action).toLowerCase()}`,
 					cells: (
 						<>
-							<TableCell className="max-w-xs whitespace-normal">
+							<TableCell className="max-w-xs whitespace-normal @max-3xl/audit:col-span-full @max-3xl/audit:max-w-none">
 								<span className="flex flex-wrap items-center gap-x-1.5">
 									<ActorCell actor={actor} onFilterActor={onFilterActor} />
 									<span className="wrap-anywhere" title={subject.hint}>
@@ -84,14 +84,20 @@ export function ConfigAuditTable({
 								)}
 							</TableCell>
 							{showWorkspace && (
-								<TableCell className="max-w-[10rem] truncate text-sm text-muted-foreground">
+								<TableCell className="max-w-[10rem] truncate text-sm text-muted-foreground @max-3xl/audit:col-span-full">
 									{entry.workspaceId == null
 										? "Instance-wide"
 										: (workspaceName ?? `#${entry.workspaceId}`)}
 								</TableCell>
 							)}
 							{(["path", "before", "after"] as const).map((side) => (
-								<TableCell key={side} className="max-w-48 tabular-nums">
+								<TableCell key={side} className="max-w-48 min-w-0 tabular-nums">
+									<span
+										aria-hidden
+										className="hidden text-xs text-muted-foreground @max-3xl/audit:block"
+									>
+										{{ path: "Field", before: "Before", after: "After" }[side]}
+									</span>
 									{shown.length === 0
 										? "—"
 										: shown.map((change) => {

@@ -108,9 +108,9 @@ export function WorkspaceMcpClientGrantsSection({
 					{...state.refreshFailure}
 				/>
 			)}
-			{state.status === "ready" && grants.length === 0 && (
+			{state.status === "ready" && (grants.length === 0 || address !== undefined) && (
 				<div className="space-y-2 text-sm text-muted-foreground">
-					<p>No client is connected.</p>
+					{grants.length === 0 && <p>No client is connected.</p>}
 					{address !== undefined && (
 						<div className="flex items-center gap-2">
 							<code className="wrap-anywhere">{address}</code>

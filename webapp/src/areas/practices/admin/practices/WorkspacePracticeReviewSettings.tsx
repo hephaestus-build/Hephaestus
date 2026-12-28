@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Switch } from "@/components/ui/switch";
+import { formatNumber } from "@/lib/numbers";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
 import {
 	WorkspacePracticeReviewScopeSettings,
@@ -55,6 +56,15 @@ export function WorkspacePracticeReviewSettings({
 		<div className="space-y-8">
 			<ReviewStatusSection workspaceSlug={workspaceSlug} model={model} workspace={workspace} />
 			<ReviewTimingSection workspace={workspace} />
+			<p className="text-sm text-muted-foreground">
+				<InlineLink
+					render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
+				>
+					{formatNumber(policy.settings.scopeSummary.selectedPeople)} of{" "}
+					{formatNumber(policy.settings.scopeSummary.eligiblePeople)} eligible members
+				</InlineLink>{" "}
+				are in the saved review scope.
+			</p>
 			<WorkspacePracticeReviewScopeSettings
 				settings={policy.settings}
 				preview={scope.preview}

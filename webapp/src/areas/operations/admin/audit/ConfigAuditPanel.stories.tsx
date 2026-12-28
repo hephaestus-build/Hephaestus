@@ -1,5 +1,9 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { withStandardPage } from "@/stories/decorators";
+import { withSettingsTab } from "@/stories/workspace-settings";
 
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
@@ -87,7 +91,20 @@ export const InstanceScope = meta.story({
 
 /** One workspace's log names no workspace. */
 export const WorkspaceScope = meta.story({
+	parameters: { layout: "fullscreen" },
+	decorators: [withStandardPage, withSettingsTab("workspace-audit-log")],
+	render: (args) => (
+		<PageLayout>
+			<PageHeader title="Audit log" />
+			<ConfigAuditPanel {...args} />
+		</PageLayout>
+	),
 	args: { showWorkspace: false, resolveWorkspaceName: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("updated model assignment for Practice reviews")).toBeVisible();
+		await expect(canvas.getByText("created workspace AI provider “Acme OpenAI”")).toBeVisible();
+		await expect(canvas.getByText("Suspended")).toBeVisible();
+	},
 });
 
 export const Empty = meta.story({

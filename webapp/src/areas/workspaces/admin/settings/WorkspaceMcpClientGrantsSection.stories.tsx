@@ -1,5 +1,10 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { withStandardPage } from "@/stories/decorators";
+import { withSettingsTab } from "@/stories/workspace-settings";
+import { WorkspacePasskeyPolicySection } from "./WorkspacePasskeyPolicySection";
 
 import { daysAfter, daysBefore, hoursBefore } from "@/stories/story-clock";
 
@@ -132,3 +137,29 @@ export const DisconnectFailed = meta.story({
 });
 
 export const Disconnecting = meta.story({ args: { revokingId: grant.id } });
+
+export const Security = meta.story({
+	parameters: { layout: "fullscreen" },
+	decorators: [withStandardPage, withSettingsTab("workspace-security")],
+	args: { address: "https://example.org/api/workspaces/acme/mcp" },
+	render: (args) => (
+		<PageLayout>
+			<PageHeader title="Security" />
+			<WorkspacePasskeyPolicySection
+				state={{
+					status: "ready",
+					owner: true,
+					required: true,
+					instanceRequired: false,
+					assuranceEnforced: true,
+				}}
+				onChange={fn()}
+			/>
+			<WorkspaceMcpClientGrantsSection {...args} />
+		</PageLayout>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Copy MCP address" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Disconnect claude.ai" })).toBeVisible();
+	},
+});

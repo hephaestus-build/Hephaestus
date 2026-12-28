@@ -117,6 +117,10 @@ export const SelectedScope = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("1 selected · 3 monitored repositories")).toBeVisible();
 		await expect(canvas.getByText("1 of 8 eligible people")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "1 of 8 eligible members" })).toHaveAttribute(
+			"href",
+			"/w/acme/admin/members",
+		);
 	},
 });
 

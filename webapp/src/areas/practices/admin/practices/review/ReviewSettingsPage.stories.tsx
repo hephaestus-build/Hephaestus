@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
+import { withSettingsTab } from "@/stories/workspace-settings";
 
 import { PracticeFeedbackModeSection } from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection";
 import { WorkspaceDefaultUnset } from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection.stories";
@@ -111,6 +112,7 @@ const meta = preview.meta({
 });
 
 export const FeedbackMode = meta.story({
+	decorators: [withSettingsTab("review-settings", "acme")],
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("tab", { name: "Feedback mode" })).toHaveAttribute(
 			"aria-selected",

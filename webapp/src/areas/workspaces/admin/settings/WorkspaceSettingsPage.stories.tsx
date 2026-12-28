@@ -1,6 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { seminarCourse } from "#screenshot-story";
+import { withSettingsTab } from "@/stories/workspace-settings";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,7 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
+	decorators: [withSettingsTab("workspace-settings", "ase")],
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Publish the page" })).not.toBeChecked();
 		await canvas.findByRole("button", { name: /^delete workspace$/iu });

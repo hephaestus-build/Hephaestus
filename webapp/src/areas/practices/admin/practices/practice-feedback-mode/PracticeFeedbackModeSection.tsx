@@ -328,6 +328,7 @@ export function PracticeFeedbackModeSection({
 					<div className="sticky top-0 z-20 space-y-3 border-b bg-background/95 py-3 backdrop-blur supports-backdrop-filter:bg-background/80">
 						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 							<FeedbackModeSummary
+								workspaceSlug={workspaceSlug}
 								counts={feedbackModeCounts(tree.rollup)}
 								workCopyOff={tree.rollup.automaticWorkCopyOff}
 								overrides={countOverrides(tree.groups, tree.practices)}
@@ -514,10 +515,12 @@ function WorkspaceDecisionCard({
 }
 
 function FeedbackModeSummary({
+	workspaceSlug,
 	counts,
 	workCopyOff,
 	overrides,
 }: {
+	workspaceSlug: string;
 	counts: Record<FeedbackMode, number>;
 	workCopyOff: number;
 	overrides: { practices: number; groups: number };
@@ -526,7 +529,13 @@ function FeedbackModeSummary({
 	const copyOff = workCopyOffSentence(workCopyOff);
 	return (
 		<p className="min-w-0 text-sm text-muted-foreground" aria-live="polite" aria-atomic="true">
-			{feedbackModeDistributionSentence(counts)}
+			<Link
+				to="/w/$workspaceSlug/admin/practices"
+				params={{ workspaceSlug }}
+				className="text-foreground underline-offset-4 hover:underline"
+			>
+				{feedbackModeDistributionSentence(counts)}
+			</Link>
 			{copyOff === "" ? "" : ` ${copyOff}`}
 			{byHand === "" ? "" : ` ${byHand}`}
 		</p>

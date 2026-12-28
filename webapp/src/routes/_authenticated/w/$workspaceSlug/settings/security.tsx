@@ -6,6 +6,7 @@ import { useWorkspaceMcpClientGrants } from "@/areas/workspaces/hooks/use-worksp
 import { useWorkspacePasskeySettings } from "@/areas/workspaces/hooks/use-workspace-passkey-settings";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 
@@ -24,7 +25,11 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/settings/
 
 function WorkspaceSecurity() {
 	const path = Route.useParams();
-	const passkeys = useWorkspacePasskeySettings(path);
+	const { administrationWorkspaceSlug } = useWorkspaceAccess();
+	const passkeys = useWorkspacePasskeySettings({
+		...path,
+		outsideMembership: administrationWorkspaceSlug === path.workspaceSlug,
+	});
 	const clients = useWorkspaceMcpClientGrants(path);
 	return (
 		<PageLayout>

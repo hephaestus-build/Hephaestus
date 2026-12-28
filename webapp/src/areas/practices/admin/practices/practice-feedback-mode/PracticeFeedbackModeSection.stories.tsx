@@ -637,10 +637,11 @@ export const BulkInFlight = meta.story({
 export const AtScale = meta.story({
 	args: from(atScale),
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText("2 practices and 2 groups set by hand.")).toBeVisible();
 		await expect(
-			canvas.getByText(
-				/^100 practices: 5 set to off and 95 set to automatic\. 2 practices and 2 groups set by hand\.$/u,
-			),
+			canvas.getByRole("link", {
+				name: /^100 practices: 5 set to off and 95 set to automatic\.$/u,
+			}),
 		).toBeVisible();
 		await expect(
 			canvas

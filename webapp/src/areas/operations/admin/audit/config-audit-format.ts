@@ -1,5 +1,7 @@
 import type { ConfigAuditEntryView } from "@/api/types.gen";
+import { MODEL_PURPOSE_DEFS } from "@/areas/ai-models/vocabulary/model-purpose-defs";
 import { refLabel } from "@/areas/operations/admin/audit/ref-label";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { isRecord } from "@/lib/is-record";
 import { hasText } from "@/lib/text";
 
@@ -137,11 +139,16 @@ export function formatLeaf(value: unknown, path?: string): string {
 	) {
 		return value ? "••••••" : "not set";
 	}
-	if (typeof value === "boolean") return value ? "On" : "Off";
+	if (typeof value === "boolean") {
+		return value ? "On" : "Off";
+	}
 	if (typeof value === "number") {
 		return String(value);
 	}
 	if (typeof value === "string") {
+		if (path === "status" && (value === "ACTIVE" || value === "SUSPENDED")) {
+			return value === "ACTIVE" ? "Active" : "Suspended";
+		}
 		return value.length === 0 ? '""' : value;
 	}
 	return JSON.stringify(value);
@@ -163,10 +170,13 @@ export function subjectLabel(entry: ConfigAuditEntryView): { label: string; hint
 			? "Workspace name"
 			: entityTypeLabel(entry.entityType);
 	const snapshot = parseSnapshot(entry.newValue) ?? parseSnapshot(entry.oldValue);
-	const name =
-		snapshot && typeof snapshot.name === "string" && snapshot.name ? snapshot.name : undefined;
+	const name = snapshot?.name ?? snapshot?.displayName;
 	const id = entry.entityId;
-	if (hasText(name)) {
+	if (entry.entityType === "MODEL_ASSIGNMENT" && hasText(id)) {
+		const purpose = definitionFor(MODEL_PURPOSE_DEFS, id, undefined);
+		if (purpose) {return { label: `${type} for ${purpose.title}`, hint: id };}
+	}
+	if (typeof name === "string" && hasText(name) && type !== "Workspace name") {
 		return {
 			label: `${type} “${name}”`,
 			hint: hasText(id) ? `${type} ${identifier(id)}` : undefined,
@@ -206,7 +216,7 @@ export function fieldLabel(path: string): string {
 			.split(".")
 			.map((part) => {
 				const words = part
-					.replace(/([a-z0-9])([A-Z])/gu, "$1 $2")
+					.replaceAll(/(?<lower>[a-z0-9])(?<upper>[A-Z])/gu, "$<lower> $<upper>")
 					.replaceAll("_", " ")
 					.toLowerCase();
 				return words.charAt(0).toUpperCase() + words.slice(1);
@@ -216,7 +226,9 @@ export function fieldLabel(path: string): string {
 }
 
 export function changeSummary(entry: ConfigAuditEntryView): string {
-	if (isPerPersonResultsRemoval(entry)) return "removed names from admin practice results";
+	if (isPerPersonResultsRemoval(entry)) {
+		return "removed names from admin practice results";
+	}
 	const subject = subjectLabel(entry).label;
 	const setting = subject.replace(/^[A-Z](?=[a-z])/u, (letter) => letter.toLowerCase());
 	return `${actionLabel(entry.action).toLowerCase()} ${setting}`;
