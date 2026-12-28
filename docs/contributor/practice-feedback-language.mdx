@@ -19,10 +19,10 @@ Use item only in contributor documentation, code and API contracts.
 
 This section owns the product's message.
 It is the canonical source of public messaging, and the [public surfaces](./documentation-guide.mdx#public-surfaces) table lists where the message appears.
-The message starts with the headline, the tagline, the lead and the scope line.
-The category line and the description serve short places.
-The three steps, the guarantees and the audience lines complete it.
-Every public surface uses them, shortened to fit its space.
+Use the description to answer “What is Hephaestus?”
+Use the headline, tagline, lead, and scope line on the landing page.
+Use the category line in short labels.
+Use the examples below for the reader who needs them.
 
 | Name | Text |
 | --- | --- |
@@ -30,9 +30,9 @@ Every public surface uses them, shortened to fit its space.
 | **Tagline** | Hephaestus gets to know you and helps you grow. |
 | **Lead** | Set a goal, talk through a decision, or practice a difficult conversation. |
 | **Scope line** | Open source, from the Technical University of Munich. Works with GitHub and GitLab today. Short label: Open source · from TUM |
-| **Category line** | An open-source AI mentor for learning through real project work |
-| **Description** | Hephaestus gets to know you and helps you grow. Talk through decisions and practice conversations with your personal AI mentor. |
-| **Practice, first use** | A practice is a way of working that your team agrees on, such as writing an issue someone can act on or testing a change. |
+| **Category line** | An open-source personal AI mentor for learning through project work |
+| **Description** | Hephaestus is a personal AI mentor that helps you learn from your work and choose what to practice next. |
+| **Practice, first use** | A practice is a way of working your team agrees on, such as explaining why you made a decision. |
 
 **Naming rule**
 
@@ -41,10 +41,9 @@ Show how Hephaestus can help before, during or after the work.
 Software engineering is the first supported use case.
 Use a review as one example of mentoring.
 
-- Start the README, docs home and landing page with the headline, tagline and lead.
-  Put the scope line or short label above the headline or after the lead.
-- Use the headline and tagline on share images. Use the description in page metadata.
-- Start guide introductions with the category line and a concrete example for that reader.
+- Use the description as the first sentence on About, in the README, on the docs home page, and in the CITATION abstract.
+- Use the description in product metadata. Keep the headline and tagline on share images.
+- Start the user overview with the description. Start other guides with what the reader can do.
 - For an integration, say what the person can do there and what they do in the app.
 - Define *practice* on first use on every first-contact surface.
 - A browser title can be shorter. So can a place that cannot hold the description.
@@ -54,10 +53,12 @@ Use a review as one example of mentoring.
 
 **How it works**
 
-1. **You choose what to work on.** Save a private goal or start with a question.
-2. **You can practice.** Talk through a decision or rehearse a conversation. Come back afterwards to discuss how it went.
-3. **Hephaestus can draw on your work.** It can use connected project work and show you how it relates to the practices your team chose.
-4. **You decide what to do.** Ask why, ask for another example or disagree. Your Practice profile shows recurring feedback and what is going well.
+1. **Start with a question or with your work.** You can start a conversation with Hephaestus about what you want to learn or what it noticed in your work.
+2. **Talk it through.** In the app, Hephaestus can draw on your goal, earlier conversations, recent work, and feedback.
+3. **Learn from examples.** A practice is a way of working your team agrees on, such as explaining why you made a decision. A practice review can show you what went well and suggest what to change.
+4. **Look back.** You can question the feedback, try a suggestion, and compare what later reviews found about the same practice.
+
+A workspace admin can test and revise practices and publish a mentoring plan. Each person can adapt their own milestones.
 
 **Guarantees**
 
@@ -68,7 +69,7 @@ These are the guarantees:
 
 - Feedback describes your work and how to improve it, without scores, grades or ranks.
 - AI writes the feedback and can make mistakes. Check it against your work, and decide what to do.
-- Workspace admins see practice results without names. Each result links to the work, and that link can identify you.
+- Workspace admins can see which reviews ran. See [who can see what](/user/privacy#who-can-see-what) for the details they can read.
 - No admin can open your conversation.
 - You can turn off use of your Slack channel messages.
 
@@ -433,7 +434,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Hephaestus** | The application. It also answers in a person's conversation. | agent, mentor, the mentor, your mentor, assistant |
 | **AI mentor** | The product category of Hephaestus, always written with "AI". Use Hephaestus as the name in product text. [What the category claims](#what-the-category-claims) limits its use. | mentor (alone, for the product), your mentor, coach, companion |
 | **Example of feedback** | A made-up pull request with its feedback card, its review and the revised work. It has a page of its own that says it is an example. A person opens it from the public start page without signing in, or from Get started. | demo, sample feedback, guided tour, product tour, walkthrough |
-| **Practice profile** | The developer's private page for practice standing, changes and feedback. | practice dashboard, standings page |
+| **Practice profile** | The person’s practice standing, changes, and feedback. In the app, use **Practices** for the page and **Yours** for the tab. | practice dashboard, standings page |
 | **Practice page** | The page for one practice within the developer's Practice profile. |  |
 | **Standing** | Needs attention, Mixed feedback or Going well, read from the newest eligible decided work. A change to the work keeps its last decision until a newer review decides again. An observation recorded while the practice's feedback mode was Off or On request is not eligible. | score, grade, rating |
 | **No standing yet** | What a developer surface shows for a practice or group without a standing in the window. The practice did not apply to the work, no review decided it, or the result may no longer be shown. It is not a fourth standing. **Not reviewed** (above, under Observations) is an item/practice pair, not this label. | Not reviewed, Nothing to report yet, not applicable |
@@ -442,7 +443,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Current observation** | An observation from the last 90 days, recorded under the practice's current version, that nobody marked incorrect. Only current observations count on Workspace practices. | recent result, valid result |
 | **No current observations** | What the Workspace practices page shows for a practice or group with no current observation. Older or unverifiable observations can exist. | no data, no results yet, missing |
 | **Typical range** | The middle half of the developers' values in a selected window. | percentile, quartile range, average, norm |
-| **Personal goal** | The account page where people set a private goal and choose the workspace where Hephaestus can use it in private answers. | Our work, mentor page, dashboard |
+| **Personal goal** | What a person wants to get better at. They choose one workspace where private answers in the app can use it. | Our work, mentor page, dashboard |
 | **Your activity** | The developer's page of work that needs them and work they did. | profile, stats |
 | **Workspace activity** | Counts and lists of work for workspace developers or one team. | leaderboard, ranking, standings |
 | **Hidden people** | The Workspace settings list of people without a membership whom an admin hid from workspace activity, where an admin shows them again. Members are shown again under Members, and teams under Team setup. | hidden contributors, blocked people |
