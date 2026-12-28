@@ -57,7 +57,8 @@ type Mutable<T> = T extends readonly (infer Item)[]
 	: T extends object
 		? { -readonly [Key in keyof T]: Mutable<T[Key]> }
 		: T;
-type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type Shape<T> = <Candidate>() => Candidate extends T ? 1 : 2;
+type Exact<A, B> = Shape<A> extends Shape<B> ? (Shape<B> extends Shape<A> ? true : false) : false;
 export const reviewInputSchema: Exact<z.output<typeof input>, Mutable<ReviewInput>> extends true
 	? typeof input
 	: never = input;
