@@ -3,11 +3,8 @@ import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 
 import {
-	listPracticeGroupsQueryKey,
-	setGroupFeedbackModeMutation,
 	setPracticeFeedbackModeMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { PracticeGroup } from "@/api/types.gen";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -25,25 +22,8 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 	const [bulk, setBulk] = useState<BulkProgress | null>(null);
 	// Mutation callbacks capture render state; a ref exposes the practices a bulk write is changing now.
 	const bulkPractices = useRef(new Set<string>());
-	const groupMutationKey = ["practice-feedback-mode", workspaceSlug, "groups"] as const;
-	const practiceMutationKey = ["practice-feedback-mode", workspaceSlug, "practices"] as const;
 
-	const setGroupFeedbackMode = useMutation({
-		...filedUnder(groupMutationKey, setGroupFeedbackModeMutation()),
-		onSuccess: (updated) => {
-			queryClient.setQueryData<PracticeGroup[]>(
-				listPracticeGroupsQueryKey({ path: { workspaceSlug } }),
-				(groups) => groups?.map((group) => (group.slug === updated.slug ? updated : group)),
-			);
-		},
-		onError: (error) =>
-			toast.error("We could not change the group", { description: problemDetailOf(error) }),
-		onSettled: async () => {
-			if (queryClient.isMutating({ mutationKey: groupMutationKey }) === 1) {
-				await refreshPracticeCatalog(queryClient, workspaceSlug);
-			}
-		},
-	});
+	const practiceMutationKey = ["practice-feedback-mode", workspaceSlug, "practices"] as const;
 
 	const setPracticeFeedbackMode = useMutation({
 		...filedUnder(practiceMutationKey, setPracticeFeedbackModeMutation()),
@@ -105,18 +85,13 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 		}
 	};
 
-	const pendingGroupSlugs = usePendingMutationIds(groupMutationKey, (variables) =>
-		pathString(variables, "groupSlug"),
-	);
 	const pendingPracticeSlugs = usePendingMutationIds(practiceMutationKey, (variables) =>
 		pathString(variables, "practiceSlug"),
 	);
 
 	return {
 		bulk,
-		pendingGroupSlugs,
 		pendingPracticeSlugs,
-		setGroupFeedbackMode,
 		setPracticeFeedbackMode,
 		setManyPracticeFeedbackModes,
 	};

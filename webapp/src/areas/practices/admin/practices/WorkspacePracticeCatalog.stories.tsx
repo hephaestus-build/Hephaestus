@@ -921,7 +921,7 @@ export const FeedbackModeLevels = meta.story({
 			{
 				...withDefinition(prDescriptionPractice, { name: "Its group decided" }),
 				slug: "from-group",
-				feedbackMode: inheritedFeedbackMode("ON_REQUEST", "GROUP"),
+				feedbackMode: chosenFeedbackMode("ON_REQUEST"),
 			},
 			{
 				...withDefinition(prDescriptionPractice, { name: "Singled out" }),

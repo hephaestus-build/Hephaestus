@@ -4,7 +4,7 @@ import { currentDefinition } from "@/lib/practice-definition";
 
 import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import { mockPractices, practiceScript } from "@/areas/practices/admin/practices/fixtures";
-import { catalogOrigin, inheritedFeedbackMode } from "@/mocks/fixtures/practice";
+import { catalogOrigin, chosenFeedbackMode } from "@/mocks/fixtures/practice";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
@@ -176,7 +176,7 @@ export const Resuming = meta.story({
 export const InheritedFeedbackMode = meta.story({
 	args: {
 		state: ready({
-			practice: { ...practice, feedbackMode: inheritedFeedbackMode("ON_REQUEST", "GROUP") },
+			practice: { ...practice, feedbackMode: chosenFeedbackMode("ON_REQUEST") },
 		}),
 	},
 	play: async () => {

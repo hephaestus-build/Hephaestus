@@ -75,11 +75,7 @@ export function groupPracticesByGroup(
 				isOverridden(practice.feedbackMode, "PRACTICE"),
 			),
 		}))
-		.filter(
-			(bucket) =>
-				bucket.practices.length > 0 ||
-				(bucket.group !== null && isOverridden(bucket.group.feedbackMode, "GROUP")),
-		);
+		.filter((bucket) => bucket.practices.length > 0);
 }
 
 function bucketOf(
@@ -112,19 +108,12 @@ function countByFeedbackMode(practices: readonly Practice[]): Record<FeedbackMod
 	return counts;
 }
 
-export function countOverrides(
-	groups: readonly PracticeGroup[],
-	practices: readonly Practice[],
-): { practices: number; groups: number } {
-	return {
-		practices: practices.filter((practice) => isOverridden(practice.feedbackMode, "PRACTICE"))
-			.length,
-		groups: groups.filter((group) => isOverridden(group.feedbackMode, "GROUP")).length,
-	};
+export function countOverrides(practices: readonly Practice[]): number {
+	return practices.filter((practice) => isOverridden(practice.feedbackMode, "PRACTICE")).length;
 }
 
 /** What keeps a copy off the work at one level, or null when nothing at or above that level does. */
-export type WorkCopyLock = "workspace" | "group" | "off";
+export type WorkCopyLock = "workspace" | "off";
 
 /**
  * Whether one level allows a copy on the work. A level with no mode of its own follows the level
@@ -151,32 +140,18 @@ export function workspaceWorkCopy(
 	};
 }
 
-export function groupWorkCopy(group: PracticeGroup, workspace: WorkCopyState): WorkCopyState {
-	const allowed = workspace.allowed && levelAllows(group.feedbackMode);
-	if (!workspace.allowed) {
-		return { allowed, lock: "workspace" };
-	}
-	return { allowed, lock: group.feedbackMode.effective === "OFF" ? "off" : null };
-}
-
-/** `group` is the group that holds the practice, or null when it holds none. */
 export function practiceWorkCopy(
 	practice: Practice,
 	workspace: WorkCopyState,
-	group: WorkCopyState | null,
 ): WorkCopyState {
-	const allowed = (group ?? workspace).allowed && levelAllows(practice.feedbackMode);
+	const allowed = workspace.allowed && levelAllows(practice.feedbackMode);
 	if (!workspace.allowed) {
 		return { allowed, lock: "workspace" };
-	}
-	if (group !== null && !group.allowed) {
-		return { allowed, lock: "group" };
 	}
 	return { allowed, lock: practice.feedbackMode.effective === "OFF" ? "off" : null };
 }
 
 export const WORK_COPY_LOCK_REASONS: Record<WorkCopyLock, string> = {
 	workspace: "Off for the workspace. Turn it on there first.",
-	group: "Off for its group. Turn it on there first.",
 	off: "Feedback is off here, so nothing posts on the work.",
 };

@@ -68,40 +68,6 @@ const chosenByTheWorkspace = buildFeedbackModeFixture({
 	],
 });
 
-function workCopyGroups() {
-	return [
-		{
-			slug: "pull-request-hygiene",
-			name: "Pull request hygiene",
-			practices: [{ name: "States the motivation" }],
-		},
-	];
-}
-
-const workCopyOff = buildFeedbackModeFixture({
-	workCopy: false,
-	groups: [
-		{
-			slug: "pull-request-hygiene",
-			name: "Pull request hygiene",
-			override: "AUTOMATIC",
-			practices: [{ name: "States the motivation" }],
-		},
-	],
-});
-
-const groupTurnedItOff = buildFeedbackModeFixture({
-	groups: [
-		{
-			slug: "pull-request-hygiene",
-			name: "Pull request hygiene",
-			override: "AUTOMATIC",
-			workCopy: false,
-			practices: [{ name: "States the motivation" }],
-		},
-	],
-});
-
 const oneDescribedAndOneBare = buildFeedbackModeFixture({
 	groups: [
 		{
@@ -137,20 +103,6 @@ const notReviewedByHephaestus = buildFeedbackModeFixture({
 	],
 });
 
-const offByGroup = buildFeedbackModeFixture({
-	groups: [
-		{
-			slug: "testing",
-			name: "Testing",
-			override: "OFF",
-			practices: [
-				{ name: "Covers the new branch" },
-				{ name: "Names what it asserts", override: "OFF" },
-			],
-		},
-	],
-});
-
 /** The upgraded pilot: every practice carries its own Automatic, so neither default reaches one. */
 const everyPracticeSetByHand = buildFeedbackModeFixture({
 	workspaceDefault: "AUTOMATIC",
@@ -173,7 +125,6 @@ const atScale = scaleFixture();
 const idle = {
 	workspaceDefault: false,
 	sending: false,
-	groupSlugs: new Set<string>(),
 	practiceSlugs: new Set<string>(),
 	bulk: null,
 };
@@ -195,9 +146,6 @@ const meta = preview.meta({
 		onClearWorkspaceDefault: fn(),
 		onSetWorkspaceWorkCopy: fn(),
 		onSetSending: fn(),
-		onSetGroupFeedbackMode: fn(),
-		onClearGroupFeedbackMode: fn(),
-		onSetGroupWorkCopy: fn(),
 		onSetPracticeFeedbackMode: fn(),
 		onClearPracticeFeedbackMode: fn(),
 		onSetPracticeWorkCopy: fn(),
@@ -261,103 +209,6 @@ export const WorkspaceDefaultSet = meta.story({
 });
 
 /** With the workspace off, no group or practice can turn it on. Each shows off, with the reason. */
-export const PostOnTheWorkOffForTheWorkspace = meta.story({
-	args: from(workCopyOff),
-	play: async ({ args, canvas, userEvent }) => {
-		await expect(
-			canvas.getByRole("switch", { name: "Post on the work for the workspace" }),
-		).not.toBeChecked();
-		const group = canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" });
-		await expect(group).not.toBeChecked();
-		await expect(group).toBeDisabled();
-		await expect(
-			canvas.getAllByText("Off for the workspace. Turn it on there first.").length,
-		).toBeGreaterThan(0);
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		const practice = await canvas.findByRole("switch", {
-			name: "Post on the work for States the motivation",
-		});
-		await expect(practice).not.toBeChecked();
-		await expect(practice).toBeDisabled();
-		await expect(args.onSetGroupWorkCopy).not.toHaveBeenCalled();
-	},
-});
-
-/** A group that turned it off for itself keeps its practices off, whatever they choose. */
-export const PostOnTheWorkOffForTheGroup = meta.story({
-	args: from(groupTurnedItOff),
-	play: async ({ canvas, userEvent }) => {
-		await expect(
-			canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" }),
-		).not.toBeChecked();
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		const practice = await canvas.findByRole("switch", {
-			name: "Post on the work for States the motivation",
-		});
-		await expect(practice).toBeDisabled();
-		await expect(canvas.getByText("Off for its group. Turn it on there first.")).toBeVisible();
-	},
-});
-
-/** The workspace, a group and a practice each show whether a copy may appear on the work, and each saves it. */
-export const PostOnTheWork = meta.story({
-	args: from(buildFeedbackModeFixture({ groups: workCopyGroups() })),
-	play: async ({ args, canvas, userEvent }) => {
-		const workspace = canvas.getByRole("switch", { name: "Post on the work for the workspace" });
-		await expect(workspace).toBeChecked();
-		await userEvent.click(workspace);
-		await expect(args.onSetWorkspaceWorkCopy).toHaveBeenCalledWith(false);
-		// The switch shows the saved choice until the server answers.
-		await expect(workspace).toBeChecked();
-		const group = canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" });
-		// A group that follows the workspace default saves today's mode as its own with the switch.
-		await expect(group).toHaveAccessibleDescription(
-			"This also sets Pull request hygiene to Automatic, so it stops following the workspace default.",
-		);
-		await userEvent.click(group);
-		await expect(args.onSetGroupWorkCopy).toHaveBeenCalledWith(
-			expect.objectContaining({ slug: "pull-request-hygiene" }),
-			false,
-		);
-		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		const practice = await canvas.findByRole("switch", {
-			name: "Post on the work for States the motivation",
-		});
-		// The group sets no mode, so the practice follows the workspace default, and the sentence says that.
-		await expect(practice).toHaveAccessibleDescription(
-			"This also sets States the motivation to Automatic, so it stops following the workspace default.",
-		);
-		await userEvent.click(practice);
-		await expect(args.onSetPracticeWorkCopy).toHaveBeenCalledWith(
-			expect.objectContaining({ slug: "pull-request-hygiene-states-the-motivation" }),
-			false,
-		);
-	},
-});
-
-export const GroupSetByHand = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
-		const testing = canvas.getByRole("radiogroup", {
-			name: "Feedback mode for Testing",
-		});
-		await expect(within(testing).getByRole("radio", { name: "Off" })).toBeChecked();
-		await userEvent.click(within(testing).getByRole("radio", { name: "Automatic" }));
-		const dialog = within(await screen.findByRole("alertdialog"));
-		await expect(args.onSetGroupFeedbackMode).not.toHaveBeenCalled();
-		await userEvent.click(dialog.getByRole("button", { name: "Send automatically" }));
-		await expect(args.onSetGroupFeedbackMode).toHaveBeenCalledWith("testing", "AUTOMATIC");
-
-		const unassigned = canvas.getByText("Unassigned").closest('[data-slot="accordion-item"]');
-		if (!(unassigned instanceof HTMLElement)) {
-			throw new Error("No-group group not rendered");
-		}
-		await expect(within(unassigned).getByText("Follows the workspace default")).toBeVisible();
-		await expect(
-			within(unassigned).queryByRole("radiogroup", { name: /Feedback mode for/u }),
-		).not.toBeInTheDocument();
-	},
-});
-
 export const WorkspaceAutomaticCanBeCancelled = meta.story({
 	args: from(smallOff),
 	play: async ({ args, canvas, userEvent }) => {
@@ -709,24 +560,6 @@ export const EveryPracticeSetByHand = meta.story({
 			everyPracticeSetByHand.practices.map((practice) => practice.slug),
 			null,
 		);
-	},
-});
-
-export const OffDirectAndInherited = meta.story({
-	args: from(offByGroup),
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /^Testing\b/u }));
-		const off =
-			"Reviews still record observations. Hephaestus sends no feedback on the work, on practice pages, or in conversations.";
-		const inherited = canvas.getByText("Covers the new branch").closest("li");
-		const direct = canvas.getByText("Names what it asserts").closest("li");
-		if (!(inherited instanceof HTMLElement) || !(direct instanceof HTMLElement)) {
-			throw new Error("Practice rows not rendered");
-		}
-		await expect(within(inherited).getByText("Follows Testing")).toBeVisible();
-		await expect(within(inherited).getByText(off)).toBeVisible();
-		await expect(within(direct).getByText("Set here.")).toBeVisible();
-		await expect(within(direct).getByText(off)).toBeVisible();
 	},
 });
 

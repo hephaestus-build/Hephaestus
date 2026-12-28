@@ -8,7 +8,10 @@ import { toast } from "@/lib/toast";
 import { useRefreshPractices } from "./-refresh-practices";
 import { folderRefusal } from "./-workflow-refusal";
 
-export function ImportPractice({ workspaceSlug }: { workspaceSlug: string }) {
+export function ImportPractice({ workspaceSlug, onSaved }: {
+	workspaceSlug: string;
+	onSaved?: (slug: string, version: string) => Promise<void>;
+}) {
 	const [open, setOpen] = useState(false);
 	const refresh = useRefreshPractices(workspaceSlug);
 	const save = useMutation({
@@ -46,7 +49,8 @@ export function ImportPractice({ workspaceSlug }: { workspaceSlug: string }) {
 			}
 			await refresh();
 			setOpen(false);
-			toast.success("Draft saved. Open Review drafts to check it.");
+			if (onSaved === undefined) toast.success("Draft saved");
+			else await onSaved(result.draft.slug, result.draft.versionId);
 			for (const warning of result.draft.warnings) {
 				if (warning.message !== undefined) {
 					toast.warning(warning.message);

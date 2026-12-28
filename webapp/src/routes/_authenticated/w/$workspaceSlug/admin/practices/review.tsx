@@ -220,7 +220,6 @@ function FeedbackModeSection({
 			pending={{
 				workspaceDefault: updatePracticeSettings.isPending,
 				sending: updateFeedbackSettings.isPending,
-				groupSlugs: feedbackModes.pendingGroupSlugs,
 				practiceSlugs: feedbackModes.pendingPracticeSlugs,
 				bulk: feedbackModes.bulk ?? reviewers.bulk,
 			}}
@@ -240,25 +239,6 @@ function FeedbackModeSection({
 			}
 			onSetSending={(update) =>
 				updateFeedbackSettings.mutate({ path: { workspaceSlug }, body: update })
-			}
-			onSetGroupFeedbackMode={(groupSlug, feedbackMode) =>
-				feedbackModes.setGroupFeedbackMode.mutate({
-					path: { workspaceSlug, groupSlug },
-					body: { feedbackMode, workCopyEnabled: null },
-				})
-			}
-			onClearGroupFeedbackMode={(groupSlug) =>
-				feedbackModes.setGroupFeedbackMode.mutate({
-					path: { workspaceSlug, groupSlug },
-					// Clearing the mode clears the choice with it, so a later mode starts from on.
-					body: { feedbackMode: null, workCopyEnabled: true },
-				})
-			}
-			onSetGroupWorkCopy={(group, workCopyEnabled) =>
-				feedbackModes.setGroupFeedbackMode.mutate({
-					path: { workspaceSlug, groupSlug: group.slug },
-					body: { feedbackMode: group.feedbackMode.effective, workCopyEnabled },
-				})
 			}
 			onSetPracticeFeedbackMode={(practiceSlug, feedbackMode) =>
 				feedbackModes.setPracticeFeedbackMode.mutate({

@@ -371,7 +371,7 @@ export const mockAdmin: AccountRef = {
 
 export function inheritedFeedbackMode(
 	effective: FeedbackMode = "AUTOMATIC",
-	source: "GROUP" | "WORKSPACE" = "WORKSPACE",
+	source: "WORKSPACE" = "WORKSPACE",
 	workCopyInEffect = true,
 ): FeedbackModeAssignment {
 	return { effective, override: null, source, workCopyEnabled: true, workCopyInEffect };
@@ -379,7 +379,7 @@ export function inheritedFeedbackMode(
 
 export function chosenFeedbackMode(
 	effective: FeedbackMode,
-	source: "PRACTICE" | "GROUP" = "PRACTICE",
+	source: "PRACTICE" = "PRACTICE",
 ): FeedbackModeAssignment {
 	return { effective, override: effective, source, workCopyEnabled: true, workCopyInEffect: true };
 }
@@ -459,6 +459,7 @@ export function mockPracticeOf({
 		currentVersion,
 		etag: `"${id}-${currentVersion.id}"`,
 		feedbackMode,
+		sendingDecided: state !== "DRAFT",
 		catalogOrigin: origin,
 		identity: {
 			key:

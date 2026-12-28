@@ -4,7 +4,6 @@ import {
 	definitionOf,
 	mockPracticeOf,
 	chosenFeedbackMode,
-	inheritedFeedbackMode,
 	OWN_ORIGIN,
 	catalogOrigin,
 } from "@/mocks/fixtures/practice";
@@ -124,7 +123,7 @@ export function practiceGroup(overrides: Partial<PracticeGroup> = {}): PracticeG
 		position: 0,
 		etag: '"group-1"',
 		shownToPeople: true,
-		feedbackMode: inheritedFeedbackMode(),
+
 		catalogOrigin: OWN_ORIGIN,
 		createdAt: new Date("2025-06-01"),
 		updatedAt: null,
@@ -143,7 +142,7 @@ export const mockGroups: PracticeGroup[] = [
 		etag: '"group-1"',
 		shownToPeople: true,
 		position: 1,
-		feedbackMode: inheritedFeedbackMode(),
+
 		catalogOrigin: catalogOrigin("review-ready-work"),
 		createdAt: new Date("2025-06-01"),
 		updatedAt: new Date("2025-06-01"),
@@ -158,7 +157,7 @@ export const mockGroups: PracticeGroup[] = [
 		color: null,
 		shownToPeople: true,
 		position: 3,
-		feedbackMode: inheritedFeedbackMode(),
+
 		catalogOrigin: OWN_ORIGIN,
 		createdAt: new Date("2025-06-01"),
 		updatedAt: new Date("2025-06-01"),

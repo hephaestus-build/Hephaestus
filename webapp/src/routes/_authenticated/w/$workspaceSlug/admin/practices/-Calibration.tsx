@@ -59,7 +59,8 @@ function testView(
 	{ title, name }: WorkspaceSavedCasesProps["versions"][0],
 	{ reason, ...test }: ComparisonTest,
 	cancel: (id: string) => void,
-	cancelling?: string,
+	cancelling: string | undefined,
+	inDrawer: boolean,
 ): VersionTest {
 	const { reviewId, state } = test;
 	const open = state === "queued" || state === "running";
@@ -68,7 +69,7 @@ function testView(
 		title,
 		name,
 		reason: reason === undefined ? undefined : reasonText(reason),
-		steps: state === "queued" ? undefined : <CalibrationSteps path={{ workspaceSlug, reviewId }} />,
+		steps: state === "queued" || !inDrawer ? undefined : <CalibrationSteps path={{ workspaceSlug, reviewId }} />,
 		onCancel: open ? () => cancel(reviewId) : undefined,
 		cancelling: cancelling === reviewId,
 	};
@@ -84,9 +85,9 @@ export function Calibration({
 }: {
 	workspaceSlug: string;
 	versions: WorkspaceSavedCasesProps["versions"];
-	path: LevelPath;
+	path?: LevelPath;
 }) {
-	const state = useCalibration(workspaceSlug, versions);
+	const state = useCalibration(workspaceSlug, versions, path !== undefined);
 	return (
 		<WorkspaceCalibrationLevel
 			action={versions.length === 1 ? "Test workflow" : "Compare versions"}
@@ -112,6 +113,7 @@ function casePending(pending: Pending): WorkspaceSavedCasesProps["pending"] {
 function useCalibration(
 	workspaceSlug: string,
 	versions: WorkspaceSavedCasesProps["versions"],
+	inDrawer: boolean,
 ): State {
 	const path = { workspaceSlug };
 	const practiceVersionIds = versions.map((version) => version.versionId);
@@ -211,7 +213,7 @@ function useCalibration(
 			typeof pending === "object" && "cancel" in pending ? pending.cancel : undefined;
 		const tests = versions.flatMap((version) => {
 			const test = data.tests.find((row) => row.practiceVersionId === version.versionId);
-			return test ? [testView(workspaceSlug, version, test, cancel, cancelling)] : [];
+			return test ? [testView(workspaceSlug, version, test, cancel, cancelling, inDrawer)] : [];
 		});
 		if (tests.length !== versions.length) {
 			return missing;

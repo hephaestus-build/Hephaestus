@@ -87,6 +87,7 @@ export type PracticeDefinitionSubmission = Omit<PracticeDefinitionValue, "defini
 };
 
 interface PracticeDefinitionFormBaseProps {
+	lockGroup?: boolean;
 	groups: readonly PracticeDefinitionGroupOption[];
 	pending: boolean;
 	disabled?: boolean;
@@ -275,6 +276,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										error={fieldError(FIELD_IDS.name)}
 									/>
 
+									{props.lockGroup !== true && (
 									<Field>
 										<FieldLabel id="practice-group-label">Practice group</FieldLabel>
 										<Select
@@ -291,6 +293,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 											Optional. A group collects related practices.
 										</FieldDescription>
 									</Field>
+									)}
 
 									{mode === "create" ? (
 										<FieldSet>
