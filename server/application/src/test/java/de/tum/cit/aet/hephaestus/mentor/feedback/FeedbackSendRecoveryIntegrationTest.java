@@ -489,52 +489,6 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 .hasValueSatisfying(attempt -> assertThat(attempt.id()).isEqualTo(later));
     }
 
-    @ParameterizedTest(name = "provider answers: {0}")
-    @ValueSource(booleans = {true, false})
-    void shouldSettleAnEditFromBeforeDeliveryKeysFromEveryStartedCopy(boolean providerAnswers) {
-        prepare(true);
-        long workspaceId = workspace.getId();
-        String lane = workLane();
-        // An edit that an earlier release queued has a key that no copy carries.
-        jdbc.update(
-                "UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,"
-                        + " ended_at = clock_timestamp(), updated_at = clock_timestamp()"
-                        + " WHERE workspace_id = ? AND starts_with(idempotency_key, ?) AND state = 'ADMITTED'",
-                workspaceId,
-                "feedback:" + feedbackId + ":");
-        jdbc.update(
-                """
-                INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key, state, payload,
-                  subject_account_id, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
-                VALUES (uuidv7(), ?, 'WORK_COMMENT', 'EDIT', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED',
-                  jsonb_build_object('feedbackId', ?::text), ?, 8, now() - interval '1 second', now(), now(), 'PRESENT', 'NOTHING')
-                """,
-                workspaceId,
-                lane,
-                "feedback:" + feedbackId + ":" + UUID.randomUUID() + ":EDIT",
-                feedbackId.toString(),
-                developerId);
-        var uncertain = leaveNoteUncertain();
-        assertThat(jdbc.queryForObject("SELECT operation FROM agent_action WHERE id = ?", String.class, uncertain))
-                .isEqualTo("EDIT");
-        if (!providerAnswers) provider.readback = LookupPresence.UNKNOWN;
-
-        store.recheck(workspaceId, feedbackId, developerId);
-        sender.send(workspaceId, feedbackId);
-
-        if (!providerAnswers) {
-            assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
-            assertThat(resolution(uncertain)).isNull();
-            assertThat(blockedLanes()).isZero();
-            queueLaterWrite();
-            assertThat(blockedLanes()).isEqualTo(1);
-            return;
-        }
-        assertThat(resolution(uncertain)).isEqualTo("FOUND");
-        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
-        assertLaneReleased();
-    }
-
     /** How a send can end uncertain after its write is known, without its own settlement. */
     private enum UnsettledEnd {
         LEASE_LOST_ON_THE_LAST_ATTEMPT(ActionStopReason.LEASE_LOST_AFTER_WRITE),

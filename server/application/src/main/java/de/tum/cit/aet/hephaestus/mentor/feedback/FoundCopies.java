@@ -37,7 +37,7 @@ class FoundCopies {
         long workspaceId = row.getWorkspaceId();
         boolean changed = false;
         for (var copy : copies.lockByFeedbackId(workspaceId, row.getId())) {
-            if (!copy.located() || !FeedbackRestoreLookup.heldBack(copy)) continue;
+            if (!copy.located() || copy.getObservedMarker() == null || !FeedbackRestoreLookup.heldBack(copy)) continue;
             if (!wishes.mayTakeBack(row, copy, copy.getRemovalAskedAt() != null)) continue;
             String nativeRef = Objects.requireNonNull(copy.getEditedRef());
             var written = DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getObservedMarker()))

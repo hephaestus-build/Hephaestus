@@ -621,18 +621,6 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
     }
 
     @Override
-    public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
-        var footer = formatter.footer(target.item());
-        var byCopy = notes.stream().collect(Collectors.toMap(note -> note.copy().copyId(), note -> note));
-        return rewrite(target, notes.stream().map(OwnedEdit::copy).toList(), (copy, original) -> {
-            var edit = Objects.requireNonNull(byCopy.get(copy.copyId()));
-            return edit.previousWriteKey().equals(ScmCommentFormatter.lastDeliveryKey(original))
-                    ? postedBody(footer, edit.note())
-                    : null;
-        });
-    }
-
-    @Override
     public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
         long workspaceId = target.item().workspaceId();
         return own.correct(workspaceId, targets.subject(target, kind()), copies, (copy, type, original) -> {

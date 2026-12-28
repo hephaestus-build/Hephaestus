@@ -27,7 +27,7 @@ public enum ActionKind {
 
     /**
      * The comments of one feedback on the reviewed work. {@link FeedbackSendAction} says what the action does: post
-     * them, read back comments whose write may have reached the provider, correct them in place, or remove and restore
+     * them, read back comments whose write may have reached the provider, or remove and restore
      * them. Each comment carries a marker, so an attempt whose write may have started reads back first. A removal wants
      * {@link Wanted#PRESENT}, the change made, because the adapter decides at the attempt which of the two it is.
      */
@@ -131,8 +131,7 @@ public enum ActionKind {
      * steps can repeat. Its restore check still looks whether the marker is there.
      */
     RestoreScopeRule restoreScopeRule(Wanted wanted, @Nullable FeedbackSendAction operation) {
-        boolean repeats = operation == FeedbackSendAction.EDIT
-                || operation == FeedbackSendAction.RETRACT
+        boolean repeats = operation == FeedbackSendAction.RETRACT
                 || ((this == SLACK_POST || this == FILE_ISSUE) && wanted == Wanted.GONE);
         return repeats ? RestoreScopeRule.NOT_NEEDED : restoreScopeRule;
     }

@@ -66,7 +66,6 @@ public class FeedbackSendService {
     private final List<InlineCommentWriter> notes;
     private final PostedCopyCorrector corrector;
     private final FeedbackReadbackMeters readbacks;
-    private final FeedbackOwnCopyEditor editor;
     private final FeedbackGate gate;
     private final SilentModeQuery silentMode;
     private final Clock clock;
@@ -79,9 +78,11 @@ public class FeedbackSendService {
         long workspaceId = Objects.requireNonNull(owner.workspaceId());
         UUID feedbackId = FeedbackSendQueue.feedbackOf(owner.idempotencyKey());
         var action = FeedbackSendQueue.actionOf(owner.idempotencyKey());
+        if (action == FeedbackSendAction.EDIT || action == FeedbackSendAction.READBACK)
+            throw new IllegalStateException("A retired feedback action is still open.");
         if (transactions.superseded(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
         boolean reconciling = owner.payload().hasNonNull("reconciles");
-        boolean syncSources = action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT;
+        boolean syncSources = action == FeedbackSendAction.POST;
         // The fence checks the sources against this server's mirror under its locks. A reconciling send checks
         // Silent Mode before it contacts the provider, including when it refreshes that mirror.
         // The send of a repeated check has no copy to write, and it names no earlier send when the outbox deleted that
@@ -112,31 +113,8 @@ public class FeedbackSendService {
             var target = attempt.actsOnTheWork()
                     ? targets.resolveExisting(attempt.feedback())
                     : targets.resolve(attempt.feedback());
-            // Only an earlier release queued a readback. It writes nothing, and the finish settles it.
             switch (attempt.action()) {
-                case READBACK -> {}
-                case EDIT -> {
-                    var limit = editor.edit(attempt, target, owner, writes);
-                    if (writes.busy()) {
-                        if (!writes.started()) return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
-                        if (owner.attempt() < FeedbackSendQueue.MAX_ATTEMPTS) return new ActionResult.Reread(LIMITED);
-                        // As below, the finish of the last attempt fails the rest.
-                    }
-                    if (limit != null) {
-                        log.info(
-                                "Feedback edit waits for a limit of the provider: workspaceId={}, feedbackId={}",
-                                workspaceId,
-                                feedbackId);
-                        if (!writes.started()) return new ActionResult.Defer(LIMITED);
-                        // At the last attempt the finish fails the rest. A reread would end the action uncertain,
-                        // also when the result of each started write is known.
-                        if (owner.attempt() >= FeedbackSendQueue.MAX_ATTEMPTS) break;
-                        // Without the finish, the rest of a started edit stays planned and its feedback unconfirmed.
-                        // Each wait spends an attempt, so a limit without a known end must not end them in seconds.
-                        var wait = ActionExecutor.untilEndOf(limit);
-                        return new ActionResult.Reread(wait.compareTo(LIMITED) < 0 ? LIMITED : wait);
-                    }
-                }
+                case EDIT, READBACK -> throw new IllegalStateException("A retired feedback action is still open.");
                 case RETRACT -> corrector.correct(attempt, target, owner);
                 case POST -> {
                     if (target.item().kind().equals("scm.pull_request")) {
@@ -147,15 +125,7 @@ public class FeedbackSendService {
             }
             if (writes.refusedByAction()) return new ActionResult.Abandoned();
         } catch (FeedbackTargetResolver.TargetUnavailable refusal) {
-            // If the connection ends while the rest of an edit waits, nobody decided against the rest: it fails, and an
-            // admin can retry it. Withheld, it would read as delivered with old words on the work. The copies tell it,
-            // because the action of a retry has started no write yet.
-            // A correction that cannot reach the work records that on its copies. Otherwise its end queues it again.
-            if (attempt.action() == FeedbackSendAction.RETRACT
-                    || (attempt.action() == FeedbackSendAction.EDIT
-                            && attempt.triedBefore()
-                            && refusal.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE))
-                transactions.error(workspaceId, feedbackId, owner);
+            if (action == FeedbackSendAction.RETRACT) transactions.error(workspaceId, feedbackId, owner);
             else transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());
         } catch (OutboundEgressSuppressedException held) {
             // The guard stopped the write before it left. A withdrawal waits until writes may go out again. Feedback

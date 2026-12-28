@@ -322,6 +322,20 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertPosted(read(page), AT, summary);
     }
 
+    private void storeEarlierEdit(Feedback edit, FeedbackSendState state) {
+        if (state == FeedbackSendState.DONE) return;
+        jdbc.update(
+                """
+                INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key,
+                    state, payload, max_attempts, next_attempt_at, created_at, updated_at, wanted, wanted_revision, seen)
+                VALUES (uuidv7(), ?, 'WORK_COMMENT', 'EDIT', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED',
+                    '{}'::jsonb, 8, now(), now(), now(), 'PRESENT', 1, 'NOTHING')
+                """,
+                edit.getWorkspaceId(),
+                "work-target:card-fixture:" + edit.getId(),
+                "feedback:" + edit.getId() + ":fixture:EDIT");
+    }
+
     /**
      * Until an edit of the same review is on each comment, the card reads the copy that it edits, with the links to all
      * comments. It says how far the edit is.
@@ -342,8 +356,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var edit = edit(onWork, state, AT.plus(Duration.ofHours(1)));
         copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
         copy(edit, FeedbackCopyKind.LINE_NOTE, 1, other);
-        if (other == FeedbackCopyState.PLANNED)
-            sendQueue.queue(edit, FeedbackSendAction.EDIT, FeedbackSendState.PENDING);
+        if (other == FeedbackCopyState.PLANNED) storeEarlierEdit(edit, FeedbackSendState.PENDING);
 
         var card = read(page);
 
@@ -367,7 +380,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var edit = laterEdit(later, state, onWork);
         copy(edit, FeedbackCopyKind.SUMMARY, 0, first);
         copy(edit, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
-        sendQueue.queue(edit, FeedbackSendAction.EDIT, FeedbackSendState.PENDING);
+        storeEarlierEdit(edit, FeedbackSendState.PENDING);
 
         var card = read(page);
 
@@ -392,7 +405,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var edit = laterEdit(later, FeedbackState.FAILED, onWork);
         var changed = copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
         copy(edit, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.FAILED);
-        sendQueue.queue(edit, FeedbackSendAction.EDIT, send);
+        storeEarlierEdit(edit, send);
 
         var card = read(page);
 
@@ -415,7 +428,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var edit = laterEdit(later, FeedbackState.UNCONFIRMED, onWork);
         copy(edit, FeedbackCopyKind.SUMMARY, 0, first);
         copy(edit, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WRITE_STARTED);
-        sendQueue.queue(edit, FeedbackSendAction.EDIT, FeedbackSendState.DONE);
 
         var card = read(page);
 
@@ -434,7 +446,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
         var edit = edit(onWork, FeedbackState.UNCONFIRMED, AT.plus(Duration.ofHours(1)));
         copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WRITE_STARTED);
-        sendQueue.queue(edit, FeedbackSendAction.EDIT, FeedbackSendState.DONE);
 
         var card = read(page);
 
@@ -453,7 +464,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var edit = edit(onWork, FeedbackState.UNCONFIRMED, AT.plus(Duration.ofHours(1)));
         copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
         copy(edit, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
-        sendQueue.queue(edit, FeedbackSendAction.EDIT, send);
+        storeEarlierEdit(edit, send);
         withdraw(onWork, AT.plus(Duration.ofHours(2)), developerId);
 
         var card = read(page);

@@ -132,26 +132,6 @@ public class FeedbackSendQueue {
         next(row, FeedbackSendAction.RETRACT, null, Optional.empty(), true);
     }
 
-    private static FeedbackSendAction posting(
-            Feedback row, FeedbackSendAction action, Collection<FeedbackCopy> children) {
-        if (action != FeedbackSendAction.POST) return action;
-        if (row.getComposition().path("adopted").asBoolean(false)) {
-            // A recheck reads only the started write, even if a mark removal planned another copy meanwhile.
-            for (var copy : children) {
-                if (copy.getState() == FeedbackCopyState.WRITE_STARTED)
-                    return copy.located() ? FeedbackSendAction.EDIT : FeedbackSendAction.POST;
-            }
-            boolean deleted = false;
-            for (var copy : children) {
-                if (copy.getState() != FeedbackCopyState.PLANNED) continue;
-                if (copy.located()) return FeedbackSendAction.EDIT;
-                if (copy.getObservedMarker() != null && copy.getEditedRef() == null) deleted = true;
-            }
-            return deleted ? FeedbackSendAction.POST : FeedbackSendAction.EDIT;
-        }
-        return row.getComposition().hasNonNull("editOf") ? FeedbackSendAction.EDIT : action;
-    }
-
     /**
      * Whether a later send took the lane of this send before its first write. The generation of the lane stays locked
      * until the caller's transaction ends, so no later send can take the lane while the caller admits a write.
@@ -202,14 +182,13 @@ public class FeedbackSendQueue {
 
     private void next(
             Feedback row,
-            FeedbackSendAction requested,
+            FeedbackSendAction action,
             @Nullable Instant deadline,
             Optional<String> target,
             boolean onlyMarked) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
-        var action = posting(row, requested, children);
         String ownerPrefix = ownerPrefix(feedbackId);
         String outboxLane = action == FeedbackSendAction.RETRACT
                 ? lane(feedbackId)
@@ -218,10 +197,10 @@ public class FeedbackSendQueue {
         actions.withdrawWithKeyPrefix(workspaceId, ownerPrefix);
         var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
         if (onlyMarked) MarkRemovalScope.write(payload);
-        boolean writesCopy = (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
+        boolean writesCopy = action == FeedbackSendAction.POST
                 && children.stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED);
         if (!writesCopy) {
-            if (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
+            if (action == FeedbackSendAction.POST)
                 actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix)
                         .ifPresent(id -> payload.put("reconciles", id.toString()));
             if (action == FeedbackSendAction.RETRACT)
@@ -266,8 +245,7 @@ public class FeedbackSendQueue {
     }
 
     private RestoreScope restoreScope(Feedback row, FeedbackSendAction action) {
-        if (action == FeedbackSendAction.EDIT || action == FeedbackSendAction.RETRACT)
-            return RestoreScope.NotNeeded.INSTANCE;
+        if (action == FeedbackSendAction.RETRACT) return RestoreScope.NotNeeded.INSTANCE;
 
         Long item = row.getItemId();
         // An unresolved target uses a local key and the epoch, so no provider read can satisfy its check.
@@ -331,7 +309,7 @@ public class FeedbackSendQueue {
         boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
         var prior = send.map(FeedbackSend::getAction).orElse(FeedbackSendAction.POST);
         int attempts = send.map(FeedbackSend::getAttempts).orElse(0);
-        var action = posting(row, FeedbackSendAction.POST, children);
+        var action = FeedbackSendAction.POST;
         enqueue(row, action, null, workTarget(row));
         return ConfigAuditEntry.updated(
                 ConfigAuditEntityType.FEEDBACK_DELIVERY_RECHECK,
@@ -349,7 +327,7 @@ public class FeedbackSendQueue {
     /** A pending correction can be replaced by a readback when its own write is uncertain. */
     boolean awaitingWriteProof(FeedbackSend send) {
         return send.getState() == FeedbackSendState.PENDING
-                && (send.getAction() == FeedbackSendAction.RETRACT || send.getAction() == FeedbackSendAction.READBACK)
+                && send.getAction() == FeedbackSendAction.RETRACT
                 && actions.unresolvedWithKeyPrefix(send.getWorkspaceId(), ownerPrefix(send.getFeedbackId()))
                         .isPresent();
     }

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798466981447-1" author="hephaestus">
+        <comment>End queued feedback edits and their retired readbacks.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+-- The migration role cannot create temporary tables.
+CREATE TABLE public.retired_feedback_edits AS
+WITH cancelled AS (
+    UPDATE public.agent_action
+       SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL, leased_until = NULL,
+           restore_outcome = CASE WHEN restore_outcome = 'PENDING' THEN 'SUPPRESSED' ELSE restore_outcome END,
+           check_after = NULL, check_leased_until = NULL, check_token = NULL,
+           ended_at = clock_timestamp(), updated_at = clock_timestamp()
+     WHERE kind = 'WORK_COMMENT' AND operation IN ('EDIT', 'READBACK') AND ended_at IS NULL
+    RETURNING workspace_id, idempotency_key, operation, write_started_at, seen
+), affected AS (
+    SELECT workspace_id, split_part(idempotency_key, ':', 2) AS feedback_id,
+           bool_or(operation = 'EDIT' AND (write_started_at IS NOT NULL OR seen = 'UNKNOWN')) AS may_have_written
+      FROM cancelled
+     WHERE starts_with(idempotency_key, 'feedback:')
+     GROUP BY workspace_id, split_part(idempotency_key, ':', 2)
+)
+SELECT f.workspace_id, f.id, COALESCE(a.may_have_written, false) AS may_have_written
+  FROM public.feedback f
+  LEFT JOIN affected a ON a.workspace_id = f.workspace_id AND a.feedback_id = f.id::text
+ WHERE f.destination = 'ON_WORK'
+   AND (a.feedback_id IS NOT NULL OR f.composition->>'editOf' IS NOT NULL OR f.composition->>'adopted' = 'true')
+   AND NOT EXISTS (
+       SELECT FROM public.agent_action live
+        WHERE live.workspace_id = f.workspace_id AND live.kind = 'WORK_COMMENT' AND live.ended_at IS NULL
+          AND live.operation NOT IN ('EDIT', 'READBACK')
+          AND starts_with(live.idempotency_key, 'feedback:' || f.id || ':'));
+
+REVOKE ALL ON TABLE public.retired_feedback_edits FROM PUBLIC, hephaestus_app;
+
+WITH RECURSIVE earlier AS (
+    SELECT target.workspace_id, target.copy_id, next_copy.position, next_copy.kind,
+           revision.composition->>'editOf' AS previous_id, ARRAY[revision.id] AS visited,
+           NULL::text AS earlier_ref, NULL::text AS earlier_url
+      FROM public.retired_feedback_edits retired
+      JOIN public.feedback revision ON revision.workspace_id = retired.workspace_id AND revision.id = retired.id
+      JOIN public.feedback_copy next_copy ON next_copy.workspace_id = revision.workspace_id AND next_copy.feedback_id = revision.id
+      JOIN public.comment_placement target ON target.workspace_id = next_copy.workspace_id AND target.copy_id = next_copy.id
+     WHERE revision.composition->>'editOf' IS NOT NULL
+       AND target.state IN ('PLANNED', 'WRITE_STARTED', 'FAILED')
+       AND target.write_started_at IS NOT NULL AND target.posted_at IS NULL AND target.edited_ref IS NULL
+    UNION ALL
+    SELECT chain.workspace_id, chain.copy_id, chain.position, chain.kind,
+           previous.composition->>'editOf', chain.visited || previous.id,
+           COALESCE(prior.external_ref, prior.edited_ref), COALESCE(prior.external_url, prior.edited_url)
+      FROM earlier chain
+      JOIN public.feedback previous ON previous.workspace_id = chain.workspace_id
+           AND previous.id = CASE WHEN pg_input_is_valid(chain.previous_id, 'uuid') THEN chain.previous_id::uuid END
+      LEFT JOIN public.feedback_copy previous_copy ON previous_copy.workspace_id = previous.workspace_id
+           AND previous_copy.feedback_id = previous.id AND previous_copy.position = chain.position AND previous_copy.kind = chain.kind
+      LEFT JOIN public.comment_placement prior ON prior.workspace_id = previous_copy.workspace_id AND prior.copy_id = previous_copy.id
+     WHERE chain.earlier_ref IS NULL AND NOT previous.id = ANY(chain.visited)
+)
+UPDATE public.comment_placement target
+   SET edited_ref = earlier.earlier_ref, edited_url = COALESCE(target.edited_url, earlier.earlier_url)
+  FROM earlier
+ WHERE target.workspace_id = earlier.workspace_id AND target.copy_id = earlier.copy_id AND earlier.earlier_ref IS NOT NULL;
+
+UPDATE public.comment_placement c
+   SET state = 'WITHHELD', stop_reason = NULL, last_error = NULL
+  FROM public.retired_feedback_edits retired
+ WHERE c.workspace_id = retired.workspace_id AND c.owner_id = retired.id AND c.state = 'PLANNED'
+   AND (c.write_started_at IS NULL OR c.readback = 'ABSENT');
+
+UPDATE public.comment_placement c
+   SET state = 'FAILED',
+       stop_reason = CASE WHEN c.readback IS DISTINCT FROM 'ABSENT' AND c.seen <> 'GONE'
+                         THEN 'DELIVERY_UNCONFIRMED' END
+  FROM public.retired_feedback_edits retired
+ WHERE c.workspace_id = retired.workspace_id AND c.owner_id = retired.id
+   AND c.state IN ('PLANNED', 'WRITE_STARTED');
+
+WITH outcomes AS (
+    SELECT retired.workspace_id, retired.id, min(c.posted_at) AS posted_at,
+           COALESCE(bool_or(c.state = 'FAILED' AND (c.stop_reason = 'DELIVERY_UNCONFIRMED'
+               OR ((c.write_started_at IS NOT NULL OR c.seen = 'UNKNOWN')
+                   AND c.readback IS DISTINCT FROM 'ABSENT' AND c.seen NOT IN ('GONE', 'PRESENT')))), false)
+               OR (count(c.copy_id) = 0 AND retired.may_have_written) AS uncertain
+      FROM public.retired_feedback_edits retired
+      LEFT JOIN public.comment_placement c ON c.workspace_id = retired.workspace_id AND c.owner_id = retired.id
+     GROUP BY retired.workspace_id, retired.id, retired.may_have_written
+)
+UPDATE public.feedback f
+   SET state = CASE WHEN COALESCE(o.posted_at, f.delivered_at) IS NOT NULL THEN 'DELIVERED'
+                    WHEN o.uncertain THEN 'UNCONFIRMED' ELSE 'WITHHELD' END,
+       stop_reason = CASE WHEN COALESCE(o.posted_at, f.delivered_at) IS NOT NULL THEN NULL
+                          WHEN o.uncertain THEN 'DELIVERY_UNCONFIRMED' ELSE 'LINEAGE_CLOSED' END,
+       delivered_at = LEAST(o.posted_at, f.delivered_at)
+  FROM outcomes o
+ WHERE f.workspace_id = o.workspace_id AND f.id = o.id AND f.state = 'READY';
+
+DROP TABLE public.retired_feedback_edits;
+        ]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

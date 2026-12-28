@@ -266,7 +266,8 @@ public class FeedbackCopy {
 
     public boolean located() {
         return !"GONE".equals(getSeen())
-                && getObservedMarker() != null
+                && (getObservedMarker() != null
+                        || (getWriteStartedAt() != null && getReadback() != FeedbackCopyReadback.ABSENT))
                 && getExternalRef() == null
                 && getEditedRef() != null;
     }

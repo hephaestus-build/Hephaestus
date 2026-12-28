@@ -49,9 +49,4 @@ public interface InlineCommentWriter extends CapabilityImplementation {
      * before. {@code UNSUPPORTED} means that the provider cannot delete it, as for the text of a submitted GitHub review.
      */
     List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies);
-
-    /** Changes the words of an owned note in place. The previous delivery key must still be present. */
-    List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes);
-
-    record OwnedEdit(CopyReceipt copy, String previousWriteKey, InlineComment note) {}
 }

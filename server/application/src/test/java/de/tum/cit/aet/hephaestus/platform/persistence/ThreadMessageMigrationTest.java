@@ -135,6 +135,7 @@ class ThreadMessageMigrationTest {
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         var owner = PostgreSQLTestContainer.asOwner(database);
         PracticeMigrationFixture.upgradeBefore(owner, "prod", closeOnly);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
         PracticeMigrationFixture.execute(database, file("comment-placements.seed.sql"));
         PracticeMigrationFixture.execute(database, """
                 INSERT INTO agent_action (id,workspace_id,kind,lane_key,idempotency_key,delivery_key,payload,
@@ -197,6 +198,7 @@ class ThreadMessageMigrationTest {
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         var owner = PostgreSQLTestContainer.asOwner(database);
         PracticeMigrationFixture.upgradeBefore(owner, "prod", closeOnly);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = liquibase(connection)) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", closeOnly);
@@ -210,6 +212,7 @@ class ThreadMessageMigrationTest {
         var database = PostgreSQLTestContainer.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         PracticeMigrationFixture.upgradeBefore(PostgreSQLTestContainer.asOwner(database), "prod", CHANGELOG);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
         return database;
     }
 

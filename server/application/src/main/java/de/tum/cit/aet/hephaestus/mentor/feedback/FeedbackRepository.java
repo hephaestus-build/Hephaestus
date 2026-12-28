@@ -110,15 +110,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         SELECT f.* FROM feedback f WHERE f.id IN (:ids) AND f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.SHOWN, nativeQuery = true)
     List<Feedback> findShownByIds(@Param("ids") Collection<UUID> ids, @Param("workspaceId") long workspaceId);
 
-    /** Whether the quiet-edit lineage of {@code id} began at or before {@code cutoff}; null when the row is gone. */
-    @Query(
-            value = "SELECT (" + FeedbackVisibilitySql.LINEAGE_START + ") <= :cutoff FROM feedback f"
-                    + " WHERE f.workspace_id = :workspaceId AND f.id = :id",
-            nativeQuery = true)
-    @Nullable
-    Boolean lineageStartedBy(
-            @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("cutoff") Instant cutoff);
-
     /** Feedback by id, as a shared page reads it. */
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)

@@ -51,7 +51,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -341,12 +340,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         String checked = "lane:" + UUID.randomUUID();
         String repeated = "lane:" + UUID.randomUUID();
         UUID absent = enqueueIn(workspace(), FeedbackSendAction.POST, checked, "absent");
-        UUID edit = enqueueIn(workspace(), FeedbackSendAction.EDIT, repeated, "edit");
+        UUID removal = enqueueIn(workspace(), FeedbackSendAction.RETRACT, repeated, "removal");
         script.put("absent", new CheckResult.Absent());
-        raise(List.of(absent, edit));
+        raise(List.of(absent, removal));
         restoreChecks().runDue();
         assertThat(row(absent)).containsEntry("restore_outcome", "ABSENT");
-        assertThat(row(edit)).containsEntry("restore_outcome", "REPEATS");
+        assertThat(row(removal)).containsEntry("restore_outcome", "REPEATS");
 
         for (String lane : List.of(checked, repeated)) {
             Withdrawal withdrawal = transactions.execute(status -> actions.withdraw(WORKSPACE, lane));
@@ -354,7 +353,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         }
 
         assertThat(row(absent)).containsEntry("state", "CANCELLED");
-        assertThat(row(edit)).containsEntry("state", "CANCELLED");
+        assertThat(row(removal)).containsEntry("state", "CANCELLED");
     }
 
     /** Nothing can have been sent for it, so it holds no lift, and it ends as withdrawn after the lift. */
@@ -467,8 +466,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "SLACK_CONSENT, SOURCE_TIME, false,",
         "MENTOR_EFFECT, SOURCE_TIME, true,",
         "WORK_COMMENT, TARGET, false, POST",
-        "WORK_COMMENT, TARGET, false, READBACK",
-        "WORK_COMMENT, NOT_NEEDED, false, EDIT",
         "WORK_COMMENT, NOT_NEEDED, false, RETRACT",
         "WORK_THREAD, NOT_NEEDED, false,",
         "SLACK_JOIN, NOT_NEEDED, false,",
@@ -886,13 +883,10 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .isBetween(25_200.0, 25_260.0);
     }
 
-    /** An edit writes the same words again, and a second removal finds nothing. No check reads the provider for them. */
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackSendAction.class,
-            names = {"EDIT", "RETRACT"})
-    void shouldRepeatAnEditAndARemovalOnlyAfterTheLift(FeedbackSendAction operation) {
-        UUID id = enqueueIn(workspace(), operation, "lane:" + UUID.randomUUID(), "repeats");
+    /** A second removal finds nothing, so it needs no provider check. */
+    @Test
+    void shouldRepeatARemovalOnlyAfterTheLift() {
+        UUID id = enqueueIn(workspace(), FeedbackSendAction.RETRACT, "lane:" + UUID.randomUUID(), "repeats");
         raise(List.of(id));
 
         assertThat(row(id)).containsEntry("restore_outcome", "REPEATS");

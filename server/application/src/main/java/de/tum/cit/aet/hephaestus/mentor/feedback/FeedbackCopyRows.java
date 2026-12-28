@@ -300,18 +300,6 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
  """, nativeQuery = true)
     int restoreChat(long workspaceId, UUID feedbackId);
 
-    /** Whether an edit would change a comment that the developer asked to remove. */
-    @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
-          JOIN feedback edit ON edit.id=:feedbackId AND edit.workspace_id=:workspaceId
-          WHERE c.workspace_id=:workspaceId AND cp.external_ref=:externalRef AND c.removal_asked_at IS NOT NULL
-            AND f.item_id=edit.item_id AND f.person_account_id=edit.person_account_id)
-        """, nativeQuery = true)
-    boolean removalAskedOfComment(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("externalRef") String externalRef);
-
     List<FeedbackCopy> findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(long workspaceId, UUID feedbackId);
 
     List<FeedbackCopy> findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc(

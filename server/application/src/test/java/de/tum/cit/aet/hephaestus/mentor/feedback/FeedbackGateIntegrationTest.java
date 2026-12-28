@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
@@ -1348,7 +1347,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         List.of(writer),
                         mock(PostedCopyCorrector.class),
                         new FeedbackReadbackMeters(new SimpleMeterRegistry()),
-                        mock(FeedbackOwnCopyEditor.class),
                         gate,
                         mock(SilentModeQuery.class),
                         Clock.systemUTC())

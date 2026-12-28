@@ -41,7 +41,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     String UNRESOLVED_WORK_WRITE = """
             state = 'UNCERTAIN' AND write_started_at IS NOT NULL AND uncertainty_resolution IS NULL
-            AND starts_with(lane_key, 'work-target:') AND kind = 'WORK_COMMENT' AND operation <> 'RETRACT'
+            AND starts_with(lane_key, 'work-target:') AND kind = 'WORK_COMMENT' AND operation = 'POST'
             """;
 
     String LANE_AVAILABLE = """
@@ -55,17 +55,17 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                    WHERE proof.workspace_id = candidate.workspace_id AND proof.lane_key = candidate.lane_key
                      AND proof.id::text = candidate.payload->>'reconciles'
                      AND proof.state = 'UNCERTAIN' AND proof.write_started_at IS NOT NULL
-                     AND proof.kind = 'WORK_COMMENT' AND proof.operation <> 'RETRACT'
+                     AND proof.kind = 'WORK_COMMENT' AND proof.operation = 'POST'
                      AND proof.uncertainty_resolution IS NULL))
                 OR (b.state = 'UNCERTAIN' AND b.write_started_at IS NOT NULL
                   AND b.uncertainty_resolution IS NULL AND starts_with(b.lane_key, 'work-target:')
-                  AND b.kind = 'WORK_COMMENT' AND b.operation <> 'RETRACT'
+                  AND b.kind = 'WORK_COMMENT' AND b.operation = 'POST'
                   AND b.id::text IS DISTINCT FROM candidate.payload->>'reconciles')))))
         AND NOT EXISTS (
           SELECT 1 FROM agent_action blocked
           WHERE candidate.operation = 'RETRACT' AND blocked.workspace_id = candidate.workspace_id
             AND blocked.id = CAST(candidate.payload->>'waitsForProofOf' AS uuid)
-            AND blocked.state = 'UNCERTAIN' AND blocked.uncertainty_resolution IS NULL)
+            AND blocked.operation = 'POST' AND blocked.state = 'UNCERTAIN' AND blocked.uncertainty_resolution IS NULL)
         """;
 
     String CLAIMED = """
@@ -411,7 +411,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               AND waiting.id > u.id AND waiting.state = 'ADMITTED' AND waiting.next_attempt_at <= clock_timestamp()
               AND (waiting.expires_at IS NULL OR waiting.expires_at > clock_timestamp())
               AND waiting.restore_outcome IS DISTINCT FROM 'PENDING'
-              AND waiting.kind = 'WORK_COMMENT' AND waiting.operation <> 'RETRACT'
+              AND waiting.kind = 'WORK_COMMENT' AND waiting.operation = 'POST'
               AND jsonb_exists(waiting.payload, 'copyLane'))
         """, nativeQuery = true)
     Optional<BlockedWorkLanes> blockedWorkLanes();
@@ -449,7 +449,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(value = """
             SELECT * FROM agent_action
             WHERE workspace_id = :workspaceId AND id = :id AND subject_account_id = :accountId
-              AND kind = 'WORK_COMMENT' AND operation <> 'RETRACT'
+              AND kind = 'WORK_COMMENT' AND operation = 'POST'
             FOR UPDATE
             """, nativeQuery = true)
     Optional<AgentAction> lockCopyForRestore(long workspaceId, UUID id, long accountId);
@@ -462,7 +462,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                 restore_outcome = CASE WHEN restore_outcome = 'PENDING' THEN 'LOCATED' ELSE restore_outcome END,
                 ended_at = clock_timestamp(), updated_at = clock_timestamp()
             WHERE workspace_id = :workspaceId AND id = :id AND ended_at IS NULL AND write_started_at IS NULL
-              AND kind = 'WORK_COMMENT' AND operation <> 'RETRACT'
+              AND kind = 'WORK_COMMENT' AND operation = 'POST'
             """, nativeQuery = true)
     int replaceUnstartedCopy(long workspaceId, UUID id);
 

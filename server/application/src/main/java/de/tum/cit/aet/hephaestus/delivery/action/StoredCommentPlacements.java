@@ -69,20 +69,8 @@ class StoredCommentPlacements
     }
 
     @Override
-    public int beginWrite(
-            long workspaceId,
-            UUID ownerId,
-            UUID copyId,
-            Instant startedAt,
-            @Nullable String editedRef,
-            @Nullable String editedUrl) {
-        return rows.beginWrite(workspaceId, ownerId, copyId, startedAt, editedRef, editedUrl);
-    }
-
-    @Override
-    public int nameEditedComment(
-            long workspaceId, UUID ownerId, UUID copyId, String editedRef, @Nullable String editedUrl) {
-        return rows.nameEditedComment(workspaceId, ownerId, copyId, editedRef, editedUrl);
+    public int beginWrite(long workspaceId, UUID ownerId, UUID copyId, Instant startedAt) {
+        return rows.beginWrite(workspaceId, ownerId, copyId, startedAt);
     }
 
     @Override
@@ -115,11 +103,6 @@ class StoredCommentPlacements
     @Override
     public int recordWriteSent(long workspaceId, UUID ownerId, Instant at) {
         return rows.recordWriteSent(workspaceId, ownerId, at);
-    }
-
-    @Override
-    public int planRefused(long workspaceId, UUID ownerId, UUID copyId, boolean removed) {
-        return rows.planRefused(workspaceId, ownerId, copyId, removed);
     }
 
     @Override
@@ -161,11 +144,6 @@ class StoredCommentPlacements
     @Override
     public int withholdCopy(long workspaceId, UUID ownerId, UUID copyId) {
         return rows.withholdCopy(workspaceId, ownerId, copyId);
-    }
-
-    @Override
-    public int withholdUnwritten(long workspaceId, UUID ownerId, UUID copyId) {
-        return rows.withholdUnwritten(workspaceId, ownerId, copyId);
     }
 
     @Override

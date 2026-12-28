@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 class UnresolvedCopyChecks {
     /** The rest of the key of a send that found a started copy, so it reads back and writes nothing. */
-    private static final Pattern READBACK = Pattern.compile("[0-9a-f-]{36}:(?:POST|EDIT)");
+    private static final Pattern READBACK = Pattern.compile("[0-9a-f-]{36}:POST");
 
     private final FeedbackRepository feedback;
     private final AgentActions actions;
@@ -38,8 +38,7 @@ class UnresolvedCopyChecks {
     /**
      * Whether a feedback's newest send only read the provider back and ended without an answer: its attempts ran out, or
      * its work can no longer be read. A readback that failed gave no answer either, whatever stopped it. The first send
-     * of a copy does not count, because its work can be readable by now. Neither does a {@code READBACK}
-     * that an earlier release queued.
+     * of a copy does not count, because its work can be readable by now.
      */
     static boolean unanswered(AgentActions actions, long workspaceId, UUID feedbackId) {
         String prefix = FeedbackSendQueue.ownerPrefix(feedbackId);

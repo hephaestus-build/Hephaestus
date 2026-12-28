@@ -63,7 +63,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             value = """
             WITH locked AS MATERIALIZED (
               SELECT id, (kind = 'SLACK_POST' AND wanted = 'GONE')
-                       OR COALESCE(operation IN ('EDIT', 'RETRACT'), false) AS repeats
+                       OR COALESCE(operation = 'RETRACT', false) AS repeats
                 FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND wanted <> 'NOT_SENT'
                ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
