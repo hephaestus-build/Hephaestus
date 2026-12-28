@@ -9201,6 +9201,12 @@ export type ReviewOverview = {
 	resultsMarkedIncorrect: null | number;
 	reviews: ReviewStatusCounts;
 	to: Date;
+	/**
+	 * Review requests by kind of work. Empty if any part is withheld.
+	 */
+	workKinds: {
+		[key: string]: number;
+	};
 };
 
 /**
@@ -26195,6 +26201,50 @@ export type ListMyReviewStepsResponses = {
 
 export type ListMyReviewStepsResponse =
 	ListMyReviewStepsResponses[keyof ListMyReviewStepsResponses];
+
+export type ListWorkspaceNoticesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/notices";
+};
+
+export type ListWorkspaceNoticesErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkspaceNoticesError =
+	ListWorkspaceNoticesErrors[keyof ListWorkspaceNoticesErrors];
+
+export type ListWorkspaceNoticesResponses = {
+	/**
+	 * The latest notice for each tool and cause
+	 */
+	200: Array<WorkspaceNotice>;
+};
+
+export type ListWorkspaceNoticesResponse =
+	ListWorkspaceNoticesResponses[keyof ListWorkspaceNoticesResponses];
 
 export type GetMemberOnboardingData = {
 	body?: never;

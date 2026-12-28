@@ -1,23 +1,15 @@
-import { noop, useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { z } from "zod";
 
-import {
-	getMemberOnboardingOptions,
-	getWorkspaceOverviewOptions,
-} from "@/api/@tanstack/react-query.gen";
-import {
-	WorkspaceOverviewPage,
-	type WorkspaceOverviewState,
-} from "@/areas/workspaces/admin/overview/WorkspaceOverviewPage";
-import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
+import { REVIEW_RANGES } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { problemIsRetryable } from "@/lib/problem-detail";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
-import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+import { WorkspaceOverviewRoute } from "./-WorkspaceOverviewRoute";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/overview")({
+	validateSearch: z.object({ range: z.enum(REVIEW_RANGES).default("30d").catch("30d") }),
 	staticData: { workspaceAccess: { role: "ADMIN", instanceAdmin: true } },
 	head: () => ({ meta: [{ title: `${PAGE_LABELS["workspace-overview"]} · Hephaestus` }] }),
 	beforeLoad: async ({ context, params }) => {
@@ -30,37 +22,5 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/overview"
 		}
 		return { overviewMember: true };
 	},
-	component: OverviewRoute,
+	component: WorkspaceOverviewRoute,
 });
-
-function OverviewRoute() {
-	const { workspaceSlug } = Route.useParams();
-	const { overviewMember } = Route.useRouteContext();
-	const path = { workspaceSlug };
-	const options = getWorkspaceOverviewOptions({ path });
-	const query = useQuery({ ...options, refetchInterval: BACKGROUND_POLL_MS });
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	const onboarding = useQuery({ ...getMemberOnboardingOptions({ path }), enabled: overviewMember });
-	const { hide } = useGetStartedHidden(workspaceSlug);
-
-	let state: WorkspaceOverviewState = { status: "loading" };
-	if (query.data !== undefined && (!query.isError || problemIsRetryable(query.error))) {
-		state = { status: "ready", overview: query.data, refreshFailed: query.isError };
-	} else if (query.isError) {
-		state = { status: "error", error: query.error };
-	}
-
-	return (
-		<WorkspaceOverviewPage
-			workspaceSlug={workspaceSlug}
-			member={overviewMember}
-			state={state}
-			onRetry={() => {
-				query.refetch().catch(noop);
-			}}
-			retrying={query.isRefetching}
-			setupHidden={onboarding.data?.getStartedHidden}
-			onHideSetup={overviewMember ? hide : undefined}
-		/>
-	);
-}

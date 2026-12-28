@@ -19549,6 +19549,14 @@ export const ReviewOverviewSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		workKinds: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+			description: "Review requests by kind of work. Empty if any part is withheld.",
+		},
 	},
 	required: [
 		"bucket",
@@ -19560,6 +19568,7 @@ export const ReviewOverviewSchema = {
 		"resultsMarkedIncorrect",
 		"reviews",
 		"to",
+		"workKinds",
 	],
 } as const;
 

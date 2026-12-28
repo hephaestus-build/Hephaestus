@@ -33,6 +33,7 @@ export interface FinishedInRange {
 }
 
 export interface ReviewTimeCardProps {
+	showCommentTimes?: boolean;
 	workspaceSlug: string;
 	state: ReviewTimingState;
 	/** The range by name, the part's caption: "Last 30 days". */
@@ -62,6 +63,7 @@ export function ReviewTimeCard({
 	label,
 	during,
 	finished,
+	showCommentTimes = true,
 }: ReviewTimeCardProps) {
 	let body: ReactNode;
 	if (state.status === "error") {
@@ -88,7 +90,7 @@ export function ReviewTimeCard({
 				className="flex flex-col gap-3"
 				data-stale={state.stale}
 			>
-				<TimeFigures timing={state.timing} during={during} />
+				<TimeFigures timing={state.timing} during={during} showCommentTimes={showCommentTimes} />
 			</div>
 		);
 	}
@@ -99,7 +101,7 @@ export function ReviewTimeCard({
 				icon={TimerIcon}
 				info={
 					<InfoTip label="About review time">
-						<InfoLines lines={timeInfo(timing)} />
+						<InfoLines lines={timeInfo(timing, showCommentTimes)} />
 					</InfoTip>
 				}
 			>
@@ -116,7 +118,7 @@ export function ReviewTimeCard({
  * of the range. A count the Reviews list cannot open, such as reviews finished after the merge, is not
  * shown at all. The median names which comments it times; what a stage leaves out is in the docs.
  */
-function timeInfo(timing: ReviewTiming | undefined) {
+function timeInfo(timing: ReviewTiming | undefined, showCommentTimes: boolean) {
 	const typical = timing === undefined ? undefined : typicalReview(timing);
 	let median =
 		"of whole reviews, from what started each to its first comment posted on the work. The median excludes comments that an admin approved.";
@@ -125,6 +127,9 @@ function timeInfo(timing: ReviewTiming | undefined) {
 			timing?.total.count === null
 				? `of whole reviews, from what started each to the end of the review. Time to a comment would reveal timing from fewer than ${SMALLEST_COUNT} reviews.`
 				: "of whole reviews, from what started each to the end of the review, as no time to a comment posted on the work was measured.";
+	}
+	if (!showCommentTimes) {
+		median = "of whole reviews, from what started each to the end of the review.";
 	}
 	// A stage only some ranges have, the unsplit run of older reviews, is explained where it shows.
 	const shown = new Set(typical?.stages.map((stage) => stage.def.key));
@@ -145,9 +150,11 @@ function timeInfo(timing: ReviewTiming | undefined) {
 					},
 				]
 			: []),
-		...REVIEW_STAGES.filter((stage) => stage.optional !== true || shown.has(stage.key)).map(
-			(stage) => ({ term: stage.label, text: stage.text }),
-		),
+		...REVIEW_STAGES.filter(
+			(stage) =>
+				(showCommentTimes || stage.key !== "delivery") &&
+				(stage.optional !== true || shown.has(stage.key)),
+		).map((stage) => ({ term: stage.label, text: stage.text })),
 		{
 			term: "Finished",
 			text: "counts the reviews created in the range that completed, failed or timed out.",
@@ -218,7 +225,15 @@ const SHARES_UNAVAILABLE_TEXT = {
 	NO_MEASURED_TIME: "There is no measured stage time to split.",
 } satisfies Record<NonNullable<ReviewTiming["totalSharesUnavailable"]>, string>;
 
-function TimeFigures({ timing, during }: { timing: ReviewTiming; during: string }) {
+function TimeFigures({
+	timing,
+	during,
+	showCommentTimes,
+}: {
+	timing: ReviewTiming;
+	during: string;
+	showCommentTimes: boolean;
+}) {
 	const typical = typicalReview(timing);
 	if (typical === undefined) {
 		const withheld = timing.total.count === null || timing.finished.count === null;
@@ -234,7 +249,7 @@ function TimeFigures({ timing, during }: { timing: ReviewTiming; during: string 
 		typical.until === "comment" ? timing.totalSharesUnavailable : timing.finishedSharesUnavailable;
 	return (
 		<div className="flex flex-col gap-3">
-			{typical.until === "end" && (
+			{showCommentTimes && typical.until === "end" && (
 				<p className={OVERVIEW_TYPE.empty}>
 					{timing.total.count === null
 						? "Time to a comment on the work is not shown for this range."

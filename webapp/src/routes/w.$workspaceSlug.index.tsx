@@ -1,11 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 
-import {
-	getPublicActivityOptions,
-	getWorkspaceOverviewOptions,
-	listWorkspacesOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getPublicActivityOptions, listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import type { PublicActivity } from "@/api/types.gen";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { publicPeopleRows } from "@/areas/work/activity/activity-people-rows";
@@ -30,7 +26,6 @@ import {
 	usePublicPersonActivity,
 	usePublicPersonWork,
 } from "@/areas/work/hooks/use-public-person-activity";
-import { overviewSetupSteps } from "@/areas/workspaces/admin/overview/overview-setup";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { pageTitle } from "@/lib/page-title";
 import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
@@ -40,7 +35,6 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import {
 	consentIsPending,
-	memberOnboardingGateOptions,
 	resolveCurrentUser,
 	resolveWorkspaceMembership,
 } from "@/runtime/auth/guard";
@@ -96,19 +90,10 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 				params.workspaceSlug,
 			);
 			if (hasMinimumWorkspaceRole(membership?.role, "ADMIN")) {
-				const onboarding = await context.queryClient
-					.query(memberOnboardingGateOptions(params.workspaceSlug))
-					.catch(() => undefined);
-				if (onboarding?.needsSetup === false && !onboarding.getStartedHidden) {
-					const overview = await context.queryClient
-						.query({
-							...getWorkspaceOverviewOptions({ path: params }),
-							retry: false,
-						})
-						.catch(() => undefined);
-					if (overviewSetupSteps(overview).some(({ done }) => done === false)) {
-						throw redirect({ to: "/w/$workspaceSlug/overview", params, replace: true });
-					}
+				const { workspaceSetupPending } =
+					await import("@/areas/workspaces/admin/overview/overview-landing");
+				if (await workspaceSetupPending(context.queryClient, params.workspaceSlug, user.id)) {
+					throw redirect({ to: "/w/$workspaceSlug/overview", params, replace: true });
 				}
 			}
 		}

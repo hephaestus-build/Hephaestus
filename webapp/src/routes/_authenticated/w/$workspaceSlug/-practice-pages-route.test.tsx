@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 
 import { story } from "#screenshot-story";
-import { handlers as practices } from "#screenshot/areas/practices";
+import { handlers as practices, orbitPracticeSlug } from "#screenshot/areas/practices";
 import { handlers as workspace } from "#screenshot/workspace";
 import type { ReviewOverview } from "@/api/types.gen";
 import { zChangePracticeSendingRequest } from "@/api/zod.gen";
@@ -49,7 +49,8 @@ it("lets a workspace admin open the waiting version on its practice", async () =
 });
 
 it("keeps the result counts and case links the same from the workspace list to the guide", async () => {
-	const { slug, name } = story.feedback.verify.practice;
+	const { name } = story.feedback.verify.practice;
+	const slug = orbitPracticeSlug(story.feedback.verify.practice.slug);
 	const windows = new Set<number>();
 	const reviewing = http.get("*/workspaces/orbit/practices/reviews/overview", ({ request }) => {
 		const query = new URL(request.url).searchParams;
@@ -59,6 +60,7 @@ it("keeps the result counts and case links the same from the workspace list to t
 		return HttpResponse.json({
 			bucket: "DAY",
 			buckets: [],
+			workKinds: {},
 			feedback: null,
 			from,
 			results: null,

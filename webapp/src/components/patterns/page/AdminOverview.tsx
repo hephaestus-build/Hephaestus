@@ -1,4 +1,4 @@
-import { ChevronRight, CircleCheck, CircleX, type LucideIcon } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleX, type LucideIcon, TriangleAlert } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -25,9 +25,11 @@ interface SetupStep {
 }
 
 export function OverviewSetup({
+	title = "Get started",
 	steps,
 	onHide,
 }: {
+	title?: string;
 	steps: readonly SetupStep[];
 	onHide?: () => void;
 }) {
@@ -36,7 +38,7 @@ export function OverviewSetup({
 	}
 	return (
 		<Section
-			title="Get started"
+			title={title}
 			actions={
 				onHide && (
 					<Button variant="ghost" size="sm" onClick={onHide}>
@@ -71,6 +73,7 @@ interface AttentionRow {
 	title: ReactNode;
 	detail?: ReactNode;
 	action?: ReactNode;
+	warning?: boolean;
 }
 
 export function OverviewAttention({
@@ -81,6 +84,7 @@ export function OverviewAttention({
 	retrying,
 	onRetry,
 	statusNote,
+	allClear = true,
 }: {
 	faults: readonly AttentionRow[];
 	unchecked: readonly string[];
@@ -89,6 +93,7 @@ export function OverviewAttention({
 	retrying?: boolean;
 	onRetry: () => void;
 	statusNote?: ReactNode;
+	allClear?: boolean;
 }) {
 	const retry = (
 		<Button variant="outline" size="sm" onClick={onRetry} pending={retrying}>
@@ -108,10 +113,10 @@ export function OverviewAttention({
 			)}
 			{faults.length > 0 && (
 				<ItemGroup variant="outline" render={<ul />}>
-					{faults.map(({ id, title, action, detail }) => (
+					{faults.map(({ id, title, action, detail, warning }) => (
 						<Item key={id} render={<li />} variant="row">
-							<ItemMedia className="text-destructive">
-								<CircleX aria-hidden />
+							<ItemMedia className={warning === true ? "text-warning" : "text-destructive"}>
+								{warning === true ? <TriangleAlert aria-hidden /> : <CircleX aria-hidden />}
 							</ItemMedia>
 							<ItemContent>
 								<ItemTitle>{title}</ItemTitle>
@@ -128,7 +133,7 @@ export function OverviewAttention({
 					{refreshFailed !== true && <AlertDescription>{retry}</AlertDescription>}
 				</Alert>
 			)}
-			{unchecked.length === 0 && faults.length === 0 && refreshFailed !== true && (
+			{allClear && unchecked.length === 0 && faults.length === 0 && refreshFailed !== true && (
 				<Alert>
 					<CircleCheck aria-hidden />
 					<AlertTitle>Nothing needs an admin</AlertTitle>

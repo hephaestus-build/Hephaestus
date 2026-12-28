@@ -51,6 +51,14 @@ describe("practice review search", () => {
 		expect(query.to?.getHours()).toBe(0);
 	});
 
+	it("keeps calendar figure links in UTC across the three lists", () => {
+		const search = { from: "2026-10-25", to: "2026-10-25", utcDates: true } as const;
+		const window = { from: new Date("2026-10-25T00:00:00Z"), to: new Date("2026-10-26T00:00:00Z") };
+		expect(reviewsQuery(reviewsSearchSchema.parse(search), 25)).toMatchObject(window);
+		expect(resultsQuery(resultsSearchSchema.parse(search), 25)).toMatchObject(window);
+		expect(feedbackQuery(feedbackSearchSchema.parse(search), 25)).toMatchObject(window);
+	});
+
 	it("gives the reviews list the same day window as its sibling lists, alongside the status", () => {
 		const search = reviewsSearchSchema.parse({
 			status: ["COMPLETE", "FAILED"],

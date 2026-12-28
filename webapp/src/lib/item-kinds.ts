@@ -109,6 +109,11 @@ export function itemKindNoun(
 	return count === 1 ? noun.one : noun.many;
 }
 
+/** A document review returns results without composing feedback. */
+export function supportsPracticeFeedback(kind: string): boolean {
+	return kind !== ITEM_KIND.document;
+}
+
 /**
  * The same noun where it opens a heading, a filter option or a caption: "Pull request", "Merge
  * requests". A kind the reader cannot be told is "Reviewed work" or "Other work", in either number.

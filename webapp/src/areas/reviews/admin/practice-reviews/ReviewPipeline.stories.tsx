@@ -85,10 +85,8 @@ export const Default = meta.story({
 		// (TitlesOpenTheirTabs).
 		await expect(within(stages).queryByRole("link")).not.toBeInTheDocument();
 		within(stages).getByText("Reviews");
-		// The tile counts fewer observations than the reviews beside it recorded, so it says which.
-		within(stages).getByText(
-			"Observations from personal reviews stay private and are not counted.",
-		);
+		// The tile counts fewer results than the reviews beside it recorded, so it says which.
+		within(stages).getByText("Results from personal reviews stay private and are not counted.");
 		await expect(
 			within(canvas.getByRole("list", { name: "Reviews not finished yet" })).getByRole("listitem"),
 		).toHaveTextContent("3 not finished yet");
@@ -120,7 +118,7 @@ export const Default = meta.story({
 			"1 replaced by newer",
 		]);
 		await expect(
-			within(canvas.getByRole("list", { name: "Observations checked by an admin" })).getByRole(
+			within(canvas.getByRole("list", { name: "Results checked by an admin" })).getByRole(
 				"listitem",
 			),
 		).toHaveTextContent("3 marked incorrect");
@@ -136,7 +134,7 @@ export const TitlesOpenTheirTabs = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		for (const [title, path] of [
 			["Reviews", "/w/demo/admin/practices/reviews"],
-			["Observations", "/w/demo/admin/practices/reviews/results"],
+			["Results", "/w/demo/admin/practices/reviews/results"],
 			["Feedback", "/w/demo/admin/practices/reviews/feedback"],
 		] as const) {
 			// The link's name is the title alone, not the title twice or with its icon.
@@ -147,7 +145,7 @@ export const TitlesOpenTheirTabs = meta.story({
 			await expect(target.searchParams.get("to")).toBe(reviewOverviewScope.to);
 		}
 		// At rest it reads as a title, not as an underlined count.
-		const results = canvas.getByRole("link", { name: "Observations" });
+		const results = canvas.getByRole("link", { name: "Results" });
 		const restColor = getComputedStyle(results).color;
 		await expect(getComputedStyle(results).textDecorationLine).toBe("none");
 		// Reached by Tab like any link, and drawn as every link on the page is when focused (and

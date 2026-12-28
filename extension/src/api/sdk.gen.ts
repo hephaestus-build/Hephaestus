@@ -1070,6 +1070,9 @@ import type {
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
+	ListWorkspaceNoticesData,
+	ListWorkspaceNoticesErrors,
+	ListWorkspaceNoticesResponses,
 	ListWorkspacesData,
 	ListWorkspacesErrors,
 	ListWorkspacesResponses,
@@ -9436,6 +9439,28 @@ export const listMyReviewSteps = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * List workspace notices, with open problems first
+ */
+export const listWorkspaceNotices = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkspaceNoticesData, ThrowOnError>,
+): RequestResult<ListWorkspaceNoticesResponses, ListWorkspaceNoticesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListWorkspaceNoticesResponses,
+		ListWorkspaceNoticesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/notices",
+		...options,
+	});
 
 /**
  * Get your first-visit setup and AI choice in this workspace

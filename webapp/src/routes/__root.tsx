@@ -331,7 +331,6 @@ function useGetStartedOffer(pathname: string): {
 		isAuthenticated &&
 		workspaceSlug !== undefined &&
 		hasMinimumWorkspaceRole(role, "MEMBER") &&
-		!hasMinimumWorkspaceRole(role, "ADMIN") &&
 		pathname.startsWith(`/w/${workspaceSlug}`) &&
 		!isConversationPanelExcludedRoute(pathname);
 	// The workspace layout holds this read already.

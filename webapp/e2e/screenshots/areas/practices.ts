@@ -48,6 +48,18 @@ const groups = Object.values(orbitCourse.groups).map((definition, position) =>
 	practiceGroup({ ...definition, id: String(position + 1), position }),
 );
 const group = practiceGroup({ ...orbitCourse.groups.packaging });
+const orbitSlugs = new Map<string, string>(
+	orbitCourse.practices.map(({ slug, workspacePracticeSlug }) => [slug, workspacePracticeSlug]),
+);
+
+export function orbitPracticeSlug(slug: string) {
+	const practiceSlug = orbitSlugs.get(slug);
+	if (practiceSlug === undefined) {
+		throw new Error(`Unknown practice in Orbit Labs: ${slug}`);
+	}
+	return practiceSlug;
+}
+
 const verificationGuidance = {
 	whyItMatters: "Reviewers need a way to confirm that the change works.",
 	whatGoodLooksLike: "Give reviewers the steps they need to check your change.",
@@ -65,6 +77,7 @@ const verificationGuidance = {
 const verify = mockPracticeOf({
 	id: "214",
 	...story.feedback.verify.practice,
+	slug: orbitPracticeSlug(story.feedback.verify.practice.slug),
 	definition: definitionOf({
 		name: story.feedback.verify.practice.name,
 		criteria:
@@ -76,6 +89,7 @@ const verify = mockPracticeOf({
 const waiting = mockPracticeOf({
 	id: "219",
 	...story.waitingUpdate,
+	slug: orbitPracticeSlug(story.waitingUpdate.slug),
 	definition: definitionOf({
 		name: story.waitingUpdate.name,
 		criteria: "Check that the description says what changed and gives a reason for the change.",
@@ -101,6 +115,7 @@ const newPractice = {
 	...mockPracticeOf({
 		id: "223",
 		...story.feedback.tests.practice,
+		slug: orbitPracticeSlug(story.feedback.tests.practice.slug),
 		definition: definitionOf({
 			name: story.feedback.tests.practice.name,
 			criteria:
@@ -243,7 +258,8 @@ function courseDefinition(source: (typeof orbitCourse.practices)[number]): Pract
 }
 
 const remaining = orbitCourse.practices.filter(
-	({ slug }) => ![verify.slug, waiting.slug, newPractice.slug].includes(slug),
+	({ workspacePracticeSlug }) =>
+		![verify.slug, waiting.slug, newPractice.slug].includes(workspacePracticeSlug),
 );
 const offPracticeIds = new Map<string, string>([
 	["name-the-test-behaviour", "226"],
@@ -256,7 +272,7 @@ const practices = [
 	...remaining.map((source, position) =>
 		mockPracticeOf({
 			id: offPracticeIds.get(source.slug) ?? String(230 + position),
-			slug: source.slug,
+			slug: source.workspacePracticeSlug,
 			kind: source.itemKind,
 			groupSlug: source.group.slug,
 			definition: courseDefinition(source),
@@ -502,6 +518,12 @@ function reviewPeriod(
 		to,
 		bucket: "DAY",
 		buckets: [],
+		workKinds: Object.fromEntries(
+			[...Map.groupBy(reviews, ({ item }) => item.kind)].map(([kind, cases]) => [
+				kind,
+				cases.length,
+			]),
+		),
 		reviews: {
 			cancelled: reviews.filter(({ status }) => status === "CANCELLED").length,
 			complete: reviews.filter(({ status }) => status === "COMPLETE").length,
@@ -514,7 +536,9 @@ function reviewPeriod(
 		feedback: feedbackCounts(observations),
 		resultsMarkedIncorrect: marked(observations),
 		practices: entries.map((practice) => {
-			const matching = observations.filter((row) => row.practice.slug === practice.slug);
+			const matching = observations.filter(
+				(row) => row.practice.workspacePracticeSlug === practice.slug,
+			);
 			return {
 				practiceSlug: practice.slug,
 				practiceName: practice.currentVersion.name ?? practice.slug,
@@ -538,7 +562,9 @@ function resultsForAlex(
 	);
 	return course.observations.flatMap((observation) => {
 		const review = alexReviews.get(observation.reviewId);
-		const practice = entries.find(({ slug }) => slug === observation.practice.slug);
+		const practice = entries.find(
+			({ slug }) => slug === observation.practice.workspacePracticeSlug,
+		);
 		if (review === undefined || practice === undefined) {
 			return [];
 		}
@@ -595,7 +621,7 @@ function seminarHandlers(admin: boolean, instanceAdmin: boolean) {
 	const entries = seminarCourse.practices.map((practice, index) =>
 		mockPracticeOf({
 			id: String(3001 + index),
-			slug: practice.slug,
+			slug: practice.workspacePracticeSlug,
 			kind: practice.itemKind,
 			groupSlug: practice.group.slug,
 			definition: courseDefinition(practice),

@@ -1,9 +1,8 @@
 import { ClockIcon, ListOrderedIcon, LoaderIcon, PauseIcon, TriangleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "cn";
 import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
-import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -23,6 +22,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { durationText } from "@/lib/dates";
+import { itemKindIcon, itemName } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
@@ -46,7 +46,10 @@ export type ReviewQueueState = PanelState<{ queue: ReviewQueue }>;
 export interface ReviewQueueNowProps {
 	workspaceSlug: string;
 	state: ReviewQueueState;
+	openReview?: (reviewId: string) => ReactElement;
 }
+
+const reviewDrawer = (reviewId: string) => <DetailStackLink entry={reviewLevel(reviewId)} single />;
 
 /**
  * The status of a row: the review registry's words for running and queued, and a hold of its own,
@@ -76,7 +79,11 @@ const QUEUE_ITEM_DEFS: Record<QueueItemState, StatusDef & { short: string }> = {
 	},
 };
 
-export function ReviewQueueNow({ workspaceSlug, state }: ReviewQueueNowProps) {
+export function ReviewQueueNow({
+	workspaceSlug,
+	state,
+	openReview = reviewDrawer,
+}: ReviewQueueNowProps) {
 	let body: ReactNode;
 	if (state.status === "error") {
 		body = (
@@ -96,7 +103,9 @@ export function ReviewQueueNow({ workspaceSlug, state }: ReviewQueueNowProps) {
 			</div>
 		);
 	} else {
-		body = <QueueFigures workspaceSlug={workspaceSlug} queue={state.queue} />;
+		body = (
+			<QueueFigures workspaceSlug={workspaceSlug} queue={state.queue} openReview={openReview} />
+		);
 	}
 	return (
 		<div role="region" aria-label="The queue" className="flex flex-col gap-3">
@@ -146,7 +155,15 @@ const QUEUE_INFO: readonly InfoLine[] = [
 	},
 ];
 
-function QueueFigures({ workspaceSlug, queue }: { workspaceSlug: string; queue: ReviewQueue }) {
+function QueueFigures({
+	workspaceSlug,
+	queue,
+	openReview,
+}: {
+	workspaceSlug: string;
+	queue: ReviewQueue;
+	openReview: typeof reviewDrawer;
+}) {
 	const total = queueTotal(queue);
 	const rows = queue.head.slice(0, QUEUE_ROWS);
 	const oldest = oldestWaitSeconds(queue);
@@ -191,7 +208,7 @@ function QueueFigures({ workspaceSlug, queue }: { workspaceSlug: string; queue: 
 				longest === undefined
 					? undefined
 					: {
-							render: <DetailStackLink entry={reviewLevel(longest.reviewId)} single />,
+							render: openReview(longest.reviewId),
 							// The name says the figure too: the link's own name hides the hold's words.
 							label: `${durationText(oldest)} oldest wait${waitsLong(queue) ? ", needs a look" : ""}: open that review`,
 						},
@@ -201,7 +218,7 @@ function QueueFigures({ workspaceSlug, queue }: { workspaceSlug: string; queue: 
 		<>
 			<FigureRow label="Queue now" figures={figures} />
 			{total === 0 && <p className={OVERVIEW_TYPE.empty}>Nothing waits or runs.</p>}
-			{rows.length > 0 && <QueueTable queue={queue} rows={rows} />}
+			{rows.length > 0 && <QueueTable queue={queue} rows={rows} openReview={openReview} />}
 			{total > rows.length && (
 				<p className="text-sm">
 					<InlineLink
@@ -294,7 +311,15 @@ const QUEUE_CELL = "px-0 py-0.5";
  * the work takes what room is left and truncates first, so the time is never cut off. A held
  * review's time runs from its request, since its hold points at the next check of the cap.
  */
-function QueueTable({ queue, rows }: { queue: ReviewQueue; rows: readonly ReviewQueueItem[] }) {
+function QueueTable({
+	queue,
+	rows,
+	openReview,
+}: {
+	queue: ReviewQueue;
+	rows: readonly ReviewQueueItem[];
+	openReview: typeof reviewDrawer;
+}) {
 	return (
 		<Table aria-label="First in the queue">
 			<TableHeader>
@@ -312,14 +337,22 @@ function QueueTable({ queue, rows }: { queue: ReviewQueue; rows: readonly Review
 			</TableHeader>
 			<TableBody>
 				{rows.map((item) => (
-					<QueueRow key={item.jobId} queue={queue} item={item} />
+					<QueueRow key={item.jobId} queue={queue} item={item} openReview={openReview} />
 				))}
 			</TableBody>
 		</Table>
 	);
 }
 
-function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }) {
+function QueueRow({
+	queue,
+	item,
+	openReview,
+}: {
+	queue: ReviewQueue;
+	item: ReviewQueueItem;
+	openReview: typeof reviewDrawer;
+}) {
 	const state = queueItemState(item);
 	// A review between attempts waits like any other, but it moved on: saying only "Waiting" reads as stuck.
 	const def =
@@ -327,20 +360,30 @@ function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }
 			? { ...REVIEW_CONTINUING_DEF, short: REVIEW_CONTINUING_DEF.label }
 			: QUEUE_ITEM_DEFS[state];
 	const progress = reviewProgressWords(item.progress);
-	const Icon = reviewedWorkIcon(item.item.kind, item.item.provider ?? undefined);
+	const Icon = itemKindIcon(item.item.kind);
+	const name = itemName(item.item);
+	const title = item.item.title ?? item.item.label;
 	const StateIcon = def.icon;
 	return (
 		<TableRow variant="static" divider="none">
-			{/* `max-w-0` lets the cell shrink below its words, so the work truncates, not the row. */}
+			{/* The work wraps within its column so the state and time stay visible. */}
 			<TableCell className={cn(QUEUE_CELL, "max-w-0 pr-4")}>
 				<InlineLink
 					tone="action"
-					className="max-w-full"
-					title={item.item.title ?? undefined}
-					render={<DetailStackLink entry={reviewLevel(item.reviewId)} single />}
+					className="max-w-full items-start text-start"
+					title={title}
+					render={openReview(item.reviewId)}
 				>
-					<Icon className="size-3.5 shrink-0" />
-					<span className="truncate">{item.item.label}</span>
+					<Icon className="size-3.5 shrink-0" aria-hidden />
+					<span className="min-w-0 wrap-anywhere whitespace-normal">
+						<span>{name}</span>
+						{name !== title && (
+							<>
+								<span className="hidden sm:inline"> · </span>
+								<span className="block sm:inline">{title}</span>
+							</>
+						)}
+					</span>
 				</InlineLink>
 			</TableCell>
 			<TableCell className={cn(QUEUE_CELL, "pr-4", OVERVIEW_TYPE.label)}>

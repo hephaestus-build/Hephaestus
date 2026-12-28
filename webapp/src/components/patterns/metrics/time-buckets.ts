@@ -1,4 +1,4 @@
-import { millisecondsInWeek } from "date-fns/constants";
+import { millisecondsInDay, millisecondsInWeek } from "date-fns/constants";
 
 import type { TimeBucketSize } from "@/api/types.gen";
 import {
@@ -34,17 +34,26 @@ export function utcBucketLabel(start: Date, size: TimeBucketSize, span?: DateSpa
 	if (size === "DAY") {
 		return `${formatUtcWeekday(start)} (UTC)`;
 	}
-	const end =
-		size === "WEEK"
-			? start.getTime() + millisecondsInWeek
-			: Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1);
-	const from = Math.max(start.getTime(), span?.from.getTime() ?? -Infinity);
-	const to = Math.min(end, span?.to.getTime() ?? Infinity);
-	const wholeMonth = size === "MONTH" && from === start.getTime() && to === end;
+	const { from, to } = utcBucketWindow(start, size, span);
+	const wholeMonth =
+		size === "MONTH" &&
+		from.getTime() === start.getTime() &&
+		to.getTime() === Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1);
 	const label = wholeMonth
 		? formatUtcMonth(start)
-		: formatUtcDayRange(new Date(from), new Date(to - 1));
+		: formatUtcDayRange(from, new Date(to.getTime() - 1));
 	return `${label} (UTC)`;
+}
+
+export function utcBucketWindow(start: Date, size: TimeBucketSize, span?: DateSpan): DateSpan {
+	const end =
+		size === "MONTH"
+			? Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1)
+			: start.getTime() + (size === "WEEK" ? millisecondsInWeek : millisecondsInDay);
+	return {
+		from: new Date(Math.max(start.getTime(), span?.from.getTime() ?? -Infinity)),
+		to: new Date(Math.min(end, span?.to.getTime() ?? Infinity)),
+	};
 }
 
 /** Include the year for earlier dates so two Septembers cannot share a tick. */

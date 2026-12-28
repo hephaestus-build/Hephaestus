@@ -48,7 +48,7 @@ export function feedbackComposed(counts: ReviewOverviewFeedbackCounts): ShownSum
 	);
 }
 
-/** A row the server withholds: neither its observations nor its feedback is counted. */
+/** A row the server withholds: neither its results nor its feedback is counted. */
 export function isWithheldRow({
 	results,
 	feedback,
@@ -99,12 +99,12 @@ export function practiceTotals(
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** ", with 4 observations", "at least" where some are withheld, and nothing where all are. */
+/** ", with 4 results", "at least" where some are withheld, and nothing where all are. */
 function hiddenResultsNote({ count, missing }: ShownSum): string {
 	if (missing > 0 && count === 0) {
 		return "";
 	}
-	const results = plural(count, "observation", "observations");
+	const results = plural(count, "result", "results");
 	return `, with ${missing > 0 ? "at least " : ""}${results}`;
 }
 
