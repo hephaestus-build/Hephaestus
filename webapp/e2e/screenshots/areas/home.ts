@@ -76,13 +76,13 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	const student = !instanceAdmin && !teacher;
 	const ownPlan = teacher ? { ...plan, inAudience: false, youAreContact: true } : plan;
 	return [
-		http.get("*/api/workspaces/providers", () =>
+		http.get("*/workspaces/providers", () =>
 			HttpResponse.json({
 				creationPolicy: "ADMIN_ONLY",
 				available: [],
 			} satisfies WorkspaceProviders),
 		),
-		http.get("*/api/user/personal-goal", () =>
+		http.get("*/user/personal-goal", () =>
 			HttpResponse.json({
 				revision: student ? 1 : 0,
 				...(student
@@ -93,16 +93,16 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 					: {}),
 			} satisfies PersonalGoal),
 		),
-		http.get("*/api/user/home/activity", () =>
+		http.get("*/user/home/activity", () =>
 			HttpResponse.json({ hasNew: student } satisfies HomeActivity),
 		),
-		http.get("*/api/user/home/feedback", () =>
+		http.get("*/user/home/feedback", () =>
 			HttpResponse.json({
 				feedback: student ? feedback.map((row) => ({ workspace: orbit, feedback: row })) : [],
 				unavailable: [],
 			} satisfies Wire<HomeFeedbackList>),
 		),
-		http.get("*/api/user/home/plans", () =>
+		http.get("*/user/home/plans", () =>
 			HttpResponse.json({
 				plans: instanceAdmin
 					? []
@@ -118,8 +118,8 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 				unavailable: [],
 			} satisfies Wire<HomePlans>),
 		),
-		http.get(`*/api/workspaces/orbit/mentoring-plans/${planId}`, () => HttpResponse.json(ownPlan)),
-		http.get(`*/api/workspaces/orbit/admin/mentoring-plans/${planId}`, () => {
+		http.get(`*/workspaces/orbit/mentoring-plans/${planId}`, () => HttpResponse.json(ownPlan)),
+		http.get(`*/workspaces/orbit/admin/mentoring-plans/${planId}`, () => {
 			if (!teacher) {
 				return new HttpResponse(null, { status: 403 });
 			}
@@ -139,11 +139,11 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			} satisfies Wire<MentoringPlan>);
 		}),
 		http.post(
-			"*/api/workspaces/orbit/practices/feedback/practice-page/seen",
+			"*/workspaces/orbit/practices/feedback/practice-page/seen",
 			() => new HttpResponse(null, { status: 204 }),
 		),
 		http.post(
-			"*/api/workspaces/orbit/practices/feedback/practice-page/:feedbackId/read",
+			"*/workspaces/orbit/practices/feedback/practice-page/:feedbackId/read",
 			({ params }) => {
 				const match = feedback.find(({ id }) => id === params.feedbackId);
 				if (match === undefined || !student) {
