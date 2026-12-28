@@ -497,8 +497,9 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBodyList(String.class)
-                .hasSize(0);
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(0);
 
         String[] betaRepositories = webTestClient
                 .get()

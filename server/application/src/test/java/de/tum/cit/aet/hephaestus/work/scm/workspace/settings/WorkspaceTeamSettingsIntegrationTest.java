@@ -219,8 +219,11 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBodyList(String.class)
-                .value(names -> assertThat(names).containsExactly(repository.getNameWithOwner()));
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(1)
+                .jsonPath("$[0]")
+                .isEqualTo(repository.getNameWithOwner());
     }
 
     @Test

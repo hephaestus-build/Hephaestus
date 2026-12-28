@@ -18,9 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -49,24 +46,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Validated
 public class ScmWorkspaceController {
     private final WorkspaceRepositoryMonitorService workspaceRepositoryMonitorService;
-    private final WorkspaceRepositoryListing repositoryListing;
     private final PublicApiUrls publicApiUrls;
     private final WorkspaceTeamLabelService workspaceTeamLabelService;
     private final GitLabRepositorySelectionService gitLabRepositorySelectionService;
     private final GitLabStoppedProjectService gitLabStoppedProjectService;
-
-    @GetMapping("/repositories")
-    @Operation(
-            summary = "List repositories monitored by a workspace",
-            description = "Workspace admins can list every monitored repository. Members can list the repositories"
-                    + " that every current workspace member can read on the provider.")
-    @ApiResponse(
-            responseCode = "200",
-            description = "Repository list",
-            content = @Content(array = @ArraySchema(schema = @Schema(implementation = String.class))))
-    public ResponseEntity<List<String>> getRepositoriesToMonitor(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(repositoryListing.names(workspaceContext.id()));
-    }
 
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/repositories")
