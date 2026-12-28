@@ -21,9 +21,9 @@ export default async function review({ practice }: { practice: Practice }) {
 		};
 	}
 	const merge = Date.parse(mergedAt ?? "");
-	const { threads, decisions, complete } = await pr.reviews();
+	const { threads, decisions, captured } = await pr.reviews();
 	const { inline, general } = await pr.comments();
-	if (!complete || !inline || !general || !Number.isFinite(merge)) {
+	if (!captured || !inline || !general || !Number.isFinite(merge)) {
 		throw new Error("The capture does not establish the merge time and the review discussion.");
 	}
 	const atMerge = (time?: string) => {

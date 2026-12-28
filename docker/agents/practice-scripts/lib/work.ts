@@ -270,7 +270,9 @@ function viewOf(port: WorkPort, about: Practice["about"]) {
 				const source = captured.get("review_threads.json");
 				return {
 					...value,
-					complete: value?.decisionHistoryComplete ?? false,
+					/** The threads and decisions of the discussion were captured. */
+					captured: value !== null,
+					/** No decision that was withdrawn or replaced earlier can be missing. */
 					decisionHistoryComplete: value?.decisionHistoryComplete ?? false,
 					threads: (value?.threads ?? []).map((item, index) =>
 						at(item, source, item.resolvedBy, undefined, ["threads", index, "state"]),
