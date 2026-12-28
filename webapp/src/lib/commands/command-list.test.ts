@@ -89,7 +89,7 @@ describe("commandList", () => {
 		const commands = commandList({ ...member, isAdmin: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual(ADMIN);
 		expect(idsIn(commands, "Workspace")).toStrictEqual(
-			expect.arrayContaining(["practice-setup", "create-practice", "members", "team-setup"]),
+			expect.arrayContaining(["practice-setup", "create-practice", "teams"]),
 		);
 		expect(linkOf(commands, "practice-reviews")).toStrictEqual({
 			to: "/w/$workspaceSlug/admin/practices/reviews/overview",

@@ -35,20 +35,6 @@ function sharedAdminPages(workspaceSlug: string) {
 				keywords: ["new practice", "add practice", "define a practice"],
 			},
 		],
-		people: [
-			{
-				id: "members",
-				tab: "Members",
-				link: linkOptions({ to: "/w/$workspaceSlug/admin/members", params }),
-				keywords: ["people", "roles"],
-			},
-			{
-				id: "team-setup",
-				tab: "Team setup",
-				link: linkOptions({ to: "/w/$workspaceSlug/admin/teams", params }),
-				keywords: ["hide a team", "labels"],
-			},
-		],
 	} satisfies Record<string, NavigationPage[]>;
 }
 
@@ -138,10 +124,7 @@ export function memberEntries({
 	entries.push({
 		id: "teams",
 		link: people,
-		pages: [
-			{ id: "teams", tab: "Teams", link: people, keywords: ["teams", "members"] },
-			...(isAdmin ? admin.people : []),
-		],
+		pages: [{ id: "teams", link: people, keywords: ["teams", "members", "team setup", "roles"] }],
 	});
 	return entries;
 }
@@ -160,8 +143,13 @@ export function nonMemberEntries(workspaceSlug: string): NavigationEntry[] {
 		practiceSetupEntry(workspaceSlug),
 		{
 			id: "teams",
-			link: linkOptions({ to: "/w/$workspaceSlug/admin/members", params: { workspaceSlug } }),
-			pages: sharedAdminPages(workspaceSlug).people,
+			link: linkOptions({ to: "/w/$workspaceSlug/people", params: { workspaceSlug } }),
+			pages: [
+				{
+					id: "teams",
+					link: linkOptions({ to: "/w/$workspaceSlug/people", params: { workspaceSlug } }),
+				},
+			],
 		},
 	];
 }
