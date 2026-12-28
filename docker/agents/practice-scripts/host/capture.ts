@@ -143,6 +143,7 @@ export async function openCapture(folder: string) {
 	const document = await bytes("INDEX.json", MAX_TEXT_BYTES);
 	const manifest = manifestSchema.parse(JSON.parse(document.toString()));
 	const entries = new Map<string, TextEntry>();
+	const staged = new Set(manifest.citableTexts.map((text) => text.stagedPath));
 	for (const text of manifest.citableTexts) {
 		entries.set(`${text.source}\0${text.side}\0${text.path}`, text);
 	}
@@ -152,6 +153,8 @@ export async function openCapture(folder: string) {
 			checkoutPath.safeParse(file.path).success ||
 			file.path.startsWith("inputs/history/") ||
 			entries.has(key) ||
+			// The file of a text that is already listed, such as one message of a thread.
+			staged.has(file.path) ||
 			contextPaths.some((prefix) => file.path.startsWith(`${prefix}citable-records/`)) ||
 			file.path.startsWith("context/citable/") ||
 			(kind === TREE_SOURCE && derivedForScripts !== true)

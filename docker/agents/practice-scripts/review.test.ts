@@ -74,15 +74,11 @@ async function folder(t: TestContext, items: Item[], state: Record<string, unkno
 				kind,
 				state: { availability: "AVAILABLE", completeness: "COMPLETE", ...state },
 			})),
-			files: items
-				.filter(
-					({ path: logical, stagedPath }) => stagedPath === undefined || logical === stagedPath,
-				)
-				.map((item) => ({
-					kind: item.source,
-					file: { path: item.path, sha256: hash(item.text) },
-					derivedForScripts: item.derived,
-				})),
+			files: items.map((item) => ({
+				kind: item.source,
+				file: { path: item.stagedPath ?? item.path, sha256: hash(item.text) },
+				derivedForScripts: item.derived,
+			})),
 			citableTexts: items
 				.filter(({ derived, quotable }) => derived !== true && quotable !== false)
 				.map((item) => ({
@@ -414,6 +410,9 @@ void test("parts use the capture of every supported kind and split long files by
 		const [read] = await scope.reads();
 		assert.ok(read);
 		assert.equal(read.read, read.of, item.kind);
+		if (item.kind === "chat.thread") {
+			assert.equal(read.of, 1, "one message is one text, also when its copy is a file of its own");
+		}
 		if (item.kind === "docs.document") {
 			assert.ok(parts.length > 1);
 			const limited = await scope.parts(undefined, []);
