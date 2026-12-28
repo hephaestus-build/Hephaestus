@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -257,6 +258,37 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         Long.class,
                         created.getId()))
                 .containsExactly(creator);
+    }
+
+    /** The architecture test sees that the handler asks for the passkey, not that it asks before it writes. */
+    @Test
+    @WithMentorUser
+    void shouldWriteNothingWhenWorkspaceCreationStillNeedsAPasskey() {
+        long creator = accountId(persistUser("mentor"));
+        setPasskeyProtection(creator, true);
+
+        createGitHubWorkspace("passkey-space", "passkey-org", "ghp_dummy_token_for_test", null)
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
+
+        // A connection and a membership each reference their workspace, so without it neither exists.
+        assertThat(workspaceRepository.findByWorkspaceSlug("passkey-space")).isEmpty();
+
+        // The passkey was the only thing missing: the same request is accepted without the protection.
+        setPasskeyProtection(creator, false);
+        createGitHubWorkspace("passkey-space", "passkey-org", "ghp_dummy_token_for_test", null)
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+    }
+
+    private void setPasskeyProtection(long accountId, boolean enabled) {
+        var account = accountRepository.findById(accountId).orElseThrow();
+        account.setPasskeyProtectionEnabled(enabled);
+        accountRepository.saveAndFlush(account);
     }
 
     /** A workspace that starts with a token GitHub refuses would never sync, and nobody would know why. */
