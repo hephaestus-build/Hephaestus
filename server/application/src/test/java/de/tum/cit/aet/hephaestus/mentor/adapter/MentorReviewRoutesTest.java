@@ -49,7 +49,7 @@ class MentorReviewRoutesTest {
 
     @BeforeEach
     void setUp() {
-        when(sharedWorkAi.permits(WORKSPACE, REVIEW.reviewId())).thenReturn(true);
+        when(sharedWorkAi.boardUse(WORKSPACE, REVIEW.reviewId(), false)).thenReturn(SharedWorkAiCheck.BoardUse.ALLOWED);
         when(modelRoutes.route(WORKSPACE, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(workspace));
     }
 
@@ -104,7 +104,8 @@ class MentorReviewRoutesTest {
     /** Shared work that the rule does not permit is refused for every scope before any route is read. */
     @Test
     void shouldRefuseBoardWorkThatNoBoardRulePermitsBeforeItReadsARoute() {
-        when(sharedWorkAi.permits(WORKSPACE, REVIEW.reviewId())).thenReturn(false);
+        when(sharedWorkAi.boardUse(WORKSPACE, REVIEW.reviewId(), false))
+                .thenReturn(SharedWorkAiCheck.BoardUse.BOARD_REVIEWS_OFF);
 
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("BOARD_REVIEWS_OFF"));
         assertThat(routes.admitReview(BOARD, REVIEW)).isEqualTo(new RouteAdmission.Refused("BOARD_REVIEWS_OFF"));

@@ -67,7 +67,9 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
         Source source = sourceOf(attempt);
         long workspace = attempt.workspaceId();
         if (source == null || workspace != source.workspaceId()) return Refusal.AI_CHOICE;
-        if (!sharedWorkAi.permits(workspace, source.reviewId())) return Refusal.BOARD_REVIEWS_OFF;
+        var use = sharedWorkAi.boardUse(workspace, source.reviewId(), false);
+        if (use == SharedWorkAiCheck.BoardUse.BOARD_REVIEWS_OFF) return Refusal.BOARD_REVIEWS_OFF;
+        if (use != SharedWorkAiCheck.BoardUse.ALLOWED) return Refusal.AI_CHOICE;
         var board = new ReviewScope.Board(workspace, source.boardId());
         if (MentorReviewRoutes.frozen(workspace, model)
                 .filter(route -> boardRoutes.routesBoard(board, route))

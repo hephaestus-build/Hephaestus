@@ -151,6 +151,7 @@ class ReviewKindRules implements MentorRequestKindRules {
     private static MentorRequest.EndReason end(Reason refused) {
         return switch (refused) {
             case BOARD_REVIEWS_OFF -> MentorRequest.EndReason.BOARD_REVIEWS_OFF;
+            case AUTHOR_NOT_CONSENTING -> MentorRequest.EndReason.CONSENT_CHANGED;
             default -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
         };
     }

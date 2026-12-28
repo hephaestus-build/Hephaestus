@@ -33,8 +33,8 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
     @Override
     @Transactional(readOnly = true)
     public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
-        if (!sharedWorkAi.permits(review.workspaceId(), review.reviewId()))
-            return new RouteAdmission.Refused("BOARD_REVIEWS_OFF");
+        var use = sharedWorkAi.boardUse(review.workspaceId(), review.reviewId(), false);
+        if (use != SharedWorkAiCheck.BoardUse.ALLOWED) return new RouteAdmission.Refused(use.name());
         return available(scope, review)
                 .flatMap(found -> frozen(review.workspaceId(), found.target()))
                 .<RouteAdmission>map(RouteAdmission.Admitted::new)
@@ -59,7 +59,7 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
 
     private Optional<ModelRoute> now(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
         long workspace = review.workspaceId();
-        return sharedWorkAi.permits(workspace, review.reviewId())
+        return sharedWorkAi.boardUse(workspace, review.reviewId(), false) == SharedWorkAiCheck.BoardUse.ALLOWED
                 ? available(scope, review)
                         .filter(found -> frozen(workspace, found.target())
                                 .filter(frozen::equals)

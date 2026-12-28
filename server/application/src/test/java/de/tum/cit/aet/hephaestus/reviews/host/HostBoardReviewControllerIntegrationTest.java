@@ -441,6 +441,31 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     }
 
     @Test
+    void shouldHideFeedbackThatRestsOnAnExpiredEarlierVersion() {
+        UUID source = UUID.randomUUID();
+        var earlier = submitted(asker, draft(source, "First board"), UUID.randomUUID(), HttpStatus.CREATED);
+        UUID earlierReview = observed(earlier);
+        UUID earlierResult = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM result WHERE review_id = ?", UUID.class, earlierReview));
+        var later = submitted(asker, draft(source, "Second board"), UUID.randomUUID(), HttpStatus.CREATED);
+        UUID review = observed(later);
+        long board = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM captured_work WHERE source_key = ?", Long.class, source));
+        new BoardReviewRows(JdbcClient.create(jdbc))
+                .boardFeedback(workspace(), board, review, "Feedback from the first board.", earlierResult);
+
+        assertThat(read(asker, board(source, review), HostBoardReviewDTO.class)
+                        .review()
+                        .feedback())
+                .isNotNull();
+        rows.expire(earlier.versionId());
+        assertThat(read(asker, board(source, review), HostBoardReviewDTO.class)
+                        .review()
+                        .feedback())
+                .isNull();
+    }
+
+    @Test
     void shouldKeepTheReviewOfEachVersionOfTheBoard() {
         UUID source = UUID.randomUUID();
         var first = submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);

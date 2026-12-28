@@ -758,17 +758,34 @@ CREATE INDEX idx_board_feedback_source_feedback ON public.board_feedback_source 
 CREATE INDEX idx_board_feedback_source_result ON public.board_feedback_source (result_id, workspace_id);
 CREATE INDEX idx_board_feedback_source_version ON public.board_feedback_source (version_id, workspace_id);
 
--- Two transactions that each delete a source of one text would wait for each other's row. The lock comes first.
-CREATE FUNCTION public.lock_board_feedback_of_source() RETURNS trigger
-    LANGUAGE plpgsql
+-- Take the workspace fence and the parent locks before the foreign key deletes any source rows.
+CREATE FUNCTION public.lock_board_feedback_before_source_delete() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
+AS $$
+DECLARE
+    parents uuid[];
 BEGIN
-    PERFORM pg_advisory_xact_lock(hashtextextended('board-feedback:' || OLD.workspace_id, 0));
+    IF TG_TABLE_NAME = 'captured_version' THEN
+        SELECT array_agg(s.feedback_id) INTO parents FROM public.board_feedback_source s
+            WHERE s.version_id = OLD.id AND s.workspace_id = OLD.workspace_id;
+    ELSE
+        SELECT array_agg(s.feedback_id) INTO parents FROM public.board_feedback_source s
+            WHERE s.result_id = OLD.id AND s.workspace_id = OLD.workspace_id;
+    END IF;
+    IF parents IS NOT NULL THEN
+        PERFORM pg_advisory_xact_lock(hashtextextended('board-feedback:' || OLD.workspace_id, 0));
+        PERFORM FROM public.board_feedback f
+            WHERE f.workspace_id = OLD.workspace_id AND f.id = ANY(parents)
+            ORDER BY f.id FOR UPDATE;
+    END IF;
     RETURN OLD;
 END $$;
-CREATE TRIGGER board_feedback_source_lock BEFORE DELETE ON public.board_feedback_source
-    FOR EACH ROW EXECUTE FUNCTION public.lock_board_feedback_of_source();
+REVOKE ALL ON FUNCTION public.lock_board_feedback_before_source_delete() FROM PUBLIC;
+CREATE TRIGGER captured_version_board_feedback_lock BEFORE DELETE ON public.captured_version
+    FOR EACH ROW EXECUTE FUNCTION public.lock_board_feedback_before_source_delete();
+CREATE TRIGGER result_board_feedback_lock BEFORE DELETE ON public.result
+    FOR EACH ROW EXECUTE FUNCTION public.lock_board_feedback_before_source_delete();
 -- The delete of a version or a result comes from a transaction that binds no workspace, or an account.
 CREATE FUNCTION public.delete_board_feedback_of_source() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER

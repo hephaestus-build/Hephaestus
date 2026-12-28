@@ -47,7 +47,18 @@ class ReviewAuthority {
         long workspace = board.workspaceId();
         var gone = standing(board, review);
         if (gone.isPresent()) return gone;
-        if (!sharedWorkAi.permits(workspace, review.reviewId())) return Optional.of(Reason.BOARD_REVIEWS_OFF);
+        switch (sharedWorkAi.boardUse(workspace, review.reviewId(), false)) {
+            case BOARD_REVIEWS_OFF -> {
+                return Optional.of(Reason.BOARD_REVIEWS_OFF);
+            }
+            case CONSENT_CHANGED -> {
+                return Optional.of(Reason.AUTHOR_NOT_CONSENTING);
+            }
+            case AUTHORIZATION_CHANGED, WAIT -> {
+                return Optional.of(Reason.UNAUTHORIZED);
+            }
+            case ALLOWED -> {}
+        }
         if (!seals.sealedFor(review, FeedbackProducer.BOARD)) return Optional.of(Reason.EVENT_MISMATCH);
         return Optional.empty();
     }

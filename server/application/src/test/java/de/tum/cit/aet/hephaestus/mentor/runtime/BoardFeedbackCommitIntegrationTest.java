@@ -181,7 +181,9 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         // The commit holds each member's write fence, which admits only an account with a linked identity.
         student = MentorReviewFixture.linkedAccount(accounts, identities, providers);
-        owner.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", student);
+        owner.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
+                student);
         memberships.createMembership(scenario.workspace(), student, WorkspaceRole.MEMBER);
         submitted.takesBoardReviews(scenario.workspace(), true);
         board = new ReviewScope.Board(workspace, BoardRows.board(workspace));
@@ -487,6 +489,59 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
 
         assertThat(sent).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "NO_AI, false", "LEFT, false", "REJOINED, false",
+        "NO_AI, true", "LEFT, true", "REJOINED, true"
+    })
+    void shouldStopTheMentorWhenTheBoardRequesterWithdraws(String withdrawal, boolean afterCall) {
+        BoardAttemptLease lease = prepared();
+        recordRead(lease);
+        var calls = new AtomicInteger();
+        if (afterCall) assertThat(send(lease, 11L, calls)).isEqualTo(MentorDispatchFence.Admission.SENT);
+        var post = sealPost();
+        if (withdrawal.equals("NO_AI")) {
+            owner.update("UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = ?", student);
+        } else {
+            owner.update(
+                    "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
+                    workspace,
+                    student);
+            if (withdrawal.equals("REJOINED")) {
+                owner.update(
+                        "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
+                        workspace,
+                        student);
+            }
+        }
+        if (!afterCall) assertThat(send(lease, 11L, calls)).isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(calls).hasValue(afterCall ? 1 : 0);
+        assertThat(commit(lease, post)).isInstanceOf(CommitResult.Settled.class);
+        assertThat(row("mentor_request", request()))
+                .containsEntry("end_reason", withdrawal.equals("NO_AI") ? "CONSENT_CHANGED" : "AUTHORIZATION_CHANGED");
+        assertThat(written()).isEmpty();
+    }
+
+    @Test
+    void shouldRetryTheBoardCallWhenTheRequestersAccountIsLocked() throws Exception {
+        BoardAttemptLease lease = prepared();
+        recordRead(lease);
+        var calls = new AtomicInteger();
+        try (var connection = Objects.requireNonNull(owner.getDataSource()).getConnection();
+                var statement = connection.prepareStatement("SELECT id FROM account WHERE id = ? FOR UPDATE")) {
+            connection.setAutoCommit(false);
+            statement.setLong(1, student);
+            try (var locked = statement.executeQuery()) {
+                assertThat(locked.next()).isTrue();
+                assertThat(send(lease, 11L, calls)).isEqualTo(MentorDispatchFence.Admission.BUSY);
+            } finally {
+                connection.rollback();
+            }
+        }
+        assertThat(calls).hasValue(0);
+        assertThat(send(lease, 11L, calls)).isEqualTo(MentorDispatchFence.Admission.SENT);
     }
 
     /**
