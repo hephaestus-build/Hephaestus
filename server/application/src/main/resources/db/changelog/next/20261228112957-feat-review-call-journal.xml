@@ -183,7 +183,7 @@ FROM public.review_item m
 JOIN public.review_practice p ON p.workspace_id=m.workspace_id AND p.review_id=m.review_id AND p.practice_id=m.practice_id
 JOIN public.practice_version pv ON pv.workspace_id=p.workspace_id AND pv.id=p.practice_version_id
 JOIN public.account a ON a.id::text=m.detail->>'developerId'
-WHERE m.detail->>'developerId' IS NOT NULL AND pv.definition->>'about' IS NOT NULL
+WHERE m.detail->>'developerId' IS NOT NULL AND pv.definition->>'about' IN ('AUTHOR','REVIEWER','ASSIGNEE','MERGER')
 ON CONFLICT DO NOTHING;
 
 ALTER TABLE public.review_person ENABLE ROW LEVEL SECURITY;
@@ -225,10 +225,22 @@ GRANT EXECUTE ON FUNCTION public.reassign_review_people(bigint,bigint) TO hephae
 DROP TRIGGER review_item_team ON public.review_item;
 DROP FUNCTION public.guard_review_item_team();
 DROP INDEX public.idx_review_item_person;
-DELETE FROM public.review_item WHERE state IN ('REUSED','STAGED');
+UPDATE public.review_item SET state='WITHHELD',reason='EARLIER_RESULT',result_id=NULL
+WHERE state='REUSED';
 UPDATE public.review_item m SET state='WITHHELD',reason='ENGINE_CHANGED',attempted_at=now()
 FROM public.review v WHERE v.workspace_id=m.workspace_id AND v.id=m.review_id
-  AND v.stop_reason='ENGINE_CHANGED' AND v.completed_at=now() AND m.state='LISTED';
+  AND v.stop_reason='ENGINE_CHANGED' AND v.completed_at=now() AND m.state IN ('LISTED','STAGED');
+UPDATE public.review_item m SET state='WITHHELD',reason=coalesce(p.reason,'ENGINE_CHANGED')
+FROM public.review_practice p WHERE p.workspace_id=m.workspace_id AND p.review_id=m.review_id
+  AND p.practice_id=m.practice_id AND m.state='STAGED';
+
+-- A scan can have both its own observations and earlier ones. Keep its own results visible.
+UPDATE public.review_practice p SET status='WITHHELD',reason='EARLIER_RESULT'
+FROM (SELECT workspace_id,review_id,practice_id FROM public.review_item
+      GROUP BY workspace_id,review_id,practice_id
+      HAVING bool_and(state='WITHHELD' AND reason='EARLIER_RESULT')) earlier
+WHERE (p.workspace_id,p.review_id,p.practice_id)=(earlier.workspace_id,earlier.review_id,earlier.practice_id)
+  AND p.status='DONE';
 UPDATE public.review_item SET detail=detail-'developerId'-'reuseAttempted'
 WHERE jsonb_exists(detail,'developerId') OR jsonb_exists(detail,'reuseAttempted');
 SET CONSTRAINTS ALL IMMEDIATE;

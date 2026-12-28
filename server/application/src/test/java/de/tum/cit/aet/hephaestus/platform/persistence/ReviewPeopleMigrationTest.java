@@ -16,10 +16,44 @@ class ReviewPeopleMigrationTest {
                 database,
                 NativePracticeFixture.insertResult("MET", "'{}'").replace("summary,facts", "summary,coverage"));
         PracticeMigrationFixture.execute(database, """
+            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,completed_at,version_kind,audience)
+            SELECT x.id::uuid,v.workspace_id,v.item_id,v.item_kind,v.kind,v.item_version,v.origin,
+                x.status,now(),CASE WHEN x.status='COMPLETE' THEN now() END,v.version_kind,v.audience
+            FROM review v CROSS JOIN (VALUES
+                ('00000000-0000-0000-0000-000000978012','COMPLETE'),
+                ('00000000-0000-0000-0000-000000978013','QUEUED'),
+                ('00000000-0000-0000-0000-000000978014','COMPLETE')) x(id,status)
+            WHERE v.workspace_id=978001;
+            INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
+            SELECT 978015,workspace_id,practice_id,2,jsonb_set(definition,'{about}','"UNKNOWN"')
+            FROM practice_version WHERE id=978005;
+            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,reason,level)
+            SELECT id,workspace_id,978004,CASE WHEN id::text LIKE '%14' THEN 978015 ELSE 978005 END,
+                CASE WHEN id::text LIKE '%14' THEN 'WITHHELD' WHEN status='QUEUED' THEN 'READY' ELSE 'DONE' END,
+                CASE WHEN id::text LIKE '%14' THEN 'VERSION_UNAVAILABLE' END,'ITEM'
+            FROM review WHERE workspace_id=978001 AND id::text NOT LIKE '%11';
+            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state,result_id,detail)
+            SELECT id,workspace_id,978004,item_id,item_kind,item_version,
+                CASE WHEN id::text LIKE '%12' THEN 'REUSED' ELSE 'STAGED' END,
+                CASE WHEN id::text LIKE '%12' THEN '00000000-0000-0000-0000-000000978021'::uuid END,
+                '{"developerId":978003}'::jsonb
+            FROM review WHERE workspace_id=978001 AND id::text NOT LIKE '%11';
             UPDATE review_item SET state='JUDGED',result_id='00000000-0000-0000-0000-000000978021',
-                detail='{"developerId":978003}' WHERE workspace_id=978001;
+                detail='{"developerId":978003}' WHERE workspace_id=978001 AND state='LISTED';
             """);
         PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(changelog, 3));
+        assertThat(PracticeMigrationFixture.column(database, """
+            SELECT m.state || '|' || m.reason || '|' || p.status || '|' || p.reason
+            FROM review_item m JOIN review_practice p USING(workspace_id,review_id,practice_id)
+            WHERE m.workspace_id=978001 AND m.state<>'JUDGED' ORDER BY m.review_id
+            """))
+                .containsExactly(
+                        "WITHHELD|EARLIER_RESULT|WITHHELD|EARLIER_RESULT",
+                        "WITHHELD|ENGINE_CHANGED|WITHHELD|ENGINE_CHANGED",
+                        "WITHHELD|VERSION_UNAVAILABLE|WITHHELD|VERSION_UNAVAILABLE");
+        assertThat(PracticeMigrationFixture.column(database, """
+            SELECT right(review_id::text,2) FROM review_person WHERE workspace_id=978001 ORDER BY review_id
+            """)).containsExactly("11", "12", "13");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT v.status || '|' || v.stop_reason || '|' || r.outcome || '|' || (r.facts IS NULL)::text
                 || '|' || p.role || '|' || p.account_id

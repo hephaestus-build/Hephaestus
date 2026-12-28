@@ -360,6 +360,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 var contributor = (PersonDataCatalog.Store) stores.get(i);
                 var selection = frozen.get(i);
                 var rows = contributor.export(selection, scope);
+                if (contributor.store().equals("review_person")) {
+                    assertThat(rows).singleElement().satisfies(row -> {
+                        assertThat(row.path("account_id").asLong()).isEqualTo(bob);
+                        assertThat(row.path("role").asString()).isEqualTo("AUTHOR");
+                    });
+                }
                 if (contributor.store().equals("result")) {
                     assertThat(rows)
                             .singleElement()
@@ -373,6 +379,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         });
         assertThat(ReviewStepFixtures.withContents(job)).isEmpty();
         assertThat(results.findByIdAndWorkspaceId(bobsResult.getId(), ws)).isEmpty();
+        assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(scenarioAccountId, clara);
         assertThat(jdbc.sql("SELECT count(*) FROM review_composition_basis WHERE workspace_id=:ws AND job_id=:job")
                         .param("ws", ws)
                         .param("job", job)

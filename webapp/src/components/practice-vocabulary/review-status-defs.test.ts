@@ -61,6 +61,7 @@ describe("legacy withholding reasons", () => {
 			"WORKFLOW_FAILED",
 			"The practice’s workflow has a fault. It did not start, stopped on an error or gave no result.",
 		],
+		["EARLIER_RESULT", "An earlier review of this work has the result."],
 		["BOT_AUTHOR", "Hephaestus does not review work by bots."],
 		["BOT_REVIEWER", "Hephaestus does not review work by bots."],
 		[
