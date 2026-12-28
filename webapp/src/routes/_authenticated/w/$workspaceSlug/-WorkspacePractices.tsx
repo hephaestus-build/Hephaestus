@@ -710,7 +710,7 @@ export function WorkspacePractices() {
 								!editing &&
 								reads.standings.data?.groups.some((group) => group.groupSlug === slug) === true && (
 									<InlineLink
-										aria-label={`Open group ${name}`}
+										aria-label={`Details for ${name}`}
 										render={
 											<Link
 												to="."

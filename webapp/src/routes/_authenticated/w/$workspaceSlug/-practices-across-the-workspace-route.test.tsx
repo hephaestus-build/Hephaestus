@@ -92,7 +92,7 @@ async function renderPage(path = PAGE) {
 	await screen.findByRole("heading", { level: 1, name: "Practices" }, ROUTE_RENDER_WAIT);
 	await screen.findByRole(
 		"link",
-		{ name: "Open group Packaging work for review" },
+		{ name: "Details for Packaging work for review" },
 		ROUTE_RENDER_WAIT,
 	);
 	await userEvent.click(screen.getByRole("button", { name: "Your figures" }));
@@ -147,7 +147,7 @@ describe("Workspace practices", () => {
 	it("opens a group over the page with each practice's split", async () => {
 		const router = await renderPage();
 		await userEvent.click(
-			screen.getByRole("link", { name: "Open group Packaging work for review" }),
+			screen.getByRole("link", { name: "Details for Packaging work for review" }),
 		);
 
 		await waitFor(() => {
@@ -245,7 +245,9 @@ describe("Workspace practices", () => {
 			await screen.findByRole("dialog", { name: "Practice group" }, ROUTE_RENDER_WAIT),
 		);
 		await level.findByText("We could not load the practice groups", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("link", { name: "Open group Packaging work for review" })).toBeNull();
+		expect(
+			screen.queryByRole("link", { name: "Details for Packaging work for review" }),
+		).toBeNull();
 		// The address still names the group, so the level stays open over the failure.
 		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
 			"practice-group:review-ready-work",
@@ -258,7 +260,7 @@ describe("Workspace practices", () => {
 		);
 		await renderPage();
 		await screen.findByText(FIGURES_LOAD_ERROR, undefined, ROUTE_RENDER_WAIT);
-		screen.getByRole("link", { name: "Open group Packaging work for review" });
+		screen.getByRole("link", { name: "Details for Packaging work for review" });
 	});
 
 	it("says once that standings rest on earlier reviews, and marks the reader's own", async () => {
@@ -304,7 +306,7 @@ describe("Workspace practices", () => {
 		counted.resolve();
 		await screen.findByRole(
 			"link",
-			{ name: "Open group Packaging work for review" },
+			{ name: "Details for Packaging work for review" },
 			ROUTE_RENDER_WAIT,
 		);
 	});
@@ -334,7 +336,7 @@ describe("Workspace practices", () => {
 				search: { view: "workspace" },
 			});
 		});
-		screen.getByRole("link", { name: "Open group Packaging work for review" });
+		screen.getByRole("link", { name: "Details for Packaging work for review" });
 		expect(overviewReads()).toHaveLength(1);
 		expect(tileWindows()).toStrictEqual(["DAYS_30"]);
 	});

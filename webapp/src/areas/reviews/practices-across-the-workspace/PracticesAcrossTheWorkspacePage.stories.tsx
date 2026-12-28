@@ -399,9 +399,9 @@ export const FocusFooter = meta.story({
 export const FiguresInTheList = meta.story({
 	args: { embedded: true },
 	globals: { viewport: { value: "phone390" } },
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/reviewed · .* going well/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Your figures" }));
-		await expect(canvas.getByRole("radiogroup", { name: "Time range" })).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Time range" })).toBeVisible();
 	},
 });

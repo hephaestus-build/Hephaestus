@@ -128,7 +128,7 @@ export function WorkspacePracticeList({
 								className="space-y-2"
 								title={
 									rows.length > 0 ? (
-										<CollapsibleSummary aria-label={`Practices in ${name}`}>
+										<CollapsibleSummary>
 											{heading}
 											<span className="text-xs text-muted-foreground tabular-nums">
 												{rows.length}
@@ -150,7 +150,12 @@ export function WorkspacePracticeList({
 														{split.people === null ? splitTotalText(split) : NOBODY_YET}
 													</p>
 												) : (
-													<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet />
+													<div className="flex items-center gap-2">
+														<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet />
+														<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+															{splitTotalText(split)}
+														</span>
+													</div>
 												)}
 												{hasFilters && <p className="text-xs text-muted-foreground">Whole group</p>}
 											</div>
