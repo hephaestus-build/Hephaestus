@@ -1,6 +1,5 @@
 import type { ConnectionProblemTypeSchema } from "@/api/schemas.gen";
 import type { WorkspaceNotice } from "@/api/types.gen";
-import { definitionFor } from "@/components/patterns/status/status-def";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 
 type Cause = (typeof ConnectionProblemTypeSchema)["examples"][number];
@@ -19,9 +18,6 @@ const titles = {
 } satisfies Record<Cause, (name: string) => string>;
 
 export function connectionNoticeTitle(notice: WorkspaceNotice) {
-	return definitionFor(
-		titles,
-		notice.cause,
-		() => "Connection needs attention",
-	)(getProviderLabel(notice.tool));
+	const phrase = Object.entries(titles).find(([cause]) => cause === notice.cause)?.[1];
+	return phrase?.(getProviderLabel(notice.tool)) ?? "Connection needs attention";
 }

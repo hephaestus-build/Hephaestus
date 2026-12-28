@@ -15,7 +15,7 @@ declare module "@tanstack/react-router" {
 }
 
 export function workspaceRouteAccess(matches: readonly { staticData: StaticDataRouteOption }[]) {
-	for (let index = matches.length - 1; index >= 0; index--) {
+	for (let index = matches.length - 1; index >= 0; index -= 1) {
 		const access = matches[index]?.staticData.workspaceAccess;
 		if (access !== undefined) {
 			return access;

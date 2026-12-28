@@ -696,7 +696,6 @@ function HeaderContainer() {
 				showGetStarted={showGetStarted}
 				isAppAdmin={isAppAdmin}
 				waitingReports={waitingReports}
-				overviewNeedsAttention={overviewAttention.isSuccess && overviewAttention.data === true}
 				onLogin={openLogin}
 				onRetrySession={retrySession}
 				onLogout={() => {
@@ -833,6 +832,7 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	return (
 		<AppSidebar
 			getStarted={getStarted}
+			overviewNeedsAttention={overviewAttention.isSuccess && overviewAttention.data === true}
 			isAdmin={workspaceAccess.isAdmin}
 			isOwner={hasMinimumWorkspaceRole(workspaceAccess.role, "OWNER")}
 			waitingReports={waitingReports}
