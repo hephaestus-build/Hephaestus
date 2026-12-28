@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.TeamAiRuleUnreadable;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.BoardSwitchUnreadable;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
@@ -290,7 +290,7 @@ class ReviewSteps {
                 if (receipts.writerRefusesAiHeld(job.getId(), fence.workspaceId(), attempt)) throw ended();
                 return Optional.of(write.apply(job));
             }));
-        } catch (TransientDataAccessException | TransactionTimedOutException | TeamAiRuleUnreadable unread) {
+        } catch (TransientDataAccessException | TransactionTimedOutException | BoardSwitchUnreadable unread) {
             throw busy(unread);
         }
         return written.orElseGet(() -> {

@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -52,12 +51,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(own.followed(1L, 3L, id)).thenReturn(page);
         var steps = mock(ReviewStepQuery.class);
         var service = new ReviewStepsService(
-                mock(ReviewSummaryQueryService.class),
-                mock(ReviewContentStates.class),
-                steps,
-                people,
-                mock(ResultSourceAuthorization.class),
-                own);
+                mock(ReviewSummaryQueryService.class), steps, people, mock(ResultSourceAuthorization.class), own);
         var hidden = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
         assertThat(service.ofOwnReview(1L, 3L, id)).isEqualTo(hidden);
         verifyNoInteractions(steps);
@@ -73,7 +67,6 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var steps = mock(ReviewStepQuery.class);
         var service = new ReviewStepsService(
                 reviews,
-                mock(ReviewContentStates.class),
                 steps,
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
@@ -95,8 +88,6 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(review.getAudience()).thenReturn(ReviewAudience.OPERATIONAL);
         var reviews = mock(ReviewSummaryQueryService.class);
         when(reviews.requireForTrialReader(1L, id, 2L)).thenReturn(review);
-        var states = mock(ReviewContentStates.class);
-        when(states.forReader(1L, List.of(review))).thenReturn(Map.of(id, ReviewContentState.SHOWN));
         var steps = mock(ReviewStepQuery.class);
         var content = new JsonMapper()
                 .createObjectNode()
@@ -130,7 +121,6 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(steps.one(1L, id, call)).thenReturn(Optional.of(kept));
         var service = new ReviewStepsService(
                 reviews,
-                states,
                 steps,
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
@@ -222,7 +212,6 @@ class ReviewStepsServiceTest extends BaseUnitTest {
     private static ReviewStepsService own(ReviewStepQuery steps, OwnItemTraceQueryService own) {
         return new ReviewStepsService(
                 mock(ReviewSummaryQueryService.class),
-                mock(ReviewContentStates.class),
                 steps,
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),

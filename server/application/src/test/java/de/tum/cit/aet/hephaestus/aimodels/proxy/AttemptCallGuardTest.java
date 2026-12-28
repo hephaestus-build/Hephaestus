@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
@@ -49,7 +50,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -102,7 +102,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
                             mock(MentorDispatchFence.class),
                             mock(RunModelRoutes.class),
                             mock(RunModelAdmission.class),
-                            mock(TeamAiReviewCheck.class),
+                            mock(BoardReviewUse.class),
                             reviews,
                             usage)),
             mapper);
@@ -437,10 +437,10 @@ class AttemptCallGuardTest extends BaseUnitTest {
                 100L);
     }
 
-    /** The attempt answers this test's team review, in the call's workspace. */
+    /** The attempt answers this test's board review, in the call's workspace. */
     private void mentorAnswers(long workspace, long callsAtEpoch) {
         when(mentorCalls.source(MENTOR_ATTEMPT, 2))
-                .thenReturn(Optional.of(new MentorCallSources.Source(workspace, UUID.randomUUID(), job.getReviewId())));
+                .thenReturn(Optional.of(new MentorCallSources.Source(workspace, 70L, job.getReviewId())));
         lenient().when(usage.mentorAttemptCalls(1L, MENTOR_ATTEMPT, 2)).thenReturn(callsAtEpoch);
     }
 
@@ -458,7 +458,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
     @Test
     void shouldServeAMentorCallOnItsOwnReviewWithoutAReviewJob() {
         ordinaryReview();
-        mentorAnswers(1L, MentorCallFixtures.TEAM_CALLS_PER_EPOCH - 1);
+        mentorAnswers(1L, MentorCallFixtures.BOARD_CALLS_PER_EPOCH - 1);
 
         assertThat(acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .containsSame(AttemptCallLimits.Hold.NONE);
@@ -491,9 +491,9 @@ class AttemptCallGuardTest extends BaseUnitTest {
 
     /** A team's epoch asks at most twice, so its calls are served within twice that, and no further. */
     @Test
-    void shouldHoldATeamMentorAttemptToTwiceTheCallsOfItsEpoch() {
+    void shouldHoldABoardMentorAttemptToTwiceTheCallsOfItsEpoch() {
         ordinaryReview();
-        int bound = MentorCallFixtures.WORK_MARGIN * MentorCallFixtures.TEAM_CALLS_PER_EPOCH;
+        int bound = MentorCallFixtures.WORK_MARGIN * MentorCallFixtures.BOARD_CALLS_PER_EPOCH;
         mentorAnswers(1L, bound - 1);
         assertThat(acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .containsSame(AttemptCallLimits.Hold.NONE);

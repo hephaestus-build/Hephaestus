@@ -100,10 +100,10 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -714,15 +714,14 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             long connection = Objects.requireNonNull(ref.connectionId());
             var sources = mock(MentorCallSources.class);
             when(sources.source(attempt, 2))
-                    .thenReturn(
-                            Optional.of(new MentorCallSources.Source(workspace.getId(), UUID.randomUUID(), review)));
+                    .thenReturn(Optional.of(new MentorCallSources.Source(workspace.getId(), 70L, review)));
             when(sources.holdForCall(attempt, 2)).thenReturn(true, true, false);
             var fence = mock(MentorDispatchFence.class);
             when(fence.send(
                             eq(attempt),
                             eq(2L),
                             eq(FrozenRoute.workspace(workspace.getId(), ModelCatalog.WORKSPACE, model, connection)),
-                            eq(ReviewModelCalls.Session.TEAM),
+                            eq(ReviewModelCalls.Session.BOARD),
                             any()))
                     .thenAnswer(call -> {
                         call.<Runnable>getArgument(4).run();
@@ -753,7 +752,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 2, null, workspace.getId()),
                     Instant.now().plusSeconds(60),
                     64L,
-                    ReviewModelCalls.Session.TEAM.name());
+                    ReviewModelCalls.Session.BOARD.name());
             byte[] body = "{\"model\":\"any\",\"messages\":[{\"role\":\"user\",\"content\":\"Review.\"}]}"
                     .getBytes(StandardCharsets.UTF_8);
 
@@ -2431,7 +2430,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         mentorFence,
                         mock(RunModelRoutes.class),
                         mock(RunModelAdmission.class),
-                        mock(TeamAiReviewCheck.class),
+                        mock(BoardReviewUse.class),
                         reviewSnapshots,
                         mock(RunModelUsage.class)));
         var ledger = ledger(gate, owners);

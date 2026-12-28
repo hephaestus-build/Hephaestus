@@ -104,10 +104,10 @@ If the review was already cancelled, or its cancellation was requested, it keeps
 A review with one other person, or with an assignment that names nobody, runs.
 
 `ReviewPermission` is the one rule that says whether a review may start and go on. The claim, each recheck at a boundary and each model call ask it.
-The claim first acts on an AI choice or a team AI rule that refuses the review.
+The claim first acts on an AI choice or the board rule that refuses the review.
 Otherwise, while the workspace is paused or closing, the claim puts the review back and spends no retry. A review that already runs ends.
 
-A composition that is claimed only to withhold calls no model. An AI choice or the team AI rule does not end its steps, so each open destination gets its recorded reason. Every other refusal ends it.
+A composition that is claimed only to withhold calls no model. An AI choice or the board rule does not end its steps, so each open destination gets its recorded reason. Every other refusal ends it.
 
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
@@ -143,7 +143,7 @@ An attempt that leaves practices open does not close because the review's source
 Its open practices run in the next attempt if that attempt can still read the reviewed version.
 A new attempt uses the captured copy of the job again when nothing forbids it, and otherwise captures for its open practices.
 [A copy for each capture](#a-copy-for-each-capture) gives the rule.
-An attempt closes early only when the submitted version ended or no practice is open.
+An attempt closes early only when the board version ended or no practice is open.
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
 Before the server records a pull request review, it reads who the commits of the pinned range name.
@@ -422,7 +422,7 @@ The workspace kind decides what limits that model ([ADR 0178](https://github.com
   Cloud and a missing choice do not filter it.
   In-house filters it: a review about that person runs only on a binding that is In-house.
   No AI and erasure stop every review about a person.
-  A private review is the exception: [its requester's choice applies in full](#team-work-and-ai-models).
+  A board review is the exception: [its requester's choice applies in full](#board-reviews-and-ai-models).
 - In a personal workspace, a review is the person's own mentoring.
   A person without a choice gets no review.
   A person who chose In-house or Cloud is served only by a model within that tier.
@@ -510,10 +510,9 @@ If a writer refuses AI, the model gateway sends nothing:
 
 ### What staff read of a private reason
 
-What a person answered or set for themselves is private
-([ADR 0125](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0125-hephaestus-is-never-a-performance-instrument.md)).
+[ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1 gives admins the exact reason. The code does not follow it yet.
 The rows keep the exact reason, and the person reads it on their own pages.
-A staff read replaces it with a reason that also has other causes:
+Today a staff read replaces it with a reason that also has other causes:
 
 | Stored | Staff read | Where |
 | --- | --- | --- |
@@ -546,8 +545,9 @@ Add a new private reason to the mapping in the change that adds the reason.
 `ReviewTraceService` reads the stored rows and stores nothing.
 
 - For a personal review, staff read only the audience, the state and the UTC day.
-  The same holds for a team review that the reader may not read.
-  It also holds for a submitted version that is not available.
+  For a board review, the shared pages show only the status, the cost, the coverage and the UTC day.
+  This applies to every reader, admins too.
+  The same holds for a board version that is not available.
 - A result whose evidence may not be read keeps its outcome. It has no summary, no problems and no places.
   A migrated result with a citation that names no source kind has no places.
 - The trace never holds how a person reacted to feedback, and no sign that they did.
@@ -555,19 +555,17 @@ Add a new private reason to the mapping in the change that adds the reason.
 - The mentor owns feedback and answers through `FeedbackOfResults`.
   If this read fails, `feedback.loaded` is false and the rest still shows.
 
-## Team work and AI models
+## Board reviews and AI models
 
-A review is team work when its audience is `TEAM` or one of its items is a team item.
-A team item names no developer, so no member choice covers it.
-`TeamAiReviewCheck` is the one read of whether the team AI rule permits a model to read a review.
+A board review has the audience `BOARD`.
+The board can hold the words of several people, so the workspace's board rule applies to it.
+`SharedWorkAiCheck` is the one read of whether that rule permits a model to read a review.
 No caller classifies a review itself.
 
-A private review is not team work: its audience is `PERSONAL` and it reads a version that its requester captured.
-But the board can hold other people's words, so the check also asks the team AI rule for it.
-Only its requester reads a private review, so it is personal help, also in a team workspace ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-24-team-review-or-personal-help)).
-Thus, it obeys the full AI choice of that person, although no result names them.
+The member who asks for a board review also sends the board to a model, so their full AI choice applies ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-24-team-review-or-personal-help)).
 `ReviewModelScope` adds the requester to the people that the model route asks.
 No choice, No AI, or a choice that no ready model is within stops the review.
+Nothing personal of the requester, such as their goal, history, conversations or name, goes into the model call.
 
 The preview, the submission and the request ask the same question about the choice.
 If the choice refuses, Hephaestus stores no board and starts no review.
@@ -575,38 +573,34 @@ This includes a person who chose Cloud when the only ready review model is **Not
 A workspace without a ready review model is an outage, not a refusal by the choice.
 Then the request answers 503, but the preview and the submission still accept the board of a person who chose In-house or Cloud.
 
-- Other personal and operational reviews with no team item pass. Member choices, model rules and budgets are separate checks.
-- For team work, the check asks the workspace port `TeamAiPermission`.
+- Other reviews pass the board rule. Member choices, model rules and budgets are separate checks.
+- For a board review, the check asks the workspace port `SharedWorkAiPermission`.
 - It refuses a review that the workspace does not hold.
-- It reads the review with its practices, and at most the review's own item, whatever the number of assignments. A scan's practice declares the kind of every item that it lists.
-- A failed read throws. It is not an answer, and no stage records the team reason for it.
+- It reads only the review's audience, because the model proxy asks before every call.
+- A failed read throws. It is not an answer, and no stage records the board reason for it.
 
-The rule is the team AI rule of [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md).
-The port permits the team work of a workspace that has the team mentor on (`team_mentor_enabled`).
-It reads the column for each request. A change applies to the next claim, scan step, result save and model call.
+The rule is the board rule of [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md).
+The port permits the board reviews of a workspace that has board reviews on (`board_reviews_enabled`), uses practices and takes requested reviews.
+It reads the settings at each question and keeps no cache, so a change applies to the next claim, scan step, seal and model call.
 This rule reads no member choice.
 [The model route](#a-model-for-the-people-of-a-review) applies the choices of the people that a review is about.
 
-A refused review stops with the reason `TEAM_AI_NOT_PERMITTED`.
+A refused review stops with the reason `BOARD_REVIEWS_OFF`.
 Nothing runs it again by itself.
 
 These stages ask the check ([#5527](https://github.com/hephaestus-build/Hephaestus/issues/5527)):
 
 - The claim, after erasure and before every other refusal. A refused job is cancelled. An admitted composition is claimed only to withhold its feedback.
 - Both model bindings and the scan driver. A refused scan closes before budget.
-- The model proxy, before each call and before it replays a recorded composer answer. It sends nothing and answers as for an ended attempt, so the runner stops. It also cancels a job that admitted nothing, with the team reason. An admitted job waits for its next claim, which withholds its feedback.
-- Result admission checks the team rule before a save.
+- The model proxy, before each call and before it replays a recorded composer answer. It sends nothing and answers as for an ended attempt, so the runner stops. It also cancels a job that admitted nothing, with the board reason. An admitted job waits for its next claim, which withholds its feedback.
+- Result admission checks the board rule before a save.
   It records the reason for any open practice that it withholds.
 
-A stage that calls a model for a review must ask the check before the first release that creates team work.
+### Live checks on boards
 
-### Live checks on team work
+The server withholds a board while a restriction applies to any member who sent it.
+The mentor also checks the sources of stored results when it reads it.
 
-The server withholds a team item while a restriction applies to any submitter of that item.
-The same rule applies when the server cannot identify whose data the item kind can hold.
-The server checks before it accepts a conversation attachment, builds a turn's context, or shows the attachment in the conversation.
-
-The team mentor also checks the sources of stored results when it reads it.
 One withheld source keeps the whole proof packet out of the read.
 When the restriction ends, the evidence is available again if it still passes the other checks.
 
@@ -753,7 +747,7 @@ It never becomes a claim about the work.
 A stopped job records the code in its preparation diagnosis as `captureCode`.
 Its preparation reason is `REQUIRED_SOURCE_TOO_LARGE` for `SOURCE_TOO_LARGE`, and `REQUIRED_SOURCE_COLLECTION_FAILED` for the other codes.
 
-A stored record is the copy that Hephaestus keeps of the work, such as a retained occasion or a team version.
+A stored record is the copy that Hephaestus keeps of the work, such as a retained occasion or a board version.
 Only a repair of the record helps, so the server tells the operator.
 It logs the record's id at ERROR, never the record's content.
 It counts the stop on `practice_review_refused_total` with the reason `STORED_RECORD_INVALID`.
@@ -936,9 +930,9 @@ When a practice gets no result, the server records the reason when it ends.
 An interrupted run keeps the results that were saved.
 When the captured copy is lost, only the open practices start on a new copy.
 
-### Submitted versions that end
+### Board versions that end
 
-The server checks the submitted version before it stores results for team work.
+The server checks the board version before it stores results.
 If the version has ended, it withholds open practices with `VERSION_UNAVAILABLE`.
 [Data retention](/admin/data-retention) gives the rules for earlier results and captured text.
 
@@ -1193,13 +1187,7 @@ Replacement, withdrawal, thread resolution, the repeated-summary check, erasure 
 The model cannot correct an earlier comment that it does not read, so a later review does not edit it.
 An instance that had no review at the upgrade stores no time, and its reviews read everything.
 
-A requested review can keep an unchanged result of an earlier review.
-No review model reads that result, and the review composes nothing from it.
-Only the membership of the requested review names the people of the result.
-
-A team review still compares with the previous review of the team.
-No later review reads the post of a team review, so it carries no names on.
-An erasure that removes one of those results also clears the post.
+The feedback of a board review also reads the previous review of the board (`BoardFeedbackRead`).
 
 ### Feedback producer at review end [#feedback-producer-at-seal]
 
@@ -1209,12 +1197,11 @@ Backfills, file reviews, repository reviews, thread reviews and document reviews
 A review of a person's pull request, pull request review or issue can use the review composer.
 Private feedback uses results that its recipient may read.
 
-### Team review at review end [#team-review-at-seal]
+### Board review at review end [#board-review-at-seal]
 
-A review of submitted team work can hand off to the team mentor when team AI and access allow it.
-The team rule belongs to the workspace.
-The server links results to the team under the rules for [submitted team work](#team-work-and-ai-models).
-When the team mentor cannot prepare feedback, the review keeps its observations.
+The board rule belongs to the workspace, not to its members.
+When the workspace permits board reviews and the board still exists, the Mentor writes the board feedback after the review ends.
+Otherwise the review keeps its observations, and the board's [feedback record](#one-record-for-each-audience) ends as `SILENT` with the reason.
 
 ### Checked publication per destination
 
@@ -1439,11 +1426,11 @@ The server asks the model once more about each destination that is still open fo
 ### One record for each audience
 
 `review_feedback` holds what Hephaestus did after a review, one row for each audience.
-`WORK` is everybody who can read the work, `PERSON` is one person, and `TEAM` is the team project of the review.
+`WORK` is everybody who can read the work, `PERSON` is one person, and `BOARD` is everybody who opens the board that the review names.
 The row holds no text. Its state is one of these:
 
 - `OPEN`: the review ended, and its mentor still writes.
-- `FEEDBACK`: at least one feedback row was stored for this audience. For a person, a withheld one counts, because it holds its own reason. For the work, a row that was withheld when it was stored does not count. For a team, it is the post in the discussion of the review, not a feedback row.
+- `FEEDBACK`: at least one feedback row was stored for this audience. For a person, a withheld one counts, because it holds its own reason. For the work, a row that was withheld when it was stored does not count. For a board, it is the board feedback, not a feedback row.
   On the work, this state does not say that a text is there now. The text can wait, or something can stop it later.
 - `SILENT`: the audience gets nothing, for the reason of the row (`SilenceReason`).
 
@@ -1452,10 +1439,9 @@ Each write runs in the transaction of the fact that it records:
 
 - The end of a review adds the rows that are missing (`ReviewEnded`). If this write fails, the review does not end, and the caller tries again.
 - Storing feedback sets `FEEDBACK`.
-- For a team, the post in the discussion or the decision to send no post ends the open record.
+- For a board, the stored board feedback or the decision to write none ends the open record.
 
 Feedback that is stored later replaces a reason. A reason never replaces feedback or an earlier reason.
-The row of a team project is the exception: once it ended, the database refuses each change.
 A trial and a repository review write no row, because neither gives anybody feedback.
 
 A reason never says more than its reader may know.

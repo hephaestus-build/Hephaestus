@@ -40,12 +40,7 @@ export const Request = meta.story({
 			"This editor calls itself ‘Ada’s Figma’",
 		);
 		await expect(
-			canvas.getByText(/Only current team members can see work you submit for a team\./u),
-		).toBeVisible();
-		await expect(
-			canvas.getByText(
-				/See your workspaces and read your feedback, including feedback for all your teams\./u,
-			),
+			canvas.getByText("See your workspaces and read the feedback on your boards."),
 		).toBeVisible();
 		await expect(canvas.queryByText(/private review|talk with the mentor/u)).toBeNull();
 		const approve = canvas.getByRole("button", { name: "Approve" });

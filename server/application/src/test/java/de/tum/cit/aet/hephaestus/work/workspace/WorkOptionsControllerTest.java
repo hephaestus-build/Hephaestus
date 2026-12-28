@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.manifest.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.slack.manifest.SlackManifest;
+import de.tum.cit.aet.hephaestus.work.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
-import de.tum.cit.aet.hephaestus.work.spi.PrivateReviewChoices;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkEventDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
@@ -46,9 +46,9 @@ class WorkOptionsControllerTest extends BaseUnitTest {
         when(access.confirmedFor(31L, 7L)).thenReturn(Set.of(42L));
         var boards = mock(BoardSubmissions.class);
         when(boards.permitted(31L)).thenReturn(List.of(IntegrationKind.FIGMA));
-        var choices = mock(PrivateReviewChoices.class);
-        when(choices.forReview(31L, 7L)).thenReturn(PrivateReviewChoices.Answer.NOT_PERMITTED);
-        when(choices.forReview(31L, 8L)).thenReturn(PrivateReviewChoices.Answer.PERMITTED);
+        var choices = mock(BoardReviewChoices.class);
+        when(choices.forReview(31L, 7L)).thenReturn(BoardReviewChoices.Answer.NOT_PERMITTED);
+        when(choices.forReview(31L, 8L)).thenReturn(BoardReviewChoices.Answer.PERMITTED);
         var sources = new MemberWorkSources(
                 scm,
                 mock(ConnectedProvider.class),
@@ -71,7 +71,7 @@ class WorkOptionsControllerTest extends BaseUnitTest {
                 mock(ActiveConnections.class),
                 connections,
                 mock(BoardSubmissions.class),
-                mock(PrivateReviewChoices.class),
+                mock(BoardReviewChoices.class),
                 mock(RepositoryReadAccess.class),
                 identities,
                 providers);

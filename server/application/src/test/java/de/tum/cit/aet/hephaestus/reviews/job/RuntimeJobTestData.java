@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.reviews.review.NoSetupAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.DefaultAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -254,7 +254,7 @@ public final class RuntimeJobTestData {
                 itemKind,
                 kind.name(),
                 ReviewVersionKind.of(kind).name(),
-                NoSetupAudience.of(kind).name(),
+                DefaultAudience.of(kind).name(),
                 scan ? BigDecimal.TEN : null);
         return itemId;
     }

@@ -200,7 +200,7 @@ class KeptCopiesTest extends BaseUnitTest {
                 Map.of(),
                 NOW,
                 new AutomatedReviewReadinessReport(
-                        new SourceContractVersion("3.2.0"),
+                        new SourceContractVersion("3.3.0"),
                         "a".repeat(64),
                         "docs.document",
                         NOW,
@@ -213,7 +213,7 @@ class KeptCopiesTest extends BaseUnitTest {
                                         List.of(),
                                         List.of(new SourceReadinessCheck(
                                                 new SourceKind("docs.document.core"),
-                                                new SourceContractVersion("3.2.0"),
+                                                new SourceContractVersion("3.3.0"),
                                                 NOW,
                                                 NOW,
                                                 true,

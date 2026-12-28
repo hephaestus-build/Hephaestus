@@ -131,12 +131,6 @@ export const SCAN_COMPARISON_DEFS: StatusDefs<ScanComparison> = {
 		description:
 			"Some practices can be compared with the earlier review and some cannot. Each practice says which.",
 	},
-	NOT_COMPARABLE: {
-		label: "No comparison",
-		icon: ListXIcon,
-		badgeVariant: "warning",
-		description: "This review cannot be compared with the earlier one, so no problem is compared.",
-	},
 };
 
 /**

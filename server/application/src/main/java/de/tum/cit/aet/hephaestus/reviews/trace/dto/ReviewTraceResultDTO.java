@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.trace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewAnchorDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -43,15 +42,9 @@ public record ReviewTraceResultDTO(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "Where the evidence is. getReviewResult has the quotes. Empty as well for a result of the"
                         + " earlier result model with a citation that names no source.")
-        List<EvidencePlaceDTO> places,
-
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The elements of a submitted version that the evidence names")
-        List<ReviewAnchorDTO> anchors) {
+        List<EvidencePlaceDTO> places) {
     public ReviewTraceResultDTO {
         problems = List.copyOf(problems);
         places = List.copyOf(places);
-        anchors = List.copyOf(anchors);
     }
 }

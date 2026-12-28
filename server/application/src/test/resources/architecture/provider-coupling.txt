@@ -1,6 +1,6 @@
 # debt: shrink-only
 # Provider names in production code outside the provider adapters (ProviderCouplingArchTest): a source-control
-# item kind ("scm.*") or a provider (GITHUB, GITLAB, SLACK, OUTLINE, FIGMA, APOLLON) in a literal or an identifier.
+# item kind ("scm.*") or a provider (GITHUB, GITLAB, SLACK, OUTLINE, FIGMA) in a literal or an identifier.
 # Format: <file under src/main/java> <name> | <reason for a new name>.
 # Use the item kind's descriptor for its traits (ADR 0095). Remove a line with its last use.
 de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java GITHUB
@@ -21,11 +21,9 @@ de/tum/cit/aet/hephaestus/mentor/composer/PrimarySource.java scm.repository
 de/tum/cit/aet/hephaestus/mentor/context/providers/conversation/ReviewAttemptsContentSource.java scm.issue
 de/tum/cit/aet/hephaestus/mentor/context/providers/conversation/ReviewAttemptsContentSource.java scm.pull_request
 de/tum/cit/aet/hephaestus/mentor/conversation/turn/ConversationTurnCompletion.java SLACK
-de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.file
 de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.issue
 de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.pull_request | The review chooses a producer for each supported kind of work.
 de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.pull_request_review
-de/tum/cit/aet/hephaestus/reviews/handler/FeedbackProducerSelection.java scm.repository
 de/tum/cit/aet/hephaestus/mentor/handler/composition/PinnedInlineAnchors.java scm.pull
 de/tum/cit/aet/hephaestus/mentor/handler/composition/PinnedInlineAnchors.java scm.repository
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationContextPathBuilder.java SLACK
@@ -97,7 +95,6 @@ de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectRepository.java SLACK
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffects.java SLACK
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorIntake.java SLACK
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorRequest.java SLACK
-de/tum/cit/aet/hephaestus/mentor/runtime/MentorSource.java SLACK
 de/tum/cit/aet/hephaestus/mentor/runtime/MessageKindRules.java SLACK
 de/tum/cit/aet/hephaestus/mentor/spi/Transport.java SLACK
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java FIGMA | Name the provider in the existing exhaustive alert labels.

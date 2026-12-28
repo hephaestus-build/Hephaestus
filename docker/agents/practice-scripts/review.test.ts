@@ -374,14 +374,14 @@ void test("parts use the capture of every supported kind and split long files by
 				},
 			],
 		},
-		...["team", "design"].map((kind) => ({
-			kind: `${kind}.board`,
-			source: `${kind}.work.elements`,
+		{
+			kind: "design.board",
+			source: "design.work.elements",
 			path: "inputs/context/snapshot/main.txt",
 			text: "Board\nNote\nSection: Roadmap\nNote",
 			heading: "Roadmap",
 			extra: [{ path: "inputs/context/board.json", text: board, derived: true }],
-		})),
+		},
 	];
 	for (const item of cases) {
 		const root = await folder(t, [

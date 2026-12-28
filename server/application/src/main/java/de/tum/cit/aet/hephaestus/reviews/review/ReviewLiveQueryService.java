@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -15,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +37,6 @@ public class ReviewLiveQueryService {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository items;
-    private final ReviewContentStates contentStates;
-    private final ContentAudienceGuard guard;
     private final Practices practices;
     private final FeedbackModeQuery feedbackModes;
 
@@ -48,8 +44,6 @@ public class ReviewLiveQueryService {
     public enum Route {
         /** An administrator's read of a review. */
         STAFF,
-        /** A current team member's read of a review of the team's work. */
-        TEAM,
         /** A person's read of the review of an item, about their own work. */
         OWN
     }
@@ -66,7 +60,6 @@ public class ReviewLiveQueryService {
         STATUS,
         /** The practices that name the reader. The stop reason can come from another person's practice. */
         OWN,
-        TEAM,
         PRACTICES,
         PRACTICES_AND_COUNTS
     }
@@ -95,45 +88,18 @@ public class ReviewLiveQueryService {
     private Optional<Grant> admit(Reader reader, Review review) {
         return switch (reader.route()) {
             case STAFF -> staff(reader, review);
-            case TEAM -> team(reader, review);
             case OWN -> own(reader, review);
         };
     }
 
     private Optional<Grant> staff(Reader reader, Review review) {
         if (review.hiddenFromReviewHistory(reader.accountId())) return Optional.empty();
-        var team = review.getAudienceTeamId();
-        var teams = team != null && guard.mayReadReview(reader.workspaceId(), review.getId(), reader.accountId())
-                ? Set.of(team)
-                : Set.<UUID>of();
-        var state = contentStates
-                .forReader(reader.workspaceId(), List.of(review), new TeamContent(teams, Set.of()))
-                .get(review.getId());
-        if (state != ReviewContentState.SHOWN) return grant(Scope.STATUS);
+        if (!BoardAudience.shown(review)) return grant(Scope.STATUS);
         return grant(review.getAudience() == ReviewAudience.PERSONAL ? Scope.PRACTICES : Scope.PRACTICES_AND_COUNTS);
     }
 
-    private Optional<Grant> team(Reader reader, Review review) {
-        if (!guard.mayReadReview(reader.workspaceId(), review.getId(), reader.accountId())) return Optional.empty();
-        var page = List.of(review);
-        var state = contentStates
-                .onMemberRoutes(reader.workspaceId(), page, contentStates.reviewedVersions(reader.workspaceId(), page))
-                .get(review.getId());
-        if (state != ReviewContentState.SHOWN) return grant(Scope.STATUS);
-        return Optional.of(new Grant(Scope.TEAM, enabledForTeam(reader.workspaceId(), review.getId())));
-    }
-
-    /** The practices of the review that give feedback now. */
-    public Set<Long> enabledForTeam(long workspaceId, UUID reviewId) {
-        return enabled(
-                workspaceId,
-                assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
-                        .map(ReviewPractice::getPracticeId)
-                        .toList());
-    }
-
     private Optional<Grant> own(Reader reader, Review review) {
-        if (!TeamAudience.shown(review) || review.getKind() != ReviewKind.ITEM) return Optional.empty();
+        if (!BoardAudience.shown(review) || review.getKind() != ReviewKind.ITEM) return Optional.empty();
         long item = Objects.requireNonNull(reader.itemId());
         var naming = items.practicesNaming(reader.workspaceId(), review.getId(), item, reader.accountId());
         if (!naming.isEmpty()) {
@@ -185,9 +151,7 @@ public class ReviewLiveQueryService {
         return new ReviewLiveDTO(
                 review.getStatus(),
                 review.isCancelRequested() && !review.getStatus().isTerminal(),
-                grant.scope() == Scope.STATUS || grant.scope() == Scope.OWN || grant.scope() == Scope.TEAM
-                        ? null
-                        : review.getStopReason(),
+                grant.scope() == Scope.STATUS || grant.scope() == Scope.OWN ? null : review.getStopReason(),
                 practices(review, grant));
     }
 
@@ -195,8 +159,7 @@ public class ReviewLiveQueryService {
         if (grant.scope() == Scope.STATUS) return List.of();
         long workspaceId = review.getWorkspaceId();
         var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, review.getId()).stream()
-                .filter(row -> (grant.scope() != Scope.OWN && grant.scope() != Scope.TEAM)
-                        || grant.named().contains(row.getPracticeId()))
+                .filter(row -> grant.scope() != Scope.OWN || grant.named().contains(row.getPracticeId()))
                 .toList();
         if (rows.isEmpty()) return List.of();
         var slugs = practices.practices(
@@ -208,13 +171,10 @@ public class ReviewLiveQueryService {
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
         var ids = List.of(review.getId());
-        boolean progressOnly =
-                grant.scope() == Scope.TEAM && !review.getStatus().isTerminal();
         // Staff see only RESULT_WITHHELD for a personal refusal. The person's own route stays scoped to their work.
-        Map<Long, String> refusals =
-                progressOnly || (grant.scope() == Scope.OWN && review.getAudience() == ReviewAudience.PERSONAL)
-                        ? Map.of()
-                        : items.candidateRefusals(workspaceId, ids, null).getOrDefault(review.getId(), Map.of());
+        Map<Long, String> refusals = grant.scope() == Scope.OWN && review.getAudience() == ReviewAudience.PERSONAL
+                ? Map.of()
+                : items.candidateRefusals(workspaceId, ids, null).getOrDefault(review.getId(), Map.of());
         var counts = items.practiceCounts(workspaceId, ids).stream()
                 .collect(Collectors.toMap(
                         ReviewItemRepository.ReviewPracticeCounts::getPracticeId, Function.identity()));
@@ -230,10 +190,8 @@ public class ReviewLiveQueryService {
                                     .slug(),
                             name(row, versions),
                             stage,
-                            progressOnly
-                                    ? null
-                                    : ReviewWithholdings.shownToStaff(
-                                            review.getAudience(), row.shownReason(refusals.get(row.getPracticeId()))),
+                            ReviewWithholdings.shownToStaff(
+                                    review.getAudience(), row.shownReason(refusals.get(row.getPracticeId()))),
                             counted ? Math.toIntExact(listed) : null,
                             counted ? Math.toIntExact(listed - pending) : null);
                 })

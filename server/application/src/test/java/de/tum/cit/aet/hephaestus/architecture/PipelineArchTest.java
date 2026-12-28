@@ -59,7 +59,7 @@ class PipelineArchTest extends HephaestusArchitectureTest {
                         ReviewJobOutput.class,
                         ResultStore.class,
                         ResultStoreService.class)
-                .because("the end of a practice is the one step that admits results (ADR 0202)")
+                .because("the end of a practice is the one step that admits results (ADR 0203)")
                 .check(classes);
     }
 

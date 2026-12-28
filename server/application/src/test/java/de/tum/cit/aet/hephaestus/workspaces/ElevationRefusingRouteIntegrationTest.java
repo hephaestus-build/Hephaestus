@@ -6,11 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewController;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers.WorkspaceContextSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectReadController;
 import java.lang.reflect.AnnotatedElement;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -226,7 +224,6 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
      */
     private Set<Route> refusingRoutes() {
         var routes = new LinkedHashSet<Route>();
-        var classes = new LinkedHashSet<Class<?>>();
         handlerMapping.getHandlerMethods().forEach((info, handler) -> {
             var patterns = info.getPathPatternsCondition();
             if (patterns == null || !refusesElevation(handler)) {
@@ -237,7 +234,6 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
                 if (!pattern.startsWith(ApiPath.PREFIX + "/workspaces/{workspaceSlug}")) {
                     continue;
                 }
-                classes.add(handler.getBeanType());
                 String path = pattern.substring(ApiPath.PREFIX.length())
                         .replaceAll("\\{(?!workspaceSlug})[^}]*}", "1")
                         .replace("**", "x");
@@ -249,9 +245,6 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
                         .forEach(method -> routes.add(new Route(HttpMethod.valueOf(method.name()), path)));
             }
         });
-        assertThat(classes)
-                .as("controllers that refuse elevation")
-                .contains(TeamReviewController.class, TeamProjectReadController.class);
         return routes;
     }
 

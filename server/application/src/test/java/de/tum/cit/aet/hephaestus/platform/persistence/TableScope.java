@@ -7,13 +7,13 @@ import java.util.stream.Stream;
 /**
  * Ownership of physical tables, including join tables and tables that Hibernate does not map.
  * A mirror is shared by the instance. Its monitored read scope is a separate check (ADR 0084).
- * TEAM is a workspace audience.
+ * BOARD is a board of a workspace.
  * Mixed forms name the possible owners of one row. The usage ledger also records personal calls.
  */
 enum TableScope {
     INSTANCE,
     WORKSPACE,
-    TEAM,
+    BOARD,
     PERSON,
     INSTANCE_OR_WORKSPACE,
     INSTANCE_WORKSPACE_OR_PERSON,
@@ -104,6 +104,9 @@ enum TableScope {
                         "workspace_slug_reservation");
             case WORKSPACE ->
                 Set.of(
+                        "board_feedback",
+                        "board_feedback_source",
+                        "captured_work",
                         "comment_placement",
                         "activity_automation",
                         "activity_event",
@@ -148,11 +151,6 @@ enum TableScope {
                         "practice_version_use",
                         "problem",
                         "problem_lineage",
-                        "project_team",
-                        "project_team_join_link",
-                        "project_team_member",
-                        "project_team_placement",
-                        "project_team_repository",
                         "provider_credential_pause",
                         "repository_to_monitor",
                         "research_disclosure",
@@ -175,9 +173,6 @@ enum TableScope {
                         "review_practice",
                         "review_schedule",
                         "review_scope_repository",
-                        "review_setup",
-                        "review_setup_practice",
-                        "review_setup_team",
                         "review_step",
                         "slack_channel_consent_event",
                         "slack_message",
@@ -186,13 +181,6 @@ enum TableScope {
                         "slack_thread",
                         "stopped_repository",
                         "sync_job",
-                        "team_context",
-                        "team_element",
-                        "team_item_version",
-                        "team_join_block",
-                        "team_project_work_end",
-                        "team_snapshot",
-                        "team_work_retention",
                         "work_copy_generation",
                         "workflow_version",
                         "workspace_llm_connection",
@@ -204,14 +192,7 @@ enum TableScope {
                         "workspace_team_label_filter",
                         "workspace_team_repository_settings",
                         "workspace_team_settings");
-            case TEAM ->
-                Set.of(
-                        "mentor_team_owner",
-                        "team_item",
-                        "team_message",
-                        "team_message_source",
-                        "team_result",
-                        "team_thread");
+            case BOARD -> Set.of("mentor_board_owner");
             case PERSON ->
                 Set.of(
                         "account_export",
@@ -220,7 +201,6 @@ enum TableScope {
                         "captured_version",
                         "calibration_capture",
                         "calibration_file",
-                        "captured_work",
                         "client_session",
                         "client_sign_in_handoff",
                         "conversation",

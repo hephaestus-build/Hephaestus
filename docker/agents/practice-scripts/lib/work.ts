@@ -2,6 +2,8 @@
 import { findNodeAtLocation, parseTree } from "jsonc-parser";
 import { z } from "zod";
 
+import { readBoard, type Board } from "../kits/board/index.ts";
+import { boardRecordSchema } from "../kits/board/records.ts";
 import { threadRecordSchema } from "../kits/chat/records.ts";
 import { documentRecordSchema } from "../kits/docs/records.ts";
 import { readCapturedCommits } from "../kits/scm/change.ts";
@@ -19,8 +21,6 @@ import {
 	readReviewThreads,
 } from "../kits/scm/review.ts";
 import type { DiffFile } from "../kits/scm/types.ts";
-import { readBoard, type Board } from "../kits/team/index.ts";
-import { boardRecordSchema } from "../kits/team/records.ts";
 import type { RecordReader } from "./core/record.ts";
 import type { Evidence } from "./result.ts";
 import type { Json, Part, Source, Work } from "./workflow.ts";
@@ -56,7 +56,6 @@ const recordFiles = {
 	"docs.document": "document.json",
 	"chat.thread": "conversation_thread.json",
 	"design.board": "board.json",
-	"team.board": "board.json",
 } as const;
 
 export function primaryRecord(kind: string) {
@@ -524,7 +523,6 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 		"docs.document": doc,
 		"chat.thread": chat,
 		"design.board": board,
-		"team.board": board,
 	};
 }
 

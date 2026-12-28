@@ -9,12 +9,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.mentor.spi.BoardReviewPrompt;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.time.Instant;
 import java.util.Optional;
@@ -38,14 +38,14 @@ class MentorReviewCallsTest {
     private static final FrozenRoute FROZEN = FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L);
     private static final SealedReviewRef REVIEW = new SealedReviewRef(
             WORKSPACE, UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10"), UUID.randomUUID(), "admission");
-    private static final ReviewScope SCOPE = new ReviewScope.Team(WORKSPACE, UUID.randomUUID());
+    private static final ReviewScope SCOPE = new ReviewScope.Board(WORKSPACE, 70L);
     private static final ModelRoute ROUTE = new ModelRoute(
             WORKSPACE,
             5L,
             UsageFundingSource.WORKSPACE,
             DataHandlingTier.IN_HOUSE,
             new ModelTarget(UsageFundingSource.WORKSPACE, 12L, 11L, WORKSPACE));
-    private static final TeamReviewPrompt PROMPT = new TeamReviewPrompt(
+    private static final BoardReviewPrompt PROMPT = new BoardReviewPrompt(
             "You review work.", "The work.", "check_package", "Check the complete draft.", "{\"type\":\"object\"}");
     private static final ReviewModelCalls.Call CALL =
             new ReviewModelCalls.Call(ATTEMPT, 4L, DEADLINE, SCOPE, FROZEN, REVIEW, PROMPT, true);
@@ -79,7 +79,7 @@ class MentorReviewCallsTest {
                                 "check_package",
                                 "Check the complete draft.",
                                 "{\"type\":\"object\"}"),
-                        "TEAM",
+                        "BOARD",
                         true)))
                 .thenReturn(answer);
 

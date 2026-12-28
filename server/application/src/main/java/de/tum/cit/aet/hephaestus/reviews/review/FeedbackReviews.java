@@ -32,10 +32,10 @@ public interface FeedbackReviews {
     Optional<CommentedReview> endedForComment(long workspaceId, UUID reviewId);
 
     /**
-     * The id of a review that the reader may read. A missing review, another person's trial and a review outside the
-     * reader's teams read as unknown (404). A review of an ended submitted version reads as gone (410).
+     * The id of a review that the reader may read. A missing review, another person's trial and a board review
+     * read as unknown (404).
      */
-    UUID requireReadable(long workspaceId, UUID reviewId, long readerAccountId, TeamContent content);
+    UUID requireReadable(long workspaceId, UUID reviewId, long readerAccountId);
 
     /** Whether the review scope covers the repository and the base branch of the review's work, as both are now. */
     boolean admitsWork(long workspaceId, UUID reviewId);

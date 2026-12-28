@@ -29,8 +29,6 @@ export const SOURCES = [
 	"scm.linked-work-items",
 	"scm.review-threads",
 	"scm.general-review-comments",
-	"team.work.elements",
-	"team.work.supporting",
 	"design.work.elements",
 ] as const;
 export type Source = (typeof SOURCES)[number];

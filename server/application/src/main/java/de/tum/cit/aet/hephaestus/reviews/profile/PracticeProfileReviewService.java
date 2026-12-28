@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.SourceFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.OutcomeVectorDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -75,9 +75,8 @@ public class PracticeProfileReviewService {
         var since = filter.since();
         var account = developer.currentDeveloperId();
         if (account.isEmpty()) return Page.empty(page);
-        // A list of reviews, so each setup review is listed too.
         var rows = results.forDevelopersSince(
-                ws.id(), List.of(account.get()), since == null ? Instant.EPOCH : since, false, true);
+                ws.id(), List.of(account.get()), since == null ? Instant.EPOCH : since, false);
         boolean includeReviewChildren = itemId != null
                 && "scm.pull_request"
                         .equals(items.kinds(ws.id(), Set.of(itemId)).get(itemId));
@@ -149,7 +148,7 @@ public class PracticeProfileReviewService {
     public ProfileReviewDetailDTO get(WorkspaceContext ws, UUID id) {
         long account = developer.currentDeveloperIdElseThrow();
         var review = reviews.require(ws.id(), id);
-        if (!TeamAudience.shown(review)) throw new EntityNotFoundException("Review", id.toString());
+        if (!BoardAudience.shown(review)) throw new EntityNotFoundException("Review", id.toString());
         var rows = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream()
                 .filter(r -> Objects.equals(r.getDeveloperId(), account))
                 .toList();

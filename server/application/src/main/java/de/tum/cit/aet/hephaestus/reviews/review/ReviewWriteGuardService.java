@@ -42,7 +42,7 @@ public class ReviewWriteGuardService implements ReviewWriteGuard {
                 workspaceId,
                 reviewId,
                 version -> versions.states(workspaceId, List.of(version))
-                        .getOrDefault(version, SubmittedVersions.State.UNKNOWN));
+                        .getOrDefault(version, SubmittedVersions.State.ENDED));
     }
 
     private boolean ended(
@@ -56,7 +56,7 @@ public class ReviewWriteGuardService implements ReviewWriteGuard {
         boolean submitted = facts.versionKind() == ReviewVersionKind.SUBMITTED_VERSION;
         // Either mark makes it submitted work: a review of a submitted item that says it reads something else stores
         // nothing.
-        if (!submitted && (item == null || !item.kind().isSubmittedWork())) return false;
+        if (!submitted && (item == null || !item.kind().isCapturedWork())) return false;
         var version = submitted && item != null ? SubmittedVersions.Ref.of(item.sourceId(), facts.itemVersion()) : null;
         return version == null || state.apply(version) != SubmittedVersions.State.AVAILABLE;
     }

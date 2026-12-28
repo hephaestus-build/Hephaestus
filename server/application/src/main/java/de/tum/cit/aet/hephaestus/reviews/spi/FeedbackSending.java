@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 /** Answers for one workspace whether it sends feedback. The module that sends the feedback stores the setting. */
 public interface FeedbackSending {
 
-    /** The answer needs no bound owner: a review is recorded for a person, for a team or for a workspace. */
+    /** The answer needs no bound owner: a review is recorded for a person, for a board or for a workspace. */
     State of(long workspaceId);
 
     /**

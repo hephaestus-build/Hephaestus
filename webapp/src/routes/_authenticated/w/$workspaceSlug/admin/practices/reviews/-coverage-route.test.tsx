@@ -49,7 +49,6 @@ function coverageOf(reviewId: string, resultId: string): ReviewFileCoverage {
 	return {
 		reviewId,
 		status: "COMPLETED",
-		contentState: "SHOWN",
 		practices: [
 			{
 				practiceSlug: "license",

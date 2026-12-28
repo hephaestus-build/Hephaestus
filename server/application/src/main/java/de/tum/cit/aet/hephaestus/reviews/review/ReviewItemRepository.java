@@ -81,7 +81,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
           JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
           WHERE p.workspace_id=:workspaceId AND a.account_id=:account
         ) links JOIN review q ON q.id=links.review_id AND q.workspace_id=:workspaceId AND q.item_id=links.item_id
-        WHERE q.kind='ITEM' AND\s""" + TeamAudience.REVIEW_Q;
+        WHERE q.kind='ITEM' AND\s""" + BoardAudience.REVIEW_Q;
 
     @Query(
             value = "SELECT DISTINCT links.practice_id " + OWN_PRACTICES + " AND q.id=:reviewId AND q.item_id=:itemId",
@@ -270,13 +270,11 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
     long countByWorkspaceIdAndReviewIdAndPracticeId(long workspaceId, UUID reviewId, long practiceId);
 
-    /** The review's listed assignments without a running job, those without a current result of its lineage first. */
+    /** The review's listed assignments without a running job, those without a current result first. */
     @Query(value = """
         SELECT m.practice_id AS practiceId,m.item_id AS itemId FROM review_item m
-        JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
         LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.item_id=m.item_id
           AND r.practice_id=m.practice_id AND r.person_account_id IS NULL AND r.ended_at IS NULL
-          AND r.lineage_setup_id IS NOT DISTINCT FROM v.lineage_setup_id
         WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
         AND m.state='LISTED' AND (m.job_id IS NULL OR m.job_id<>ALL(CAST(:active AS uuid[])))
         ORDER BY r.recorded_at ASC NULLS FIRST,m.item_path,m.item_id,m.practice_id
@@ -317,7 +315,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             AND (v.person_account_id IS NULL OR EXISTS (SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a
                 JOIN practice_version pv ON pv.workspace_id=m.workspace_id AND pv.id=p.practice_version_id
                 WHERE a.role=pv.definition->>'about' AND a.account_id=v.person_account_id))
-            AND v.lineage_setup_id IS NOT DISTINCT FROM r.lineage_setup_id
         ) history ON true WHERE m.workspace_id=:workspaceId
         AND m.review_id=:reviewId AND m.item_id=:itemId AND m.state='LISTED' AND p.status IN ('QUEUED','READY')
         AND r.status IN ('QUEUED','RUNNING') AND NOT

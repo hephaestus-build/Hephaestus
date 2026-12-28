@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.work.spi.PrivateReviewChoices;
+import de.tum.cit.aet.hephaestus.work.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.EnumSet;
@@ -25,7 +25,7 @@ class MemberWorkSources {
     private final ActiveConnections scm;
     private final ConnectedProvider connections;
     private final BoardSubmissions submissions;
-    private final PrivateReviewChoices choices;
+    private final BoardReviewChoices choices;
     private final RepositoryReadAccess access;
     private final AccountIdentityQuery identities;
     private final IdentityProviderLookup providers;
@@ -57,7 +57,7 @@ class MemberWorkSources {
             }
         }
         var permitted = submissions.permitted(workspaceId);
-        if (!permitted.isEmpty() && choices.forReview(workspaceId, accountId) == PrivateReviewChoices.Answer.PERMITTED)
+        if (!permitted.isEmpty() && choices.forReview(workspaceId, accountId) == BoardReviewChoices.Answer.PERMITTED)
             kinds.addAll(permitted);
         return kinds;
     }

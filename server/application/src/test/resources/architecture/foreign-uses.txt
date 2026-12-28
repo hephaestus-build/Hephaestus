@@ -75,14 +75,4 @@ reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess
-reviews -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal
-reviews -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal$HostTeamScope
-reviews -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository
-reviews -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository$Offered
-reviews -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository$SetupForRequest
-work -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
-work -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
-work -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
 work -> de.tum.cit.aet.hephaestus.workspaces.Workspace
-work -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal
-work -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal$HostTeamScope

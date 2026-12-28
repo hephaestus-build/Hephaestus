@@ -1,6 +1,6 @@
 # ADR 0055: Practice scripts use one result contract
 
-**Status:** Superseded by [ADR 0202](0202-a-review-is-one-workflow-file-and-the-server-refuses-only-rights-identity-shape-and-false-quotes.md)
+**Status:** Superseded by [ADR 0203](0203-a-review-is-one-workflow-file-and-the-server-refuses-only-rights-identity-shape-and-false-quotes.md)
 **Date:** 2026-10-14
 **Authors:** Hephaestus maintainers
 

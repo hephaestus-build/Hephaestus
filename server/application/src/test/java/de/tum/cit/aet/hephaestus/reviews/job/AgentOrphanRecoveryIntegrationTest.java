@@ -793,21 +793,21 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(practicesOff ? "CANCELLED/PRACTICES_DISABLED" : "CANCELLED/AUTHORITY_CHANGED");
     }
 
-    /** The workspace's rule on team work names no person, so the job may say it. */
+    /** The workspace's board review switch names no person, so the job may say it. */
     @Test
-    void shouldStoreThatTheTeamMentorIsOffWhenARunIsRefusedForIt() {
-        UUID jobId = runningJobOwnedBy("team-ai-off", Instant.now(), 0);
+    void shouldStoreThatBoardReviewsAreOffWhenARunIsRefusedForIt() {
+        UUID jobId = runningJobOwnedBy("board-reviews-off", Instant.now(), 0);
         ReviewJob running = jobRepository.findById(jobId).orElseThrow();
         var run = new AgentRunRef(requireNonNull(running.getRunId()), workspace.getId());
 
         transactionTemplate.executeWithoutResult(status -> {
-            reviewRuns.refused(run, running.getAttempt(), ServingAnswer.EndReason.TEAM_AI_OFF);
+            reviewRuns.refused(run, running.getAttempt(), ServingAnswer.EndReason.BOARD_REVIEWS_OFF);
             RuntimeJobTestData.agree(jdbc, jobId);
         });
 
         ReviewJob refused = jobRepository.findById(jobId).orElseThrow();
         assertThat(refused.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(refused.getOutcome()).isEqualTo(RefusalOutcome.TEAM_AI_NOT_PERMITTED);
+        assertThat(refused.getOutcome()).isEqualTo(RefusalOutcome.BOARD_REVIEWS_OFF);
     }
 
     /**
@@ -854,15 +854,15 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(AuthorityRefusedException.class);
     }
 
-    /** The assignments of a private review name nobody, so only its request tells for whom it runs. */
+    /** The assignments of a board review name nobody, so only its request tells for whom it runs. */
     @Test
-    void shouldEndAPrivateReviewWhenTheMemberWhoAskedLeftAndCameBackButNotWhenAColleagueLeaves() {
-        UUID jobId = runningJobOwnedBy("private-review", Instant.now(), 0);
+    void shouldEndABoardReviewWhenTheMemberWhoAskedLeftAndCameBackButNotWhenAColleagueLeaves() {
+        UUID jobId = runningJobOwnedBy("board-review", Instant.now(), 0);
         long requester = member();
-        // A private review runs only on a model that its requester chose.
+        // A board review runs only on a model that its requester chose.
         jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", requester);
         long colleague = member();
-        privateReview(jobId, requester);
+        boardReview(jobId, requester);
         AgentRunFence fence =
                 RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
 
@@ -876,9 +876,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEndAPrivateReviewWhenAnErasureRemovedTheMemberWhoAsked() {
-        UUID jobId = runningJobOwnedBy("private-review-erased", Instant.now(), 0);
-        privateReview(jobId, null);
+    void shouldEndABoardReviewWhenAnErasureRemovedTheMemberWhoAsked() {
+        UUID jobId = runningJobOwnedBy("board-review-erased", Instant.now(), 0);
+        boardReview(jobId, null);
         AgentRunFence fence =
                 RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
 
@@ -886,14 +886,15 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(AuthorityRefusedException.class);
     }
 
-    /** Makes the job's review a private one of {@code requester}; null as an erasure leaves it. */
-    private void privateReview(UUID jobId, @Nullable Long requester) {
+    /** Makes the job's review a board review that {@code requester} asked for; null as an erasure leaves it. */
+    private void boardReview(UUID jobId, @Nullable Long requester) {
+        jdbc.update("UPDATE workspace SET board_reviews_enabled = true WHERE id = ?", workspace.getId());
         transactionTemplate.executeWithoutResult(status -> {
             // The audience of a review never changes and only an erasure removes its requester, so the guards refuse
             // this fixture write.
             jdbc.execute("SET LOCAL session_replication_role = replica");
             jdbc.update(
-                    "UPDATE review SET audience = 'PERSONAL', version_kind = 'SUBMITTED_VERSION', requested_by_id = ?"
+                    "UPDATE review SET audience = 'BOARD', version_kind = 'SUBMITTED_VERSION', requested_by_id = ?"
                             + " WHERE id = ?",
                     requester,
                     jobRepository.findById(jobId).orElseThrow().getReviewId());
@@ -1335,7 +1336,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             job.setAdmissionAttempt(0);
             job.setCapture(objectMapper
                     .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.2.0")));
+                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.3.0")));
             jobRepository.saveAndFlush(job);
             return row;
         }));
@@ -2262,7 +2263,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             job.setAdmissionAttempt(job.getAttempt());
             job.setCapture(objectMapper
                     .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.2.0")));
+                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.3.0")));
             jobRepository.saveAndFlush(job);
             return row;
         }));

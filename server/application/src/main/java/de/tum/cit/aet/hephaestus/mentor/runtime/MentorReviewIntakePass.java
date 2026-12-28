@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Takes the team's workspace, copy fence and owner row before its events, then the review key before opening a request. */
+/** Takes the board's workspace, copy fence and owner row before its events, then the review key before opening a request. */
 @Component
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
@@ -33,24 +33,24 @@ public class MentorReviewIntakePass {
     private final ReviewAuthority authority;
     private final ReviewKeyLock reviews;
     private final WorkspaceLocks workspaces;
-    private final MentorTeamOwnerRepository teamOwners;
+    private final MentorBoardOwnerRepository boardOwners;
     private final MentorReviewSignals signals;
     private final ReviewSilences silences;
 
     @Transactional
-    public int admit(ReviewScope.Team team, int limit) {
-        long workspace = team.workspaceId();
-        UUID id = team.teamId();
+    public int admit(ReviewScope.Board board, int limit) {
+        long workspace = board.workspaceId();
+        long id = board.boardId();
         // An inactive workspace takes no new work, and its purge removes the events.
         if (limit <= 0 || workspaces.tryHold(workspace) != WorkspaceLocks.Hold.ACTIVE || !copies.tryHoldForCapture())
             return 0;
-        owners.ofTeamJob(workspace, id);
-        var _ = teamOwners.upsert(workspace, id);
-        if (teamOwners.lockOrSkip(workspace, id).isEmpty()) return 0;
-        return take(team, rows.lockPendingTeamOrSkip(workspace, id, LIFETIME_SECONDS, limit));
+        owners.ofBoardJob(workspace, id);
+        var _ = boardOwners.upsert(workspace, id);
+        if (boardOwners.lockOrSkip(workspace, id).isEmpty()) return 0;
+        return take(board, rows.lockPendingBoardOrSkip(workspace, id, LIFETIME_SECONDS, limit));
     }
 
-    private int take(ReviewScope.Team team, List<MentorReviewRepository.Pending> pending) {
+    private int take(ReviewScope.Board board, List<MentorReviewRepository.Pending> pending) {
         int taken = 0;
         for (var event : pending) {
             // A purge that holds the workspace or the review waits for this event, so this pass waits for neither.
@@ -58,28 +58,28 @@ public class MentorReviewIntakePass {
             @Nullable Reason refused = unopenable(event);
             // Both the request and the record of a refusal check the review's key.
             if (!reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
-            if (refused == null) refused = refusal(team, event);
+            if (refused == null) refused = refusal(board, event);
             taken++;
             if (refused == null) {
-                open(team, event.getId());
-            } else if (rows.recordTeam(event.getId(), team.workspaceId(), team.teamId(), refused.name()) == 0) {
+                open(board, event.getId());
+            } else if (rows.recordBoard(event.getId(), board.workspaceId(), board.boardId(), refused.name()) == 0) {
                 continue;
             } else {
-                silences.toTeam(event.getWorkspaceId(), event.getReviewId(), refused);
+                silences.toBoard(event.getWorkspaceId(), event.getReviewId(), refused);
             }
             signals.eventTaken(event, refused);
         }
         return taken;
     }
 
-    private void open(ReviewScope.Team owner, UUID event) {
+    private void open(ReviewScope.Board owner, UUID event) {
         UUID request = UUID.randomUUID();
         UUID attempt = UUID.randomUUID();
         long workspace = owner.workspaceId();
-        UUID team = owner.teamId();
-        boolean opened = rows.openTeamRequest(request, event, workspace, team, LIFETIME_SECONDS) == 1
-                && rows.queueTeamAttempt(attempt, request, workspace, team) == 1
-                && rows.markTeamOpened(event, workspace, team, request) == 1;
+        long board = owner.boardId();
+        boolean opened = rows.openBoardRequest(request, event, workspace, board, LIFETIME_SECONDS) == 1
+                && rows.queueBoardAttempt(attempt, request, workspace, board) == 1
+                && rows.markBoardOpened(event, workspace, board, request) == 1;
         if (!opened) throw new IllegalStateException("Mentor event " + event + " opened no single request");
     }
 
@@ -91,12 +91,12 @@ public class MentorReviewIntakePass {
     }
 
     /** Why the event opens no request for its owner, under the review's key and then the authority's own locks. */
-    private @Nullable Reason refusal(ReviewScope.Team team, MentorReviewRepository.Pending event) {
+    private @Nullable Reason refusal(ReviewScope.Board board, MentorReviewRepository.Pending event) {
         var review = new SealedReviewRef(
                 event.getWorkspaceId(),
                 event.getReviewId(),
                 event.getJobId(),
                 Objects.requireNonNull(event.getAdmissionDigest()));
-        return authority.openRefusal(team, review).orElse(null);
+        return authority.openRefusal(board, review).orElse(null);
     }
 }

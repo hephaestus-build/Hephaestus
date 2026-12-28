@@ -20,7 +20,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"membership", "workspace_onboarding_settings", "workspace"})
-// The membership store selects team memberships; the personal space store deletes the space and its owner's membership.
+// The membership store selects memberships of team workspaces; the personal space store deletes the space and its
+// owner's membership.
 @ErasesColumns({"membership.account_id", "workspace.personal_account_id"})
 public class WorkspacePersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
@@ -46,8 +47,7 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
     }
 
     /**
-     * The person's memberships of team workspaces. The workspace rows go first: deleting a membership also ends the
-     * person's team memberships and, with them, their submitted versions.
+     * The person's memberships of team workspaces. The workspace rows go first.
      */
     private final class Memberships extends JdbcPersonDataStore implements HoldsWorkspaceRows {
         // A personal space is the owner's alone: PersonalSpacePersonDataStore exports it and disposes of it whole.

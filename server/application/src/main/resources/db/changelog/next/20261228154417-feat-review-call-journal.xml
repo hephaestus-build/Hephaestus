@@ -242,8 +242,6 @@ REVOKE ALL ON FUNCTION public.reassign_review_people(bigint,bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.reassign_review_people(bigint,bigint) TO hephaestus_app;
 
 -- A result can only belong to its own review. The insert guard still checks the frozen assignment and version.
-DROP TRIGGER review_item_team ON public.review_item;
-DROP FUNCTION public.guard_review_item_team();
 DROP INDEX public.idx_review_item_person;
 UPDATE public.review_item SET state='WITHHELD',reason='EARLIER_RESULT',result_id=NULL
 WHERE state='REUSED';

@@ -133,7 +133,7 @@ Option 6.
       It also holds the policy's result and the assignment: `SPOKE`, `POLICY_SILENCE` or `STUDY_SILENCE`.
     - The realized action, the provider delivery and the exposure are separate columns. ADR 0149 (proposed in #4868) owns them and their final states.
     - The table is workspace-scoped and append-only. An update may only fill an empty outcome column. Account erasure deletes the person's rows, and every row expires after 400 days.
-    - The table exists so that every silence has a reason that code wrote. No product or staff surface shows a person's rows.
+    - The table exists so that every silence has a reason that code wrote.
     - A person who is not enrolled in a delivery experiment has rows with no probability, no draw and no exposure.
       No dataset exports such a row. ADR 0149 adds those columns for an enrolled person, and decides which datasets they enter.
 19. **A delivery experiment draws only the decisions that ADR 0149 decision 2 names.** These are a copy on the work and an unprompted message.

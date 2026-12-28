@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
-import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectController;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -147,59 +146,6 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
         verifyNoInteractions(bucket);
     }
 
-    @Test
-    void shouldAnswerATeamAndAMemberRemovalOnlyOnceTheirRecoveryRecordIsStored() {
-        when(bucket.store(any(), any())).thenReturn(false);
-        var owner = persistUser("journal-team-owner");
-        var workspace = createWorkspace("journal-teams", "Journal teams", "journal-teams", AccountType.ORG, owner);
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", workspace.getId());
-        UUID team = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
-                team,
-                workspace.getId());
-
-        long leaver = accountId(owner);
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                workspace.getId(),
-                team,
-                leaver);
-        for (int attempt = 0; attempt < 2; attempt++) {
-            removeTeam(workspace.getWorkspaceSlug(), leaver, team, "/members/" + leaver)
-                    .expectStatus()
-                    .isEqualTo(503)
-                    .expectBody()
-                    .jsonPath("$.type")
-                    .value(String.class, type -> assertThat(type).endsWith("#journal-pending"));
-        }
-        AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "removeMember");
-
-        // The first removal and its repeat wait for the same record.
-        for (int attempt = 0; attempt < 2; attempt++) {
-            removeTeam(workspace.getWorkspaceSlug(), leaver, team, "")
-                    .expectStatus()
-                    .isEqualTo(503)
-                    .expectBody()
-                    .jsonPath("$.type")
-                    .value((String type) -> assertThat(type).endsWith("#journal-pending"));
-        }
-        // The repeat changes nothing, so it writes no audit row.
-        AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "remove");
-        assertThat(jdbc.queryForObject(
-                        "SELECT removed_at IS NOT NULL FROM project_team WHERE id = ?", Boolean.class, team))
-                .isTrue();
-
-        when(bucket.store(any(), any())).thenReturn(true);
-
-        removeTeam(workspace.getWorkspaceSlug(), leaver, team, "")
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
-        AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "remove");
-    }
-
     /** The answer waits for a limited number of records. A deletion that erased everything must not answer 503. */
     @Test
     void shouldConfirmEveryRecordOfADeletionThatEndsManyConnections() {
@@ -235,12 +181,5 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .hasSize(10)
                 .contains(
                         "WORKSPACE_DELETION_REQUESTED", "CONNECTION_REMOVED", "CONNECTION_ERASED", "WORKSPACE_PURGED");
-    }
-
-    private WebTestClient.ResponseSpec removeTeam(String slug, long accountId, UUID team, String below) {
-        return client.delete()
-                .uri("/workspaces/{slug}/admin/team-projects/{team}" + below, slug, team)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId))
-                .exchange();
     }
 }

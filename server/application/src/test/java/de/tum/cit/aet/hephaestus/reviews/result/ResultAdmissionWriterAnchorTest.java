@@ -22,26 +22,26 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-/** The writer admits a citation of team work only with the element that admission named for it. */
+/** The writer admits a citation of board work only with the element that admission named for it. */
 class ResultAdmissionWriterAnchorTest extends BaseUnitTest {
 
-    private static final SourceKind ELEMENTS = new SourceKind("team.work.elements");
+    private static final SourceKind ELEMENTS = new SourceKind("design.work.elements");
     private static final ElementAnchor ANCHOR = new ElementAnchor("version", "main", "1:1", "figma.sticky", "Cup");
 
     @Test
-    void shouldAdmitTeamWorkWhoseEveryCitationNamesItsElement() {
+    void shouldAdmitBoardWorkWhoseEveryCitationNamesItsElement() {
         assertThat(ResultAdmissionWriter.refusal(notMet(cite(ELEMENTS, ANCHOR))))
                 .isNull();
     }
 
     @Test
-    void shouldRefuseATeamObservationWithAProblemCitationWithoutAnElement() {
+    void shouldRefuseABoardObservationWithAProblemCitationWithoutAnElement() {
         assertThat(ResultAdmissionWriter.refusal(notMet(cite(ELEMENTS, null))))
                 .isEqualTo(CandidateRefusal.CITATION_ELEMENT_UNRESOLVED);
     }
 
     @Test
-    void shouldRefuseATeamResultWhoseEvidenceExampleOrOpenQuestionCitesWithoutAnElement() {
+    void shouldRefuseABoardResultWhoseEvidenceExampleOrOpenQuestionCitesWithoutAnElement() {
         var anchored = cite(ELEMENTS, ANCHOR);
         var bare = cite(ELEMENTS, null);
 
@@ -56,7 +56,7 @@ class ResultAdmissionWriterAnchorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNotAskForAnElementOnASourceThatIsNotTeamWork() {
+    void shouldNotAskForAnElementOnASourceThatIsNotBoardWork() {
         assertThat(ResultAdmissionWriter.refusal(notMet(cite(new SourceKind("scm.repository.tree"), null))))
                 .isNull();
     }

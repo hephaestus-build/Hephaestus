@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
-import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
@@ -50,7 +50,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
         assertThat(policy.permitsReview(job)).isTrue();
         when(removals.removedAccounts(Set.of(5L))).thenReturn(Set.of(5L));
         assertThat(policy.permitsReview(job)).isFalse();
@@ -72,7 +72,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
         assertThat(policy.permitsReview(job)).isFalse();
     }
 
@@ -94,7 +94,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 sources,
                 mock(ReviewJobAssignments.class),
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
 
         assertThat(policy.suppressedAssignment(job.getWorkspaceId(), job.getReviewId(), assigned))
                 .isNull();
@@ -129,7 +129,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 sources,
                 mock(ReviewJobAssignments.class),
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
 
         assertThat(policy.suppressedAssignment(
                         job.getWorkspaceId(), job.getReviewId(), List.of(unattributed, restricted)))
@@ -161,7 +161,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
 
         when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
         assertThatThrownBy(() -> policy.route(1, job.getReviewId(), selected))
@@ -186,7 +186,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
 
         assertThat(policy.isJobSuppressed(job)).isTrue();
         assertThat(policy.permitsReview(job)).isFalse();
@@ -194,9 +194,9 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         verifyNoInteractions(assignments);
     }
 
-    /** #5527 row 3: no binding, at a claim or for a scan's next file, serves team work that no team AI rule permits. */
+    /** #5527 row 3: no binding, at a claim or for a scan's next file, serves board work that the board switch refuses. */
     @Test
-    void shouldBindNoModelForTeamWorkThatNoTeamAiRulePermits() {
+    void shouldBindNoModelForBoardWorkThatTheBoardSwitchRefuses() {
         var routing = mock(RunModelRoutes.class);
         var assignments = mock(ReviewJobAssignments.class);
         var job = RuntimeReviewTestData.job();
@@ -209,7 +209,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 noSourceSuppression(),
                 assignments,
                 (workspaceId, reviewId) -> false,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
 
         assertThat(policy.route(job)).isEmpty();
         assertThat(policy.route(
@@ -219,17 +219,17 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
     }
 
     /**
-     * P2 row 10: in a workspace whose team mentor is on, a member who declined AI does not stop team work. A team item
+     * P2 row 10: in a workspace with board reviews on, a member who declined AI does not stop board work. A board
      * names no developer, so no member choice is read for it. The same member's choice still refuses a review of their
      * own work.
      */
     @Test
-    void shouldLetAMembersNoAiStopTheirOwnWorkButNotTheTeamsWork() {
+    void shouldLetAMembersNoAiStopTheirOwnWorkButNotBoardWork() {
         var assignments = mock(ReviewJobAssignments.class);
         var preferences = mock(MemberAiPreferences.class);
         when(preferences.forDeveloper(anyLong())).thenReturn(new MemberAiPreferences.Decision(AiChoice.NO_AI));
-        var team = RuntimeReviewTestData.job();
-        when(assignments.load(team)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        var board = RuntimeReviewTestData.job();
+        when(assignments.load(board)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var own = RuntimeReviewTestData.job();
         when(assignments.load(own)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
         var policy = new ReviewMemberAiPolicy(
@@ -240,10 +240,10 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 noSourceSuppression(),
                 assignments,
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
 
-        assertThat(policy.permitsReview(team)).isTrue();
-        assertThat(policy.refusesTeamWork(team.getWorkspaceId(), team.getReviewId()))
+        assertThat(policy.permitsReview(board)).isTrue();
+        assertThat(policy.refusesBoardReview(board.getWorkspaceId(), board.getReviewId()))
                 .isFalse();
         assertThat(policy.permitsReview(own)).isFalse();
     }
@@ -262,11 +262,11 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 (workspaceId, reviewId) -> {
                     throw new IllegalStateException("read failed");
                 },
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
 
         assertThatThrownBy(() -> policy.route(
                         job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
-                .isInstanceOf(ReviewMemberAiPolicy.TeamAiRuleUnreadable.class)
+                .isInstanceOf(ReviewMemberAiPolicy.BoardSwitchUnreadable.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
     }
 
@@ -333,10 +333,10 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
             Removals removals,
             ReviewJobAssignments assignments,
             boolean current) {
-        var requesters = mock(PrivateReviewRequesters.class);
+        var requesters = mock(BoardReviewRequesters.class);
         lenient()
                 .when(requesters.requesterOf(anyLong(), any()))
-                .thenReturn(Optional.of(new PrivateReviewRequesters.Requester(REQUESTER, current)));
+                .thenReturn(Optional.of(new BoardReviewRequesters.Requester(REQUESTER, current)));
         return new ReviewMemberAiPolicy(
                 routing,
                 mock(RunModelAdmission.class),
@@ -368,7 +368,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 noSourceSuppression(),
                 mock(ReviewJobAssignments.class),
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                mock(BoardReviewRequesters.class));
 
         assertThat(policy.choiceExcludesModel(job, 5L))
                 .as("the model serves nobody")

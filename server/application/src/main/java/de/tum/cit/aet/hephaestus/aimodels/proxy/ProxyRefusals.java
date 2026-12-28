@@ -23,7 +23,7 @@ class ProxyRefusals {
     private final ProxyRoutingService routingService;
 
     /**
-     * The policy's refusal, or null if the call may proceed. If no team AI rule permits the work, report an ended
+     * The policy's refusal, or null if the call may proceed. If the board review switch stops the work, report an ended
      * attempt. Each runner then stops and stages nothing more. {@code pi-model-failure.ts} reads this text.
      * No member made this choice, so the text must not attribute it to a member.
      * If the inputs of a review have to be captured again, the answer is the same, and only the refusal's name differs.
@@ -32,11 +32,11 @@ class ProxyRefusals {
     ResponseEntity<String> policy(ProxyRouting routing) {
         ProxyRefusal refused = requestPolicy.refusal(routing);
         if (refused == null) return null;
-        if (refused == ProxyRefusal.TEAM_AI_NOT_PERMITTED) {
+        if (refused == ProxyRefusal.BOARD_REVIEWS_OFF) {
             log.warn(
-                    "Refused a model call of team work that no team AI rule permits: principal={}",
+                    "Refused a model call of a board review because board reviews are off: principal={}",
                     routing.principalDescription());
-            requestPolicy.teamWorkRefused(routing);
+            requestPolicy.sharedWorkRefused(routing);
             return of(HttpStatus.CONFLICT, refused, ProxyAttempt.ATTEMPT_ENDED);
         }
         if (refused == ProxyRefusal.INPUTS_OUTDATED) {

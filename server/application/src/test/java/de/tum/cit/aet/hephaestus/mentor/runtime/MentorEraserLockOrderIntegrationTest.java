@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -140,18 +141,18 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         assertGone("mentor_request", lower, higher);
     }
 
-    /** Case 2: the purge took the Slack sources in one pass and every source in a second one. */
+    /** Case 2: the sources of two people, stored in another order than their ids. */
     @Test
     void shouldFinishAPurgeAndAMembersErasureWhenThePurgeMeetsTheSourcesTwice() {
         var ids = ascending(3);
-        UUID otherSlack = source(ids.get(0), ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE), "SLACK");
-        UUID app = source(ids.get(1), person, "APP");
-        UUID personSlack = source(ids.get(2), person, "SLACK");
-        HeapOrder.store("mentor_source", List.of(personSlack, app, otherSlack));
+        UUID otherMembers = source(ids.get(0), ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE));
+        UUID second = source(ids.get(1), person);
+        UUID third = source(ids.get(2), person);
+        HeapOrder.store("mentor_source", List.of(third, second, otherMembers));
 
-        race("mentor_source", List.of(lock("mentor_source", app)), this::purge);
+        race("mentor_source", List.of(lock("mentor_source", second)), this::purge);
 
-        assertGone("mentor_source", otherSlack, app, personSlack);
+        assertGone("mentor_source", otherMembers, second, third);
     }
 
     /** Case 3a: a sealed review's event before its intake has no source and no request. */
@@ -208,7 +209,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     /** Case 5: a question and its answer. The request's deletion reached the answer first, the higher id. */
     @Test
     void shouldFinishAPurgeAndAMembersErasureOverAQuestionAndItsAnswer() {
-        UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
+        UUID request = messageRequest(source(UUID.randomUUID(), person));
         UUID place = place();
         var ids = ascending(2);
         UUID question = message(ids.get(0), place, request, "QUESTION");
@@ -223,20 +224,16 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     /** Case 6: the mentor step deletes a sealed review's rows itself, so the review's deletion cascades into none. */
     @Test
     void shouldDeleteTheSealedReviewRowsOfEveryOwnerBeforeTheReviewsGo() {
-        UUID team = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Team', now())",
-                team,
-                workspace);
+        long board = BoardRows.board(workspace);
         var reviews = List.of(
                 fixture.sealed("MENTOR").review(), fixture.sealed("MENTOR").review());
         UUID personal = reviewRequest(UUID.randomUUID(), reviews.get(0), "PERSONAL", null);
-        UUID teams = reviewRequest(UUID.randomUUID(), reviews.get(1), "TEAM", team);
+        UUID ofBoard = reviewRequest(UUID.randomUUID(), reviews.get(1), "BOARD", board);
         UUID event = reviewEvent(UUID.randomUUID(), fixture.sealed("MENTOR").review());
 
         transactions.executeWithoutResult(status -> cleanup.deleteWorkspaceData(workspace));
 
-        assertGone("mentor_request", personal, teams);
+        assertGone("mentor_request", personal, ofBoard);
         assertGone("mentor_event", event);
         for (UUID review : reviews) {
             assertThat(owner.queryForObject("SELECT count(*) FROM review WHERE id = ?", Integer.class, review))
@@ -256,10 +253,10 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         var reviews = List.of(
                 fixture.sealed("MENTOR").review(), fixture.sealed("MENTOR").review());
         var own = List.of(
-                new Row("mentor_source", source(UUID.randomUUID(), person, "APP")),
+                new Row("mentor_source", source(UUID.randomUUID(), person)),
                 new Row("mentor_request", reviewRequest(UUID.randomUUID(), reviews.get(0), "PERSONAL", null)));
         var foreign = List.of(
-                new Row("mentor_source", source(UUID.randomUUID(), other, "APP")),
+                new Row("mentor_source", source(UUID.randomUUID(), other)),
                 new Row("mentor_request", reviewRequestOf(other, reviews.get(1))));
 
         assertThat(owner.queryForObject("""
@@ -304,24 +301,20 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldLeaveASealedReviewToALaterPassWhileAPurgeHoldsTheWorkspace() {
-        UUID team = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Team', now())",
-                team,
-                workspace);
+        long board = BoardRows.board(workspace);
         UUID event = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_event(id, team_id, owner_kind, kind, disposition, workspace_id, review_id, job_id,
+                INSERT INTO mentor_event(id, board_id, owner_kind, kind, disposition, workspace_id, review_id, job_id,
                     admission_digest, occurred_at, received_at)
-                VALUES (?, ?, 'TEAM', 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now())
-                """, event, team, workspace, fixture.sealed("LEGACY").review(), UUID.randomUUID(), DIGEST);
+                VALUES (?, ?, 'BOARD', 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now())
+                """, event, board, workspace, fixture.sealed("LEGACY").review(), UUID.randomUUID(), DIGEST);
 
         int taken = Objects.requireNonNull(owner.execute((ConnectionCallback<Integer>) connection -> {
             connection.setAutoCommit(false);
             try (var hold = connection.prepareStatement("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE")) {
                 hold.setLong(1, workspace);
                 hold.executeQuery().close();
-                return intake.admit(new ReviewScope.Team(workspace, team), 10);
+                return intake.admit(new ReviewScope.Board(workspace, board), 10);
             } finally {
                 connection.rollback();
                 connection.setAutoCommit(true);
@@ -349,7 +342,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                 "UPDATE identity SET provider_user_key = ? WHERE account_id = ?",
                 Long.toString(9_000_000_000L + person),
                 person);
-        UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
+        UUID request = messageRequest(source(UUID.randomUUID(), person));
         long administrator = administrator(leftTheWorkspace);
         UUID erasure = admitErasure(administrator);
         ErasureFixtures.pastTheOpenWrites(jdbc, erasure);
@@ -402,7 +395,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     private AttemptLease claim() {
-        UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
+        UUID request = messageRequest(source(UUID.randomUUID(), person));
         transactions.executeWithoutResult(status -> {
             owners.ofJob(person);
             assertThat(sources.insertOwner(person)).isOne();
@@ -536,12 +529,12 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                 .toList();
     }
 
-    private UUID source(UUID id, long account, String transport) {
+    private UUID source(UUID id, long account) {
         owner.update("""
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind)
-                VALUES (?, ?, ?, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, 'PERSONAL')
-                """, id, account, transport.equals("SLACK") ? 7L : null, workspace, id.toString(), transport);
+                    producer, revision, state, owner_kind)
+                VALUES (?, ?, 7, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', 'PERSONAL')
+                """, id, account, workspace, id.toString());
         return id;
     }
 
@@ -557,12 +550,12 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         return request;
     }
 
-    private UUID reviewRequest(UUID id, UUID review, String ownerKind, @Nullable UUID team) {
+    private UUID reviewRequest(UUID id, UUID review, String ownerKind, @Nullable Long board) {
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
-                    opened_at, deadline, owner_kind, team_id)
+                    opened_at, deadline, owner_kind, board_id)
                 VALUES (?, ?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', ?, ?)
-                """, id, team == null ? person : null, UUID.randomUUID(), review, workspace, ownerKind, team);
+                """, id, board == null ? person : null, UUID.randomUUID(), review, workspace, ownerKind, board);
         return id;
     }
 
