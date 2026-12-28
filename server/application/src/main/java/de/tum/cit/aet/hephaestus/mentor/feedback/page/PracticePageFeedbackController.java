@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @WorkspaceScopedController
 @TeamOnly
-@PreAuthorize("@workspaceSecure.isMember()")
+@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
 @RequestMapping("/practices/feedback/practice-page")
 @RequiredArgsConstructor
 @ConditionalOnServerRole

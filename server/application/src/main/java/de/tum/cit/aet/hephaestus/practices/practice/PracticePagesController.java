@@ -43,7 +43,7 @@ public class PracticePagesController {
     private final PracticeFileService files;
 
     @GetMapping
-    @PreAuthorize("@workspaceSecure.isMember()")
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "listMemberPractices")
     public List<MemberPracticeDTO> list(WorkspaceContext ctx) {
         var mode = defaults.rawDefaultFeedbackMode(ctx.id());
@@ -60,7 +60,7 @@ public class PracticePagesController {
     }
 
     @GetMapping("/{practiceId}")
-    @PreAuthorize("@workspaceSecure.isMember()")
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "getMemberPracticePage")
     public MemberPracticeDTO.Page page(WorkspaceContext ctx, @PathVariable String practiceId) {
         var practice = practices.getMemberPractice(ctx, practiceId(practiceId));
