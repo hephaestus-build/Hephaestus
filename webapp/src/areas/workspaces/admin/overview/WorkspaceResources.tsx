@@ -9,6 +9,14 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	Table,
+	TableHeader,
+	TableHead,
+	TableRow,
+	TableCell,
+	TableFooter,
+} from "@/components/ui/table";
 import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
@@ -57,9 +65,43 @@ function cost(models: PeriodModelUsage[]) {
 	}
 	return amount === 0 ? "Unavailable" : `${formatCostUsd(amount)} + unpriced`;
 }
-function change(current: number, previous: number) {
+function change(current: number, previous: number, format = (n: number) => n.toLocaleString()) {
 	const diff = current - previous;
-	return (diff > 0 ? "+" : "") + diff.toLocaleString();
+	if (Math.abs(diff) < 1e-8) {
+		return "No change";
+	}
+	return (diff > 0 ? "+" : "−") + format(Math.abs(diff));
+}
+function timeChange(
+	current: WorkspaceRunDay[],
+	previous: WorkspaceRunDay[],
+	key: "waiting" | "elapsed",
+) {
+	if (
+		!current.some((row) => row[key] !== undefined) ||
+		!previous.some((row) => row[key] !== undefined)
+	) {
+		return "—";
+	}
+	return change(
+		sum(current, (row) => row[key] ?? 0),
+		sum(previous, (row) => row[key] ?? 0),
+		durationText,
+	);
+}
+function spendChange(current: PeriodModelUsage[], previous: PeriodModelUsage[]) {
+	if (
+		current.length === 0 ||
+		previous.length === 0 ||
+		[...current, ...previous].some((row) => row.unmeasured > 0)
+	) {
+		return "—";
+	}
+	return change(
+		sum(current, (row) => row.confirmedUsd),
+		sum(previous, (row) => row.confirmedUsd),
+		formatCostUsd,
+	);
 }
 
 interface ResourceProps {
@@ -108,15 +150,10 @@ export function WorkspaceResources({
 					<Skeleton className="h-10 w-full" />
 				)}
 				<div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 text-sm tabular-nums">
-					{activity && (
-						<span>
-							<strong>{runs.toLocaleString()}</strong> {runs === 1 ? "run" : "runs"}
-						</span>
-					)}
 					{measured && (
 						<section aria-label="Review time" className="flex flex-wrap gap-x-6">
 							<span>
-								Median wait{" "}
+								Median review wait{" "}
 								<strong>
 									{measured.queue.medianSeconds === null
 										? "—"
@@ -124,7 +161,7 @@ export function WorkspaceResources({
 								</strong>
 							</span>
 							<span>
-								Median model run{" "}
+								Median review model time{" "}
 								<strong>
 									{measured.model.medianSeconds === null
 										? "—"
@@ -133,97 +170,161 @@ export function WorkspaceResources({
 							</span>
 						</section>
 					)}
-					{usage.status === "ready" && (
-						<section aria-label="AI spend">
-							<span>AI spend</span> <strong>{cost(models)}</strong>
-						</section>
-					)}
 				</div>
-				{groups.map((name) => {
-					const rows = days.filter((day) => group(day.operation) === name);
-					const calls = models.filter((model) => group(model.operation) === name);
-					if (rows.length === 0 && calls.length === 0) {
-						return null;
-					}
-					const failed = rows.filter(
-						(day) =>
-							day.outcome !== undefined &&
-							!["COMPLETED", "HANDED_OFF", "CANCELLED"].includes(day.outcome),
-					);
-					const byModel = groupsOf(calls, (row) => JSON.stringify([row.funding, row.model]));
-					return (
-						<div key={name} className="border-t pt-2">
-							<Collapsible>
-								<CollapsibleSummary className="w-full text-start">
-									<div className="grid grow grid-cols-2 items-baseline gap-x-2 gap-y-1 tabular-nums @2xl:grid-cols-6">
-										<span>{name === "Review" ? "Reviews" : name}</span>
-										<span>
-											{activity ? sum(rows, (row) => row.amount) : "—"}{" "}
-											{sum(rows, (row) => row.amount) === 1 ? "run" : "runs"}
-										</span>
-										<span>{seconds(rows, "waiting")} wait</span>
-										<span>{seconds(rows, "elapsed")} run</span>
-										<span>{calls.length > 0 ? tokens(calls).toLocaleString() : "—"} tokens</span>
-										<span>{cost(calls)}</span>
-									</div>
-								</CollapsibleSummary>
-								<CollapsibleContent className="space-y-2 pb-2 text-sm">
-									{activity && (
-										<p>
-											{sum(rows, (row) => row.retried)} retried · {sum(failed, (row) => row.amount)}{" "}
-											failed
-										</p>
-									)}
-									{Array.from(
-										groupsOf(failed, (row) => row.outcome),
-										([reason, items]) => (
-											<p key={reason}>
-												{sum(items, (row) => row.amount)} ·{" "}
-												{reason?.replaceAll("_", " ").toLowerCase()}
+				{(days.length > 0 || models.length > 0) && (
+					<Table aria-label="Resources by operation">
+						<TableHeader>
+							<TableRow variant="static">
+								<TableHead scope="col" className="ps-0">
+									Operation
+								</TableHead>
+								<TableHead scope="col" numeric>
+									Runs
+								</TableHead>
+								<TableHead scope="col" numeric className="hidden @2xl:table-cell">
+									Total wait
+								</TableHead>
+								<TableHead scope="col" numeric className="hidden @2xl:table-cell">
+									Total run time
+								</TableHead>
+								<TableHead scope="col" numeric className="hidden @2xl:table-cell">
+									Tokens
+								</TableHead>
+								<TableHead scope="col" numeric className="pe-0">
+									Spend
+								</TableHead>
+							</TableRow>
+						</TableHeader>
+						{groups.map((name) => {
+							const rows = days.filter((day) => group(day.operation) === name);
+							const calls = models.filter((model) => group(model.operation) === name);
+							if (rows.length === 0 && calls.length === 0) {
+								return null;
+							}
+							const failed = rows.filter(
+								(day) =>
+									day.outcome !== undefined &&
+									!["COMPLETED", "HANDED_OFF", "CANCELLED"].includes(day.outcome),
+							);
+							const byModel = groupsOf(calls, (row) => JSON.stringify([row.funding, row.model]));
+							return (
+								<Collapsible key={name} render={<tbody />}>
+									<TableRow variant="static">
+										<TableHead variant="body" scope="row" className="ps-0">
+											<CollapsibleSummary>
+												{name === "Review" ? "Reviews" : name}
+											</CollapsibleSummary>
+										</TableHead>
+										<TableCell numeric>{activity ? sum(rows, (row) => row.amount) : "—"}</TableCell>
+										<TableCell numeric className="hidden @2xl:table-cell">
+											{seconds(rows, "waiting")}
+										</TableCell>
+										<TableCell numeric className="hidden @2xl:table-cell">
+											{seconds(rows, "elapsed")}
+										</TableCell>
+										<TableCell numeric className="hidden @2xl:table-cell">
+											{calls.length > 0 ? tokens(calls).toLocaleString() : "—"}
+										</TableCell>
+										<TableCell numeric className="pe-0 wrap-anywhere whitespace-normal">
+											{cost(calls)}
+										</TableCell>
+									</TableRow>
+									<CollapsibleContent render={<TableRow variant="static" />}>
+										<TableCell colSpan={6} className="space-y-2 bg-muted/30 whitespace-normal">
+											<p className="@2xl:hidden">
+												Total wait {seconds(rows, "waiting")} · Total run time{" "}
+												{seconds(rows, "elapsed")} · Tokens{" "}
+												{calls.length > 0 ? tokens(calls).toLocaleString() : "—"}
 											</p>
-										),
-									)}
-									<ul className="divide-y">
-										{Array.from(byModel, ([id, items]) => (
-											<li
-												key={id}
-												className="flex flex-wrap items-baseline justify-between gap-2 py-2 tabular-nums"
-											>
-												<span className="wrap-anywhere">
-													{items[0]?.model ?? "Unknown model"} ·{" "}
-													{items[0]?.funding === "INSTANCE" ? "Shared" : "Workspace"}
-												</span>
-												<span>
-													{sum(items, (row) => row.inputTokens).toLocaleString()} input ·{" "}
-													{sum(items, (row) => row.outputTokens).toLocaleString()} output tokens
-												</span>
-												<span>{cost(items)}</span>
-											</li>
-										))}
-									</ul>
-								</CollapsibleContent>
-							</Collapsible>
-						</div>
-					);
-				})}
+											{activity && (
+												<p>
+													{sum(rows, (row) => row.retried)} retried ·{" "}
+													{sum(failed, (row) => row.amount)} failed
+												</p>
+											)}
+											{Array.from(
+												groupsOf(failed, (row) => row.outcome),
+												([reason, items]) => (
+													<p key={reason}>
+														{sum(items, (row) => row.amount)} ·{" "}
+														{reason?.replaceAll("_", " ").toLowerCase()}
+													</p>
+												),
+											)}
+											<ul className="divide-y">
+												{Array.from(byModel, ([id, items]) => (
+													<li
+														key={id}
+														className="flex flex-wrap items-baseline justify-between gap-2 py-2 tabular-nums"
+													>
+														<span className="wrap-anywhere">
+															{items[0]?.model ?? "Unknown model"} ·{" "}
+															{items[0]?.funding === "INSTANCE" ? "Shared" : "Workspace"}
+														</span>
+														<span>
+															{sum(items, (row) => row.inputTokens).toLocaleString()} input ·{" "}
+															{sum(items, (row) => row.outputTokens).toLocaleString()} output tokens
+														</span>
+														<span>{cost(items)}</span>
+													</li>
+												))}
+											</ul>
+										</TableCell>
+									</CollapsibleContent>
+								</Collapsible>
+							);
+						})}
+						<TableFooter>
+							<TableRow variant="static">
+								<TableHead variant="body" scope="row" className="ps-0">
+									Total
+								</TableHead>
+								<TableCell numeric>{activity ? runs.toLocaleString() : "—"}</TableCell>
+								<TableCell numeric className="hidden @2xl:table-cell">
+									{seconds(days, "waiting")}
+								</TableCell>
+								<TableCell numeric className="hidden @2xl:table-cell">
+									{seconds(days, "elapsed")}
+								</TableCell>
+								<TableCell numeric className="hidden @2xl:table-cell">
+									{models.length > 0 ? tokens(models).toLocaleString() : "—"}
+								</TableCell>
+								<TableCell numeric className="pe-0 wrap-anywhere whitespace-normal">
+									<section aria-label="AI spend">{cost(models)}</section>
+								</TableCell>
+							</TableRow>
+							{previousActivity && previousName !== undefined && activity && (
+								<TableRow variant="static">
+									<TableHead variant="body" scope="row" className="ps-0">
+										Compared with {previousName}
+									</TableHead>
+									<TableCell numeric className="whitespace-normal">
+										{change(runs, priorRuns)}
+									</TableCell>
+									<TableCell numeric className="hidden @2xl:table-cell">
+										{timeChange(days, previousActivity.days, "waiting")}
+									</TableCell>
+									<TableCell numeric className="hidden @2xl:table-cell">
+										{timeChange(days, previousActivity.days, "elapsed")}
+									</TableCell>
+									<TableCell numeric className="hidden @2xl:table-cell">
+										{compared === true && models.length > 0 && previousUsage.models.length > 0
+											? change(tokens(models), tokens(previousUsage.models))
+											: "—"}
+									</TableCell>
+									<TableCell numeric className="pe-0 wrap-anywhere whitespace-normal">
+										{compared === true ? spendChange(models, previousUsage.models) : "—"}
+									</TableCell>
+								</TableRow>
+							)}
+						</TableFooter>
+					</Table>
+				)}
 				{usage.status === "ready" && models.length === 0 && (
 					<p className="text-sm text-muted-foreground">No usage recorded.</p>
 				)}
 				{usage.status === "ready" && usage.usage.partialHistory && (
 					<p className="text-sm text-muted-foreground">Earlier usage may have expired.</p>
-				)}
-				{previousActivity && previousName !== undefined && activity && (
-					<p className="text-sm text-muted-foreground tabular-nums">
-						Compared with {previousName} · {change(runs, priorRuns)}{" "}
-						{Math.abs(runs - priorRuns) === 1 ? "run" : "runs"}
-						{compared === true && (
-							<>
-								{" "}
-								· {change(tokens(models), tokens(previousUsage.models))} tokens ·{" "}
-								{cost(previousUsage.models)} previous spend
-							</>
-						)}
-					</p>
 				)}
 				{capacity !== undefined && (
 					<p className="text-sm text-muted-foreground">

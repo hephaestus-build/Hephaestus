@@ -1,4 +1,4 @@
-import { fn } from "storybook/test";
+import { fn, expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { practiceReviewTiming } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { withStandardPage } from "@/stories/decorators";
@@ -30,7 +30,32 @@ const meta = preview.meta({
 	},
 });
 /** Open the model breakdown to inspect input and output tokens. */
-export const Measured = meta.story({});
+export const Measured = meta.story({
+	args: {
+		activity: {
+			asOf: practiceReviewTiming.to,
+			turns: 0,
+			active: [],
+			days: [
+				{
+					day: model.day,
+					operation: "REVIEW",
+					outcome: "COMPLETED",
+					amount: 6,
+					retried: 1,
+					waiting: 48,
+					elapsed: 1200,
+				},
+			],
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("columnheader", { name: "Spend" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Reviews" }));
+		await expect(await canvas.findByText(/GPT-4o mini/u)).toBeVisible();
+		await expect(canvas.getByText(/1 retried/u)).toBeVisible();
+	},
+});
 export const TwoPayers = meta.story({
 	args: {
 		usage: {
