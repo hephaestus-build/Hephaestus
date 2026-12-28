@@ -16,6 +16,8 @@ export const listMembershipsQueryKey = (options: Options<ListMembershipsData>) =
 
 /**
  * List workspace memberships
+ *
+ * The list of members is for workspace admins.
  */
 export const listMembershipsOptions = (options: Options<ListMembershipsData>) =>
 	queryOptions<
@@ -42,6 +44,8 @@ export const listMembershipsInfiniteQueryKey = (
 
 /**
  * List workspace memberships
+ *
+ * The list of members is for workspace admins.
  */
 export const listMembershipsInfiniteOptions = (options: Options<ListMembershipsData>) => {
 	const opts = infiniteQueryOptions<

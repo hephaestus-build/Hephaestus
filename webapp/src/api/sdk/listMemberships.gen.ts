@@ -12,6 +12,8 @@ import type {
 
 /**
  * List workspace memberships
+ *
+ * The list of members is for workspace admins.
  */
 export const listMemberships = <ThrowOnError extends boolean = false>(
 	options: Options<ListMembershipsData, ThrowOnError>,
