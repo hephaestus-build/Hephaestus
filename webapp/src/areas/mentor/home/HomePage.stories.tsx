@@ -3,7 +3,8 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { HomeFeedback } from "@/api/types.gen";
-import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { FeedbackPoint } from "@/components/practice-vocabulary/FeedbackPoint";
+import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -59,7 +60,7 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 		<>
 			<div className="space-y-2">
 				{rows.map((row) => (
-					<PracticeFeedbackCard
+					<PracticeFeedbackDisclosure
 						key={row.feedback.id}
 						disclosure={{
 							id: row.feedback.id,
@@ -90,42 +91,51 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 								},
 							},
 						}}
-						point={{
-							kind: "IMPROVE",
-							seen: row.feedback.headline,
-							why:
-								row.feedback.id === "verification"
-									? "The dashboard change gives reviewers no steps to check the second page."
-									: "The ingest retry and the cache expiry each add behavior that has no test.",
-							next:
-								row.feedback.id === "verification"
-									? "Describe how to open the second page and what its result should contain."
-									: "Add a test for the last retry and a test for an expired cache entry.",
-							example: null,
-							practiceNames: [row.feedback.practice],
-							places:
-								row.feedback.id === "verification"
-									? [
-											{ label: "#219 Page the dashboard query", quote: null, href: "#review-219" },
-											{
-												label: "#223 Export queue depth as a metric",
-												quote: null,
-												href: "#review-223",
-											},
-										]
-									: [
-											{
-												label: "#214 Retry the ingest client with backoff",
-												quote: null,
-												href: "#review-214",
-											},
-											{
-												label: "#226 Expire cached tenant lookups",
-												quote: null,
-												href: "#review-226",
-											},
-										],
-						}}
+						point={
+							<FeedbackPoint
+								showHeadline={false}
+								point={{
+									kind: "IMPROVE",
+									seen: row.feedback.headline,
+									why:
+										row.feedback.id === "verification"
+											? "The dashboard change gives reviewers no steps to check the second page."
+											: "The ingest retry and the cache expiry each add behavior that has no test.",
+									next:
+										row.feedback.id === "verification"
+											? "Describe how to open the second page and what its result should contain."
+											: "Add a test for the last retry and a test for an expired cache entry.",
+									example: null,
+									practiceNames: [row.feedback.practice],
+									places:
+										row.feedback.id === "verification"
+											? [
+													{
+														label: "#219 Page the dashboard query",
+														quote: null,
+														href: "#review-219",
+													},
+													{
+														label: "#223 Export queue depth as a metric",
+														quote: null,
+														href: "#review-223",
+													},
+												]
+											: [
+													{
+														label: "#214 Retry the ingest client with backoff",
+														quote: null,
+														href: "#review-214",
+													},
+													{
+														label: "#226 Expire cached tenant lookups",
+														quote: null,
+														href: "#review-226",
+													},
+												],
+								}}
+							/>
+						}
 						onResolve={save}
 						onDisagree={fn()}
 						onRate={fn()}

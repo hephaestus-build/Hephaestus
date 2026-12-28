@@ -158,7 +158,7 @@ export const problemsSearchSchema = z
 export const reviewsSearchSchema = z
 	.object({
 		...scope,
-		detail: practiceReviewsSearchSchema.shape.detail,
+		detail: practiceReviewsSearchSchema.shape.detail.optional(),
 		range: z.enum(REVIEW_RANGES).optional().catch(undefined),
 		practicesGroup: multiValue,
 		showTurnedOff: z.literal(true).optional().catch(undefined),
