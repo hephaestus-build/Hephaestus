@@ -112,6 +112,7 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isNoContent();
         open(slug, token, student, true).expectStatus().isNotFound();
         open(slug, token, student, false).expectStatus().isNotFound();
+        open(slug, token, owner, true).expectStatus().isNotFound();
         String fresh = replace();
         open(slug, token, student, false).expectStatus().isNotFound();
         open(slug, fresh, student, false).expectStatus().isOk();

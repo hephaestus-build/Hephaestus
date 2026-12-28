@@ -69,6 +69,10 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
 
     public void revoke(long workspaceId) {
         lock(workspaceId);
+        revokeUnderLock(workspaceId);
+    }
+
+    void revokeUnderLock(long workspaceId) {
         links.current(workspaceId)
                 .ifPresent(link -> audit.record(ConfigAuditEntry.deleted(
                         ConfigAuditEntityType.WORKSPACE_TOKEN,
@@ -94,7 +98,7 @@ public class WorkspaceJoinLinks implements WorkspacePurgeContributor {
         if (!slug.equals(workspace.getWorkspaceSlug())
                 || memberships.membersFollowProviderRoster(id)
                 || !removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)
-                || !links.admits(id, accountId, token)) throw refused();
+                || !links.admits(id, token)) throw refused();
         if (join) memberships.join(id, accountId);
         return new WorkspaceJoinPreviewDTO(slug, workspace.getDisplayName());
     }

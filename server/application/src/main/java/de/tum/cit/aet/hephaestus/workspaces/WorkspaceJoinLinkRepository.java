@@ -17,12 +17,9 @@ public interface WorkspaceJoinLinkRepository extends JpaRepository<WorkspaceJoin
 
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM workspace_join_link l
-            WHERE l.workspace_id = :workspaceId AND l.token = :token AND l.expires_at > clock_timestamp()
-            AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.workspace_id = l.workspace_id
-                AND m.account_id = :accountId AND m.blocked_join_link_at = l.created_at))
+            WHERE l.workspace_id = :workspaceId AND l.token = :token AND l.expires_at > clock_timestamp())
             """, nativeQuery = true)
-    boolean admits(
-            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("token") String token);
+    boolean admits(@Param("workspaceId") long workspaceId, @Param("token") String token);
 
     @Modifying
     @Query(value = """

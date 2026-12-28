@@ -38,8 +38,6 @@ import org.jspecify.annotations.Nullable;
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @ToString
 public class Membership {
-    @Column(name = "blocked_join_link_at")
-    private @Nullable Instant blockedJoinLinkAt;
 
     @EmbeddedId
     @EqualsAndHashCode.Include

@@ -16,11 +16,6 @@
             </column>
         </createTable>
     </changeSet>
-    <changeSet id="1798460582253-2" author="hephaestus">
-        <addColumn tableName="membership">
-            <column name="blocked_join_link_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
-        </addColumn>
-    </changeSet>
     <changeSet id="1798460582253-3" author="hephaestus">
         <addUniqueConstraint columnNames="token" constraintName="uk_workspace_join_link_token" tableName="workspace_join_link"/>
     </changeSet>

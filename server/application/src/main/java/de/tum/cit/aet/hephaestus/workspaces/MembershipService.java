@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MembershipService {
     private final MembershipRepository memberships;
+    private final WorkspaceJoinLinks joinLinks;
     private final WorkspaceRepository workspaces;
     private final ConnectedProvider provider;
     private final MembershipAudit audit;
@@ -108,7 +109,7 @@ public class MembershipService {
                 accountId,
                 new MembershipRequest.Remove(decisions.actor(workspace), decisions.owners(workspaceId)));
         end(workspaceId, accountId, decided, CurrentAccount.idOrNull());
-        memberships.blockCurrentLink(workspaceId, accountId);
+        joinLinks.revokeUnderLock(workspaceId);
     }
 
     /**
