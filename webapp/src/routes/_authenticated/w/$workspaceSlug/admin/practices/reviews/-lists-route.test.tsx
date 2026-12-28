@@ -591,8 +591,8 @@ describe("practice review list routes", () => {
 
 	it("opens review timing and practice outcomes from All reviews", async () => {
 		const timingRequests: string[] = [];
+		server.use(...reviewHandlers());
 		server.use(
-			...reviewHandlers(),
 			http.get("*/workspaces/acme/practices/reviews/timing", ({ request }) => {
 				timingRequests.push(request.url);
 				return HttpResponse.json(practiceReviewTiming);
