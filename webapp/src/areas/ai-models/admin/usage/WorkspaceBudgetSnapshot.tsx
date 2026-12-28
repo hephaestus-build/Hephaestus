@@ -5,7 +5,7 @@ import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
@@ -37,7 +37,7 @@ export function WorkspaceBudgetSnapshot({
 	return (
 		<Section
 			title="AI spending"
-			description={report && formatMonthLabel(report.month)}
+
 			actions={
 				<Button size="sm" variant="outline" render={<Link {...usage} />}>
 					Open usage
@@ -59,7 +59,7 @@ export function WorkspaceBudgetSnapshot({
 				</div>
 			)}
 			{report && (
-				<div className="grid gap-3 md:grid-cols-2">
+				<div className="@container grid gap-3">
 					{pursesOf(report).map((purse) => {
 						const { label } = PURSE_DEFS[purse];
 						const { spendUsd, capUsd, paused, choice, verdict } = purseCap(report, purse);
@@ -70,46 +70,57 @@ export function WorkspaceBudgetSnapshot({
 								: null;
 						return (
 							<Card key={purse} size="sm">
-								<CardHeader>
-									<CardTitle>{label}</CardTitle>
-								</CardHeader>
-								<CardContent className="space-y-2">
-									<p className="text-sm">
-										<strong className="tabular-nums">{formatCostUsd(spendUsd)}</strong>{" "}
-										{capUsd === undefined ? "spent" : `of ${formatCapUsd(capUsd)}`}
-									</p>
-									{capUsd !== undefined && (
-										<CapMeter
-											spendUsd={spendUsd}
-											capUsd={capUsd}
-											paused={paused}
-											label={`${label} budget used`}
-										/>
-									)}
-									{choice === "NOT_CHOSEN" && (
-										<p className="text-sm text-muted-foreground">A budget has not been chosen.</p>
-									)}
-									{verdict === "UNVERIFIABLE" && (
-										<p className="text-sm text-muted-foreground">
-											Some calls have unavailable costs.
-										</p>
-									)}
-									{unmeasured.calls > 0 && (
-										<p className="text-sm text-muted-foreground">
-											{unmeasuredSpendText(unmeasured)}
-										</p>
-									)}
-									{pace && (
-										<p className="text-sm text-muted-foreground">
-											{formatCostUsd(pace.projectedMonthEndUsd)} at this pace by month end.
-											{pace.reachedOn && (
-												<>
-													{" "}
-													The budget may run out <RelativeTime value={pace.reachedOn} />.
-												</>
+								<CardContent>
+									<div className="grid items-center gap-3 @2xl:grid-cols-[1fr_2fr_1.5fr] @2xl:gap-6">
+										<div className="space-y-1">
+											<CardTitle>{label}</CardTitle>
+											<p className="text-sm text-muted-foreground">
+												{formatMonthLabel(report.month)}
+											</p>
+										</div>
+										<div className="space-y-2">
+											<p className="text-sm">
+												<strong className="tabular-nums">{formatCostUsd(spendUsd)}</strong>{" "}
+												{capUsd === undefined ? "spent" : `of ${formatCapUsd(capUsd)}`}
+											</p>
+											{capUsd !== undefined && (
+												<CapMeter
+													spendUsd={spendUsd}
+													capUsd={capUsd}
+													paused={paused}
+													label={`${label} budget used`}
+												/>
 											)}
-										</p>
-									)}
+										</div>
+										<div className="space-y-1 empty:hidden">
+											{choice === "NOT_CHOSEN" && (
+												<p className="text-sm text-muted-foreground">
+													A budget has not been chosen.
+												</p>
+											)}
+											{verdict === "UNVERIFIABLE" && (
+												<p className="text-sm text-muted-foreground">
+													Some calls have unavailable costs.
+												</p>
+											)}
+											{unmeasured.calls > 0 && (
+												<p className="text-sm text-muted-foreground">
+													{unmeasuredSpendText(unmeasured)}
+												</p>
+											)}
+											{pace && (
+												<p className="text-sm text-muted-foreground">
+													{formatCostUsd(pace.projectedMonthEndUsd)} at this pace by month end.
+													{pace.reachedOn && (
+														<>
+															{" "}
+															The budget may run out <RelativeTime value={pace.reachedOn} />.
+														</>
+													)}
+												</p>
+											)}
+										</div>
+									</div>
 								</CardContent>
 							</Card>
 						);

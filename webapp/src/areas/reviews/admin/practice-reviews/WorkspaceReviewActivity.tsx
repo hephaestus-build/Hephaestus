@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import type { Practice } from "@/api/types.gen";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -21,6 +22,7 @@ import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
 export interface WorkspaceReviewActivityProps {
 	workspaceSlug: string;
+	provider?: ProviderType;
 	range: ReviewRange;
 	onRangeChange: (range: ReviewRange) => void;
 	scope: OutcomeScope;
@@ -33,6 +35,7 @@ export interface WorkspaceReviewActivityProps {
 }
 
 export function WorkspaceReviewActivity({
+	provider,
 	workspaceSlug,
 	range,
 	onRangeChange,
@@ -50,13 +53,17 @@ export function WorkspaceReviewActivity({
 		.find(({ id }) => id === "practice-reviews")?.link;
 	return (
 		<>
-			<Section title="Review activity">
-				<RangeControls
-					options={REVIEW_RANGE_OPTIONS}
-					range={range}
-					onRangeChange={onRangeChange}
-					updating={overview.status === "ready" && overview.stale}
-				/>
+			<Section
+				title="Review activity"
+				actions={
+					<RangeControls
+						options={REVIEW_RANGE_OPTIONS}
+						range={range}
+						onRangeChange={onRangeChange}
+						updating={overview.status === "ready" && overview.stale}
+					/>
+				}
+			>
 				<ReviewQueueCard
 					workspaceSlug={workspaceSlug}
 					openReview={(reviewId) => <DetailStackLink entry={reviewLevel(reviewId)} single />}
@@ -64,7 +71,7 @@ export function WorkspaceReviewActivity({
 					timing={timing}
 					showCommentTimes={feedbackSupported}
 					finished={finishedInRange(overview, scope)}
-					label={rangeDef.label}
+					label="Review time"
 					during={rangeDef.during}
 				/>
 				{overview.status === "error" ? (
@@ -76,6 +83,7 @@ export function WorkspaceReviewActivity({
 					/>
 				) : (
 					<WorkspaceReviewCalendar
+						provider={provider}
 						stages={feedbackSupported ? undefined : ["reviews", "results"]}
 						state={overview}
 						previous={previous}
@@ -86,8 +94,8 @@ export function WorkspaceReviewActivity({
 				)}
 			</Section>
 			<Section
-				title="Practice activity"
-				description="Practices with flagged results come first."
+				title="Results by practice"
+				description={`${rangeDef.label} · Practices with flagged results come first.`}
 				actions={
 					<Button
 						variant="outline"

@@ -1,5 +1,6 @@
 import { type LucideIcon, MessageSquareTextIcon, ScanSearchIcon, WorkflowIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
 
 import { cn } from "cn";
 import type { ReviewBucket, ReviewOverview, ReviewStatusCounts } from "@/api/types.gen";
@@ -198,6 +199,7 @@ export function ReviewStageTile({
 	scope,
 	workspaceSlug,
 	calendar = false,
+	showAxis = true,
 	comparison,
 	selected,
 	onSelect,
@@ -211,6 +213,7 @@ export function ReviewStageTile({
 	scope: OutcomeScope;
 	workspaceSlug?: string;
 	calendar?: boolean;
+	showAxis?: boolean;
 	comparison?: readonly (number | null)[];
 	selected?: number;
 	onSelect?: (date: number) => void;
@@ -231,24 +234,49 @@ export function ReviewStageTile({
 				? undefined
 				: deltaPhrase(now, before, previousName);
 	}
+	const slots = stage.slots(overview, scope);
+	if (calendar && stage.key === "reviews") {
+		const failed = slots.find((slot) => slot.key === "FAILED");
+		const finished = exactCount(finishedCount(overview.reviews));
+		if (failed && failed.count > 0 && finished !== undefined) {
+			failed.label = `failed (${percentText(shareOf(failed.count, finished))} of finished reviews)`;
+		}
+	}
 	const body = (
 		<>
-			<CardHeader>
-				<CardTitle className="flex items-center gap-2 text-sm font-medium">
-					<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-					<CardTitleLink
-						workspaceSlug={workspaceSlug}
-						destination={{ list: stage.key, search: scopeSearch(scope) }}
-					>
-						{stage.title}
-					</CardTitleLink>
-				</CardTitle>
-			</CardHeader>
+			{!calendar && (
+				<CardHeader>
+					<CardTitle className="flex items-center gap-2 text-sm font-medium">
+						<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+						<CardTitleLink
+							workspaceSlug={workspaceSlug}
+							destination={{ list: stage.key, search: scopeSearch(scope) }}
+						>
+							{stage.title}
+						</CardTitleLink>
+					</CardTitle>
+				</CardHeader>
+			)}
 			<CardContent>
 				<OutcomeMix
 					total={total}
 					sideBySide={calendar}
-					slots={stage.slots(overview, scope)}
+					heading={
+						calendar && exactCount(total) === undefined ? (
+							<CardTitleLink
+								workspaceSlug={workspaceSlug}
+								destination={{ list: stage.key, search: scopeSearch(scope) }}
+							>
+								{stage.title}
+							</CardTitleLink>
+						) : undefined
+					}
+					info={
+						calendar && stage.note !== undefined ? (
+							<InfoTip label="About results" lead={stage.note} />
+						) : undefined
+					}
+					slots={slots}
 					flags={stage.flags?.(overview, scope)}
 					noun={stage.noun}
 					totalLink={
@@ -263,7 +291,7 @@ export function ReviewStageTile({
 					delta={delta}
 					workspaceSlug={workspaceSlug}
 					trailing={
-						stage.key === "reviews" ? (
+						stage.key === "reviews" && !calendar ? (
 							<FailedShare overview={overview} scope={scope} workspaceSlug={workspaceSlug} />
 						) : undefined
 					}
@@ -278,13 +306,16 @@ export function ReviewStageTile({
 						withheldLabel={REVIEW_FIGURE_WITHHELD}
 						span={{ from: overview.from, to: overview.to }}
 						name={stage.title}
+						showAxis={showAxis}
 						fill={VOLUME_FILL}
 						previous={comparison}
 						selected={selected}
 						onSelect={onSelect}
 					/>
 				</OutcomeMix>
-				{stage.note !== undefined && <p className={cn("mt-3", OVERVIEW_TYPE.note)}>{stage.note}</p>}
+				{!calendar && stage.note !== undefined && (
+					<p className={cn("mt-2", OVERVIEW_TYPE.note)}>{stage.note}</p>
+				)}
 			</CardContent>
 		</>
 	);

@@ -57,13 +57,13 @@ const meta = preview.meta({
 	argTypes: { state: { control: false } },
 });
 
-/** Nothing waits or runs: quiet zeroes, no oldest wait, one calm line. No row and no link. */
+/** Nothing waits or runs: one line replaces the counts. No row and no link. */
 export const Idle = meta.story({
 	args: { state: { status: "ready", queue: idleReviewQueue } },
 	play: async ({ canvas }) => {
 		const now = canvas.getByRole("region", { name: "The queue" });
 		await expect(now).toHaveTextContent("Nothing waits or runs.");
-		await expect(figuresOf(canvas)).toEqual(["waiting: 0", "running: 0", "on hold for budget: 0"]);
+		await expect(canvas.queryByLabelText("Queue now")).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "First in the queue" })).toBeNull();
 		await expect(canvas.queryByRole("link", { name: /^See all/u })).toBeNull();
 		await expect(now.querySelector(".lucide-triangle-alert")).toBeNull();
@@ -111,7 +111,7 @@ export const Busy = meta.story({
 			within(canvas.getByRole("table", { name: "First in the queue" }))
 				.getAllByRole("columnheader")
 				.map((head) => head.textContent),
-		).toEqual(["Work", "State", "Since / Waited"]);
+		).toEqual(["Work", "State", "Elapsed"]);
 		await expect(rows[0]).toHaveTextContent(/#1423.*Running3 min/u);
 		await expect(rows[2]).toHaveTextContent(/#1431.*Waiting4 min/u);
 		const lefts = (column: number) =>

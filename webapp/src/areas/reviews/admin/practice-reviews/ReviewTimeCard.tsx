@@ -48,7 +48,7 @@ export interface ReviewTimeCardProps {
  * The right part of the Queue card, under the range's name: how long a typical review took, the
  * median of whole reviews, from the moment on the work that started each, or its request, until its
  * comment was posted on the work, and under it the same time as one bar split into the stages a
- * review's trace names, Until asked, Queue, Preparation, Execution and To developer, with the
+ * review's trace names, Before request, Queue, Preparation, Reviewing and Posting, with the
  * unsplit Run of older reviews where the range has some, each as wide as its share of the reviews'
  * total time, with a legend of that share of the median, so the parts add up to it. Then how many
  * reviews of the range finished, opening them. Where no time to a comment on the work was measured, as in a
@@ -95,16 +95,14 @@ export function ReviewTimeCard({
 		);
 	}
 	const timing = state.status === "ready" ? state.timing : undefined;
+	const info = (
+		<InfoTip label="About review time">
+			<InfoLines lines={timeInfo(timing, showCommentTimes)} />
+		</InfoTip>
+	);
 	return (
 		<div role="region" aria-label="Review time" className="flex flex-col gap-3">
-			<FigureCaption
-				icon={TimerIcon}
-				info={
-					<InfoTip label="About review time">
-						<InfoLines lines={timeInfo(timing, showCommentTimes)} />
-					</InfoTip>
-				}
-			>
+			<FigureCaption icon={TimerIcon} info={info}>
 				{label}
 			</FigureCaption>
 			{body}
@@ -162,17 +160,13 @@ function timeInfo(timing: ReviewTiming | undefined, showCommentTimes: boolean) {
 	];
 }
 
-/**
- * Each stage's shade of the bar: one quiet tone in four strengths, neighbours apart, so the bar is
- * calm in both themes and the gap between two parts still shows where one ends.
- */
 const STAGE_SHADES: Record<ReviewStage, string> = {
-	asked: "bg-muted-foreground/30",
-	queue: "bg-muted-foreground/60",
-	preparation: "bg-muted-foreground/40",
-	execution: "bg-muted-foreground",
-	run: "bg-muted-foreground/70",
-	delivery: "bg-muted-foreground/45",
+	asked: "bg-chart-3/20",
+	queue: "bg-chart-3/40",
+	preparation: "bg-chart-3/65",
+	execution: "bg-chart-3",
+	run: "bg-chart-3/80",
+	delivery: "bg-chart-3/50",
 };
 
 /**
@@ -259,9 +253,7 @@ function TimeFigures({
 			<p className="flex flex-wrap items-baseline gap-x-1.5">
 				<span className={OVERVIEW_TYPE.hero}>{durationText(typical.timing.medianSeconds)}</span>
 				<span className={OVERVIEW_TYPE.heroNoun}>
-					{typical.until === "comment"
-						? "median, start to comment"
-						: "median, start to end of review"}
+					{typical.until === "comment" ? "median time to first comment" : "median time to finish"}
 				</span>
 			</p>
 			<StageBar typical={typical} />

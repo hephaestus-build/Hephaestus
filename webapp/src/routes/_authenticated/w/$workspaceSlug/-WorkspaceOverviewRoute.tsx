@@ -42,6 +42,7 @@ import { supportsPracticeFeedback } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
+import { isScmProvider } from "@/lib/provider/provider-terms";
 import { useSearchState } from "@/lib/search-params";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -120,6 +121,10 @@ function OverviewDetails(
 	);
 	const catalog = useQuery(getIntegrationCatalogOptions({ path }));
 	const entries = catalog.isError ? [] : (catalog.data ?? []);
+	const providers = entries
+		.filter((entry) => liveConnectionId(entry) !== undefined)
+		.map(({ kind }) => kind)
+		.filter(isScmProvider);
 	const syncs = useQueries({
 		queries: entries.map((entry) => {
 			const connectionId = liveConnectionId(entry);
@@ -227,6 +232,7 @@ function OverviewDetails(
 				}
 				reviewActivity={
 					<WorkspaceReviewActivity
+						provider={providers.length === 1 ? providers[0] : undefined}
 						feedbackSupported={feedbackSupported}
 						workspaceSlug={workspaceSlug}
 						range={range}

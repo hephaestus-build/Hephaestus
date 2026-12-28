@@ -108,7 +108,16 @@ export function ReviewQueueNow({
 		);
 	}
 	return (
-		<div role="region" aria-label="The queue" className="flex flex-col gap-3">
+		<div
+			role="region"
+			aria-label="The queue"
+			className={cn(
+				"flex gap-3",
+				state.status === "ready" && queueTotal(state.queue) === 0
+					? "flex-wrap items-center"
+					: "flex-col",
+			)}
+		>
 			<FigureCaption
 				icon={ListOrderedIcon}
 				info={
@@ -150,7 +159,7 @@ const QUEUE_INFO: readonly InfoLine[] = [
 		text: "is how long the first waiting review has waited; from 30 minutes it is marked. It opens that review while the review is among the first in line. It is left out while nothing waits.",
 	},
 	{
-		term: "Since / Waited",
+		term: "Elapsed",
 		text: "is how long a review has run or waited. For a review on hold, it counts from its request.",
 	},
 ];
@@ -216,7 +225,7 @@ function QueueFigures({
 	}
 	return (
 		<>
-			<FigureRow label="Queue now" figures={figures} />
+			{total > 0 && <FigureRow label="Queue now" figures={figures} />}
 			{total === 0 && <p className={OVERVIEW_TYPE.empty}>Nothing waits or runs.</p>}
 			{rows.length > 0 && <QueueTable queue={queue} rows={rows} openReview={openReview} />}
 			{total > rows.length && (
@@ -331,7 +340,7 @@ function QueueTable({
 						State
 					</TableHead>
 					<TableHead scope="col" className={cn(QUEUE_HEAD, "text-right")}>
-						Since / Waited
+						Elapsed
 					</TableHead>
 				</TableRow>
 			</TableHeader>

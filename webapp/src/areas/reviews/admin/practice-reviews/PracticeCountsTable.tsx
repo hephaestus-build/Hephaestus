@@ -19,6 +19,7 @@ import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Badge } from "@/components/ui/badge";
 import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { formatNumber } from "@/lib/numbers";
 import {
 	exactCount,
 	REVIEW_FIGURE_WITHHELD,
@@ -286,7 +287,7 @@ export function PracticeCountsTable({
 					footer={
 						<>
 							{notes.length > 0 && <TotalsNotes notes={notes} />}
-							<StackedColumnInfo />
+							<CountInfo stacked />
 						</>
 					}
 					stale={state.status === "ready" && state.stale}
@@ -308,12 +309,10 @@ function Count({ value, of }: { value: ShownSum; of?: ShownSum }) {
 		return <span className={cn("whitespace-normal", OVERVIEW_TYPE.meta)}>{sumText(value)}</span>;
 	}
 	const whole = of === undefined ? undefined : exactCount(of);
+	const amount = formatNumber(value.count);
 	return (
-		<span className={cn(value.count === 0 && "text-muted-foreground")}>
-			{value.count}
-			{whole !== undefined && whole > 0 && (
-				<span className="text-muted-foreground"> of {whole}</span>
-			)}
+		<span className={cn("whitespace-nowrap", value.count === 0 && "text-muted-foreground")}>
+			{whole !== undefined && whole > 0 ? `${amount} of ${formatNumber(whole)}` : amount}
 		</span>
 	);
 }
@@ -360,12 +359,14 @@ export function CountCells({
 	className,
 	links,
 	met,
+	compact = false,
 	showFeedback = true,
 	compactOutcomes = false,
 }: Pick<PracticeTotals, "results" | "feedback"> & {
 	className?: string;
 	links?: CountLinks;
 	met?: ShownSum;
+	compact?: boolean;
 	showFeedback?: boolean;
 	compactOutcomes?: boolean;
 }) {
@@ -388,7 +389,7 @@ export function CountCells({
 		cells.push([DELIVERED, feedback.delivered, feedback.composed]);
 	}
 	const drawn = cells.map(([label, value, of]) => {
-		const count = <Count value={value} of={of} />;
+		const count = <Count value={value} of={compact && label !== DELIVERED ? undefined : of} />;
 		return (
 			<TableCell
 				key={label}
@@ -397,14 +398,18 @@ export function CountCells({
 				className={cn(
 					COUNT_CELL,
 					compactOutcomes &&
-						[MET, NOT_MET, DOES_NOT_APPLY, COULD_NOT_DETERMINE].includes(label) &&
+						([MET, NOT_MET, DOES_NOT_APPLY, COULD_NOT_DETERMINE].includes(label) ||
+							(label !== "Results" &&
+								value.count === 0 &&
+								value.missing === 0 &&
+								(label !== DELIVERED || (of?.count ?? 0) === 0))) &&
 						"@max-2xl:hidden!",
 					className,
 				)}
 			>
 				{links && value.missing === 0 ? (
 					<InlineLink
-						tone="count"
+						tone={compact ? "inherit" : "count"}
 						render={
 							<ReviewListLink
 								workspaceSlug={links.workspaceSlug}
@@ -472,11 +477,21 @@ function TotalsNotes({ notes }: { notes: readonly string[] }) {
  * Every column's (i) in one, for the stacked layout: there the heads are hidden, so their (i)
  * cannot be reached, and the thresholds behind a marker are only said there.
  */
-function StackedColumnInfo() {
-	const label = "How the counts are reached";
+export function CountInfo({
+	stacked = false,
+	showFeedback = true,
+}: {
+	stacked?: boolean;
+	showFeedback?: boolean;
+}) {
+	const label = "How we count results";
 	return (
 		<div
-			className={cn("flex items-center gap-1 border-t px-3 py-2 @2xl:hidden", OVERVIEW_TYPE.note)}
+			className={cn(
+				"flex items-center gap-1 border-t px-3 py-2",
+				stacked && "@2xl:hidden",
+				OVERVIEW_TYPE.note,
+			)}
 		>
 			{label}
 			<InfoTip label={label}>
@@ -487,7 +502,7 @@ function StackedColumnInfo() {
 						{ term: DOES_NOT_APPLY, text: COLUMN_INFO.doesNotApply },
 						{ term: COULD_NOT_DETERMINE, text: COLUMN_INFO.couldNotDetermine },
 						{ term: MARKED_INCORRECT.label, text: COLUMN_INFO.markedIncorrect },
-						{ term: DELIVERED, text: COLUMN_INFO.feedbackDelivered },
+						...(showFeedback ? [{ term: DELIVERED, text: COLUMN_INFO.feedbackDelivered }] : []),
 					]}
 				/>
 			</InfoTip>

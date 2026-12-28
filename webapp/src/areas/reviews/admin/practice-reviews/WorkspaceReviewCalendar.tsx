@@ -1,9 +1,10 @@
 import { useState } from "react";
+import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import { cn } from "cn";
 import type { ReviewBucket, ReviewOverview } from "@/api/types.gen";
 import { utcBucketLabel, utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Select,
@@ -32,9 +33,11 @@ type CalendarProps = Pick<
 	"state" | "previous" | "previousName" | "scope" | "stages"
 > & {
 	workspaceSlug: string;
+	provider?: ProviderType;
 };
 
 export function WorkspaceReviewCalendar({
+	provider,
 	state,
 	previous,
 	previousName,
@@ -57,16 +60,40 @@ export function WorkspaceReviewCalendar({
 		<div className="@container">
 			<Card size="sm">
 				<CardHeader>
-					<CardTitle>Review calendar</CardTitle>
-					{comparison !== undefined && (
-						<p className={OVERVIEW_TYPE.note}>
-							Solid bars show this period. Outlined bars show {previousName}.
-						</p>
+					<div className="flex flex-wrap items-center justify-between gap-3">
+						<div className="space-y-1">
+							<CardTitle>Review calendar</CardTitle>
+							{comparison !== undefined && (
+								<p className={OVERVIEW_TYPE.note}>
+									<span className="mr-1 inline-block size-2 rounded-sm bg-muted-foreground" /> This
+									period{" "}
+									<span className="mx-1 inline-block h-px w-3 bg-muted-foreground/70 align-middle" />{" "}
+									{previousName}
+								</p>
+							)}
+						</div>
+						{!busy && overview && selected && (
+							<CalendarCases
+								overview={overview}
+								selected={selected}
+								stages={shown}
+								workspaceSlug={workspaceSlug}
+								onSelect={setPicked}
+							/>
+						)}
+					</div>
+					{overview && !busy && shown.some(({ key }) => key === "reviews") && (
+						<WorkKinds
+							counts={overview.workKinds}
+							provider={provider}
+							scope={scope}
+							workspaceSlug={workspaceSlug}
+						/>
 					)}
 				</CardHeader>
 				<ul aria-busy={busy || undefined} aria-label="Review activity by date" className="divide-y">
 					{shown.map((stage) => (
-						<li key={stage.key} className="py-4">
+						<li key={stage.key} className="space-y-2 py-4 first:pt-0 last:pb-0">
 							{overview === undefined ? (
 								<StageSkeleton />
 							) : (
@@ -79,32 +106,15 @@ export function WorkspaceReviewCalendar({
 									scope={scope}
 									workspaceSlug={busy ? undefined : workspaceSlug}
 									calendar
+									showAxis={stage === shown.at(-1)}
 									comparison={comparison?.map(stage.perBucket)}
 									selected={selected?.start.getTime()}
 									onSelect={busy ? undefined : setPicked}
 								/>
 							)}
-							{stage.key === "reviews" && overview && !busy && (
-								<CardContent>
-									<WorkKinds
-										counts={overview.workKinds}
-										scope={scope}
-										workspaceSlug={workspaceSlug}
-									/>
-								</CardContent>
-							)}
 						</li>
 					))}
 				</ul>
-				{!busy && overview && selected && (
-					<CalendarCases
-						overview={overview}
-						selected={selected}
-						stages={shown}
-						workspaceSlug={workspaceSlug}
-						onSelect={setPicked}
-					/>
-				)}
 			</Card>
 			{busy && <span className="sr-only">Loading what the reviews did</span>}
 		</div>
@@ -162,7 +172,7 @@ function CalendarCases({
 		label: utcBucketLabel(start, overview.bucket, overview),
 	}));
 	return (
-		<CardContent className="space-y-3">
+		<div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
 			<Select
 				value={String(selected.start.getTime())}
 				items={dates}
@@ -183,18 +193,18 @@ function CalendarCases({
 					))}
 				</SelectContent>
 			</Select>
-			<dl className="grid grid-cols-1 gap-2 sm:grid-cols-3" aria-live="polite">
+			<dl className="flex flex-wrap gap-x-4 gap-y-1" aria-live="polite">
 				{stages.map((stage) => {
 					const count = stage.perBucket(selected);
 					return (
-						<div key={stage.key}>
-							<dt className={OVERVIEW_TYPE.label}>{stage.title}</dt>
-							<dd className={OVERVIEW_TYPE.value}>
+						<div key={stage.key} className="flex gap-1">
+							<dt className={count === null ? OVERVIEW_TYPE.label : "sr-only"}>{stage.title}</dt>
+							<dd className={count === null ? OVERVIEW_TYPE.none : OVERVIEW_TYPE.value}>
 								{count === null ? (
 									REVIEW_FIGURE_WITHHELD
 								) : (
 									<InlineLink
-										tone="count"
+										tone="action"
 										aria-label={`${count} ${stage.noun(count)} for the selected date`}
 										render={
 											<ReviewListLink
@@ -211,16 +221,18 @@ function CalendarCases({
 					);
 				})}
 			</dl>
-		</CardContent>
+		</div>
 	);
 }
 
 function WorkKinds({
+	provider,
 	counts,
 	scope,
 	workspaceSlug,
 }: {
 	counts: Record<string, number>;
+	provider?: ProviderType;
 	scope: OutcomeScope;
 	workspaceSlug?: string;
 }) {
@@ -231,10 +243,10 @@ function WorkKinds({
 	return (
 		<ul
 			aria-label="Reviews by kind of work"
-			className={cn("mt-3 flex flex-wrap gap-x-4 gap-y-1", OVERVIEW_TYPE.note)}
+			className={cn("flex flex-wrap gap-x-4 gap-y-1", OVERVIEW_TYPE.note)}
 		>
 			{kinds.map(([kind, count]) => {
-				const label = `${count} ${count === 1 ? "review" : "reviews"} of ${itemKindNoun(kind, 2)}`;
+				const label = `${count} ${itemKindNoun(kind, count, provider)}`;
 				return (
 					<li key={kind}>
 						{workspaceSlug !== undefined && isKnownItemKind(kind) ? (

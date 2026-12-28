@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { CircleCheck } from "lucide-react";
 import { type ReactElement, useId } from "react";
 import { Section } from "@/components/patterns/page/Section";
 import { useSectionOpen } from "@/components/patterns/page/section-folds";
@@ -98,10 +99,18 @@ export function WorkspaceSetupSummary({
 		state.status === "ready" ? (preferenceKey ?? `setup-details:${workspaceSlug}`) : undefined,
 		{ defaultOpen: !complete },
 	);
-	const overviewTitle = complete ? "Workspace setup complete" : "Set up this workspace";
+	const overviewTitle = complete ? (
+		<span className="inline-flex items-center gap-1 text-muted-foreground">
+			<CircleCheck className="size-4" aria-hidden />
+			Setup complete
+		</span>
+	) : (
+		"Set up this workspace"
+	);
 	return (
 		<Section
-			size="lg"
+			size={overview && complete ? "sm" : "lg"}
+			className={overview && complete && open ? "w-full" : undefined}
 			title={overview ? overviewTitle : "Setup details"}
 			id={id}
 			fold={{ open, onOpenChange }}

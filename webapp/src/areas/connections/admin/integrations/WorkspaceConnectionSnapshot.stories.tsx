@@ -42,7 +42,7 @@ const meta = preview.meta({
 export const Synced = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Last synced/u)).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Open GitHub" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /GitHub.*Last synced/u })).toHaveAttribute(
 			"href",
 			"/w/acme/admin/integrations/scm",
 		);

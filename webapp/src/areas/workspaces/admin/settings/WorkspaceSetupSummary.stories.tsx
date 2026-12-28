@@ -394,3 +394,15 @@ export const RetryPending = meta.story({
 		);
 	},
 });
+
+export const CompletedOverview = meta.story({
+	args: { workspaceSlug: "ase-complete", overview: true },
+	play: async ({ canvas, userEvent }) => {
+		const status = canvas.getByRole("button", { name: "Setup complete" });
+		await expect(status).toHaveAttribute("aria-expanded", "false");
+		await userEvent.click(status);
+		await expect(canvas.getByRole("link", { name: "Repositories" })).toBeVisible();
+		await userEvent.click(status);
+		await expect(status).toHaveAttribute("aria-expanded", "false");
+	},
+});

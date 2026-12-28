@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
+import { InlineLink } from "@/components/ui/inline-link";
 
 import type {
 	ConnectionSyncStatus,
@@ -45,16 +47,26 @@ export function WorkspaceConnectionSnapshot({
 	view: PanelState<{ connections: readonly ConnectionSnapshot[] }>;
 	noticeTools?: readonly IntegrationKind[];
 }) {
-	const integrations = workspaceAdminEntries({ workspaceSlug, isOwner: false })
-		.flatMap(({ pages }) => pages)
-		.find(({ id }) => id === "integrations")?.link;
+	const entries = workspaceAdminEntries({ workspaceSlug, isOwner: false }).flatMap(
+		({ pages }) => pages,
+	);
+	const settings = entries.find(({ id }) => id === "workspace-settings")?.link;
+	const integrations = entries.find(({ id }) => id === "integrations")?.link;
 	return (
 		<Section
 			id="workspace-integrations"
-			title="Integrations"
+			title={
+				<InlineLink
+					tone="inherit"
+					className="inline-flex items-center"
+					render={<Link {...integrations} />}
+				>
+					Integrations <ChevronRight className="ml-1 size-4 text-muted-foreground" aria-hidden />
+				</InlineLink>
+			}
 			actions={
-				<Button size="sm" variant="outline" render={<Link {...integrations} />}>
-					Open integrations
+				<Button size="sm" variant="ghost" render={<Link {...settings} hash="connection-notices" />}>
+					Connection notices
 				</Button>
 			}
 		>
@@ -88,79 +100,89 @@ export function WorkspaceConnectionSnapshot({
 									entry.displayName,
 									entry.noActionReason === "NOT_ENABLED",
 								);
-							const syncHealth = status?.activeJob == null ? status?.health : "SYNCING";
-							const eventsOnly =
-								status?.backfillSupported === false &&
-								status.lastEventProcessedAt !== undefined &&
-								status.lastSuccessfulSyncAt === undefined;
-							const health = problem === undefined ? syncHealth : "DEGRADED";
+							const health = problem === undefined ? visibleHealth(status) : undefined;
+							const link =
+								detail === undefined ? (
+									<Link {...integrations} />
+								) : (
+									<Link to={detail} params={{ workspaceSlug }} />
+								);
 							const repair = repairLinkLabel(entry.problem, entry.kind, entry.displayName);
+							const separateAction = sync?.status === "error" || repair !== undefined;
 							return (
-								<Item render={<li />} variant="row" key={entry.kind}>
-									<ItemContent>
-										<ItemTitle>{entry.displayName}</ItemTitle>
-										{problem && noticeTools?.includes(entry.kind) !== true && (
-											<ItemDescription>{problem.title}</ItemDescription>
-										)}
-										{status?.lastSuccessfulSyncAt && (
-											<ItemDescription>
-												Last synced <RelativeTime value={status.lastSuccessfulSyncAt} />
-											</ItemDescription>
-										)}
-										{status?.lastSuccessfulSyncAt === undefined && status?.lastEventProcessedAt && (
-											<ItemDescription>
-												Last event <RelativeTime value={status.lastEventProcessedAt} />
-											</ItemDescription>
-										)}
-										{status !== undefined &&
-											status.lastSuccessfulSyncAt === undefined &&
-											status.lastEventProcessedAt === undefined && (
-												<ItemDescription>No successful sync recorded</ItemDescription>
+								<li key={entry.kind}>
+									<Item render={separateAction ? undefined : link} variant="row">
+										<ItemContent>
+											<ItemTitle>{entry.displayName}</ItemTitle>
+											{problem && noticeTools?.includes(entry.kind) !== true && (
+												<ItemDescription>{problem.title}</ItemDescription>
 											)}
-										{sync === undefined && entry.connectionState === "ACTIVE" && (
-											<ItemDescription>Sync status unknown</ItemDescription>
-										)}
-										{sync === undefined &&
-											entry.connectionState !== "ACTIVE" &&
-											entry.problem == null && <ItemDescription>Not connected</ItemDescription>}
-										{sync?.status === "loading" && (
-											<ItemDescription>Checking sync status</ItemDescription>
-										)}
-										{sync?.status === "error" && (
-											<QueryErrorAlert
-												title="We could not check sync status"
-												error={sync.error}
-												onRetry={sync.onRetry}
-												pending={sync.pending}
-											/>
-										)}
-									</ItemContent>
-									<ItemActions className="flex-wrap justify-end">
-										{health !== undefined && !(eventsOnly && health === "HEALTHY") && (
-											<WorkspaceConnectionHealthBadge
-												health={health}
-												synced={status?.lastSuccessfulSyncAt != null}
-											/>
-										)}
-										<Button
-											size="sm"
-											variant="ghost"
-											render={
-												detail === undefined ? (
-													<Link {...integrations} />
-												) : (
-													<Link to={detail} params={{ workspaceSlug }} />
-												)
-											}
-										>
-											{repair ?? `Open ${entry.displayName}`}
-										</Button>
-									</ItemActions>
-								</Item>
+											{status?.lastSuccessfulSyncAt && (
+												<ItemDescription>
+													Last synced{" "}
+													<RelativeTime tooltip={false} value={status.lastSuccessfulSyncAt} />
+												</ItemDescription>
+											)}
+											{status?.lastSuccessfulSyncAt === undefined &&
+												status?.lastEventProcessedAt && (
+													<ItemDescription>
+														Last event{" "}
+														<RelativeTime tooltip={false} value={status.lastEventProcessedAt} />
+													</ItemDescription>
+												)}
+											{status !== undefined &&
+												status.lastSuccessfulSyncAt === undefined &&
+												status.lastEventProcessedAt === undefined && (
+													<ItemDescription>No successful sync recorded</ItemDescription>
+												)}
+											{sync === undefined && entry.connectionState === "ACTIVE" && (
+												<ItemDescription>Sync status unknown</ItemDescription>
+											)}
+											{sync === undefined &&
+												entry.connectionState !== "ACTIVE" &&
+												entry.problem == null && <ItemDescription>Not connected</ItemDescription>}
+											{sync?.status === "loading" && (
+												<ItemDescription>Checking sync status</ItemDescription>
+											)}
+											{sync?.status === "error" && (
+												<QueryErrorAlert
+													title="We could not check sync status"
+													error={sync.error}
+													onRetry={sync.onRetry}
+													pending={sync.pending}
+												/>
+											)}
+										</ItemContent>
+										<ItemActions className="flex-wrap justify-end">
+											{health !== undefined && (
+												<WorkspaceConnectionHealthBadge
+													health={health}
+													synced={status?.lastSuccessfulSyncAt != null}
+												/>
+											)}
+											{separateAction ? (
+												<Button size="sm" variant="outline" render={link}>
+													{repair ?? `Open ${entry.displayName}`}
+												</Button>
+											) : (
+												<ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+											)}
+										</ItemActions>
+									</Item>
+								</li>
 							);
 						})}
 					</ItemGroup>
 				))}
 		</Section>
 	);
+}
+
+function visibleHealth(status: ConnectionSyncStatus | undefined) {
+	const health = status?.activeJob == null ? status?.health : "SYNCING";
+	const eventsOnly =
+		status?.backfillSupported === false &&
+		status.lastEventProcessedAt !== undefined &&
+		status.lastSuccessfulSyncAt === undefined;
+	return eventsOnly && health === "HEALTHY" ? undefined : health;
 }

@@ -8,6 +8,7 @@ import {
 } from "@/components/practice-vocabulary/OutcomeStrip";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatNumber } from "@/lib/numbers";
 import { exactCount, type ShownSum, sumText } from "@/lib/small-counts";
 
 import { OVERVIEW_TYPE } from "./overview-type-scale";
@@ -40,6 +41,8 @@ export interface OutcomeMixProps {
 	noun: (total: number) => string;
 	totalLink?: ReactElement;
 	sideBySide?: boolean;
+	info?: ReactNode;
+	heading?: ReactNode;
 	/** The legend's accessible name. */
 	label: string;
 	/**
@@ -67,10 +70,10 @@ function Total({ total, noun, totalLink }: Pick<OutcomeMixProps, "total" | "noun
 	}
 	const exact = exactCount(total);
 	const figure = (
-		<span className="inline-flex items-baseline gap-1.5">
+		<span className="inline-flex flex-wrap items-baseline gap-x-1.5">
 			{exact === undefined && <span className={OVERVIEW_TYPE.heroNoun}>At least </span>}
 			<span className={cn(OVERVIEW_TYPE.hero, exact === 0 && "text-muted-foreground")}>
-				{total.count}
+				{formatNumber(total.count)}
 			</span>{" "}
 			<span className={OVERVIEW_TYPE.heroNoun}>{noun(total.count)}</span>
 		</span>
@@ -78,7 +81,7 @@ function Total({ total, noun, totalLink }: Pick<OutcomeMixProps, "total" | "noun
 	return (
 		<p className="flex items-baseline gap-1.5">
 			{totalLink !== undefined && exact !== undefined ? (
-				<InlineLink render={totalLink} tone="count">
+				<InlineLink render={totalLink} tone="inherit">
 					{figure}
 				</InlineLink>
 			) : (
@@ -96,6 +99,8 @@ export function OutcomeMix({
 	noun,
 	totalLink,
 	sideBySide = false,
+	info,
+	heading,
 	label,
 	delta,
 	children,
@@ -107,9 +112,13 @@ export function OutcomeMix({
 		flags?.slots.filter(({ count, missing }) => count > 0 || (missing ?? 0) > 0) ?? [];
 	const legend = slots.map((slot) => legendSlot(workspaceSlug, slot));
 	const timeline = (
-		<div className="space-y-3">
-			<div className="space-y-1">
-				<Total total={total} noun={noun} totalLink={totalLink} />
+		<div className={cn(sideBySide ? "@2xl:contents" : "space-y-3")}>
+			<div className={cn("space-y-1", sideBySide && "@2xl:pt-4")}>
+				{heading != null && <div className="text-sm font-semibold">{heading}</div>}
+				<div className="flex items-center gap-1">
+					<Total total={total} noun={noun} totalLink={totalLink} />
+					{info}
+				</div>
 				{delta === null && <Skeleton className="h-4 w-40" />}
 				{typeof delta === "string" && <p className={OVERVIEW_TYPE.aside}>{delta}</p>}
 			</div>
@@ -117,29 +126,32 @@ export function OutcomeMix({
 		</div>
 	);
 	const distribution = (
-		<OutcomeStrip
-			slots={legend}
-			label={label}
-			afterLegend={
-				shownFlags.length === 0 && trailing === undefined ? undefined : (
-					<>
-						<OutcomeLegend
-							slots={shownFlags.map((slot) => legendSlot(workspaceSlug, slot))}
-							label={flags?.label ?? ""}
-							quiet
-							className="contents"
-						/>
-						{trailing}
-					</>
-				)
-			}
-		/>
+		<div className={sideBySide ? "@2xl:pt-4" : undefined}>
+			<OutcomeStrip
+				slots={legend}
+				label={label}
+				afterLegend={
+					shownFlags.length === 0 && trailing === undefined ? undefined : (
+						<>
+							<OutcomeLegend
+								slots={shownFlags.map((slot) => legendSlot(workspaceSlug, slot))}
+								label={flags?.label ?? ""}
+								quiet
+								className={sideBySide ? "w-full border-t pt-1" : "contents"}
+							/>
+							{trailing}
+						</>
+					)
+				}
+			/>
+		</div>
 	);
 	return (
 		<div
 			className={cn(
 				"grid gap-3",
-				sideBySide && "@3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @3xl:items-center @3xl:gap-6",
+				sideBySide &&
+					"@2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,2.4fr)_minmax(0,2.45fr)] @2xl:items-start @2xl:gap-4 @4xl:gap-6",
 			)}
 		>
 			{timeline}

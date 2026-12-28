@@ -1,15 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { CircleHelp, ClipboardCheck, PauseCircle, TriangleAlert } from "lucide-react";
+import { CircleHelp, PauseCircle, TriangleAlert } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import type { WorkspaceOverview } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { pageIcons } from "@/components/patterns/navigation/page-icons";
-import {
-	OverviewAttention,
-	OverviewDecisions,
-	OverviewStatus,
-} from "@/components/patterns/page/AdminOverview";
+import { OverviewAttention, OverviewStatus } from "@/components/patterns/page/AdminOverview";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -17,14 +13,7 @@ import { definitionFor, type StatusDefs } from "@/components/patterns/status/sta
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import {
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemGroup,
-	ItemMedia,
-	ItemTitle,
-} from "@/components/ui/item";
+
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { memberEntries } from "@/lib/commands/member-pages";
@@ -241,7 +230,7 @@ function overviewRows(
 			value: feedback && feedbackStatus(feedback, silentMode),
 		},
 		{
-			label: "Chat",
+			label: PAGE_LABELS["ask-hephaestus"],
 			page:
 				member && models?.chatReady === true && models.chatUnavailable !== true
 					? "ask-hephaestus"
@@ -533,8 +522,11 @@ export function WorkspaceOverviewPage({
 	const refreshFailed = state.status === "ready" && state.refreshFailed === true;
 	return (
 		<PageLayout>
-			<PageHeader title={PAGE_LABELS["workspace-overview"]} />
-			{setupOpen ? setupDetails : null}
+			<PageHeader
+				title={PAGE_LABELS["workspace-overview"]}
+				status={setupComplete ? setupDetails : undefined}
+			/>
+			{setupComplete ? null : setupDetails}
 			{state.status === "loading" && (
 				<div role="region" aria-label="Workspace overview" aria-busy="true" className="space-y-5">
 					<Skeleton className="h-20 w-full" aria-hidden />
@@ -573,6 +565,28 @@ export function WorkspaceOverviewPage({
 								settings={link("review-settings")}
 							/>
 						}
+						decisions={
+							updateCount > 0
+								? [
+										{
+											id: "practice-updates",
+											title:
+												updateCount === 1 ? (
+													<span>
+														Practice update · <strong>{updates?.name ?? "One practice"}</strong>
+													</span>
+												) : (
+													`${updateCount} catalog updates`
+												),
+											action: (
+												<Button variant="outline" size="sm" render={link("practice-updates")}>
+													{updateCount === 1 ? "Review update" : "Review updates"}
+												</Button>
+											),
+										},
+									]
+								: []
+						}
 						faults={[
 							...connectionFaults.map((fault) =>
 								repairConnection(fault, workspaceSlug, link("integrations")),
@@ -580,75 +594,46 @@ export function WorkspaceOverviewPage({
 							...workspaceFaults(overview).map((fault) => repairFault(fault, deliveryWindow, link)),
 						]}
 					/>
-					{updateCount > 0 && (
-						<OverviewDecisions>
-							<ItemGroup variant="outline" render={<ul />}>
-								<Item variant="row" render={<li />}>
-									<ItemMedia className="text-muted-foreground">
-										<ClipboardCheck aria-hidden />
-									</ItemMedia>
-									<ItemContent>
-										<ItemTitle>
-											{updateCount === 1 ? (
-												<>
-													Update of <em>{updates?.name ?? "a practice"}</em>
-												</>
-											) : (
-												`${updateCount} catalog updates`
-											)}
-										</ItemTitle>
-									</ItemContent>
-									<ItemActions>
-										<Button variant="outline" size="sm" render={link("practice-updates")}>
-											{updateCount === 1 ? "Review update" : "Review updates"}
-										</Button>
-									</ItemActions>
-								</Item>
-							</ItemGroup>
-						</OverviewDecisions>
-					)}
 					{reviewActivity}
-					{integrationStatus}
-					<InlineLink
-						tone="prose"
-						render={<Link {...links.get("workspace-settings")} hash="connection-notices" />}
-					>
-						See connection notices
-					</InlineLink>
-					{budgetStatus}
-					<OverviewStatus
-						rows={rows
-							.filter(
-								({ label }) =>
-									integrationStatus === undefined || label !== PAGE_LABELS.integrations,
-							)
-							.map(({ label, page, value, icon, issue }) => ({
-								id: label,
-								label,
-								icon,
-								link: link(page),
-								status:
-									value == null || issue ? (
-										<StatusBadge
-											def={overviewStatuses[value == null ? "unknown" : (issue ?? "unknown")]}
-											wrap
-										/>
-									) : undefined,
-								value: (
-									<>
-										{value ?? "Could not check"}
-										{label === "Feedback" && pause && (
+					<div className="@container">
+						<div className="grid items-start gap-6 @3xl:grid-cols-2">
+							{integrationStatus}
+							<OverviewStatus
+								title="Workspace settings"
+								rows={rows
+									.filter(
+										({ label }) =>
+											integrationStatus === undefined || label !== PAGE_LABELS.integrations,
+									)
+									.map(({ label, page, value, icon, issue }) => ({
+										id: label,
+										label,
+										icon,
+										link: link(page),
+										status:
+											value == null || issue ? (
+												<StatusBadge
+													def={overviewStatuses[value == null ? "unknown" : (issue ?? "unknown")]}
+													wrap
+												/>
+											) : undefined,
+										value: (
 											<>
-												{" "}
-												· {pause.by != null && <>by {pause.by} </>}
-												<RelativeTime value={pause.at} tooltip={false} />
+												{value ?? "Could not check"}
+												{label === "Feedback" && pause && (
+													<>
+														{" "}
+														· {pause.by != null && <>by {pause.by} </>}
+														<RelativeTime value={pause.at} tooltip={false} />
+													</>
+												)}
 											</>
-										)}
-									</>
-								),
-							}))}
-					/>
-					{setupOpen ? null : setupDetails}
+										),
+									}))}
+							/>
+						</div>
+					</div>
+					{budgetStatus}
 				</>
 			)}
 		</PageLayout>

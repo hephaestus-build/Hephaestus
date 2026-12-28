@@ -137,10 +137,14 @@ export const TestWorkspace = meta.story({
 	},
 });
 
-/** Nothing waits or runs: the figures are quiet and one line says so. */
+/** An empty queue takes one line. */
 export const Idle = meta.story({
 	args: {
 		queue: { status: "ready", queue: idleReviewQueue },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByLabelText("Queue now")).toBeNull();
+		await expect(canvas.getByText("Nothing waits or runs.")).toBeVisible();
 	},
 });
 

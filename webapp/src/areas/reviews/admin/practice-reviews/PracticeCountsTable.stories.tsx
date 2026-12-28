@@ -150,7 +150,7 @@ export const Default = meta.story({
 			"Tests name the behaviour",
 			"Product language",
 		]);
-		await expect(canvas.queryByText("Often could not determine")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Frequent “Could not determine”")).not.toBeInTheDocument();
 		// A practice that recorded nothing is not a row, and no line under the table counts it.
 		await expect(canvas.queryByText(/recorded nothing/u)).not.toBeInTheDocument();
 		await expect(
@@ -217,7 +217,7 @@ export const NeedsALookFirst = meta.story({
 		);
 		const threads = canvas.getByRole("row", { name: /Open threads/u });
 		await expect(
-			within(threads).getByText("Often could not determine").closest("[data-marker]"),
+			within(threads).getByText("Frequent “Could not determine”").closest("[data-marker]"),
 		).toHaveAttribute(
 			"title",
 			"Could not determine in 9 of 22 results. The review may lack the evidence to decide.",
