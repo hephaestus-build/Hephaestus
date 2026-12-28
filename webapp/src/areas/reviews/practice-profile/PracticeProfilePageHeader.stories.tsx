@@ -41,7 +41,7 @@ export const Default = meta.story({
 		const items = within(canvas.getByRole("list", { name: LEGEND })).getAllByRole("listitem");
 		await expect(items.map((item) => item.textContent)).toEqual([
 			"2Needs attention",
-			"3Mixed",
+			"3Mixed feedback",
 			"7Going well",
 			// "Nothing to report yet" and "Not reviewed" count as one.
 			"4No standing yet",

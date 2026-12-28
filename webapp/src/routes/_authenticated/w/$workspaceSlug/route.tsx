@@ -139,7 +139,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 			);
 		}
 		if (!hasText(fallbackSlug)) {
-			throw redirect({ to: "/", replace: true });
+			throw redirect({ to: "/home", replace: true });
 		}
 		throw redirect({
 			to: "/w/$workspaceSlug",

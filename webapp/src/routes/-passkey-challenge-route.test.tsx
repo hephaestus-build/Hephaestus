@@ -7,6 +7,7 @@ import { beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import { client } from "@/api/client.gen";
 import { getIntegrationCatalog, requestReview } from "@/api/sdk.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
+import { rememberStartPage } from "@/areas/mentor/home/start-page";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
@@ -537,7 +538,8 @@ it("keeps the developer on the challenge with a retry when the passkey prompt do
 	).toBe(false);
 });
 
-it("goes home instead of to another site after a confirmation", async () => {
+it("opens the saved start page instead of another site after a confirmation", async () => {
+	rememberStartPage(String(currentUser.id), "/w/acme/people", "");
 	serveUnverifiedAdministrator();
 	servePasskeys("one");
 	stubPasskeyPrompt();
@@ -549,9 +551,8 @@ it("goes home instead of to another site after a confirmation", async () => {
 		await screen.findByRole("button", { name: "Confirm with passkey" }, ROUTE_RENDER_WAIT),
 	);
 
-	// Home sends a member to their first workspace’s practice profile.
 	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/acme/practices"),
+		() => expect(router.state.location.pathname).toBe("/w/acme/people"),
 		ROUTE_RENDER_WAIT,
 	);
 });

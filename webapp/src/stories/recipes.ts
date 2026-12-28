@@ -7,7 +7,7 @@ export const workflows = [
 			[
 				"Understand practice feedback",
 				[
-					["Practices", "mentor-feedback-practiceprofilepage--default"],
+					["Home", "mentor-home-homepage--three-workspaces"],
 					["Evidence", "mentor-feedback-practicedetaillevel--selected-observation"],
 					["Discuss a reply", "mentor-conversation-conversationtimeline--reply-in-thread"],
 				],
@@ -178,8 +178,8 @@ export const recipes = [
 			{ label: "Empty", href: primitiveDocs(primitiveFile("Empty")) },
 			{ label: "Empty state", href: patternDocs("status", "EmptyState") },
 			{
-				label: "Practices",
-				href: "./?path=/docs/product-mentor-feedback-practiceprofilepage--docs",
+				label: "Home",
+				href: "./?path=/docs/product-mentor-home-homepage--docs",
 			},
 		],
 	},

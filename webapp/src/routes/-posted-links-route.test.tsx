@@ -24,7 +24,7 @@ interface PostedLink {
  * docs/admin/compatibility-policy.mdx § Posted links.
  */
 const POSTED_LINKS: readonly PostedLink[] = [
-	{ url: "/", heading: "Practices", search: {} },
+	{ url: "/", heading: "Home", search: {} },
 	{ url: "/w/acme", heading: "Practices", search: {} },
 	{ url: "/w/acme/feedback/101", heading: "Your feedback on this work", search: {} },
 	{ url: "/w/acme/conversation", heading: "Ask Hephaestus", search: {} },

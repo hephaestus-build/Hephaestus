@@ -199,8 +199,9 @@ public class PracticePageFeedbackService {
         var matches = search.new Matches(before == null, slug);
         var found = new ArrayList<HomeFeedbackPreviewDTO>();
         int batchSize = matches.summarize() ? 100 : limit;
+        var cursor = before;
         while (matches.summarize() || found.size() < limit) {
-            var batch = positions(workspaceId, accountId, before, false, batchSize);
+            var batch = positions(workspaceId, accountId, cursor, false, batchSize);
             if (batch.isEmpty()) break;
             var rows =
                     previews(
@@ -216,7 +217,7 @@ public class PracticePageFeedbackService {
                     .limit(limit - found.size())
                     .forEach(found::add);
             if (batch.size() < batchSize) break;
-            before = batch.getLast();
+            cursor = batch.getLast();
         }
         if (!matches.summarize()) return new HomePage(found, null);
         var references = items.items(workspaceId, matches.itemIds);

@@ -65,7 +65,7 @@ export const Default = meta.story({
 		await userEvent.click(help);
 		await expect(canvas.getByText(/later reviews of this work/u)).toBeVisible();
 		await expect(canvas.getByText(/unless you ask about it/u)).toBeVisible();
-		await expect(canvas.getByText(/unless something else closed it/u)).toBeVisible();
+		await expect(canvas.getByText(/unless another reason keeps it closed/u)).toBeVisible();
 		await userEvent.keyboard("{Enter}");
 		await expect(help).toHaveAttribute("aria-expanded", "false");
 		await expect(help).toHaveFocus();

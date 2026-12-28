@@ -76,7 +76,7 @@ describe("instance-admin route gate", () => {
 
 	it.each(adminUrls)("redirects a non-admin away from %s", async (url) => {
 		mockAppRole("APP_USER");
-		await expect(land(url)).resolves.toBe("/");
+		await expect(land(url)).resolves.toBe("/home");
 	});
 
 	it("admits an APP_ADMIN", async () => {
