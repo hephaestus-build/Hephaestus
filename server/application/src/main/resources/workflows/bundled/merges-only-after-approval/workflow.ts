@@ -1,4 +1,4 @@
-import { type Result, type WorkViews, work } from "@hephaestus/workflow";
+import { notRead, type Result, type WorkViews, work } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Merge only after someone else approved",
@@ -6,24 +6,31 @@ export const meta = {
 	models: [],
 };
 
-type Decision = Awaited<ReturnType<WorkViews["scm.pull_request"]["reviews"]>>["decisions"][number];
-
-const couldAffect = (time: number, prev: number) => !Number.isFinite(time) || !(time < prev);
+type Decision = NonNullable<
+	Awaited<ReturnType<WorkViews["scm.pull_request"]["reviews"]>>
+>["decisions"][number];
+const decisive = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED", "UNAPPROVED"]);
 
 function standing(decisions: Decision[], mergeTime: number) {
+	const eligible = decisions
+		.filter(({ state }) => decisive.has(state))
+		.map((decision) => ({ decision, time: Date.parse(decision.submittedAt ?? "") }))
+		.filter(({ time }) => !(time > mergeTime));
+	const together = Map.groupBy(eligible, ({ time }) => time);
 	let approval: Decision | undefined;
 	let request: Decision | undefined;
-	let withdrawal: Decision | undefined;
-	const rows = decisions.map((decision) => ({
-		decision,
-		time: Date.parse(decision.submittedAt ?? ""),
-	}));
-	const simultaneous = Map.groupBy(rows, ({ time }) => time);
-	const dated = rows.filter(({ time }) => time < mergeTime).toSorted((a, b) => a.time - b.time);
-	for (const { decision } of dated) {
-		if (decision.dismissed === true || decision.state === "DISMISSED") {
-			continue;
-		}
+	let withdrawn: Decision | undefined;
+	const uncertain = eligible.filter(
+		({ decision, time }) =>
+			!Number.isFinite(time) ||
+			time === mergeTime ||
+			decision.dismissed === true ||
+			decision.state === "DISMISSED" ||
+			together.get(time)?.some((row) => row.decision.state !== decision.state) === true,
+	);
+	for (const { decision } of eligible
+		.filter((row) => !uncertain.includes(row))
+		.toSorted((a, b) => a.time - b.time)) {
 		switch (decision.state) {
 			case "APPROVED": {
 				approval = decision;
@@ -31,14 +38,12 @@ function standing(decisions: Decision[], mergeTime: number) {
 				break;
 			}
 			case "CHANGES_REQUESTED": {
-				request = decision;
 				approval = undefined;
+				request = decision;
 				break;
 			}
 			case "UNAPPROVED": {
-				if (approval !== undefined) {
-					withdrawal = decision;
-				}
+				withdrawn = approval === undefined ? withdrawn : decision;
 				approval = undefined;
 				break;
 			}
@@ -47,46 +52,23 @@ function standing(decisions: Decision[], mergeTime: number) {
 			}
 		}
 	}
-	const approvalTime = Date.parse(approval?.submittedAt ?? "");
-	const requestTime = Date.parse(request?.submittedAt ?? "");
-	const ambiguous = rows.filter(
-		({ time, decision }) =>
-			!(time > mergeTime) &&
-			(decision.dismissed === true ||
-				decision.state === "DISMISSED" ||
-				!Number.isFinite(time) ||
-				time === mergeTime ||
-				simultaneous
-					.get(time)
-					?.some(
-						(row) =>
-							row.decision.state !== decision.state &&
-							["APPROVED", "CHANGES_REQUESTED", "DISMISSED", "UNAPPROVED"].includes(
-								row.decision.state,
-							),
-					) === true),
-	);
-	const possibleRequest = ambiguous.some(
+	const couldFollow = (time: number, decision?: Decision) =>
+		!(time < Date.parse(decision?.submittedAt ?? ""));
+	const mayBlock = uncertain.some(
 		({ decision, time }) =>
-			(decision.state === "CHANGES_REQUESTED" || decision.state === "DISMISSED") &&
-			couldAffect(time, approvalTime),
+			["CHANGES_REQUESTED", "DISMISSED"].includes(decision.state) && couldFollow(time, approval),
 	);
-	const requestMayBeLifted = ambiguous.some(
+	const mayLift = uncertain.some(
 		({ decision, time }) =>
-			(decision.state === "APPROVED" || decision.state === "DISMISSED") &&
-			couldAffect(time, requestTime),
+			["APPROVED", "DISMISSED"].includes(decision.state) && couldFollow(time, request),
 	);
-	const approvalUnknown = ambiguous.some(
-		({ decision, time }) =>
-			["APPROVED", "DISMISSED", "CHANGES_REQUESTED", "UNAPPROVED"].includes(decision.state) &&
-			couldAffect(time, approvalTime),
-	);
+	const approvalUnknown = uncertain.some(({ time }) => couldFollow(time, approval));
 	return {
 		approval: approvalUnknown ? undefined : approval,
-		request: requestMayBeLifted ? undefined : request,
-		possibleRequest: possibleRequest || (request !== undefined && requestMayBeLifted),
-		approvalUnknown,
-		withdrawal,
+		request: mayLift ? undefined : request,
+		mayBlock: mayBlock || (mayLift && request !== undefined),
+		unknown: approvalUnknown || mayLift,
+		withdrawn,
 	};
 }
 
@@ -100,60 +82,63 @@ export default async function review(): Promise<Result> {
 			evidence: [pr.evidence("state")],
 		};
 	}
+	await pr.commits();
 	const mergeTime = Date.parse(mergedAt ?? "");
-	const { decisions, captured, decisionHistoryComplete } = await pr.reviews();
+	const reviews = await pr
+		.reviews()
+		.catch(() => notRead("The captured review decisions could not be read."));
 	if (
+		reviews === null ||
 		(merged_by ?? "") === "" ||
 		(author ?? "") === "" ||
-		!Number.isFinite(mergeTime) ||
-		!captured
+		!Number.isFinite(mergeTime)
 	) {
-		throw new Error(
+		return notRead(
 			"The capture does not establish the author, merger, merge time, and review decisions.",
 		);
 	}
 
 	const merge = [pr.evidence("merged_at"), pr.evidence("merged_by")];
-	const people = Map.groupBy(
-		decisions.filter((d) => d.author !== author && !d.bot),
-		(d) => d.author,
-	);
 	const gitlab = /\/-\/merge_requests\/\d+(?:[/?#]|$)/u.test(pr_url);
-	const states = [...people].map(([reviewer, rows]) => ({
-		reviewer,
-		// GitLab only records a dismissal for an approval, while GitHub can omit the original state.
-		...standing(
-			rows.map((decision) =>
-				gitlab && decision.state === "DISMISSED"
-					? { ...decision, state: "APPROVED", dismissed: true }
-					: decision,
-			),
-			mergeTime,
-		),
-	}));
-	const blocked = states.find((s) => s.reviewer !== undefined && s.request !== undefined);
-	if (blocked?.request !== undefined && blocked.reviewer !== undefined) {
+	const decisions = reviews.decisions
+		.filter((decision) => !decision.bot && decision.author !== author)
+		.map((decision) =>
+			gitlab && decision.state === "DISMISSED"
+				? { ...decision, state: "APPROVED", dismissed: true }
+				: decision,
+		);
+	const people = Map.groupBy(
+		decisions.filter((decision) => (decision.author ?? "") !== ""),
+		(decision) => decision.author,
+	);
+	const states = [...people.values()].map((rows) => standing(rows, mergeTime));
+	const blocked = states.find((value) => value.request !== undefined)?.request;
+	if (blocked !== undefined) {
 		return {
 			outcome: "NOT_MET",
 			reason: "A request for changes still stood at the merge.",
 			problems: [
 				{
-					what: `The change merged while ${blocked.reviewer}’s request for changes still stood.`,
-					why: "The review record shows no approval by that reviewer after they requested changes and before the merge.",
+					evidence: [blocked.evidence, ...merge],
+					what: "The change merged with a standing request for changes.",
 					severity: "MAJOR",
-					evidence: [blocked.request.evidence, ...merge],
-					next: "Ask the reviewer to approve the reworked change before merging.",
 				},
 			],
 		};
 	}
-	const approved = states.find(
-		(s) => s.reviewer !== undefined && s.approval !== undefined,
-	)?.approval;
-	const possibleRequest = states.some(
-		(s) => s.possibleRequest || (s.reviewer === undefined && s.request !== undefined),
+	const unassigned = decisions.filter(
+		(decision) =>
+			(decision.author ?? "") === "" &&
+			decisive.has(decision.state) &&
+			!(Date.parse(decision.submittedAt ?? "") > mergeTime),
 	);
-	if (approved && !possibleRequest) {
+	const mayBlock =
+		states.some((value) => value.mayBlock) ||
+		unassigned.some(
+			({ state: decision }) => decision === "CHANGES_REQUESTED" || decision === "DISMISSED",
+		);
+	const approved = states.find((value) => value.approval !== undefined)?.approval;
+	if (approved !== undefined && !mayBlock) {
 		return {
 			outcome: "MET",
 			reason: "Another person’s approval stood at the merge.",
@@ -161,9 +146,10 @@ export default async function review(): Promise<Result> {
 		};
 	}
 	if (
-		possibleRequest ||
-		!decisionHistoryComplete ||
-		states.some((s) => s.approvalUnknown || s.approval !== undefined)
+		mayBlock ||
+		!reviews.decisionHistoryComplete ||
+		unassigned.length > 0 ||
+		states.some((value) => value.unknown)
 	) {
 		return {
 			outcome: "COULD_NOT_DETERMINE",
@@ -171,28 +157,23 @@ export default async function review(): Promise<Result> {
 			open: [
 				{
 					question: "Did another person’s approval stand without a request for changes?",
-					settledBy: "Dated review decisions and withdrawals through the merge.",
+					settledBy:
+						"Dated review decisions and withdrawals, with their accounts, through the merge.",
 				},
 			],
-			evidence: [...decisions.map((d) => d.evidence), ...merge],
+			evidence: merge,
 		};
 	}
-	const withdrawal = states.find(
-		(s) => s.reviewer !== undefined && s.withdrawal !== undefined,
-	)?.withdrawal;
+	const withdrawal = states.find((value) => value.withdrawn !== undefined)?.withdrawn;
 	return {
 		outcome: "NOT_MET",
 		reason: "The change merged without another person’s approval.",
 		problems: [
 			{
+				evidence: withdrawal === undefined ? merge : [withdrawal.evidence, ...merge],
 				what: "No approval by another person stood at the merge.",
-				why: "Approval gives another person a chance to check the work before it lands.",
-				severity: withdrawal ? "MAJOR" : "MINOR",
+				severity: withdrawal === undefined ? "MINOR" : "MAJOR",
 				missing: "An approval by another person before the merge.",
-				evidence: [
-					...(withdrawal ? [withdrawal.evidence] : decisions.map((d) => d.evidence)),
-					...merge,
-				],
 			},
 		],
 	};

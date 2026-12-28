@@ -1,45 +1,65 @@
-import { agent, judge, type Practice, result, work, z } from "@hephaestus/workflow";
+import {
+	decideEach,
+	type Practice,
+	problem,
+	type Result,
+	notRead,
+	work,
+	z,
+} from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Write informative commit subjects",
 	phases: [{ title: "Read each subject" }],
 };
 
-const report = z.object({
-	commits: z.array(z.object({ sha: z.string(), assessment: z.string().min(1) })),
-	result,
-});
+const verdict = z.discriminatedUnion("says", [
+	z.object({ says: z.literal("SPECIFIC") }),
+	z.object({ says: z.literal("VAGUE"), problem }),
+]);
 
-export default async function review({ practice }: { practice: Practice }) {
+export default async function review({ practice }: { practice: Practice }): Promise<Result> {
 	const pr = work.as("scm.pull_request");
-	const commits = await pr.commits();
-	if (!commits) {
-		throw new Error("The commit record is unavailable.");
-	}
+	const change = pr.record;
+	const commits = (await pr.commits()) ?? notRead("The commit record is unavailable.");
 	const authored = commits
 		.filter(
-			(commit) =>
-				commit.parents.length < 2 && !/^Merge (?:branch|pull request)\b/u.test(commit.message),
+			({ parents, message }) =>
+				parents.length < 2 && !/^Merge (?:branch|pull request)\b/u.test(message),
 		)
 		.map(({ sha, message, evidence }) => ({
 			sha,
 			subject: message.split(/\r?\n/u)[0] ?? "",
 			evidence,
 		}));
-	const facts = JSON.stringify({
-		change: pr.record,
-		commits: authored,
-	});
-	const assessment = await agent(`${judge(practice)}\nAssess each subject in order.`, {
-		phase: "Read each subject",
-		data: z.json().parse(JSON.parse(facts)),
-		schema: report,
-		check: (answer: z.output<typeof report>) => {
-			const seen = new Set(answer.commits.map(({ sha }) => sha));
-			return answer.commits.length !== authored.length || authored.some(({ sha }) => !seen.has(sha))
-				? "Assess each listed commit once."
-				: undefined;
+	if (authored.length === 0) {
+		return {
+			outcome: "DOES_NOT_APPLY",
+			reason: "The captured series contains no authored commit subjects.",
+			evidence: [change.evidence],
+		};
+	}
+	const checked = await decideEach(
+		`Decide whether each subject names a specific action and object.\n\n${practice.text}`,
+		authored,
+		{
+			phase: "Read each subject",
+			schema: verdict,
+			tools: false,
 		},
-	});
-	return assessment.result;
+	);
+	const problems = checked.flatMap(({ verdict: answer }) =>
+		answer.says === "VAGUE" ? [answer.problem] : [],
+	);
+	return problems.length > 0
+		? {
+				outcome: "NOT_MET",
+				reason: `${problems.length.toString()} of ${authored.length.toString()} commit subjects lack specific information.`,
+				problems,
+			}
+		: {
+				outcome: "MET",
+				reason: `All ${authored.length.toString()} commit subjects name a specific change.`,
+				evidence: authored.map((commit) => commit.evidence),
+			};
 }

@@ -1,87 +1,98 @@
 import {
 	agent,
+	decideEach,
 	evidence,
-	judge,
 	pipeline,
 	type Practice,
-	result,
+	problem,
+	type Result,
 	work,
 	z,
 } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Validate and escape untrusted input",
-	phases: [{ title: "Trace input" }, { title: "Test each trace" }, { title: "Judge" }],
+	phases: [{ title: "Find" }, { title: "Refute" }],
 };
 
-const traceSchema = z.object({
-	flows: z.array(
-		z.object({
-			input: z.string(),
-			operation: z.string(),
-			evidence: z.array(evidence).min(1),
-		}),
-	),
-});
-const verdicts = z.object({
-	verdicts: z.array(
-		z.object({
-			index: z.int().nonnegative(),
-			state: z.enum(["protected", "unprotected", "uncertain", "outside scope"]),
-			reason: z.string().min(1),
-			evidence: z.array(evidence).min(1),
-		}),
-	),
-});
+const flows = z.object({ flows: z.array(problem) });
+const verdict = z.discriminatedUnion("says", [
+	z.object({
+		says: z.enum(["SAFE", "NO_FLOW"]),
+		why: z.string().min(1),
+		evidence: z.array(evidence).min(1),
+	}),
+	z.object({ says: z.enum(["HOLDS", "UNSURE"]), why: z.string().min(1) }),
+]);
 
-export default async function review({ practice }: { practice: Practice }) {
+export default async function review({ practice }: { practice: Practice }): Promise<Result> {
 	const parts = await work.parts({ sources: ["scm.pull-request.diff"] });
-	const traces = await pipeline(
+	const passes = await pipeline(
 		parts,
 		async (part) =>
 			agent(
-				`Trace outside input to operations in the added lines where the input can change what the operation does.\n\n${practice.criteria}`,
+				`Trace outside input to operations in the added lines where that input can change what the operation does.\n\n${practice.text}`,
 				{
 					work: part,
-					schema: traceSchema,
-					phase: "Trace input",
+					schema: flows,
+					phase: "Find",
 					label: part.title,
-				},
-			),
-		async ({ flows }, part) => {
-			if (flows.length === 0) {
-				return [];
-			}
-			const assessment = await agent(
-				"Test each trace against the change. Look for an internal value, a safe API, or protection for this exact operation.",
-				{
-					work: part,
-					data: flows,
-					schema: verdicts,
-					phase: "Test each trace",
-					label: part.title,
-					check: ({ verdicts: assessments }: z.output<typeof verdicts>) => {
-						const seen = new Set(assessments.map(({ index }) => index));
-						return seen.size !== assessments.length ||
-							seen.size !== flows.length ||
-							flows.some((_, index) => !seen.has(index))
-							? "Give one assessment for each trace."
+					check: (answer) => {
+						const old = answer.flows.flatMap((flow, index) =>
+							flow.evidence.some((place) => place.added) ? [] : [index + 1],
+						);
+						return old.length > 0
+							? `Flow ${old.join(", ")} quotes no added line. Quote it too, or leave the flow out.`
 							: undefined;
 					},
 				},
-			);
-			return assessment.verdicts.map((verdict) => ({
-				...verdict,
-				flow: flows[verdict.index] ?? null,
-			}));
-		},
+			),
+		async (answer, part) =>
+			decideEach(
+				`Try to refute each trace. SAFE means outside input reaches the operation with protection for that operation. NO_FLOW means the value is internal or does not reach it.\n\n${practice.text}`,
+				// Optional fields in a problem are omitted when it is sent as data.
+				answer.flows.map(({ why, missing, ...flow }) => ({
+					...flow,
+					...(why === undefined ? {} : { why }),
+					...(missing === undefined ? {} : { missing }),
+				})),
+				{ work: part, schema: verdict, phase: "Refute", label: part.title },
+			),
 	);
-	return agent(
-		`${judge(practice)}\nDecide from the traces and their checks. Re-read the change where a trace remains uncertain.`,
-		{
-			data: traces.flat(),
-			schema: result,
-			phase: "Judge",
-		},
+	const checked = passes.flat();
+	const holds = checked.filter((finding) => finding.verdict.says === "HOLDS");
+	const open = checked.filter((finding) => finding.verdict.says === "UNSURE");
+	if (holds.length > 0) {
+		const stillOpen =
+			open.length > 0 ? ` Another ${open.length.toString()} could not be settled.` : "";
+		return {
+			reason: `${holds.length.toString()} of ${checked.length.toString()} traces show unprotected input.${stillOpen}`,
+			outcome: "NOT_MET",
+			problems: holds.map(({ item }) => item),
+		};
+	}
+	if (open.length > 0) {
+		return {
+			reason:
+				"The change leaves questions about where some values come from or how it protects them.",
+			outcome: "COULD_NOT_DETERMINE",
+			open: open.map(({ item, verdict: assessment }) => ({
+				question: `Does the change protect this value? ${item.what}`,
+				settledBy: assessment.why,
+			})),
+		};
+	}
+	const safe = checked.flatMap(({ verdict: assessment }) =>
+		assessment.says === "SAFE" ? assessment.evidence : [],
 	);
+	return safe.length > 0
+		? {
+				reason: "The change protects each value from outside before it reaches the operation.",
+				outcome: "MET",
+				evidence: safe,
+			}
+		: {
+				reason: "No added line lets outside input reach such an operation.",
+				outcome: "DOES_NOT_APPLY",
+			};
 }

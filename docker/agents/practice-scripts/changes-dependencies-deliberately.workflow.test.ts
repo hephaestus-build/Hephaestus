@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 
-import { dataOf, fixture, met, patch } from "./bundled-workflow-fixture.ts";
+import { dataOf, fixture, isNotRead, met, outcomes, patch } from "./bundled-workflow-fixture.ts";
 
 const run = fixture("changes-dependencies-deliberately");
 
@@ -35,4 +35,15 @@ void test("a workspace lockfile may cover a member package, but a sibling lockfi
 			return met;
 		},
 	});
+});
+
+void test("returns the scripted judgment and withholds it for a missing capture", async () => {
+	for (const outcome of outcomes) {
+		const { result } = await run({
+			records: { "commits.json": { commits: [] } },
+			reply: () => outcome,
+		});
+		assert.equal(result.outcome, outcome.outcome);
+	}
+	await assert.rejects(run({}), isNotRead);
 });

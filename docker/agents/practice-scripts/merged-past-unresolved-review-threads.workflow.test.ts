@@ -2,35 +2,65 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 
-import { after, before, checkAnswer, dataOf, fixture, met } from "./bundled-workflow-fixture.ts";
+import {
+	after,
+	before,
+	fixture,
+	isNotRead,
+	numbered,
+	outcomes,
+} from "./bundled-workflow-fixture.ts";
 
 const run = fixture("merged-past-unresolved-review-threads");
+const records = {
+	"review_threads.json": {
+		reviewDecisions: [],
+		threads: [
+			{ id: 2, state: "RESOLVED", createdAt: before, resolvedAt: after },
+			{ id: 3, state: "UNRESOLVED", createdAt: after },
+		],
+	},
+	"comments.json": [],
+	"general_comments.json": { comments: [] },
+};
 
 void test("a resolution one minute after merge leaves the old thread open at merge", async () => {
-	await run({
-		records: {
-			"review_threads.json": {
-				reviewDecisions: [],
-				threads: [
-					{ id: 2, state: "RESOLVED", createdAt: before, resolvedAt: after },
-					{ id: 3, state: "UNRESOLVED", createdAt: after },
-				],
+	for (const answer of outcomes.slice(0, 3)) {
+		const { result } = await run({
+			records,
+			reply(options) {
+				const expected = z.object({ status: z.string() });
+				const items = numbered(options);
+				assert.deepEqual(
+					items.map(({ item }) => expected.parse(item).status),
+					["open", "not opened"],
+				);
+				return {
+					verdicts: items.map(({ number }) => ({
+						number,
+						verdict: number === 1 ? answer : outcomes[3],
+					})),
+				};
 			},
-			"comments.json": [],
-			"general_comments.json": { comments: [] },
-		},
-		async reply(options) {
-			const { threads } = dataOf(
-				options,
-				z.object({ threads: z.array(z.object({ status: z.string() })) }),
-			);
-			assert.deepEqual(
-				threads.map(({ status }) => status),
-				["open", "not opened"],
-			);
-			const answer = { threads: [{ index: 0, assessment: "Open." }], result: met };
-			assert.equal(await checkAnswer(options, answer), "Assess each captured thread once.");
-			return { ...answer, threads: [...answer.threads, { index: 1, assessment: "Later." }] };
-		},
-	});
+		});
+		assert.equal(result.outcome, answer.outcome);
+	}
+});
+
+void test("unmerged changes need no review record and a cut record for a merge yields no result", async () => {
+	const { result } = await run({ metadata: { is_merged: false, state: "OPEN" } });
+	assert.equal(result.outcome, "DOES_NOT_APPLY");
+	await assert.rejects(
+		run({
+			records: {
+				...records,
+				"review_threads.json": {
+					truncated: true,
+					threads: [],
+					reviewDecisions: [{ author: "reed", state: "CHANGES_REQUESTED", submittedAt: before }],
+				},
+			},
+		}),
+		isNotRead,
+	);
 });
