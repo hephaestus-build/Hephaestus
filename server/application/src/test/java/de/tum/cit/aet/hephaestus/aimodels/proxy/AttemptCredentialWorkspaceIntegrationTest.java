@@ -29,10 +29,8 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
@@ -198,14 +196,6 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         var authority = mock(AgentRunAuthority.class);
         var reviewPermission = mock(ReviewPermission.class);
         when(reviewPermission.askHeld(any())).thenReturn(new ReviewPermission.May(Set.of()));
-        var ending = mock(ReviewEnd.class);
-        doAnswer(call -> {
-                    AgentRunFence fence = call.getArgument(1);
-                    assertThat(runs.end(fence, AgentRunStopReason.COMPLETED)).isEqualTo(AgentRuns.EndOutcome.ENDED);
-                    return null;
-                })
-                .when(ending)
-                .complete(any(), any());
         doNothing().when(reviewCopies).ensureAttemptFolder(any());
         doReturn(true).when(reviewCopies).vouchesForLiveAttempt(any(ResultAdmissionService.AdmissionIdentity.class));
         doReturn(Optional.of(UUID.randomUUID())).when(reviewCopies).completeReceipt(any());
@@ -218,7 +208,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                         mock(AttemptServerErrors.class),
                         reviewPermission),
                 beans.getBean(ReviewAnswers.class),
-                ending,
+                beans.getBean(ReviewEnd.class),
                 new ReviewAttemptCustody(runs));
         var application = new SpringApplication(GatewayApplication.class, LlmProxySecurityConfig.class);
         application.addInitializers(context -> {
