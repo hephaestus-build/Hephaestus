@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
@@ -41,22 +43,26 @@ class PracticePageWordsTest {
 
     @ParameterizedTest
     @CsvSource({
-        "AUTOMATIC, OFF, true, true",
-        ",          AUTOMATIC, true, true",
-        ",          OFF, true, false",
-        "OFF,       AUTOMATIC, true, false",
-        "ON_REQUEST, AUTOMATIC, true, false",
-        "AUTOMATIC, AUTOMATIC, false, false"
+        "AUTOMATIC,  OFF,       true,  false, true",
+        ",           AUTOMATIC, true,  false, true",
+        ",           OFF,       true,  false, false",
+        "OFF,        AUTOMATIC, true,  false, false",
+        "ON_REQUEST, AUTOMATIC, true,  false, false",
+        "AUTOMATIC,  AUTOMATIC, false, false, false",
+        ",           OFF,       true,  true,  true",
+        "OFF,        AUTOMATIC, true,  true,  true",
+        "ON_REQUEST, AUTOMATIC, true,  true,  true",
+        "AUTOMATIC,  AUTOMATIC, false, true,  false"
     })
-    void shouldShowACardWhileThePracticeSendsFeedbackToThePage(
-            @Nullable String chosen, FeedbackMode workspace, boolean inUse, boolean shown) {
+    void shouldShowDeliveredCardsAndAdmitNewCardsOnlyWhileSending(
+            @Nullable String chosen, FeedbackMode workspace, boolean inUse, boolean delivered, boolean shown) {
         var piece = Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .developerId(7L)
-                .state(FeedbackState.DELIVERED)
+                .state(delivered ? FeedbackState.DELIVERED : FeedbackState.READY)
                 .createdAt(AT)
-                .deliveredAt(AT)
+                .deliveredAt(delivered ? AT : null)
                 .build();
         var result = result(8);
         var practices = mock(Practices.class);
@@ -70,8 +76,14 @@ class PracticePageWordsTest {
         when(basis.workspaceFeedbackMode(1)).thenReturn(workspace);
         var visibility = mock(FeedbackVisibilityService.class);
         when(visibility.withdrawnAt(eq(1L), any())).thenReturn(Map.of());
-        var words =
-                new PracticePageWords(basis, visibility, mock(FeedbackGate.class), mock(FeedbackStoreService.class));
+        var gate = mock(FeedbackGate.class);
+        if (!delivered) {
+            var allowed = mock(FeedbackCheck.class);
+            when(allowed.allowed()).thenReturn(true);
+            when(gate.evaluateAll(1, List.of(piece), FeedbackCheckStage.EGRESS))
+                    .thenReturn(Map.of(piece.getId(), allowed));
+        }
+        var words = new PracticePageWords(basis, visibility, gate, mock(FeedbackStoreService.class));
 
         var worded = words.worded(1, List.of(piece), false);
 
