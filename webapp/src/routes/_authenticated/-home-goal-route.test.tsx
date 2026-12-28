@@ -35,7 +35,7 @@ beforeEach(() => {
 	);
 });
 
-it("shows one empty workspace state and leaves the goal unread", async () => {
+it("shows the private goal alongside one empty workspace state", async () => {
 	const getGoal = vi.fn(() => HttpResponse.json({ revision: 1, words: WORDS }));
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([])),
@@ -43,8 +43,10 @@ it("shows one empty workspace state and leaves the goal unread", async () => {
 	);
 	renderRouteAt("/home");
 	await screen.findByRole("heading", { name: "No workspace" }, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("heading", { name: "Your goal" })).toBeNull();
-	expect(getGoal).not.toHaveBeenCalled();
+	await screen.findByText(WORDS, undefined, ROUTE_RENDER_WAIT);
+	expect(screen.getAllByRole("heading", { name: "No workspace" })).toHaveLength(1);
+	expect(screen.getByText("Kept for you.").textContent).toBe("Kept for you.");
+	expect(getGoal).toHaveBeenCalledOnce();
 });
 
 async function openGoalEditor(user: ReturnType<typeof userEvent.setup>, name = "Edit") {

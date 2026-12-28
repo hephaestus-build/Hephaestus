@@ -250,7 +250,7 @@ function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 					</>
 				}
 				goal={<HomeGoal />}
-				goalFirst={quiet}
+				goalFirst={quiet && planRows.every(({ state }) => state !== "RUNNING")}
 			/>
 			{discussion && (
 				<Suspense fallback={null}>

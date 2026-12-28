@@ -22,12 +22,14 @@ const REVIEWS_PATH = "*/workspaces/:workspaceSlug/practices/items/:itemId/review
 const ANSWER_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/answer";
 const RATING_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/rating";
 const READ_PATH = "*/workspaces/:workspaceSlug/practices/feedback/practice-page/:feedbackId/read";
+const FEEDBACK_ID = "00000000-0000-4000-8000-000000000103";
 
 const ratedReview: ProfileReview = {
 	...detailReview,
 	feedback: [
 		{
 			...detailFeedback,
+			id: FEEDBACK_ID,
 			response: {
 				usefulness: "HELPFUL",
 				createdAt: daysBefore(1),
@@ -39,7 +41,7 @@ const ratedReview: ProfileReview = {
 const row: HomeFeedback = {
 	workspace: { slug: "acme", name: "Acme" },
 	feedback: {
-		id: detailFeedback.id,
+		id: FEEDBACK_ID,
 		headline: "Check the empty page",
 		practice: "Test boundaries",
 		practiceSlug: "test-boundaries",
@@ -262,7 +264,9 @@ describe("the page a comment on the work links to", () => {
 		await userEvent.click(
 			await screen.findByRole("button", { name: /Check the empty page/u }, ROUTE_RENDER_WAIT),
 		);
-		await userEvent.click(await screen.findByRole("button", { name: "Helpful" }));
+		const helpful = await screen.findByRole("button", { name: "Helpful" });
+		expect(helpful.getAttribute("aria-pressed")).toBe("true");
+		await userEvent.click(helpful);
 		await waitFor(() => {
 			expect(screen.getByRole("button", { name: "Helpful" }).getAttribute("aria-pressed")).toBe(
 				"false",
