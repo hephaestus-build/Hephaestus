@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.web.AuthAuditController.AuthActivityDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelService.SharedAdminModelDTO;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdminController.EmailStatusDTO;
 import de.tum.cit.aet.hephaestus.operations.configuration.ConfigurationFactDTO;
@@ -18,13 +19,16 @@ record InstanceOverviewDTO(
         @Nullable EmailStatusDTO email,
         @Nullable Long workspaceCount,
         @Nullable Long activeWorkspaces,
+        @Nullable Long visibleMemberships,
+        @Nullable Boolean membershipsWithheld,
         @Nullable Long refusedWorkspaces,
         @Nullable Long workspacesWithoutBudget,
         @Nullable Long installationsAwaitingApproval,
         @Nullable Long catalogUpdates,
         @Nullable Long feedbackToRetry,
         @Nullable Long feedbackToCleanUp,
-        @Nullable SharedModelOverviewDTO models) {
+        @Nullable SharedModelOverviewDTO models,
+        @Nullable List<AuthActivityDTO> recentActivity) {
 
     record AdminWorkspaceHealthDTO(
             @NonNull List<Long> refusedWorkspaceIds,

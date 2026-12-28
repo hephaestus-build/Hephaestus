@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.AuthAuditController;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelService.SharedAdminModelDTO;
 import de.tum.cit.aet.hephaestus.aimodels.usage.AdminLlmUsageReportDTO;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.operations.configuration.ConfigurationReadiness
 import de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackDestinationsController;
 import de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureService;
+import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryState;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
@@ -30,6 +32,7 @@ import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +47,7 @@ import org.springframework.stereotype.Service;
 class InstanceOverviewService {
     private final ConfigurationReadinessEvaluator configuration;
     private final IdentityProviderCatalog signIn;
+    private final AuthAuditController authAudit;
     private final ReleaseCheckService release;
     private final EmailAdminController email;
     private final WorkspaceAdminService workspaces;
@@ -74,6 +78,14 @@ class InstanceOverviewService {
                         : spaces.stream()
                                 .filter(space -> space.status() == WorkspaceStatus.ACTIVE)
                                 .count(),
+                spaces == null
+                        ? null
+                        : spaces.stream()
+                                .map(AdminWorkspaceViewDTO::memberCount)
+                                .filter(Objects::nonNull)
+                                .mapToLong(ShownCount::people)
+                                .sum(),
+                spaces == null ? null : spaces.stream().anyMatch(space -> space.memberCount() == null),
                 refused == null ? null : (long) refused.size(),
                 spaces == null || spend == null
                         ? null
@@ -86,7 +98,8 @@ class InstanceOverviewService {
                 check("catalog", this::catalogUpdates),
                 reports == null ? null : reports.toRetry(),
                 reports == null ? null : reports.toCleanUp(),
-                shared == null ? null : modelOverview(shared, spend));
+                shared == null ? null : modelOverview(shared, spend),
+                check("recent_account_activity", authAudit::recentActivity));
     }
 
     InstanceOverviewDTO.AdminWorkspaceHealthDTO workspaceHealth() {
