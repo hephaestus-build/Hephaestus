@@ -1,6 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static org.mockito.Mockito.mock;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -18,7 +24,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import tools.jackson.databind.JsonNode;
 
 /** Stores one event for a workspace and claims until the consumer has handled it, as the claimers would. */
 public final class StoredEventHandling {
@@ -28,44 +33,50 @@ public final class StoredEventHandling {
     private StoredEventHandling() {}
 
     /** A handler of {@code key} that does the {@code work} of a test. */
-    static ProviderEventHandler<JsonNode> handler(EventTypeKey key, Consumer<EventAttempt> work) {
-        return new ProviderEventHandler<>() {
+    static EventHandler handler(EventTypeKey key, Consumer<EventSteps> work) {
+        return new EventHandler() {
             @Override
-            public EventTypeKey key() {
-                return key;
+            public String tool() {
+                return key.kind().path();
             }
 
             @Override
-            public Class<JsonNode> payloadType() {
-                return JsonNode.class;
+            public String eventName() {
+                return key.eventType();
             }
 
             @Override
-            public void handle(JsonNode payload, EventAttempt attempt) {
+            public Answer handle(Event delivery, EventSteps attempt) {
                 work.accept(attempt);
+                return new Answer.Done();
             }
         };
     }
 
+    /** Dispatches an event whose handler needs the stored sender but has no real writes. */
+    public static void dispatchWithoutStore(EventHandler handler, ProviderEvent event) {
+        var inbox = new ProviderEventDispatch(
+                mock(ProviderEventStore.class),
+                new PassThroughTransactionTemplate(),
+                ProviderEventConsumerPropertiesFixture.defaults());
+        dispatch(inbox, 1, 1, event, handler);
+    }
+
     /** Does {@code work} as the handling of a {@link #leased} event. Returns whether it erased that event. */
     public static boolean dispatch(
-            ProviderEventDispatch inbox, long id, int leaseEpoch, Instant receivedAt, Consumer<EventAttempt> work) {
+            ProviderEventDispatch inbox, long id, int leaseEpoch, Instant receivedAt, Consumer<EventSteps> work) {
         var event = new ProviderEvent("test.event", ProviderEvents.details(), EMPTY, receivedAt);
         return dispatch(inbox, id, leaseEpoch, event, handler(new EventTypeKey(IntegrationKind.GITHUB, "test"), work));
     }
 
     /** Handles {@code event} as the one that a {@link #leased} row holds. */
     public static boolean dispatch(
-            ProviderEventDispatch inbox,
-            long id,
-            int leaseEpoch,
-            ProviderEvent event,
-            ProviderEventHandler<?> handler) {
+            ProviderEventDispatch inbox, long id, int leaseEpoch, ProviderEvent event, EventHandler handler) {
         return dispatch(inbox, new ProviderEventStore.Claimed(id, null, event, 1, 0, leaseEpoch, null), handler);
     }
 
     public static boolean dispatch(
-            ProviderEventDispatch inbox, ProviderEventStore.Claimed claimed, ProviderEventHandler<?> handler) {
+            ProviderEventDispatch inbox, ProviderEventStore.Claimed claimed, EventHandler handler) {
         return inbox.dispatch(claimed, handler, (attempt, handling) -> handling.run());
     }
 

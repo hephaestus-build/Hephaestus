@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
@@ -82,7 +82,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
                 .thenReturn(true);
         when(teams.findActive(WORKSPACE_ID)).thenReturn(Optional.of(messageTeam(TEAM, BOT)));
 
-        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
+        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventSteps.untracked());
 
         verify(replies)
                 .sendEphemeralForWorkspace(
@@ -101,7 +101,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
                 .thenReturn(false);
         when(teams.findActive(WORKSPACE_ID)).thenReturn(Optional.of(messageTeam(TEAM, BOT)));
 
-        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
+        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventSteps.untracked());
 
         verify(teams).findActive(WORKSPACE_ID);
         verify(replies, never()).sendEphemeralForWorkspace(anyLong(), anyString(), anyString(), anyList(), anyString());
@@ -112,7 +112,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
         when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
         when(teams.findActive(WORKSPACE_ID)).thenReturn(Optional.of(messageTeam(TEAM, BOT)));
 
-        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
+        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventSteps.untracked());
 
         verify(teams).findActive(WORKSPACE_ID);
         verify(replies, never()).sendEphemeralForWorkspace(anyLong(), anyString(), anyString(), anyList(), anyString());
@@ -123,7 +123,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
         when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
         when(teams.findActive(WORKSPACE_ID)).thenReturn(Optional.of(messageTeam(TEAM, BOT)));
 
-        handler.onMemberJoined(TEAM, joinEvent(BOT, CHANNEL), true, EventAttempt.none());
+        handler.onMemberJoined(TEAM, joinEvent(BOT, CHANNEL), true, EventSteps.untracked());
 
         verify(consentService).register(eq(WORKSPACE_ID), eq(CHANNEL), eq(null), any());
         verify(consentGate, never()).ingestAllowed(WORKSPACE_ID, TEAM, CHANNEL);
@@ -134,7 +134,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
     void unknownWorkspace_noOp() {
         when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.empty());
 
-        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
+        handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventSteps.untracked());
 
         verifyNoInteractions(consentGate);
         verify(teams, never()).findActive(anyLong());
@@ -142,8 +142,8 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
 
     @Test
     void blankJoinerOrChannel_noOp() {
-        handler.onMemberJoined(TEAM, joinEvent("", CHANNEL), true, EventAttempt.none());
-        handler.onMemberJoined(TEAM, joinEvent(JOINER, ""), true, EventAttempt.none());
+        handler.onMemberJoined(TEAM, joinEvent("", CHANNEL), true, EventSteps.untracked());
+        handler.onMemberJoined(TEAM, joinEvent(JOINER, ""), true, EventSteps.untracked());
 
         verifyNoInteractions(consentGate, teams);
     }

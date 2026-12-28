@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -128,7 +128,7 @@ class GitLabPushCommits {
             Repository repository,
             Long scopeId,
             GitLabProjectAdmission.ProjectRead read,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         String repoName = sanitizeForLog(repository.getNameWithOwner());
         String beforeSha = event.before();
         String afterSha = event.after();
@@ -187,7 +187,7 @@ class GitLabPushCommits {
             Repository repository,
             CommitDetailsPersister.Origin origin,
             GitLabProjectAdmission.ProjectRead read,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         try {
             return Objects.requireNonNull(transactions.execute(status ->
                     mayWrite(read) ? persister.persist(details, repository, origin, attempt) : Outcome.FAILED));
@@ -222,7 +222,7 @@ class GitLabPushCommits {
             Repository repository,
             boolean asFallback,
             GitLabProjectAdmission.ProjectRead read,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         List<CommitInfo> commits = event.commits();
         if (commits == null || commits.isEmpty()) {
             return;
@@ -263,7 +263,7 @@ class GitLabPushCommits {
     }
 
     private boolean persistWebhookCommit(
-            CommitInfo commit, Repository repository, boolean asFallback, long scopeId, EventAttempt attempt) {
+            CommitInfo commit, Repository repository, boolean asFallback, long scopeId, EventSteps attempt) {
         String sha = Objects.requireNonNull(commit.id());
         if (!attempt.claim("gitlab.push.webhook." + repository.getId() + "." + sha)) return false;
         Instant authoredAt = parseTimestamp(commit.timestamp());

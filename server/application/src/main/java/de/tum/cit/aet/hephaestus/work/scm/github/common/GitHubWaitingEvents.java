@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
 import org.springframework.modulith.NamedInterface;
 
@@ -14,5 +14,5 @@ public interface GitHubWaitingEvents {
      *
      * @param item the deleted item, as {@link GitHubEventResources} writes it
      */
-    void end(String item, EventAttempt deletion);
+    void end(String item, EventSteps deletion);
 }

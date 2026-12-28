@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -232,7 +232,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                                 throw new IllegalStateException(failure);
                             }
                         },
-                        EventAttempt.none()))
+                        EventSteps.untracked()))
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);

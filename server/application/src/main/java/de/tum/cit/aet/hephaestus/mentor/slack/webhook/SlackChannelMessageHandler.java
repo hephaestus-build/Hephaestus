@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Set;
@@ -15,8 +14,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackChannelMessageHandler implements ProviderEventHandler<JsonNode> {
-    private static final EventTypeKey KEY = new EventTypeKey(IntegrationKind.SLACK, "message");
+public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
 
     /**
      * Message subtypes that still carry user-authored text. {@code file_share} is included because an upload's
@@ -33,12 +31,17 @@ public class SlackChannelMessageHandler implements ProviderEventHandler<JsonNode
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "slack";
     }
 
     @Override
-    public Class<JsonNode> payloadType() {
+    public String eventName() {
+        return "message";
+    }
+
+    @Override
+    protected Class<JsonNode> payloadType() {
         return JsonNode.class;
     }
 
@@ -47,7 +50,7 @@ public class SlackChannelMessageHandler implements ProviderEventHandler<JsonNode
      * write, and the deletion and edit paths each run in their own transaction.
      */
     @Override
-    public void handle(JsonNode root, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
         String teamId = SlackEventHandler.teamId(root);
         JsonNode event = root.path("event");
         String subtype = event.path("subtype").asString("");

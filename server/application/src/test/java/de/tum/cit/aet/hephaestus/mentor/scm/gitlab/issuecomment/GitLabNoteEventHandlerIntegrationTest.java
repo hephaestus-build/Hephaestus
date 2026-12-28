@@ -253,7 +253,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void returnsCorrectEventType() {
-        assertThat(handler.key().eventType()).isEqualTo("note");
+        assertThat(handler.eventName()).isEqualTo("note");
     }
 
     @Nested

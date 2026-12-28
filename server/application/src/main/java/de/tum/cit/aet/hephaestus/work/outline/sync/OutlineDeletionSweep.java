@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletionCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
@@ -50,7 +50,7 @@ class OutlineDeletionSweep {
      * tell a deleted collection from one that the key does not see, so this asks for each that is missing there. One that
      * is marked already is cleared again, for a run that stopped after the mark.
      */
-    void clearDeletedCollections(DocumentGrant grant, LimitWaits limitWaits, Set<String> live, EventAttempt attempt) {
+    void clearDeletedCollections(DocumentGrant grant, LimitWaits limitWaits, Set<String> live, EventSteps attempt) {
         for (OutlineCollection row : collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(grant.workspaceId())) {
             String collectionId = row.getCollectionId();
             if (row.getConnectionId() != grant.connectionId() || live.contains(collectionId)) continue;
@@ -88,7 +88,7 @@ class OutlineDeletionSweep {
             Set<String> listed,
             Instant now,
             BooleanSupplier cancelled,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         int tombstoned = 0;
         for (OutlineDocumentSnapshot doc : List.copyOf(existing.values())) {
             String documentId = doc.documentId();

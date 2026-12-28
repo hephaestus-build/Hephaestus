@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -19,5 +20,5 @@ public interface ProviderEventInterceptor {
      * @return {@code false} when the route may not be handled for that scope; the message is then acknowledged
      * @throws UnprovenDeliveryException when the event does not say which registration delivered it; the inbox holds it
      */
-    boolean admit(@Nullable Long scopeId, EventAttempt attempt, Runnable handling);
+    boolean admit(@Nullable Long scopeId, ProviderEvent event, EventSteps attempt, Runnable handling);
 }

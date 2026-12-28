@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
@@ -65,7 +65,7 @@ public class SlackChannelJoinNoticeHandler {
      * @param noticeAllowed whether the time-sensitive ephemeral notice may still be posted (false on a stale
      *                      redelivery); the bot-self-join registration is durable and applies regardless
      */
-    public void onMemberJoined(String teamId, JsonNode event, boolean noticeAllowed, EventAttempt attempt) {
+    public void onMemberJoined(String teamId, JsonNode event, boolean noticeAllowed, EventSteps attempt) {
         String channelId = event.path("channel").asString("");
         String joinerUserId = event.path("user").asString("");
         if (channelId.isBlank() || joinerUserId.isBlank()) {

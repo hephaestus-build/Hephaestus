@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
@@ -34,9 +32,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class GitHubPullRequestReviewCommentEventHandler
-        implements ProviderEventHandler<GitHubPullRequestReviewCommentEventDTO> {
-    private static final EventTypeKey KEY = new EventTypeKey(
-            IntegrationKind.GITHUB, "repository." + GitHubEventType.PULL_REQUEST_REVIEW_COMMENT.getValue());
+        extends WorkEventHandling<GitHubPullRequestReviewCommentEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestReviewCommentEventHandler.class);
 
@@ -54,21 +50,26 @@ public class GitHubPullRequestReviewCommentEventHandler
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubPullRequestReviewCommentEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.pull_request_review_comment";
+    }
+
+    @Override
+    protected Class<GitHubPullRequestReviewCommentEventDTO> payloadType() {
         return GitHubPullRequestReviewCommentEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubPullRequestReviewCommentEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubPullRequestReviewCommentEventDTO event, EventSteps attempt) {
         var comment = event.comment();
         if (event.actionType() == GitHubEventAction.PullRequestReviewComment.DELETED && comment != null)
             waitingEvents.end(GitHubEventResources.reviewComment(comment.id()), attempt);
-        attempt.once(() -> handleEvent(event));
+        writeOnce(attempt, () -> handleEvent(event));
     }
 
     private void handleEvent(GitHubPullRequestReviewCommentEventDTO event) {

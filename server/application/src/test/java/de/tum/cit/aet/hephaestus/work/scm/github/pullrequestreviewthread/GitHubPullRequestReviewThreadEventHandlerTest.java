@@ -70,9 +70,11 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
 
-        new GitHubPullRequestReviewThreadEventHandler(
-                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate)
-                .handle(event, TestEventAttempt.receivedAt(storedAt.toInstant()));
+        TestEventAttempt.handle(
+                new GitHubPullRequestReviewThreadEventHandler(
+                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate),
+                event,
+                TestEventAttempt.receivedAt(storedAt.toInstant()));
 
         verify(prProcessor)
                 .process(
@@ -129,8 +131,10 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                 })
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
-        new GitHubPullRequestReviewThreadEventHandler(
-                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate)
-                .handle(event, TestEventAttempt.receivedAt(Instant.parse("2025-11-05T12:14:02Z")));
+        TestEventAttempt.handle(
+                new GitHubPullRequestReviewThreadEventHandler(
+                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate),
+                event,
+                TestEventAttempt.receivedAt(Instant.parse("2025-11-05T12:14:02Z")));
     }
 }

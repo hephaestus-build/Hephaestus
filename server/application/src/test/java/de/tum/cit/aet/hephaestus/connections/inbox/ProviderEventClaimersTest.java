@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -40,7 +41,7 @@ class ProviderEventClaimersTest extends BaseUnitTest {
         var keys = List.of(new EventTypeKey(IntegrationKind.GITHUB, "installation.installation"));
         when(dispatcher.claimableKeys()).thenReturn(keys);
         String subject = "github.?.?.installation";
-        when(dispatcher.dispatch(subject)).thenReturn(Optional.of(mock(ProviderEventHandler.class)));
+        when(dispatcher.dispatch(subject)).thenReturn(Optional.of(mock(EventHandler.class)));
         var event = new ProviderEventStore.Claimed(
                 12L,
                 null,

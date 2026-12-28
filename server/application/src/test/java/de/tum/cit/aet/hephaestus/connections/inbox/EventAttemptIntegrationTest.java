@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -23,6 +24,8 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -49,6 +52,9 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ProviderEventErrorHandler failures;
+
     private Workspace workspace;
     private Workspace other;
 
@@ -58,6 +64,25 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var owner = persistUser("admin");
         workspace = createWorkspace("inbox-a-" + unique, "A", "inbox-a", AccountType.ORG, owner);
         other = createWorkspace("inbox-b-" + unique, "B", "inbox-b", AccountType.ORG, owner);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "tools.jackson.core.exc.StreamReadException",
+                "tools.jackson.databind.exc.MismatchedInputException",
+                "payload text that must not appear in the inbox"
+            })
+    void shouldStoreOnlyASafeClassNameForAnUnreadablePayload(String failure) {
+        long id = event(workspace.getId());
+        var event = ProviderEvents.event("github.inbox-a.repo.issues", "{}");
+        var claimed = new ProviderEventStore.Claimed(id, workspace.getId(), event, 1, 0, 1, null);
+
+        failures.handleFailure(claimed, PayloadParsingException.reported(failure));
+
+        String expected = failure.contains(" ") ? PayloadParsingException.class.getName() : failure;
+        assertThat(jdbc.queryForObject("SELECT error_class FROM provider_event WHERE id = ?", String.class, id))
+                .isEqualTo(expected);
     }
 
     @Test
@@ -140,7 +165,7 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 event);
         var writes = new AtomicInteger();
 
-        handle(event, attempt -> attempt.once(writes::incrementAndGet));
+        handle(event, attempt -> once(attempt, writes::incrementAndGet));
 
         assertThat(writes).hasValue(0);
     }
@@ -149,14 +174,14 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldWriteOnceWhenAnEventFailsAfterItsWritesAndRunsAgain() {
         long event = event(workspace.getId());
         assertThatThrownBy(() -> handle(event, attempt -> {
-                    attempt.once(() -> rename(workspace, "1"));
+                    once(attempt, () -> rename(workspace, "1"));
                     throw new IllegalStateException("The provider did not answer");
                 }))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(name(workspace)).isEqualTo("A1");
 
         handle(event, attempt -> {
-            attempt.once(() -> rename(workspace, "2"));
+            once(attempt, () -> rename(workspace, "2"));
             append(attempt, workspace, "after.the.answer", "3");
         });
         assertThat(name(workspace)).isEqualTo("A13");
@@ -167,14 +192,14 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long event = event(workspace.getId());
         assertThatThrownBy(() -> handle(
                         event,
-                        attempt -> attempt.once(() -> {
+                        attempt -> once(attempt, () -> {
                             rename(workspace, "1");
                             throw new IllegalStateException("The write failed");
                         })))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(name(workspace)).isEqualTo("A");
 
-        handle(event, attempt -> attempt.once(() -> rename(workspace, "2")));
+        handle(event, attempt -> once(attempt, () -> rename(workspace, "2")));
         assertThat(name(workspace)).isEqualTo("A2");
     }
 
@@ -183,7 +208,7 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var active = new ArrayList<Boolean>();
         handle(event(workspace.getId()), attempt -> {
             active.add(TransactionSynchronizationManager.isActualTransactionActive());
-            attempt.once(() -> active.add(TransactionSynchronizationManager.isActualTransactionActive()));
+            once(attempt, () -> active.add(TransactionSynchronizationManager.isActualTransactionActive()));
             active.add(TransactionSynchronizationManager.isActualTransactionActive());
         });
         assertThat(active).containsExactly(false, true, false);
@@ -191,11 +216,11 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRunEveryStepOfWorkThatNoEventStarted() {
-        var attempt = EventAttempt.none();
+        var attempt = EventSteps.untracked();
         assertThat(attempt.claim("ordinary-sync")).isTrue();
         assertThat(attempt.claim("ordinary-sync")).isTrue();
         assertThat(attempt.completed("ordinary-sync")).isFalse();
-        assertThatThrownBy(() -> attempt.once(() -> {})).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> once(attempt, () -> {})).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -211,11 +236,11 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRejectAnAttemptWhileAnotherEventIsHandledAndAfterItsOwn() {
         long outer = event(workspace.getId());
         long inner = event(workspace.getId());
-        var saved = new ArrayList<EventAttempt>();
+        var saved = new ArrayList<EventSteps>();
         StoredEventHandling.dispatch(inbox, outer, 1, NOW, attempt -> {
             saved.add(attempt);
             StoredEventHandling.dispatch(inbox, inner, 1, NOW.plusSeconds(5), nested -> {
-                assertThat(nested.receivedAtOr(Instant.EPOCH)).isEqualTo(NOW.plusSeconds(5));
+                assertThat(nested.eventReceipt()).isEqualTo(NOW.plusSeconds(5));
                 assertThatThrownBy(() -> attempt.completed("step")).isInstanceOf(IllegalStateException.class);
             });
             assertThat(attempt.completed("step")).isFalse();
@@ -223,7 +248,13 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> saved.getFirst().completed("step")).isInstanceOf(IllegalStateException.class);
     }
 
-    private void handle(long event, Consumer<EventAttempt> work) {
+    private void once(EventSteps steps, Runnable writes) {
+        transactions.executeWithoutResult(status -> {
+            if (steps.claimEvent()) writes.run();
+        });
+    }
+
+    private void handle(long event, Consumer<EventSteps> work) {
         var stored = new ProviderEvent(
                 "github.acme.repo.issues", ProviderEvents.details(), "{}".getBytes(StandardCharsets.UTF_8), NOW);
         var key = new EventTypeKey(IntegrationKind.GITHUB, "repository.issues");
@@ -253,7 +284,7 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM provider_event WHERE id = ?)", Boolean.class, event));
     }
 
-    private void append(EventAttempt attempt, Workspace target, String step, String suffix) {
+    private void append(EventSteps attempt, Workspace target, String step, String suffix) {
         transactions.executeWithoutResult(status -> {
             if (!attempt.claim(step)) return;
             rename(target, suffix);

@@ -124,7 +124,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
 
     @Test
     void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("installation.installation_repositories");
+        assertThat(handler.eventName()).isEqualTo("installation.installation_repositories");
     }
 
     @Test

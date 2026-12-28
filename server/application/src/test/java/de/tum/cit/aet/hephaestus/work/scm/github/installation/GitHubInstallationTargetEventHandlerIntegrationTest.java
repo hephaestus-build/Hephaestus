@@ -91,7 +91,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
 
     @Test
     void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("installation.installation_target");
+        assertThat(handler.eventName()).isEqualTo("installation.installation_target");
     }
 
     @Test

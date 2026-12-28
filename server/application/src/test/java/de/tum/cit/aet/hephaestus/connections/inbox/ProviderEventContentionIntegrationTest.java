@@ -13,6 +13,8 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -508,12 +510,12 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         return claimed;
     }
 
-    private ProviderEventHandler<?> copyingHandler(Workspace target, String copy) {
+    private EventHandler copyingHandler(Workspace target, String copy) {
         return StoredEventHandling.handler(
                 new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> copy(attempt, target, copy));
     }
 
-    private void copy(EventAttempt attempt, Workspace target, String copy) {
+    private void copy(EventSteps attempt, Workspace target, String copy) {
         transactions.executeWithoutResult(status -> {
             if (attempt.claim("persist")) {
                 monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
@@ -521,7 +523,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private void captureCopy(EventAttempt attempt, Workspace target, String copy, String sha) {
+    private void captureCopy(EventSteps attempt, Workspace target, String copy, String sha) {
         var commits = mock(CommitRepository.class);
         when(commits.findByShaAndRepositoryId(sha, 42L)).thenReturn(Optional.of(TestEntities.commit(42L, sha)));
         var persister = new CommitDetailsPersister(
@@ -646,13 +648,12 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 name));
     }
 
-    private ProviderEventConsumer consumer(
-            ProviderEventHandler<?> handler, String subject, SimpleMeterRegistry registry) {
+    private ProviderEventConsumer consumer(EventHandler handler, String subject, SimpleMeterRegistry registry) {
         return consumer(handler, subject, registry, store, properties, mock(ApplicationEventPublisher.class));
     }
 
     private ProviderEventConsumer consumer(
-            ProviderEventHandler<?> handler,
+            EventHandler handler,
             String subject,
             SimpleMeterRegistry registry,
             ProviderEventStore store,

@@ -224,7 +224,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void returnsCorrectEventType() {
-            assertThat(handler.key().eventType()).isEqualTo("issue");
+            assertThat(handler.eventName()).isEqualTo("issue");
         }
     }
 

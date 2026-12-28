@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.annotation.PreDestroy;
@@ -281,12 +282,14 @@ public class ProviderEventConsumer {
         Long workspaceId = claimed.workspaceId();
         if (workspaceId != null) {
             // Liveness watermark: the event arrived and was dispatched, also when its handler did nothing with it.
-            EventTypeKey key = result.handler().key();
-            processedEventListener.recordEventProcessed(workspaceId, key.kind(), key.eventType());
+            processedEventListener.recordEventProcessed(
+                    workspaceId,
+                    ProviderEventHandlerRegistry.keyOf(result.handler()).kind(),
+                    result.handler().eventName());
         }
     }
 
-    private record Dispatch(ProviderEventHandler<?> handler, boolean admitted, boolean erased) {}
+    private record Dispatch(EventHandler handler, boolean admitted, boolean erased) {}
 
     private static final class UnparseableEventSubjectException extends PayloadParsingException {
         @Serial
@@ -301,19 +304,19 @@ public class ProviderEventConsumer {
     private Dispatch dispatch(ProviderEventStore.Claimed claimed) {
         ProviderEvent event = claimed.event();
         return new IntegrationDispatchScope(claimed.workspaceId()).call(() -> {
-            Optional<ProviderEventHandler<?>> handler = resolver.dispatch(event.subject());
+            Optional<EventHandler> handler = resolver.dispatch(event.subject());
             if (handler.isEmpty()) {
                 if (resolver.parse(event.subject()).isEmpty()) throw new UnparseableEventSubjectException();
                 return null;
             }
-            ProviderEventHandler<?> resolved = handler.get();
+            EventHandler resolved = handler.get();
             Optional<ProviderEventInterceptor> interceptor = providerEventInterceptors.stream()
                     .filter(candidate -> candidate.owns(event.subject()))
                     .findFirst();
             boolean[] admitted = {true};
             boolean erased = inbox.dispatch(claimed, resolved, (attempt, handling) -> {
                 if (interceptor.isEmpty()) handling.run();
-                else admitted[0] = interceptor.get().admit(claimed.workspaceId(), attempt, handling);
+                else admitted[0] = interceptor.get().admit(claimed.workspaceId(), event, attempt, handling);
             });
             if (!admitted[0]) {
                 log.info(

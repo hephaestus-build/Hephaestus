@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver;
@@ -32,9 +30,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabMilestoneEventHandler implements ProviderEventHandler<GitLabMilestoneEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.MILESTONE.getValue());
+public class GitLabMilestoneEventHandler extends WorkEventHandling<GitLabMilestoneEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabMilestoneEventHandler.class);
 
@@ -48,18 +44,23 @@ public class GitLabMilestoneEventHandler implements ProviderEventHandler<GitLabM
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "gitlab";
     }
 
     @Override
-    public Class<GitLabMilestoneEventDTO> payloadType() {
+    public String eventName() {
+        return "milestone";
+    }
+
+    @Override
+    protected Class<GitLabMilestoneEventDTO> payloadType() {
         return GitLabMilestoneEventDTO.class;
     }
 
     @Override
-    public void handle(GitLabMilestoneEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event));
+    protected void handlePayload(Event delivery, GitLabMilestoneEventDTO event, EventSteps attempt) {
+        writeOnce(attempt, () -> handleEvent(event));
     }
 
     private void handleEvent(GitLabMilestoneEventDTO event) {

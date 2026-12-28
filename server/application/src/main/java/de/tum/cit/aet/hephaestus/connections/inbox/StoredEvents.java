@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -46,7 +47,7 @@ public interface StoredEvents {
     List<byte[]> laterOpenPayloads();
 
     /**
-     * {@link EventAttempt#isTooLateToRespond} of the event that this thread handles, and false on every other thread. A
+     * {@link EventSteps#isTooLateToRespond} of the event that this thread handles, and false on every other thread. A
      * handler asks its attempt. This is for a service that a sync calls too: a sync on the thread of the handler reads
      * the item of the late event, while one that the handler starts on another thread is a sync like any other.
      */

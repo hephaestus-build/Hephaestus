@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -30,7 +30,7 @@ public class HeadCheckRunsRecorder {
 
     /** Locks each pull request on the runs' commit, then stores the runs on it. */
     @Transactional
-    public void observe(long repositoryId, HeadCheckRuns runs, ProcessingContext context, EventAttempt attempt) {
+    public void observe(long repositoryId, HeadCheckRuns runs, ProcessingContext context, EventSteps attempt) {
         if (!attempt.claim("checks.runs." + repositoryId + "." + runs.sha())) return;
         store(
                 pullRequestRepository.findAllForUpdateByRepositoryIdAndHeadRefOid(repositoryId, runs.sha()),

@@ -120,7 +120,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void returnsCorrectEventType() {
-            assertThat(handler.key().eventType()).isEqualTo("milestone");
+            assertThat(handler.eventName()).isEqualTo("milestone");
         }
     }
 

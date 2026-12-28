@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
@@ -83,17 +83,17 @@ public abstract class BaseIntegrationTest {
     private TransactionTemplate eventTransactions;
 
     /** Handles {@code payload} as the first attempt of an event that arrived now. No event is stored. */
-    protected <T> void handle(ProviderEventHandler<T> handler, T payload) {
+    protected <T> void handle(EventHandler handler, T payload) {
         handle(handler, payload, Instant.now());
     }
 
-    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
-        handler.handle(payload, TestEventAttempt.receivedAt(receivedAt, eventTransactions));
+    protected <T> void handle(EventHandler handler, T payload, Instant receivedAt) {
+        TestEventAttempt.handle(handler, payload, TestEventAttempt.receivedAt(receivedAt, eventTransactions));
     }
 
     /** Handles {@code event} as its first attempt, but does not store it. */
-    protected void handle(ProviderEventHandler<?> handler, ProviderEvent event) {
-        TestEventAttempt.handle(handler, event, eventTransactions);
+    protected void handle(EventHandler handler, ProviderEvent event) {
+        TestEventAttempt.handle(handler, event);
     }
 
     @BeforeEach

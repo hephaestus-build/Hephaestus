@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
@@ -205,20 +205,20 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     enum SlackReport {
         DELETED("channel_deleted") {
             @Override
-            void handle(SlackChannelConsentService consent, long workspaceId, EventAttempt attempt) {
+            void handle(SlackChannelConsentService consent, long workspaceId, EventSteps attempt) {
                 consent.revokeForPlatformEvent(
                         workspaceId, CHANNEL, Instant.now(), "channel deleted in Slack", attempt);
             }
         },
         ARCHIVED("channel_archive") {
             @Override
-            void handle(SlackChannelConsentService consent, long workspaceId, EventAttempt attempt) {
+            void handle(SlackChannelConsentService consent, long workspaceId, EventSteps attempt) {
                 consent.pauseForPlatformEvent(workspaceId, CHANNEL, Instant.now(), "channel archived", attempt);
             }
         },
         RENAMED("channel_rename") {
             @Override
-            void handle(SlackChannelConsentService consent, long workspaceId, EventAttempt attempt) {
+            void handle(SlackChannelConsentService consent, long workspaceId, EventSteps attempt) {
                 consent.renameChannel(workspaceId, CHANNEL, "new-name", attempt);
             }
         };
@@ -229,7 +229,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
             this.type = type;
         }
 
-        abstract void handle(SlackChannelConsentService consent, long workspaceId, EventAttempt attempt);
+        abstract void handle(SlackChannelConsentService consent, long workspaceId, EventSteps attempt);
     }
 
     /** The admin's removal holds the channel and has not deleted its events when Slack's own event of the channel comes. */

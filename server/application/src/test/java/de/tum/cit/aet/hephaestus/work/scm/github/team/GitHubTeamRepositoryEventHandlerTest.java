@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import tools.jackson.databind.DeserializationFeature;
@@ -35,7 +36,9 @@ class GitHubTeamRepositoryEventHandlerTest extends BaseUnitTest {
     void registersUnderRepositoryTeamKey() {
         GitHubTeamRepositoryEventHandler handler = new GitHubTeamRepositoryEventHandler(delegate);
 
-        assertThat(handler.key()).isEqualTo(new EventTypeKey(IntegrationKind.GITHUB, "repository.team"));
+        assertThat(new EventTypeKey(
+                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
+                .isEqualTo(new EventTypeKey(IntegrationKind.GITHUB, "repository.team"));
     }
 
     @Test

@@ -1,31 +1,42 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
 import tools.jackson.databind.JsonNode;
 
 /** Handles one type of Slack event with one call. */
-record SlackEventHandler(String eventType, Handling handling) implements ProviderEventHandler<JsonNode> {
+final class SlackEventHandler extends MentorEventHandling<JsonNode> {
+    private final String eventType;
+    private final Handling handling;
+
+    SlackEventHandler(String eventType, Handling handling) {
+        this.eventType = eventType;
+        this.handling = handling;
+    }
 
     @FunctionalInterface
     interface Handling {
-        void handle(String teamId, JsonNode root, EventAttempt attempt);
+        void handle(String teamId, JsonNode root, EventSteps attempt);
     }
 
     @Override
-    public EventTypeKey key() {
-        return new EventTypeKey(IntegrationKind.SLACK, eventType);
+    public String tool() {
+        return "slack";
     }
 
     @Override
-    public Class<JsonNode> payloadType() {
+    public String eventName() {
+        return eventType;
+    }
+
+    @Override
+    protected Class<JsonNode> payloadType() {
         return JsonNode.class;
     }
 
     @Override
-    public void handle(JsonNode root, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
         handling.handle(teamId(root), root, attempt);
     }
 

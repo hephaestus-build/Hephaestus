@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -629,10 +630,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProviderEventConsumer consumer(
-            ProviderEventHandler<?> handler,
-            String subject,
-            SimpleMeterRegistry registry,
-            ConnectionActivityRecorder activity) {
+            EventHandler handler, String subject, SimpleMeterRegistry registry, ConnectionActivityRecorder activity) {
         var dispatcher = mock(ProviderEventHandlerResolver.class);
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         return new ProviderEventConsumer(

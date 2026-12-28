@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
@@ -130,7 +130,7 @@ public class OutlineDocumentSyncService {
      * @throws ThrottleException if Outline limits a read, so that the inbox waits and gives the delivery again. What
      *     this try stored stays in the mirror.
      */
-    public void syncWorkspace(DocumentGrant grant, EventAttempt attempt) {
+    public void syncWorkspace(DocumentGrant grant, EventSteps attempt) {
         SyncContext ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) return;
         syncWorkspace(ctx, null, SyncJobType.RECONCILIATION, attempt);
@@ -146,7 +146,7 @@ public class OutlineDocumentSyncService {
      * {@code INITIAL} and a {@code RECONCILIATION} run here — every other step only ever upserts.
      */
     public void syncWorkspace(
-            DocumentGrant grant, @Nullable SyncExecutionHandle handle, SyncJobType type, EventAttempt attempt) {
+            DocumentGrant grant, @Nullable SyncExecutionHandle handle, SyncJobType type, EventSteps attempt) {
         SyncContext ctx = resolveContext(grant, LimitWaits.JOB).orElse(null);
         if (ctx == null) {
             reportWarning(handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
@@ -165,7 +165,7 @@ public class OutlineDocumentSyncService {
     }
 
     private void syncWorkspace(
-            SyncContext ctx, @Nullable SyncExecutionHandle handle, SyncJobType type, EventAttempt attempt) {
+            SyncContext ctx, @Nullable SyncExecutionHandle handle, SyncJobType type, EventSteps attempt) {
         long workspaceId = ctx.workspaceId();
         Instant now = collectionRepository.databaseNow();
         BooleanSupplier cancelled = cancellationOf(handle);
@@ -245,7 +245,7 @@ public class OutlineDocumentSyncService {
                             now,
                             SyncJobType.RECONCILIATION,
                             cancelled,
-                            EventAttempt.none()));
+                            EventSteps.untracked()));
         } catch (ThrottleException e) {
             logRateLimited(workspaceId, e);
             reportWarning(
@@ -353,11 +353,16 @@ public class OutlineDocumentSyncService {
             String eventName,
             String documentId,
             OutlineDocumentNotice notice,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         var ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) return;
         refreshDocument(
-                ctx, eventName, documentId, notice, UPDATE_EVENT.equals(eventName) && attempt.isEvent(), attempt);
+                ctx,
+                eventName,
+                documentId,
+                notice,
+                UPDATE_EVENT.equals(eventName) && attempt.eventReceipt() != null,
+                attempt);
     }
 
     private void refreshDocument(
@@ -366,7 +371,7 @@ public class OutlineDocumentSyncService {
             String documentId,
             OutlineDocumentNotice notice,
             boolean recordReconciledUpdate,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         long workspaceId = ctx.workspaceId();
         if (documentId == null || documentId.isBlank()) {
             return;
@@ -418,7 +423,7 @@ public class OutlineDocumentSyncService {
                 Instant archivedAt = document.archivedAt();
                 Instant occurredAt = ARCHIVE_EVENT.equals(eventName) && archivedAt != null
                         ? archivedAt
-                        : attempt.receivedAtOr(Instant.now());
+                        : Objects.requireNonNullElseGet(attempt.eventReceipt(), Instant::now);
                 eventRecorder.record(ctx.grant(), document, eventName, occurredAt, FoundBy.WEBHOOK, attempt);
             });
             return;
@@ -437,7 +442,7 @@ public class OutlineDocumentSyncService {
                         ctx.grant(),
                         document,
                         eventName,
-                        attempt.receivedAtOr(Instant.now()),
+                        Objects.requireNonNullElseGet(attempt.eventReceipt(), Instant::now),
                         FoundBy.WEBHOOK,
                         attempt);
                 return;
@@ -510,7 +515,7 @@ public class OutlineDocumentSyncService {
      * Webhook collection-event refresh: one {@code collections.list} refreshes the catalog fields of the mirrored rows.
      * {@link OutlineMirrorRetentionService#applyDeletion} takes the deletion of a collection.
      */
-    public void refreshCollectionCatalog(DocumentGrant grant, EventAttempt attempt) {
+    public void refreshCollectionCatalog(DocumentGrant grant, EventSteps attempt) {
         SyncContext ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) {
             return;
@@ -523,7 +528,7 @@ public class OutlineDocumentSyncService {
         }
     }
 
-    private Map<String, OutlineCollectionModel> refreshCatalog(SyncContext ctx, EventAttempt attempt) {
+    private Map<String, OutlineCollectionModel> refreshCatalog(SyncContext ctx, EventSteps attempt) {
         Map<String, OutlineCollectionModel> live = new LinkedHashMap<>();
         for (OutlineCollectionModel collection : outlineApiClient.listCollections(ctx.grant(), ctx.limitWaits())) {
             if (collection.getId() != null) {
@@ -564,7 +569,7 @@ public class OutlineDocumentSyncService {
             Instant now,
             SyncJobType type,
             BooleanSupplier cancelled,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         try {
             return syncOneCollection(ctx, collection, existing, pass, now, type, cancelled, attempt)
                     ? CollectionOutcome.SYNCED
@@ -606,7 +611,7 @@ public class OutlineDocumentSyncService {
             Instant now,
             SyncJobType type,
             BooleanSupplier cancelled,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         String collectionId = collection.getCollectionId();
         // documents.list is newest-first, so the budget is spent on the most recently edited documents.
         // A truncated enumeration throws rather than returning a short list — see OutlineApiClient.
@@ -733,7 +738,7 @@ public class OutlineDocumentSyncService {
      * enumeration, and this one is not. PENDING is what makes a later job pick the collection back up,
      * so a cancelled job leaves the mirror converging rather than frozen mid-collection.
      */
-    private void abortIncomplete(SyncContext ctx, String collectionId, EventAttempt attempt) {
+    private void abortIncomplete(SyncContext ctx, String collectionId, EventSteps attempt) {
         log.info(
                 "outline.sync: collection sync incomplete for workspaceId={}, collectionId={} — left PENDING",
                 ctx.workspaceId(),
@@ -759,7 +764,7 @@ public class OutlineDocumentSyncService {
             Map<String, OutlineDocumentSnapshot> existing,
             @Nullable SyncPass pass,
             Instant now,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         String documentId = node != null ? node.id() : (meta == null ? null : meta.getId());
         if (documentId == null) {
             return UpsertOutcome.UNCHANGED;
@@ -872,7 +877,7 @@ public class OutlineDocumentSyncService {
             SyncPass pass,
             Instant now,
             BooleanSupplier cancelled,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         int skipped = 0;
         List<OutlineDocumentModel> archived =
                 outlineApiClient.listArchivedDocuments(ctx.grant(), collection.getCollectionId(), ctx.limitWaits());
@@ -910,7 +915,7 @@ public class OutlineDocumentSyncService {
             Map<String, OutlineDocumentSnapshot> existing,
             SyncPass pass,
             Instant now,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         String documentId = Objects.requireNonNull(meta.getId(), "Outline document must have an id");
         OutlineDocumentSnapshot snapshot = existing.get(documentId);
         boolean needsExport = snapshot == null || snapshot.isDeleted() || !snapshot.hasBody();
@@ -982,7 +987,7 @@ public class OutlineDocumentSyncService {
 
     /** Record a per-collection failure on the admin-facing {@code lastSyncError}, clamped to the column width. */
     private void recordCollectionError(
-            SyncContext ctx, OutlineCollection collection, String message, EventAttempt attempt) {
+            SyncContext ctx, OutlineCollection collection, String message, EventSteps attempt) {
         String clamped = OutlineSyncMapping.truncate(message, MAX_ERROR_LENGTH);
         mirrorWriter.updateCollection(
                 ctx.grant(),

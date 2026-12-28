@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -413,7 +413,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         });
 
         SlackChannelConsentService.RegistrationOutcome outcome =
-                service().register(WS, CHANNEL, "general", EventAttempt.none());
+                service().register(WS, CHANNEL, "general", EventSteps.untracked());
 
         assertThat(outcome.created()).isTrue();
         assertThat(outcome.channel().consentState()).isEqualTo(ConsentState.PENDING);
@@ -429,7 +429,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         stubChannel(existing);
 
         SlackChannelConsentService.RegistrationOutcome outcome =
-                service().register(WS, CHANNEL, "general", EventAttempt.none());
+                service().register(WS, CHANNEL, "general", EventSteps.untracked());
 
         assertThat(outcome.created()).isFalse();
         assertThat(existing.getChannelName()).isEqualTo("general");
@@ -441,7 +441,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         stubChannel(channel(ConsentState.REVOKED, null));
         when(slackConnections.findActive(WS)).thenReturn(Optional.of(messageTeam("T2", null)));
 
-        assertThatThrownBy(() -> service().register(WS, CHANNEL, "general", EventAttempt.none()))
+        assertThatThrownBy(() -> service().register(WS, CHANNEL, "general", EventSteps.untracked()))
                 .isInstanceOf(EntityNotFoundException.class);
 
         verify(monitoredChannelRepository, never()).save(any());
@@ -457,7 +457,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         stubChannel(existing);
 
         SlackChannelConsentService.RegistrationOutcome outcome =
-                service().register(WS, CHANNEL, "new-name", EventAttempt.none());
+                service().register(WS, CHANNEL, "new-name", EventSteps.untracked());
 
         assertThat(outcome.created()).isFalse();
         assertThat(existing.getConsentState()).isEqualTo(ConsentState.PENDING);
@@ -479,7 +479,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.empty());
         when(slackConnections.findActive(WS)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service().register(WS, CHANNEL, "general", EventAttempt.none()))
+        assertThatThrownBy(() -> service().register(WS, CHANNEL, "general", EventSteps.untracked()))
                 .isInstanceOf(EntityNotFoundException.class);
 
         verify(monitoredChannelRepository, never()).save(any());
@@ -495,7 +495,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         SlackMonitoredChannel c = channel(state, null);
         stubChannel(c);
 
-        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed from channel", EventAttempt.none());
+        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed from channel", EventSteps.untracked());
 
         verify(monitoredChannelRepository, never()).save(any());
         verify(consentEventRepository, never()).save(any());
@@ -506,7 +506,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         SlackMonitoredChannel c = channel(ConsentState.ACTIVE, Instant.parse("2026-07-01T00:00:00Z"));
         stubChannel(c);
 
-        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "channel archived", EventAttempt.none());
+        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "channel archived", EventSteps.untracked());
 
         assertThat(c.getConsentState()).isEqualTo(ConsentState.PAUSED);
         verify(monitoredChannelRepository).save(c);
@@ -531,7 +531,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
                         CHANNEL,
                         LEFT_AT.plusSeconds(secondsAfter),
                         "bot removed from channel",
-                        EventAttempt.none());
+                        EventSteps.untracked());
 
         assertThat(c.getConsentState()).isEqualTo(after);
     }
@@ -540,7 +540,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     void channelRemovalDuringActivationFailsItAndCancelsPendingAnnouncement() {
         var c = channel(ConsentState.ACTIVATING, null);
         stubChannel(c);
-        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed", EventAttempt.none());
+        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed", EventSteps.untracked());
         assertThat(c.getConsentState()).isEqualTo(ConsentState.FAILED);
         verify(announcements).cancel(WS, CHANNEL);
         verify(eventPublisher, never()).publishEvent(ACTIVATION_KICK);
@@ -550,7 +550,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     void pauseForPlatformEvent_absentChannel_isANoOp() {
         when(monitoredChannelRepository.findForUpdate(WS, CHANNEL)).thenReturn(Optional.empty());
 
-        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed from channel", EventAttempt.none());
+        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed from channel", EventSteps.untracked());
 
         verify(consentEventRepository, never()).save(any());
     }
@@ -563,7 +563,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         SlackMonitoredChannel c = channel(from, null);
         stubChannel(c);
 
-        service().revokeForPlatformEvent(WS, CHANNEL, DELETED_AT, "channel deleted in Slack", EventAttempt.none());
+        service().revokeForPlatformEvent(WS, CHANNEL, DELETED_AT, "channel deleted in Slack", EventSteps.untracked());
 
         verify(ingestService).eraseChannel(eq(WS), eq(CHANNEL), eq(DELETED_AT), any());
         ArgumentCaptor<SlackChannelConsentEvent> captor = ArgumentCaptor.forClass(SlackChannelConsentEvent.class);
@@ -577,7 +577,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         SlackMonitoredChannel c = channel(ConsentState.REVOKED, null);
         stubChannel(c);
 
-        service().revokeForPlatformEvent(WS, CHANNEL, DELETED_AT, "channel deleted in Slack", EventAttempt.none());
+        service().revokeForPlatformEvent(WS, CHANNEL, DELETED_AT, "channel deleted in Slack", EventSteps.untracked());
 
         verify(ingestService).deleteChannelEvents(WS, CHANNEL);
         verify(ingestService, never()).eraseChannel(anyLong(), any(), any(), any());
@@ -586,7 +586,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
 
     @Test
     void renameChannel_updatesTheStoredName_withoutAnAuditRow() {
-        service().renameChannel(WS, CHANNEL, "renamed", EventAttempt.none());
+        service().renameChannel(WS, CHANNEL, "renamed", EventSteps.untracked());
 
         verify(monitoredChannelRepository).updateChannelName(WS, CHANNEL, "renamed");
         verify(consentEventRepository, never()).save(any());
@@ -594,7 +594,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
 
     @Test
     void renameChannel_blankName_isANoOp() {
-        service().renameChannel(WS, CHANNEL, "  ", EventAttempt.none());
+        service().renameChannel(WS, CHANNEL, "  ", EventSteps.untracked());
 
         verify(monitoredChannelRepository, never()).updateChannelName(anyLong(), any(), any());
     }

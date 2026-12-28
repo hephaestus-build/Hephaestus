@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -96,7 +96,7 @@ public class SlackChannelMetadataRefresher {
         switch (lookup) {
             case ConversationLookup.Found(var info) -> {
                 if (info.channelName() != null && !Objects.equals(info.channelName(), channel.getChannelName())) {
-                    consentService.renameChannel(workspaceId, channelId, info.channelName(), EventAttempt.none());
+                    consentService.renameChannel(workspaceId, channelId, info.channelName(), EventSteps.untracked());
                 }
                 if (channel.getConsentState() != ConsentState.ACTIVE) {
                     return;
@@ -107,14 +107,14 @@ public class SlackChannelMetadataRefresher {
                             channelId,
                             askedAt,
                             "The sync found that the channel is archived.",
-                            EventAttempt.none());
+                            EventSteps.untracked());
                 } else if (!info.member()) {
                     consentService.pauseForPlatformEvent(
                             workspaceId,
                             channelId,
                             askedAt,
                             "The sync found that the bot was removed from the channel.",
-                            EventAttempt.none());
+                            EventSteps.untracked());
                 }
             }
             case ConversationLookup.NotFound(var ignored) -> {
@@ -124,7 +124,7 @@ public class SlackChannelMetadataRefresher {
                             channelId,
                             askedAt,
                             "The sync found that the channel no longer exists.",
-                            EventAttempt.none());
+                            EventSteps.untracked());
                 }
             }
             case ConversationLookup.Unavailable(var error) ->

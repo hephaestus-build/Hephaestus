@@ -154,7 +154,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.issue_comment");
+        assertThat(handler.eventName()).isEqualTo("repository.issue_comment");
     }
 
     @Test

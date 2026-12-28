@@ -13,6 +13,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
@@ -37,7 +38,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
     private static final String SUBJECT = "github.acme.api.push";
 
     private final ProviderEventStore store = mock(ProviderEventStore.class);
-    private final ProviderEventHandler<?> handler = mock();
+    private final EventHandler handler = mock();
     private final ProviderEventConsumerProperties properties = ProviderEventConsumerPropertiesFixture.defaults();
 
     @Test

@@ -138,7 +138,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnCorrectEventType() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.label");
+        assertThat(handler.eventName()).isEqualTo("repository.label");
     }
 
     @Test

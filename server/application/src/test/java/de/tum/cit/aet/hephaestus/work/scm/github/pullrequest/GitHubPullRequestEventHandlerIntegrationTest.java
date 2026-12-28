@@ -146,7 +146,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldReturnCorrectEventType() {
-            assertThat(handler.key().eventType()).isEqualTo("repository.pull_request");
+            assertThat(handler.eventName()).isEqualTo("repository.pull_request");
         }
     }
 

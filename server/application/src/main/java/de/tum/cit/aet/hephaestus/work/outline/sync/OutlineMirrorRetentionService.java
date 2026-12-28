@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventResources;
@@ -90,7 +90,7 @@ public class OutlineMirrorRetentionService {
             Instant now,
             @Nullable Map<String, OutlineDocumentSnapshot> existing,
             @Nullable Instant sourceUpdatedAt,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         // A caller that passes a version read Outline first, and it is the version of our own copy. So an equal version
         // clears here, and only a copy that changed since that read stays.
         var written =
@@ -104,7 +104,7 @@ public class OutlineMirrorRetentionService {
      * Applies a deletion that Outline reported. It asks Outline nothing, so it also runs while the workspace is suspended
      * or Outline refuses the key. A copy of a document that is newer than the deletion of the document stays.
      */
-    public void applyDeletion(WorkspaceConnectionRef source, OutlineDeletion deletion, EventAttempt attempt) {
+    public void applyDeletion(WorkspaceConnectionRef source, OutlineDeletion deletion, EventSteps attempt) {
         if (deletion.type() == OutlineEventType.DOCUMENT) {
             mirrorWriter.endEvents(source, OutlineEventResources.document(deletion.id()), deletion.id(), attempt);
             mirrorWriter.clearDocument(source, deletion.id(), deletion.at(), null, attempt);
@@ -118,7 +118,7 @@ public class OutlineMirrorRetentionService {
      * new for this. The mark comes first, because it is what stops a sync that already read a document. A second call
      * clears what an interrupted one left.
      */
-    public void clearDeletedCollection(WorkspaceConnectionRef source, String collectionId, EventAttempt attempt) {
+    public void clearDeletedCollection(WorkspaceConnectionRef source, String collectionId, EventSteps attempt) {
         mirrorWriter.markCollectionDeleted(source, collectionId, attempt);
         mirrorWriter.endEvents(source, OutlineEventResources.collection(collectionId), collectionId, attempt);
         for (OutlineDocumentSnapshot doc : documentRepository.findSnapshotsByCollectionId(

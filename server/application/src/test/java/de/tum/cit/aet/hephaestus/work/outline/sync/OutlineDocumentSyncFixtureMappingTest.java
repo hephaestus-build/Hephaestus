@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientConfig;
@@ -214,7 +214,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_mapsTheRealParentDocument_slugTimestampsAndAuthor() {
-        service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventAttempt.none());
+        service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
         OutlineDocument parent = savedDocument(PARENT_DOC_ID);
         assertThat(parent.getCollectionId()).isEqualTo(COLLECTION_ID);
@@ -234,7 +234,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_mapsTheRealNestedChildDocument_parentIdAndSlugFromTheRealTree() {
-        service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventAttempt.none());
+        service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
         OutlineDocument child = savedDocument(CHILD_DOC_ID);
         assertThat(child.getTitle()).isEqualTo("Fixture Capture Child 2");
@@ -248,7 +248,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Test
     void syncWorkspace_refreshesTheCollectionCatalogFieldsFromTheRealCollectionsListFixture() {
-        service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventAttempt.none());
+        service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
         assertThat(collection.getName()).isEqualTo("Engineering Docs");
         assertThat(collection.getUrlId()).isEqualTo("j4Gxqv1NCn");

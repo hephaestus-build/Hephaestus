@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issuedependency;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
@@ -27,9 +25,7 @@ import org.springframework.stereotype.Component;
  *      GitHub Webhook Events - issue_dependencies</a>
  */
 @Component
-public class GitHubIssueDependenciesEventHandler implements ProviderEventHandler<GitHubIssueDependenciesEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.ISSUE_DEPENDENCIES.getValue());
+public class GitHubIssueDependenciesEventHandler extends WorkEventHandling<GitHubIssueDependenciesEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueDependenciesEventHandler.class);
 
@@ -47,18 +43,23 @@ public class GitHubIssueDependenciesEventHandler implements ProviderEventHandler
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubIssueDependenciesEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.issue_dependencies";
+    }
+
+    @Override
+    protected Class<GitHubIssueDependenciesEventDTO> payloadType() {
         return GitHubIssueDependenciesEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubIssueDependenciesEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event));
+    protected void handlePayload(Event delivery, GitHubIssueDependenciesEventDTO event, EventSteps attempt) {
+        writeOnce(attempt, () -> handleEvent(event));
     }
 
     private void handleEvent(GitHubIssueDependenciesEventDTO event) {

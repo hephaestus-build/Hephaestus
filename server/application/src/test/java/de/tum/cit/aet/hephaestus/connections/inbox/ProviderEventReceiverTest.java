@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipient;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
@@ -197,7 +198,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private ProviderEventReceiver receiver(ProviderEventAdmission<?>... admissions) {
         var manager = mock(PlatformTransactionManager.class);
         lenient().when(manager.getTransaction(any())).thenAnswer(ignored -> new SimpleTransactionStatus());
-        lenient().when(resolver.dispatch(SUBJECT)).thenReturn(Optional.of(mock(ProviderEventHandler.class)));
+        lenient().when(resolver.dispatch(SUBJECT)).thenReturn(Optional.of(mock(EventHandler.class)));
         var receiver = new ProviderEventReceiver(
                 store,
                 inboxArrivals,

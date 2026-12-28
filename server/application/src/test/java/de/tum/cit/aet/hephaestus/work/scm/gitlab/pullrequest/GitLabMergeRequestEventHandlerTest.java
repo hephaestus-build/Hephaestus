@@ -131,7 +131,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
 
     @Test
     void key_returnsMergeRequest() {
-        assertThat(handler.key().eventType()).isEqualTo("merge_request");
+        assertThat(handler.eventName()).isEqualTo("merge_request");
     }
 
     @Nested
@@ -158,7 +158,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             setupRepository();
             ZonedDateTime storedAt = ZonedDateTime.parse("2026-01-31T18:05:00Z");
 
-            handler.handle(event, TestEventAttempt.receivedAt(storedAt.toInstant()));
+            TestEventAttempt.handle(handler, event, TestEventAttempt.receivedAt(storedAt.toInstant()));
 
             verify(mergeRequestProcessor)
                     .process(eq(event), argThat(context -> storedAt.toInstant().equals(context.observedAt())));

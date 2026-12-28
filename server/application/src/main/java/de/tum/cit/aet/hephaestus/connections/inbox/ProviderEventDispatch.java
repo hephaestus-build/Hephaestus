@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -11,8 +14,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Write-step claims join business transactions; the handling of an event holds no transaction across provider calls.
@@ -34,13 +35,11 @@ public class ProviderEventDispatch {
             ProviderEvent stored,
             boolean isLastCounted,
             DispatchStatus status)
-            implements EventAttempt {
+            implements EventSteps {
 
         @Override
-        public void once(Runnable writes) {
-            inbox.transactions.executeWithoutResult(ignored -> {
-                if (claim("handler." + handler.kind() + "." + handler.eventType())) writes.run();
-            });
+        public boolean claimEvent() {
+            return claim("handler." + handler.kind() + "." + handler.eventType());
         }
 
         @Override
@@ -66,12 +65,7 @@ public class ProviderEventDispatch {
         }
 
         @Override
-        public boolean isEvent() {
-            return true;
-        }
-
-        @Override
-        public Instant receivedAtOr(Instant fallback) {
+        public Instant eventReceipt() {
             return stored.receivedAt();
         }
 
@@ -98,17 +92,12 @@ public class ProviderEventDispatch {
 
     private final ProviderEventStore store;
     private final TransactionTemplate transactions;
-    private final ObjectMapper mapper;
     private final ProviderEventConsumerProperties properties;
 
     public ProviderEventDispatch(
-            ProviderEventStore store,
-            TransactionTemplate transactions,
-            ObjectMapper mapper,
-            ProviderEventConsumerProperties properties) {
+            ProviderEventStore store, TransactionTemplate transactions, ProviderEventConsumerProperties properties) {
         this.store = store;
         this.transactions = transactions;
-        this.mapper = mapper;
         this.properties = properties;
     }
 
@@ -157,6 +146,14 @@ public class ProviderEventDispatch {
         return context == null ? OptionalLong.empty() : OptionalLong.of(context.eventId());
     }
 
+    /** The verified subscription route stored with the current delivery. */
+    public static @Nullable String subscriptionRoute() {
+        Context context = CURRENT.get();
+        return context != null && context.stored().details().sender() instanceof ProviderEvent.Subscription sender
+                ? sender.route()
+                : null;
+    }
+
     static boolean isTooLateToRespond() {
         Context context = CURRENT.get();
         return context != null && context.isTooLateToRespond();
@@ -184,9 +181,7 @@ public class ProviderEventDispatch {
      * committed the deletion of its own event row.
      */
     public boolean dispatch(
-            ProviderEventStore.Claimed claimed,
-            ProviderEventHandler<?> handler,
-            BiConsumer<EventAttempt, Runnable> admission) {
+            ProviderEventStore.Claimed claimed, EventHandler handler, BiConsumer<EventSteps, Runnable> admission) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("An event cannot hold a transaction across handler preparation");
         }
@@ -194,14 +189,14 @@ public class ProviderEventDispatch {
                 this,
                 claimed.id(),
                 claimed.leaseEpoch(),
-                handler.key(),
+                ProviderEventHandlerRegistry.keyOf(handler),
                 claimed.event(),
                 properties.retry().isLastCountedAttempt(claimed.failures()),
                 new DispatchStatus());
         Context previous = CURRENT.get();
         CURRENT.set(context);
         try {
-            admission.accept(context, () -> handle(handler, context));
+            admission.accept(context, () -> handle(handler, context, claimed.workspaceId()));
         } catch (RejectedWriteException refused) {
             // The check below also catches a handler that contained the refusal.
             if (context.status().rejectedWrite == null) throw refused;
@@ -214,14 +209,15 @@ public class ProviderEventDispatch {
         return context.status().erasedByHandler;
     }
 
-    private <T> void handle(ProviderEventHandler<T> handler, Context context) {
-        T payload;
-        try {
-            payload = mapper.readValue(context.stored().payload(), handler.payloadType());
-        } catch (JacksonException failure) {
-            throw new PayloadParsingException("The payload of the event cannot be read", failure);
+    private static void handle(EventHandler handler, Context context, @Nullable Long workspaceId) {
+        var event = new Event(
+                context.handler().kind().path(),
+                context.handler().eventType(),
+                workspaceId,
+                context.stored().receivedAt(),
+                context.stored().contentAsText());
+        if (handler.handle(event, context) instanceof EventHandler.Answer.Unreadable failure) {
+            throw PayloadParsingException.reported(failure.failure());
         }
-        if (payload == null) throw new PayloadParsingException("The event has no payload");
-        handler.handle(payload, context);
     }
 }

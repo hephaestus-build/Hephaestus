@@ -4,14 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.JsonNode;
 
 class ProviderEventHandlerResolverTest extends BaseUnitTest {
 
@@ -74,9 +77,11 @@ class ProviderEventHandlerResolverTest extends BaseUnitTest {
         ProviderEventHandlerResolver resolver =
                 new ProviderEventHandlerResolver(new ProviderEventHandlerRegistry(List.of(handler)), ALL_PARSERS);
 
-        Optional<ProviderEventHandler<?>> resolved = resolver.dispatch("github.acme.foo.issues");
+        Optional<EventHandler> resolved = resolver.dispatch("github.acme.foo.issues");
         assertThat(resolved).contains(handler);
-        assertThat(resolver.claimableKeys()).containsExactly(handler.key());
+        assertThat(resolver.claimableKeys())
+                .containsExactly(new EventTypeKey(
+                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()));
         assertThat(new ProviderEventHandlerResolver(
                                 new ProviderEventHandlerRegistry(List.of(handler)),
                                 new ProviderEventSubjects(List.of()))
@@ -109,7 +114,7 @@ class ProviderEventHandlerResolverTest extends BaseUnitTest {
                 .hasMessageContaining(GitHubSubjectParser.class.getName());
     }
 
-    private static class RecordingHandler implements ProviderEventHandler<JsonNode> {
+    private static class RecordingHandler implements EventHandler {
 
         private final EventTypeKey key;
         private final boolean enabled;
@@ -124,8 +129,13 @@ class ProviderEventHandlerResolverTest extends BaseUnitTest {
         }
 
         @Override
-        public EventTypeKey key() {
-            return key;
+        public String tool() {
+            return key.kind().path();
+        }
+
+        @Override
+        public String eventName() {
+            return key.eventType();
         }
 
         @Override
@@ -134,13 +144,9 @@ class ProviderEventHandlerResolverTest extends BaseUnitTest {
         }
 
         @Override
-        public Class<JsonNode> payloadType() {
-            return JsonNode.class;
-        }
-
-        @Override
-        public void handle(JsonNode payload, EventAttempt attempt) {
+        public Answer handle(Event delivery, EventSteps attempt) {
             // No-op: these tests assert on dispatch resolution, not message handling.
+            return new Answer.Done();
         }
     }
 }

@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -258,7 +258,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
                     }
                     doc.setArchivedAt(archivedAt);
                 },
-                EventAttempt.none());
+                EventSteps.untracked());
 
         OutlineDocument row = documents
                 .findByWorkspaceIdAndConnectionIdAndDocumentId(
@@ -325,7 +325,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
                     doc.setUpdatedByName(editorName);
                     doc.setCollaboratorSubjects(collaborators.isEmpty() ? null : collaborators);
                 },
-                EventAttempt.none());
+                EventSteps.untracked());
         return documents
                 .findByWorkspaceIdAndConnectionIdAndDocumentId(workspace.getId(), connection.getId(), documentId)
                 .orElseThrow();

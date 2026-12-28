@@ -102,7 +102,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
 
     @Test
     void key_returnsNote() {
-        assertThat(handler.key().eventType()).isEqualTo("note");
+        assertThat(handler.eventName()).isEqualTo("note");
     }
 
     @Nested

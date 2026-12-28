@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabProjectEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
@@ -26,25 +24,28 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabProjectEventHandler implements ProviderEventHandler<GitLabProjectEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.PROJECT.getValue());
+public class GitLabProjectEventHandler extends WorkEventHandling<GitLabProjectEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabProjectEventHandler.class);
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "gitlab";
     }
 
     @Override
-    public Class<GitLabProjectEventDTO> payloadType() {
+    public String eventName() {
+        return "project";
+    }
+
+    @Override
+    protected Class<GitLabProjectEventDTO> payloadType() {
         return GitLabProjectEventDTO.class;
     }
 
     @Override
-    public void handle(GitLabProjectEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event));
+    protected void handlePayload(Event delivery, GitLabProjectEventDTO event, EventSteps attempt) {
+        writeOnce(attempt, () -> handleEvent(event));
     }
 
     private void handleEvent(GitLabProjectEventDTO event) {

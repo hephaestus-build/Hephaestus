@@ -2,13 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.github.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -35,9 +33,7 @@ import org.springframework.stereotype.Component;
  * Handles GitHub organization webhook events.
  */
 @Component
-public class GitHubOrganizationEventHandler implements ProviderEventHandler<GitHubOrganizationEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "organization." + GitHubEventType.ORGANIZATION.getValue());
+public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrganizationEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubOrganizationEventHandler.class);
 
@@ -78,12 +74,17 @@ public class GitHubOrganizationEventHandler implements ProviderEventHandler<GitH
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubOrganizationEventDTO> payloadType() {
+    public String eventName() {
+        return "organization.organization";
+    }
+
+    @Override
+    protected Class<GitHubOrganizationEventDTO> payloadType() {
         return GitHubOrganizationEventDTO.class;
     }
 
@@ -93,14 +94,14 @@ public class GitHubOrganizationEventHandler implements ProviderEventHandler<GitH
      * runs before the write transaction.
      */
     @Override
-    public void handle(GitHubOrganizationEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubOrganizationEventDTO event, EventSteps attempt) {
         if (!isMemberEvent(event)) {
-            attempt.once(() -> handleEvent(event));
+            writeOnce(attempt, () -> handleEvent(event));
             return;
         }
         Optional<CurrentMembership> current = currentMembership(event);
         if (current.isEmpty()) return;
-        attempt.once(() -> applyMembership(event, current.get()));
+        writeOnce(attempt, () -> applyMembership(event, current.get()));
     }
 
     private void handleEvent(GitHubOrganizationEventDTO event) {

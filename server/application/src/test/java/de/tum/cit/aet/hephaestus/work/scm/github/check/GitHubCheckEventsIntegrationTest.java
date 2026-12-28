@@ -142,8 +142,8 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnTheEventKeys() {
-        assertThat(checkSuiteHandler.key().eventType()).isEqualTo("repository.check_suite");
-        assertThat(statusHandler.key().eventType()).isEqualTo("repository.status");
+        assertThat(checkSuiteHandler.eventName()).isEqualTo("repository.check_suite");
+        assertThat(statusHandler.eventName()).isEqualTo("repository.status");
     }
 
     @Test

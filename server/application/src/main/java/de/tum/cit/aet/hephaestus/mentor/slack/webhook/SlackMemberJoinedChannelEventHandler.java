@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
@@ -16,9 +15,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackMemberJoinedChannelEventHandler implements ProviderEventHandler<JsonNode> {
-
-    private static final EventTypeKey KEY = new EventTypeKey(IntegrationKind.SLACK, "member_joined_channel");
+public class SlackMemberJoinedChannelEventHandler extends MentorEventHandling<JsonNode> {
 
     private static final Duration MAX_NOTICE_EVENT_AGE = Duration.ofMinutes(10);
 
@@ -31,17 +28,22 @@ public class SlackMemberJoinedChannelEventHandler implements ProviderEventHandle
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "slack";
     }
 
     @Override
-    public Class<JsonNode> payloadType() {
+    public String eventName() {
+        return "member_joined_channel";
+    }
+
+    @Override
+    protected Class<JsonNode> payloadType() {
         return JsonNode.class;
     }
 
     @Override
-    public void handle(JsonNode root, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
         String teamId = SlackEventHandler.teamId(root);
         JsonNode event = root.path("event");
         // Staleness only suppresses the time-sensitive ephemeral notice. The bot-self-join registration (a durable

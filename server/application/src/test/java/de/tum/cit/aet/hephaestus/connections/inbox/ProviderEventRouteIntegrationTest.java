@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.JsonNode;
 
 class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -43,19 +43,20 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
     }
 
-    private static ProviderEventHandler<?> handler(String event) {
-        ProviderEventHandler<?> handler = mock();
-        when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "installation." + event));
+    private static EventHandler handler(String event) {
+        EventHandler handler = mock();
+        when(handler.tool()).thenReturn("github");
+        when(handler.eventName()).thenReturn("installation." + event);
         when(handler.isEnabled()).thenReturn(true);
-        doReturn(JsonNode.class).when(handler).payloadType();
+        when(handler.handle(any(), any())).thenReturn(new EventHandler.Answer.Done());
         return handler;
     }
 
-    private InboxServer server(ProviderEventHandler<?>... handlers) {
+    private InboxServer server(EventHandler... handlers) {
         return server(List.of(), handlers);
     }
 
-    private InboxServer server(List<ProviderEventInterceptor> interceptors, ProviderEventHandler<?>... handlers) {
+    private InboxServer server(List<ProviderEventInterceptor> interceptors, EventHandler... handlers) {
         return new InboxServer(context, ProviderEventConsumerPropertiesFixture.defaults(), interceptors, handlers);
     }
 
@@ -112,7 +113,9 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                     SELECT state, attempt, failures, available_at, transient_since FROM provider_event WHERE id = ?
                     """, id)).isEqualTo(before);
             assertThat(jdbc.queryForObject("SELECT handler_key FROM provider_event WHERE id = ?", String.class, id))
-                    .isEqualTo(added.key().handlerKey());
+                    .isEqualTo(new EventTypeKey(
+                                    IntegrationKind.valueOf(added.tool().toUpperCase(Locale.ROOT)), added.eventName())
+                            .handlerKey());
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, other))
                     .isEqualTo("DONE");
             var gauges = new StoredGauges(older.meters, Clock.systemUTC());
@@ -245,7 +248,14 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
             long id = accept(server, "github.?.?.installation");
             jdbc.execute("ANALYZE provider_event");
             var plan = StoredEventHandling.explainClaim(
-                    jdbc, List.of("github"), List.of(existing.key().handlerKey()), Duration.ofMinutes(2), false);
+                    jdbc,
+                    List.of("github"),
+                    List.of(new EventTypeKey(
+                                    IntegrationKind.valueOf(existing.tool().toUpperCase(Locale.ROOT)),
+                                    existing.eventName())
+                            .handlerKey()),
+                    Duration.ofMinutes(2),
+                    false);
             LoggerFactory.getLogger(getClass()).info("Claim behind unsupported events\n{}", String.join("\n", plan));
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo("LEASED");

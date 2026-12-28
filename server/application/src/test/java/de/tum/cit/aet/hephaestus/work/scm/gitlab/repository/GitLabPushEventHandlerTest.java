@@ -21,7 +21,7 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -139,7 +139,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
     @Test
     void key_returnsPush() {
-        assertThat(handler.key().eventType()).isEqualTo("push");
+        assertThat(handler.eventName()).isEqualTo("push");
     }
 
     @Test
@@ -363,7 +363,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
         walkHandsOn("blocked", "next");
         when(persister.persist(any(), eq(repo), any(), any())).thenAnswer(call -> {
-            call.<EventAttempt>getArgument(3).claim("capture");
+            call.<EventSteps>getArgument(3).claim("capture");
             return Outcome.CAPTURED;
         });
         var message = createPushEvent(project, webhookCommit("blocked"));
@@ -460,8 +460,8 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         onRoute(event, TestEventAttempt.receivedAt(Instant.now()));
     }
 
-    private void onRoute(GitLabPushEventDTO event, EventAttempt attempt) {
-        GitLabRouteTestFixtures.handle(ROUTE, Map.of(), null, () -> handler.handle(event, attempt));
+    private void onRoute(GitLabPushEventDTO event, EventSteps attempt) {
+        GitLabRouteTestFixtures.handle(ROUTE, Map.of(), null, () -> TestEventAttempt.handle(handler, event, attempt));
     }
 
     private static CommitDetails capturedCommit(String sha) {

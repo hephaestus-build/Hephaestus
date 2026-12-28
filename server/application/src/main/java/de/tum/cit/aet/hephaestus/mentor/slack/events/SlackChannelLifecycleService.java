@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -47,7 +47,7 @@ public class SlackChannelLifecycleService {
      * longer in the channel it stops receiving messages, so an {@code ACTIVE} channel must pause — otherwise the
      * admin UI keeps reporting "monitoring on" for a channel nothing is being read from.
      */
-    public void onBotRemoved(String teamId, JsonNode event, EventAttempt attempt) {
+    public void onBotRemoved(String teamId, JsonNode event, EventSteps attempt) {
         withChannel(
                 teams.findWorkspaceId(teamId),
                 event,
@@ -56,7 +56,7 @@ public class SlackChannelLifecycleService {
     }
 
     /** {@code channel_archive} / {@code group_archive}: an archived channel receives no further messages. */
-    public void onArchived(String teamId, JsonNode event, EventAttempt attempt) {
+    public void onArchived(String teamId, JsonNode event, EventSteps attempt) {
         withChannel(
                 teams.findWorkspaceId(teamId),
                 event,
@@ -69,7 +69,7 @@ public class SlackChannelLifecycleService {
      * leave a zombie allow-list row and lingering thread-aggregate PII. The data of a removed app is stored until its
      * erasure date, so a deletion that Slack sent before the removal erases it too.
      */
-    public void onDeleted(String teamId, JsonNode event, Instant erasedAt, EventAttempt attempt) {
+    public void onDeleted(String teamId, JsonNode event, Instant erasedAt, EventSteps attempt) {
         withChannel(
                 history.findStoredWorkspaceId(teamId),
                 event,
@@ -81,7 +81,7 @@ public class SlackChannelLifecycleService {
      * {@code channel_rename} / {@code group_rename}: heal the stale {@code channel_name} so the admin UI and audit
      * trail do not show a name Slack no longer uses. Not a consent transition.
      */
-    public void onRenamed(String teamId, JsonNode event, EventAttempt attempt) {
+    public void onRenamed(String teamId, JsonNode event, EventSteps attempt) {
         Optional<Long> workspaceId = teams.findWorkspaceId(teamId);
         if (workspaceId.isEmpty()) {
             return;

@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -232,9 +232,9 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 pullRequest());
 
         // The inbox delivers the event again, and then the workspace has no connection to read with.
-        assertThatThrownBy(() -> sync.refreshPullRequest(workspaceId, repository, NUMBER, EventAttempt.none()))
+        assertThatThrownBy(() -> sync.refreshPullRequest(workspaceId, repository, NUMBER, EventSteps.untracked()))
                 .isInstanceOf(ConnectionEndedException.class);
-        assertThat(sync.refreshPullRequest(workspaceId, repository, NUMBER, EventAttempt.none()))
+        assertThat(sync.refreshPullRequest(workspaceId, repository, NUMBER, EventSteps.untracked()))
                 .isFalse();
 
         assertNothingStored();

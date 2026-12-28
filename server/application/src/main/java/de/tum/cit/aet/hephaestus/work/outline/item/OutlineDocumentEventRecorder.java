@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -40,7 +40,7 @@ public class OutlineDocumentEventRecorder {
             @Nullable String outlineEventName,
             Instant occurredAt,
             FoundBy foundBy,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         if (foundBy != FoundBy.WEBHOOK && foundBy != FoundBy.SYNC)
             throw new IllegalArgumentException("Provider events require webhook or sync discovery");
         if (document == null || document.isDeleted()) return Optional.empty();

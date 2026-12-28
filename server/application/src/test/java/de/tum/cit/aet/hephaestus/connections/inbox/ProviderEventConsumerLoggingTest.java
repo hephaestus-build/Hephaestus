@@ -12,6 +12,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -66,7 +67,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var store = mock(ProviderEventStore.class);
         var failures = mock(ProviderEventErrorHandler.class);
         var dispatcher = mock(ProviderEventHandlerResolver.class);
-        ProviderEventHandler<?> handler = mock();
+        EventHandler handler = mock();
         String subject = "github.private.repository.message";
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         doThrow(failure).when(handler).handle(any(), any());
@@ -136,7 +137,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var store = mock(ProviderEventStore.class);
         var failures = mock(ProviderEventErrorHandler.class);
         var dispatcher = mock(ProviderEventHandlerResolver.class);
-        ProviderEventHandler<?> handler = mock();
+        EventHandler handler = mock();
         String subject = "github.private.repository.message";
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         doThrow(new IllegalStateException("wrapped", new ProviderEventPausedException()))

@@ -4,6 +4,7 @@ import static org.mockito.Mockito.mock;
 
 import com.sun.management.HotSpotDiagnosticMXBean;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -40,7 +41,7 @@ final class InboxServer implements AutoCloseable {
             ApplicationContext context,
             ProviderEventConsumerProperties properties,
             List<ProviderEventInterceptor> interceptors,
-            ProviderEventHandler<?>... handlers) {
+            EventHandler... handlers) {
         jdbc = context.getBean(JdbcTemplate.class);
         var clock = context.getBean(Clock.class);
         var subjects = new ProviderEventSubjects(List.of(new GitHubSubjectParser()));

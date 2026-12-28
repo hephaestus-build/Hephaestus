@@ -1,11 +1,7 @@
 # debt: shrink-only
 AI agent_run database-writes x1
 Connections ConnectionLocks x1
-Connections EventAttempt x12
-Connections GitHubEventType x1
-Connections GitLabEventType x1
 Connections PayloadParsingException x1
-Connections ProviderEventHandler x7
 Connections RecordedConnections x10
 Connections SlackEventResources x3
 Practices practice_version writes x1

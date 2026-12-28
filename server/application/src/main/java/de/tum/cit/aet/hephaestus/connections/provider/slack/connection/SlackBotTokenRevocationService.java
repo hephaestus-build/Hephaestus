@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -24,6 +24,7 @@ import java.io.Serial;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -111,7 +112,7 @@ public class SlackBotTokenRevocationService {
     /**
      * Ends the connection of the event's workspace, only when Slack confirms that the stored bot token has ended.
      */
-    public void onUninstall(String teamId, String eventType, String eventId, EventAttempt attempt) {
+    public void onUninstall(String teamId, String eventType, String eventId, EventSteps attempt) {
         // The event's inbox row names the workspace, so this checks the token and ends the connection of that one only.
         long workspaceId = IntegrationDispatchScope.current()
                 .flatMap(scope -> Optional.ofNullable(scope.workspaceId()))
@@ -210,7 +211,7 @@ public class SlackBotTokenRevocationService {
                         "slack-token-ended-" + connection.id() + "-"
                                 + connection.fencingToken().credentialGeneration(),
                         "Slack says that the bot token has ended"),
-                EventAttempt.none());
+                EventSteps.untracked());
     }
 
     /** The token of this credential, so Slack judges no token that replaced it. */
@@ -237,8 +238,9 @@ public class SlackBotTokenRevocationService {
     }
 
     /** @param checked the connection whose token Slack judged: Connection compares it under the row lock */
-    private void remove(StoredConnection checked, Report report, EventAttempt attempt) {
-        Instant eraseAfter = attempt.receivedAtOr(clock.instant()).plus(KEEP_DATA);
+    private void remove(StoredConnection checked, Report report, EventSteps attempt) {
+        Instant eraseAfter = Objects.requireNonNullElseGet(attempt.eventReceipt(), clock::instant)
+                .plus(KEEP_DATA);
         transactions.executeWithoutResult(status -> {
             if (!claim(checked.workspaceId(), attempt)) return;
             // Slack sends both notices for one removal, in any order. Only the one that ends the connection reports it.
@@ -253,7 +255,7 @@ public class SlackBotTokenRevocationService {
             BearerToken token,
             String eventType,
             @Nullable String error,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         log.warn("Slack {} did not end connection {}: Slack answers {}", eventType, connection.id(), error);
         transactions.executeWithoutResult(status -> {
             if (!claim(connection.workspaceId(), attempt)) return;
@@ -267,9 +269,10 @@ public class SlackBotTokenRevocationService {
     }
 
     /** The notice is about an earlier installation: Slack accepts the token that the workspace uses now. */
-    private void keep(StoredConnection connection, String eventType, EventAttempt attempt) {
+    private void keep(StoredConnection connection, String eventType, EventSteps attempt) {
         Instant settled = clock.instant().minus(SETTLING);
-        if (attempt.receivedAtOr(Instant.EPOCH).isAfter(settled)) throw new RemovalNotSettledException();
+        if (Objects.requireNonNullElse(attempt.eventReceipt(), Instant.EPOCH).isAfter(settled))
+            throw new RemovalNotSettledException();
         transactions.executeWithoutResult(status -> {
             if (!claim(connection.workspaceId(), attempt)) return;
             uninstalls.recordUnconfirmed(
@@ -278,9 +281,9 @@ public class SlackBotTokenRevocationService {
         log.info("Slack {} kept connection {}: Slack still accepts its bot token", eventType, connection.id());
     }
 
-    private boolean claim(long workspaceId, EventAttempt attempt) {
+    private boolean claim(long workspaceId, EventSteps attempt) {
         // A disconnect locks the workspace before the event. Ending the connection needs the same workspace lock.
-        if (attempt.isEvent()) {
+        if (attempt.eventReceipt() != null) {
             var _ = workspaceLocks.lock(workspaceId);
         }
         return attempt.claim(STEP);

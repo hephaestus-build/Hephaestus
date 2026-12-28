@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -27,9 +25,7 @@ import org.springframework.stereotype.Component;
  * Handles all GitHub issue webhook events.
  */
 @Component
-public class GitHubIssueEventHandler implements ProviderEventHandler<GitHubIssueEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.ISSUES.getValue());
+public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueEventHandler.class);
 
@@ -53,22 +49,27 @@ public class GitHubIssueEventHandler implements ProviderEventHandler<GitHubIssue
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubIssueEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.issues";
+    }
+
+    @Override
+    protected Class<GitHubIssueEventDTO> payloadType() {
         return GitHubIssueEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubIssueEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubIssueEventDTO event, EventSteps attempt) {
         var issue = event.issue();
         Long nativeId = issue == null ? null : issue.getDatabaseId();
         if (event.actionType() == GitHubEventAction.Issue.DELETED && nativeId != null)
             waitingEvents.end(GitHubEventResources.issue(nativeId), attempt);
-        attempt.once(() -> handleEvent(event));
+        writeOnce(attempt, () -> handleEvent(event));
     }
 
     private void handleEvent(GitHubIssueEventDTO event) {

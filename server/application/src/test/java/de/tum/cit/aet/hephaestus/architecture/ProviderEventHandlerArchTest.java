@@ -9,7 +9,8 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,7 @@ import org.junit.jupiter.api.Test;
  */
 class ProviderEventHandlerArchTest extends HephaestusArchitectureTest {
 
-    private static final String INBOX = ProviderEventHandler.class.getPackageName();
+    private static final String INBOX = ProviderEventDispatch.class.getPackageName();
     private static final List<String> TOOLS = List.of("github", "gitlab", "slack", "outline");
 
     /**
@@ -61,7 +62,7 @@ class ProviderEventHandlerArchTest extends HephaestusArchitectureTest {
         classes()
                 .that(NAMED_LIKE_A_HANDLER)
                 .should()
-                .implement(ProviderEventHandler.class)
+                .implement(EventHandler.class)
                 .because("the registry of the inbox collects only this type")
                 .check(classes);
     }

@@ -24,13 +24,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -231,8 +232,8 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
         @Test
         @DisplayName("should bind to repository.push under the unified registry")
         void shouldReturnPushEventType() {
-            assertThat(handler.key().eventType()).isEqualTo("repository.push");
-            assertThat(handler.key().kind()).isEqualTo(IntegrationKind.GITHUB);
+            assertThat(handler.eventName()).isEqualTo("repository.push");
+            assertThat(handler.tool()).isEqualTo("github");
         }
     }
 
@@ -615,11 +616,12 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubLocalGitPush();
             stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
             when(persister.persist(any(), any(), any(), any())).thenAnswer(call -> {
-                call.<EventAttempt>getArgument(3).claim("capture");
+                call.<EventSteps>getArgument(3).claim("capture");
                 return Outcome.CAPTURED;
             });
 
-            assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> handler.handle(event, attempt)))
+            assertThatThrownBy(() -> RejectedInboxWrite.during(
+                            refused, attempt -> TestEventAttempt.handle(handler, event, attempt)))
                     .isSameAs(refused);
 
             verify(persister).persist(any(), any(), any(), any());

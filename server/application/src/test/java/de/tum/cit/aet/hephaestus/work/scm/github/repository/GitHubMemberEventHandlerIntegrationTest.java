@@ -223,7 +223,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.member");
+        assertThat(handler.eventName()).isEqualTo("repository.member");
     }
 
     @Test

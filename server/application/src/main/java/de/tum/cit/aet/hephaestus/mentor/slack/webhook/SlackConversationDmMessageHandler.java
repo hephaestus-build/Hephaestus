@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -21,9 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackConversationDmMessageHandler implements ProviderEventHandler<JsonNode> {
-
-    private static final EventTypeKey KEY = new EventTypeKey(IntegrationKind.SLACK, "message_im");
+public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonNode> {
 
     private final SlackConversationService conversationService;
     private final StoredEvents events;
@@ -37,17 +34,22 @@ public class SlackConversationDmMessageHandler implements ProviderEventHandler<J
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "slack";
     }
 
     @Override
-    public Class<JsonNode> payloadType() {
+    public String eventName() {
+        return "message_im";
+    }
+
+    @Override
+    protected Class<JsonNode> payloadType() {
         return JsonNode.class;
     }
 
     @Override
-    public void handle(JsonNode root, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
         JsonNode event = root.path("event");
         if (!"message".equals(event.path("type").asString(""))
                 || !"im".equals(event.path("channel_type").asString(""))) {

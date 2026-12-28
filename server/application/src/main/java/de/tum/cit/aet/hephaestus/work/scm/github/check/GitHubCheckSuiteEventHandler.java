@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecorder;
@@ -25,9 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Handles GitHub {@code check_suite} webhook events. */
 @Component
-public class GitHubCheckSuiteEventHandler implements ProviderEventHandler<GitHubCheckSuiteEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.CHECK_SUITE.getValue());
+public class GitHubCheckSuiteEventHandler extends WorkEventHandling<GitHubCheckSuiteEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubCheckSuiteEventHandler.class);
 
@@ -60,12 +56,17 @@ public class GitHubCheckSuiteEventHandler implements ProviderEventHandler<GitHub
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubCheckSuiteEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.check_suite";
+    }
+
+    @Override
+    protected Class<GitHubCheckSuiteEventDTO> payloadType() {
         return GitHubCheckSuiteEventDTO.class;
     }
 
@@ -76,7 +77,7 @@ public class GitHubCheckSuiteEventHandler implements ProviderEventHandler<GitHub
      * runs are read once for all of them, and stored in a transaction of their own.
      */
     @Override
-    public void handle(GitHubCheckSuiteEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubCheckSuiteEventDTO event, EventSteps attempt) {
         Observed observed = transactionTemplate.execute(status -> handleEventAndReturnObserved(event, attempt));
         if (observed == null || event.actionType() != GitHubEventAction.CheckSuite.COMPLETED) {
             return;
@@ -98,7 +99,7 @@ public class GitHubCheckSuiteEventHandler implements ProviderEventHandler<GitHub
     private record Observed(
             ProcessingContext context, Repository repository, String sha, List<Integer> pullRequestNumbers) {}
 
-    private @Nullable Observed handleEventAndReturnObserved(GitHubCheckSuiteEventDTO event, EventAttempt attempt) {
+    private @Nullable Observed handleEventAndReturnObserved(GitHubCheckSuiteEventDTO event, EventSteps attempt) {
         var suite = event.checkSuite();
         if (suite == null || suite.headSha() == null) {
             log.warn("Received check_suite event with missing data: action={}", event.action());

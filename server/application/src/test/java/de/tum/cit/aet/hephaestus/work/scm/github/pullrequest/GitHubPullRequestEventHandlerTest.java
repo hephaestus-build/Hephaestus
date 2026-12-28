@@ -57,8 +57,10 @@ class GitHubPullRequestEventHandlerTest extends BaseUnitTest {
                         .<TransactionCallback<?>>getArgument(0)
                         .doInTransaction(mock(TransactionStatus.class)));
 
-        new GitHubPullRequestEventHandler(contextFactory, prProcessor, syncService, transactionTemplate)
-                .handle(event, TestEventAttempt.receivedAt(storedAt.toInstant()));
+        TestEventAttempt.handle(
+                new GitHubPullRequestEventHandler(contextFactory, prProcessor, syncService, transactionTemplate),
+                event,
+                TestEventAttempt.receivedAt(storedAt.toInstant()));
 
         verify(prProcessor)
                 .process(
