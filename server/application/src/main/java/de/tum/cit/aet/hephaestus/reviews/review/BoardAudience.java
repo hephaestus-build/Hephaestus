@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * The spelling of "not the content of a board review ({@link BoardReviews})" for the routes, jobs and exports that read
@@ -13,7 +12,6 @@ import org.springframework.modulith.NamedInterface;
  * {@link #RESULT} reads result alias {@code r}; a statement with another alias renames it. The correlated {@code NOT EXISTS} reads one review by its key;
  * {@code review_id NOT IN (SELECT ...)} would scan every review, which has no index on its audience.
  */
-@NamedInterface(name = "review", propagate = false)
 public final class BoardAudience {
 
     /** Native SQL on review alias {@code q}. */
@@ -72,11 +70,6 @@ public final class BoardAudience {
     /** JPQL on {@code ReviewJob j}: it is not a run of a board review. */
     public static final String JPQL_JOB = "NOT EXISTS (SELECT 1 FROM Review board_review"
             + " WHERE board_review.id = j.reviewId AND board_review.workspaceId = j.workspaceId"
-            + " AND board_review.audience = " + JPQL_BOARD + ")";
-
-    /** JPQL on {@code Result r}, as {@link #RESULT}. */
-    public static final String JPQL_RESULT = "NOT EXISTS (SELECT 1 FROM Review board_review"
-            + " WHERE board_review.id = r.reviewId AND board_review.workspaceId = r.workspaceId"
             + " AND board_review.audience = " + JPQL_BOARD + ")";
 
     private BoardAudience() {}

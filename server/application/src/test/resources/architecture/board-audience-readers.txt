@@ -36,6 +36,7 @@ FeedbackBasisRepository#findAnsweredProblems CHECKED_IN_JAVA callers pass proble
 FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc ALL_ROWS NEVER_SERVED the feedback gate and practice-page preparation read the basis of pieces they evaluate; they serve no row
 FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc ALL_ROWS NEVER_SERVED the gate, preparation and supersession read the basis of the piece they write
 FeedbackBasisRepository#findByWorkspaceIdAndResultId ALL_ROWS NEVER_SERVED the mark listener finds the pieces that rest on a result that was just marked, to act on them
+FeedbackBasisRepository#findPrivateDecisions ALL_ROWS NEVER_BOARD reads the results under the developer's own feedback; a board review has no feedback row
 FeedbackBasisRepository#findProblemIds ONE_REVIEW derives the delivery key from problem IDs in the basis of one feedback row the send queue owns
 FeedbackBasisRepository#findReadRows CHECKED_IN_JAVA the basis of pieces that a guarded read chose: FeedbackHistoryQueryService (BoardFeedbackAudience.feedbackShown), FeedbackBasisRead (pieces of a FEEDBACK_READABLE query, whose results it narrows with BoardAudience.STAFF_RESULT), and the readback of a piece the pipeline holds
 FeedbackBasisRepository#findStatedProblems ONE_REVIEW FeedbackCardService reads the problems of the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under FeedbackAudience.SHOWN)
@@ -77,6 +78,7 @@ FeedbackPublicationRepository#facts ALL_ROWS NEVER_SERVED the delivery writer re
 FeedbackPublicationRepository#itemOf ALL_ROWS NEVER_SERVED the delivery writer reads a piece's item id
 FeedbackQueryRepository#commentsOn ALL_ROWS NEVER_SERVED a provider deletion finds the pieces to lock, only ids that no reader sees
 FeedbackQueryRepository#contentDigest ALL_ROWS NEVER_SERVED the preparation compares a piece's content hash before they write; a hash, never shown
+FeedbackQueryRepository#findPageSupport ALL_ROWS NEVER_BOARD reads the results that name the developer; the result of a board review names no person
 FeedbackQueryRepository#issueReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#pullRequestReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#threadIds CHECKED_IN_JAVA FeedbackHistoryQueryService passes the viewer's own conversation pieces from rows it read under BoardFeedbackAudience.feedbackShown

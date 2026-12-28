@@ -118,8 +118,7 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
     // Normalized as the annotation SQL is: its string literals are blanked, so 'BOARD' reads as ''. That is why
     // BoardAudience.REVIEW_Q and its siblings are not here: blanked, they would accept a filter on any audience. The
     // others carry the alias board_review, which nothing else uses, and name the alias of the row they guard: r or f.
-    private static final List<String> RESULT_FRAGMENTS =
-            normalized(BoardAudience.RESULT, BoardAudience.STAFF_RESULT, BoardAudience.JPQL_RESULT);
+    private static final List<String> RESULT_FRAGMENTS = normalized(BoardAudience.RESULT, BoardAudience.STAFF_RESULT);
     private static final List<String> FEEDBACK_FRAGMENTS =
             List.of(OPEN_FEEDBACK, READABLE_FEEDBACK, PUBLIC_FEEDBACK_DESTINATIONS);
 

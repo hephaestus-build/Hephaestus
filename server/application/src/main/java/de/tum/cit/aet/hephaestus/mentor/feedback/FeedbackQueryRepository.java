@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import java.time.Instant;
 import java.util.Collection;
@@ -27,7 +26,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
           AND r.practiceId = :practiceId AND r.endedAt IS NULL
           AND r.outcome = de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome.NOT_MET
           AND r.evidenceVersion =\s""" + EvidenceVersion.CAPTURED + """
-          AND r.recordedAt > :since AND\s""" + BoardAudience.JPQL_RESULT + """
+          AND r.recordedAt > :since
           AND NOT EXISTS (SELECT m.id FROM ResultMark m WHERE m.resultId = r.id
               AND m.workspaceId = r.workspaceId AND m.kind = :incorrect AND m.removedAt IS NULL)
         ORDER BY r.recordedAt DESC, r.id DESC

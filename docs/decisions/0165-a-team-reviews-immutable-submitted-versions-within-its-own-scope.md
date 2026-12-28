@@ -305,6 +305,7 @@ A line beside the observation says what was not read.
 **Status of this amendment:** Accepted.
 
 Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)). Every rule above about a team project, its work, its reviews, its readers or its retention is history.
+
 The upgrade deletes all stored data of team projects. It also deletes boards sent before the upgrade, with their reviews, observations and feedback. Practices stay. Finished data exports of affected members expire. These members can request a new export.
 
 Some rules of the amendment of 2026-12-24 still hold.

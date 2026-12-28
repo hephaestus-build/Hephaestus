@@ -326,7 +326,6 @@ de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds is a class
 de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards is a class
 de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
 de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class
-de.tum.cit.aet.hephaestus.reviews.review.BoardAudience is a class
 de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification is a class
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest$ReviewRequestBuilder is a class
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings is a class

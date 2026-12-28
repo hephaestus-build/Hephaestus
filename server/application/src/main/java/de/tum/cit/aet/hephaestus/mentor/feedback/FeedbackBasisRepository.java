@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
@@ -113,7 +112,7 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
           JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
         WHERE f.workspace_id=:workspaceId AND f.review_id=:reviewId AND f.person_account_id=:developerId
           AND f.destination IN ('PRACTICE_PAGE','CONVERSATION') AND b.result_id IN (:resultIds)
-          AND\s""" + BoardAudience.RESULT, nativeQuery = true)
+        """, nativeQuery = true)
     List<PrivateDecisionRow> findPrivateDecisions(
             @Param("workspaceId") long workspaceId,
             @Param("reviewId") UUID reviewId,
