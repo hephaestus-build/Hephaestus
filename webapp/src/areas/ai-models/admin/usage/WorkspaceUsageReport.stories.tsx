@@ -307,7 +307,7 @@ export const SpendAndBudgetOverTime = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const trend = within(canvas.getByRole("region", { name: "Confirmed spend over time" }));
-		await expect(trend.getByText(/\$13\.48 confirmed of \$16/u)).toBeVisible();
+		await expect(await trend.findByText(/\$13\.48 confirmed of \$16/u)).toBeVisible();
 		await expect(
 			trend.getByText(
 				new RegExp(`could be reached by ${formatDayLabel(dayOfMonth(STORY_MONTH, 24))}`, "u"),
@@ -337,7 +337,7 @@ export const OneMeasuredDayHasNoForecast = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const trend = within(canvas.getByRole("region", { name: "Confirmed spend over time" }));
-		await expect(trend.getByText(/\$13\.48 confirmed/u)).toBeVisible();
+		await expect(await trend.findByText(/\$13\.48 confirmed/u)).toBeVisible();
 		await expect(trend.queryByText(/could be reached by/u)).toBeNull();
 		await expect(canvas.getByRole("status").textContent).not.toMatch(/At this pace/u);
 	},

@@ -22,6 +22,7 @@ import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/inte
 import { useConnectionSyncStatus } from "@/areas/connections/hooks/use-connection-sync-status";
 import { useFailedEventsCheck } from "@/areas/connections/hooks/use-failed-events-check";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -61,23 +62,20 @@ function IntegrationsOverview() {
 	const state = queryLoadState(catalogQuery);
 	const entries = catalogQuery.data ?? [];
 	const issueChecks = useQueries({
-		queries:
-			attention === true
-				? entries.map(({ kind }) =>
-						listFailedEventsOptions({
-							path: { workspaceSlug: slug },
-							query: { size: 1, provider: kind },
-						}),
-					)
-				: [],
+		queries: entries.map(({ kind }) => ({
+			...listFailedEventsOptions({
+				path: { workspaceSlug: slug },
+				query: { size: 1, provider: kind },
+			}),
+			refetchInterval: syncPollInterval(false),
+		})),
 	});
-	const filtered =
-		attention === true
-			? entries.filter(
-					(entry, index) =>
-						entry.problem != null || (issueChecks[index]?.data?.content.length ?? 0) > 0,
-				)
-			: entries;
+	const needsAttention = entries.filter((entry, index) => {
+		const check = issueChecks[index];
+		return entry.problem != null || (check?.isSuccess === true && check.data.content.length > 0);
+	});
+	const checked = catalogQuery.isSuccess && issueChecks.every((check) => check.isSuccess);
+	const filtered = attention === true ? needsAttention : entries;
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
 	const checkRetryRef = useFocusOnLeave(headingId);
@@ -93,7 +91,10 @@ function IntegrationsOverview() {
 				retryRef={retryRef}
 			/>
 		);
-	} else if (state.status === "loading" || issueChecks.some((check) => check.isPending)) {
+	} else if (
+		state.status === "loading" ||
+		(attention === true && issueChecks.some((check) => check.isPending))
+	) {
 		catalog = (
 			<div className="grid items-stretch gap-4 sm:grid-cols-2">
 				<Skeleton className="h-40 w-full" />
@@ -138,6 +139,7 @@ function IntegrationsOverview() {
 				/>
 			)}
 			<Toggle
+				className="w-fit"
 				variant="outline"
 				pressed={attention === true}
 				onPressedChange={(pressed) => {
@@ -147,7 +149,7 @@ function IntegrationsOverview() {
 					}));
 				}}
 			>
-				Needs an admin
+				Needs an admin{checked ? ` · ${needsAttention.length}` : ""}
 			</Toggle>
 			{catalog}
 			<WorkspaceNotices

@@ -51,7 +51,7 @@ function confirmedThrough(report: WorkspaceLlmUsageReport, purse: Purse, lastDay
 	);
 }
 
-export function WorkspaceUsageTrend({
+export default function WorkspaceUsageTrend({
 	report,
 	purse,
 	now,

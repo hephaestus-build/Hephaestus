@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { WorkspaceListItem } from "@/api/types.gen";
 import { WorkspaceOnboardingSettingsPage } from "@/areas/workspaces/admin/onboarding/WorkspaceOnboardingSettingsPage";
@@ -15,6 +15,7 @@ import {
 import {
 	getMemberOnboardingOptions,
 	getWorkspaceQueryKey,
+	listWorkspaceNoticesOptions,
 	listWorkspacesQueryKey,
 	updateStatusMutation,
 	updateWorkspaceNameMutation,
@@ -25,26 +26,28 @@ import {
 	WorkspaceSettingsPage,
 	WorkspaceSettingsHeader,
 } from "@/areas/workspaces/admin/settings/WorkspaceSettingsPage";
+import { WorkspaceSetupLinks } from "@/areas/workspaces/admin/settings/WorkspaceSetupLinks";
 import { WorkspaceSupportResourcesSection } from "@/areas/workspaces/admin/settings/WorkspaceSupportResourcesSection";
 import { useClosedWorkspaceErasure } from "@/areas/workspaces/hooks/use-closed-workspace-erasure";
 import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useWorkspaceDangerZone } from "@/areas/workspaces/hooks/use-workspace-danger-zone";
 import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspace-public-activity";
+import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/settings/")({
 	staticData: { workspaceAccess: { ...workspaceAdminAccess, suspended: true } },
@@ -169,11 +172,6 @@ function ActiveSettings() {
 	} = useWorkspaceAccess();
 	const workspace =
 		administrationWorkspaceSlug === undefined ? chromeWorkspace : administrationWorkspace;
-	const onboarding = useQuery({
-		...getMemberOnboardingOptions({ path: { workspaceSlug: routeSlug } }),
-		enabled: administrationWorkspaceSlug === undefined,
-	});
-	const { show } = useGetStartedHidden(routeSlug);
 	const dangerZone = useWorkspaceDangerZone(workspaceSlug ?? "");
 	const firstVisit = useWorkspaceFirstVisit(
 		routeSlug,
@@ -228,40 +226,10 @@ function ActiveSettings() {
 					/>
 				}
 				showSetup={
-					<div className="flex flex-wrap items-center gap-3">
-						<InlineLink
-							render={
-								<Link
-									to="/w/$workspaceSlug/overview"
-									params={{ workspaceSlug }}
-									hash="setup-summary"
-								/>
-							}
-						>
-							Open setup summary
-						</InlineLink>
-						<InlineLink
-							render={
-								<Link
-									to="/w/$workspaceSlug/integrations"
-									params={{ workspaceSlug }}
-									hash="connection-notices"
-								/>
-							}
-						>
-							Open connection notices
-						</InlineLink>
-						{onboarding.data?.getStartedHidden === true && (
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={show}
-								data-agent-confirm="Shows Get started again in this workspace."
-							>
-								Show Get started again
-							</Button>
-						)}
-					</div>
+					<SettingsSetupLinks
+						workspaceSlug={workspaceSlug}
+						member={administrationWorkspaceSlug === undefined}
+					/>
 				}
 				supportResources={
 					supportResources === undefined ? undefined : (
@@ -297,5 +265,31 @@ function ActiveSettings() {
 			<WorkspaceSettingsHeader headingId={HEADING_ID} />
 			{settings}
 		</PageLayout>
+	);
+}
+
+function SettingsSetupLinks({ workspaceSlug, member }: { workspaceSlug: string; member: boolean }) {
+	const path = { workspaceSlug };
+	const setup = useWorkspaceSetup(workspaceSlug);
+	const noticesOptions = listWorkspaceNoticesOptions({ path });
+	const notices = useQuery(noticesOptions);
+	useQueryReadRefusal(noticesOptions.queryKey, notices.isError, notices.error);
+	const onboarding = useQuery({ ...getMemberOnboardingOptions({ path }), enabled: member });
+	const { show, showing } = useGetStartedHidden(workspaceSlug);
+
+	return (
+		<WorkspaceSetupLinks
+			workspaceSlug={workspaceSlug}
+			setup={setup}
+			notices={panelState(notices, (data) => ({
+				status: "ready" as const,
+				open: data.filter((notice) => notice.closedAt === undefined).length,
+			}))}
+			showAgain={
+				member && onboarding.data?.getStartedHidden === true
+					? { onShow: show, pending: showing }
+					: undefined
+			}
+		/>
 	);
 }

@@ -1,5 +1,13 @@
 import { HttpResponse, http, type JsonBodyType } from "msw";
-import { NOW, WORKSPACE, daysAgo, minutesAgo, orbitCourse, story } from "#screenshot-story";
+import {
+	NOW,
+	WORKSPACE,
+	daysAgo,
+	harbourCourse,
+	minutesAgo,
+	orbitCourse,
+	story,
+} from "#screenshot-story";
 
 import type {
 	AccountAiChoice,
@@ -16,6 +24,7 @@ import type {
 	NotificationPreferences,
 	OffsetPageDtoSyncJob,
 	OperatorStatement,
+	OutlineCollection,
 	PasskeyStatus,
 	PersonalAiReadiness,
 	ProductFeedbackSharing,
@@ -31,6 +40,7 @@ import type {
 	SyncResourceCount,
 	UserSettings,
 	WorkspaceLlmSettings,
+	WorkspaceLlmConnection,
 	WorkspaceLlmUsageReport,
 	WorkspaceMembership,
 	WorkspaceNotice,
@@ -41,9 +51,14 @@ import type {
 import { dayOfMonth, eurRate, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { workspace, workspaceDetail } from "../workspace";
 
 const ws = `*/workspaces/${WORKSPACE}`;
+const harbourSlug = harbourCourse.slug;
+const harbourAddress = `*/workspaces/${harbourSlug}`;
 const githubSyncedAt = minutesAgo(4).toISOString();
+const outlineSyncedAt = minutesAgo(38).toISOString();
 
 const integrations: Wire<IntegrationCatalogEntry>[] = [
 	{
@@ -68,9 +83,11 @@ const integrations: Wire<IntegrationCatalogEntry>[] = [
 	{
 		kind: "OUTLINE",
 		displayName: "Outline",
-		credentialsStored: false,
+		connectionId: 3,
+		connectionState: "ACTIVE",
+		credentialsStored: true,
 		managedAtProvider: false,
-		nextAction: "CONNECT",
+		nextAction: "SYNC",
 	},
 ];
 
@@ -96,7 +113,68 @@ const connections: Wire<ConnectionSummary>[] = [
 		updatedAt: story.slackRefusedSince,
 		problem: { type: "CREDENTIAL_REFUSED", action: "RECONNECT", since: story.slackRefusedSince },
 	},
+	{
+		id: 3,
+		kind: "OUTLINE",
+		family: "DOCUMENTATION",
+		displayName: "Orbit Labs Outline",
+		state: "ACTIVE",
+		etag: '"1"',
+		createdAt: daysAgo(11),
+		updatedAt: daysAgo(1),
+	},
 ];
+
+const harbourWorkspace = workspaceListItem(harbourSlug, {
+	id: 3,
+	accountLogin: "harbour-course",
+	createdAt: new Date(daysAgo(60)),
+	displayName: harbourCourse.name,
+	practicesEnabled: true,
+	workspaceAddress: `https://hephaestus.example/w/${harbourSlug}`,
+});
+
+const outlineCollections: Wire<OutlineCollection>[] = [
+	{ name: "Team handbook", documentCount: 14, urlId: "team-handbook" },
+	{ name: "Design notes", documentCount: 8, urlId: "design-notes" },
+].map((collection, index) => ({
+	...collection,
+	id: `00000000-0000-4000-8000-00000000001${index}`,
+	collectionId: `00000000-0000-4000-8000-00000000002${index}`,
+	createdAt: daysAgo(11),
+	lastSyncedAt: outlineSyncedAt,
+	description: null,
+	color: null,
+	icon: null,
+	documentsUpstream: collection.documentCount,
+	exportsSkippedForBudget: 0,
+	lastSyncError: null,
+	state: "ENABLED",
+	syncStatus: "COMPLETE",
+}));
+
+const outlineResources: Wire<SyncResourceState>[] = outlineCollections.map((collection, index) => ({
+	id: index + 1,
+	externalId: collection.collectionId,
+	type: "COLLECTION",
+	name: collection.name ?? collection.collectionId,
+	state: "ENABLED",
+	freshness: "FRESH",
+	lastSyncedAt: outlineSyncedAt,
+	itemCount: collection.documentCount,
+	counts: [{ key: "documents", label: "Documents", count: collection.documentCount }],
+}));
+
+const outlineSync: Wire<ConnectionSyncStatus> = {
+	connectionId: 3,
+	connectionState: "ACTIVE",
+	kind: "OUTLINE",
+	health: "HEALTHY",
+	resourceCounts: { total: outlineResources.length, errored: 0, pending: 0, stale: 0 },
+	backfillSupported: false,
+	freshness: "FRESH",
+	lastSuccessfulSyncAt: outlineSyncedAt,
+};
 
 const repositoryColumns = [
 	{ key: "issues", label: "Issues", count: 36 },
@@ -196,7 +274,7 @@ const notices: Wire<WorkspaceNotice>[] = [
 const failedEvents: Wire<FailedEvent>[] = [
 	{
 		id: 31,
-		provider: "SLACK",
+		provider: "GITHUB",
 		errorClass: "java.lang.IllegalStateException",
 		receivedAt: daysAgo(1),
 		failedAt: daysAgo(1),
@@ -223,6 +301,17 @@ const recentJobs: Wire<SyncJob>[] = [
 		cancelRequested: false,
 		itemsProcessed: resources.length,
 		itemsTotal: resources.length,
+	},
+	{
+		id: 38,
+		type: "RECONCILIATION",
+		status: "FAILED",
+		trigger: "SCHEDULED",
+		createdAt: daysAgo(2),
+		startedAt: daysAgo(2),
+		finishedAt: minutesAgo(2 * 1440 - 5).toISOString(),
+		cancelRequested: false,
+		errorSummary: "GitHub did not return review comments.",
 	},
 ];
 
@@ -329,6 +418,12 @@ const auditEntry: Wire<ConfigAuditEntryView> = {
 };
 
 const currentMonth = NOW.toISOString().slice(0, 7);
+const rates = {
+	per1mInputUsd: 2,
+	per1mOutputUsd: 8,
+	per1mCacheReadUsd: 0.5,
+	per1mCacheWriteUsd: 2.5,
+};
 const modelNames = [
 	["PRACTICE_REVIEW", orbitCourse.models.review],
 	["CONVERSATION", orbitCourse.models.chat],
@@ -344,14 +439,15 @@ const availableModels = Array.from(
 			dataHandlingTier: "CLOUD",
 			scope: "SHARED",
 			purposes: modelNames.filter(([, assigned]) => assigned === name).map(([purpose]) => purpose),
-			pricingMode: "UNPRICED",
+			pricingMode: "PRICED",
+			...rates,
 		}) satisfies AvailableLlmModel,
 );
 const modelAssignments = modelNames.map(
 	([purpose, name]) =>
 		({
 			purpose,
-			workspaceModelId: availableModels.find((model) => model.displayName === name)?.id,
+			instanceModelId: availableModels.find((model) => model.displayName === name)?.id,
 			dataHandlingTier: "CLOUD",
 			enabled: true,
 			ready: true,
@@ -359,49 +455,95 @@ const modelAssignments = modelNames.map(
 		}) satisfies ModelAssignment,
 );
 
+const workspaceProvider: Wire<WorkspaceLlmConnection> = {
+	id: 10,
+	slug: "orbit-ai",
+	displayName: "Orbit AI provider",
+	baseUrl: "https://models.orbit.example/v1",
+	apiProtocol: "openai-completions",
+	authMode: "BEARER",
+	enabled: true,
+	hasApiKey: true,
+	createdAt: daysAgo(21),
+	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+};
+
+const otherUses = [
+	{ jobType: "CONVERSATION_TURN", date: daysAgo(1), cents: 84, events: 9, calls: 11 },
+	{ jobType: "REPORT_DRAFT", date: daysAgo(2), cents: 38, events: 2, calls: 3 },
+];
+
+function tokenCounts(cents: number, events: number) {
+	// These fixture rates charge seven cents per use for output and cache tokens.
+	return {
+		inputTokens: (cents - 7 * events) * 5_000,
+		outputTokens: 5_000 * events,
+		cacheReadTokens: 40_000 * events,
+		cacheWriteTokens: 4_000 * events,
+	};
+}
+
 function usage(month: string): WorkspaceLlmUsageReport {
-	const reviewDays = new Map<string, { cents: number; events: number }>();
+	const days = new Map<string, { sharedCents: number; ownCents: number; events: number }>();
+	const add = (date: string, sharedCents: number, ownCents: number, events: number) => {
+		const day = date.slice(0, 10);
+		const entry = days.get(day) ?? { sharedCents: 0, ownCents: 0, events: 0 };
+		entry.sharedCents += sharedCents;
+		entry.ownCents += ownCents;
+		entry.events += events;
+		days.set(day, entry);
+	};
+	let totalCents = 0;
+	let events = 0;
 	for (const { completedAt, costCents } of orbitCourse.reviews) {
 		if (completedAt === null || !completedAt.startsWith(month) || costCents <= 0) {
 			continue;
 		}
-		const day = completedAt.slice(0, 10);
-		const entry = reviewDays.get(day) ?? { cents: 0, events: 0 };
-		entry.cents += costCents;
-		entry.events += 1;
-		reviewDays.set(day, entry);
+		add(completedAt, costCents, 0, 1);
+		totalCents += costCents;
+		events += 1;
 	}
-	const totalCents = [...reviewDays.values()].reduce((sum, { cents }) => sum + cents, 0);
-	const events = [...reviewDays.values()].reduce((sum, entry) => sum + entry.events, 0);
+	const providerUses = otherUses.filter(({ date }) => date.startsWith(month));
+	for (const use of providerUses) {
+		add(use.date, 0, use.cents, use.events);
+	}
+	const byJobType: WorkspaceLlmUsageReport["byJobType"] = providerUses.map((use) => ({
+		jobType: use.jobType,
+		instanceTotalCostUsd: 0,
+		ownProviderTotalCostUsd: use.cents / 100,
+		unpricedEventCount: 0,
+		events: use.events,
+		totalCalls: use.calls,
+		...tokenCounts(use.cents, use.events),
+	}));
+	if (events > 0) {
+		byJobType.unshift({
+			jobType: "PRACTICE_REVIEW",
+			instanceTotalCostUsd: totalCents / 100,
+			ownProviderTotalCostUsd: 0,
+			unpricedEventCount: 0,
+			events,
+			totalCalls: 4 * events,
+			...tokenCounts(totalCents, events),
+		});
+	}
 	return {
 		...usageReport(month),
 		instanceMonthlyBudgetUsd: orbitCourse.models.sharedCapUsd,
 		instanceTotalCostUsd: totalCents / 100,
+		ownProviderInUse: true,
+		ownProviderBudgetChoice: "LIMIT",
+		ownProviderMonthlyBudgetUsd: 30,
+		ownProviderTotalCostUsd: providerUses.reduce((sum, use) => sum + use.cents, 0) / 100,
 		fx: { ...eurRate, rateDate: dayOfMonth(month, 6) },
-		byDay: Array.from(reviewDays, ([day, entry]) => ({
+		byDay: Array.from(days, ([day, entry]) => ({
 			day: new Date(`${day}T00:00:00Z`),
 			events: entry.events,
-			instanceTotalCostUsd: entry.cents / 100,
-			ownProviderTotalCostUsd: 0,
+			instanceTotalCostUsd: entry.sharedCents / 100,
+			ownProviderTotalCostUsd: entry.ownCents / 100,
 			unpricedEventCount: 0,
 		})).toSorted((left, right) => left.day.getTime() - right.day.getTime()),
-		byJobType:
-			events === 0
-				? []
-				: [
-						{
-							jobType: "PRACTICE_REVIEW",
-							instanceTotalCostUsd: totalCents / 100,
-							ownProviderTotalCostUsd: 0,
-							unpricedEventCount: 0,
-							events,
-							totalCalls: events,
-							inputTokens: 0,
-							outputTokens: 0,
-							cacheReadTokens: 0,
-							cacheWriteTokens: 0,
-						},
-					],
+		byJobType,
 	};
 }
 
@@ -411,6 +553,32 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		canAdminister ? HttpResponse.json(value) : HttpResponse.json(null, { status: 403 });
 	return [
 		...accountSettings,
+		http.get("*/workspaces", () => HttpResponse.json([workspace, harbourWorkspace])),
+		http.get(harbourAddress, () =>
+			reply({
+				...workspaceDetail,
+				id: harbourWorkspace.id,
+				kind: undefined,
+				workspaceSlug: harbourSlug,
+				workspaceAddress: harbourWorkspace.workspaceAddress,
+				displayName: harbourWorkspace.displayName,
+				accountLogin: harbourWorkspace.accountLogin,
+			}),
+		),
+		http.get(`${harbourAddress}/members/me`, () => HttpResponse.json(ownMembership(role))),
+		http.get(`${harbourAddress}/connections`, () => reply([])),
+		http.get(`${harbourAddress}/connections/catalog`, () =>
+			reply([
+				{
+					kind: "OUTLINE",
+					displayName: "Outline",
+					credentialsStored: false,
+					managedAtProvider: false,
+					nextAction: "CONNECT",
+				},
+			] satisfies Wire<IntegrationCatalogEntry>[]),
+		),
+		http.get(`${harbourAddress}/failed-events`, () => reply({ content: [] })),
 		http.get("*/admin/settings/public-activity", () =>
 			instanceAdmin
 				? HttpResponse.json({ allowed: true, etag: '"1"' } satisfies PublicActivityPolicy)
@@ -419,10 +587,12 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${ws}/connections/catalog`, () => reply(integrations)),
 		http.get(`${ws}/connections`, () => reply(connections)),
 		http.get(`${ws}/connections/1`, () => reply(githubConnection)),
-		http.get(`${ws}/connections/1/sync`, () => reply(githubSync)),
+		http.get(`${ws}/connections/1/sync`, () => reply({ ...githubSync, lastJob: recentJobs[0] })),
 		http.get(`${ws}/connections/2/sync`, () => reply(slackSync)),
+		http.get(`${ws}/connections/3/sync`, () => reply(outlineSync)),
 		http.get(`${ws}/connections/1/sync/resources`, () => reply(resources)),
 		http.get(`${ws}/connections/2/sync/resources`, () => reply(channelResources)),
+		http.get(`${ws}/connections/3/sync/resources`, () => reply(outlineResources)),
 		http.get(`${ws}/connections/1/sync/jobs`, () =>
 			reply({ ...emptyJobs, content: recentJobs, totalElements: recentJobs.length, totalPages: 1 }),
 		),
@@ -434,19 +604,17 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			const content = failedEvents.filter(
 				(event) => provider === null || event.provider === provider,
 			);
-			return reply({
-				...emptyJobs,
-				content,
-				totalElements: content.length,
-				totalPages: content.length,
-			});
+			return reply({ content });
 		}),
 		http.get(`${ws}/repositories`, () => reply([...story.repositories])),
 		http.get(`${ws}/slack/scopes`, () => reply({ missingScopes: [] } satisfies SlackScopes)),
 		http.get(`${ws}/slack/channels`, () => reply(channels)),
 		http.get(`${ws}/slack/channels/candidates`, () => reply([])),
-		http.get(`${ws}/outline/collections`, () => reply([])),
-		http.get(`${ws}/connections/outline/api-key`, () => HttpResponse.json(null, { status: 404 })),
+		http.get(`${ws}/outline/collections`, () => reply(outlineCollections)),
+		http.get(`${ws}/outline/collections/candidates`, () => reply([])),
+		http.get(`${ws}/connections/outline/api-key`, () =>
+			reply({ accepted: true, name: "Orbit reading key", lastActiveAt: outlineSyncedAt }),
+		),
 		http.get(`${ws}/activity/hidden-contributors`, () => reply([])),
 		http.get(`${ws}/public-activity`, () =>
 			reply({
@@ -457,11 +625,11 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		),
 		http.get(`${ws}/support-resources`, () => reply({} satisfies SupportResources)),
 		http.get(`${ws}/llm/settings`, () =>
-			reply({ ownProviderAllowed: false } satisfies WorkspaceLlmSettings),
+			reply({ ownProviderAllowed: true } satisfies WorkspaceLlmSettings),
 		),
 		http.get(`${ws}/model-assignments`, () => reply(modelAssignments)),
 		http.get(`${ws}/llm/available-models`, () => reply(availableModels)),
-		http.get(`${ws}/llm/connections`, () => reply([])),
+		http.get(`${ws}/llm/connections`, () => reply([workspaceProvider])),
 		http.get(`${ws}/llm/models`, () => reply([])),
 		http.get(`${ws}/llm/usage`, ({ request }) =>
 			reply(usage(new URL(request.url).searchParams.get("month") ?? currentMonth)),

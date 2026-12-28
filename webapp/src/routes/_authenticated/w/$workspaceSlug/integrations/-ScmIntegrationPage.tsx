@@ -31,6 +31,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { useRetryView } from "@/hooks/use-retry-view";
 import { problemIsRetryable } from "@/lib/problem-detail";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { useSearchState } from "@/lib/search-params";
 
 import { useConnectResult } from "./-connect-result";
@@ -132,7 +133,8 @@ export function ScmIntegrationPage({
 		}
 	}
 	const cleanupId = cleanupConnection ?? scm.cleanupConnectionId;
-	const { kind, label, hasConnection, isConnectionActive, isManagedAtProvider } = scm;
+	const { kind, hasConnection, isConnectionActive, isManagedAtProvider } = scm;
+	const label = getProviderLabel(provider);
 	const canManageRepositories = isConnectionActive && !isManagedAtProvider;
 
 	// A Retry holds what the reads showed, never the actions: a sync or cancel answers while it runs.
