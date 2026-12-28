@@ -76,11 +76,8 @@ ORDER BY c.workspace_id, p.slug, c.kind, c.change;
 | `agent_job_duration_seconds`  | Histogram | `phase`   | Queue, execution-attempt, and total durations                   |
 | `agent_job_stage_duration_seconds` | Histogram | `stage`, `outcome` | Duration of one stage of a review attempt |
 | `agent_job_feedback_producer_total` | Counter | `producer`, `reason` | Seals by the producer that they chose and why |
-| `agent_review_practice_coverage_eligible` and `agent_review_practice_coverage_evaluated` | Summary | none | Eligible and evaluated practices per attempt with valid reported coverage. Divide the change in `_sum` by the change in `_count` for the mean in a window |
-| `agent_review_zero_evaluated_total` | Counter | none | Attempts with valid coverage that reports one or more eligible practices and zero evaluated practices |
-| `agent_review_last_zero_evaluated_timestamp_seconds` | Gauge | none | Unix time of the last such attempt on this process, or zero before one occurs |
 
-The `execution` phase measures from the recorded execution start until the gateway validates the uploaded result.
+The `execution` phase measures from the recorded execution start until the sandbox ends the review or hands it on.
 Attempts that lose their holder before they return a result have their own `agent_run_reaped_total` signal.
 
 `outcome` is one of `completed`, `failed`, `timed_out`, or `cancelled`. `phase` is one of `queue`,
@@ -119,16 +116,12 @@ The stages do not add up to the attempt.
 An attempt that resumes a composition has a `composition` sample, but no `capture` sample.
 The `capture` stage is also a span, `practice_review.capture`, under the attempt's `practice_review.execute` span.
 
-The runner checks and admits results through three server routes.
-Their durations are in `http_server_requests_seconds`:
+The host checks evidence at `/review/evidence`, saves each practice at `/review/results/{practice}` and ends the review at `/review/end`.
+Use this query to see the duration of these requests.
 
 ```promql
-histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{uri=~"/internal/llm/(check-result|stage-result|admit-results)"}[1h])))
+histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{uri=~"/internal/agent/runs/[^/]+/review/(evidence|results/[^/]+|end)"}[1h])))
 ```
-
-`stage-result` runs once for each practice, and `admit-results` runs once at the end of the sandbox.
-`check-result` runs when a review session submits its first result.
-The runner repeats the check once if it gets no answer.
 
 ## Discussion reads before capture
 
