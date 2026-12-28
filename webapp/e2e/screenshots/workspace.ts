@@ -375,7 +375,7 @@ const conversation: Conversation = {
 	threads: [],
 };
 
-const workspace = workspaceListItem(WORKSPACE, {
+export const orbitWorkspace = workspaceListItem(WORKSPACE, {
 	accountLogin: "orbit-labs",
 	createdAt: new Date(daysAgo(120)),
 	displayName: story.workspaces.orbit.name,
@@ -623,7 +623,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get("*/user/features", () => HttpResponse.json(features)),
 	// Never restored: no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
-	http.get("*/workspaces", () => HttpResponse.json([workspace])),
+	http.get("*/workspaces", () => HttpResponse.json([orbitWorkspace])),
 	http.get(ws, () => HttpResponse.json(workspaceDetail)),
 	http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),
 	http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),

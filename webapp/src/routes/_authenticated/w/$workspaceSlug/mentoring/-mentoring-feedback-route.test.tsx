@@ -178,6 +178,39 @@ it("opens failed comments from a delivery link", async () => {
 	);
 });
 
+it("links a fault on its actual day to the connection details", async () => {
+	serveFeedback();
+	server.use(
+		http.get(`${api}/overview`, () =>
+			HttpResponse.json({
+				checkedAt: "2026-10-20T14:00:00Z",
+				integrations: {
+					connected: ["SLACK"],
+					faults: [
+						{ tool: "SLACK", cause: "CREDENTIAL_REFUSED", openedAt: "2026-10-20T09:30:00Z" },
+					],
+				},
+			}),
+		),
+	);
+	renderRouteAt(page);
+
+	const markers = await screen.findByRole(
+		"list",
+		{
+			name: "Connection faults outside the week shown",
+		},
+		ROUTE_RENDER_WAIT,
+	);
+	expect(markers.textContent).toContain("20 Oct");
+	const marker = within(markers).getByRole("link", { name: "Slack refused access" });
+	const target = document.getElementById(marker.getAttribute("href")?.slice(1) ?? "");
+	assert(target);
+	expect(within(target).getByRole("link").getAttribute("href")).toBe(
+		"/w/acme/admin/integrations/slack",
+	);
+});
+
 it("opens the posted comments for the day selected in the activity table", async () => {
 	const commentRequests = serveFeedback();
 	const user = userEvent.setup();
@@ -242,8 +275,8 @@ it("marks only Feedback as current among the tabs of Mentoring", async () => {
 });
 
 it.each([
-	["design.board", "Open feedback for boards in the Figma plugin.", true],
-	["docs.document", "Documents get review results. Hephaestus sends no feedback for them.", false],
+	["design.board", "In the Figma plugin", true],
+	["docs.document", "Review results only", false],
 ])(
 	"shows the feedback options the connected work kind %s supports",
 	async (kind, notice, sendsPrivate) => {

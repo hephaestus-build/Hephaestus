@@ -143,12 +143,23 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(preview(plan).problems()).isEqualTo(plan.problems());
         assertThat(preview(plan).timelines()).isEmpty();
         publish(plan).expectStatus().isBadRequest().expectBody(Void.class);
+        assertThat(list(ask(HttpMethod.GET, admin, "/admin/mentoring-plans", null)))
+                .singleElement()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("draftMilestones", 0)
+                        .doesNotContainKeys("draftStartsOn", "draftEndsOn"));
 
         var saved = ok(save(plan, PLAN));
         assertThat(saved.problems()).isEmpty();
         assertThat(preview(saved).revision()).isEqualTo(saved.revision());
         assertThat(preview(saved).timelines()).hasSameSizeAs(PlanPreview.of(PLAN));
         assertThat(own(ada)).as("nobody but admins knows of a draft").isEmpty();
+        assertThat(list(ask(HttpMethod.GET, admin, "/admin/mentoring-plans", null)))
+                .singleElement()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("draftMilestones", PLAN.milestones().size())
+                        .containsEntry("draftStartsOn", PLAN.startsOn().toString())
+                        .containsEntry("draftEndsOn", PLAN.endsOn().toString()));
 
         var published = ok(publish(saved));
         assertThat(published.status()).isEqualTo(MentoringPlanStatus.PUBLISHED);

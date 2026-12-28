@@ -21,6 +21,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { formatCostUsd } from "@/lib/money";
+import { formatNumber } from "@/lib/numbers";
 
 export function ChatUsage({ workspaceSlug }: { workspaceSlug: string }) {
 	const current = currentMonthUtc();
@@ -32,13 +33,16 @@ export function ChatUsage({ workspaceSlug }: { workspaceSlug: string }) {
 	});
 	return (
 		<Section
-			title="Chat model spend"
-			description="Recorded model spend for workspace conversations, by month."
+			title="Chat model use"
+			description="Recorded model calls and spend for workspace conversations, by UTC month."
 		>
-			<Table aria-label="Workspace conversation spend">
+			<Table aria-label="Workspace conversation model use">
 				<TableHeader>
 					<TableRow>
 						<TableHead scope="col">Month</TableHead>
+						<TableHead scope="col" className="text-right">
+							Model calls
+						</TableHead>
 						<TableHead scope="col" className="text-right">
 							Cost
 						</TableHead>
@@ -62,7 +66,7 @@ export function ChatUsage({ workspaceSlug }: { workspaceSlug: string }) {
 										{formatMonthLabel(month)}
 									</InlineLink>
 								</TableHead>
-								<ChatSpend report={report} />
+								<ChatUse report={report} />
 							</TableRow>
 						);
 					})}
@@ -72,10 +76,10 @@ export function ChatUsage({ workspaceSlug }: { workspaceSlug: string }) {
 	);
 }
 
-function ChatSpend({ report }: { report: UseQueryResult<WorkspaceLlmUsageReport, unknown> }) {
+function ChatUse({ report }: { report: UseQueryResult<WorkspaceLlmUsageReport, unknown> }) {
 	if (report.isError) {
 		return (
-			<TableCell>
+			<TableCell colSpan={2}>
 				<QueryErrorAlert
 					title="We could not load chat use"
 					error={report.error}
@@ -89,26 +93,33 @@ function ChatSpend({ report }: { report: UseQueryResult<WorkspaceLlmUsageReport,
 	}
 	if (report.isPending) {
 		return (
-			<TableCell>
+			<TableCell colSpan={2}>
 				<Skeleton className="ms-auto h-5 w-28 max-w-full" />
 			</TableCell>
 		);
 	}
 	const conversation = report.data.byJobType.find(({ jobType }) => jobType === "CONVERSATION_TURN");
 	return (
-		<TableCell className="text-right tabular-nums">
-			{conversation === undefined ? (
-				<span className="text-muted-foreground">No usage recorded</span>
-			) : (
-				<>
-					{formatCostUsd(conversation.instanceTotalCostUsd + conversation.ownProviderTotalCostUsd)}
-					{conversation.unpricedEventCount > 0 && (
-						<span className="block text-xs text-muted-foreground">
-							Some model calls have no price
-						</span>
-					)}
-				</>
-			)}
-		</TableCell>
+		<>
+			<TableCell className="text-right tabular-nums">
+				{conversation === undefined ? "—" : formatNumber(conversation.totalCalls)}
+			</TableCell>
+			<TableCell className="text-right tabular-nums">
+				{conversation === undefined ? (
+					<span className="text-muted-foreground">No usage recorded</span>
+				) : (
+					<>
+						{formatCostUsd(
+							conversation.instanceTotalCostUsd + conversation.ownProviderTotalCostUsd,
+						)}
+						{conversation.unpricedEventCount > 0 && (
+							<span className="block text-xs text-muted-foreground">
+								Some model calls have no price
+							</span>
+						)}
+					</>
+				)}
+			</TableCell>
+		</>
 	);
 }

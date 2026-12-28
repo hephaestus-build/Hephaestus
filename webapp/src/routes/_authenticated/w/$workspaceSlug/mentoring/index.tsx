@@ -12,7 +12,7 @@ import {
 	listPracticesOptions,
 	listMentoringCommentsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { Practice } from "@/api/types.gen";
+import type { Practice, PracticeDefinitionOptions } from "@/api/types.gen";
 import { MentoringFeedbackPage } from "@/areas/mentor/admin/mentoring/MentoringFeedbackPage";
 import { useFeedbackSettingsMutation } from "@/areas/practices/hooks/use-feedback-settings";
 import { usePracticeSettingsMutation } from "@/areas/practices/hooks/use-practice-settings";
@@ -31,7 +31,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { toUtcDayParam } from "@/lib/date-range-search";
-import { itemKindLabel, itemKindNoun, ITEM_KIND } from "@/lib/item-kinds";
+import { itemKindIcon, itemKindLabel, ITEM_KIND } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
@@ -80,9 +80,6 @@ function FeedbackRoute() {
 		definitions.data?.itemTypes.filter((kind) => kind.events.some((event) => event.connected)) ??
 		[];
 	const commentKinds = kinds.filter((kind) => kind.feedbackOnWork);
-	const privatePlaces = kinds.filter(
-		(kind) => !kind.feedbackOnWork && kind.kind !== ITEM_KIND.document,
-	);
 	const canPost = !definitions.isPending && (kinds.length === 0 || commentKinds.length > 0);
 	const canSendPrivate =
 		!definitions.isPending &&
@@ -176,24 +173,27 @@ function FeedbackRoute() {
 		practiceLinks = <Skeleton className="h-6 w-1/2" />;
 	} else if (exceptions.length > 0) {
 		practiceLinks = (
-			<ul className="space-y-2 text-sm">
-				{exceptions.map((practice) => (
-					<li key={practice.id}>
-						<InlineLink
-							render={
-								<Link
-									to="/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}"
-									params={{ workspaceSlug, practiceId: practice.id, practiceTab: undefined }}
-								/>
-							}
-						>
-							{practice.currentVersion.name ?? practice.slug}
-						</InlineLink>
-						{" · "}
-						{practiceSending(practice)}
-					</li>
-				))}
-			</ul>
+			<div className="space-y-2">
+				<h3 className="text-sm font-medium">Practices that differ from the default</h3>
+				<ul className="space-y-1 text-sm">
+					{exceptions.map((practice) => (
+						<li key={practice.id}>
+							<InlineLink
+								render={
+									<Link
+										to="/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}"
+										params={{ workspaceSlug, practiceId: practice.id, practiceTab: undefined }}
+									/>
+								}
+							>
+								{practice.currentVersion.name ?? practice.slug}
+							</InlineLink>
+							{" · "}
+							{practiceSending(practice)}
+						</li>
+					))}
+				</ul>
+			</div>
 		);
 	}
 
@@ -211,23 +211,7 @@ function FeedbackRoute() {
 					onChange: (body) => updateDefaults.mutate({ path, body }),
 				}))}
 				exceptions={practiceLinks}
-				workLimits={
-					<>
-						{privatePlaces.map(({ kind }) => (
-							<p key={kind} className="text-sm text-muted-foreground">
-								{kind === ITEM_KIND.board
-									? "Open feedback for boards in the Figma plugin."
-									: `Hephaestus sends feedback privately for ${itemKindNoun(kind, 2)}.`}
-							</p>
-						))}
-						{kinds.some((kind) => kind.kind === ITEM_KIND.document) && (
-							<p className="text-sm text-muted-foreground">
-								{itemKindLabel(ITEM_KIND.document, 2)} get review results. Hephaestus sends no
-								feedback for them.
-							</p>
-						)}
-					</>
-				}
+				workLimits={<WorkDestinations kinds={kinds} />}
 				publicDelivery={showPublicDelivery}
 				workCopyAvailable={canPost}
 				commentSource={commentSource || "this work"}
@@ -341,6 +325,44 @@ function FeedbackRoute() {
 			)}
 		</>
 	);
+}
+
+function WorkDestinations({ kinds }: { kinds: PracticeDefinitionOptions["itemTypes"] }) {
+	if (kinds.length === 0) {
+		return null;
+	}
+	return (
+		<div className="space-y-2">
+			<h3 id="feedback-destinations" className="text-sm font-medium">
+				Where feedback can go
+			</h3>
+			<ul aria-labelledby="feedback-destinations" className="divide-y rounded-lg border text-sm">
+				{kinds.map(({ kind, feedbackOnWork }) => {
+					const Icon = itemKindIcon(kind);
+					return (
+						<li key={kind} className="flex items-start gap-2.5 px-3 py-1.5">
+							<Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+							<span className="min-w-0 flex-1">{itemKindLabel(kind, 2)}</span>
+							<span className="text-end text-muted-foreground">
+								{workDestination(kind, feedbackOnWork)}
+							</span>
+						</li>
+					);
+				})}
+			</ul>
+		</div>
+	);
+}
+
+function workDestination(kind: string, feedbackOnWork: boolean) {
+	switch (kind) {
+		case ITEM_KIND.board:
+			return "In the Figma plugin";
+		case ITEM_KIND.document:
+			return "Review results only";
+		default:
+			return feedbackOnWork ? "Privately and on the work if enabled" : "Privately";
+	}
 }
 
 function practiceSending(practice: Practice) {

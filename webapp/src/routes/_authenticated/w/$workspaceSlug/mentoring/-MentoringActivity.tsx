@@ -2,17 +2,24 @@ import type { CSSProperties } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { TriangleAlertIcon } from "lucide-react";
 
 import {
 	getReviewOverviewOptions,
 	getWorkspaceOverviewOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { MentoringDeliverySummary, ReviewBucket, WorkspaceNotice } from "@/api/types.gen";
+import type {
+	MentoringDeliverySummary,
+	MentoringFeedbackPeriod,
+	ReviewBucket,
+	WorkspaceNotice,
+} from "@/api/types.gen";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { AlertRegion } from "@/components/ui/alert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,7 +51,7 @@ interface DayActivity {
 	reviews: number | null;
 	results: number | null;
 	posted: number;
-	fault: boolean;
+	faults: WorkspaceNotice[];
 }
 
 const EVENT_KEYS = ["reviews", "results", "posted"] as const;
@@ -65,11 +72,7 @@ function daysOf(
 			reviews: bucket?.reviews ?? null,
 			results: bucket?.results ?? null,
 			posted: delivery,
-			fault: faults.some(
-				({ openedAt, closedAt }) =>
-					openedAt.getTime() < date.getTime() + DAY_MS &&
-					(closedAt === undefined || closedAt.getTime() >= date.getTime()),
-			),
+			faults: faults.filter(({ openedAt }) => toUtcDayParam(openedAt) === key),
 		};
 	});
 }
@@ -139,59 +142,87 @@ function DailyActivity({
 	current,
 	previous,
 	publicDelivery,
+	outsideWeek,
+	previousLabel,
 }: {
 	workspaceSlug: string;
 	current: DayActivity[];
 	previous: DayActivity[];
 	publicDelivery: boolean;
+	outsideWeek: WorkspaceNotice[];
+	previousLabel: string;
 }) {
 	return (
-		<Table
-			aria-label={
-				publicDelivery ? "Daily reviews, results and posted comments" : "Daily reviews and results"
-			}
-		>
-			<TableHeader>
-				<TableRow>
-					<TableHead scope="col">Event</TableHead>
-					{current.map((day) => (
-						<TableHead
-							key={toUtcDayParam(day.date)}
-							scope="col"
-							className={day.fault ? "bg-muted" : undefined}
-						>
-							{formatUtcShortDay(day.date)}
-							{day.fault && (
-								<span className="block text-xs text-muted-foreground">Connection problem</span>
-							)}
-						</TableHead>
+		<div className="overflow-hidden rounded-lg border">
+			{outsideWeek.length > 0 && (
+				<ul
+					aria-label="Connection faults outside the week shown"
+					className="grid gap-1 border-b bg-muted/40 px-3 py-2 text-sm"
+				>
+					{outsideWeek.map((fault) => (
+						<li key={connectionId(fault)} className="flex flex-wrap items-baseline gap-x-3">
+							<time className="text-muted-foreground" dateTime={toUtcDayParam(fault.openedAt)}>
+								{formatUtcShortDay(fault.openedAt)} · Outside this week
+							</time>
+							<ConnectionMarker fault={fault} />
+						</li>
 					))}
-					<TableHead scope="col">Total</TableHead>
-					<TableHead scope="col">Prior week</TableHead>
-				</TableRow>
-			</TableHeader>
-			<TableBody>
-				{EVENT_KEYS.filter((event) => publicDelivery || event !== "posted").map((event) => {
-					const scale = Math.max(1, ...current.map((day) => day[event] ?? 0));
-					return (
-						<TableRow key={event}>
-							<TableHead scope="row">{EVENTS[event]}</TableHead>
-							{current.map((day) => (
-								<ActivityCell
-									key={toUtcDayParam(day.date)}
-									workspaceSlug={workspaceSlug}
-									day={day}
-									event={event}
-									scale={scale}
-								/>
-							))}
-							<ActivityTotal workspaceSlug={workspaceSlug} days={current} event={event} />
-							<ActivityTotal workspaceSlug={workspaceSlug} days={previous} event={event} />
-						</TableRow>
-					);
-				})}
-			</TableBody>
-		</Table>
+				</ul>
+			)}
+			<Table
+				aria-label={
+					publicDelivery
+						? "Daily reviews, results and posted comments"
+						: "Daily reviews and results"
+				}
+			>
+				<TableHeader>
+					<TableRow>
+						<TableHead scope="col">Event</TableHead>
+						{current.map((day) => (
+							<TableHead
+								key={toUtcDayParam(day.date)}
+								scope="col"
+								className={day.faults.length > 0 ? "bg-muted/40" : undefined}
+							>
+								{formatUtcShortDay(day.date)}
+								{day.faults.map((fault) => (
+									<div key={connectionId(fault)} className="text-xs">
+										<ConnectionMarker fault={fault} />
+									</div>
+								))}
+							</TableHead>
+						))}
+						<TableHead scope="col">Total</TableHead>
+						<TableHead scope="col">
+							Prior week
+							<span className="block text-xs text-muted-foreground">{previousLabel}</span>
+						</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{EVENT_KEYS.filter((event) => publicDelivery || event !== "posted").map((event) => {
+						const scale = Math.max(1, ...current.map((day) => day[event] ?? 0));
+						return (
+							<TableRow key={event}>
+								<TableHead scope="row">{EVENTS[event]}</TableHead>
+								{current.map((day) => (
+									<ActivityCell
+										key={toUtcDayParam(day.date)}
+										workspaceSlug={workspaceSlug}
+										day={day}
+										event={event}
+										scale={scale}
+									/>
+								))}
+								<ActivityTotal workspaceSlug={workspaceSlug} days={current} event={event} />
+								<ActivityTotal workspaceSlug={workspaceSlug} days={previous} event={event} />
+							</TableRow>
+						);
+					})}
+				</TableBody>
+			</Table>
+		</div>
 	);
 }
 
@@ -241,7 +272,7 @@ function ActivityCell({
 			<div className="mb-1 flex h-10 items-end justify-center bg-muted/40" aria-hidden>
 				{count !== null && count > 0 && (
 					<div
-						className="h-(--count-height) w-5 rounded-t-sm bg-primary"
+						className="h-(--count-height) w-5 rounded-t-sm bg-muted-foreground"
 						style={{ "--count-height": `${(count * 100) / scale}%` } satisfies CSSProperties}
 					/>
 				)}
@@ -267,6 +298,10 @@ const COMPARED_STATES = [
 	"REPLACED",
 ] as const;
 
+function periodLabel(period: MentoringFeedbackPeriod) {
+	return formatUtcDayRange(period.from, new Date(period.to.getTime() - 1));
+}
+
 function DeliveryComparison({
 	workspaceSlug,
 	summary,
@@ -276,64 +311,84 @@ function DeliveryComparison({
 }) {
 	const outcomes = new Map(summary.publicOutcomes.map((row) => [row.state, row]));
 	const periods = [
-		{ period: summary.current, column: "currentCount" },
-		{ period: summary.previous, column: "previousCount" },
+		{ label: "Last complete week", period: summary.current, column: "currentCount" },
+		{ label: "Week before", period: summary.previous, column: "previousCount" },
 	] as const;
-	if (outcomes.size === 0) {
-		return (
-			<p className="text-sm text-muted-foreground">
-				No feedback on the work was prepared in these weeks.
-			</p>
-		);
-	}
+	const states = COMPARED_STATES.filter((state) => outcomes.has(state));
+	const changes = states.flatMap((state) => {
+		const outcome = outcomes.get(state);
+		const difference = (outcome?.currentCount ?? 0) - (outcome?.previousCount ?? 0);
+		return difference === 0 ? [] : [{ state, difference }];
+	});
 	return (
-		<Table aria-label="Public feedback by delivery state">
-			<TableHeader>
-				<TableRow>
-					<TableHead scope="col">Delivery state</TableHead>
-					{periods.map(({ period, column }) => (
-						<TableHead key={column} scope="col">
-							{formatUtcDayRange(period.from, new Date(period.to.getTime() - 1))}
-						</TableHead>
-					))}
-				</TableRow>
-			</TableHeader>
-			<TableBody>
-				{COMPARED_STATES.filter((state) => outcomes.has(state)).map((state) => (
-					<TableRow key={state}>
-						<TableHead scope="row">{definitionFor(DELIVERY_STATE_DEFS, state).label}</TableHead>
-						{periods.map(({ period, column }) => {
-							const count = outcomes.get(state)?.[column] ?? 0;
-							return (
-								<TableCell key={column} className="tabular-nums">
-									{count === 0 ? (
-										0
-									) : (
-										<InlineLink
-											render={
-												<Link
-													to="/w/$workspaceSlug/mentoring"
-													params={{ workspaceSlug }}
-													search={{
-														from: toUtcDayParam(period.from),
-														to: toUtcDayParam(new Date(period.to.getTime() - 1)),
-														utc: true,
-														state: [state],
-													}}
-													hash="feedback-history"
-												/>
-											}
-										>
-											{formatNumber(count)}
-										</InlineLink>
-									)}
-								</TableCell>
-							);
-						})}
-					</TableRow>
-				))}
-			</TableBody>
-		</Table>
+		<div className="space-y-3">
+			<h3 className="text-sm font-semibold">Delivery states by complete UTC week</h3>
+			{periods.map(({ label, period, column }) => {
+				const slots = states.map((state) => ({
+					key: state,
+					def: definitionFor(DELIVERY_STATE_DEFS, state),
+					count: outcomes.get(state)?.[column] ?? 0,
+					link: (
+						<Link
+							to="/w/$workspaceSlug/mentoring"
+							params={{ workspaceSlug }}
+							search={{
+								from: toUtcDayParam(period.from),
+								to: toUtcDayParam(new Date(period.to.getTime() - 1)),
+								utc: true,
+								state: [state],
+							}}
+							hash="feedback-history"
+						/>
+					),
+				}));
+				const range = periodLabel(period);
+				return (
+					<div key={column} className="space-y-1.5">
+						<p className="text-sm text-muted-foreground">
+							{label} · {range}
+						</p>
+						{slots.some(({ count }) => count > 0) ? (
+							<OutcomeStrip slots={slots} label={`Delivery states for ${range} UTC`} />
+						) : (
+							<p className="text-sm">0 pieces of feedback prepared for the work</p>
+						)}
+					</div>
+				);
+			})}
+			{changes.length > 0 && (
+				<div className="space-y-1">
+					<h4 className="text-sm font-medium">Change from the week before</h4>
+					<ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+						{changes.map(({ state, difference }) => (
+							<li key={state}>
+								<span className="font-medium text-foreground tabular-nums">
+									{difference > 0 ? "+" : "−"}
+									{formatNumber(Math.abs(difference))}
+								</span>{" "}
+								{definitionFor(DELIVERY_STATE_DEFS, state).label.toLowerCase()}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
+		</div>
+	);
+}
+
+function connectionId({ tool, cause }: WorkspaceNotice) {
+	return `mentoring-fault-${tool.toLowerCase()}-${cause.toLowerCase()}`;
+}
+
+function ConnectionMarker({ fault }: { fault: WorkspaceNotice }) {
+	return (
+		<InlineLink
+			href={`#${connectionId(fault)}`}
+			className="inline-flex items-center gap-1 whitespace-normal"
+		>
+			<TriangleAlertIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+			{connectionNoticeTitle(fault)}
+		</InlineLink>
 	);
 }
 
@@ -367,7 +422,7 @@ export function MentoringActivity({
 	return (
 		<Section
 			title={publicDelivery ? "From reviews to comments" : "Review activity"}
-			description={`${formatUtcDayRange(summary.current.from, new Date(summary.current.to.getTime() - 1))} · UTC`}
+			description={`Last complete week · ${periodLabel(summary.current)} (UTC)`}
 		>
 			{overview.status === "loading" && <Skeleton className="h-52 w-full" />}
 			{overview.status === "error" && (
@@ -379,6 +434,10 @@ export function MentoringActivity({
 					current={overview.current}
 					previous={overview.previous}
 					publicDelivery={publicDelivery}
+					previousLabel={periodLabel(summary.previous)}
+					outsideWeek={faults.filter(
+						({ openedAt }) => openedAt >= summary.current.to || openedAt < summary.current.from,
+					)}
 				/>
 			)}
 			{publicDelivery && <DeliveryComparison workspaceSlug={workspaceSlug} summary={summary} />}
@@ -386,7 +445,7 @@ export function MentoringActivity({
 				<AlertRegion>
 					<ul className="space-y-2 text-sm">
 						{faults.map((fault) => (
-							<li key={`${fault.tool}/${fault.cause}`}>
+							<li id={connectionId(fault)} key={connectionId(fault)} className="scroll-mt-24">
 								<InlineLink
 									render={
 										<Link

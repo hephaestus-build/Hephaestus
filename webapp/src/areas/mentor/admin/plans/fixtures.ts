@@ -185,6 +185,9 @@ export const PLAN_SUMMARIES: MentoringPlanSummary[] = [
 		name: "Final project plan",
 		status: "DRAFT",
 		audience: "WORKSPACE",
+		draftMilestones: 3,
+		draftStartsOn: FINAL_PROJECT.startsOn,
+		draftEndsOn: FINAL_PROJECT.endsOn,
 		updatedAt: hoursBefore(2),
 	},
 	{
@@ -192,12 +195,14 @@ export const PLAN_SUMMARIES: MentoringPlanSummary[] = [
 		name: "First weeks in the team",
 		status: "PUBLISHED",
 		audience: "NAMED_PEOPLE",
+		draftMilestones: 1,
 		updatedAt: daysBefore(3),
 	},
 	{
 		id: "9a1c2a7e-0d4b-4a8e-9b51-1a2b3c4d5e61",
 		status: "WITHDRAWN",
 		audience: "WORKSPACE",
+		draftMilestones: 0,
 		updatedAt: daysBefore(20),
 	},
 ];

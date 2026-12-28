@@ -197,6 +197,9 @@ describe("an admin prepares a Mentoring Plan", () => {
 		const held = serve(NEW_PLAN, needsGoal);
 		const user = userEvent.setup();
 		renderRouteAt(LIST);
+		await byRole("button", { name: "Add a plan" });
+		await tabTo(user, () => screen.getByRole("button", { name: "Add a plan" }));
+		await user.keyboard("{Enter}");
 		await byRole("textbox", { name: "Plan name" });
 
 		await tabTo(user, () => screen.getByRole("textbox", { name: "Plan name" }));

@@ -22,6 +22,7 @@ import { FeedbackSendingStatus } from "@/components/practice-vocabulary/Feedback
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Item,
 	ItemActions,
@@ -110,6 +111,11 @@ export function MentoringFeedbackPage({
 	return (
 		<PageLayout>
 			<PageHeader title="Mentoring" />
+			{deliveryAvailable && Boolean(history) && (
+				<p className="text-sm">
+					<InlineLink href="#feedback-history">Feedback history and filters</InlineLink>
+				</p>
+			)}
 			{publicDelivery || privateDelivery ? (
 				<WorkspaceSending
 					sending={sending}
@@ -293,8 +299,8 @@ function WorkspaceSending({
 			{defaults.status === "ready" && (
 				<WorkspaceDefault {...defaults} showWorkCopy={publicDelivery} />
 			)}
-			{exceptions}
 			{workLimits}
+			{exceptions}
 		</Section>
 	);
 }
@@ -310,7 +316,7 @@ function OpenDeliveryFailures({
 		return null;
 	}
 	return (
-		<Section title="Open delivery failures">
+		<Section title="Open delivery failures" id="open-delivery-failures">
 			{summary.status === "error" && (
 				<QueryErrorAlert title="We could not load delivery counts" {...summary} />
 			)}

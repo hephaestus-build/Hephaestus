@@ -39,6 +39,7 @@ import {
 	studioCourse,
 	WORKSPACE,
 } from "#screenshot-story";
+import { orbitWorkspace } from "../workspace";
 import { ownPlanFor, plan as ownPlan } from "./home";
 
 const planId = ownPlan.id;
@@ -60,6 +61,9 @@ const plans: Wire<MentoringPlanSummary>[] = [
 		name: story.plan.name,
 		status: "PUBLISHED",
 		audience: "NAMED_PEOPLE",
+		draftMilestones: plan.draft.milestones?.length ?? 0,
+		draftStartsOn: plan.draft.startsOn,
+		draftEndsOn: plan.draft.endsOn,
 		updatedAt: daysAgo(1),
 	},
 ];
@@ -387,6 +391,17 @@ function definitionOptions(course: MentoringCourse): PracticeDefinitionOptions {
 	};
 }
 
+function courseWorkspace(course: typeof studioCourse) {
+	const seminar = course.slug === seminarCourse.slug;
+	return workspaceListItem(course.slug, {
+		id: seminar ? 2 : 3,
+		displayName: course.name,
+		accountLogin: seminar ? "thesis-seminar" : "studio-course",
+		practicesEnabled: true,
+		providerType: undefined,
+	});
+}
+
 function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["role"]) {
 	const base = `*/workspaces/${course.slug}`;
 	const sending: FeedbackSettings = { deliveryStatus: "ACTIVE", etag: '"1"' };
@@ -396,11 +411,7 @@ function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["r
 		workCopyEnabled: false,
 		etag: '"1"',
 	};
-	const workspace = workspaceListItem(course.slug, {
-		displayName: course.name,
-		practicesEnabled: true,
-		providerType: undefined,
-	});
+	const workspace = courseWorkspace(course);
 	return [
 		http.get(base, () => HttpResponse.json(workspace)),
 		http.get(`${base}/members/me`, () =>
@@ -482,6 +493,8 @@ function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["r
 		http.get(`${base}/practices/reviews/feedback/comments`, ({ request }) =>
 			HttpResponse.json(pageOf([], new URL(request.url))),
 		),
+		http.get(`${base}/admin/mentoring-plans`, () => HttpResponse.json([])),
+		http.get(`${base}/mentoring-plans`, () => HttpResponse.json([])),
 	];
 }
 
@@ -500,15 +513,11 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		...(canReadDelivery
 			? [
 					http.get("*/api/workspaces", () =>
-						HttpResponse.json(
-							[story.workspaces.orbit, studioCourse, seminarCourse].map(({ slug, name }, index) =>
-								workspaceListItem(slug, {
-									id: index + 1,
-									displayName: name,
-									practicesEnabled: true,
-								}),
-							),
-						),
+						HttpResponse.json([
+							orbitWorkspace,
+							courseWorkspace(studioCourse),
+							courseWorkspace(seminarCourse),
+						]),
 					),
 					...anotherCourse(studioCourse, role),
 					...anotherCourse(seminarCourse, role),
@@ -641,7 +650,9 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		),
 		http.get(`${base}/model-assignments`, () => HttpResponse.json(models)),
 		http.get(`${base}/llm/usage`, ({ request }) =>
-			HttpResponse.json(usageReport(new URL(request.url).searchParams.get("month") ?? "2026-10")),
+			HttpResponse.json(
+				mentoringUsage(new URL(request.url).searchParams.get("month") ?? "2026-10"),
+			),
 		),
 		http.get(`${base}/connections/catalog`, () => HttpResponse.json(integrations)),
 		http.get(`${base}/admin/mentoring-plans`, () =>
@@ -658,4 +669,23 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			HttpResponse.json(instanceAdmin ? [] : [ownPlanFor(role)]),
 		),
 	];
+}
+
+function mentoringUsage(month: string) {
+	const report = usageReport(month);
+	if (month !== "2026-09") {
+		return report;
+	}
+	return {
+		...report,
+		instanceTotalCostUsd: 12.04,
+		byJobType: report.byJobType.map((row) =>
+			row.jobType === "CONVERSATION_TURN"
+				? { ...row, instanceTotalCostUsd: 2.4, totalCalls: 80, events: 40 }
+				: row,
+		),
+		byDay: report.byDay.map((row, index) =>
+			index === 3 ? { ...row, instanceTotalCostUsd: 4.19, events: 42 } : row,
+		),
+	};
 }
