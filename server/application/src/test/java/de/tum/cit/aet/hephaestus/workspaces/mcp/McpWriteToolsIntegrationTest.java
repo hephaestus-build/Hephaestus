@@ -217,9 +217,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .satisfies(row -> assertThat(String.join(" ", row.scopes())).isEqualTo(stored));
     }
 
-    /** The other way round is in McpToolScopesTest, because no plan tool exists yet. */
     @Test
-    void shouldReachNoPracticeToolWhenTheGrantIsOnlyForPlans() {
+    void shouldReachNoPracticeToolWhenTheGrantHasOnlyUnsupportedScopes() {
         List<String> every = toolNames(writeToken);
         assertThat(every).hasSizeGreaterThan(30);
         storeScopes(grantOf(writeToken), "plans:read plans:draft");

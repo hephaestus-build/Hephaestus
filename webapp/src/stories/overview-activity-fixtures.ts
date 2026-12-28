@@ -7,6 +7,7 @@ import type {
 } from "@/api/types.gen";
 import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { groupsOf } from "@/areas/reviews/admin/overview/resource-groups";
+import { loads } from "@/areas/reviews/admin/overview/review-flow-fixtures";
 import { mergeBreakdowns } from "@/areas/reviews/admin/overview/review-timeline";
 import {
 	practiceReviewOverview,
@@ -23,6 +24,18 @@ export type Phase = "new" | "first" | "busy" | "held" | "quiet" | "recovered" | 
 const dayMs = 86_400_000;
 const asOf = practiceReviewOverview.to;
 const today = Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate());
+
+function reviewCounts(phase: Phase, active: boolean, sampled: number) {
+	if (active && phase === "busy") {
+		const { profile, running, waiting } = loads.mixed;
+		return { reviews: profile.arrived, running, queued: waiting };
+	}
+	return {
+		reviews: sampled,
+		running: Number(active && phase === "first"),
+		queued: Number(active && (phase === "held" || phase === "fault")),
+	};
+}
 
 /** One timeline supplies the charts, resource breakdown and comparison periods. */
 export function activityPeriod(phase: Phase, range: ReviewRange, previous = false) {
@@ -54,15 +67,15 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		const sample = practiceReviewOverview.buckets.at(-1 - (age % 30));
 		const active = age === 0;
 		const live = history && age < 60 && (age < 30 || age % 3 !== 0);
-		const reviews = live ? (sample?.reviews ?? 0) : Number(active && phase === "first");
+		const busy = active && phase === "busy";
+		const sampled = live ? (sample?.reviews ?? 0) : Number(active && phase === "first");
+		const { reviews, running, queued } = reviewCounts(phase, active, sampled);
 		const produced = live ? (sample?.results ?? 0) : 0;
 		const sent = live ? (sample?.feedback ?? 0) : 0;
 		const count = live && age % 4 !== 1 ? 1 + (age % 3) : 0;
 		const broken = Number(live && age % 11 === 3 && reviews > 0);
 		const skipped = Number(live && age % 7 === 1 && sent > 0);
-		const pending = Number(active && phase === "busy");
-		const running = pending + Number(active && phase === "first");
-		const queued = Number(active && (phase === "busy" || phase === "held" || phase === "fault"));
+		const pending = Number(busy);
 		const error = Number(count > 0 && age % 13 === 4);
 		const cancelled = Number(count > 0 && age % 17 === 2);
 		overview.buckets.push({
@@ -111,7 +124,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 			models.push({
 				day: start,
 				operation: operation === "TURN" || operation === "FEEDBACK" ? "MENTORING" : operation,
-				model: operation === "REVIEW" ? "GPT-4o" : "GPT-4o mini",
+				model: operation === "REVIEW" ? "GPT-5.4" : "GPT-5.4 mini",
 				funding: operation === "REVIEW" ? "WORKSPACE" : "INSTANCE",
 				inputTokens: amount * 3261,
 				cacheReadTokens: amount * 6450,
@@ -130,8 +143,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		record("TURN", error, "DEADLINE");
 		record("TURN", cancelled, "CANCELLED");
 		record("TURN", pending);
-		record("FEEDBACK", Math.ceil(sent / 2), "COMPLETED");
-		record("FEEDBACK", pending);
+		record("FEEDBACK", Math.ceil(sent / 2) + pending, "COMPLETED");
 		record("CALIBRATION", pending + (live && age % 9 === 2 ? 2 : 0), "COMPLETED");
 		record("CALIBRATION", pending);
 	}

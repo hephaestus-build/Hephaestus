@@ -82,9 +82,9 @@ class TrialComparisonsService implements TrialComparisons {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ActiveComparisonDTO> active(long ws) {
+    public List<ActiveComparisonDTO> active(long workspaceId) {
         var result = new LinkedHashMap<UUID, List<ActiveComparisonDTO.Test>>();
-        for (var row : reviews.activeComparisons(ws)) {
+        for (var row : reviews.activeComparisons(workspaceId)) {
             result.computeIfAbsent(row.getComparisonId(), _ -> new ArrayList<>())
                     .add(new ActiveComparisonDTO.Test(
                             row.getState(),

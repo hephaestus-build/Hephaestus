@@ -5,7 +5,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
-import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
@@ -17,7 +16,6 @@ describe("the account AI choice on the settings page", () => {
 		const bodies: unknown[] = [];
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([])),
-			http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags())),
 			http.put("*/user/ai-choice", async ({ request }) => {
 				bodies.push(await request.json());
 				return HttpResponse.json({ choice: "NO_AI", updatedAt: "2026-09-22T10:00:00Z" });
@@ -49,7 +47,6 @@ describe("the account AI choice on the settings page", () => {
 		let saved = "CLOUD";
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([])),
-			http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags())),
 			http.get("*/user/ai-choice", () =>
 				HttpResponse.json({ choice: saved, updatedAt: "2026-09-22T10:00:00Z" }),
 			),
@@ -84,7 +81,6 @@ function servePersonalAi(readiness: string) {
 	const record = { writes: [] as unknown[], choiceReads: 0, readinessReads: 0 };
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([])),
-		http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags())),
 		http.get("*/user/ai-choice", () => {
 			record.choiceReads += 1;
 			return HttpResponse.json({ choice: "CLOUD", updatedAt: "2026-09-22T10:00:00Z" });

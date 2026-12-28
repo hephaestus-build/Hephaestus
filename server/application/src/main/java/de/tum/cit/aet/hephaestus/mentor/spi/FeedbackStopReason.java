@@ -116,8 +116,8 @@ public enum FeedbackStopReason {
     public static final Set<FeedbackStopReason> SHOWN_TO_PERSON = Collections.unmodifiableSet(EnumSet.of(
             DEADLINE_PASSED, NOT_COMPOSED, COMPOSER_WITHHELD, PUBLIC_HISTORY_CHANGED, PUBLIC_DELIVERY_UNRESOLVED));
 
-    /** Research exports do not identify a participant's answer or personal settings. */
-    public FeedbackStopReason forResearch() {
+    /** Logs, metrics and research exports keep personal answers and settings private. */
+    public FeedbackStopReason withoutPrivateCause() {
         return switch (this) {
             case REACTED_DISAGREE,
                     REACTED_NOT_APPLICABLE,

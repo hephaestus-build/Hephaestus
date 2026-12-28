@@ -3,18 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import {
-	getAccountAiChoiceQueryKey,
-	getUserFeaturesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+import { getAccountAiChoiceQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { AiChoice } from "@/api/types.gen";
+import environment from "@/environment";
 import { isRecord } from "@/lib/is-record";
 import { pageBridge } from "@/lib/page-tools/bridge";
 import { setBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { nextFrame } from "@/test/async";
 import { ConversationFake } from "@/test/conversation-server";
 import {
@@ -43,14 +40,11 @@ beforeAll(async () => {
 }, ROUTE_RENDER_WAIT.timeout);
 
 let registered: RegisteredTool[] = [];
-const answered = { features: false, aiChoice: false };
+const answered = { aiChoice: false };
 
 function serve({ pageTools = true, choice = "CLOUD" }: { pageTools?: boolean; choice?: AiChoice }) {
+	environment.pageTools = pageTools;
 	server.use(
-		http.get("*/user/features", () => {
-			answered.features = true;
-			return HttpResponse.json(mockFeatureFlags({ PAGE_TOOLS: pageTools }));
-		}),
 		http.get("*/user/ai-choice", () => {
 			answered.aiChoice = true;
 			return HttpResponse.json({ choice, updatedAt: "2026-11-01T10:00:00Z" });
@@ -59,7 +53,6 @@ function serve({ pageTools = true, choice = "CLOUD" }: { pageTools?: boolean; ch
 }
 
 beforeEach(() => {
-	answered.features = false;
 	answered.aiChoice = false;
 	registered = installModelContext();
 	server.use(
@@ -120,10 +113,7 @@ async function registeredTools() {
  * chance: the container and the bridge are loaded already, so it takes no more than a frame.
  */
 async function decided() {
-	await waitFor(
-		() => expect(answered).toStrictEqual({ features: true, aiChoice: true }),
-		ROUTE_RENDER_WAIT,
-	);
+	await waitFor(() => expect(answered).toStrictEqual({ aiChoice: true }), ROUTE_RENDER_WAIT);
 	await act(async () => {
 		await nextFrame();
 		await nextFrame();
@@ -166,17 +156,12 @@ describe("the page tools for a browser assistant", () => {
 		await registeredTools();
 	});
 
-	it("register nothing while the flag is off, and register when it turns on", async () => {
+	it("register nothing when page tools are off at page load", async () => {
 		serve({ pageTools: false });
 		setBrowserAssistantGrant(ACCOUNT, true);
-		const { queryClient } = renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings");
 		await decided();
 		expect(liveNames()).toStrictEqual(new Set());
-
-		act(() => {
-			queryClient.setQueryData(getUserFeaturesQueryKey(), mockFeatureFlags({ PAGE_TOOLS: true }));
-		});
-		await registeredTools();
 	});
 
 	it("unregister at once when another tab ends the grant", async () => {

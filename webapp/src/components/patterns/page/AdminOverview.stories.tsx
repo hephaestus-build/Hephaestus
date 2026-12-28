@@ -19,7 +19,7 @@ const attention = preview.meta({
 
 export const AllClear = attention.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
+		await expect(canvas.getByText("No admin action needed")).toBeVisible();
 	},
 });
 
@@ -30,8 +30,8 @@ export const IncompleteCheck = attention.story({
 	},
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText("Slack refused access")).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
-		await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Refresh overview" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
 });
@@ -106,7 +106,7 @@ export const DecisionPending = attention.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "Review update" })).toHaveAttribute(
 			"href",
 			"#update",

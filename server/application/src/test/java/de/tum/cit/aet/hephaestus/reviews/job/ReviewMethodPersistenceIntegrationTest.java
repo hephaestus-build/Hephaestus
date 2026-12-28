@@ -240,10 +240,6 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                 SELECT 978015,workspace_id,978014,1,definition FROM practice_version WHERE id=978005
                 """);
             jdbc.update("""
-                UPDATE practice_version SET identity_key='local/978001/978014', comparability_class=review_digest
-                WHERE id=978015
-                """);
-            jdbc.update("""
                 INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)
                 VALUES('00000000-0000-0000-0000-000000978011',978001,978014,978015,'READY','ITEM',
                        jsonb_build_object('epoch',1,'modelDigest',review_model_digest('[]'::jsonb),'models','[]'::jsonb))

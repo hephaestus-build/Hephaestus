@@ -135,16 +135,9 @@ public final class TestEntities {
                 "v6:" + "a".repeat(64));
     }
 
-    /**
-     * A version with the local key of its practice, as the service gives a practice of the workspace, for tests whose
-     * subject is not the identity.
-     */
     public static PracticeVersion version(
             Practice practice, int number, JsonNode definition, @Nullable Long createdByAccountId) {
-        Long practiceId = practice.getId();
-        String key = "local/" + practice.getWorkspaceId() + "/" + (practiceId == null ? 0 : practiceId);
-        return new PracticeVersion(
-                practice, number, definition, createdByAccountId, false, key, "v6:" + "0".repeat(64));
+        return new PracticeVersion(practice, number, definition, createdByAccountId, false, null);
     }
 
     /** Database-generated metadata is supplied explicitly for detached unit-test rows. */

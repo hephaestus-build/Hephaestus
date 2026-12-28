@@ -90,7 +90,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                         true,
                         Set.of()));
 
-        var contribution = source.capture(job, Set.of(RepositoryTreeContentSource.KIND));
+        var contribution = source.prepare(job);
         if (contribution.cleanup() != null) cleanups.add(contribution.cleanup());
 
         assertThat(contribution.files()).isEmpty();
@@ -135,7 +135,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                                 GitTreeSnapshots.TREE_LIMITATION_UNSAFE_PATH,
                                 GitTreeSnapshots.TREE_LIMITATION_SUBMODULE)));
 
-        var contribution = source.capture(job, Set.of(RepositoryTreeContentSource.KIND));
+        var contribution = source.prepare(job);
         if (contribution.cleanup() != null) cleanups.add(contribution.cleanup());
 
         // COMPLETE here would license a practice to say "this does not exist anywhere in the
@@ -158,7 +158,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                         new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE))
                 .thenThrow(new GitRepositoryManager.GitOperationException("unreadable commit", new IOException()));
 
-        assertThatThrownBy(() -> source.capture(job, Set.of(RepositoryTreeContentSource.KIND)))
+        assertThatThrownBy(() -> source.prepare(job))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED))
@@ -176,7 +176,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                         new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE))
                 .thenThrow(new GitRepositoryManager.SnapshotTooLargeException());
 
-        assertThatThrownBy(() -> source.capture(job, Set.of(RepositoryTreeContentSource.KIND)))
+        assertThatThrownBy(() -> source.prepare(job))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.SOURCE_TOO_LARGE));
@@ -187,7 +187,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
         ScmCaptureContext job = job(17L, "0123456789012345678901234567890123456789");
         when(gitRepositoryManager.isEnabled()).thenReturn(false);
 
-        var contribution = source.capture(job, Set.of(RepositoryTreeContentSource.KIND));
+        var contribution = source.prepare(job);
         if (contribution.cleanup() != null) cleanups.add(contribution.cleanup());
 
         assertThat(contribution.files()).isEmpty();
@@ -205,7 +205,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                 .thenThrow(new ItemCaptureException(
                         ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned review diff range is unavailable"));
 
-        var contribution = source.capture(job, Set.of(RepositoryTreeContentSource.KIND));
+        var contribution = source.prepare(job);
         if (contribution.cleanup() != null) cleanups.add(contribution.cleanup());
 
         assertThat(contribution.files()).isEmpty();
@@ -222,7 +222,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
         when(preparer.prepare(request))
                 .thenThrow(new RepositoryFetchException(new TransportException("private upstream"), false));
 
-        var captured = source.capture(request, Set.of(RepositoryTreeContentSource.KIND));
+        var captured = source.prepare(request);
 
         assertThat(captured.stateOverrides())
                 .containsEntry(

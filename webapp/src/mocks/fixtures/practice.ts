@@ -460,14 +460,6 @@ export function mockPracticeOf({
 		feedbackMode,
 		sendingDecided: state !== "DRAFT",
 		catalogOrigin: origin,
-		identity: {
-			key:
-				origin.catalogSlug === null
-					? `local/1/${id}`
-					: `software-engineering/${origin.catalogSlug}`,
-			comparabilityClass: currentVersion.reviewDigest,
-		},
-		portable: origin.catalogSlug !== null,
 		createdAt: new Date("2025-06-01"),
 		updatedAt: new Date("2025-06-15"),
 	};

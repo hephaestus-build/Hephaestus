@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeIdentities;
 import de.tum.cit.aet.hephaestus.practices.version.PracticePublications;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
@@ -27,7 +26,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
-import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeIdentityDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionStatusDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -200,7 +198,6 @@ public class CatalogOriginPresenter {
             WorkflowComparison packages,
             String etag) {
         var effective = FeedbackModeResolver.resolvePractice(practice, mode);
-        var identity = identity(practice.getCurrentVersion());
         return new PracticeDTO(
                 EntityTagPrecondition.format(etag),
                 practice.getId().toString(),
@@ -218,16 +215,8 @@ public class CatalogOriginPresenter {
                         FeedbackModeResolver.workCopyOn(practice, mode, workspaceWorkCopy)),
                 practice.isSendingDecided(),
                 origin(practice, effectiveCatalog, packages),
-                identity,
-                identity != null && PracticeIdentities.portable(identity.key()),
                 practice.getCreatedAt(),
                 practice.getUpdatedAt());
-    }
-
-    private static @Nullable PracticeIdentityDTO identity(PracticeVersion version) {
-        String key = version.getIdentityKey();
-        String comparabilityClass = version.getComparabilityClass();
-        return key == null || comparabilityClass == null ? null : new PracticeIdentityDTO(key, comparabilityClass);
     }
 
     public PracticeGroupDTO present(Long workspaceId, PracticeGroup group) {
