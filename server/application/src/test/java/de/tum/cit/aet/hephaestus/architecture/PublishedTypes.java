@@ -61,8 +61,7 @@ final class PublishedTypes {
 
     /**
      * The declared types of the JSON columns, also of one that a composite type writes, not the types inside them. An
-     * enum there is stored as in a plain column,
-     * so it stays a value.
+     * enum there is stored as in a plain column, so it stays a value.
      */
     private static final Set<String> STORED_AS_JSON = HephaestusArchitectureTest.classes.stream()
             .flatMap(type -> type.getFields().stream())

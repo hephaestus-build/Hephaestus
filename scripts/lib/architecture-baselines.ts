@@ -8,11 +8,7 @@ export function isDebt(source: string) {
 
 /** Lists that no reason can extend. An entry leaves when its cause is gone, and nothing takes its place. */
 export function isFrozen(name: string) {
-	return (
-		name === "private-scm-review-members.txt" ||
-		name === "moved-mentor-packages.txt" ||
-		name === "foreign-uses.txt"
-	);
+	return name === "moved-mentor-packages.txt" || name === "foreign-uses.txt";
 }
 
 // LegacyBoundaryBaseline separates a reason with " |". A field name can contain a literal #.
@@ -24,5 +20,6 @@ export function storeEntry(raw: string) {
 	const separator = line.indexOf(" |");
 	const entry = separator === -1 ? line : line.slice(0, separator).trimEnd();
 	const reason = separator === -1 ? "" : line.slice(separator + 2).trim();
-	return { key: entry, reason };
+	// A base from before the lists lost their counts can still end an entry with one, such as ` x5`.
+	return { key: entry.replace(/ x\d+$/u, ""), reason };
 }

@@ -281,7 +281,7 @@ class ProviderCouplingArchTest {
                 && FAMILIES.contains(source.getName(ROOT.getNameCount() + 1).toString());
     }
 
-    /** Each kind, and each match of {@code provider} in upper case, that the unit names, with how often. */
+    /** Each kind, and each match of {@code provider} in upper case, that the unit names. */
     private static Set<String> names(CompilationUnitTree unit, Pattern provider) {
         var found = new TreeSet<String>();
         new TreeScanner<Void, Void>() {

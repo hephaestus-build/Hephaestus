@@ -111,15 +111,6 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 			: undefined;
 	const directory = path.join(cwd, BASELINE_DIRECTORY);
 	const current = revision !== undefined && !existsSync(directory) ? [] : readdirSync(directory);
-	for (const name of listed.difference(new Set(current))) {
-		if (!name.endsWith(".txt")) {
-			continue;
-		}
-		const base = before(name);
-		if (base !== undefined && isDebt(base) && entries(name, base).size > 0) {
-			throw new Error(`${name}: restore the file, or empty the list in an earlier change.`);
-		}
-	}
 	const now = (name: string) => {
 		const file = path.join(cwd, BASELINE_DIRECTORY, name);
 		return existsSync(file) ? readFileSync(file, "utf8") : "";

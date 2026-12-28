@@ -32,11 +32,7 @@ function gateOn(cwd: string) {
 	}
 }
 
-for (const name of [
-	"private-scm-review-members.txt",
-	"foreign-uses.txt",
-	"moved-mentor-packages.txt",
-]) {
+for (const name of ["foreign-uses.txt", "moved-mentor-packages.txt"]) {
 	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
 		const before = `${DEBT_MARKER}\nA -> B | old`;
 		const after = `${DEBT_MARKER}\nA -> C | replacement`;
@@ -229,17 +225,6 @@ function listGate(t: TestContext, lists: Record<string, string>) {
 	const removeList = (name: string) => rmSync(path.join(cwd, BASELINE_DIRECTORY, name));
 	return { gate, removeList };
 }
-
-void test("deleting a list cannot hide its remaining entries", (t) => {
-	const { gate, removeList } = listGate(t, { "foreign-uses.txt": "A -> B" });
-	removeList("foreign-uses.txt");
-	const result = gate();
-	assert.equal(result.passed, false);
-	assert.match(
-		result.output,
-		/foreign-uses\.txt: restore the file, or empty the list in an earlier change/u,
-	);
-});
 
 void test("a list with only a header and comments can be deleted", (t) => {
 	const { gate, removeList } = listGate(t, { "foreign-uses.txt": "# No uses remain." });

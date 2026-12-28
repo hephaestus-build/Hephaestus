@@ -271,7 +271,7 @@ These tests apply the module rules:
 | A contract carries only plain values. A rule uses no framework, database, file or clock. | `PlainCodeArchTest` |
 | The Mentor's own code adds no SQL outside `@Query` annotations: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
 | A module cannot add an entity or repository of another module to the types it uses. | `RepositoryOwnershipArchTest` |
-| A foreign key to a higher module needs a line for its target table. | `ForeignKeyDirectionDatabaseTest` |
+| Every table has an owner module. A foreign key to a higher module needs a line for its target table. | `ForeignKeyDirectionDatabaseTest` |
 | The Mentor's own code uses no source-control contract and no provider adapter. | `DomainNeutralityArchTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
 | Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. The code that GitHub and GitLab share adds no provider name. | `ProviderCouplingArchTest` |
@@ -315,12 +315,6 @@ The architecture tier keeps these counts in `architecture.json` with the context
 The snapshot records one revision. The push gate checks the change against the branch base.
 
 Spring Modulith verifies declared dependencies, cycles and named interfaces.
-
-Work owns the shared SCM mirror.
-`PrivateScmReviewMembersArchTest` checks which callers outside the mirror use `RequestedReviewer.ReviewState` or `PullRequestReviewComment.Side`.
-The check includes types in method signatures.
-Remove a line from `private-scm-review-members.txt` with its last use. You cannot add or replace a line.
-See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the limits of the bytecode check.
 
 Two more counts give estimates and do not affect the check.
 `tables` counts distinct table names in mapping annotations.

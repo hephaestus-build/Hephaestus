@@ -51,10 +51,7 @@ function sums(source: string) {
 		const entry = storeEntry(line);
 		if (entry) {
 			const [other = "", , kind] = entry.key.split(" ");
-			const uses =
-				kind === undefined || !/^(?:reads|writes|database-reads|database-writes|key)$/u.test(kind)
-					? other
-					: `${other} (${kind})`;
+			const uses = kind === undefined ? other : `${other} (${kind})`;
 			result.set(uses, (result.get(uses) ?? 0) + 1);
 		}
 	}
