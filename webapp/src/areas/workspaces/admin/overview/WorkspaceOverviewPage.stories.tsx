@@ -90,7 +90,7 @@ function sections(phase: Phase) {
 							onRangeChange={setRange}
 							locations={locations}
 							withheldLocations={withheldLocations}
-							scope={scope}
+							scope={range === "all" ? { liveOnly: true } : scope}
 							previous={
 								before
 									? { status: "ready", period: { overview: before.overview } }
@@ -211,6 +211,11 @@ export const NeedsAttention = meta.story({
 export const Recovered = meta.story({
 	args: sections("recovered"),
 	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByText("All time"));
+		const reviews = canvas.getByRole<HTMLAnchorElement>("link", { name: "Reviews" });
+		await expect(new URL(reviews.href).searchParams.has("from")).toBe(false);
+		await expect(new URL(reviews.href).searchParams.has("to")).toBe(false);
+		await expect(canvas.queryByText(/in the previous/u)).toBeNull();
 		await userEvent.click(canvas.getByText("30 days"));
 		await userEvent.click(canvas.getByText("7 days"));
 		await expect(canvas.getAllByText(/in the previous 7 days/u)[0]).toBeVisible();
