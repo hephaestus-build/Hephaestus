@@ -5,7 +5,11 @@ import { listReviewFeedbackOptions } from "@/api/@tanstack/react-query.gen";
 import type { ReviewTraceContent } from "@/api/types.gen";
 import { feedbackLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { withholdingReasonSentence } from "@/areas/reviews/vocabulary/withholding-defs";
+import {
+	feedbackSentence,
+	nothingPostedSentence,
+	withholdingReasonSentence,
+} from "@/areas/reviews/vocabulary/withholding-defs";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
@@ -21,12 +25,14 @@ export function StaffReviewFeedback({
 	workspaceSlug,
 	reviewId,
 	trace,
+	destinationNote,
 }: {
 	workspaceSlug: string;
 	reviewId: string;
 	trace: ReviewTraceContent | undefined;
+	destinationNote?: string;
 }) {
-	const allowed = trace?.feedback.loaded === true;
+	const allowed = trace?.feedback.loaded === true && destinationNote === undefined;
 	const options = listReviewFeedbackOptions({
 		path: { workspaceSlug },
 		query: { reviewId, destination: ["ON_WORK"] },
@@ -34,6 +40,9 @@ export function StaffReviewFeedback({
 	});
 	const query = useQuery({ ...options, enabled: allowed, gcTime: 0, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	if (destinationNote !== undefined) {
+		return <p>{destinationNote}</p>;
+	}
 	if (!allowed) {
 		return <p>Feedback is unavailable to you.</p>;
 	}
@@ -50,9 +59,17 @@ export function StaffReviewFeedback({
 		return <Skeleton className="h-16 w-full" aria-label="Loading feedback" aria-busy="true" />;
 	}
 	const pieces = query.data.content.filter(({ destination }) => destination === "ON_WORK");
+	const delivery = feedbackSentence(
+		trace.feedbackAfterReview,
+		"work",
+		nothingPostedSentence(pieces),
+	);
 	return (
 		<div className="space-y-3">
-			{pieces.length === 0 && <p>No feedback on the work was recorded.</p>}
+			{delivery !== undefined && <p>{delivery}</p>}
+			{pieces.length === 0 && delivery === undefined && (
+				<p>No feedback on the work was recorded.</p>
+			)}
 			<ul className="divide-y">
 				{pieces.map((piece) => {
 					const basis = trace.feedback.onWork.find(({ id }) => id === piece.id)?.resultIds ?? [];

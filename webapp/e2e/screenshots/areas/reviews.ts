@@ -5,6 +5,7 @@ import { storyLineage } from "@/areas/reviews/admin/practice-reviews/lineage-fix
 import { WORKSPACE, minutesAgo, orbitCourse, seminarCourse, story } from "#screenshot-story";
 import type {
 	CursorPageDtoMyReview,
+	EvidenceCitation,
 	FollowedItemTrace,
 	ItemRef,
 	ItemTrace,
@@ -268,7 +269,7 @@ const scanLineage = storyLineage({
 });
 
 const reviewById = new Map(orbitCourse.reviews.map((entry) => [entry.id, entry]));
-const caseRow = courseReviews.find(
+const partialCase = courseReviews.find(
 	(entry) =>
 		entry.item.kind === "scm.pull_request" &&
 		entry.status === "PARTIAL" &&
@@ -276,7 +277,69 @@ const caseRow = courseReviews.find(
 		entry.results.notMet > 0 &&
 		entry.feedback.delivered > 0,
 );
-export const caseId = caseRow?.id ?? scanId;
+const completeCase = courseReviews.find(
+	(entry) =>
+		entry.item.kind === "scm.pull_request" &&
+		entry.item.id !== paging.id &&
+		entry.status === "COMPLETE" &&
+		entry.results !== null &&
+		entry.results.notMet > 0 &&
+		courseReviews.some(
+			(earlier) => earlier.item.id === entry.item.id && earlier.createdAt < entry.createdAt,
+		) &&
+		orbitCourse.feedback.some(
+			(piece) =>
+				piece.reviewId === entry.id &&
+				piece.destination === "ON_WORK" &&
+				piece.state === "DELIVERED",
+		),
+);
+export const caseId = completeCase?.id ?? partialCase?.id ?? scanId;
+
+const passages = [
+	{
+		path: "src/queue/retry.ts",
+		startLine: 14,
+		quote:
+			"export function retry(request: Request) {\n  if (request.cancelled) return;\n  return retryQueue.enqueue(request);\n}",
+	},
+	{
+		path: "src/queue/worker.ts",
+		startLine: 32,
+		quote: "const next = await queue.take();\nif (next) {\n  await run(next);\n}",
+	},
+	{
+		path: "test/queue/retry.test.ts",
+		startLine: 21,
+		quote:
+			'it("retries a transient failure", async () => {\n  await expect(retry(failedRequest)).resolves.toBeDefined();\n});',
+	},
+];
+
+type CourseResult = (typeof courseResults)[number];
+
+function courseCitations(stored: CourseResult): EvidenceCitation[] {
+	if (stored.reviewId !== completeCase?.id && stored.problemCount === 0) {
+		return [];
+	}
+	const index = courseResults
+		.filter(({ reviewId }) => reviewId === stored.reviewId)
+		.indexOf(stored);
+	const first = passages[index % passages.length] ?? passages[0];
+	return first === undefined
+		? []
+		: [
+				{
+					...first,
+					endLine: first.startLine + first.quote.split("\n").length - 1,
+					side: "NEW",
+					sourceKind: "scm.pull-request.diff",
+					sourcePath: null,
+					commit: null,
+					verification: null,
+				},
+			];
+}
 
 const ownProfiles: Wire<ProfileReview>[] = [
 	profile,
@@ -363,18 +426,26 @@ function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
 	};
 }
 
-const caseSteps =
-	caseRow?.practices.map((practice, index): ReviewStep => ({
+function courseSteps(entry: (typeof courseReviews)[number]): ReviewStep[] {
+	return entry.practices.map((practice, index) => ({
 		...scanStep,
 		id: `d7c78c21-f96e-4e48-96a8-${String(index + 1).padStart(12, "0")}`,
 		name: practice.practiceSlug,
 		label: practice.practiceName,
 		path: `review[0].${practice.practiceSlug}`,
 		practice: { slug: practice.practiceSlug, name: practice.practiceName },
-		state: index === caseRow.practices.length - 1 ? "FAILED" : "SUCCEEDED",
-		startedAt: new Date(caseRow.createdAt),
-		endedAt: caseRow.completedAt === null ? null : new Date(caseRow.completedAt),
-	})) ?? [];
+		state:
+			entry.status === "PARTIAL" &&
+			!courseResults.some(
+				({ reviewId, practiceSlug }) =>
+					reviewId === entry.id && practiceSlug === practice.practiceSlug,
+			)
+				? "FAILED"
+				: "SUCCEEDED",
+		startedAt: new Date(entry.createdAt),
+		endedAt: entry.completedAt === null ? null : new Date(entry.completedAt),
+	}));
+}
 
 function courseTrace(entry: (typeof courseReviews)[number]) {
 	const detail = reviewDetail(entry);
@@ -395,18 +466,16 @@ function courseTrace(entry: (typeof courseReviews)[number]) {
 				shown: results.map((recorded) => ({
 					...recorded,
 					evidenceHidden: false,
-					places:
-						recorded.problemCount === 0
-							? []
-							: [
-									{
-										sourceKind: "scm.pull-request.diff",
-										path: "src/retry.ts",
-										startLine: 14,
-										endLine: 15,
-										side: "NEW",
-									},
-								],
+					anchors: [],
+					places: courseCitations(recorded).map(
+						({ path, startLine, endLine, side, sourceKind }) => ({
+							path,
+							startLine,
+							endLine,
+							side,
+							sourceKind,
+						}),
+					),
 				})),
 			},
 			feedback: {
@@ -566,22 +635,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				example: null,
 				marks: [],
 				evidence: {
-					citations:
-						stored.problemCount === 0
-							? []
-							: [
-									{
-										sourceKind: "scm.pull-request.diff",
-										sourcePath: null,
-										path: "src/retry.ts",
-										startLine: 14,
-										endLine: 15,
-										side: "NEW",
-										commit: null,
-										quote: "if (request.cancelled) return;\nreturn retryQueue.enqueue(request);",
-										verification: null,
-									},
-								],
+					citations: courseCitations(stored),
 					openQuestions: [],
 					inapplicability: null,
 					search: null,
@@ -640,6 +694,19 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 					} satisfies Wire<ItemTrace>)
 				: unknown(),
 		),
+		http.get(`${prefix}/practices/items/:itemId/trace`, ({ params }) => {
+			const matching = courseReviews.filter(
+				({ item, audience }) => item.id === params.itemId && audience.kind !== "PERSONAL",
+			);
+			return admin && matching[0] !== undefined
+				? HttpResponse.json({
+						item: matching[0].item,
+						reviews: matching.map(asReviewRef),
+						events: [],
+						practices: [],
+					} satisfies Wire<ItemTrace>)
+				: unknown();
+		}),
 		http.get(`${prefix}/practices/reviews/${reviewId}`, () =>
 			admin ? HttpResponse.json(staff) : unknown(),
 		),
@@ -657,10 +724,14 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			return entry === undefined ? unknown() : HttpResponse.json(courseLineage(entry));
 		}),
 		http.get(`${prefix}/practices/reviews/:reviewId/coverage`, ({ params }) =>
-			admin && params.reviewId === caseId
+			admin && (params.reviewId === caseId || params.reviewId === partialCase?.id)
 				? HttpResponse.json({
 						contentState: "SHOWN",
-						fileCount: 1,
+						fileCount: new Set(
+							courseResults
+								.filter(({ reviewId }) => reviewId === params.reviewId)
+								.flatMap((recorded) => courseCitations(recorded).map(({ path }) => path)),
+						).size,
 						files: [],
 						practices: [],
 						excluded: null,
@@ -718,20 +789,27 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			const entry = courseReviews.find(({ id }) => id === params.reviewId);
 			return admin && entry !== undefined ? HttpResponse.json(courseTrace(entry)) : unknown();
 		}),
-		http.get(`${prefix}/practices/reviews/:reviewId/steps`, ({ params }) =>
-			admin && params.reviewId === caseId
-				? HttpResponse.json({ reviewId: caseId, contentState: "SHOWN", steps: caseSteps })
-				: unknown(),
-		),
+		http.get(`${prefix}/practices/reviews/:reviewId/steps`, ({ params }) => {
+			const entry = [completeCase, partialCase].find((item) => item?.id === params.reviewId);
+			return admin && entry !== undefined
+				? HttpResponse.json({
+						reviewId: entry.id,
+						contentState: "SHOWN",
+						steps: courseSteps(entry),
+					})
+				: unknown();
+		}),
 		http.get(`${prefix}/practices/reviews/:reviewId/steps/:stepId`, ({ params }) => {
-			const step = caseSteps.find(({ id }) => id === params.stepId);
+			const entry = [completeCase, partialCase].find((item) => item?.id === params.reviewId);
+			const step =
+				entry === undefined ? undefined : courseSteps(entry).find(({ id }) => id === params.stepId);
 			const answer = courseResults.find(
-				(entry) => entry.reviewId === caseId && entry.practiceSlug === step?.practice?.slug,
+				(result) => result.reviewId === entry?.id && result.practiceSlug === step?.practice?.slug,
 			);
-			return admin && params.reviewId === caseId && step !== undefined
+			return admin && step !== undefined
 				? HttpResponse.json({
 						step,
-						loopKey: "README.md",
+						loopKey: answer === undefined ? null : (courseCitations(answer)[0]?.path ?? null),
 						output: answer?.summary ?? null,
 						error: step.state === "FAILED" ? "The check did not finish in time." : null,
 					} satisfies ReviewStepDetail)
@@ -919,7 +997,15 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 						shown: results.map((stored) => ({
 							...stored,
 							evidenceHidden: false,
-							places: [],
+							places: documentEvidence.citations.map(
+								({ path, startLine, endLine, side, sourceKind }) => ({
+									path,
+									startLine,
+									endLine,
+									side,
+									sourceKind,
+								}),
+							),
 							anchors: [],
 						})),
 					},

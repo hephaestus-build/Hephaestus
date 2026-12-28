@@ -7,18 +7,12 @@ import {
 	RecycleIcon,
 } from "lucide-react";
 
+import type { ScanEntryStatus } from "./scan-report-states";
+
 import type { ScanExcludedFile } from "@/api/types.gen";
 import type { StatusDef, StatusDefs } from "@/components/patterns/status/status-def";
 
-// File status describes one practice-file pair in the scan report.
-export type ScanEntryStatus = "JUDGED" | "REUSED" | "WITHHELD" | "LISTED" | "NOT_REVIEWED";
-export const SCAN_ENTRY_STATUSES = [
-	"JUDGED",
-	"REUSED",
-	"WITHHELD",
-	"LISTED",
-	"NOT_REVIEWED",
-] as const satisfies readonly ScanEntryStatus[];
+export { SCAN_ENTRY_STATUSES, type ScanEntryStatus } from "./scan-report-states";
 
 // Only reviewed and reused pairs carry this review's result; withheld and not reviewed imply no verdict.
 export const SCAN_ENTRY_DEFS: StatusDefs<ScanEntryStatus> = {

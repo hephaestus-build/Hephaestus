@@ -1,9 +1,11 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, onTestFinished } from "vitest";
 
+import type { EvidenceCitation, ReviewTraceResult } from "@/api/types.gen";
 import {
+	resultDetail,
 	reviewDetailCompleted,
 	reviewTraceOf,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -248,6 +250,101 @@ it("reads an operational agent's answer when an admin opens its trace entry", as
 	await userEvent.click(open);
 	await screen.findByText(/The README names the command/u, undefined, ROUTE_RENDER_WAIT);
 	expect(answerReads).toBe(1);
+});
+
+it("moves Evidence with Places and compares the previous review", async () => {
+	const operational = {
+		...reviewDetailCompleted,
+		id: review.id,
+		item,
+		status: "PARTIAL" as const,
+		stopReason: "TIMED_OUT",
+		createdAt: new Date("2026-01-03T10:00:00Z"),
+		feedbackAfterReview: { work: "PERSON_ONLY" },
+	};
+	const [practice, second] = operational.practices;
+	if (practice === undefined || second === undefined) {
+		throw new Error("The review needs two practices.");
+	}
+	const earlier = {
+		...review,
+		id: "234f22a9-b5a3-4f4b-8bde-3ef6446027cf",
+		createdAt: new Date("2026-01-02T10:00:00Z"),
+	};
+	const citations = ["src/queue.ts", "src/worker.ts"].map((path): EvidenceCitation => ({
+		path,
+		startLine: 14,
+		endLine: 14,
+		sourceKind: "scm.pull-request.diff",
+		quote: "return queued;",
+		side: "NEW",
+		commit: null,
+		sourcePath: null,
+		verification: null,
+	}));
+	const answer = resultDetail();
+	const entry: ReviewTraceResult = {
+		id: answer.id,
+		anchors: [],
+		evidenceHidden: false,
+		item,
+		outcome: "NOT_MET",
+		places: citations,
+		practiceSlug: practice.practiceSlug,
+		problems: [],
+		recordedAt: operational.createdAt,
+		severity: null,
+		summary: "The queue stops too early.",
+	};
+	const trace = reviewTraceOf(operational);
+	server.use(
+		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
+		http.get(`${api}/practices/reviews/${review.id}`, () => HttpResponse.json(operational)),
+		http.get(`${api}/practices/reviews/${review.id}/coverage`, () =>
+			HttpResponse.json({ contentState: "UNAVAILABLE", fileCount: null }),
+		),
+		http.get(`${api}/practices/reviews/${review.id}/steps`, () =>
+			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [] }),
+		),
+		http.get(`${api}/practices/reviews/${review.id}/trace`, () =>
+			HttpResponse.json({
+				...trace,
+				content: { ...trace.content, results: { total: 1, shown: [entry] } },
+			}),
+		),
+		http.get(`${api}/practices/reviews/results/${entry.id}`, () =>
+			HttpResponse.json({
+				...answer,
+				...entry,
+				problems: [],
+				evidence: { citations, openQuestions: [], search: null, inapplicability: null },
+			}),
+		),
+		http.get(`${api}/practices/reviews/feedback`, () => HttpResponse.json({ content: [] })),
+		http.get(`${api}/practices/items/${item.id}/trace`, () =>
+			HttpResponse.json({
+				item,
+				events: [],
+				practices: [],
+				reviews: [{ ...review, createdAt: operational.createdAt }, earlier],
+			}),
+		),
+	);
+	renderRouteAtWithRouter(detail);
+	await screen.findByText("src/queue.ts · After", undefined, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("button", { name: "Next file" }));
+	await screen.findByText("src/worker.ts · After", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.getByText("2 of 2 files with quotes")).not.toBeNull();
+	const results = screen.getByRole("region", { name: "Results at this place" });
+	expect(within(results).getByRole("link", { name: practice.practiceName })).not.toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: /src\/queue.ts:14/u }));
+	expect(screen.getByText("src/queue.ts · After")).not.toBeNull();
+	expect(screen.getByText(/ran past the time/u)).not.toBeNull();
+	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
+	await screen.findByText(/gives personal feedback only/u, undefined, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
+	await screen.findByText("Previous review", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.getByText("This review")).not.toBeNull();
 });
 
 it("gives a colleague the same answer for a private and an unknown review", async () => {

@@ -84,6 +84,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 			replace: true,
 		});
 	},
+	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	loaderDeps: ({ search }) => ({ view: search.view ?? "yours" }),
 	// The page before it stays until the code of the tab is there.
 	loader: async ({ deps }) => {

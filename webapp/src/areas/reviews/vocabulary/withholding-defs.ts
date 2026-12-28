@@ -239,7 +239,7 @@ const FEEDBACK_WORDS = {
 	REVIEW_NOT_FINISHED: "The review stopped before it finished.",
 	NEWER_REVIEW: "A newer review took its place.",
 	WORK_CHANGED: "The work changed during the review.",
-	OBSERVATIONS_ONLY: "This review records observations only.",
+	OBSERVATIONS_ONLY: "This review records results only.",
 	WORK_ONLY: "This review gives feedback only on the work.",
 	PERSON_ONLY: "This review gives personal feedback only.",
 	NOTHING_TO_SAY: "Hephaestus has no personal feedback to show for this review.",

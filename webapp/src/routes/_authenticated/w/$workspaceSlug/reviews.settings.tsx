@@ -97,6 +97,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/s
 			throw redirect({ to: "/w/$workspaceSlug/work/reviews", params, replace: true });
 		}
 	},
+	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	loaderDeps: ({ search }) => ({ section: search.section ?? DEFAULT_REVIEW_SECTION }),
 	// The router scrolls to a link's heading once, on the first render, so the data that draws the
 	// heading is in the cache by then. A failed read is left to the section's own error state.

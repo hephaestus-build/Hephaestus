@@ -23,14 +23,9 @@ import {
 
 import type { RemovalGuard, ScanReport } from "@/api/types.gen";
 
-// Compare scan problems against the preceding scan; absence alone establishes no fix.
-export type ProblemBaselineState = "NEW" | "UNCHANGED" | "UPDATED" | "ABSENT";
-export const PROBLEM_BASELINE_STATES = [
-	"NEW",
-	"UNCHANGED",
-	"UPDATED",
-	"ABSENT",
-] as const satisfies readonly ProblemBaselineState[];
+import type { ProblemBaselineState } from "./scan-report-states";
+
+export { PROBLEM_BASELINE_STATES, type ProblemBaselineState } from "./scan-report-states";
 
 export type ProblemAbsentReason = "REPAIRED";
 

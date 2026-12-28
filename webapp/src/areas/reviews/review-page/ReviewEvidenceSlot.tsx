@@ -100,7 +100,9 @@ export function ReviewEvidenceSlot({
 				</ol>
 			)}
 			{code.length > 0 && (
-				<p className="text-muted-foreground">The record provides the quoted lines.</p>
+				<p className="text-muted-foreground">
+					The record provides the quoted lines. Surrounding lines were not retained here.
+				</p>
 			)}
 			{hasText(scopeNote) && <p className="text-muted-foreground">{scopeNote}</p>}
 			{unread.length > 0 && <ResultEvidence citations={unread} />}

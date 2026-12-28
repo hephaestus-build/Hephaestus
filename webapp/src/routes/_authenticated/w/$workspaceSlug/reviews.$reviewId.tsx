@@ -1,13 +1,19 @@
 import { createFileRoute, Link, Navigate, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 
-import type { FollowedItemTrace, ItemRef, ReviewDetail, ReviewTraceContent } from "@/api/types.gen";
+import type {
+	FollowedItemTrace,
+	ItemRef,
+	ReviewDetail,
+	ReviewRef,
+	ReviewStep,
+	ReviewTraceContent,
+} from "@/api/types.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import { shortVersion } from "@/areas/reviews/admin/practice-reviews/report/report-display";
 import { reportSearchSchema } from "@/areas/reviews/admin/practice-reviews/report/report-search";
 import {
 	practiceReviewsSearchSchema,
-	feedbackLevel,
 	reviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ReviewActions } from "@/areas/reviews/admin/practice-reviews/ReviewActions";
@@ -42,7 +48,7 @@ import { ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { durationBetween, formatCalendarDate } from "@/lib/dates";
-import { reviewedWorkVersion, workFeedbackDestinationNote } from "@/lib/item-kinds";
+import { ITEM_KIND, reviewedWorkVersion, workFeedbackDestinationNote } from "@/lib/item-kinds";
 import { pageHead } from "@/lib/page-title";
 import { isProblemType, problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
@@ -65,6 +71,7 @@ import { useReviewRecordDrawer } from "./admin/practices/reviews/-use-review-rec
 const uuid = z.guid();
 const reviewSearch = reportSearchSchema.extend({
 	result: uuid.optional().catch(undefined),
+	step: uuid.optional().catch(undefined),
 	view: z.enum(["evidence", "workflow", "feedback", "changes"]).optional().catch(undefined),
 	outcome: z
 		.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"])
@@ -91,7 +98,7 @@ function ReviewRoute() {
 	const { workspaceSlug } = path;
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
-	const { result } = search;
+	const { result, step } = search;
 	const access = useWorkspaceAccess();
 	const { member, staff, admin } = currentReviewReaders(access);
 	const drawer = useReviewRecordDrawer();
@@ -174,9 +181,17 @@ function ReviewRoute() {
 					detail={detail}
 					trace={trace ?? undefined}
 					author={reads.author?.name}
+					reviewId={path.reviewId}
+					steps={
+						reads.steps?.status === "ready" && reads.steps.data.contentState === "SHOWN"
+							? reads.steps.data.steps
+							: []
+					}
 				/>
 			)}
-			workflow={<CaseWorkflow path={path} own={own} review={technicalReview} reads={reads} />}
+			workflow={
+				<CaseWorkflow path={path} own={own} review={technicalReview} reads={reads} stepId={step} />
+			}
 			feedback={<CaseFeedback path={path} own={own} item={item} trace={trace ?? undefined} />}
 			changes={
 				item && (
@@ -185,6 +200,7 @@ function ReviewRoute() {
 						item={item}
 						own={own !== undefined}
 						staff={technicalReview !== undefined}
+						currentVersion={state.status === "ready" ? state.reviewedVersion : undefined}
 					/>
 				)
 			}
@@ -272,12 +288,18 @@ function AdminTrace({
 	path,
 	review,
 	reads,
+	stepId,
 }: {
 	path: { workspaceSlug: string; reviewId: string };
 	review: ReviewDetail;
 	reads: ReturnType<typeof useReviewPageReads>;
+	stepId: string | undefined;
 }) {
 	const { steps, trace } = reads;
+	const focused =
+		steps?.status === "ready" && steps.data.contentState === "SHOWN"
+			? steps.data.steps.find(({ id }) => id === stepId)
+			: undefined;
 	return (
 		<>
 			<Section
@@ -293,6 +315,11 @@ function AdminTrace({
 				}
 			>
 				<ReviewLineageRead workspaceSlug={path.workspaceSlug} review={review} />
+				{focused !== undefined && (
+					<Section level={3} title={focused.label ?? focused.practice?.name ?? focused.name}>
+						<TraceEntryRead path={{ ...path, stepId: focused.id }} />
+					</Section>
+				)}
 				<Collapsible>
 					<CollapsibleSummary>Workflow log</CollapsibleSummary>
 					<CollapsibleContent className="space-y-4">
@@ -346,6 +373,8 @@ interface CasePracticesProps {
 	selected: string | undefined;
 	outcome: OutcomeFilter | undefined;
 	author: string | undefined;
+	reviewId: string;
+	steps: ReviewStep[];
 }
 
 function CasePractices({
@@ -356,6 +385,8 @@ function CasePractices({
 	selected,
 	outcome,
 	author,
+	reviewId,
+	steps,
 }: CasePracticesProps) {
 	if (own !== undefined) {
 		return (
@@ -382,22 +413,43 @@ function CasePractices({
 		<ReviewCaseEvidence
 			key={`${selected ?? ""}:${outcome ?? ""}`}
 			practices={detail.practices}
+			stopReason={detail.stopReason}
 			results={trace?.results.shown ?? []}
 			total={trace?.results.total}
 			outcome={outcome}
 			selected={selected}
 			workspaceSlug={workspaceSlug}
+			renderWorkflow={(practiceSlug) => {
+				const step = steps.find(
+					(entry) => entry.practice?.slug === practiceSlug && entry.contents === "STORED",
+				);
+				return step === undefined ? null : (
+					<InlineLink
+						render={
+							<Link
+								to="."
+								search={(previous) => ({ ...previous, step: step.id, view: "workflow" })}
+							/>
+						}
+					>
+						Open step in Workflow
+					</InlineLink>
+				);
+			}}
 			renderFeedback={(result) =>
-				trace?.feedback.onWork
-					.filter((piece) => piece.resultIds.includes(result.id))
-					.map((piece) => (
-						<div key={piece.id} className="space-y-1">
-							{!piece.textHidden && piece.text !== null && <p>{piece.text}</p>}
-							<InlineLink render={<DetailStackLink entry={feedbackLevel(piece.id)} single />}>
-								Feedback on the work
-							</InlineLink>
-						</div>
-					))
+				trace?.feedback.onWork.some((piece) => piece.resultIds.includes(result.id)) === true && (
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/reviews/$reviewId"
+								params={{ workspaceSlug, reviewId }}
+								search={{ view: "feedback" }}
+							/>
+						}
+					>
+						Feedback on the work
+					</InlineLink>
+				)
 			}
 		/>
 	);
@@ -433,11 +485,7 @@ function CaseFeedback({
 			</div>
 		);
 	}
-	return destinationNote === undefined ? (
-		<StaffReviewFeedback {...path} trace={trace} />
-	) : (
-		<p>{destinationNote}</p>
-	);
+	return <StaffReviewFeedback {...path} trace={trace} destinationNote={destinationNote} />;
 }
 
 function ReviewChanges({
@@ -445,11 +493,13 @@ function ReviewChanges({
 	item,
 	own,
 	staff,
+	currentVersion,
 }: {
 	path: { workspaceSlug: string; reviewId: string };
 	item: ItemRef;
 	own: boolean;
 	staff: boolean;
+	currentVersion: string | undefined;
 }) {
 	const reads = useReviewChanges(path, item.id, own, staff);
 	const work = (
@@ -475,40 +525,91 @@ function ReviewChanges({
 	if (reads.status === "error") {
 		return <QueryErrorAlert {...reads} title="We could not load reviews of this work" />;
 	}
+	const present = reads.reviews.find(({ review }) => review.id === path.reviewId);
+	const earlier = reads.reviews
+		.filter(
+			({ review }) =>
+				review.id !== path.reviewId &&
+				(present === undefined || review.createdAt < present.review.createdAt),
+		)
+		.sort((left, right) => right.review.createdAt.getTime() - left.review.createdAt.getTime());
+	const previous = present === undefined ? undefined : earlier[0];
 	return (
-		<div className="space-y-3">
+		<div className="space-y-4">
 			{work}
-			<ItemGroup render={<ul />} variant="outline">
-				{reads.reviews.map(({ review, results }) => (
-					<li key={review.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
-						{review.id === path.reviewId ? (
-							<span>This review</span>
-						) : (
-							<InlineLink
-								render={
-									<Link
-										to="/w/$workspaceSlug/reviews/$reviewId"
-										params={{ workspaceSlug: path.workspaceSlug, reviewId: review.id }}
-									/>
-								}
-							>
-								{formatCalendarDate(review.createdAt)}
-							</InlineLink>
-						)}
-						<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
-						{reviewedWorkVersion(review.item, review.itemVersion) !== undefined && (
-							<span>Version {reviewedWorkVersion(review.item, review.itemVersion)}</span>
-						)}
-						{results !== undefined && results.length > 0 && (
-							<span>
-								{countReviewOutcomes(results).met} met · {countReviewOutcomes(results).notMet} not
-								met
-							</span>
-						)}
-					</li>
-				))}
-			</ItemGroup>
+			{present !== undefined && (
+				<Section title="Compared with the previous review">
+					{previous === undefined ? (
+						<p>No earlier review is recorded here.</p>
+					) : (
+						<dl className="grid gap-3 sm:grid-cols-2">
+							{[previous, present].map(({ review, results }) => (
+								<div key={review.id} className="space-y-2 rounded-md border p-3">
+									<dt className="font-medium">
+										{review.id === path.reviewId ? "This review" : "Previous review"}
+									</dt>
+									<dd className="space-y-2">
+										<ReviewHistoryLink workspaceSlug={path.workspaceSlug} review={review} />
+										<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
+										{review.id === path.reviewId && currentVersion !== undefined ? (
+											<p>Version {currentVersion}</p>
+										) : (
+											historyVersion(review)
+										)}
+										{results !== undefined && results.length > 0 && (
+											<p>
+												{countReviewOutcomes(results).met} met ·{" "}
+												{countReviewOutcomes(results).notMet} not met
+											</p>
+										)}
+									</dd>
+								</div>
+							))}
+						</dl>
+					)}
+				</Section>
+			)}
+			{earlier.length > (previous === undefined ? 0 : 1) && (
+				<Section title="Earlier reviews">
+					<ItemGroup render={<ul />} variant="outline">
+						{earlier.slice(previous === undefined ? 0 : 1).map(({ review }) => (
+							<li className="flex flex-wrap items-center gap-3 px-4 py-2" key={review.id}>
+								<ReviewHistoryLink workspaceSlug={path.workspaceSlug} review={review} />
+								{historyVersion(review)}
+							</li>
+						))}
+					</ItemGroup>
+				</Section>
+			)}
 		</div>
+	);
+}
+
+function historyVersion(review: ReviewRef) {
+	const version = versionLabel(review.item, review.itemVersion);
+	return version === undefined ? null : <span>Version {version}</span>;
+}
+
+function ReviewHistoryLink({
+	workspaceSlug,
+	review,
+}: {
+	workspaceSlug: string;
+	review: ReviewRef;
+}) {
+	return (
+		<p>
+			<InlineLink
+				render={
+					<Link
+						to="/w/$workspaceSlug/reviews/$reviewId"
+						params={{ workspaceSlug, reviewId: review.id }}
+					/>
+				}
+			>
+				{formatCalendarDate(review.createdAt)}
+			</InlineLink>
+		</p>
 	);
 }
 
@@ -524,8 +625,14 @@ function planProgress(done: number, planned: number) {
 function reviewVersion(item: ItemRef, version: string | undefined | null) {
 	return {
 		source: item.container,
-		reviewedVersion: reviewedWorkVersion(item, version),
+		reviewedVersion: versionLabel(item, version),
 	};
+}
+
+function versionLabel(item: ItemRef, version: string | null | undefined) {
+	return item.kind === ITEM_KIND.document && version != null
+		? shortVersion(version)
+		: reviewedWorkVersion(item, version);
 }
 
 function elapsed(created: Date, completed: Date | null | undefined) {
@@ -582,14 +689,16 @@ function CaseWorkflow({
 	own,
 	review,
 	reads,
+	stepId,
 }: {
 	path: { workspaceSlug: string; reviewId: string };
 	own: FollowedItemTrace | undefined;
 	review: ReviewDetail | undefined;
 	reads: ReturnType<typeof useReviewPageReads>;
+	stepId: string | undefined;
 }) {
 	if (review !== undefined) {
-		return <AdminTrace path={path} review={review} reads={reads} />;
+		return <AdminTrace path={path} review={review} reads={reads} stepId={stepId} />;
 	}
 	if (own !== undefined) {
 		return (

@@ -127,7 +127,17 @@ function courseTables(course: typeof orbitCourse | typeof seminarCourse) {
 			feedbackAfterReview: null,
 			id: review.id,
 			item: workItem(review.item),
-			itemVersion: review.item.kind === ITEM_KIND.pullRequest ? revision : null,
+			itemVersion:
+				review.item.kind === ITEM_KIND.pullRequest
+					? revision
+					: review.item.kind === ITEM_KIND.document
+						? String(
+								[...planFor.values()].filter(
+									(earlier) =>
+										earlier.item.id === review.item.id && earlier.createdAt <= review.createdAt,
+								).length,
+							)
+						: null,
 			jobCount: 1,
 			kind: "ITEM",
 			model: orbitCourse.models.review,

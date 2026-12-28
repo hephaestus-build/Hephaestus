@@ -52,6 +52,36 @@ export const Code = meta.story({
 	},
 });
 
+export const SeparateCodePassages = meta.story({
+	args: {
+		citations: [
+			{
+				...citation,
+				sourceKind: "scm.pull-request.diff",
+				path: "src/dashboard.ts",
+				startLine: 14,
+				endLine: 14,
+				side: "NEW",
+				quote: "const next = cursor + pageSize;",
+			},
+			{
+				...citation,
+				sourceKind: "scm.pull-request.diff",
+				path: "src/dashboard.ts",
+				startLine: 28,
+				endLine: 28,
+				side: "NEW",
+				quote: "return rows.slice(cursor, next);",
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByLabelText("src/dashboard.ts:14")).toBeVisible();
+		await expect(canvas.getByLabelText("src/dashboard.ts:28")).toBeVisible();
+		await expect(canvas.getByText(/surrounding lines were not retained/iu)).toBeVisible();
+	},
+});
+
 export const Board = meta.story({
 	args: {
 		work: reviewedWork(studioCourse.work[0].item),

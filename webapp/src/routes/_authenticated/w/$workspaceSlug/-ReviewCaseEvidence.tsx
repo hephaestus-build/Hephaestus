@@ -1,4 +1,4 @@
-import { CircleDashedIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, CircleDashedIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import type {
@@ -7,12 +7,13 @@ import type {
 	ReviewPractice,
 	ReviewTraceResult,
 } from "@/api/types.gen";
-import {
-	citationLocation,
-	citationSide,
-} from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
+import { citationLocation } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
 import { ResultMarkActions } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
-import { problemLevel, resultLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import {
+	practiceLevel,
+	problemLevel,
+	resultLevel,
+} from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ReviewEvidenceSlot } from "@/areas/reviews/review-page/ReviewEvidenceSlot";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -26,6 +27,7 @@ import {
 	reviewReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "@/components/ui/toggle";
@@ -39,6 +41,8 @@ interface ReviewCaseEvidenceProps {
 	total: number | undefined;
 	outcome: OutcomeFilter | undefined;
 	selected: string | undefined;
+	stopReason: string | null;
+	renderWorkflow: (practiceSlug: string) => ReactNode;
 	renderFeedback: (result: ReviewTraceResult) => ReactNode;
 }
 
@@ -47,7 +51,9 @@ function placeKey(place: EvidencePlace) {
 }
 
 function placeLabel(place: EvidencePlace) {
-	return [citationLocation(place), citationSide(place)].filter(Boolean).join(" · ");
+	return (
+		citationLocation(place) ?? (place.sourceKind === "docs.document.core" ? place.path : null) ?? ""
+	);
 }
 
 function resultPriority(result: ReviewTraceResult) {
@@ -61,6 +67,8 @@ export function ReviewCaseEvidence({
 	total,
 	outcome,
 	selected,
+	stopReason,
+	renderWorkflow,
 	renderFeedback,
 }: ReviewCaseEvidenceProps) {
 	const displayed = results
@@ -70,10 +78,14 @@ export function ReviewCaseEvidence({
 		displayed.find(({ id }) => id === selected)?.practiceSlug ?? displayed[0]?.practiceSlug;
 	const [chosenPractice, choosePractice] = useState<string>();
 	const practiceSlug = chosenPractice ?? selectedPractice ?? practices[0]?.practiceSlug;
-	const [resultId, chooseResult] = useState(selected);
+	const [selection, select] = useState<{ resultId: string; place?: string }>();
+	function chooseResult(result: ReviewTraceResult, place?: string) {
+		choosePractice(result.practiceSlug);
+		select({ resultId: result.id, place });
+	}
 	const practice = practices.find(({ practiceSlug: slug }) => slug === practiceSlug);
 	const answers = displayed.filter(({ practiceSlug: slug }) => slug === practiceSlug);
-	const current = answers.find(({ id }) => id === resultId) ?? answers[0];
+	const current = answers.find(({ id }) => id === (selection?.resultId ?? selected)) ?? answers[0];
 	const planned =
 		outcome === undefined
 			? practices
@@ -101,10 +113,11 @@ export function ReviewCaseEvidence({
 									key={row.practiceSlug}
 									name={row.practiceName}
 									def={practiceState(row, first)}
+									reason={first === undefined ? practiceReason(row, stopReason) : undefined}
 									selected={practiceSlug === row.practiceSlug}
 									onSelect={() => {
 										choosePractice(row.practiceSlug);
-										chooseResult(first?.id);
+										select(first === undefined ? undefined : { resultId: first.id });
 									}}
 								/>
 							);
@@ -112,7 +125,7 @@ export function ReviewCaseEvidence({
 					</ul>
 				</section>
 				{current === undefined ? (
-					<UnansweredPractice practice={practice} />
+					<UnansweredPractice reason={practiceReason(practice, stopReason)} />
 				) : (
 					<ResultPanels
 						key={current.id}
@@ -120,8 +133,10 @@ export function ReviewCaseEvidence({
 						practices={practices}
 						current={current}
 						answers={answers}
-						results={results}
+						results={displayed}
+						chosenPlace={selection?.place}
 						onChooseResult={chooseResult}
+						renderWorkflow={renderWorkflow}
 						renderFeedback={renderFeedback}
 					/>
 				)}
@@ -133,11 +148,13 @@ export function ReviewCaseEvidence({
 function PracticeChoice({
 	name,
 	def,
+	reason,
 	selected,
 	onSelect,
 }: {
 	name: string;
 	def: StatusDef;
+	reason?: string;
 	selected: boolean;
 	onSelect: () => void;
 }) {
@@ -149,11 +166,12 @@ function PracticeChoice({
 				onPressedChange={onSelect}
 				className="h-auto w-full justify-start text-left whitespace-normal"
 			>
-				<span className="flex w-full min-w-0 items-center justify-between gap-3">
+				<span className="flex w-full min-w-0 flex-col items-start gap-1">
 					<span className="min-w-0">{name}</span>
 					<StatusBadge def={def} />
 				</span>
 			</Toggle>
+			{reason !== undefined && <p className="px-2 pb-1 text-muted-foreground">{reason}</p>}
 		</li>
 	);
 }
@@ -203,6 +221,7 @@ export function OwnCaseEvidence({
 							key={practice.slug}
 							name={practice.name}
 							def={withoutResult(practice.status)}
+							reason={reviewReasonSentence(practice.reason ?? null)}
 							selected={practice.slug === resultId}
 							onSelect={() => chooseResult(practice.slug)}
 						/>
@@ -210,7 +229,11 @@ export function OwnCaseEvidence({
 				</ul>
 			</section>
 			{current === undefined ? (
-				<UnansweredPractice practice={undefined} />
+				<UnansweredPractice
+					reason={reviewReasonSentence(
+						pending.find(({ slug }) => slug === resultId)?.reason ?? null,
+					)}
+				/>
 			) : (
 				<OwnResultRead
 					key={current.id}
@@ -240,25 +263,39 @@ function withoutResult(code: ReviewPracticeStatus) {
 	};
 }
 
-function UnansweredPractice({ practice }: { practice: ReviewPractice | undefined }) {
+function practiceReason(practice: ReviewPractice | undefined, stopReason: string | null) {
+	if (practice === undefined) {
+		return undefined;
+	}
+	return reviewReasonSentence(practice.reason ?? stopReason);
+}
+
+function UnansweredPractice({ reason }: { reason?: string }) {
 	return (
 		<section className="space-y-3">
 			<h2 className="text-base font-semibold">Evidence</h2>
 			<p className="text-muted-foreground">
-				{reviewReasonSentence(practice?.reason ?? null) ??
-					"This practice has no recorded result yet."}
+				{reason ?? "This practice has no recorded result yet."}
 			</p>
 		</section>
 	);
 }
 
+function practiceName(practices: ReviewPractice[], result: ReviewTraceResult) {
+	return (
+		practices.find(({ practiceSlug }) => practiceSlug === result.practiceSlug)?.practiceName ??
+		result.practiceSlug
+	);
+}
+
 interface ResultPanelsProps extends Pick<
 	ReviewCaseEvidenceProps,
-	"workspaceSlug" | "practices" | "results" | "renderFeedback"
+	"workspaceSlug" | "practices" | "results" | "renderFeedback" | "renderWorkflow"
 > {
 	current: ReviewTraceResult;
 	answers: ReviewTraceResult[];
-	onChooseResult: (resultId: string) => void;
+	chosenPlace: string | undefined;
+	onChooseResult: (result: ReviewTraceResult, place?: string) => void;
 }
 
 function ResultPanels({
@@ -267,19 +304,12 @@ function ResultPanels({
 	current,
 	results,
 	answers,
+	chosenPlace,
 	onChooseResult,
+	renderWorkflow,
 	renderFeedback,
 }: ResultPanelsProps) {
-	const [placeId, selectPlace] = useState<string>();
 	const { result, marks } = useCaseResult(workspaceSlug, current.id);
-	const places = current.places.filter((place) => placeLabel(place).length > 0);
-	const place = places.find((entry) => placeKey(entry) === placeId) ?? places[0];
-	const linked =
-		place === undefined
-			? [current]
-			: results.filter((entry) =>
-					entry.places.some((candidate) => placeKey(candidate) === placeKey(place)),
-				);
 	const record = result.status === "ready" ? result.result : undefined;
 	const citations =
 		record === undefined
@@ -288,11 +318,59 @@ function ResultPanels({
 					...(record.evidence?.citations ?? []),
 					...record.problems.flatMap((problem) => problem.citations),
 				];
-	const distinct = new Map(citations.map((citation) => [placeKey(citation), citation]));
-	const passages =
+	const distinct = new Map<string, (typeof citations)[number]>();
+	for (const citation of citations) {
+		const key = placeKey(citation);
+		if (!distinct.has(key) || citation.quote !== null) {
+			distinct.set(key, citation);
+		}
+	}
+	const places = results.flatMap((entry) => {
+		const locations =
+			entry.id === current.id
+				? new Map([...entry.places, ...distinct.values()].map((place) => [placeKey(place), place]))
+				: new Map(entry.places.map((place) => [placeKey(place), place]));
+		return [...locations.values()].flatMap((location) =>
+			placeLabel(location) === "" ? [] : [{ entry, location, key: placeKey(location) }],
+		);
+	});
+	const place =
+		places.find(({ entry, key }) => entry.id === current.id && key === chosenPlace) ??
+		places.find(({ entry }) => entry.id === current.id);
+	const linked =
 		place === undefined
-			? [...distinct.values()]
-			: citations.filter((citation) => placeKey(citation) === placeKey(place)).slice(0, 1);
+			? [current]
+			: results.filter((entry) =>
+					places.some((row) => row.entry.id === entry.id && row.key === place.key),
+				);
+	const byFile = new Map<string, (typeof places)[number]>();
+	for (const row of places) {
+		const { path } = row.location;
+		if (path !== null && citationLocation(row.location) !== undefined && !byFile.has(path)) {
+			byFile.set(path, row);
+		}
+	}
+	const files = [...byFile.values()];
+	const fileIndex = files.findIndex(({ location }) => location.path === place?.location.path);
+	const passages = [...distinct.values()]
+		.filter((citation) => {
+			if (place === undefined) {
+				return true;
+			}
+			return citationLocation(place.location) === undefined
+				? placeKey(citation) === place.key
+				: citation.path === place.location.path;
+		})
+		.sort(
+			(first, second) =>
+				Number(placeKey(second) === place?.key) - Number(placeKey(first) === place?.key),
+		);
+	function chooseFile(index: number) {
+		const target = files[index];
+		if (target !== undefined) {
+			onChooseResult(target.entry, target.key);
+		}
+	}
 	return (
 		<>
 			<section aria-labelledby="review-evidence-places" className="min-w-0 space-y-3">
@@ -307,26 +385,36 @@ function ResultPanels({
 								size="sm"
 								variant="outline"
 								pressed={current.id === answer.id}
-								onPressedChange={() => onChooseResult(answer.id)}
+								onPressedChange={() => onChooseResult(answer)}
 							>
 								{answer.summary ?? answer.item.label}
 							</Toggle>
 						))}
 					</div>
 				)}
-				{places.length > 1 && (
-					<div className="flex flex-wrap gap-2">
-						{places.map((entry) => (
-							<Toggle
-								key={placeKey(entry)}
-								size="sm"
-								variant="outline"
-								pressed={entry === place}
-								onPressedChange={() => selectPlace(placeKey(entry))}
-							>
-								{placeLabel(entry)}
-							</Toggle>
-						))}
+				{files.length > 1 && fileIndex >= 0 && (
+					<div className="flex items-center justify-between gap-2 rounded-md border p-1">
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Previous file"
+							disabled={fileIndex === 0}
+							onClick={() => chooseFile(fileIndex - 1)}
+						>
+							<ChevronLeftIcon />
+						</Button>
+						<span>
+							{fileIndex + 1} of {files.length} files with quotes
+						</span>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Next file"
+							disabled={fileIndex === files.length - 1}
+							onClick={() => chooseFile(fileIndex + 1)}
+						>
+							<ChevronRightIcon />
+						</Button>
 					</div>
 				)}
 				{record !== undefined && (
@@ -346,6 +434,30 @@ function ResultPanels({
 				{result.status === "error" && (
 					<QueryErrorAlert {...result} title="We could not load the evidence" />
 				)}
+				{places.length > 0 && (
+					<div className="space-y-2">
+						<h3 className="font-semibold">Places</h3>
+						<ul className="divide-y rounded-md border">
+							{places.map((row) => (
+								<li key={row.entry.id + row.key} className="p-1">
+									<Toggle
+										variant="quiet"
+										pressed={row.entry.id === place?.entry.id && row.key === place.key}
+										onPressedChange={() => onChooseResult(row.entry, row.key)}
+										className="h-auto w-full justify-start text-left whitespace-normal"
+									>
+										<span className="min-w-0 space-y-1">
+											<span className="block wrap-anywhere">{placeLabel(row.location)}</span>
+											<span className="block text-muted-foreground">
+												{practiceName(practices, row.entry)}
+											</span>
+										</span>
+									</Toggle>
+								</li>
+							))}
+						</ul>
+					</div>
+				)}
 			</section>
 			<section aria-labelledby="review-evidence-results" className="min-w-0 space-y-3">
 				<h2 id="review-evidence-results" className="text-base font-semibold">
@@ -360,8 +472,12 @@ function ResultPanels({
 									<StatusBadge def={definitionFor(SEVERITY_DEFS, entry.severity)} />
 								)}
 							</div>
-							<p className="text-muted-foreground">
-								{practices.find((row) => row.practiceSlug === entry.practiceSlug)?.practiceName}
+							<p className="font-medium">
+								<InlineLink
+									render={<DetailStackLink entry={practiceLevel(entry.practiceSlug)} single />}
+								>
+									{practiceName(practices, entry)}
+								</InlineLink>
 							</p>
 							<InlineLink render={<DetailStackLink entry={resultLevel(entry.id)} single />}>
 								{entry.summary ?? "Open result"}
@@ -379,17 +495,22 @@ function ResultPanels({
 										))}
 								</ul>
 							)}
+							{entry.id === current.id &&
+								record?.problems.flatMap((problem) =>
+									problem.nextStep === null
+										? []
+										: [
+												<div key={problem.id} className="space-y-1">
+													<p className="font-medium">What to change</p>
+													<p>{problem.nextStep}</p>
+												</div>,
+											],
+								)}
+							{renderWorkflow(entry.practiceSlug)}
 							{renderFeedback(entry)}
 						</li>
 					))}
 				</ul>
-				{record?.problems
-					.filter((problem) => problem.nextStep !== null)
-					.map((problem) => (
-						<p key={problem.id} className="rounded-md border p-3">
-							{problem.nextStep}
-						</p>
-					))}
 				{record?.evidence?.openQuestions.map((question) => (
 					<div key={question.openQuestion} className="space-y-1 rounded-md border p-3">
 						<p className="font-medium">{question.openQuestion}</p>
