@@ -1,4 +1,4 @@
-export type LegalPageId = "imprint" | "privacy";
+export type LegalPageId = "imprint" | "privacy" | "accessibility";
 
 export interface ResolvedLegalContent {
 	markdown: string;

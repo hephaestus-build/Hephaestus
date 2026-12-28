@@ -6,7 +6,9 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout, type PageLayoutProps } from "@/components/patterns/page/PageLayout";
 import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { hasText } from "@/lib/text";
 
+import { LastUpdated } from "./OperatorDocument";
 import type { SiteReader } from "./OperatorText";
 
 const PAGES = [
@@ -27,6 +29,8 @@ export interface SiteDocumentProps {
 	title?: string;
 	/** One sentence that says what the reader finds here. */
 	lead: string;
+	/** The date of the text, where the page has one text. */
+	updated?: string;
 	/** `document` for a long text with its contents and facts beside it. */
 	width?: Extract<PageLayoutProps["width"], "narrow" | "document">;
 	/** Facts that end the page, in one block with the links to the other pages. */
@@ -41,13 +45,28 @@ export function SiteDocument({
 	picture,
 	title = PAGE_LABELS[page],
 	lead,
+	updated,
 	width = "narrow",
 	facts,
 	children,
 }: SiteDocumentProps) {
 	return (
 		<PageLayout width={width}>
-			<PageHeader variant="document" picture={picture} title={title} description={lead} />
+			<PageHeader
+				variant="document"
+				picture={picture}
+				title={title}
+				description={
+					hasText(updated) ? (
+						<div className="space-y-2">
+							<p>{lead}</p>
+							<LastUpdated>{updated}</LastUpdated>
+						</div>
+					) : (
+						lead
+					)
+				}
+			/>
 			{children}
 			<footer className="flex flex-col items-center gap-2 pt-4 text-sm text-muted-foreground">
 				{facts}

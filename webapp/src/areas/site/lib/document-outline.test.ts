@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { documentOutline, withoutDate } from "./document-outline";
+import { documentOutline } from "./document-outline";
 
 describe("documentOutline", () => {
 	it("takes the first heading as the title and splits the text at its sections", () => {
@@ -10,15 +10,27 @@ describe("documentOutline", () => {
 		expect(title).toBe("Privacy at Orbit");
 		expect(intro).toBe("Text.");
 		expect(sections).toStrictEqual([
-			{ id: "1-who-we-are", label: "1. Who we are", markdown: "### Detail" },
-			{ id: "your-rights", label: "Your rights", markdown: "Many." },
+			{
+				id: "1-who-we-are",
+				label: "1. Who we are",
+				markdown: "### Detail",
+				headings: [{ id: "detail", label: "Detail" }],
+			},
+			{ id: "your-rights", label: "Your rights", markdown: "Many.", headings: [] },
 		]);
 	});
 
-	it("gives two sections of the same name different fragments", () => {
-		expect(
-			documentOutline("## Contact\n\n## Contact\n").sections.map(({ id }) => id),
-		).toStrictEqual(["contact", "contact-2"]);
+	it("gives headings of the same name different fragments", () => {
+		const { sections } = documentOutline("## Contact\n\n### Contact\n\n## Contact\n");
+		expect(sections.map(({ id }) => id)).toStrictEqual(["contact", "contact-3"]);
+		expect(sections[0]?.headings).toStrictEqual([{ id: "contact-2", label: "Contact" }]);
+	});
+
+	it("leaves out the line of the date and keeps a sentence that states it", () => {
+		expect(documentOutline("_Last updated: 2026-12-04._\n\nText.").intro).toBe("Text.");
+		expect(documentOutline("Last updated: 2026-12-04 (section 3).").intro).toBe(
+			"Last updated: 2026-12-04 (section 3).",
+		);
 	});
 
 	it("reads no heading inside a code block", () => {
@@ -46,20 +58,18 @@ describe("documentOutline", () => {
 		});
 	});
 
+	it("prefers the address below a heading about the contact", () => {
+		const { facts } = documentOutline(
+			"## Controller\n\nOrbit Labs GmbH  \nhello@orbit.example\n\n### Privacy contact\n\nWrite to privacy@orbit.example.\n",
+		);
+		expect(facts.contact).toBe("privacy@orbit.example");
+	});
+
 	it("leaves out a fact that the document does not state", () => {
 		expect(documentOutline("Text.\n\n## Data\n\nWe keep it.\n").facts).toStrictEqual({
 			updated: undefined,
 			responsible: undefined,
 			contact: undefined,
 		});
-	});
-});
-
-describe("withoutDate", () => {
-	it("drops the line of the date and keeps a sentence that states it", () => {
-		expect(withoutDate("_Last updated: 2026-12-04._\n\nText.")).toBe("Text.");
-		expect(withoutDate("Last updated: 2026-12-04 (section 3).")).toBe(
-			"Last updated: 2026-12-04 (section 3).",
-		);
 	});
 });

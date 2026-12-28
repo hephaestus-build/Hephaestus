@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { use } from "react";
 
 import { AccessibilityPage } from "@/areas/site/AccessibilityPage";
+import { useLegalContent } from "@/areas/site/hooks/use-legal-content";
 import { useSiteReader } from "@/areas/site/hooks/use-site-reader";
 import { SendFeedbackContext } from "@/components/patterns/navigation/shell/send-feedback";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
@@ -13,5 +14,11 @@ export const Route = createFileRoute("/accessibility")({
 });
 
 function AccessibilityContainer() {
-	return <AccessibilityPage reader={useSiteReader()} onReport={use(SendFeedbackContext)} />;
+	return (
+		<AccessibilityPage
+			reader={useSiteReader()}
+			state={useLegalContent("accessibility")}
+			onReport={use(SendFeedbackContext)}
+		/>
+	);
 }

@@ -3,7 +3,8 @@ import { assert, describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { isSafeLegalHref, isSafeLegalImageSrc } from "@/areas/site/lib/legal";
 
-import { OperatorDocument } from "./OperatorDocument";
+import { documentOutline } from "./lib/document-outline";
+import { OperatorDocument, OperatorNotice } from "./OperatorDocument";
 
 declare global {
 	interface Window {
@@ -94,6 +95,18 @@ describe("OperatorDocument", () => {
 		expect(ext.getAttribute("rel")).toBe("noopener noreferrer");
 		expect(int.getAttribute("target")).toBeNull();
 		expect(int.getAttribute("rel")).toBeNull();
+	});
+
+	it("gives a link inside the text the heading that it names, also below a section", () => {
+		render(
+			<OperatorNotice
+				outline={documentOutline(
+					"Read [who to ask](#who-to-ask).\n\n## Data\n\n### Who *to* ask\n\nThe team.\n",
+				)}
+			/>,
+		);
+		const fragment = screen.getByRole("link", { name: "who to ask" }).getAttribute("href");
+		expect(fragment).toBe(`#${screen.getByRole("heading", { name: "Who to ask" }).id}`);
 	});
 
 	it("stacks a table with long cells and keeps the name of each column", () => {

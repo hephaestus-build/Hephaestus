@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import {
 	BookOpenIcon,
 	BrainCircuitIcon,
@@ -9,7 +8,7 @@ import {
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
-import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
+import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import {
@@ -32,12 +31,17 @@ import { hasText } from "@/lib/text";
 
 import {
 	type DocumentFacts,
-	documentOutline,
+	type DocumentOutline,
 	type DocumentSection,
-	withoutDate,
+	publishedOutline,
 } from "./lib/document-outline";
 import type { LegalContentState } from "./lib/legal";
-import { OperatorDocument, OperatorSection } from "./OperatorDocument";
+import {
+	NoticeTitle,
+	OperatorDocument,
+	OperatorSection,
+	scrollToFragment,
+} from "./OperatorDocument";
 import { OperatorText, type SiteReader } from "./OperatorText";
 import { SiteDocument } from "./SiteDocument";
 
@@ -51,6 +55,7 @@ export interface PrivacyPageProps {
 
 /** First what a person can do about their data, then what the operator has to say about it. */
 export function PrivacyPage({ reader, state }: PrivacyPageProps) {
+	const outline = publishedOutline(state);
 	return (
 		<SiteDocument
 			page="privacy"
@@ -59,9 +64,7 @@ export function PrivacyPage({ reader, state }: PrivacyPageProps) {
 			lead="What happens with your data on this server, and what you can do."
 		>
 			<YourData reader={reader} />
-			{state.status === "ready" && state.content.source === "override" ? (
-				<Notice markdown={state.content.markdown} />
-			) : (
+			{outline === undefined ? (
 				<Section size="lg" title={NOTICE} className={COLUMN}>
 					<OperatorText
 						name="privacy notice"
@@ -70,6 +73,8 @@ export function PrivacyPage({ reader, state }: PrivacyPageProps) {
 						askInstead="Ask the person who gave you access who is responsible for your data."
 					/>
 				</Section>
+			) : (
+				<Notice {...outline} />
 			)}
 		</SiteDocument>
 	);
@@ -127,18 +132,17 @@ function DataLink({
 }
 
 /** The operator's text with its contents at the start and its facts at the end, or both above it. */
-function Notice({ markdown }: { markdown: string }) {
-	const { title = NOTICE, intro, sections, facts } = documentOutline(markdown);
+function Notice({ title = NOTICE, intro, sections, facts }: DocumentOutline) {
 	const long = sections.length > 1;
 	return (
 		<SectionIndex>
-			<div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-6 @5xl/surface:grid-cols-[minmax(0,1fr)_var(--container-xl)_minmax(0,1fr)] @5xl/surface:gap-y-3">
-				<h2
-					id="notice"
-					className={cn(sectionTitleVariants({ size: "lg" }), "@5xl/surface:col-start-2")}
-				>
-					{title}
-				</h2>
+			<div
+				ref={scrollToFragment}
+				className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-6 @5xl/surface:grid-cols-[minmax(0,1fr)_var(--container-xl)_minmax(0,1fr)] @5xl/surface:gap-y-3"
+			>
+				<div className="@5xl/surface:col-start-2">
+					<NoticeTitle title={title} updated={facts.updated} />
+				</div>
 				<Facts {...facts} />
 				{long && (
 					<nav
@@ -160,9 +164,11 @@ function Notice({ markdown }: { markdown: string }) {
 				)}
 				{long && <ContentsBar sections={sections} />}
 				<SectionIndexBody className="min-w-0 @5xl/surface:col-start-2">
-					<div>
-						<OperatorDocument>{withoutDate(intro)}</OperatorDocument>
-					</div>
+					{intro !== "" && (
+						<div>
+							<OperatorDocument>{intro}</OperatorDocument>
+						</div>
+					)}
 					{sections.map((section) => (
 						<OperatorSection key={section.id} section={section} />
 					))}
@@ -198,8 +204,8 @@ function ContentsBar({ sections }: { sections: readonly DocumentSection[] }) {
 	);
 }
 
-function Facts({ updated, responsible, contact }: DocumentFacts) {
-	if (!hasText(updated) && !hasText(responsible) && !hasText(contact)) {
+function Facts({ responsible, contact }: DocumentFacts) {
+	if (!hasText(responsible) && !hasText(contact)) {
 		return null;
 	}
 	return (
@@ -207,7 +213,6 @@ function Facts({ updated, responsible, contact }: DocumentFacts) {
 			variant="grid"
 			className="grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] @5xl/surface:col-start-3 @5xl/surface:row-span-2 @5xl/surface:row-start-1"
 		>
-			{hasText(updated) && <DescriptionListRow label="Last updated">{updated}</DescriptionListRow>}
 			{hasText(responsible) && (
 				<DescriptionListRow label="Responsible">{responsible}</DescriptionListRow>
 			)}

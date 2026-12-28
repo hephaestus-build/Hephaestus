@@ -9,15 +9,17 @@ import type {
 	TdHTMLAttributes,
 	ThHTMLAttributes,
 } from "react";
-import { Streamdown } from "streamdown";
+import { defaultRemarkPlugins, Streamdown } from "streamdown";
 
 import { isSafeLegalHref, isSafeLegalImageSrc } from "@/areas/site/lib/legal";
 import { MarkdownCode } from "@/components/patterns/content/MarkdownCode";
 import { sectionTitleVariants } from "@/components/patterns/page/Section";
 import { OutboundMark } from "@/components/ui/inline-link";
+import { hasText } from "@/lib/text";
 
 import { DocumentTable } from "./DocumentTable";
-import type { DocumentSection } from "./lib/document-outline";
+import type { DocumentHeading, DocumentOutline, DocumentSection } from "./lib/document-outline";
+import { remarkHeadingIds } from "./lib/remark-heading-ids";
 
 // Treat host-supplied legal overrides as untrusted at the browser rendering boundary.
 function SafeAnchor({ href, children, className }: AnchorHTMLAttributes<HTMLAnchorElement>) {
@@ -81,17 +83,18 @@ const PLAIN = {
 };
 
 interface HeadingProps {
+	id?: string;
 	children?: ReactNode;
 }
 
 /** Each heading inside a section of level 2. */
-function Subheading3({ children }: HeadingProps) {
-	return <h3>{children}</h3>;
+function Subheading3({ id, children }: HeadingProps) {
+	return <h3 id={id}>{children}</h3>;
 }
 
 /** Each heading inside a section of level 3. */
-function Subheading4({ children }: HeadingProps) {
-	return <h4>{children}</h4>;
+function Subheading4({ id, children }: HeadingProps) {
+	return <h4 id={id}>{children}</h4>;
 }
 
 function headings(Heading: typeof Subheading3) {
@@ -107,22 +110,34 @@ const COMPONENTS = {
 export interface OperatorDocumentProps {
 	/** The level of the document's sections: 3 below a heading of the page, 2 below only its title. */
 	level?: 2 | 3;
+	/** The headings in the text, with their fragments. */
+	headings?: readonly DocumentHeading[];
 	/** The text of one part of the document. */
 	children: string;
 }
 
+const NO_HEADINGS: readonly DocumentHeading[] = [];
+
 /** A text of the operator, set for reading. */
-export function OperatorDocument({ level = 3, children }: OperatorDocumentProps) {
+export function OperatorDocument({
+	level = 3,
+	headings: inside = NO_HEADINGS,
+	children,
+}: OperatorDocumentProps) {
 	return (
 		<div
 			lang="en"
-			className="prose max-w-none text-base wrap-anywhere prose-headings:mt-6 prose-headings:mb-2 prose-headings:text-base prose-headings:font-semibold prose-headings:text-balance prose-p:my-3 prose-p:text-pretty prose-blockquote:border-s-2 prose-blockquote:font-normal prose-blockquote:not-italic prose-ol:my-3 prose-ul:my-3 prose-li:my-1.5 prose-table:my-0 prose-th:text-start [&_blockquote_p]:before:content-none [&_blockquote_p]:after:content-none [&>div>:first-child]:mt-0 [&>div>:last-child]:mb-0"
+			className="prose max-w-none text-base wrap-anywhere prose-headings:mt-6 prose-headings:mb-2 prose-headings:scroll-mt-20 prose-headings:text-base prose-headings:font-semibold prose-headings:text-balance prose-p:my-3 prose-p:text-pretty prose-blockquote:border-s-2 prose-blockquote:font-normal prose-blockquote:not-italic prose-ol:my-3 prose-ul:my-3 prose-li:my-1.5 prose-table:my-0 prose-th:text-start [&_blockquote_p]:before:content-none [&_blockquote_p]:after:content-none [&>div>:first-child]:mt-0 [&>div>:last-child]:mb-0"
 		>
 			{/* Empty `rehypePlugins` drops Streamdown's default rehype-raw, and its bundled
 			    rehype-harden ships `allowedProtocols: ["*"]`, so COMPONENTS is the only
 			    thing keeping `javascript:` and unknown schemes out of the DOM. */}
 			<Streamdown
 				mode="static"
+				remarkPlugins={[
+					...Object.values(defaultRemarkPlugins),
+					[remarkHeadingIds, { headings: inside }],
+				]}
 				rehypePlugins={[]}
 				remarkRehypeOptions={{ allowDangerousHtml: false }}
 				parseIncompleteMarkdown={false}
@@ -132,6 +147,55 @@ export function OperatorDocument({ level = 3, children }: OperatorDocumentProps)
 			</Streamdown>
 		</div>
 	);
+}
+
+export interface OperatorNoticeProps {
+	outline: DocumentOutline;
+	/** The title of the document. Absent where the title of the page says the same. */
+	title?: string;
+}
+
+/** The whole text of the operator in one column. */
+export function OperatorNotice({ outline, title }: OperatorNoticeProps) {
+	const level = title === undefined ? 2 : 3;
+	return (
+		<div ref={scrollToFragment}>
+			{title !== undefined && (
+				<div className="mb-3">
+					<NoticeTitle title={title} updated={outline.facts.updated} />
+				</div>
+			)}
+			{outline.intro !== "" && <OperatorDocument level={level}>{outline.intro}</OperatorDocument>}
+			{outline.sections.map((section) => (
+				<OperatorSection key={section.id} section={section} level={level} />
+			))}
+		</div>
+	);
+}
+
+/** The title of the document, with its date below. */
+export function NoticeTitle({ title, updated }: { title: string; updated: string | undefined }) {
+	return (
+		<div className="space-y-1">
+			<h2 className={sectionTitleVariants({ size: "lg" })}>{title}</h2>
+			{hasText(updated) && <LastUpdated>{updated}</LastUpdated>}
+		</div>
+	);
+}
+
+export function LastUpdated({ children }: { children: string }) {
+	return <p className="text-sm text-muted-foreground">Last updated: {children}</p>;
+}
+
+/**
+ * The browser and the router look for the fragment of the address before the text has loaded. Attach to
+ * the text, so that a link to one of its headings still leads there.
+ */
+export function scrollToFragment(element: HTMLElement | null) {
+	const { hash } = window.location;
+	if (element !== null && hash.length > 1) {
+		document.getElementById(hash.slice(1))?.scrollIntoView();
+	}
 }
 
 export interface OperatorSectionProps {
@@ -147,7 +211,7 @@ export function OperatorSection({ section, level = 3 }: OperatorSectionProps) {
 			id={section.id}
 			tabIndex={-1}
 			aria-labelledby={`${section.id}-title`}
-			className="mt-8 scroll-mt-20 focus-visible:outline-hidden"
+			className="scroll-mt-20 not-first:mt-8 focus-visible:outline-hidden"
 		>
 			<Heading
 				id={`${section.id}-title`}
@@ -155,7 +219,9 @@ export function OperatorSection({ section, level = 3 }: OperatorSectionProps) {
 			>
 				{section.label}
 			</Heading>
-			<OperatorDocument level={level}>{section.markdown}</OperatorDocument>
+			<OperatorDocument level={level} headings={section.headings}>
+				{section.markdown}
+			</OperatorDocument>
 		</section>
 	);
 }

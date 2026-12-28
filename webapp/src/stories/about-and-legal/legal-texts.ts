@@ -5,7 +5,7 @@ const PRIVACY = `# Privacy notice of Orbit Labs
 
 Last updated: 3 November 2026
 
-Orbit Labs GmbH runs this Hephaestus server for its software teams. This notice explains which personal data the server processes, why, for how long, and which rights you have.
+Orbit Labs GmbH runs this Hephaestus server for its software teams. This notice explains which personal data the server processes, why, for how long, and [which rights you have](#7-your-rights). No [automated decision](#automated-decisions) is made about you.
 
 ## 1. Who is responsible
 
@@ -107,6 +107,30 @@ Erika Mustermann, address as above
 export const PUBLISHED_IMPRINT: LegalContentState = {
 	status: "ready",
 	content: { markdown: IMPRINT, source: "override" },
+};
+
+/** An invented statement, with the sections that a public body in Germany needs. */
+const ACCESSIBILITY = `_Last updated: 3 November 2026._
+
+This statement covers the Hephaestus server of Orbit Labs. To report a barrier, write to [access@orbit.example](mailto:access@orbit.example).
+
+## Compliance status
+
+The app partly meets BITV 2.0, because of the barriers below.
+
+## Known barriers
+
+- **Forms.** Some forms do not say which field is missing.
+- **Text from other sources.** Images in issues can have no text alternative.
+
+## Enforcement procedure
+
+If we do not answer within six weeks, you can ask the enforcement body for a review.
+`;
+
+export const PUBLISHED_ACCESSIBILITY: LegalContentState = {
+	status: "ready",
+	content: { markdown: ACCESSIBILITY, source: "override" },
 };
 
 export const NOT_PUBLISHED: LegalContentState = {

@@ -7,22 +7,28 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { REPOSITORY_URL } from "@/lib/source-links";
 
-import type { SiteReader } from "./OperatorText";
+import { publishedOutline } from "./lib/document-outline";
+import type { LegalContentState } from "./lib/legal";
+import { OperatorNotice } from "./OperatorDocument";
+import { OperatorText, type SiteReader } from "./OperatorText";
 import { SiteDocument } from "./SiteDocument";
 
 const NEW_ISSUE = `${REPOSITORY_URL}/issues/new?template=bug.yml`;
 
 export interface AccessibilityPageProps {
 	reader: SiteReader;
+	/** The statement of the operator. Without one, the page shows what the project knows. */
+	state: LegalContentState;
 	/** Opens the feedback form of the app. Absent for a visitor, who has none. */
 	onReport?: () => void;
 }
 
 /**
- * How to report a barrier, privately first, and what the last audit found. This is the short form of
- * the statement in `docs/user/accessibility.mdx`, which owns the facts. Change both together.
+ * How to report a barrier, privately first, and then the statement of the operator. Where there is
+ * none, the page says what the last audit of the project found. That is the short form of the
+ * statement in `docs/user/accessibility.mdx`, which owns the facts. Change both together.
  */
-export function AccessibilityPage({ reader, onReport }: AccessibilityPageProps) {
+export function AccessibilityPage({ reader, state, onReport }: AccessibilityPageProps) {
 	const imprint = (
 		<InlineLink tone="prose" render={<Link to="/imprint" />}>
 			{PAGE_LABELS.imprint}
@@ -58,16 +64,29 @@ export function AccessibilityPage({ reader, onReport }: AccessibilityPageProps) 
 					. GitHub reports are public, so leave out private details.
 				</p>
 			</Section>
-			<Section size="lg" title="Accessibility status">
-				<p>
-					Hephaestus has not established WCAG 2.2 Level AA conformance. On 3 October 2026, scripts
-					checked 51 pages and three keyboard tasks. The audit did not test screen readers. Some
-					forms left buttons disabled without saying which field was missing.
-				</p>
-				<p>
-					<DocLink doc="accessibility">Accessibility statement</DocLink>
-				</p>
-			</Section>
+			<Statement reader={reader} state={state} />
 		</SiteDocument>
+	);
+}
+
+function Statement({ reader, state }: Pick<AccessibilityPageProps, "reader" | "state">) {
+	const outline = publishedOutline(state);
+	if (outline !== undefined) {
+		return <OperatorNotice outline={outline} title={outline.title ?? "Accessibility statement"} />;
+	}
+	if (state.status === "loading") {
+		return <OperatorText name="accessibility statement" reader={reader} state={state} />;
+	}
+	return (
+		<Section size="lg" title="Accessibility status">
+			<p>
+				Hephaestus has not established WCAG 2.2 Level AA conformance. On 3 October 2026, scripts
+				checked 51 pages and three keyboard tasks. The audit did not test screen readers. Some forms
+				left buttons disabled without saying which field was missing.
+			</p>
+			<p>
+				<DocLink doc="accessibility">Accessibility statement</DocLink>
+			</p>
+		</Section>
 	);
 }

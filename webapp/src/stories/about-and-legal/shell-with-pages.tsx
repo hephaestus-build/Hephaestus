@@ -11,12 +11,13 @@ import { PrivacyPage } from "@/areas/site/PrivacyPage";
 import { STORY_CONTRIBUTORS } from "@/stories/people-story-data";
 import { ORBIT, ShellExample } from "@/stories/shell-pages";
 
-import { PUBLISHED_IMPRINT, PUBLISHED_PRIVACY } from "./legal-texts";
+import { NOT_PUBLISHED, PUBLISHED_IMPRINT, PUBLISHED_PRIVACY } from "./legal-texts";
 
 export interface ShellWithPagesProps {
 	reader: SiteReader;
 	privacy?: LegalContentState;
 	imprint?: LegalContentState;
+	accessibility?: LegalContentState;
 	/** What runs here. */
 	environment?: keyof typeof RUNNING;
 	contributors?: Omit<AboutPeopleProps, "team">;
@@ -27,6 +28,7 @@ export function ShellWithPages({
 	reader,
 	privacy = PUBLISHED_PRIVACY,
 	imprint = PUBLISHED_IMPRINT,
+	accessibility = NOT_PUBLISHED,
 	environment = "Production",
 	contributors = CONTRIBUTORS,
 }: ShellWithPagesProps) {
@@ -43,6 +45,7 @@ export function ShellWithPages({
 				"/accessibility": (
 					<AccessibilityPage
 						reader={reader}
+						state={accessibility}
 						onReport={reader === "signed-out" ? undefined : fn()}
 					/>
 				),

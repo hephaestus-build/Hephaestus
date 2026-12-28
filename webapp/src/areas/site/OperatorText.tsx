@@ -12,7 +12,7 @@ export interface OperatorTextProps {
 	reader: SiteReader;
 	state: LegalContentState;
 	/** Whom to ask while the operator published nothing. */
-	askInstead: string;
+	askInstead?: string;
 }
 
 /** What stands for a text of the operator while it loads, after a failure or while there is none. */

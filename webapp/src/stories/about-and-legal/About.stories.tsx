@@ -59,6 +59,8 @@ export const ContributorsFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load the contributor list");
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"We could not load the contributor list",
+		);
 	},
 });
