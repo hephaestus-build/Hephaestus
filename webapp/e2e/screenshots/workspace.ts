@@ -573,7 +573,13 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get(`${ws}/practices/reviewed`, () => HttpResponse.json(reviewedPractices)),
 	http.get(`${ws}/practices/standings`, () => HttpResponse.json(practiceStandings)),
 	http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
-	http.get(`${ws}/practice-profile/overview`, () => HttpResponse.json(overview)),
+	http.get(`${ws}/practice-profile/overview`, () =>
+		HttpResponse.json(
+			role === "MEMBER" && !instanceAdmin
+				? overview
+				: { ...overview, changes: [], latestReview: null, reviewedItems: [] },
+		),
+	),
 	http.get(`${ws}/practices/feedback/practice-page`, () =>
 		HttpResponse.json(role === "MEMBER" && !instanceAdmin ? practicePageFeedback : []),
 	),
