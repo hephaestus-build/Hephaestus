@@ -69,6 +69,7 @@ beforeAll(
 
 it.each(POSTED_LINKS)("$url still opens its page", async ({ url, heading, search }) => {
 	server.use(
+		http.get("*/workspaces/acme/notices", () => HttpResponse.json([])),
 		// The drawer over the reviews opens before its data, which the fixtures do not hold.
 		http.get("*/workspaces/acme/practices/items/:itemId/:part", () =>
 			HttpResponse.json({ status: 404 }, { status: 404 }),
