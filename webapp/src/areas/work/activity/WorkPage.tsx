@@ -14,12 +14,21 @@ export interface WorkPageProps {
 	state: PanelState<{ item: ItemRef }>;
 	back: ReactNode;
 	action?: ReactElement;
+	metadata?: ReactNode;
 	feedback?: ReactNode;
 	reviews?: ReactNode;
 	history?: ReactNode;
 }
 
-export function WorkPage({ state, back, action, feedback, reviews, history }: WorkPageProps) {
+export function WorkPage({
+	state,
+	back,
+	action,
+	metadata,
+	feedback,
+	reviews,
+	history,
+}: WorkPageProps) {
 	const item = state.status === "ready" ? state.item : undefined;
 	return (
 		<PageLayout width="focused">
@@ -27,12 +36,20 @@ export function WorkPage({ state, back, action, feedback, reviews, history }: Wo
 				back={back}
 				title={item?.title ?? (item === undefined ? "Work" : itemName(item))}
 				description={
-					item?.url === undefined ? (
-						item?.container
-					) : (
-						<InlineLink href={item.url} external>
-							{itemName(item)}
-						</InlineLink>
+					item && (
+						<div className="space-y-2">
+							<div className="flex flex-wrap gap-x-3 gap-y-1">
+								{item.url === undefined ? (
+									itemName(item)
+								) : (
+									<InlineLink href={item.url} external>
+										{itemName(item)}
+									</InlineLink>
+								)}
+								{item.container !== undefined && <span>{item.container}</span>}
+							</div>
+							{metadata}
+						</div>
 					)
 				}
 				actions={action}

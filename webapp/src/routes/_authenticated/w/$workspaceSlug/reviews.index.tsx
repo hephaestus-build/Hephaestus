@@ -1,9 +1,11 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { ChevronDownIcon } from "lucide-react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { getReviewQueueOptions, listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
+import { queueTotal } from "@/areas/reviews/admin/practice-reviews/review-queue";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	REVIEW_PAGE_SIZE,
@@ -24,6 +26,12 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
@@ -33,6 +41,7 @@ import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infi
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { ReviewDiagnostics } from "./admin/practices/reviews/-ReviewDiagnostics";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/")({
 	validateSearch: reviewsSearchSchema,
@@ -91,24 +100,35 @@ function ReviewsRoute() {
 			<PageHeader
 				title="Reviews"
 				actions={
-					<Button
-						variant="outline"
-						render={
-							<Link
-								to="/w/$workspaceSlug/reviews/settings"
-								params={{ workspaceSlug }}
-								search={{ section: "past-work" }}
-							/>
-						}
-					>
-						Review past work
-					</Button>
+					<DropdownMenu>
+						<DropdownMenuTrigger render={<Button variant="outline" />}>
+							Start a review <ChevronDownIcon aria-hidden data-icon="inline-end" />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end">
+							<DropdownMenuItem
+								render={
+									<Link
+										to="/w/$workspaceSlug/reviews/settings"
+										params={{ workspaceSlug }}
+										search={{ section: "past-work" }}
+									/>
+								}
+							>
+								Review past work
+							</DropdownMenuItem>
+							<DropdownMenuItem onSelect={repositoryReview.onOpen}>
+								Review repository
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				}
 			/>
-			<ReviewQueueNow
-				workspaceSlug={workspaceSlug}
-				state={panelState(queue, (data) => ({ status: "ready" as const, queue: data }))}
-			/>
+			{(!queue.isSuccess || queueTotal(queue.data) > 0) && (
+				<ReviewQueueNow
+					workspaceSlug={workspaceSlug}
+					state={panelState(queue, (data) => ({ status: "ready" as const, queue: data }))}
+				/>
+			)}
 			<ReviewsPage
 				workspaceSlug={workspaceSlug}
 				search={search}
@@ -138,11 +158,11 @@ function ReviewsRoute() {
 						)}
 					</>
 				}
-				onReviewRepository={repositoryReview.onOpen}
 				groups={groups}
 				practices={practices}
 				record={record}
 			/>
+			<ReviewDiagnostics />
 			<ReviewRepositoryDialog workspaceSlug={workspaceSlug} {...repositoryReview.dialog} />
 		</PageLayout>
 	);

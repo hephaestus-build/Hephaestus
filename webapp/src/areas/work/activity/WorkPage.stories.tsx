@@ -2,7 +2,9 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { story } from "#screenshot-story";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { Button } from "@/components/ui/button";
+import { minutesBefore } from "@/stories/story-clock";
 import { WorkPage } from "./WorkPage";
 
 const item = { ...story.work.paging, id: "219", removedAt: undefined };
@@ -22,12 +24,31 @@ export const OwnWork = meta.story({
 				Review again
 			</Button>
 		),
-		feedback: <p>{story.feedback.verify.headline}</p>,
+		feedback: (
+			<PracticeFeedbackCard
+				card={{
+					feedbackId: story.feedback.verify.id,
+					headline: story.feedback.verify.headline,
+					practiceName: story.feedback.verify.practice.name,
+					practiceSlug: story.feedback.verify.practice.slug,
+					body: "The dashboard change gives reviewers no steps to check the second page.",
+					nextStep: "Describe how to open the second page and what its result should contain.",
+					reviewedWork: [{ ref: item, date: minutesBefore(35), outcome: "NOT_MET" }],
+					cleanWork: [],
+					cleanNeeded: 3,
+					condition: [],
+					state: "open",
+					timestamp: minutesBefore(35),
+					preparedAt: minutesBefore(35),
+				}}
+			/>
+		),
 		reviews: <a href="/w/orbit/reviews/review-paging">Completed review</a>,
 	},
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Review again" }));
 		await expect(ask).toHaveBeenCalledOnce();
+		await expect(canvas.getByText(story.feedback.verify.headline)).toBeVisible();
 	},
 });
 export const Colleague = meta.story({
@@ -37,7 +58,11 @@ export const Colleague = meta.story({
 	},
 });
 export const Admin = meta.story({
-	args: { reviews: <p>Completed review</p>, history: <p>Pull request opened</p> },
+	args: {
+		metadata: <p>Only Alex Rivera can read their feedback.</p>,
+		reviews: <p>Completed review</p>,
+		history: <p>Pull request opened</p>,
+	},
 });
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const Unavailable = meta.story({

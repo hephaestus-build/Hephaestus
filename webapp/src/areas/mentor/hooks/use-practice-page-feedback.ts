@@ -5,7 +5,12 @@ import {
 	getOwnFeedbackResponseOptions,
 	getOwnPracticePageFeedbackOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
+import type {
+	FeedbackResponse,
+	FeedbackResponseRequest,
+	GroupRef,
+	PracticePageFeedback,
+} from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
@@ -24,6 +29,7 @@ import { toast } from "@/lib/toast";
 export interface PracticePageFeedbackRequest {
 	workspaceSlug: string;
 	groups: GroupRef[];
+	itemId?: string;
 	/**
 	 * Whether to read the cards at all. Reading them delivers them, so a page that may yet send the
 	 * reader away holds the request until it knows it will not.
@@ -39,6 +45,10 @@ export interface PracticePageFeedbackCards {
 	/** How a card that shows only its copy is answered: a disagreement with the feedback on the work. */
 	removalProps: (feedbackId: string) => Pick<FeedbackRatingProps, "pending" | "onRemoveComments">;
 	ratingProps: (feedbackId: string) => FeedbackRatingProps;
+	resultOf: (
+		feedbackId: string,
+		resultId?: string,
+	) => PracticePageFeedback["evidence"][number] | undefined;
 	state: LoadState;
 }
 
@@ -128,6 +138,7 @@ const SETTLED_EMPTY: LoadState = { status: "ready" };
 export function usePracticePageFeedback({
 	workspaceSlug,
 	groups,
+	itemId,
 	enabled = true,
 }: PracticePageFeedbackRequest): PracticePageFeedbackCards {
 	// One per card, by feedback id: a note that is open on one card stays while the reader opens another.
@@ -138,11 +149,16 @@ export function usePracticePageFeedback({
 		setOpenForms((current) => ({ ...current, [feedbackId]: form }));
 	};
 	const [lastWrite, setLastWrite] = useState<WriteFrom>();
-	const feedbackQuery = useQuery({
-		...getOwnPracticePageFeedbackOptions({ path: { workspaceSlug } }),
-		enabled,
+	const options = getOwnPracticePageFeedbackOptions({
+		path: { workspaceSlug },
+		query: itemId === undefined ? undefined : { itemId },
 	});
-	const pageCards = feedbackQuery.data ?? [];
+	const feedbackQuery = useQuery({
+		...options,
+		enabled,
+		gcTime: itemId === undefined ? undefined : 0,
+	});
+	const pageCards = !enabled || feedbackQuery.isError ? [] : (feedbackQuery.data ?? []);
 	const feedback = pageCards.filter((card) => card.kind !== "COPY_ONLY");
 	const queryClient = useQueryClient();
 	const responses = useFeedbackResponseWrite(workspaceSlug);
@@ -211,6 +227,13 @@ export function usePracticePageFeedback({
 
 	return {
 		cards: feedback.map((item) => toFeedbackCard(item, groups)),
+		resultOf: (feedbackId, resultId) => {
+			const card = feedback.find(({ id }) => id === feedbackId);
+			const relevant = card?.evidence.find(({ item }) => item.id === itemId) ?? card?.evidence[0];
+			return resultId === undefined
+				? relevant
+				: card?.evidence.find((evidence) => evidence.resultId === resultId);
+		},
 		copyOnlyCards: pageCards.flatMap((card) =>
 			card.kind === "COPY_ONLY" ? [toCopyOnlyCard(card)] : [],
 		),

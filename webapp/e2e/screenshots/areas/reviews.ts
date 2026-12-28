@@ -7,20 +7,25 @@ import type {
 	ItemRef,
 	ItemTrace,
 	OffsetPageDtoReviewSummary,
+	PracticePageFeedback,
 	ProfileReview,
 	ResultDetail,
 	ResultList,
 	ReviewDetail,
 	ReviewRef,
+	ReviewQueue,
 	ReviewStep,
 	ReviewStepDetail,
 	ReviewSteps,
+	ReviewTraceResult,
 	WorkPage,
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import {
 	feedbackCounts,
 	idleReviewQueue,
+	practiceReviewOverview,
+	practiceReviewTiming,
 	reviewDetailCompleted,
 	reviewTraceOf,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -38,6 +43,7 @@ export const paging = {
 export const reviewId = "70b7d04a-60a7-4e07-9a9f-d84ee6406289";
 export const scanId = "e49ec9fd-9131-4aeb-8940-614a992dc2e8";
 const resultId = "ae45ae15-ef61-4c85-bc36-4cee44bdc09a";
+const feedbackId = "4b5c3a97-20ef-43f5-b2fd-b57b2fe37e89";
 const { practice } = story.feedback.verify;
 const review = {
 	kind: "ITEM",
@@ -77,7 +83,7 @@ const profile: Wire<ProfileReview> = {
 	results: [result],
 	feedback: [
 		{
-			id: "4b5c3a97-20ef-43f5-b2fd-b57b2fe37e89",
+			id: feedbackId,
 			destination: "ON_WORK",
 			deliveredAt: minutesAgo(87).toISOString(),
 			state: "DELIVERED",
@@ -107,6 +113,36 @@ const ownResult = {
 	severity: null,
 	unverifiableReason: null,
 } satisfies Wire<ResultDetail>;
+const feedbackCard = {
+	id: feedbackId,
+	kind: "FEEDBACK",
+	headline: story.feedback.verify.headline,
+	practiceName: practice.name,
+	practiceSlug: practice.slug,
+	body: "The dashboard change gives reviewers no steps to check the second page.",
+	nextStep: "Describe how to open the second page and what its result should contain.",
+	groupName: null,
+	groupSlug: null,
+	whyItMatters: null,
+	whatGoodLooksLike: null,
+	evidence: [paging, { ...story.work.metrics, id: "223" }].map((item) => ({
+		item,
+		recordedAt: result.recordedAt,
+		resultId,
+		reviewId,
+		summary: story.feedback.verify.headline,
+	})),
+	preparedAt: result.recordedAt,
+	readAt: result.recordedAt,
+	cleanNeeded: 3,
+	cleanWork: [],
+	closedAt: null,
+	closedBy: null,
+	response: null,
+	withdrawn: false,
+	unverifiedHistory: false,
+	copy: null,
+} satisfies Wire<PracticePageFeedback>;
 const staff = {
 	...reviewDetailCompleted,
 	...review,
@@ -187,6 +223,76 @@ const scanSteps = {
 	reviewId: scanId,
 	steps: [scanStep],
 } satisfies ReviewSteps;
+const scanResult = {
+	id: "addeed35-3761-4eaf-84b0-7da5d93ef391",
+	item: scan.item,
+	practiceSlug: story.feedback.tests.practice.slug,
+	outcome: "MET",
+	severity: null,
+	summary: "The README gives the command to run the test suite.",
+	recordedAt: scan.completedAt,
+	anchors: [],
+	places: [],
+	problems: [],
+	evidenceHidden: false,
+} satisfies ReviewTraceResult;
+
+const personalRows = Array.from({ length: 8 }, (_, position) => {
+	const items = [story.work.retries, story.work.cache, story.work.metrics, story.work.paging];
+	const item = items[position % items.length] ?? story.work.paging;
+	const id = `4ea7efe6-9558-4136-b82d-7065541b7b2${position}`;
+	const statuses = [
+		"RUNNING",
+		"QUEUED",
+		"FAILED",
+		"PARTIAL",
+		"COMPLETE",
+		"COMPLETE",
+		"CANCELLED",
+		"COMPLETE",
+	];
+	const status = statuses[position] ?? "COMPLETE";
+	return {
+		...staff,
+		id,
+		item: { ...item, id: item.label.slice(1), removedAt: undefined },
+		origin: position % 2 === 0 ? "REQUEST" : "EVENT",
+		status,
+		createdAt: minutesAgo(position * 11 + 4),
+		orderedAt: minutesAgo(position * 11 + 4),
+		completedAt: position < 2 ? null : minutesAgo(position * 11 + 2),
+		stopReason: position === 2 ? "TIMED_OUT" : null,
+	} satisfies ReviewDetail;
+});
+
+const waiting = personalRows[1];
+const running = personalRows[0];
+const queue = {
+	...idleReviewQueue,
+	finishedLastHour: 4,
+	finishedLastDay: 8,
+	running: 1,
+	waiting: 1,
+	oldestWaitingSince: waiting?.createdAt ?? null,
+	head: [running, waiting].flatMap((entry, index) =>
+		entry === undefined
+			? []
+			: [
+					{
+						item: entry.item,
+						jobId:
+							index === 0
+								? "6ef757d4-8cbc-459e-9812-49e0033581a2"
+								: "db47bcd8-e4f4-4d60-a823-da635cb58eea",
+						reviewId: entry.id,
+						heldForBudget: false,
+						progress: null,
+						since: entry.createdAt,
+						status: index === 0 ? "RUNNING" : "QUEUED",
+					},
+				],
+	),
+} satisfies ReviewQueue;
 
 const unknown = () => HttpResponse.json({ status: 404 }, { status: 404 });
 
@@ -219,9 +325,17 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${prefix}/practices/results/${resultId}`, ({ request }) =>
 			owner(request) ? HttpResponse.json(ownResult) : unknown(),
 		),
+		http.get(`${prefix}/practices/feedback/practice-page`, ({ request }) => {
+			const item = new URL(request.url).searchParams.get("itemId");
+			return item === null
+				? undefined
+				: HttpResponse.json(owner(request) && item === paging.id ? [feedbackCard] : []);
+		}),
 		http.get(`${prefix}/practices/items/${paging.id}`, ({ request }) =>
 			HttpResponse.json({
 				item: paging,
+				state: "OPEN",
+				author: { login: story.people.alex.login, name: story.people.alex.name, avatarUrl: null },
 				reviews: {
 					content: owner(request) ? [profile] : [],
 					page: 0,
@@ -245,27 +359,44 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			admin ? HttpResponse.json(staff) : unknown(),
 		),
 		http.get(`${prefix}/practices/reviews`, ({ request }) => {
-			const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
+			const search = new URL(request.url).searchParams;
+			const size = Number(search.get("size") ?? 20);
+			const status = search.getAll("status");
+			const origin = search.get("origin");
+			const content = [scan, staff, ...personalRows].filter(
+				(entry) =>
+					(status.length === 0 || status.includes(entry.status)) &&
+					(origin === null || origin === entry.origin),
+			);
 			return admin
 				? HttpResponse.json({
-						content: [scan, staff],
+						content,
 						page: 0,
 						size,
-						totalElements: 2,
-						totalPages: 1,
+						totalElements: content.length,
+						totalPages: content.length === 0 ? 0 : 1,
 					} satisfies OffsetPageDtoReviewSummary)
 				: unknown();
 		}),
 		http.get(`${prefix}/practices/reviews/queue`, () =>
-			admin
-				? HttpResponse.json({ ...idleReviewQueue, finishedLastHour: 1, finishedLastDay: 2 })
-				: unknown(),
+			admin ? HttpResponse.json(queue) : unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/overview`, () =>
+			admin ? HttpResponse.json(practiceReviewOverview) : unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/timing`, () =>
+			admin ? HttpResponse.json(practiceReviewTiming) : unknown(),
 		),
 		http.get(`${prefix}/practices/reviews/${scanId}`, () =>
 			admin ? HttpResponse.json(scan) : unknown(),
 		),
 		http.get(`${prefix}/practices/reviews/${scanId}/trace`, () =>
-			admin ? HttpResponse.json(reviewTraceOf(scan)) : unknown(),
+			admin
+				? HttpResponse.json({
+						...reviewTraceOf(scan),
+						content: { ...reviewTraceOf(scan).content, results: { total: 1, shown: [scanResult] } },
+					})
+				: unknown(),
 		),
 		http.get(`${prefix}/practices/reviews/${scanId}/steps`, () =>
 			admin ? HttpResponse.json(scanSteps) : unknown(),
@@ -291,11 +422,16 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 						withheldReasons: [],
 						notReviewedReasons: [],
 						practices: [],
+						problemChanges: { new: 0, unchanged: 0, updated: 0, absent: 0 },
 					})
 				: unknown(),
 		),
 		http.get(`${prefix}/practices/reviews/${scanId}/report/:list`, () =>
 			admin ? HttpResponse.json({ content: [] }) : unknown(),
 		),
+		http.get(`${prefix}/practices/reviews/:reviewId`, ({ params }) => {
+			const entry = personalRows.find(({ id }) => id === params.reviewId);
+			return admin && entry !== undefined ? HttpResponse.json(entry) : undefined;
+		}),
 	];
 }

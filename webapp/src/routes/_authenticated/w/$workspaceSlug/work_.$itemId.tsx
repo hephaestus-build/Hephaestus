@@ -8,35 +8,45 @@ import {
 	getWorkPageOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type {
+	WorkPage as WorkData,
 	FollowedItemTrace,
 	ItemRef,
 	ItemTrace,
 	ProfileReview,
 	ReviewRef,
 } from "@/api/types.gen";
-import { OwnFeedbackList } from "@/areas/mentor/feedback/OwnFeedbackList";
-import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
+import { personLevel } from "@/areas/work/activity/activity-search";
 import { WorkPage, type WorkPageProps } from "@/areas/work/activity/WorkPage";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { PageBack } from "@/components/patterns/details/PageBack";
+import { PeopleLink } from "@/components/patterns/details/PeopleLink";
 import { Section } from "@/components/patterns/page/Section";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { ITEM_EVENT_STATE_DEFS } from "@/components/practice-vocabulary/item-event-defs";
-import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
+import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
 	REVIEW_STATUS_DEFS,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
+import {
+	Item,
+	ItemActions,
+	ItemContent,
+	ItemDescription,
+	ItemGroup,
+	ItemTitle,
+} from "@/components/ui/item";
+import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, timeAgo } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { isProblemType } from "@/lib/problem-detail";
@@ -44,6 +54,7 @@ import { useSearchPatch } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { useWorkFeedback, WorkFeedback } from "./-WorkFeedback";
 
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
 
@@ -73,22 +84,13 @@ function WorkRoute() {
 	const patch = useSearchPatch<z.infer<typeof searchSchema>>();
 	const access = useWorkspaceAccess();
 	const staff = access.error === undefined && hasMinimumWorkspaceRole(access.role, "ADMIN");
-	const ownOptions = getWorkPageOptions({ path, query: { page } });
-	const own = useQuery({ ...ownOptions, gcTime: 0 });
-	const staffOptions = getItemTraceOptions({ path, ...inlinePasskey });
-	const staffRead = useQuery({
-		...staffOptions,
-		enabled: staff,
-		gcTime: 0,
-		refetchInterval: reviewRefetchInterval((data: ItemTrace) =>
-			data.reviews.some(({ status }) => isActiveReview(status)),
-		),
-	});
-	useQueryReadRefusal(ownOptions.queryKey, own.isError, own.error);
-	useQueryReadRefusal(staffOptions.queryKey, staffRead.isError, staffRead.error);
-	const history = staff && staffRead.isSuccess ? staffRead.data : undefined;
-	const primary = own.isSuccess ? own.data : undefined;
+	const { own, primary, staffRead, history } = useWorkPageReads(path, page, staff);
 	const ownReviews = primary?.reviews.content ?? [];
+	const feedback = useWorkFeedback(
+		workspaceSlug,
+		itemId,
+		primary !== undefined && access.role !== undefined && access.error === undefined,
+	);
 	const refs = [
 		...new Map(
 			[...(history?.reviews ?? []), ...ownReviews.map(({ review }) => review)].map((review) => [
@@ -139,9 +141,27 @@ function WorkRoute() {
 					</Button>
 				) : undefined
 			}
+			metadata={
+				primary && (
+					<WorkMetadata
+						workspaceSlug={workspaceSlug}
+						page={primary}
+						latest={refs.find(({ completedAt }) => completedAt != null)}
+						staff={staff}
+					/>
+				)
+			}
 			feedback={
-				ownReviews.some(({ feedback }) => exposedFeedback(feedback).length > 0) ? (
-					<WorkFeedback workspaceSlug={workspaceSlug} reviews={ownReviews} selected={selected} />
+				item !== undefined &&
+				(feedback.state.status !== "ready" ||
+					feedback.cards.length > 0 ||
+					feedback.copyOnlyCards.length > 0) ? (
+					<WorkFeedback
+						workspaceSlug={workspaceSlug}
+						item={item}
+						selected={selected}
+						data={feedback}
+					/>
 				) : undefined
 			}
 			reviews={
@@ -162,7 +182,7 @@ function WorkRoute() {
 							/>
 						)}
 						{refs.length > 0 ? (
-							<WorkReviews workspaceSlug={workspaceSlug} reviews={refs} />
+							<WorkReviews workspaceSlug={workspaceSlug} reviews={refs} own={ownReviews} />
 						) : (
 							<p>No reviews yet.</p>
 						)}
@@ -185,6 +205,29 @@ function WorkRoute() {
 			history={<WorkHistory events={history?.events} needsPasskey={needsPasskey} />}
 		/>
 	);
+}
+
+function useWorkPageReads(
+	path: { workspaceSlug: string; itemId: string },
+	page: number,
+	staff: boolean,
+) {
+	const ownOptions = getWorkPageOptions({ path, query: { page } });
+	const own = useQuery({ ...ownOptions, gcTime: 0 });
+	const staffOptions = getItemTraceOptions({ path, ...inlinePasskey });
+	const staffRead = useQuery({
+		...staffOptions,
+		enabled: staff,
+		gcTime: 0,
+		refetchInterval: reviewRefetchInterval((data: ItemTrace) =>
+			data.reviews.some(({ status }) => isActiveReview(status)),
+		),
+	});
+	useQueryReadRefusal(ownOptions.queryKey, own.isError, own.error);
+	useQueryReadRefusal(staffOptions.queryKey, staffRead.isError, staffRead.error);
+	const history = staff && staffRead.isSuccess ? staffRead.data : undefined;
+	const primary = own.isSuccess ? own.data : undefined;
+	return { own, primary, staffRead, history };
 }
 
 function canRequestReview(item: ItemRef | undefined, readable: boolean) {
@@ -236,7 +279,16 @@ function reviewActionLabel(reviews: number, pending: boolean) {
 	return reviews === 0 ? "Review work" : "Review again";
 }
 
-function WorkReviews({ workspaceSlug, reviews }: { workspaceSlug: string; reviews: ReviewRef[] }) {
+function WorkReviews({
+	workspaceSlug,
+	reviews,
+	own,
+}: {
+	workspaceSlug: string;
+	reviews: ReviewRef[];
+	own: ProfileReview[];
+}) {
+	const now = useNow();
 	return (
 		<ItemGroup render={<ul />} variant="outline">
 			{reviews.map((review) => (
@@ -252,11 +304,20 @@ function WorkReviews({ workspaceSlug, reviews }: { workspaceSlug: string; review
 										/>
 									}
 								>
-									<time dateTime={review.createdAt.toISOString()}>
-										{formatDateTime(review.createdAt)}
+									<time
+										dateTime={review.createdAt.toISOString()}
+										title={formatDateTime(review.createdAt)}
+									>
+										{timeAgo(review.createdAt, now)}
 									</time>
 								</InlineLink>
 							</ItemTitle>
+							<ItemDescription>
+								{reviewSummary(
+									review,
+									own.find((entry) => entry.review.id === review.id),
+								)}
+							</ItemDescription>
 						</ItemContent>
 						<ItemActions>
 							<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
@@ -268,59 +329,58 @@ function WorkReviews({ workspaceSlug, reviews }: { workspaceSlug: string; review
 	);
 }
 
-function WorkFeedback({
+function reviewSummary(review: ReviewRef, own: ProfileReview | undefined) {
+	const met = (own?.results ?? []).filter(({ outcome }) => outcome === "MET").length;
+	const missing = (own?.results ?? []).filter(({ outcome }) => outcome === "NOT_MET").length;
+	return [
+		definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label,
+		met > 0 ? `${met} met` : undefined,
+		missing > 0 ? `${missing} not met` : undefined,
+	]
+		.filter(Boolean)
+		.join(" · ");
+}
+
+function WorkMetadata({
 	workspaceSlug,
-	reviews,
-	selected,
+	page,
+	latest,
+	staff,
 }: {
 	workspaceSlug: string;
-	reviews: ProfileReview[];
-	selected: string | undefined;
+	page: WorkData;
+	latest: ReviewRef | undefined;
+	staff: boolean;
 }) {
-	const responses = useFeedbackResponseWrite(workspaceSlug);
-	const feedback = [
-		...new Map(
-			exposedFeedback(reviews.flatMap((review) => review.feedback)).map((piece) => [
-				piece.id,
-				piece,
-			]),
-		).values(),
-	];
-	const selectedPiece = feedback.find((piece) => piece.id === selected);
-	const relevantResults = reviews.flatMap(({ results, review }) =>
-		results.filter((result) => result.outcome === "NOT_MET").map((result) => ({ result, review })),
-	);
+	const now = useNow();
+	const { author } = page;
+	const reviewed = latest?.completedAt;
+	const privateToSomeoneElse = staff && author != null && page.reviews.totalElements === 0;
 	return (
-		<div className="space-y-4">
-			{relevantResults.length > 0 && (
-				<ul className="divide-y border-y">
-					{relevantResults.map(({ result, review }) => (
-						<li className="space-y-1 py-2 text-sm" key={`${review.id}/${result.id}`}>
-							<p>{result.summary ?? result.practiceName}</p>
-							<InlineLink
-								render={
-									<Link
-										to="/w/$workspaceSlug/reviews/$reviewId"
-										params={{ workspaceSlug, reviewId: review.id }}
-										search={{ result: result.id }}
-										hash={`result-${result.id}`}
-									/>
-								}
-							>
-								{result.practiceName}
-							</InlineLink>
-						</li>
-					))}
-				</ul>
-			)}
-			<OwnFeedbackList
-				feedback={
-					selectedPiece === undefined
-						? feedback
-						: [selectedPiece, ...feedback.filter((piece) => piece.id !== selectedPiece.id)]
-				}
-				responses={responses}
-			/>
-		</div>
+		<>
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+				{author != null && (
+					<PeopleLink
+						subject={{ kind: "person", ...author }}
+						render={
+							<Link
+								to="/w/$workspaceSlug/work"
+								params={{ workspaceSlug }}
+								search={{ view: "workspace", ...detailSearch(personLevel(author.login)) }}
+							/>
+						}
+					/>
+				)}
+				{page.state === "OPEN" && <span>Open</span>}
+				{page.state === "CLOSED" && <span>Closed</span>}
+				{page.state === "MERGED" && <span>Merged</span>}
+				{reviewed != null && (
+					<time dateTime={reviewed.toISOString()} title={formatDateTime(reviewed)}>
+						Last reviewed {timeAgo(reviewed, now)}
+					</time>
+				)}
+			</div>
+			{privateToSomeoneElse && <p>Only {author.name} can read their feedback.</p>}
+		</>
 	);
 }

@@ -109,9 +109,16 @@ function ConversationPage() {
 			: undefined;
 	const preferProfile = entry !== undefined && profile !== undefined;
 	const previousPage = preferProfile ? profile : home;
-	const back = discussion
-		? { path: `/home?feedback=${discussion.id}#${discussion.id}`, name: "Home" }
-		: previousPage;
+	let back = previousPage;
+	if (discussion?.workItemId !== undefined) {
+		const id = encodeURIComponent(discussion.id);
+		back = {
+			path: `${workspacePath}/work/${encodeURIComponent(discussion.workItemId)}?feedback=${id}#${id}`,
+			name: "Work",
+		};
+	} else if (discussion !== undefined) {
+		back = { path: `/home?feedback=${discussion.id}#${discussion.id}`, name: "Home" };
+	}
 
 	return (
 		<div ref={host} className="flex min-h-0 flex-1">

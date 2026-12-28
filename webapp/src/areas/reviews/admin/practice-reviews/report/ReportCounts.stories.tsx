@@ -62,3 +62,14 @@ export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 });
+
+export const Embedded = meta.story({
+	args: {
+		compact: true,
+		counts: { ...EMPTY_COUNTS, files: 1, practiceItemPairs: 1, reviewed: 1, met: 1 },
+	},
+	play: async ({ canvasElement, canvas }) => {
+		await expect(figure(canvasElement, "Practice checks")).toHaveTextContent("1");
+		await expect(canvas.queryByText("Problems")).not.toBeInTheDocument();
+	},
+});

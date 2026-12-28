@@ -5,6 +5,7 @@ import { reportSearchSchema } from "@/areas/reviews/admin/practice-reviews/repor
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews_/$reviewId/report",
 )({
+	staticData: { workspaceAccess: { role: "ADMIN", instanceAdmin: true } },
 	validateSearch: reportSearchSchema,
 	beforeLoad: ({ params, search }) => {
 		throw redirect({

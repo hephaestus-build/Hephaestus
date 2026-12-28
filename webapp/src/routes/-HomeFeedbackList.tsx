@@ -324,9 +324,10 @@ function useFeedbackDetailLinks(workspaceSlug: string, card: PracticePageFeedbac
 			const observed = evidence.find((piece) => piece.resultId === observationId);
 			if (observed !== undefined) {
 				void navigate({
-					to: "/w/$workspaceSlug/practices",
-					params: { workspaceSlug },
-					search: { view: "yours", ...detailSearch(reviewLevel(observed.reviewId)) },
+					to: "/w/$workspaceSlug/reviews/$reviewId",
+					params: { workspaceSlug, reviewId: observed.reviewId },
+					search: { result: observed.resultId },
+					hash: `result-${observed.resultId}`,
 				});
 			}
 		},
@@ -373,9 +374,10 @@ function useFeedbackReviewLinks({
 			size="sm"
 			render={
 				<Link
-					to="/w/$workspaceSlug/practices"
-					params={{ workspaceSlug }}
-					search={{ view: "yours", ...detailSearch(reviewLevel(latest.reviewId)) }}
+					to="/w/$workspaceSlug/reviews/$reviewId"
+					params={{ workspaceSlug, reviewId: latest.reviewId }}
+					search={{ result: latest.resultId }}
+					hash={`result-${latest.resultId}`}
 				/>
 			}
 		>
@@ -500,7 +502,7 @@ function feedbackPoint(card: PracticePageFeedback, workspaceSlug: string): Feedb
 		places: card.evidence.map(({ item }) => ({
 			label: item.title === undefined ? item.label : `${item.label} ${item.title}`,
 			quote: null,
-			href: `/w/${encodeURIComponent(workspaceSlug)}/feedback/${encodeURIComponent(item.id)}`,
+			href: `/w/${encodeURIComponent(workspaceSlug)}/work/${encodeURIComponent(item.id)}`,
 		})),
 	};
 }

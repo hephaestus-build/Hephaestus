@@ -130,6 +130,7 @@ export function ReviewReportPage({
 				<LoadedReport
 					workspaceSlug={workspaceSlug}
 					state={state}
+					embedded={embedded}
 					exportSarif={exportSarif}
 					{...tables}
 				/>
@@ -237,13 +238,19 @@ function ExportSarif({ report, exportSarif }: { report: ScanReport; exportSarif:
 }
 
 function ReportMetadata({ review, report }: { review: ReviewDetail; report?: ScanReport }) {
-	const { itemVersion } = review;
+	const version = review.reviewedVersion;
+	const commit = version !== null && "commit" in version ? version.commit : null;
 	return (
 		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-			{report !== undefined && itemVersion !== null && (
+			{report !== undefined && (
 				<span>
 					{report.ref}
-					<span className="font-mono"> · {shortVersion(itemVersion)}</span>
+					{commit !== null && (
+						<span className="font-mono" title={commit}>
+							{" "}
+							· {shortVersion(commit)}
+						</span>
+					)}
 				</span>
 			)}
 			{showsTimes(review.contentState) ? (
@@ -274,6 +281,7 @@ function LoadedReport({
 	fileFilter,
 	onFileFilterChange,
 	exportSarif,
+	embedded,
 }: Omit<ReviewReportPageProps, "state" | "reviewId"> & {
 	state: Extract<ReviewReportState, { status: "ready" }>;
 }) {
@@ -308,6 +316,7 @@ function LoadedReport({
 					recorded={!active && report.recordedCounts !== null}
 					progress={progress}
 					countedNothing={nothingCounted}
+					compact={embedded}
 				/>
 			</div>
 			<Tabs

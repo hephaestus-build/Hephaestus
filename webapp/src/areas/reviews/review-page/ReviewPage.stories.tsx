@@ -6,7 +6,6 @@ import { ReviewPracticeRow } from "@/components/practice-vocabulary/ReviewPracti
 import { ItemGroup } from "@/components/ui/item";
 import { minutesBefore } from "@/stories/story-clock";
 import { ReviewPage } from "./ReviewPage";
-import { ReviewRunTrace } from "./ReviewRunTrace";
 
 const item = { ...story.work.paging, id: "219", removedAt: undefined };
 const { practice, headline } = story.feedback.verify;
@@ -50,13 +49,11 @@ export const Admin = meta.story({
 	args: {
 		state: {
 			...ready,
-			practices: <p>Only the person can read the results.</p>,
-			feedback: <p>Feedback finished</p>,
+			practices: <p>Only Alex Rivera can read the results.</p>,
 		},
-		admin: <ReviewRunTrace phases={[]} elapsed="32 s" cost="$0.02" />,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Feedback finished")).toBeVisible();
+		await expect(canvas.getByText("Only Alex Rivera can read the results.")).toBeVisible();
 		await expect(canvas.queryByText(headline)).not.toBeInTheDocument();
 	},
 });

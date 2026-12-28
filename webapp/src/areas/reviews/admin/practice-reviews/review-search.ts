@@ -25,6 +25,7 @@ import { dayAfterInstant, dayStartInstant, fromDayParam } from "@/lib/date-range
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
+import { REVIEW_RANGES } from "./review-range";
 
 import { QUEUE_STATES } from "./review-queue";
 import { type ReviewScope, type ScopeSource, readScope, TIME_ORDERS } from "./review-scope";
@@ -156,6 +157,10 @@ export const problemsSearchSchema = z
 export const reviewsSearchSchema = z
 	.object({
 		...scope,
+		range: z.enum(REVIEW_RANGES).optional().catch(undefined),
+		practicesGroup: multiValue,
+		showTurnedOff: z.literal(true).optional().catch(undefined),
+		practicesSort: z.literal("BUSIEST").optional().catch(undefined),
 		status: enumValues(statusValues(REVIEW_STATUS_DEFS)),
 		kind: z.enum(["ITEM", "SCAN"]).optional().catch(undefined),
 		// Set by a figure of the queue card; the list shows it as a pill to remove.

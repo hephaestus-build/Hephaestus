@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useSearch } from "@tanstack/react-router";
 
 import { listPracticesOptions } from "@/api/@tanstack/react-query.gen";
 import { DeliveryBreakdownCard } from "@/areas/reviews/admin/practice-reviews/DeliveryBreakdownCard";
@@ -13,6 +13,7 @@ import {
 	ALL_TIME,
 	REVIEW_RANGE_DEFS,
 	REVIEW_RANGE_OPTIONS,
+	type ReviewRange,
 	reviewRangeStart,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
 import type { OverviewRegionState } from "@/areas/reviews/admin/practice-reviews/review-states";
@@ -28,12 +29,12 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { useNow } from "@/hooks/use-now";
 import { useSearchState } from "@/lib/search-params";
 
-const reviewsLayout = getRouteApi("/_authenticated/w/$workspaceSlug/admin/practices/reviews");
-const reviewsRoute = getRouteApi("/_authenticated/w/$workspaceSlug/admin/practices/reviews/");
+const workspace = getRouteApi("/_authenticated/w/$workspaceSlug");
+const reviewsRoute = getRouteApi("/_authenticated/w/$workspaceSlug/reviews/");
 
 export function DiagnosticReads({ delivery }: { delivery: boolean }) {
-	const { workspaceSlug } = reviewsLayout.useParams();
-	const { range } = reviewsLayout.useSearch();
+	const { workspaceSlug } = workspace.useParams();
+	const range = useSearch({ strict: false, select: (search) => search.range ?? "30d" });
 	const setSearch = useSearchState();
 	const now = useNow();
 	const from = range === ALL_TIME ? undefined : reviewRangeStart(now, range);
@@ -58,7 +59,7 @@ export function DiagnosticReads({ delivery }: { delivery: boolean }) {
 					onRetry={overview.onRetry}
 				/>
 			) : (
-				<DiagnosticContent delivery={delivery} overview={overview} from={from} />
+				<DiagnosticContent delivery={delivery} overview={overview} from={from} range={range} />
 			)}
 		</>
 	);
@@ -68,27 +69,30 @@ function DiagnosticContent({
 	delivery,
 	overview,
 	from,
+	range,
 }: {
 	delivery: boolean;
 	overview: OverviewRegionState;
 	from: Date | undefined;
+	range: ReviewRange;
 }) {
 	return delivery ? (
-		<DeliveryReads overview={overview} from={from} />
+		<DeliveryReads overview={overview} from={from} range={range} />
 	) : (
-		<ReviewActivityReads overview={overview} from={from} />
+		<ReviewActivityReads overview={overview} from={from} range={range} />
 	);
 }
 
 function ReviewActivityReads({
 	overview,
 	from,
+	range,
 }: {
 	overview: OverviewRegionState;
 	from: Date | undefined;
+	range: ReviewRange;
 }) {
-	const { workspaceSlug } = reviewsLayout.useParams();
-	const { range } = reviewsLayout.useSearch();
+	const { workspaceSlug } = workspace.useParams();
 	const search = reviewsRoute.useSearch();
 	const setSearch = useSearchState();
 	const now = useNow();
@@ -136,12 +140,13 @@ function ReviewActivityReads({
 function DeliveryReads({
 	overview,
 	from,
+	range,
 }: {
 	overview: OverviewRegionState;
 	from: Date | undefined;
+	range: ReviewRange;
 }) {
-	const { workspaceSlug } = reviewsLayout.useParams();
-	const { range } = reviewsLayout.useSearch();
+	const { workspaceSlug } = workspace.useParams();
 	const now = useNow();
 	const scope = from === undefined ? {} : rangeScope(from, now);
 	const { delivered, withheld } = useDeliveryBreakdown(workspaceSlug, scope, overview);

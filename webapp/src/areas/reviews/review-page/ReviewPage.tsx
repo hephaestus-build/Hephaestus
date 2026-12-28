@@ -35,7 +35,7 @@ export interface ReviewPageProps {
 export function ReviewPage({ state, back, work, actions, admin }: ReviewPageProps) {
 	const ready = state.status === "ready" ? state : undefined;
 	const item = ready?.item;
-	const title = item?.title ?? (item === undefined ? "Review" : itemName(item));
+	const title = item?.title ?? item?.label ?? "Review";
 	return (
 		<PageLayout width="focused">
 			<PageHeader
@@ -48,7 +48,9 @@ export function ReviewPage({ state, back, work, actions, admin }: ReviewPageProp
 				description={
 					ready && (
 						<div className="flex flex-wrap gap-x-3 gap-y-1">
-							{item && work && <InlineLink render={work}>{itemName(item)}</InlineLink>}
+							{item?.title !== undefined && work && (
+								<InlineLink render={work}>{itemName(item)}</InlineLink>
+							)}
 							<time dateTime={ready.createdAt.toISOString()}>
 								{item === undefined
 									? formatCalendarDate(ready.createdAt)

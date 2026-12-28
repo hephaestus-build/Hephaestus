@@ -1,12 +1,16 @@
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
+import { DateRangeFacet } from "@/components/patterns/results/DateRangeFacet";
 import type { FacetOption } from "@/components/patterns/results/FacetMultiSelect";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
 import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { fromDateRange, toDateRange } from "@/lib/date-range-search";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
@@ -108,10 +112,15 @@ export function ReviewFilters({
 		onPatch({ status: nonEmpty(values) }),
 	);
 	const facets = [status];
+	const origin = oneFacet("Started by", ORIGINS, search.origin, (value) =>
+		onPatch({ origin: value }),
+	);
+	const practice = listFacet("Practice", practices.options, search.practiceSlug, (values) =>
+		onPatch({ practiceSlug: nonEmpty(values) }),
+	);
 	const problemChoice = search.hasProblem === true ? "yes" : "no";
 	if (withResultFilters) {
 		facets.push(
-			oneFacet("Started by", ORIGINS, search.origin, (origin) => onPatch({ origin })),
 			oneFacet("Failed practice", practices.options, search.failedPractice, (failedPractice) =>
 				onPatch({ failedPractice }),
 			),
@@ -126,7 +135,7 @@ export function ReviewFilters({
 			oneFacet("Mark", MARKS, search.mark, (mark) => onPatch({ mark })),
 		);
 	}
-	return (
+	const all = (
 		<ReviewFilterBar
 			tab="reviews"
 			scope={readScope(search)}
@@ -138,8 +147,8 @@ export function ReviewFilters({
 			groups={groups}
 			practices={practices}
 			record={record}
-			facets={facets.map((facet) => facet.control)}
-			pills={facets.flatMap((facet) => facet.pills)}
+			facets={(withResultFilters ? facets.slice(1) : facets).map((facet) => facet.control)}
+			pills={[...facets, ...(withResultFilters ? [origin] : [])].flatMap((facet) => facet.pills)}
 			ownOrder={
 				withResultFilters
 					? {
@@ -179,5 +188,27 @@ export function ReviewFilters({
 			total={total}
 			noun={["review", "reviews"]}
 		/>
+	);
+	if (!withResultFilters) {
+		return all;
+	}
+	return (
+		<Collapsible>
+			<FilterToolbar
+				hasFilter={hasReviewFilter(search)}
+				onReset={() => onPatch(clearedReviewFilters())}
+			>
+				{status.control}
+				{practice.control}
+				{origin.control}
+				<DateRangeFacet
+					title="Period"
+					value={toDateRange(readScope(search))}
+					onChange={(range) => onPatch(fromDateRange(range))}
+				/>
+				<CollapsibleSummary>More filters</CollapsibleSummary>
+			</FilterToolbar>
+			<CollapsibleContent className="mt-2">{all}</CollapsibleContent>
+		</Collapsible>
 	);
 }

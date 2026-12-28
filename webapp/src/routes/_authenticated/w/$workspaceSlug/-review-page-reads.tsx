@@ -8,6 +8,7 @@ import {
 	getReviewOptions,
 	getReviewStepOptions,
 	getReviewTraceOptions,
+	getWorkPageOptions,
 	listReviewStepsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { FollowedItemTrace, ReviewDetail, ReviewStep } from "@/api/types.gen";
@@ -72,6 +73,17 @@ export function useReviewPageReads(
 		adminQuery.data.contentState === "SHOWN" &&
 		adminQuery.data.audience.kind !== "PERSONAL";
 	const polling = staffDetail && isActiveReview(adminQuery.data.status);
+	const personalItem =
+		staff &&
+		adminQuery.data?.audience.kind === "PERSONAL" &&
+		adminQuery.data.contentState === "SHOWN"
+			? adminQuery.data.item.id
+			: undefined;
+	const workOptions = getWorkPageOptions({
+		path: { workspaceSlug: path.workspaceSlug, itemId: personalItem ?? "" },
+		query: { size: 1 },
+	});
+	const work = useQuery({ ...workOptions, ...PRIVATE_READ, enabled: personalItem !== undefined });
 	const traceOptions = getReviewTraceOptions({ path, ...inlinePasskey });
 	const trace = useQuery({
 		...traceOptions,
@@ -99,6 +111,7 @@ export function useReviewPageReads(
 			}),
 	});
 	return {
+		author: personalItem !== undefined && work.isSuccess ? work.data.author : undefined,
 		own: panelState(ownQuery, (data) => ({ status: "ready" as const, data })),
 		admin: panelState(adminQuery, (data) => ({ status: "ready" as const, data })),
 		trace: staffDetail
@@ -266,9 +279,12 @@ function TraceEntryRead({ path }: { path: ReviewAddress & { stepId: string } }) 
 			{loopKey !== null && <p className="wrap-anywhere">{loopKey}</p>}
 			{error !== null && <p className="wrap-anywhere">{error}</p>}
 			{output !== null && (
-				<pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 wrap-anywhere whitespace-pre-wrap">
-					{JSON.stringify(output, null, 2)}
-				</pre>
+				<div className="space-y-1">
+					<p className="font-medium">Answer</p>
+					<pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 wrap-anywhere whitespace-pre-wrap">
+						{typeof output === "string" ? output : JSON.stringify(output, null, 2)}
+					</pre>
+				</div>
 			)}
 		</div>
 	);

@@ -169,6 +169,7 @@ function reviewPageState(
 					review={detail}
 					trace={trace ?? undefined}
 					selected={result}
+					author={reads.author?.name}
 				/>
 			),
 		};
@@ -267,15 +268,17 @@ function StaffPractices({
 	review,
 	trace,
 	selected,
+	author,
 }: {
 	workspaceSlug: string;
 	review: ReviewDetail;
 	trace?: ReviewTraceContent;
 	selected: string | undefined;
+	author?: string;
 }) {
 	const personal = review.audience.kind === "PERSONAL";
 	const withheld = personal
-		? "Only the person can read the results."
+		? `Only ${author ?? "the person"} can read the results.`
 		: withheldContentWords(review.contentState);
 	if (withheld !== undefined && review.practices.length === 0) {
 		return <p className="text-sm text-muted-foreground">{withheld}</p>;
