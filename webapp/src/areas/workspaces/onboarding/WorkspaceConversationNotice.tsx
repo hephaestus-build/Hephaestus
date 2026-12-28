@@ -12,7 +12,6 @@ import {
 	EmptyMedia,
 } from "@/components/ui/empty";
 import type { ConversationNotice } from "@/lib/conversation-availability";
-import { hasText } from "@/lib/text";
 
 export interface WorkspaceConversationNoticeProps {
 	workspaceSlug: string;
@@ -82,15 +81,12 @@ function noticeCopy(
 	title: string;
 	description: ReactNode;
 	cta?: string;
-	/** The model that is missing is set under AI models. */
-	needsModel?: boolean;
 } {
 	if (notice.reason === "unavailable") {
 		const { title, cta, description, admin } = CONVERSATION_NOTICE_COPY.unavailable;
 		return {
 			title,
 			cta,
-			needsModel: true,
 			description: (
 				<>
 					{description.before}
@@ -102,7 +98,7 @@ function noticeCopy(
 	}
 	if (notice.reason === "not-set-up") {
 		const { title, description, admin } = CONVERSATION_NOTICE_COPY["not-set-up"];
-		return { title, description: isAdmin ? admin : description, needsModel: true };
+		return { title, description: isAdmin ? admin : description };
 	}
 	return CONVERSATION_NOTICE_COPY[notice.reason];
 }
@@ -118,7 +114,8 @@ export function WorkspaceConversationNotice({
 	isAdmin,
 }: WorkspaceConversationNoticeProps) {
 	const copy = noticeCopy(notice, isAdmin);
-	const setUpModel = isAdmin && copy.needsModel === true;
+	const setUpModel = isAdmin && (notice.reason === "unavailable" || notice.reason === "not-set-up");
+	const hasChoiceAction = copy.cta !== undefined;
 	return (
 		<Empty>
 			<EmptyHeader>
@@ -128,7 +125,7 @@ export function WorkspaceConversationNotice({
 				<h1 className="text-sm font-medium tracking-tight">{copy.title}</h1>
 				<EmptyDescription>{copy.description}</EmptyDescription>
 			</EmptyHeader>
-			{(setUpModel || hasText(copy.cta)) && (
+			{(setUpModel || hasChoiceAction) && (
 				<EmptyContent>
 					{setUpModel && (
 						<Link
@@ -139,7 +136,7 @@ export function WorkspaceConversationNotice({
 							Open AI models
 						</Link>
 					)}
-					{hasText(copy.cta) && (
+					{hasChoiceAction && (
 						<Link
 							to="/w/$workspaceSlug/onboarding"
 							params={{ workspaceSlug }}

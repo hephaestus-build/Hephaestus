@@ -1,16 +1,23 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { getWorkspaceOverviewOptions } from "@/api/@tanstack/react-query/getWorkspaceOverview.gen";
-import { isScmProvider } from "@/lib/provider/provider-terms";
+import { sectionIsOpen } from "@/components/patterns/page/section-fold-storage";
 import { memberOnboardingGateOptions } from "@/runtime/auth/guard";
 
-import { workspaceSetupChecks } from "./workspace-setup-checks";
+import { workspaceSetupPreferenceKey } from "./workspace-setup-preference";
 
 export async function workspaceSetupPending(
 	client: QueryClient,
 	workspaceSlug: string,
-	provider?: string,
+	reader?: number,
 ) {
+	if (
+		!sectionIsOpen(
+			workspaceSetupPreferenceKey(reader === undefined ? undefined : String(reader), workspaceSlug),
+		)
+	) {
+		return false;
+	}
 	const onboarding = await client
 		.query(memberOnboardingGateOptions(workspaceSlug))
 		.catch(() => undefined);
@@ -23,8 +30,5 @@ export async function workspaceSetupPending(
 			retry: false,
 		})
 		.catch(() => undefined);
-	return (
-		(isScmProvider(provider) && overview?.reviews?.sourceReady === false) ||
-		Object.values(workspaceSetupChecks(overview)).includes(false)
-	);
+	return overview?.firstReviewAvailable === false;
 }

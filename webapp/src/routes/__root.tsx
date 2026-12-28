@@ -26,7 +26,7 @@ import {
 } from "react";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
-import { getWorkspaceOverviewAttentionQueryKey } from "@/api/@tanstack/react-query/getWorkspaceOverviewAttention.gen";
+import { getWorkspaceOverviewAttentionOptions } from "@/api/@tanstack/react-query/getWorkspaceOverviewAttention.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
@@ -785,13 +785,6 @@ function sidebarContextOf(pathname: string): SidebarContext {
 	return "main";
 }
 
-async function readOverviewAttention(path: { workspaceSlug: string }, signal: AbortSignal) {
-	const { getWorkspaceOverviewAttention } =
-		await import("@/api/sdk/getWorkspaceOverviewAttention.gen");
-	const { data } = await getWorkspaceOverviewAttention({ path, signal, throwOnError: true });
-	return data;
-}
-
 function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	const { pathname } = useLocation();
 	const { isAuthenticated, username, isAppAdmin } = useAuth();
@@ -802,10 +795,10 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	const { chromeWorkspace, workspaces, administrationWorkspace, administrationWorkspaceSlug } =
 		workspaceAccess;
 	const sidebarContext = sidebarContextOf(pathname);
-	const attentionPath = { workspaceSlug: workspaceAccess.adminWorkspaceSlug ?? "" };
 	const overviewAttention = useQuery({
-		queryKey: getWorkspaceOverviewAttentionQueryKey({ path: attentionPath }),
-		queryFn: async ({ signal }) => readOverviewAttention(attentionPath, signal),
+		...getWorkspaceOverviewAttentionOptions({
+			path: { workspaceSlug: workspaceAccess.adminWorkspaceSlug ?? "" },
+		}),
 		enabled:
 			sidebarContext === "main" &&
 			workspaceAccess.isAdmin &&

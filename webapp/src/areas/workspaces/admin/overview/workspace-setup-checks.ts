@@ -1,9 +1,5 @@
 import type { WorkspaceOverview } from "@/api/types.gen";
 
-export function workspaceSetupPreferenceKey(reader: string | undefined, workspaceSlug: string) {
-	return reader === undefined ? undefined : `workspace-setup:${reader}:${workspaceSlug}`;
-}
-
 function oneEnabled(automatic: boolean | undefined, onRequest: boolean | undefined) {
 	if (automatic === true || onRequest === true) {
 		return true;
