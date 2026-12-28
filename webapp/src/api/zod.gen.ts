@@ -5955,7 +5955,7 @@ export const zOffsetPageDtoReviewFeedback = z.object({
 });
 
 /**
- * One practice's counts, without personal results. Result counts are exact. Feedback from 1 to 4 reviews is withheld, as is a breakdown that could reveal it.
+ * One practice’s counts for the selected period.
  */
 export const zReviewPracticeCounts = z.object({
 	feedback: zReviewOverviewFeedbackCounts.nullable(),

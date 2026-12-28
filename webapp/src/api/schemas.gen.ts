@@ -19823,8 +19823,7 @@ export const ReviewPracticeSchema = {
 
 export const ReviewPracticeCountsSchema = {
 	type: "object",
-	description:
-		"One practice's counts, without personal results. Result counts are exact. Feedback from 1 to 4 reviews is withheld, as is a breakdown that could reveal it.",
+	description: "One practice’s counts for the selected period.",
 	properties: {
 		feedback: {
 			anyOf: [
