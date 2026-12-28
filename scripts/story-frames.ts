@@ -1,4 +1,3 @@
-import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Browser, BrowserContext, ConsoleMessage, Page, Request, Response } from "playwright";
@@ -730,8 +729,6 @@ class Frames {
 	/** The stories of each page's open document, when it can take another one. */
 	readonly #ready = new Map<FramePage, readonly string[]>();
 	#context: FrameContext | undefined;
-	/** How many documents the worker loaded. */
-	documents = 0;
 
 	constructor(open: OpenContext, closeMs: number) {
 		this.#open = open;
@@ -865,14 +862,14 @@ export interface Visited {
 }
 
 /**
- * The stories that also open on a cold page, with the reason. What a cold page can show is code or
+ * The stories that also open on a cold page. What a cold page can show is code or
  * state that loads late, so there is one story for each script that some page loaded late. A shared
  * component's own stories test how its overlay arrives, so each of them that opens one is cold too. In a
  * product area, the narrowest story of each file that opens an overlay stands for the file, so that
  * the cold pages stay few.
  */
-export function coldStories(visited: readonly Visited[]): Map<Story, string> {
-	const cold = new Map<Story, string>();
+export function coldStories(visited: readonly Visited[]): Set<Story> {
+	const cold = new Set<Story>();
 	const covered = new Set<string>();
 	const narrowest = new Map<string, Story>();
 	for (const { story, trace } of visited.toSorted((a, b) => a.story.id.localeCompare(b.story.id))) {
@@ -880,10 +877,8 @@ export function coldStories(visited: readonly Visited[]): Map<Story, string> {
 		for (const script of late) {
 			covered.add(script);
 		}
-		if (late.length > 0) {
-			cold.set(story, `loads ${late.map((script) => path.posix.basename(script)).join(", ")}`);
-		} else if (trace.overlay && story.file.startsWith("./src/components/")) {
-			cold.set(story, SHARED_OVERLAY);
+		if (late.length > 0 || (trace.overlay && story.file.startsWith("./src/components/"))) {
+			cold.add(story);
 		}
 		if (trace.overlay && !story.file.startsWith("./src/components/")) {
 			const known = narrowest.get(story.file);
@@ -893,15 +888,10 @@ export function coldStories(visited: readonly Visited[]): Map<Story, string> {
 		}
 	}
 	for (const story of narrowest.values()) {
-		if (!cold.has(story)) {
-			cold.set(story, AREA_OVERLAY);
-		}
+		cold.add(story);
 	}
 	return cold;
 }
-
-const SHARED_OVERLAY = "opens an overlay of a shared component";
-const AREA_OVERLAY = "is the narrowest story of its file that opens an overlay";
 
 /** Switches the story. The story before it can freeze the frame after its own result, so the switch has a budget. */
 async function selectWithin(page: FramePage, id: string, callMs: number): Promise<void> {
@@ -919,12 +909,9 @@ async function openStory(
 	{ id, size }: Pick<Story, "id" | "size">,
 	inPlace: boolean,
 	budgets: Budgets,
-): Promise<{ result: Result; trace: Trace; previous: string | undefined }> {
+): Promise<{ result: Result; trace: Trace }> {
 	const page = await frames.page(size);
 	const earlier = inPlace ? frames.earlier(page) : undefined;
-	if (earlier === undefined) {
-		frames.documents += 1;
-	}
 	// The first request that failed, to tell a story whose files did not load from one that threw.
 	let failedRequest: string | undefined;
 	const stopWatching = page.watchRequests((request) => {
@@ -962,7 +949,6 @@ async function openStory(
 				...(outcome === "passed" || earlier === undefined ? {} : { after: earlier }),
 			},
 			trace,
-			previous: earlier?.at(-1),
 		};
 	} finally {
 		stopWatching();
@@ -1017,22 +1003,6 @@ async function readStories(
 	}
 }
 
-export interface Pass {
-	results: Result[];
-	cold: ReadonlyMap<Story, string>;
-	documents: number;
-	/** What the stories left on the page, and the stories that found it there. */
-	leftovers: Leftover[];
-}
-
-interface Leftover {
-	/** The story that left the marks. */
-	after: string;
-	/** The story that found them. */
-	before: string;
-	marks: readonly string[];
-}
-
 const sizeKey = ({ width, height }: Size) => `${width}x${height}`;
 
 export async function checkAll(
@@ -1041,12 +1011,10 @@ export async function checkAll(
 	ids: readonly string[],
 	concurrency: number,
 	budgets: Budgets = BUDGETS,
-): Promise<Pass> {
+): Promise<Result[]> {
 	const { stories, unknown } = await readStories(openContext, origin, ids, budgets);
 	const results = new Map(unknown.map((result) => [result.id, result]));
 	const visited: Visited[] = [];
-	const leftovers: Leftover[] = [];
-	let documents = 1;
 	const drain = async (queue: Story[], visit: (frames: Frames, story: Story) => Promise<void>) => {
 		const worker = async () => {
 			const frames = new Frames(openContext, budgets.callMs);
@@ -1055,7 +1023,6 @@ export async function checkAll(
 					await visit(frames, story);
 				}
 			} finally {
-				documents += frames.documents;
 				await frames.close();
 			}
 		};
@@ -1064,10 +1031,8 @@ export async function checkAll(
 	// Stories of one size follow each other, so a worker rarely keeps more than one document open.
 	const bySize = stories.toSorted((a, b) => sizeKey(a.size).localeCompare(sizeKey(b.size)));
 	await drain(bySize, async (frames, story) => {
-		const opened = await openStory(frames, origin, story, true, budgets);
-		let { result, trace } = opened;
+		let { result, trace } = await openStory(frames, origin, story, true, budgets);
 		if (trace.leftovers.length > 0) {
-			leftovers.push({ after: opened.previous ?? "", before: story.id, marks: trace.leftovers });
 			// The page was not clean when this story started, so its result counts for nothing.
 			({ result, trace } = await openStory(frames, origin, story, false, budgets));
 		}
@@ -1077,16 +1042,11 @@ export async function checkAll(
 		}
 	});
 	const cold = coldStories(visited);
-	await drain([...cold.keys()], async (frames, story) => {
+	await drain([...cold], async (frames, story) => {
 		const { result } = await openStory(frames, origin, story, false, budgets);
 		results.set(story.id, result);
 	});
-	return {
-		results: [...results.values()].toSorted((a, b) => a.id.localeCompare(b.id)),
-		cold,
-		documents,
-		leftovers,
-	};
+	return [...results.values()].toSorted((a, b) => a.id.localeCompare(b.id));
 }
 
 /** Opens each story once more, one at a time, each in a new browser context. */
@@ -1121,8 +1081,8 @@ export async function checkStoryFailures(
 	ids: readonly string[],
 	concurrency: number,
 ): Promise<Failure[]> {
-	const pass = await checkAll(openContext, origin, ids, concurrency);
-	const failed = pass.results.filter(({ outcome }) => outcome !== "passed");
+	const results = await checkAll(openContext, origin, ids, concurrency);
+	const failed = results.filter(({ outcome }) => outcome !== "passed");
 	const known = failed.filter(({ outcome }) => outcome !== "unknown-size");
-	return failures(pass.results, await checkAgain(openContext, origin, known));
+	return failures(results, await checkAgain(openContext, origin, known));
 }

@@ -774,7 +774,7 @@ jobs:
           node scripts/ci-browser.ts node scripts/visual-review.ts check webapp/storybook-static .context/story-paths --concurrency "$(nproc)"
       - name: Play selected stories in plain frames
         if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.light_tier != 'true' && inputs.draft_tier != 'true' }}
-        run: node scripts/ci-browser.ts node scripts/check-story-setup.ts webapp/storybook-static
+        run: node scripts/ci-browser.ts node scripts/ci-deadline.ts 300 vp exec node scripts/check-story-setup.ts webapp/storybook-static
       - name: Retain the generated images
         if: always()
         uses: ./.github/actions/upload-artifact-retry

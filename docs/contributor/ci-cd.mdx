@@ -255,7 +255,7 @@ The Vitest plugin reads the preview's annotations.
 `scripts/ci-contract-story-setup.test.ts` checks that the story tests have no setup file of their own.
 
 **Webapp Storybook build** checks ten stories from its build.
-The stories check the theme, overlays, the router, the network mock, viewports and code that loads on first use.
+The stories check the theme, overlays, the router, the network mock, a narrow drawer and code that loads on first use.
 Each story opens once in a new document.
 The job reports the story ID and the error if a story is missing or fails.
 The accessibility scan runs in the story tests.
@@ -2828,7 +2828,17 @@ It follows imports in the current build and opens up to 150 affected stories.
 In a merge group, the changed files of the entries ahead of it count too.
 
 The plain frame check uses the viewport that the story names, or 1440 × 900 pixels if it names none.
-A story that fails or does not load in time fails this required job, even if it passes when it opens again.
+If the preview does not define the viewport that a story names, the check fails that story.
+If a story leaves a change in the document, the check opens the next story in a new document.
+
+Some stories that pass also open in a new document to check the first use of their code.
+
+- One story for each script that a page loads after a story starts to render.
+- Each story in `webapp/src/components/` that opens an overlay.
+- The narrowest story that opens an overlay in each other story file.
+
+If a story opens and fails, the check opens it once more alone in a new browser context.
+The job still fails if the story passes on the second attempt.
 The light tier defers these checks to the merge group, and the [draft tier](#draft-tier) to the ready run.
 Pixel differences, preview publication and service failures do not change the result.
 

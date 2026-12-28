@@ -13,11 +13,14 @@ import {
 	listenToStorybook,
 	storyUrl,
 	WATCHED_EVENTS,
+	watchDocument,
 	type Size,
 } from "./story-frames.ts";
 import { origin, serve } from "./visual-review.ts";
 
 const networkStory = "design-system-checks-story-viewport--desktop";
+const darkStory = "ui-status-and-progress-toasthost--undo-shows-its-focus-in-dark-mode";
+const overlayStory = "patterns-content-and-metadata-infotip--opens-on-hover";
 const stories: readonly (readonly [id: string, reason: string, viewport?: Size])[] = [
 	["product-work-activity-actionchip--default", "Router ready before play (#5911)"],
 	["patterns-links-and-drawers-pageback--history-back", "Router with previous entry"],
@@ -29,12 +32,16 @@ const stories: readonly (readonly [id: string, reason: string, viewport?: Size])
 		"patterns-links-and-drawers-detaildrawerstack--every-level-is-in-front",
 		"First drawer top layer (#6639)",
 	],
-	["ui-status-and-progress-toasthost--undo-shows-its-focus-in-dark-mode", "Dark theme on a portal"],
+	[darkStory, "Dark theme on a portal"],
 	["ui-status-and-progress-toasthost--undo-over-an-open-dialog", "Toast above a dialog"],
-	["patterns-content-and-metadata-infotip--opens-on-hover", "Hover opens an overlay"],
+	[overlayStory, "Hover opens an overlay"],
 	["patterns-practice-feedback-practicefeedbackcard--markdown-body", "Markdown loader before play"],
 	[networkStory, "Desktop viewport and mock API"],
-	["design-system-checks-story-viewport--reflow", "Reflow viewport", { width: 320, height: 568 }],
+	[
+		"product-work-activity-activitydetaildrawer--reflow",
+		"First drawer in a narrow page (#6639)",
+		{ width: 320, height: 568 },
+	],
 ];
 
 async function servesMockAccount(page: Page) {
@@ -48,6 +55,18 @@ async function servesMockAccount(page: Page) {
 			account.username === "octocat"
 		);
 	});
+}
+
+async function checkPreview(page: Page, id: string) {
+	if (id === darkStory && (await page.locator("html.dark").count()) === 0) {
+		throw new Error("The document did not receive the dark theme");
+	}
+	if (id === overlayStory && (await page.evaluate(() => window.__storyPlays?.overlay)) !== true) {
+		throw new Error("The document watcher did not see the overlay open");
+	}
+	if (id === networkStory && !(await servesMockAccount(page))) {
+		throw new Error("The preview did not mock GET /user");
+	}
 }
 
 async function main(directory: string) {
@@ -75,6 +94,7 @@ async function main(directory: string) {
 			const page = await browser.newPage({ viewport, locale: "en-US", reducedMotion: "reduce" });
 			try {
 				await page.addInitScript(listenToStorybook, WATCHED_EVENTS);
+				await page.addInitScript(watchDocument);
 				const response = await page.goto(storyUrl(origin(server), id), { timeout: 15_000 });
 				if (response?.ok() !== true) {
 					throw new Error(`The frame returned HTTP ${response?.status() ?? "unknown"}`);
@@ -87,9 +107,7 @@ async function main(directory: string) {
 				if (outcome !== "passed") {
 					throw new Error(describeFailure(detail || outcome, lastPhase(events, id), undefined));
 				}
-				if (id === networkStory && !(await servesMockAccount(page))) {
-					throw new Error("The preview did not mock GET /user");
-				}
+				await checkPreview(page, id);
 			} catch (error) {
 				failures.push(
 					new Error(`${id}: ${error instanceof Error ? error.message : String(error)}`),
