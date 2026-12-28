@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor.Words;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import org.jspecify.annotations.NonNull;
 import java.util.List;
+import org.jspecify.annotations.NonNull;
 
 public record WorkOptionsDTO(@NonNull List<WorkOptionDTO> kinds) {
     public record WorkOptionDTO(
@@ -24,5 +24,8 @@ public record WorkOptionsDTO(@NonNull List<WorkOptionDTO> kinds) {
         }
     }
 
-    public record WorkEventDTO(@NonNull String key, @NonNull String label, @NonNull ItemVersionScheme versionScheme) {}
+    public record WorkEventDTO(
+            @NonNull String key,
+            @NonNull String label,
+            @NonNull ItemVersionScheme versionScheme) {}
 }

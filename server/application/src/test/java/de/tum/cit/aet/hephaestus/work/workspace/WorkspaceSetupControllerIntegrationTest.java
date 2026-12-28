@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -85,7 +85,11 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var saved = sourceConnections.saveAndFlush(connection);
         ConnectionFixtures.storeToken(
-                tokens, sourceConnections, saved.getWorkspaceId(), saved.getKind(), "fixture-token");
+                tokens,
+                sourceConnections,
+                saved.getWorkspaceId(),
+                saved.getKind(),
+                "fixture-" + saved.getKind() + saved.getWorkspaceId());
         return saved;
     }
 
@@ -109,7 +113,9 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(false);
         readSetup(other).expectBody().jsonPath("$.open").isEqualTo(true);
         connectActivitySource(workspace, ensureGitHubProvider());
-        var failed = sourceConnections.findActive(workspace.getId(), IntegrationKind.GITHUB).orElseThrow();
+        var failed = sourceConnections
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
         ConnectionFixtures.report(failed, ConnectionProblemType.PROVIDER_SUSPENDED, Instant.now());
         sourceConnections.saveAndFlush(failed);
         readSetup(workspace)
@@ -151,6 +157,25 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .uri("/workspaces/{slug}/setup", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(READER))
                 .exchange();
+    }
+
+    @Test
+    void shouldUseTheBoardPolicyWithoutAConnectionOrCapture() {
+        var workspace = workspaceWithReaderRole("setup-board", Membership.WorkspaceRole.ADMIN);
+        workspace.getFeatures().setPracticesEnabled(true);
+        workspace.getFeatures().setTeamMentorEnabled(true);
+        workspaces.saveAndFlush(workspace);
+        readSetup(workspace)
+                .expectBody()
+                .jsonPath("$.open")
+                .isEqualTo(false)
+                .jsonPath("$.sources[0].provider")
+                .isEqualTo("FIGMA")
+                .jsonPath("$.sources[0].firstRead")
+                .doesNotHaveJsonPath();
+        workspace.getFeatures().setPracticeReviewRequestEnabled(false);
+        workspaces.saveAndFlush(workspace);
+        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
     }
 
     @Test
@@ -266,6 +291,13 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldOmitTheFactWhenReaderIsMember() {
         var workspace = workspaceWithReaderRole("setup-member", Membership.WorkspaceRole.MEMBER);
         connectActivitySource(workspace, ensureGitHubProvider());
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "private/hidden", 29L));
+        activate(new Connection(
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("THIDDEN", "Hidden team", null)));
+        activate(new Connection(
+                workspace.getId(),
+                IntegrationKind.OUTLINE,
+                new OutlineConfig("https://docs.example.test", "hidden-docs")));
         client.get()
                 .uri("/workspaces/{slug}/work-options", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(READER))
@@ -286,7 +318,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .doesNotHaveJsonPath();
     }
 
-    /** Get started reads both, so neither may refuse a member whom the other answers. */
+    /** These reads use the same membership check. */
     @Test
     void shouldAnswerTheSameReadersAsTheOnboardingReadWhenTheyDifferInMembership() {
         var workspace = createWorkspace(
@@ -297,14 +329,14 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         var outsider = persistUser("setup-readers-outsider");
 
-        assertThat(statuses(workspace, "mock-jwt-member-" + accountId(admin))).containsExactly(200, 200);
-        assertThat(statuses(workspace, "mock-jwt-member-" + accountId(member))).containsExactly(200, 200);
+        assertThat(statuses(workspace, "mock-jwt-member-" + accountId(admin))).containsExactly(200, 200, 200);
+        assertThat(statuses(workspace, "mock-jwt-member-" + accountId(member))).containsExactly(200, 200, 200);
         assertThat(statuses(workspace, "mock-jwt-member-" + accountId(outsider)))
-                .containsExactly(404, 404);
+                .containsExactly(404, 404, 404);
     }
 
     private List<Integer> statuses(Workspace workspace, String token) {
-        return Stream.of("/onboarding/me", "/setup")
+        return Stream.of("/onboarding/me", "/setup", "/work-options")
                 .map(path -> client.get()
                         .uri("/workspaces/{slug}" + path, workspace.getWorkspaceSlug())
                         .headers(headers -> headers.setBearerAuth(token))

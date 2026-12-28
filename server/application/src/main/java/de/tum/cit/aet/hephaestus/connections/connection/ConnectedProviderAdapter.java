@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -71,6 +72,13 @@ class ConnectedProviderAdapter implements ConnectedProvider {
         return connections.findViewsByWorkspaceId(workspaceId).stream()
                 .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
                         && connection.state() == ConnectionState.ACTIVE);
+    }
+
+    @Override
+    public Set<IntegrationKind> recordedKinds(long workspaceId) {
+        return connections.findViewsByWorkspaceId(workspaceId).stream()
+                .map(view -> view.kind())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
