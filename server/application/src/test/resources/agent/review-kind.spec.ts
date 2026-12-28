@@ -52,7 +52,13 @@ async function folder(t: TestContext, workflow = realReview) {
 			review: { digest: "a".repeat(64), files: { "workflow.ts": workflow } },
 			deadline: Date.now() + 30_000,
 			budget: null,
-			limits: { agentsAtOnce: 4, calls: 1000, modelCallsOfAgent: 40, answerBytes: 131_072 },
+			limits: {
+				agentsAtOnce: 4,
+				calls: 1000,
+				modelCallsOfAgent: 40,
+				answerBytes: 131_072,
+				contextTokens: 32_768,
+			},
 		}),
 	);
 	// Production Git captures record the checkout head alongside the immutable file inventory.

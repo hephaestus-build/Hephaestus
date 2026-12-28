@@ -35,6 +35,7 @@ const evidence = z.array(
 				line: z.number().int().positive(),
 				endLine: z.number().int().positive(),
 				label: z.string().optional(),
+				removed: z.literal(true).optional(),
 			}),
 		}),
 		z.object({ refused: z.string() }),

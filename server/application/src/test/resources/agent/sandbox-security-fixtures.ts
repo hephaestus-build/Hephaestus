@@ -98,7 +98,13 @@ export function stageSecurityReview(
 			},
 			deadline: Date.now() + 10 * 60_000,
 			budget: null,
-			limits: { agentsAtOnce: 1, calls: 10, modelCallsOfAgent: 40, answerBytes: 131_072 },
+			limits: {
+				agentsAtOnce: 1,
+				calls: 10,
+				modelCallsOfAgent: 40,
+				answerBytes: 131_072,
+				contextTokens: 32_768,
+			},
 		}),
 	);
 	write(

@@ -76,7 +76,6 @@ export function fixture(slug: string) {
 
 	const makeWork = ({ metadata, records, diff, parts }: Fixture) =>
 		createWork("scm.pull_request", "Sample change", practice.about, {
-			item: null,
 			primary: capture("metadata.json", {
 				basis: { other_fields: "CAPTURE" },
 				pr_number: 7,
