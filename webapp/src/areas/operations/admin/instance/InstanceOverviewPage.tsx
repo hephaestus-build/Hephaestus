@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
 
-import type { InstanceOverview } from "@/api/types.gen";
+import type { InstanceOverview, WorkspaceConnectionFault } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import {
 	OverviewAttention,
@@ -88,6 +88,12 @@ function serverFaults(overview: InstanceOverview) {
 		});
 	}
 	if (overview.refusedWorkspaces != null && overview.refusedWorkspaces > 0) {
+		const byService = new Map<string, WorkspaceConnectionFault[]>();
+		for (const connection of overview.refusedConnections ?? []) {
+			const group = byService.get(connection.kind) ?? [];
+			group.push(connection);
+			byService.set(connection.kind, group);
+		}
 		faults.push({
 			id: "connections",
 			title: count(
@@ -95,6 +101,32 @@ function serverFaults(overview: InstanceOverview) {
 				"workspace has a refused connection",
 				"workspaces have a refused connection",
 			),
+			detail: [...byService].map(([kind, connections]) => (
+				<span className="mt-1 block space-y-0.5" key={kind}>
+					<span className="font-medium">{getProviderLabel(kind)}</span>
+					{connections.map((connection) => (
+						<span className="block" key={connection.workspaceId}>
+							<InlineLink
+								render={
+									<Link
+										to="/admin/workspaces/$workspaceId"
+										params={{ workspaceId: String(connection.workspaceId) }}
+										hash={`connection-${kind}`}
+									/>
+								}
+							>
+								{connection.workspaceName}
+							</InlineLink>
+							{connection.since != null && (
+								<>
+									{" "}
+									· Reported <RelativeTime value={connection.since} />
+								</>
+							)}
+						</span>
+					))}
+				</span>
+			)),
 			action: (
 				<Button
 					size="sm"
@@ -102,33 +134,6 @@ function serverFaults(overview: InstanceOverview) {
 					render={<Link to="/admin/workspaces" search={{ health: "refused" }} />}
 				>
 					Show workspaces
-				</Button>
-			),
-		});
-	}
-	for (const connection of overview.refusedConnections ?? []) {
-		const provider = getProviderLabel(connection.kind);
-		faults.push({
-			id: `connection-${connection.workspaceId}-${connection.kind}`,
-			title: `${connection.workspaceName} · ${provider} refused the connection`,
-			detail: connection.since != null && (
-				<>
-					Reported <RelativeTime value={connection.since} />
-				</>
-			),
-			action: (
-				<Button
-					size="sm"
-					variant="outline"
-					render={
-						<Link
-							to="/admin/workspaces/$workspaceId"
-							params={{ workspaceId: String(connection.workspaceId) }}
-							hash="integrations"
-						/>
-					}
-				>
-					Open connection
 				</Button>
 			),
 		});
@@ -379,44 +384,30 @@ function OverviewFacts({
 					</ItemGroup>
 				</OverviewDecisions>
 			)}
-			{workspaceCount != null &&
-				activeWorkspaces != null &&
-				visibleMemberships != null &&
-				membershipsWithheld != null && (
-					<WorkspaceTotals
-						state={{
-							status: "ready",
-							workspaceCount,
-							activeWorkspaces,
-							visibleMemberships,
-							membershipsWithheld,
-						}}
-					/>
-				)}
 			<OverviewStatus
 				rows={[
 					{
 						id: "release",
-						label: <InlineLink render={<Link to="/admin" hash="release" />}>Version</InlineLink>,
+						label: "Release",
+						link: <Link to="/admin" hash="release" />,
 						value: overview.release?.running.version ?? "Could not check",
 					},
 					{
 						id: "configuration",
-						label: (
-							<InlineLink render={<Link to="/admin" hash="configuration" />}>
-								Configuration
-							</InlineLink>
-						),
+						label: "Configuration readiness",
+						link: <Link to="/admin" hash="configuration" />,
 						value: configuration == null ? unchecked : configurationStatus,
 					},
 					{
 						id: "sign-in",
-						label: <InlineLink render={<Link to="/admin/settings/sign-in" />}>Sign-in</InlineLink>,
+						label: "Sign-in",
+						link: <Link to="/admin/settings/sign-in" />,
 						value: signInStatus,
 					},
 					{
 						id: "models",
-						label: <InlineLink render={<Link to="/admin/models" />}>Shared AI models</InlineLink>,
+						label: "Shared AI models",
+						link: <Link to="/admin/models" />,
 						value:
 							models == null ? (
 								"Could not check"
@@ -435,13 +426,26 @@ function OverviewFacts({
 					},
 					{
 						id: "email",
-						label: (
-							<InlineLink render={<Link to="/admin/settings" hash="email" />}>Email</InlineLink>
-						),
+						label: "Email",
+						link: <Link to="/admin/settings" hash="email" />,
 						value: email == null ? unchecked : emailStatus,
 					},
 				]}
 			/>
+			{workspaceCount != null &&
+				activeWorkspaces != null &&
+				visibleMemberships != null &&
+				membershipsWithheld != null && (
+					<WorkspaceTotals
+						state={{
+							status: "ready",
+							workspaceCount,
+							activeWorkspaces,
+							visibleMemberships,
+							membershipsWithheld,
+						}}
+					/>
+				)}
 			{recentActivity != null && (
 				<RecentAuthActivityCard state={{ status: "ready", events: recentActivity }} />
 			)}

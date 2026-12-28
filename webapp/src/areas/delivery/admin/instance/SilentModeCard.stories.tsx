@@ -50,6 +50,10 @@ export const Released = meta.story({
 export const Engaged = meta.story({
 	args: { silentMode: engaged },
 	play: async ({ args, canvas }) => {
+		await expect(canvas.getByRole("link", { name: /how to verify silent mode/iu })).toHaveAttribute(
+			"href",
+			expect.stringContaining("/admin/silent-deployment#prove-silence"),
+		);
 		await userEvent.click(canvas.getByRole("button", { name: /turn off silent mode/iu }));
 		const confirm = await screen.findByRole("button", { name: /^turn off silent mode$/iu });
 		await userEvent.type(screen.getByLabelText(/to confirm/iu), "nope");

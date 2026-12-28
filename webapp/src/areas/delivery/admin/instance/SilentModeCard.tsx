@@ -3,6 +3,7 @@ import { type SubmitEvent, useState } from "react";
 
 import type { SilentMode } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -115,8 +116,8 @@ export function SilentModeCard({
 					}
 				/>
 				<CardDescription>
-					Silent mode holds back comments, Slack replies, and email. Reviews, feedback in
-					Hephaestus, and model costs continue.
+					Silent mode holds back comments, Slack replies, email, and automatic GitLab token rotation
+					and revocation. Reviews, sync, feedback in Hephaestus, and model costs continue.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-2">
@@ -157,6 +158,7 @@ export function SilentModeCard({
 						Turn on silent mode…
 					</Button>
 				)}
+				<DocLink doc="verifySilentMode">How to verify silent mode</DocLink>
 			</CardFooter>
 
 			<Dialog open={engageOpen} onOpenChange={setEngageOpen}>

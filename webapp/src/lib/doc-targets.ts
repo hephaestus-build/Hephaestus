@@ -43,6 +43,7 @@ export const DOC_TARGETS = {
 
 	// Sections of the two admin consoles.
 	failedEventReplay: { path: "admin/webhook-replay" },
+	verifySilentMode: { path: "admin/silent-deployment", anchor: "prove-silence" },
 	upgradeGuide: { path: "admin/upgrade" },
 	membersAiChoices: { path: "user/ai-models", anchor: "data-handling-and-ai-choices" },
 	modelSetup: { path: "admin/ai-providers", anchor: "1-the-staged-flow-and-why-it-is-staged" },

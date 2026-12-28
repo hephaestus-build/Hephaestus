@@ -58,10 +58,10 @@ export const RefusedConnection = meta.story({
 			"href",
 			"/admin/workspaces?health=refused",
 		);
-		await expect(canvas.getByText("Orbit Labs · Slack refused the connection")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Open connection" })).toHaveAttribute(
+		await expect(canvas.getByText("Slack", { exact: true })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Orbit Labs" })).toHaveAttribute(
 			"href",
-			"/admin/workspaces/1#integrations",
+			"/admin/workspaces/1#connection-SLACK",
 		);
 		await expect(canvas.getByRole("link", { name: "Harbour Course" })).toHaveAttribute(
 			"href",

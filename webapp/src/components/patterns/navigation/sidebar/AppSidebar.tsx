@@ -154,14 +154,19 @@ export function AppSidebar({
 			/>
 		);
 		sidebarContent = (
-			<WorkspaceEntries
-				entries={nonMemberEntries(administrationWorkspaceSlug)}
-				overviewNeedsAttention={overviewNeedsAttention}
-				adminEntries={workspaceAdminEntries({
-					workspaceSlug: administrationWorkspaceSlug,
-					isOwner: false,
-				})}
-			/>
+			<>
+				<SidebarGroup className="px-4 group-data-[collapsible=icon]:hidden">
+					<p className="text-xs text-muted-foreground">Instance admin access</p>
+				</SidebarGroup>
+				<WorkspaceEntries
+					entries={nonMemberEntries(administrationWorkspaceSlug)}
+					overviewNeedsAttention={overviewNeedsAttention}
+					adminEntries={workspaceAdminEntries({
+						workspaceSlug: administrationWorkspaceSlug,
+						isOwner: false,
+					})}
+				/>
+			</>
 		);
 	} else if (!workspacesLoading && administrationWorkspaceError !== undefined) {
 		// The page reads the same workspace and announces the failure as an alert. The sidebar only

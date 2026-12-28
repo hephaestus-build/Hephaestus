@@ -42,6 +42,14 @@ export const WithBudget = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByText("Theo Marsh")).toBeVisible();
 		await expect(canvas.getByText("Refused")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Manage Slack" })).toHaveAttribute(
+			"href",
+			"/w/orbit/integrations/slack",
+		);
+		await expect(canvas.getByRole("link", { name: "Manage Outline" })).toHaveAttribute(
+			"href",
+			"/w/orbit/integrations/outline",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Change budget" }));
 		await expect(args.onChangeBudget).toHaveBeenCalledWith(orbitDetails);
 	},

@@ -3,19 +3,21 @@ import { CircleCheck, CircleDashed, CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { AdminWorkspaceDetails } from "@/api/types.gen";
+import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import type { StatusDefs } from "@/components/patterns/status/status-def";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
+import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { adminWorkspaceStatus } from "./AdminWorkspacesTable";
 
@@ -76,6 +78,7 @@ export function AdminWorkspacePage({
 	const details = state.status === "ready" ? state.details : undefined;
 	const workspace = details?.workspace;
 	const canOpen = workspace !== undefined && workspace.status !== "PURGED";
+	const canOpenIntegrations = workspace?.status === "ACTIVE";
 	return (
 		<PageLayout width="focused">
 			<PageHeader
@@ -187,7 +190,7 @@ export function AdminWorkspacePage({
 						id="integrations"
 						title="Integrations"
 						actions={
-							canOpen ? (
+							canOpenIntegrations ? (
 								<Button
 									size="sm"
 									variant="outline"
@@ -207,21 +210,41 @@ export function AdminWorkspacePage({
 							<p className="text-sm text-muted-foreground">No integrations are connected.</p>
 						) : (
 							<DescriptionList>
-								{details.integrations.map((integration) => (
-									<DescriptionListRow
-										key={integration.kind}
-										label={getProviderLabel(integration.kind)}
-									>
-										<div className="flex flex-wrap items-center gap-2">
-											<StatusBadge def={integrationStatus(integration)} />
-											{integration.refused && integration.refusedSince != null && (
-												<span className="text-xs text-muted-foreground">
-													Reported <RelativeTime value={integration.refusedSince} />
-												</span>
-											)}
-										</div>
-									</DescriptionListRow>
-								))}
+								{details.integrations.map((integration) => {
+									const provider = getProviderLabel(integration.kind);
+									const Icon = getProviderIcon(integration.kind);
+									const to = definitionFor(DETAIL_ROUTE, integration.kind, undefined);
+									return (
+										<DescriptionListRow
+											key={integration.kind}
+											id={`connection-${integration.kind}`}
+											className="scroll-mt-20"
+											label={provider}
+											icon={<Icon aria-hidden />}
+										>
+											<div className="flex flex-wrap items-center gap-2">
+												<StatusBadge def={integrationStatus(integration)} />
+												{integration.refused && integration.refusedSince != null && (
+													<span className="text-xs text-muted-foreground">
+														Reported <RelativeTime value={integration.refusedSince} />
+													</span>
+												)}
+												{to !== undefined && canOpenIntegrations && (
+													<InlineLink
+														render={
+															<Link
+																to={to}
+																params={{ workspaceSlug: details.workspace.workspaceSlug }}
+															/>
+														}
+													>
+														Manage {provider}
+													</InlineLink>
+												)}
+											</div>
+										</DescriptionListRow>
+									);
+								})}
 								<DescriptionListRow label="Last successful sync">
 									{details.lastSuccessfulSyncAt == null ? (
 										"None recorded"

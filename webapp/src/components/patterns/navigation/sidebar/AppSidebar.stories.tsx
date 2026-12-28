@@ -213,6 +213,7 @@ export const InstanceAdminInWorkspace = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Tidal Works administration")).toBeVisible();
+		await expect(canvas.getByText("Instance admin access")).toBeVisible();
 		await expect(entriesOf(canvas, "Workspace")).toEqual(["Practices", "People"]);
 		await expect(entriesOf(canvas, "Admin")).toEqual(ADMIN_ENTRIES);
 		await expect(canvas.getByRole("link", { name: "People" })).toHaveAttribute(
