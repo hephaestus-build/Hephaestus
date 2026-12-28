@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798476518038-1" author="hephaestus">
+        <comment>Whether the workspace admins may read a response: the answer, the rating and the note. The form that says so sets it. Each earlier response stays closed, because its form said that only the person sees it. The previous release does not name the column, so its responses stay closed too.</comment>
+        <addColumn tableName="feedback_response">
+            <column name="admins_may_read" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>
