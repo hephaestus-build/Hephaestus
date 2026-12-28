@@ -1,12 +1,22 @@
 import { HttpResponse, http } from "msw";
 
-import type { AdminWorkspaceDetails, WorkspaceMembership } from "@/api/types.gen";
+import { daysAgo, story } from "#screenshot-story";
+import type {
+	AdminAccountView,
+	AdminWorkspaceDetails,
+	LlmConnection,
+	LlmModel,
+	LoginProviderView,
+	ProductFeedbackDestinations,
+	WorkspaceMembership,
+} from "@/api/types.gen";
 import {
 	adminUsageReport,
 	usageReport,
 	withMonthTotals,
 } from "@/areas/ai-models/admin/usage/fixtures";
 import {
+	courseModel,
 	orbitDetails,
 	pilotServer,
 	pilotWorkspaces,
@@ -38,6 +48,66 @@ const workspaces: AdminWorkspaceDetails[] = pilotWorkspaces.map((workspace) => {
 
 const findWorkspace = (id: string | readonly string[] | undefined) =>
 	workspaces.find(({ workspace }) => String(workspace.id) === id);
+
+const createdAt = new Date(daysAgo(60));
+const modelConnection: LlmConnection = {
+	id: 1,
+	slug: "orbit-lab",
+	displayName: "Orbit Lab provider",
+	baseUrl: "https://models.orbit.example/v1",
+	apiProtocol: "openai-completions",
+	authMode: "BEARER",
+	enabled: true,
+	hasApiKey: true,
+	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+	createdAt,
+};
+const model: LlmModel = {
+	id: courseModel.id,
+	slug: "course-model",
+	displayName: courseModel.name,
+	connectionDisplayName: modelConnection.displayName,
+	connectionId: modelConnection.id,
+	createdAt,
+	dataHandlingTier: "IN_HOUSE",
+	limits: { contextWindow: 128_000, maxOutputTokens: 16_384, bounded: true },
+	enabled: true,
+	readiness: "READY",
+	grantedWorkspaceIds: [orbitDetails.workspace.id],
+	upstreamModelId: "course-model",
+	visibility: "GRANTED",
+};
+const signIn: LoginProviderView = {
+	registrationId: "orbit",
+	displayName: "Orbit sign-in",
+	type: "oidc",
+	baseUrl: "https://signin.orbit.example",
+	redirectUri: "https://app.orbit.example/login/oauth2/code/orbit",
+	scopes: "openid profile",
+	enabled: true,
+	createdAt,
+	updatedAt: createdAt,
+};
+const people = Object.values(story.people).map(({ id, name, login }): AdminAccountView => ({
+	id,
+	displayName: name,
+	primaryEmail: `${login}@orbit.example`,
+	appRole: id === story.people.ines.id ? "APP_ADMIN" : "USER",
+	status: "ACTIVE",
+}));
+const feedbackDestinations: ProductFeedbackDestinations = {
+	publicRepository: "orbit-labs/course-support",
+	dailyDraftLimit: 50,
+	paused: false,
+	noticeVersion: 1,
+	publicCheck: "INSTALLED",
+	privateCheck: "UNSET",
+	draftsToday: 0,
+	reportsToMove: 0,
+	reportIdsToMove: [],
+	needsAction: 0,
+};
+const emptyPage = { content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 };
 
 export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: boolean) {
 	if (!instanceAdmin) {
@@ -79,11 +149,58 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 				),
 			),
 		),
-		http.get("*/admin/workspaces/:id/owner-candidates", () =>
-			HttpResponse.json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 }),
+		http.get("*/admin/workspaces/:id/owner-candidates", () => HttpResponse.json(emptyPage)),
+		http.get("*/admin/users", () =>
+			HttpResponse.json({
+				...emptyPage,
+				content: people,
+				totalElements: people.length,
+				totalPages: 1,
+			}),
 		),
+		http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
+		http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
+		http.get("*/admin/provider-resource-cleanup", () => HttpResponse.json(emptyPage)),
+		http.get("*/admin/audit", () => HttpResponse.json({ content: [] })),
+		http.get("*/admin/audit/count", () => HttpResponse.json({ total: 0 })),
 		http.get("*/admin/config-audit", () => HttpResponse.json({ content: [] })),
 		http.get("*/admin/config-audit/count", () => HttpResponse.json({ total: 0 })),
+		http.get("*/admin/configuration-readiness", () => HttpResponse.json(pilotServer.configuration)),
+		http.get("*/admin/release", () => HttpResponse.json(pilotServer.release)),
+		http.get("*/admin/email/status", () => HttpResponse.json(pilotServer.email)),
+		http.get("*/admin/login-providers", () => HttpResponse.json([signIn])),
+		http.get("*/admin/llm/connections", () => HttpResponse.json([modelConnection])),
+		http.get("*/admin/llm/models", () => HttpResponse.json([model])),
+		http.get("*/admin/llm/settings", () =>
+			HttpResponse.json({ allowWorkspaceConnections: true, allowedEgressHosts: "" }),
+		),
+		http.get("*/admin/llm/new-workspace-budget", () =>
+			HttpResponse.json({ choice: "LIMIT", monthlyBudgetUsd: 50 }),
+		),
+		http.get("*/admin/product-feedback", () => HttpResponse.json(emptyPage)),
+		http.get("*/admin/product-feedback/needs-action", () =>
+			HttpResponse.json({ items: [], cleanups: [] }),
+		),
+		http.get("*/admin/product-feedback/destinations", () =>
+			HttpResponse.json(feedbackDestinations),
+		),
+		http.get("*/admin/settings/operator", () =>
+			HttpResponse.json({ name: "Orbit Teaching Lab", notEmployer: true, etag: '"1"' }),
+		),
+		http.get("*/admin/settings/public-address", () =>
+			HttpResponse.json({
+				configuredAddress: "https://app.orbit.example",
+				storedAddress: "https://app.orbit.example",
+				state: "ALLOWED",
+				etag: '"1"',
+			}),
+		),
+		http.get("*/admin/settings/public-activity", () =>
+			HttpResponse.json({ allowed: true, etag: '"1"' }),
+		),
+		http.get("*/admin/settings/public-usage", () =>
+			HttpResponse.json({ allowed: false, withdrawals: [] }),
+		),
 		http.get("*/admin/settings/silent-mode", () => HttpResponse.json(silentModeOff)),
 		http.get("*/admin/restore-barrier", () =>
 			HttpResponse.json({

@@ -64,6 +64,8 @@ if (orbit === undefined) {
 	throw new Error("The scenario needs Orbit Labs.");
 }
 
+export const courseModel = { id: 21, name: "Course model" };
+
 export const orbitDetails: AdminWorkspaceDetails = {
 	workspace: orbit,
 	month: "2026-10",
@@ -84,7 +86,7 @@ export const orbitDetails: AdminWorkspaceDetails = {
 		ownProviderInUse: false,
 		events: 18,
 	},
-	sharedModels: [{ id: 21, name: "Course model" }],
+	sharedModels: [courseModel],
 	integrations: [
 		{ kind: "GITHUB", state: "ACTIVE", problems: [], refused: false },
 		{ kind: "SLACK", state: "ACTIVE", problems: ["CREDENTIAL_REFUSED"], refused: true },
