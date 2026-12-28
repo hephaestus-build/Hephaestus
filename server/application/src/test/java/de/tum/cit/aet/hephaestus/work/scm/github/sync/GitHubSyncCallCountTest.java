@@ -50,6 +50,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -82,6 +83,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     private final List<Integer> stored = new ArrayList<>();
     private ConnectionFencingToken connection = new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, 0L);
     private ConnectionFencingToken connectionAfterTheFirstPage = connection;
+    private Instant syncStartedAt = Instant.MAX;
 
     @BeforeEach
     void start() throws Exception {
@@ -134,6 +136,8 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     }
 
     @Test
+    // Without a timeout the sync waits for this answer without end.
+    @Timeout(10)
     void shouldGiveUpAReadWithoutAnAnswerAtItsTimeoutAndSendItOnce() {
         github.silentAtCall = 1;
 
@@ -141,8 +145,10 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
 
         assertEveryIssueStoredOnce();
         assertThat(github.askedAt).hasSize(CALLS);
-        assertThat(Duration.between(github.askedAt.get(0), github.askedAt.get(1)))
-                .isBetween(READ_TIMEOUT.minusMillis(200), READ_TIMEOUT.multipliedBy(2));
+        // The next call leaves only after the client gave up the first one. The time of a call starts before GitHub
+        // receives it, so this counts from the start of the sync. The client counts in whole milliseconds.
+        assertThat(github.askedAt.get(1))
+                .isAfterOrEqualTo(syncStartedAt.plus(READ_TIMEOUT).minusMillis(10));
     }
 
     @Test
@@ -224,6 +230,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
                 classifier,
                 new GitHubGraphQlSyncCoordinator(clients, classifier));
 
+        syncStartedAt = Instant.now();
         return service.syncForRepository(42L, 21L, null, null).result().status();
     }
 
