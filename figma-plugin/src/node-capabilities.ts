@@ -65,7 +65,7 @@ export function readBoard(page: Page, fileName: string): StoredBoard {
 	return stored.fileName === fileName ? { key: stored.key } : { copyOf: stored.fileName };
 }
 
-function storedBoard(page: Page) {
+function storedBoard(page: Page): { key: string; fileName: string } | undefined {
 	let value: string | undefined;
 	try {
 		value = page.getSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY);
