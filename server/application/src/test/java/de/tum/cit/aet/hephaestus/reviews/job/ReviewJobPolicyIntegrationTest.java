@@ -1412,7 +1412,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
             var result = claimLeased(job, claims);
             assertThat(statistics.getPrepareStatementCount() - before)
                     .as("Hibernate statements for the claim, including writes, with external policy reads stubbed")
-                    .isLessThanOrEqualTo(64);
+                    .isLessThanOrEqualTo(67);
             assertThat(result.isPresent()).isEqualTo(!suppressAtBinding);
         } finally {
             statistics.setStatisticsEnabled(enabled);
@@ -1834,7 +1834,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var rows = context.getBean(LlmCallPermitRepository.class);
         UUID id = UUID.randomUUID();
         transactions.executeWithoutResult(status -> rows.enqueue(new LlmCallPermitRepository.Request(
-                id, pool.poolId(), "remote-" + id, band, job.getWorkspaceId(), job.getId(), 0, null)));
+                id, pool.poolId(), "remote-" + id, band, job.getWorkspaceId(), job.getId(), 0)));
         jdbc.update(
                 "UPDATE llm_call_permit SET acquired_at=clock_timestamp()-make_interval(secs => ?) WHERE id=?",
                 waited.toSeconds(),

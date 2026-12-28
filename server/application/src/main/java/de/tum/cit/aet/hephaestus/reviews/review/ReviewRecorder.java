@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Clock;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -111,6 +112,7 @@ class ReviewRecorder {
                 .createdAt(now)
                 .checks(plan.checks())
                 .build());
+        var people = new LinkedHashSet<Holder>();
         for (var selected : planned) {
             var practice = selected.practice();
             var version = selected.version();
@@ -125,13 +127,9 @@ class ReviewRecorder {
                     .build());
             // A practice of the item itself has its one pair from the start; a scan lists its file pairs later.
             if (selected.level() == PracticeLevel.ITEM) {
-                if (!selected.roles().isEmpty()) {
-                    memberships.freezePeople(
-                            request.workspaceId(),
-                            review.getId(),
-                            selected.version().definition().path("about").asString(),
-                            selected.roles().toArray(Long[]::new));
-                }
+                for (long account : selected.roles())
+                    people.add(new Holder(
+                            selected.version().definition().path("about").asString(), account));
                 var reason = selected.reason();
                 memberships.save(ReviewItem.builder()
                         .workspaceId(request.workspaceId())
@@ -149,6 +147,12 @@ class ReviewRecorder {
             }
             if (selected.reason() != null) assignment.withhold(selected.reason());
         }
+        if (!people.isEmpty())
+            memberships.freezePeople(
+                    request.workspaceId(),
+                    review.getId(),
+                    people.stream().map(Holder::role).toArray(String[]::new),
+                    people.stream().map(Holder::account).toArray(Long[]::new));
         if (request.kind().checksOneItem()
                 && memberships
                         .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
@@ -159,4 +163,6 @@ class ReviewRecorder {
         } else events.publishEvent(new ReviewRequested(review.getId(), request.workspaceId()));
         return review.getId();
     }
+
+    private record Holder(String role, long account) {}
 }

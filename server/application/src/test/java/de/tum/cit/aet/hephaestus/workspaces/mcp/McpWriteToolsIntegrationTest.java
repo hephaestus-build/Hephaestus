@@ -642,7 +642,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("STANDARD");
         assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
                         .path("files")
-                        .path("workflow/prompts/check.ts")
+                        .path("prompts/check.ts")
                         .asString())
                 .isEqualTo("// Read all.");
 
@@ -650,7 +650,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(currentVersion("mcp-package")).isEqualTo(standard);
         assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
                         .path("files")
-                        .has("workflow/prompts/check.ts"))
+                        .has("prompts/check.ts"))
                 .isFalse();
     }
 

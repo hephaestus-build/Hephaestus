@@ -98,7 +98,9 @@ public class ResultAdmissionWriter {
                                 .toList();
                 if (prior.size() != group.size() || !prior.containsAll(group))
                     throw conflict("The admitted body cannot change.");
-                rows.forEach(row -> admitted.add(row.getId()));
+                for (var candidate : group)
+                    for (var row : rows)
+                        if (Objects.equals(row.getDeveloperId(), candidate.developerId())) admitted.add(row.getId());
                 continue;
             }
             if (member.getState() == ReviewItemState.WITHHELD) {

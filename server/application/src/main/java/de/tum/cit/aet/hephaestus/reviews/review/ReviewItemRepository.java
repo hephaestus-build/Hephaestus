@@ -39,10 +39,11 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     @Modifying
     @Query(value = """
         INSERT INTO review_person(workspace_id,review_id,account_id,role)
-        SELECT :workspaceId,:reviewId,a,:role FROM unnest(CAST(:accounts AS bigint[])) a
+        SELECT :workspaceId,:reviewId,a.account,a.role
+        FROM unnest(CAST(:roles AS varchar[]),CAST(:accounts AS bigint[])) a(role,account)
         ON CONFLICT DO NOTHING
         """, nativeQuery = true)
-    void freezePeople(long workspaceId, UUID reviewId, String role, Long[] accounts);
+    void freezePeople(long workspaceId, UUID reviewId, String[] roles, Long[] accounts);
 
     String PEOPLE = """
         FROM review_practice p JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.id=p.practice_version_id
@@ -326,8 +327,8 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     List<Long> executablePracticeIds(long workspaceId, UUID reviewId, long itemId);
 
     /**
-     * The practices that a queued or running review of the item lists and has not admitted yet, with that review. A
-     * saved result stays the earlier review's until it seals.
+     * The practices that a queued or running review of the item still has to check, with that review. A
+     * saved result stands at once, so a later occasion need not wait for its review to end.
      */
     @Query(value = """
         SELECT m.practice_id AS practiceId, r.id AS reviewId, r.status AS status, r.origin AS origin,

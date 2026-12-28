@@ -457,7 +457,7 @@ public class ReviewJobClaimService {
         return new ClaimResult(job, fence, model, itemKind);
     }
 
-    /* Whether the review may start, without a lock; null when the team AI rule could not be read. */
+    /** Whether the review may start, without a lock; null when the team AI rule could not be read. */
     private ReviewPermission.@Nullable Decision mayStart(ReviewJob job) {
         try {
             return permission.askBeforeClaim(job.run());
@@ -477,7 +477,7 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    /*
+    /**
      * The review was cancelled or has ended, and its cancellation has not reached this job, for example after a
      * restart. Left queued, the job would come first in every poll and never run.
      */
@@ -490,7 +490,7 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    /* Claims an attempt that makes no model call: it withholds what its review still has open, with this cause. */
+    /** Claims an attempt that makes no model call: it withholds what its review still has open, with this cause. */
     private ClaimAttempt claimToWithhold(
             ReviewJob job, AgentRunFence fence, List<ReviewAssignmentSnapshot> assigned, CompositionStop cause) {
         String itemKind = assigned.getFirst().item().kind().value();
@@ -567,7 +567,7 @@ public class ReviewJobClaimService {
         return ClaimOutcome.BUDGET_HELD;
     }
 
-    /* A budget that nobody chose names who chooses it: an instance admin for shared models, else a workspace admin. */
+    /** A budget that nobody chose names who chooses it: an instance admin for shared models, else a workspace admin. */
     private static String cancelledOverBudget(LlmBudgetBlockReason blockReason, @Nullable ModelRoute route) {
         String age = BUDGET_HOLD_MAX_JOB_AGE.toDays() + " days old.";
         if (blockReason == LlmBudgetBlockReason.NOT_CHOSEN)
@@ -586,7 +586,7 @@ public class ReviewJobClaimService {
         };
     }
 
-    /* Cancels a job that the AI choice of a person of the review does not allow. */
+    /** Cancels a job that the AI choice of a person of the review does not allow. */
     private TerminalClaim refuseMemberAi(ReviewJob job) {
         job.cancel(
                 ReviewJobCancellationReason.MEMBER_AI_DECLINED,
@@ -617,7 +617,7 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    /*
+    /**
      * Only the member who asked reads a private review, and only while they are a member: nobody would read this one.
      */
     private TerminalClaim cancelLeft(ReviewJob job) {
@@ -630,7 +630,7 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    /* Nothing was erased: the release cannot tell whom a source of the job names, so no model may read it. */
+    /** Nothing was erased: the release cannot tell whom a source of the job names, so no model may read it. */
     private TerminalClaim cancelUnattributed(ReviewJob job) {
         job.cancel(
                 ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN,

@@ -416,7 +416,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             W + "/practices/reviews/results/{resultId}",
                             W + "/practices/reviews/problems/{problemId}",
                             W + "/practices/reviews/{reviewId}/calls",
-                            W + "/practices/reviews/{reviewId}/calls/{stepId}",
+                            W + "/practices/reviews/{reviewId}/calls/{callId}",
                             W + "/practice-trials/{trialId}",
                             W + "/practice-trials/comparisons/{comparisonId}"));
 
@@ -1367,7 +1367,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             long workspaceId) {
         /** The ids that the plain member's own review, the twin, fills instead. */
         static final Set<String> TWIN_NAMES =
-                Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId", "stepId");
+                Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId", "callId");
 
         /** A value of the seeded type for every name the seed fills, for the inventory, which seeds nothing. */
         static final Map<String, String> SAMPLE = sample();
@@ -1381,7 +1381,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "resultId",
                     "problemId",
                     "feedbackId",
-                    "stepId",
+                    "callId",
                     "teamProjectId",
                     "teamId",
                     "trialId",
@@ -1528,7 +1528,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                                         twinResult))
                                 .toString(),
                 "feedbackId", twinFeedback.toString(),
-                "stepId", step(twinResult, "read", PERSONAL),
+                "callId", step(twinResult, "read", PERSONAL),
                 "itemId", Long.toString(Objects.requireNonNull(other.item().getId())));
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
@@ -1620,7 +1620,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("problemId", teams.problemOf(teamResult).toString());
         shared.put("feedbackId", teamFeedback.toString());
         // The path carries the marker too, so the list has a control. It holds no contents.
-        shared.put("stepId", step(teamResult, "read-" + TEAM, TEAM));
+        shared.put("callId", step(teamResult, "read-" + TEAM, TEAM));
         shared.put("itemId", Long.toString(item));
         shared.put("url", workUrl);
         shared.put("teamProjectId", team.toString());

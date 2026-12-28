@@ -1071,7 +1071,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         privateMemberships.saveAndFlush(member);
         UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), 0, privateRecoveryWork());
         Practice sibling = withPrivateRecoverySibling(jobId);
-        pinScriptAssignments(jobId);
+        pinScriptAssignments(jobId, accountId);
         Result carded = admitPrivateNegative(jobId, practice, accountId);
         Result open = admitPrivateNegative(jobId, sibling, accountId);
         acceptPublicReview(jobId);
@@ -1693,7 +1693,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         var job = jobRepository.findById(id).orElseThrow();
         jdbc.update("UPDATE review SET status='RUNNING' WHERE id=?", job.getReviewId());
         int limit = agentRuns.capacity().reviewRetries();
-        spentBeforeItWasLost(id, lastTry ? limit : Math.max(0, limit - 1));
+        jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", lastTry ? limit : limit - 1, runOf(id));
+        spentBeforeItWasLost(id, 2);
         markForSwitch();
         assertThat(engineOf(id)).isEqualTo("before-steps");
         expireLeasesOf("dead");
@@ -2189,7 +2190,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private void pinScriptAssignments(UUID jobId) {
+    private void pinScriptAssignments(UUID jobId, long person) {
         transactionTemplate.executeWithoutResult(status -> {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
             var binding = modelAssignmentRepository
@@ -2207,7 +2208,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)),
                     workspace.getId(),
                     job.getReviewId());
-            freezeAuthor(job, developer.getId());
+            freezeAuthor(job, person);
         });
     }
 

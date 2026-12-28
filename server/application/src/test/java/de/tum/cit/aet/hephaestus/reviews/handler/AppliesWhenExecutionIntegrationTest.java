@@ -147,6 +147,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     private static final String OTHERWISE = "The change touches no Swift file.";
@@ -615,17 +617,28 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())));
     }
 
-    /** A mirror that a sync left unfinished shows no comments, which is no proof that nobody commented. */
-    @ParameterizedTest
-    @CsvSource({"GITHUB,false", "GITHUB,", "GITLAB,false", "GITLAB,"})
-    void shouldStopWithItsReasonInsteadOfDoesNotApplyWhenTheDiscussionWasNotReadWhole(
-            IdentityProviderType providerType, @Nullable Boolean whole) {
-        var definition = bundled.catalog().practices().stream()
+    /** The bundled practice about review comments, without the diff: the item of these tests has no repository. */
+    private PracticeDefinition discussionPractice() {
+        var bundledDefinition = bundled.catalog().practices().stream()
                 .filter(p -> p.slug().equals("engaging-with-inline-review-comments"))
                 .findFirst()
                 .orElseThrow()
                 .definition()
                 .definition();
+        ObjectNode definition = mapper.valueToTree(bundledDefinition);
+        var sources = (ArrayNode) definition.path("reads").path("sources");
+        int all = sources.size();
+        sources.removeIf(read -> read.path("source").asString().equals(PullRequestContentSource.DIFF.value()));
+        assertThat(sources).hasSize(all - 1);
+        return mapper.treeToValue(definition, PracticeDefinition.class);
+    }
+
+    /** A mirror that a sync left unfinished shows no comments, which is no proof that nobody commented. */
+    @ParameterizedTest
+    @CsvSource({"GITHUB,false", "GITHUB,", "GITLAB,false", "GITLAB,"})
+    void shouldStopWithItsReasonInsteadOfDoesNotApplyWhenTheDiscussionWasNotReadWhole(
+            IdentityProviderType providerType, @Nullable Boolean whole) {
+        var definition = discussionPractice();
         var pending = pendingScm(definition, providerType, whole);
         var job = jobs.findById(pending.jobId()).orElseThrow();
         var handler = bundledHandler(job, false);
@@ -647,7 +660,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         pending.scenario().practice().getId())
                 .orElseThrow();
         assertThat(practice.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
-        assertThat(practice.getReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED.name());
+        assertThat(practice.getReason()).isEqualTo(ReviewStopReason.EVIDENCE_NOT_READ.name());
         var manifest = Objects.requireNonNull(mapper.treeToValue(
                 Objects.requireNonNull(job.getCapture()).path("manifest"), JobFolderIndex.Retained.class));
         var kinds = Set.of(
@@ -677,12 +690,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     @CsvSource({"GITHUB,false", "GITHUB,true", "GITLAB,false", "GITLAB,true"})
     void shouldEvaluateTheBundledCommentPracticeThroughCapture(
             IdentityProviderType providerType, boolean inlineCommentPresent) {
-        var definition = bundled.catalog().practices().stream()
-                .filter(p -> p.slug().equals("engaging-with-inline-review-comments"))
-                .findFirst()
-                .orElseThrow()
-                .definition()
-                .definition();
+        var definition = discussionPractice();
         var pending = pendingScm(definition, providerType, true);
         // A GitLab discussion needs proof that the mirror stored every note.
         if (providerType == IdentityProviderType.GITLAB)
