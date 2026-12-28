@@ -62,7 +62,7 @@ export function WorkspaceCapabilitiesSettings({
 	practicesEnabled,
 }: WorkspaceCapabilitiesSettingsProps) {
 	const reviews = practicesEnabled ? CAPABILITY_STATUS.ENABLED : CAPABILITY_STATUS.DISABLED;
-	const repositories = integrationDetail(provider).repositorySettings === true;
+	const service = integrationDetail(provider);
 	const activity = (
 		<InlineLink
 			tone="prose"
@@ -86,7 +86,7 @@ export function WorkspaceCapabilitiesSettings({
 					status={<StatusBadge def={CAPABILITY_STATUS.AVAILABLE} />}
 					description={CAPABILITY_STATUS.AVAILABLE.description}
 				>
-					{repositories ? (
+					{service.repositorySettings === true ? (
 						<div className="mt-1 grid gap-2 text-sm text-muted-foreground">
 							<div>
 								Show or hide members in{" "}
@@ -96,7 +96,7 @@ export function WorkspaceCapabilitiesSettings({
 								>
 									Members
 								</InlineLink>
-								, and teams or repositories in{" "}
+								, and teams or {service.resource.many} in{" "}
 								<InlineLink
 									tone="prose"
 									render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
