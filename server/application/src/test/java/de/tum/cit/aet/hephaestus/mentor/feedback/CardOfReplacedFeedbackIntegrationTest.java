@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
@@ -15,21 +17,28 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackServic
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -72,6 +81,15 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
 
     @Autowired
     SqlStatementCounter statements;
+
+    @Autowired
+    SqlRequestTrace homeRequests;
+
+    @Autowired
+    ReviewIntegrationData homeReviews;
+
+    @Autowired
+    PracticeModelTestFixtures homeFixtures;
 
     @Autowired
     FeedbackSupersession supersession;
@@ -275,9 +293,10 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(initial.path("open").asBoolean()).isTrue();
         assertThat(initial.path("isNew").asBoolean()).isTrue();
 
-        when(recipientWork.read(anyLong(), anyLong(), anyCollection()))
-                .thenAnswer(call -> new RecipientWork.Facts(
-                        Set.copyOf(call.<Collection<Long>>getArgument(2)), Map.of(itemId, AT.plusSeconds(60))));
+        doAnswer(call -> new RecipientWork.Facts(
+                        Set.copyOf(call.<Collection<Long>>getArgument(2)), Map.of(itemId, AT.plusSeconds(60))))
+                .when(recipientWork)
+                .read(anyLong(), anyLong(), anyCollection());
         var finished = homeFeedback(feedbackId);
         assertThat(finished.path("open").asBoolean()).isFalse();
         assertThat(finished.path("isNew").asBoolean()).isTrue();
@@ -361,8 +380,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     void shouldHideTheCardWhenItsRecipientLosesCurrentAccessToTheWork() {
         var id = unreadWithAPostedCopy();
         assertThat(homeFeedback(id).isMissingNode()).isFalse();
-        when(recipientWork.read(anyLong(), anyLong(), anyCollection()))
-                .thenReturn(new RecipientWork.Facts(Set.of(), Map.of()));
+        doReturn(new RecipientWork.Facts(Set.of(), Map.of()))
+                .when(recipientWork)
+                .read(anyLong(), anyLong(), anyCollection());
         assertThat(homeActivity().path("hasNew").asBoolean()).isFalse();
         assertThat(homeFeedback(id).isMissingNode()).isTrue();
         readStatus(id).isNotFound();
@@ -374,6 +394,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     @Test
     void shouldStopUndeliveredPracticeFeedbackWhenThePersonSwitchesOffAi() {
         var id = unreadWithAPostedCopy();
+        markSeen(List.of(feedbackId)).isNoContent();
         assertThat(homeFeedback(id).path("isNew").asBoolean()).isTrue();
         jdbc.update("UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", developerId);
 
@@ -385,6 +406,58 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         var piece = feedback.findById(id).orElseThrow();
         assertThat(piece.getSeenAt()).isNull();
         assertThat(piece.getDeliveredAt()).isNull();
+    }
+
+    @Test
+    void shouldPageFiveHundredFeedbackAcrossTwentyWorkspacesWithinTheStatementBudget() {
+        var kind = new ItemKind("docs.document");
+        var definition = DefinitionTestFixtures.definition(kind, "Explain the change", "Name why it changed.", null);
+        var own = homeReviews.scenario(kind, definition);
+        long person = Objects.requireNonNull(own.account().getId());
+        var at = Instant.now().minusSeconds(1_000);
+        for (int space = 0; space < 20; space++) {
+            var scenario = space == 0 ? own : homeReviews.scenario(kind, definition);
+            if (space != 0)
+                workspaceMembershipService.createMembership(scenario.workspace(), person, WorkspaceRole.MEMBER);
+            var scoped = new ReviewIntegrationData.Scenario(
+                    scenario.workspace(), own.account(), scenario.practice(), scenario.item());
+            for (int card = 0; card < 25; card++) {
+                var work = homeReviews.onOtherWork(scoped);
+                var time = at.plusSeconds(space * 25L + card);
+                var result = homeReviews.result(work, ResultOutcome.NOT_MET, time);
+                homeFixtures.feedback(
+                        result, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Name what changed.", time);
+            }
+        }
+
+        var first = homeRequests.measure(client, http -> homeRead(http, "/user/home/feedback?size=1000", person));
+        var firstPage = first.value().path("page");
+        assertThat(first.value().path("unavailable")).isEmpty();
+        assertThat(firstPage.path("content")).hasSize(100);
+        assertThat(first.statements()).isLessThanOrEqualTo(580);
+        var cursor = firstPage.path("nextCursor").asString();
+        assertThat(cursor).isNotBlank();
+        var second = homeRequests.measure(
+                client, http -> homeRead(http, "/user/home/feedback?size=100&cursor=" + cursor, person));
+        assertThat(second.value().path("page").path("content"))
+                .hasSize(100)
+                .doesNotContainAnyElementsOf(firstPage.path("content"));
+        assertThat(second.statements()).isLessThanOrEqualTo(580);
+
+        var activity = homeRequests.measure(client, http -> homeRead(http, "/user/home/activity", person));
+        assertThat(activity.value().path("hasNew").asBoolean()).isTrue();
+        assertThat(activity.value().path("unavailable")).isEmpty();
+        assertThat(activity.sql()).anyMatch(statement -> statement.contains("f.seen_at IS NULL"));
+        assertThat(activity.statements()).isLessThanOrEqualTo(50);
+    }
+
+    private JsonNode homeRead(WebTestClient http, String path, long person) {
+        return json(http.get()
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + person))
+                .exchange()
+                .expectStatus()
+                .isOk());
     }
 
     private JsonNode homeFeedback(UUID id) {

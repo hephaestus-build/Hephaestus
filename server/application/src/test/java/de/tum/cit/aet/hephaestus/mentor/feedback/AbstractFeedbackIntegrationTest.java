@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
@@ -31,21 +34,23 @@ import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -53,8 +58,8 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @MockitoBean
-    protected de.tum.cit.aet.hephaestus.work.spi.RecipientWork recipientWork;
+    @Autowired
+    protected RecipientWork recipientWork;
 
     @MockitoSpyBean
     protected ProductItemQuery productItems;
@@ -121,12 +126,9 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         workspace = createWorkspace("feedback-tests", "Feedback tests", "feedback-org", AccountType.ORG, owner);
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
         // These delivery fixtures index synthetic work without a provider repository.
-        org.mockito.Mockito.when(recipientWork.read(
-                        org.mockito.ArgumentMatchers.eq(workspace.getId()),
-                        org.mockito.ArgumentMatchers.anyLong(),
-                        org.mockito.ArgumentMatchers.anyCollection()))
-                .thenAnswer(call -> new de.tum.cit.aet.hephaestus.work.spi.RecipientWork.Facts(
-                        java.util.Set.copyOf(call.<java.util.Collection<Long>>getArgument(2)), java.util.Map.of()));
+        doAnswer(call -> new RecipientWork.Facts(Set.copyOf(call.<Collection<Long>>getArgument(2)), Map.of()))
+                .when(recipientWork)
+                .read(eq(workspace.getId()), anyLong(), anyCollection());
         long fixtureItemId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
                         + " (?,'scm.pull_request',42,?) RETURNING id",

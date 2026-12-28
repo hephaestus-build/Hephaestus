@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -19,10 +20,13 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -74,6 +78,14 @@ public class SharedTestDoubles {
     @Bean
     static SqlStatementCounter sqlStatementCounter() {
         return new SqlStatementCounter();
+    }
+
+    /** Delivery fixtures without a provider repository can supply its answer. Other reads check the real proof. */
+    @Bean
+    @Primary
+    @ConditionalOnServerRole
+    RecipientWork testRecipientWork(@Qualifier("recipientWorkQuery") RecipientWork current) {
+        return mock(RecipientWork.class, MockReset.after().defaultAnswer(delegatesTo(current)));
     }
 
     @Bean
