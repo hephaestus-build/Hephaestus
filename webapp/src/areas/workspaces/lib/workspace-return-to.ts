@@ -2,8 +2,8 @@ import { safeReturnTo } from "@/runtime/auth/return-to";
 
 /**
  * Where a page that the reader passes through, such as the AI choice page or the example, leads
- * back to: a page of this workspace, including after URL path normalization, and never the page
- * itself. Anything else is the workspace's home.
+ * back to: Home or a page of this workspace, including after URL path normalization, and never
+ * the page itself. Anything else is the workspace's home.
  */
 export function workspaceReturnTo(
 	value: string | undefined,
@@ -17,6 +17,9 @@ export function workspaceReturnTo(
 		pathname = decodeURIComponent(url.pathname);
 	} catch {
 		return base;
+	}
+	if (pathname === "/home") {
+		return `/home${url.search}${url.hash}`;
 	}
 	const workspacePath = `/w/${workspaceSlug}`;
 	if (
