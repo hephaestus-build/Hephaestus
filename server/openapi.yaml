@@ -34760,6 +34760,18 @@ components:
       properties:
         audience:
           $ref: "#/components/schemas/PlanAudience"
+        draftEndsOn:
+          type: string
+          description: "The end date in the draft, when set"
+          example: 2027-02-14
+        draftMilestones:
+          type: integer
+          format: int32
+          description: The number of milestones in the draft
+        draftStartsOn:
+          type: string
+          description: "The start date in the draft, when set"
+          example: 2027-01-04
         id:
           type: string
           format: uuid

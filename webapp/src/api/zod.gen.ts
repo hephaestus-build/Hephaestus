@@ -3693,6 +3693,13 @@ export const zPlanAudience = z.enum(["WORKSPACE", "NAMED_PEOPLE"]);
 
 export const zMentoringPlanSummary = z.object({
 	audience: zPlanAudience,
+	draftEndsOn: z.string().optional(),
+	draftMilestones: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	draftStartsOn: z.string().optional(),
 	id: z.uuid(),
 	name: z.string().optional(),
 	status: zMentoringPlanStatus,

@@ -10447,6 +10447,21 @@ export const MentoringPlanSummarySchema = {
 		audience: {
 			$ref: "#/components/schemas/PlanAudience",
 		},
+		draftEndsOn: {
+			type: "string",
+			description: "The end date in the draft, when set",
+			example: {},
+		},
+		draftMilestones: {
+			type: "integer",
+			format: "int32",
+			description: "The number of milestones in the draft",
+		},
+		draftStartsOn: {
+			type: "string",
+			description: "The start date in the draft, when set",
+			example: {},
+		},
 		id: {
 			type: "string",
 			format: "uuid",

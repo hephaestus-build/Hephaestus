@@ -5366,6 +5366,18 @@ export type MentoringPlanStatus = "DRAFT" | "PUBLISHED" | "WITHDRAWN";
 
 export type MentoringPlanSummary = {
 	audience: PlanAudience;
+	/**
+	 * The end date in the draft, when set
+	 */
+	draftEndsOn?: string;
+	/**
+	 * The number of milestones in the draft
+	 */
+	draftMilestones?: number;
+	/**
+	 * The start date in the draft, when set
+	 */
+	draftStartsOn?: string;
 	id: string;
 	/**
 	 * The name in the draft. Absent while the draft has none
