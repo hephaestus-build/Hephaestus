@@ -82,8 +82,8 @@ export function PracticeCatalogUpdate({
 	const decide = useMutation({
 		scope,
 		mutationFn: async (change: Decision) => {
-			const { practiceSlug, etag } = change.proposal;
-			const path = { workspaceSlug, slug: practiceSlug };
+			const { practiceSlug: changedSlug, etag } = change.proposal;
+			const path = { workspaceSlug, slug: changedSlug };
 			if (change.action === "accept") {
 				await acceptPracticeRelease({
 					path,
@@ -158,7 +158,9 @@ export function PracticeCatalogUpdate({
 				error={query.error}
 				title="We could not load catalog updates"
 				pending={query.isFetching}
-				onRetry={reload}
+				onRetry={() => {
+					void reload();
+				}}
 			/>
 		);
 	}

@@ -65,9 +65,9 @@ export function usePracticeListGroups(
 					<Button
 						size="sm"
 						variant="ghost"
-						onClick={async () =>
-							update(group, { shownToPeople: !group.shownToPeople }).catch(() => undefined)
-						}
+						onClick={() => {
+							void update(group, { shownToPeople: !group.shownToPeople }).catch(() => undefined);
+						}}
 					>
 						{group.shownToPeople ? "Hide group" : "Show group"}
 					</Button>
@@ -75,7 +75,9 @@ export function usePracticeListGroups(
 						size="sm"
 						variant="ghost"
 						disabled={index <= 0 || catalog.groupStructurePending}
-						onClick={async () => reorder(index, -1)}
+						onClick={() => {
+							void reorder(index, -1);
+						}}
 					>
 						Move up
 					</Button>
@@ -83,7 +85,9 @@ export function usePracticeListGroups(
 						size="sm"
 						variant="ghost"
 						disabled={index === groups.length - 1 || catalog.groupStructurePending}
-						onClick={async () => reorder(index, 1)}
+						onClick={() => {
+							void reorder(index, 1);
+						}}
 					>
 						Move down
 					</Button>
@@ -102,8 +106,8 @@ export function usePracticeListGroups(
 				</div>
 			);
 		},
-		move: async (practices: readonly Practice[], groupSlug: string | null, start: number) => {
-			for (const [index, { slug: practiceSlug }] of practices.entries()) {
+		move: async (chosen: readonly Practice[], groupSlug: string | null, start: number) => {
+			for (const [index, { slug: practiceSlug }] of chosen.entries()) {
 				await catalog.movePractice
 					.mutateAsync({
 						path: { workspaceSlug, practiceSlug },
@@ -130,20 +134,20 @@ export function usePracticeListGroups(
 					blockedEntryOrderBuckets={catalog.blockedPracticeOrderBuckets}
 					blockedMoveDestinationSlugs={catalog.blockedMoveDestinationSlugs}
 					showEntryReorderHandles
-					onReorderGroups={async (slugs) => {
-						await catalog.reorderGroups
+					onReorderGroups={(slugs) => {
+						void catalog.reorderGroups
 							.mutateAsync({ path: { workspaceSlug }, body: { slugs } })
-							.catch(() => undefined);
-						await refresh();
+							.catch(() => undefined)
+							.then(refresh);
 					}}
-					onPlaceEntry={async (practiceSlug, groupSlug, position) => {
-						await catalog.movePractice
+					onPlaceEntry={(practiceSlug, groupSlug, position) => {
+						void catalog.movePractice
 							.mutateAsync({
 								path: { workspaceSlug, practiceSlug },
 								body: { groupSlug, position },
 							})
-							.catch(() => undefined);
-						await refresh();
+							.catch(() => undefined)
+							.then(refresh);
 					}}
 					renderGroupMeta={(group) => (
 						<WorkspaceCatalogOriginBadge origin={group.catalogOrigin} kind="group" />
@@ -254,9 +258,9 @@ export function usePracticeListGroups(
 								headers: { "If-Match": group.etag },
 							},
 							{
-								onSuccess: async () => {
+								onSuccess: () => {
 									setDeleting(null);
-									await refresh();
+									void refresh();
 								},
 							},
 						);
@@ -285,9 +289,9 @@ export function PracticeMoveControl({
 			]}
 			value={null}
 			disabled={disabled}
-			onValueChange={async (value) => {
+			onValueChange={(value) => {
 				if (value !== null) {
-					await onMove(value || null);
+					void onMove(value === "" ? null : value);
 				}
 			}}
 		>

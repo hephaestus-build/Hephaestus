@@ -52,8 +52,11 @@ export function ImportPractice({
 			}
 			await refresh();
 			setOpen(false);
-			if (onSaved === undefined) toast.success("Draft saved");
-			else await onSaved(result.draft.slug, result.draft.versionId);
+			if (onSaved === undefined) {
+				toast.success("Draft saved");
+			} else {
+				await onSaved(result.draft.slug, result.draft.versionId);
+			}
 			for (const warning of result.draft.warnings) {
 				if (warning.message !== undefined) {
 					toast.warning(warning.message);

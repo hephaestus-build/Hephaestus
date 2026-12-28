@@ -44,7 +44,9 @@ export function WorkspacePracticeInstructions({
 					onSubmit={(event) => {
 						event.preventDefault();
 						void onSave(text).then((saved) => {
-							if (saved) setEditing(false);
+							if (saved) {
+								setEditing(false);
+							}
 						});
 					}}
 				>
@@ -55,7 +57,7 @@ export function WorkspacePracticeInstructions({
 						onChange={(event) => setText(event.currentTarget.value)}
 						rows={10}
 						required
-						maxLength={12000}
+						maxLength={12_000}
 					/>
 					<div className="flex flex-wrap gap-2">
 						<Button

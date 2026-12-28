@@ -5556,6 +5556,29 @@ export type OffsetPageDtoLlmModelPrice = {
 /**
  * One numbered page of a list
  */
+export type OffsetPageDtoPracticeTestSummary = {
+	content: Array<PracticeTestSummary>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
 export type OffsetPageDtoProfileReview = {
 	content: Array<ProfileReview>;
 	/**
@@ -7047,11 +7070,6 @@ export type PracticeTestSummary = {
 	ownTrialId?: string;
 	status?: ReviewStatus;
 	version?: number;
-};
-
-export type PracticeTests = {
-	content?: Array<PracticeTestSummary>;
-	hasNext?: boolean;
 };
 
 export type PracticeTraceEntry = {
@@ -28031,7 +28049,7 @@ export type ListPracticeTestsResponses = {
 	/**
 	 * OK
 	 */
-	200: PracticeTests;
+	200: OffsetPageDtoPracticeTestSummary;
 };
 
 export type ListPracticeTestsResponse =

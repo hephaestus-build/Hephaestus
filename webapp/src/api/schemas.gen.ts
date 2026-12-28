@@ -10675,6 +10675,40 @@ export const OffsetPageDTOLlmModelPriceSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
+export const OffsetPageDTOPracticeTestSummarySchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeTestSummary",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
 export const OffsetPageDTOProfileReviewSchema = {
 	type: "object",
 	description: "One numbered page of a list",
@@ -14086,21 +14120,6 @@ export const PracticeTestSummarySchema = {
 		version: {
 			type: "integer",
 			format: "int32",
-		},
-	},
-} as const;
-
-export const PracticeTestsSchema = {
-	type: "object",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PracticeTestSummary",
-			},
-		},
-		hasNext: {
-			type: "boolean",
 		},
 	},
 } as const;

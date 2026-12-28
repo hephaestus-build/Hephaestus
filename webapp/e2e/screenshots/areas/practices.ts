@@ -109,7 +109,10 @@ const tests = {
 		{ version: 7, status: "COMPLETED", costUsd: "0.042", createdAt: daysAgo(2) },
 		{ version: 6, status: "CANCELLED", createdAt: daysAgo(10) },
 	],
-	hasNext: false,
+	page: 0,
+	size: 25,
+	totalPages: 1,
+	totalElements: 1,
 } satisfies Wire<PracticeTests>;
 
 function buildRelease(practice: Practice): PracticeReleaseProposal {
@@ -136,7 +139,7 @@ function buildRelease(practice: Practice): PracticeReleaseProposal {
 }
 
 function memberPage(practice: Practice): Page | undefined {
-	const definition = practice.currentVersion.definition;
+	const { definition } = practice.currentVersion;
 	if (definition === null || practice.state !== "ACTIVE" || !practice.sendingDecided) {
 		return undefined;
 	}
@@ -191,7 +194,7 @@ function workflowOf(practice: Practice): PracticeWorkflow {
 					{
 						field: "CRITERIA",
 						before: current.definition?.criteria ?? undefined,
-						after: release.offered.criteria ?? undefined,
+						after: release.offered.criteria,
 					},
 				]
 			: [],

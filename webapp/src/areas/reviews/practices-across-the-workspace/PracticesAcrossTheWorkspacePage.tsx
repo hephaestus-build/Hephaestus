@@ -83,80 +83,77 @@ export function PracticesAcrossTheWorkspacePage({
 			</InfoTip>
 		</>
 	);
-	const content = (
-		<>
-			{state.status === "error" ? (
-				// Every region reads the overview, so no control on the page can fix this but Retry.
-				<QueryErrorAlert
-					error={state.error}
-					title={GROUPS_LOAD_ERROR}
-					pending={state.pending}
-					onRetry={state.onRetry}
-				/>
-			) : (
-				<>
-					{earlierReviews && <EarlierReviewsCounted />}
-					<Section
-						size="lg"
-						title="Your figures"
-						description={
-							<>
-								{windowHeading(window)}
-								{windowTiles !== undefined && !stale && ` · ${tileCohortText(windowTiles)}`}{" "}
-								<InfoTip label="About your figures" lead={FIGURES_LEAD}>
-									<InfoLines lines={FIGURES_PLAIN} />
-								</InfoTip>
-							</>
-						}
-						aria-busy={loading || stale || undefined}
-						actions={
-							<RangeControls
-								options={WINDOW_OPTIONS}
-								range={window}
-								onRangeChange={onWindowChange}
-								updating={stale}
-							/>
-						}
-					>
-						{tiles.status === "error" ? (
-							<QueryErrorAlert
-								error={tiles.error}
-								title={FIGURES_LOAD_ERROR}
-								pending={tiles.pending}
-								onRetry={tiles.onRetry}
-							/>
-						) : (
-							<WorkspaceTiles
-								tiles={windowTiles}
-								openFeedback={overview?.openFeedback}
-								stale={stale}
-							/>
-						)}
-					</Section>
-
-					<Section
-						size="lg"
-						title={ALL_PRACTICE_GROUPS}
-						aria-busy={overview === undefined || undefined}
-					>
-						<SplitLegend scope="group" />
-						<GroupsTable
-							overview={overview}
-							openGroupSlug={openGroupSlug}
-							onOpenGroup={onOpenGroup}
+	const content =
+		state.status === "error" ? (
+			// Every region reads the overview, so no control on the page can fix this but Retry.
+			<QueryErrorAlert
+				error={state.error}
+				title={GROUPS_LOAD_ERROR}
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		) : (
+			<>
+				{earlierReviews && <EarlierReviewsCounted />}
+				<Section
+					size="lg"
+					title="Your figures"
+					description={
+						<>
+							{windowHeading(window)}
+							{windowTiles !== undefined && !stale && ` · ${tileCohortText(windowTiles)}`}{" "}
+							<InfoTip label="About your figures" lead={FIGURES_LEAD}>
+								<InfoLines lines={FIGURES_PLAIN} />
+							</InfoTip>
+						</>
+					}
+					aria-busy={loading || stale || undefined}
+					actions={
+						<RangeControls
+							options={WINDOW_OPTIONS}
+							range={window}
+							onRangeChange={onWindowChange}
+							updating={stale}
 						/>
-						{/* Only where colored group names are on the page. */}
-						{(overview?.groups.length ?? 0) > 0 && (
-							<p data-group-colors-note="" className="text-xs text-muted-foreground">
-								{GROUP_COLORS_NOTE}
-							</p>
-						)}
-						{focusFooter}
-					</Section>
-				</>
-			)}
-		</>
-	);
+					}
+				>
+					{tiles.status === "error" ? (
+						<QueryErrorAlert
+							error={tiles.error}
+							title={FIGURES_LOAD_ERROR}
+							pending={tiles.pending}
+							onRetry={tiles.onRetry}
+						/>
+					) : (
+						<WorkspaceTiles
+							tiles={windowTiles}
+							openFeedback={overview?.openFeedback}
+							stale={stale}
+						/>
+					)}
+				</Section>
+
+				<Section
+					size="lg"
+					title={ALL_PRACTICE_GROUPS}
+					aria-busy={overview === undefined || undefined}
+				>
+					<SplitLegend scope="group" />
+					<GroupsTable
+						overview={overview}
+						openGroupSlug={openGroupSlug}
+						onOpenGroup={onOpenGroup}
+					/>
+					{/* Only where colored group names are on the page. */}
+					{(overview?.groups.length ?? 0) > 0 && (
+						<p data-group-colors-note="" className="text-xs text-muted-foreground">
+							{GROUP_COLORS_NOTE}
+						</p>
+					)}
+					{focusFooter}
+				</Section>
+			</>
+		);
 	return embedded ? (
 		<Section
 			id="workspace-comparison"

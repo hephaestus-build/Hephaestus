@@ -21,7 +21,7 @@ import { SplitLegend, WorkspaceSplitBar } from "./WorkspaceSplitBar";
 
 export interface PracticeListGroup {
 	group: GroupRef | null;
-	rows: Array<ComponentProps<typeof WorkspacePracticeRow> & { id: string }>;
+	rows: (ComponentProps<typeof WorkspacePracticeRow> & { id: string })[];
 	split?: WorkspaceSplit;
 	hidden?: boolean;
 	actions?: ReactElement;

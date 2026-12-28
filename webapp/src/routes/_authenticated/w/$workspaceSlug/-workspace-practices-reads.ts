@@ -181,4 +181,7 @@ export function usePracticeReviewPeriods(
 	return { previous, current };
 }
 
-type ReviewPeriod = { from: Date; to: Date };
+interface ReviewPeriod {
+	from: Date;
+	to: Date;
+}

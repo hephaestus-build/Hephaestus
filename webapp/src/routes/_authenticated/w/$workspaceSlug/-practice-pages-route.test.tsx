@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 
+import { handlers as practices } from "#screenshot/areas/practices";
+import { handlers as workspace } from "#screenshot/workspace";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
-import { handlers as practices } from "../../../../../e2e/screenshots/areas/practices";
-import { handlers as workspace } from "../../../../../e2e/screenshots/workspace";
 
 const list = "/w/orbit/practices?view=workspace";
 const guide = "/w/orbit/practices/214";

@@ -89,7 +89,9 @@ function AddPracticeRoute() {
 		await refresh();
 		const { data } = await listAdminPracticePages({ path, ...inlinePasskey, throwOnError: true });
 		const practice = data.find((each) => each.slug === slug);
-		if (!practice) throw new Error("We could not find the saved practice.");
+		if (!practice) {
+			throw new Error("We could not find the saved practice.");
+		}
 		await navigate({
 			to: "/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}",
 			params: {
@@ -119,8 +121,9 @@ function AddPracticeRoute() {
 		(query) => query.isError,
 	);
 	const retry = () => {
-		if (mode === "catalog") void catalog.refetch();
-		else {
+		if (mode === "catalog") {
+			void catalog.refetch();
+		} else {
 			void options.refetch();
 			void groups.refetch();
 		}
@@ -205,7 +208,7 @@ function AddPracticeRoute() {
 						groups={groups.data}
 						definitionOptions={options.data}
 						pending={save.isPending}
-						onSubmit={(request) => save.mutateAsync(request)}
+						onSubmit={async (request) => save.mutateAsync(request)}
 						cancel={
 							<Button
 								variant="ghost"

@@ -24,7 +24,6 @@ import {
 } from "@/areas/mentor/feedback/PracticeDetailLevel";
 import { usePracticePageFeedback } from "@/areas/mentor/hooks/use-practice-page-feedback";
 import { PracticeChange } from "@/areas/practices/admin/practices/PracticeChange";
-import { PracticeReviewPeriods } from "@/areas/practices/admin/practices/PracticeReviewPeriods";
 import { TrialResult } from "@/areas/practices/admin/practices/TrialResult";
 import { testStatus, versionStatus } from "@/areas/practices/admin/practices/workflow-status";
 import {
@@ -44,6 +43,7 @@ import { usePracticeCatalogMutations } from "@/areas/practices/hooks/use-practic
 import { usePracticeCatalogReset } from "@/areas/practices/hooks/use-practice-catalog-reset";
 import { PracticeGuidance } from "@/areas/practices/practice-guidance/PracticeGuidance";
 import { PracticePage } from "@/areas/practices/practice-guidance/PracticePage";
+import { PracticeReviewPeriods } from "@/areas/reviews/admin/practice-reviews/PracticeReviewPeriods";
 import { observationLinkFilter } from "@/areas/reviews/practice-profile/observation-filter";
 import { practiceTimeframe } from "@/areas/reviews/practice-profile/practice-level-slots";
 import { REVIEW_TIMEFRAMES } from "@/areas/reviews/practice-profile/practice-profile-search";
@@ -157,14 +157,13 @@ export const Route = createFileRoute(
 			return;
 		}
 		const instanceAdmin = context.administrationWorkspace !== undefined;
-		const allowed =
-			tab === "feedback"
-				? !instanceAdmin
-				: instanceAdmin ||
-					hasMinimumWorkspaceRole(
-						(await resolveWorkspaceMembership(context.queryClient, params.workspaceSlug))?.role,
-						"ADMIN",
-					);
+		let allowed = !instanceAdmin;
+		if (tab !== "feedback") {
+			const membership = instanceAdmin
+				? undefined
+				: await resolveWorkspaceMembership(context.queryClient, params.workspaceSlug);
+			allowed = instanceAdmin || hasMinimumWorkspaceRole(membership?.role, "ADMIN");
+		}
 		if (!allowed) {
 			throw redirect({
 				to: "/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}",
@@ -181,6 +180,10 @@ export const Route = createFileRoute(
 
 type PracticeReads = ReturnType<typeof usePracticePageReads>;
 type MemberPracticePage = NonNullable<PracticeReads["member"]["data"]>;
+
+function loadPracticePage(state: ReturnType<typeof queryLoadState>) {
+	return state.status === "ready" ? { status: "loading" as const } : state;
+}
 
 function PracticeRoute() {
 	const { workspaceSlug, practiceId, practiceTab } = Route.useParams();
@@ -207,8 +210,8 @@ function PracticeRoute() {
 		isAdmin && reads.admin.isError && isProblemType(reads.admin.error, "passkey-required");
 	const prompt = passkey ? (
 		<InlineAdminPasskey
-			onVerified={async () => {
-				await reads.admin.refetch();
+			onVerified={() => {
+				void reads.admin.refetch();
 			}}
 		/>
 	) : null;
@@ -234,9 +237,7 @@ function PracticeRoute() {
 				state={
 					prompt
 						? { status: "ready", name: "Practice", tabs: null, content: prompt }
-						: state.status === "ready"
-							? { status: "loading" }
-							: state
+						: loadPracticePage(state)
 				}
 			/>
 		);
@@ -392,10 +393,10 @@ function PracticeGuidePanel({
 			{split && (split.people ?? 0) >= 5 && (
 				<Section title="In this workspace">
 					<div className="max-w-sm">
-						<WorkspaceSplitBar split={split} yourStanding={standing?.yourStanding ?? undefined} />
+						<WorkspaceSplitBar split={split} yourStanding={standing.yourStanding ?? undefined} />
 					</div>
 					<SplitLegend scope="practice" />
-					{standing?.yourBasis && <StandingBasisNote basis={standing.yourBasis} />}
+					{standing.yourBasis && <StandingBasisNote basis={standing.yourBasis} />}
 				</Section>
 			)}
 		</>
@@ -436,9 +437,7 @@ function PracticeReviewHistory({
 								reviews: current.data.practices.find((row) => row.practiceSlug === practiceSlug),
 							},
 						}
-					: load.status === "ready"
-						? { status: "loading" }
-						: load
+					: loadPracticePage(load)
 			}
 		/>
 	);
@@ -477,7 +476,7 @@ function PracticeGuideEditor({
 	if (definition.data === undefined || groups.data === undefined || workflow === undefined) {
 		return <Skeleton className="h-28 w-full" />;
 	}
-	const candidate = workflow.candidate;
+	const { candidate } = workflow;
 	const initialData = candidate === undefined ? admin : { ...admin, currentVersion: candidate };
 	const path = { workspaceSlug, practiceSlug: admin.slug };
 	return (
@@ -536,8 +535,8 @@ function PracticeFeedbackPanel({
 		practiceId,
 		groups: group ? [group] : [],
 	});
-	const timeframe = practiceTimeframe(now, feedbackSince, async (value) => {
-		await navigate({
+	const timeframe = practiceTimeframe(now, feedbackSince, (value) => {
+		void navigate({
 			search: (previous) => ({ ...previous, feedbackSince: value }),
 			replace: true,
 			resetScroll: false,
@@ -564,17 +563,17 @@ function PracticeFeedbackPanel({
 							/>
 						)}
 						markedFeedbackId={feedbackCard}
-						onFeedbackArrivalShown={async () => {
-							await navigate({
+						onFeedbackArrivalShown={() => {
+							void navigate({
 								search: (previous) => ({ ...previous, feedbackCard: undefined }),
 								replace: true,
 								resetScroll: false,
 							});
 						}}
 						onShowAllTime={shown.hiddenByTime ? timeframe.onShowAllTime : undefined}
-						onOpenObservation={async (_slug, work) => {
+						onOpenObservation={(_slug, work) => {
 							const filter = observationLinkFilter({ id: work.observationId, item: work.ref });
-							await navigate({
+							void navigate({
 								to: "/w/$workspaceSlug/practices",
 								params: { workspaceSlug },
 								search: {
@@ -606,6 +605,20 @@ function usePracticeChange(workspaceSlug: string) {
 		onError: (error) =>
 			toast.error("We could not save the practice", { description: problemDetailOf(error) }),
 	});
+}
+
+function ownPreviewTrial(practice: Practice, reads: PracticeReads) {
+	return (
+		practice.currentVersion.status?.lastTrialId ?? reads.workflow.data?.current?.status?.lastTrialId
+	);
+}
+
+function practiceSendingLabel(practice: Practice) {
+	if (!practice.sendingDecided) {
+		return "Not sending yet";
+	}
+	const { override, effective } = practice.feedbackMode;
+	return override === null ? "As the workspace" : FEEDBACK_MODE_LABELS[effective];
 }
 
 function PracticeSending({
@@ -650,18 +663,11 @@ function PracticeSending({
 				throwOnError: true,
 			}),
 		);
-	const follows = admin.feedbackMode.override === null;
-	let sendingLabel = follows
-		? "As the workspace"
-		: FEEDBACK_MODE_LABELS[admin.feedbackMode.effective];
-	if (!admin.sendingDecided) {
-		sendingLabel = "Not sending yet";
-	}
+
 	const defaults = reads.feedbackMode.data;
 	const deliveryStatus = reads.settings.data?.deliveryStatus;
 	const workspaceSends = defaults?.defaultMode === "AUTOMATIC";
-	const latestTrialId =
-		admin.currentVersion.status?.lastTrialId ?? reads.workflow.data?.current?.status?.lastTrialId;
+	const latestTrialId = ownPreviewTrial(admin, reads);
 	const mayStart = defaults !== undefined && deliveryStatus !== undefined;
 	const preview = useOwnPracticeTest(workspaceSlug, sending ? latestTrialId : undefined);
 	const startSending = () => {
@@ -686,7 +692,15 @@ function PracticeSending({
 	};
 	let actions: ReactNode = null;
 	if (candidate?.status && candidate.status.state !== "IN_USE" && tab !== "versions") {
-		actions = <Button onClick={() => go("versions")}>Compare version {candidate.number}</Button>;
+		actions = (
+			<Button
+				onClick={() => {
+					void go("versions");
+				}}
+			>
+				Compare version {candidate.number}
+			</Button>
+		);
 	} else if (admin.state === "STOPPED") {
 		actions = (
 			<Button pending={change.isPending} onClick={() => setState("ACTIVE")}>
@@ -720,7 +734,7 @@ function PracticeSending({
 				{admin.state === "DRAFT" ? "Draft" : `In use · Version ${admin.currentVersion.number}`}
 			</span>
 			<span>
-				Sending <strong className="text-foreground">{sendingLabel}</strong>
+				Sending <strong className="text-foreground">{practiceSendingLabel(admin)}</strong>
 			</span>
 			{actions}
 			{deliveryStatus !== undefined && defaults !== undefined && admin.state === "ACTIVE" && (
@@ -762,9 +776,9 @@ function PracticeSending({
 						)}
 						<Button
 							variant="outline"
-							onClick={async () => {
+							onClick={() => {
 								setSending(false);
-								await go("tests", { trial: latestTrialId });
+								void go("tests", { trial: latestTrialId });
 							}}
 						>
 							Open tests
@@ -773,9 +787,7 @@ function PracticeSending({
 							aria-label="Sending mode"
 							value={choice}
 							onValueChange={(value) => {
-								if (value === "follow" || value === "send") {
-									setChoice(value);
-								}
+								setChoice(value);
 							}}
 						>
 							<RadioGroupCard value="follow" disabled={!workspaceSends}>
@@ -1086,7 +1098,12 @@ function PracticeTestsPanel({
 		const selection = selectionOf(target);
 		return (
 			<>
-				<Button variant="ghost" onClick={() => go("tests")}>
+				<Button
+					variant="ghost"
+					onClick={() => {
+						void go("tests");
+					}}
+				>
 					Back to tests
 				</Button>
 				<Calibration
@@ -1105,12 +1122,18 @@ function PracticeTestsPanel({
 			state={panelState(reads.tests, (answer) => ({
 				status: "ready" as const,
 				tests: answer.content ?? [],
-				hasNext: answer.hasNext === true,
+				hasNext: answer.page + 1 < answer.totalPages,
 			}))}
 			page={page}
-			onPageChange={(nextPage) => go("tests", { testPage: nextPage })}
-			onStart={() => go("tests", { version: target.id, startTest: true })}
-			onOpen={(trial) => go("tests", { testPage: page, trial })}
+			onPageChange={(nextPage) => {
+				void go("tests", { testPage: nextPage });
+			}}
+			onStart={() => {
+				void go("tests", { version: target.id, startTest: true });
+			}}
+			onOpen={(trial) => {
+				void go("tests", { testPage: page, trial });
+			}}
 			outcome={
 				search.trial === undefined ? undefined : (
 					<Section level={3} title="Test outcome" description="Only you">
@@ -1248,16 +1271,18 @@ function PracticeVersionsPanel({
 						)}
 						<Button
 							variant="outline"
-							onClick={() => go("tests", { version: candidate.id, startTest: true })}
+							onClick={() => {
+								void go("tests", { version: candidate.id, startTest: true });
+							}}
 						>
 							Test version
 						</Button>
 						{candidate.id !== current.id && admin.state !== "DRAFT" && (
 							<Button
 								variant="outline"
-								onClick={() =>
-									go("tests", { version: candidate.id, startTest: true, compare: true })
-								}
+								onClick={() => {
+									void go("tests", { version: candidate.id, startTest: true, compare: true });
+								}}
 							>
 								Test both versions
 							</Button>

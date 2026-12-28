@@ -2885,19 +2885,17 @@ const practiceTestSummarySchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const practiceTestsSchemaResponseTransformer = (data: any) => {
-	if (data.content) {
-		data.content = data.content.map((item: any) =>
-			practiceTestSummarySchemaResponseTransformer(item),
-		);
-	}
+const offsetPageDtoPracticeTestSummarySchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) =>
+		practiceTestSummarySchemaResponseTransformer(item),
+	);
 	return data;
 };
 
 export const listPracticeTestsResponseTransformer = async (
 	data: any,
 ): Promise<ListPracticeTestsResponse> => {
-	data = practiceTestsSchemaResponseTransformer(data);
+	data = offsetPageDtoPracticeTestSummarySchemaResponseTransformer(data);
 	return data;
 };
 

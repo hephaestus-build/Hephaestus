@@ -5,7 +5,7 @@ import { daysAgo, story, WORKSPACE } from "#screenshot-story";
 import type { ReviewPracticeCounts } from "@/api/types.gen";
 import { PracticeReviewPeriods } from "./PracticeReviewPeriods";
 
-const practice = story.feedback.verify.practice;
+const { practice } = story.feedback.verify;
 const result = {
 	practiceSlug: practice.slug,
 	practiceName: practice.name,

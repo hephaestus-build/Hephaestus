@@ -39,11 +39,13 @@ interface PreviewProps {
 
 export function PracticeCatalogPreview(props: PreviewProps) {
 	switch (props.entry.kind) {
-		case "catalog-practice":
+		case "catalog-practice": {
 			return <CatalogPracticePreview {...props} />;
-		case "catalog-group":
+		}
+		case "catalog-group": {
 			return <CatalogGroupPreview {...props} />;
-		case "practice":
+		}
+		case "practice": {
 			return (
 				<>
 					<LevelHeader
@@ -53,16 +55,23 @@ export function PracticeCatalogPreview(props: PreviewProps) {
 						title="Already in your workspace"
 					/>
 					<DrawerBody>
-						<Button onClick={async () => props.onOpen(props.entry.id)}>Open practice</Button>
+						<Button
+							onClick={() => {
+								void props.onOpen(props.entry.id);
+							}}
+						>
+							Open practice
+						</Button>
 					</DrawerBody>
 				</>
 			);
+		}
 	}
 }
 
 function CatalogPracticePreview({ workspaceSlug, entry, path, nested, onOpen }: PreviewProps) {
 	const target = { workspaceSlug, slug: entry.id };
-	const definition = usePracticeEditorReads(workspaceSlug, true).definition;
+	const { definition } = usePracticeEditorReads(workspaceSlug, true);
 	const [changed, setChanged] = useState(false);
 	const preview = useQuery({
 		...previewPracticeAdoptionOptions({ path: target, ...inlinePasskey }),
@@ -87,17 +96,17 @@ function CatalogPracticePreview({ workspaceSlug, entry, path, nested, onOpen }: 
 		},
 	});
 	const load = combinePanelStates([queryLoadState(preview), queryLoadState(definition)]);
-	const state =
-		preview.data && definition.data && load.status === "ready"
-			? {
-					status: "ready" as const,
-					preview: preview.data,
-					definitionOptions: definition.data,
-					action: actionOf(changed, mutation.isPending),
-				}
-			: load.status === "ready"
-				? { status: "loading" as const }
-				: load;
+	let state: React.ComponentProps<typeof WorkspacePracticeAdoptionPanel>["state"];
+	if (preview.data && definition.data && load.status === "ready") {
+		state = {
+			status: "ready" as const,
+			preview: preview.data,
+			definitionOptions: definition.data,
+			action: actionOf(changed, mutation.isPending),
+		};
+	} else {
+		state = load.status === "ready" ? { status: "loading" } : load;
+	}
 	return (
 		<WorkspacePracticeAdoptionPanel
 			path={path}

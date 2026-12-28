@@ -20,7 +20,7 @@ import {
 } from "@/areas/reviews/practices-across-the-workspace/WorkspacePracticeList";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EditList } from "@/components/patterns/results/EditList";
-import type { StatusDef } from "@/components/patterns/status/status-def";
+import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,7 @@ import { itemKindLabel } from "@/lib/item-kinds";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
 import { isProblemType } from "@/lib/problem-detail";
+import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
@@ -89,6 +90,37 @@ function nextDecision(practice: Practice, hasUpdate: boolean, hasProposal: boole
 
 type Reads = ReturnType<typeof usePracticeListReads>;
 
+function matchesPractice(
+	practice: { kind: string; name: string; description?: string | null },
+	filter: { query: string; kind: string | undefined; decision: boolean },
+	needsDecision: boolean,
+) {
+	return (
+		(filter.kind === undefined || practice.kind === filter.kind) &&
+		(!filter.decision || needsDecision) &&
+		(practice.name.toLowerCase().includes(filter.query) ||
+			(practice.description ?? "").toLowerCase().includes(filter.query))
+	);
+}
+
+function addEditableGroups(
+	entries: Map<string, PracticeListGroup>,
+	groups: readonly PracticeGroup[],
+	actions: ((group: PracticeGroup) => React.ReactElement) | undefined,
+) {
+	if (actions === undefined) {
+		return;
+	}
+	for (const group of groups) {
+		entries.set(group.slug, {
+			group,
+			rows: [],
+			hidden: !group.shownToPeople,
+			actions: actions(group),
+		});
+	}
+}
+
 function practiceGroups(
 	data: (Practice | MemberPractice)[],
 	reads: Reads,
@@ -122,15 +154,8 @@ function practiceGroups(
 			({ practiceSlug }) => practiceSlug,
 		),
 	);
-	if (options.actions && !filter.query && filter.kind === undefined && !filter.decision) {
-		for (const group of options.groups) {
-			entries.set(group.slug, {
-				group,
-				rows: [],
-				hidden: !group.shownToPeople,
-				actions: options.actions(group),
-			});
-		}
+	if (!filter.query && filter.kind === undefined && !filter.decision) {
+		addEditableGroups(entries, options.groups, options.actions);
 	}
 	for (const practice of data) {
 		const managed = "currentVersion" in practice ? practice : undefined;
@@ -143,12 +168,7 @@ function practiceGroups(
 		const proposal = proposals.get(practice.slug);
 		const hasUpdate = pending.has(practice.slug);
 		const state = managed ? nextDecision(managed, hasUpdate, proposal !== undefined) : null;
-		if (
-			(filter.kind !== undefined && practice.kind !== filter.kind) ||
-			(filter.decision && state === null) ||
-			(!name.toLowerCase().includes(filter.query) &&
-				!(description ?? "").toLowerCase().includes(filter.query))
-		) {
+		if (!matchesPractice({ kind: practice.kind, name, description }, filter, state !== null)) {
 			continue;
 		}
 		const group =
@@ -212,11 +232,9 @@ function practiceGroups(
 		...group,
 		split: standings.get(slug)?.split,
 	}));
-	return grouped.sort((a, b) => {
-		const position = (entry: PracticeListGroup) =>
-			groupBySlug.get(entry.group?.slug ?? "")?.position ?? (entry.group === null ? Infinity : 0);
-		return position(a) - position(b);
-	});
+	const position = (entry: PracticeListGroup) =>
+		groupBySlug.get(entry.group?.slug ?? "")?.position ?? (entry.group === null ? Infinity : 0);
+	return grouped.sort((a, b) => position(a) - position(b));
 }
 
 function PracticeManagementFacts({
@@ -227,6 +245,7 @@ function PracticeManagementFacts({
 	proposal: PracticeProposal | undefined;
 }) {
 	const reviewer = practice.currentVersion.definition?.reviewedBy;
+	const why = reviewer?.humanReason?.description;
 	const mode = practice.feedbackMode;
 	let sending = "Not sending yet";
 	if (practice.sendingDecided) {
@@ -239,7 +258,7 @@ function PracticeManagementFacts({
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
 			<span>{itemKindLabel(practice.kind)}</span>
 			{reviewer && <span>Reviewed by {REVIEWED_BY_LABELS[reviewer.by]}</span>}
-			{reviewer?.humanReason?.description && <span>{reviewer.humanReason.description}</span>}
+			{hasText(why) && <span>{why}</span>}
 			<span>{sending}</span>
 			<span>
 				{practice.state === "DRAFT"
@@ -247,7 +266,9 @@ function PracticeManagementFacts({
 					: `In use · Version ${practice.currentVersion.number}`}
 			</span>
 			<WorkspaceCatalogOriginBadge origin={practice.catalogOrigin} kind="practice" />
-			{proposal && <StatusBadge def={PRACTICE_TRIAL_STATE_DEFS[proposal.trialState]} />}
+			{proposal && (
+				<StatusBadge def={definitionFor(PRACTICE_TRIAL_STATE_DEFS, proposal.trialState)} />
+			)}
 		</div>
 	);
 }
@@ -276,7 +297,7 @@ export function WorkspacePractices() {
 			operation: "off" | "stop" | "resume";
 		}) => {
 			await Promise.all(
-				practices.map((practice) => {
+				practices.map(async (practice) => {
 					const options = {
 						path: { workspaceSlug, practiceSlug: practice.slug },
 						...inlinePasskey,
@@ -354,7 +375,7 @@ export function WorkspacePractices() {
 			await refresh();
 		}
 	};
-	const reset = () =>
+	const reset = () => {
 		void navigate({
 			search: (previous) => ({
 				...previous,
@@ -363,17 +384,29 @@ export function WorkspacePractices() {
 				practiceDecision: undefined,
 			}),
 			replace: true,
+			resetScroll: false,
 		});
+	};
 
 	return (
 		<>
-			{passkey && <InlineAdminPasskey onVerified={() => void reads.admin.refetch()} />}
+			{passkey && (
+				<InlineAdminPasskey
+					onVerified={() => {
+						void reads.admin.refetch();
+					}}
+				/>
+			)}
 			<WorkspacePracticeList
 				state={listState.status === "ready" ? { status: "ready", groups: groupRows } : listState}
 				search={practiceQuery}
-				onSearch={(practiceQuery) =>
-					void navigate({ search: (previous) => ({ ...previous, practiceQuery }), replace: true })
-				}
+				onSearch={(text) => {
+					void navigate({
+						search: (previous) => ({ ...previous, practiceQuery: text }),
+						replace: true,
+						resetScroll: false,
+					});
+				}}
 				hasFilters={
 					practiceQuery.length > 0 || practiceKind !== undefined || practiceDecision === true
 				}
@@ -383,9 +416,12 @@ export function WorkspacePractices() {
 						<Select
 							items={[{ value: "", label: "All work" }, ...kinds]}
 							value={practiceKind ?? ""}
-							onValueChange={async (value) => {
-								await navigate({
-									search: (previous) => ({ ...previous, practiceKind: value || undefined }),
+							onValueChange={(value) => {
+								void navigate({
+									search: (previous) => ({
+										...previous,
+										practiceKind: hasText(value) ? value : undefined,
+									}),
 									replace: true,
 									resetScroll: false,
 								});
@@ -403,8 +439,8 @@ export function WorkspacePractices() {
 							<Toggle
 								variant="outline"
 								pressed={practiceDecision === true}
-								onPressedChange={async (pressed) => {
-									await navigate({
+								onPressedChange={(pressed) => {
+									void navigate({
 										search: (previous) => ({ ...previous, practiceDecision: pressed || undefined }),
 										replace: true,
 										resetScroll: false,
@@ -468,7 +504,9 @@ export function WorkspacePractices() {
 								}))}
 								value={null}
 								disabled={chosen.length === 0 || reviewers.bulk !== null}
-								onValueChange={setReviewer}
+								onValueChange={(value) => {
+									void setReviewer(value);
+								}}
 							>
 								<SelectTrigger aria-label="Who reviews" size="sm">
 									<SelectValue placeholder="Who reviews" />
@@ -542,9 +580,8 @@ export function WorkspacePractices() {
 				detailsPending={reason.trim() === ""}
 				confirmLabel="Save proposed change"
 				confirmVariant="default"
-				onConfirm={async (practices) => {
-					await reviewers.setManyReviewers(practices, { by: "PEOPLE", reason });
-					await refresh();
+				onConfirm={(practices) => {
+					void reviewers.setManyReviewers(practices, { by: "PEOPLE", reason }).then(refresh);
 				}}
 				onClose={() => setPeople(false)}
 			/>

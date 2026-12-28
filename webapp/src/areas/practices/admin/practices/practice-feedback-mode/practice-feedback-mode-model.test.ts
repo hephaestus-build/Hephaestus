@@ -118,14 +118,14 @@ const build = (
 	workCopy: boolean,
 	practiceChoice: { override?: "AUTOMATIC"; workCopy: boolean },
 ) => {
-	const fixture = buildFeedbackModeFixture({
+	const practiceFixture = buildFeedbackModeFixture({
 		workspaceDefault: "AUTOMATIC",
 		workCopy,
 		groups: [{ slug: "hygiene", name: "Hygiene", practices: [{ name: "One", ...practiceChoice }] }],
 	});
-	const [practice] = fixture.practices;
+	const [practice] = practiceFixture.practices;
 	assert(practice);
-	return practiceWorkCopy(practice, workspaceWorkCopy(fixture.practiceSettings));
+	return practiceWorkCopy(practice, workspaceWorkCopy(practiceFixture.practiceSettings));
 };
 
 describe("work copy", () => {

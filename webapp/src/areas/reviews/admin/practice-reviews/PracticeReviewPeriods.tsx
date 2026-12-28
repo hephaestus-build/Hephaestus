@@ -17,6 +17,7 @@ import { toUtcDayParam } from "@/lib/date-range-search";
 import { formatUtcDayRange } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { exactCount } from "@/lib/small-counts";
+import { hasText } from "@/lib/text";
 
 export interface PracticeReviewPeriod {
 	from: Date;
@@ -119,7 +120,7 @@ function PeriodCard({
 	const scopeSearch = {
 		from: scope.from,
 		to: scope.to,
-		practiceSlug: scope.practiceSlug ? [scope.practiceSlug] : undefined,
+		practiceSlug: hasText(scope.practiceSlug) ? [scope.practiceSlug] : undefined,
 	};
 	const readResults = (
 		<InlineLink
@@ -163,8 +164,8 @@ function PeriodCard({
 						{count !== undefined && (
 							<div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
 								<div
-									className="h-2 rounded-full bg-primary"
-									style={{ width: `${(100 * count) / scale}%` }}
+									className="h-2 w-(--period-width) rounded-full bg-primary"
+									style={{ "--period-width": `${(100 * count) / scale}%` }}
 								/>
 							</div>
 						)}

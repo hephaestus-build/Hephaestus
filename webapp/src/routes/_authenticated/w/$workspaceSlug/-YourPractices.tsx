@@ -311,7 +311,9 @@ export function YourPractices() {
 		ratingProps: feedback.ratingProps,
 		renderCopy,
 		onOpenGroup: openGroup,
-		onOpenPractice: openPractice,
+		onOpenPractice: (slug, tab) => {
+			void openPractice(slug, tab);
+		},
 		onOpenObservation: openObservation,
 		feedbackTab: search.feedback,
 		onFeedbackTabChange: (tab: FeedbackTab) => setView({ feedback: tab }),
@@ -378,7 +380,9 @@ export function YourPractices() {
 						onSortChange={(dir) => setView({ dir })}
 						onOpenGroup={openGroup}
 						openGroupSlug={openLevelId(detailStack, "practice-group")}
-						onOpenPractice={(slug) => openPractice(slug)}
+						onOpenPractice={(slug) => {
+							void openPractice(slug);
+						}}
 						state={page}
 						emptyGroups={emptyGroups}
 					/>
@@ -457,7 +461,9 @@ export function YourPractices() {
 							</InlineLink>
 						)}
 						groupOf={groupOf}
-						onOpenPractice={openPractice}
+						onOpenPractice={(slug, tab) => {
+							void openPractice(slug, tab);
+						}}
 						positionOnWork={openListed?.positionOnWork}
 						totalOnWork={openListed?.totalOnWork}
 						// The observation open over this review, from the address: after a reload the row

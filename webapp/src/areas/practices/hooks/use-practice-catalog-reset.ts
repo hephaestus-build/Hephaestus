@@ -167,9 +167,9 @@ export function usePracticeCatalogReset({
 					headers: { "If-Match": `"${preview.data.proposal.etag}"` },
 				},
 				{
-					onSuccess: async () => {
+					onSuccess: () => {
 						closeReset();
-						await onReset();
+						void onReset();
 					},
 					onError: resetRefused,
 				},
@@ -181,9 +181,9 @@ export function usePracticeCatalogReset({
 					headers: { "If-Match": resetGroupQuery.data.etag },
 				},
 				{
-					onSuccess: async () => {
+					onSuccess: () => {
 						closeReset();
-						await onReset();
+						void onReset();
 					},
 					onError: resetRefused,
 				},

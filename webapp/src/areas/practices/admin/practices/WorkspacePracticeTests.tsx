@@ -75,13 +75,15 @@ export function WorkspacePracticeTests({
 									<ItemContent>
 										<ItemTitle>
 											{test.ownTrialId === undefined ? (
-												`Version ${test.version}`
+												`Version ${test.version ?? "unknown"}`
 											) : (
 												<InlineLink
 													onClick={() => {
-														if (test.ownTrialId !== undefined) onOpen(test.ownTrialId);
+														if (test.ownTrialId !== undefined) {
+															onOpen(test.ownTrialId);
+														}
 													}}
-												>{`Version ${test.version}`}</InlineLink>
+												>{`Version ${test.version ?? "unknown"}`}</InlineLink>
 											)}
 										</ItemTitle>
 										{test.createdAt && (

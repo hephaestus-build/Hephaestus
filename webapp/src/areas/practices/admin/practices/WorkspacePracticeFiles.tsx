@@ -80,11 +80,13 @@ function PracticeSourceFile({
 		return (
 			<form
 				className="flex flex-col gap-3"
-				onSubmit={async (event) => {
+				onSubmit={(event) => {
 					event.preventDefault();
-					if (await onSave(filename, text)) {
-						setText(undefined);
-					}
+					void onSave(filename, text).then((saved) => {
+						if (saved) {
+							setText(undefined);
+						}
+					});
 				}}
 			>
 				<Label htmlFor={fieldId}>{filename}</Label>
@@ -96,7 +98,6 @@ function PracticeSourceFile({
 					maxLength={786_432}
 					spellCheck={false}
 					required
-					className="font-mono"
 				/>
 				<div className="flex gap-2">
 					<Button type="submit" pending={pending} disabled={text === source || text.trim() === ""}>

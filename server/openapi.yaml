@@ -17967,7 +17967,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PracticeTests"
+                $ref: "#/components/schemas/OffsetPageDTOPracticeTestSummary"
           description: OK
         "4XX":
           content:
@@ -34341,6 +34341,36 @@ components:
       - size
       - totalElements
       - totalPages
+    OffsetPageDTOPracticeTestSummary:
+      type: object
+      description: One numbered page of a list
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeTestSummary"
+        page:
+          type: integer
+          format: int32
+          description: "This page's number, from 0"
+        size:
+          type: integer
+          format: int32
+          description: The most rows a page holds
+        totalElements:
+          type: integer
+          format: int64
+          description: Rows in the whole list
+        totalPages:
+          type: integer
+          format: int32
+          description: Pages in the whole list
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
     OffsetPageDTOProfileReview:
       type: object
       description: One numbered page of a list
@@ -37100,15 +37130,6 @@ components:
         version:
           type: integer
           format: int32
-    PracticeTests:
-      type: object
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/PracticeTestSummary"
-        hasNext:
-          type: boolean
     PracticeTraceEntry:
       type: object
       properties:

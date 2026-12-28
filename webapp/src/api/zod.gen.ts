@@ -6184,9 +6184,24 @@ export const zPracticeTestSummary = z.object({
 		.optional(),
 });
 
-export const zPracticeTests = z.object({
-	content: z.array(zPracticeTestSummary).optional(),
-	hasNext: z.boolean().optional(),
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoPracticeTestSummary = z.object({
+	content: z.array(zPracticeTestSummary),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zProfileReviewRef = z.object({
