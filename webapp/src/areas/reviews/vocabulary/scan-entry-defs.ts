@@ -20,22 +20,21 @@ export const SCAN_ENTRY_DEFS: StatusDefs<ScanEntryStatus> = {
 		label: "Reviewed",
 		icon: FileCheck2Icon,
 		badgeVariant: "secondary",
-		description:
-			"Reviewed in this review. The outcome beside it comes from this review’s observation.",
+		description: "Reviewed in this review. The outcome beside it comes from this review’s result.",
 	},
 	REUSED: {
 		label: "Reused",
 		icon: RecycleIcon,
 		badgeVariant: "secondary",
 		description:
-			"The file and the practice are unchanged since an earlier review, so this review reused its observation.",
+			"The file and the practice are unchanged since an earlier review, so this review reused its result.",
 	},
 	WITHHELD: {
 		label: "Withheld",
 		icon: EyeOffIcon,
 		badgeVariant: "warning",
 		description:
-			"Admission refused the candidate observation for the recorded reason. No observation was recorded.",
+			"Admission refused the candidate result for the recorded reason. No result was recorded.",
 	},
 	LISTED: {
 		label: "Waiting",
@@ -47,7 +46,7 @@ export const SCAN_ENTRY_DEFS: StatusDefs<ScanEntryStatus> = {
 		label: "Not reviewed",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
-		description: "The review ended before this file was reviewed. This is not an observation.",
+		description: "The review ended before this file was reviewed. This is not a result.",
 	},
 };
 
@@ -56,7 +55,7 @@ export const REMOVED_FILE_DEF: StatusDef = {
 	label: "Removed",
 	icon: FileXIcon,
 	badgeVariant: "outline",
-	description: "The file is no longer in the repository. Earlier observations stay as history.",
+	description: "The file is no longer in the repository. Earlier results stay as history.",
 };
 
 export const NOT_REVIEWED_SENTENCE = "The review ended before this file was reviewed.";

@@ -26,7 +26,7 @@ export interface PlannedPractice extends Pick<
 	ReviewPractice,
 	"practiceSlug" | "practiceName" | "status" | "results"
 > {
-	/** What the counts do not say, as a sentence: why there is no observation, or that an earlier review made it. */
+	/** What the counts do not say, as a sentence: why there is no result, or that an earlier review made it. */
 	reason: string | null;
 	/** What else a reader can open or read about this practice. */
 	detail?: ReactNode;
@@ -37,9 +37,9 @@ export interface PlannedPracticeListProps {
 	practices: PlannedPractice[];
 	/** The link that opens a practice. Without it, its name is plain text. */
 	practiceLink?: (practiceSlug: string) => ReactElement;
-	/** The link that opens the observations behind one count. Without it, the counts are plain text. */
+	/** The link that opens the results behind one count. Without it, the counts are plain text. */
 	outcomeLink?: (practiceSlug: string, outcome: Outcome) => ReactElement;
-	/** The link that opens the problems of a practice, shown where it has an observation that is not met. */
+	/** The link that opens the problems of a practice, shown where it has a result that is not met. */
 	problemsLink?: (practiceSlug: string) => ReactElement;
 }
 
@@ -56,7 +56,7 @@ const STATUS_ORDER: readonly ReviewPracticeStatus[] = [
 	"DONE",
 ];
 
-/** Each planned practice of a review once, under its status, with its observation or the reason why there is none. */
+/** Each planned practice of a review once, under its status, with its result or the reason why there is none. */
 export function PlannedPracticeList({ practices, ...links }: PlannedPracticeListProps) {
 	if (practices.length === 0) {
 		return <p className="text-sm text-muted-foreground">This review planned no practice.</p>;
@@ -78,7 +78,7 @@ export function PlannedPracticeList({ practices, ...links }: PlannedPracticeList
 								Practice
 							</TableHead>
 							<TableHead scope="col" className="min-w-36">
-								Observation
+								Result
 							</TableHead>
 						</TableRow>
 					</TableHeader>
@@ -141,7 +141,7 @@ function StatusGroup({ practices, links }: { practices: PlannedPractice[]; links
 						)}
 					</TableHead>
 					<TableCell className="align-top whitespace-normal">
-						<Observations practice={practice} links={links} />
+						<Results practice={practice} links={links} />
 						{sharedReason === null && practice.reason !== null && (
 							<span className="block text-pretty text-muted-foreground">{practice.reason}</span>
 						)}
@@ -153,8 +153,8 @@ function StatusGroup({ practices, links }: { practices: PlannedPractice[]; links
 	);
 }
 
-/** One observation says its outcome. A practice that read several files says how many had each. */
-function Observations({
+/** One result says its outcome. A practice that read several files says how many had each. */
+function Results({
 	practice: { practiceSlug, practiceName, status, results, reason },
 	links: { outcomeLink, problemsLink },
 }: {
@@ -168,7 +168,7 @@ function Observations({
 				return "Private";
 			}
 			// The reason says why there is none, or that nobody knows whether there was one.
-			return reason === null ? "No observation" : null;
+			return reason === null ? "No result" : null;
 		}
 		const stopped = status === "FAILED" || status === "WITHHELD";
 		return stopped && reason === null ? "No reason is given." : null;

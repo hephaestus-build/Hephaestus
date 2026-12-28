@@ -157,7 +157,7 @@ export const EverySource = meta.story({
 				"Review comments",
 				"What this project contains",
 				"Referenced documents",
-				"Earlier observations",
+				"Earlier results",
 				"Feedback already sent",
 			].sort(),
 		);

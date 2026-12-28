@@ -410,10 +410,20 @@ function plannedPractices(entry: (typeof courseReviews)[number]) {
 	return entry.id === completeCase?.id
 		? entry.practices.filter(({ practiceSlug }) =>
 				courseResults.some(
-					(result) => result.reviewId === entry.id && result.practiceSlug === practiceSlug,
+					(recorded) => recorded.reviewId === entry.id && recorded.practiceSlug === practiceSlug,
 				),
 			)
 		: entry.practices;
+}
+
+function fixtureFeedbackDecision(entry: (typeof courseReviews)[number]) {
+	if (entry.id === completeCase?.id) {
+		return { work: "FEEDBACK" };
+	}
+	if (entry.id === partialCase?.id) {
+		return { work: "PERSON_ONLY" };
+	}
+	return entry.feedbackAfterReview;
 }
 
 function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
@@ -422,6 +432,7 @@ function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
 	return {
 		...facts,
 		practices: plannedPractices(entry),
+		feedbackAfterReview: fixtureFeedbackDecision(entry),
 		item: { ...item, removedAt: undefined },
 		completedAt: completedAt === null ? null : new Date(completedAt),
 		createdAt: new Date(createdAt),

@@ -479,9 +479,11 @@ function ResultPanels({
 									{practiceName(practices, entry)}
 								</InlineLink>
 							</p>
-							<InlineLink render={<DetailStackLink entry={resultLevel(entry.id)} single />}>
-								{entry.summary ?? "Open result"}
-							</InlineLink>
+							<p>
+								<InlineLink render={<DetailStackLink entry={resultLevel(entry.id)} single />}>
+									{entry.summary ?? "Open result"}
+								</InlineLink>
+							</p>
 							{entry.problems.some(({ summary }) => summary !== entry.summary) && (
 								<ul className="list-disc space-y-1 pl-4">
 									{entry.problems
@@ -506,8 +508,10 @@ function ResultPanels({
 												</div>,
 											],
 								)}
-							{renderWorkflow(entry.practiceSlug)}
-							{renderFeedback(entry)}
+							<div className="flex flex-wrap gap-x-3 gap-y-1 empty:hidden">
+								{renderWorkflow(entry.practiceSlug)}
+								{renderFeedback(entry)}
+							</div>
 						</li>
 					))}
 				</ul>

@@ -13,16 +13,16 @@ export const RESULT_MARK_DEFS: Record<ResultMarkKind, StatusDef & { note: string
 		icon: CircleSlashIcon,
 		badgeVariant: "destructive",
 		description:
-			"A workspace admin marked this observation incorrect. Its pending feedback stops and posted comments on the work are retracted.",
-		note: "Only observations an admin found wrong are marked. An unmarked one is not confirmed correct.",
+			"A workspace admin marked this result incorrect. Its pending feedback stops and posted comments on the work are retracted.",
+		note: "Only results an admin found wrong are marked. An unmarked one is not confirmed correct.",
 	},
 	ACCEPTED: {
 		label: "Marked accepted",
 		icon: BadgeCheckIcon,
 		badgeVariant: "success",
 		description:
-			"A workspace admin accepted this observation. It records the review’s quality and changes no feedback.",
-		note: "Accepted observations leave the open lists. Acceptance does not change any outcome.",
+			"A workspace admin accepted this result. It records the review’s quality and changes no feedback.",
+		note: "Accepted results leave the open lists. Acceptance does not change any outcome.",
 	},
 };
 

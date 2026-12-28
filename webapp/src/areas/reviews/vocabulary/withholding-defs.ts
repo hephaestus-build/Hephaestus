@@ -55,7 +55,7 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		label: "An admin corrected it",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
-		description: "A workspace admin marked an observation behind it as incorrect.",
+		description: "A workspace admin marked a result behind it as incorrect.",
 	},
 	HOUSEKEEPING: {
 		label: "Housekeeping",
@@ -179,7 +179,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	REACTED_DISAGREE: REASON_NOT_SHOWN,
 	REACTED_NOT_APPLICABLE: REASON_NOT_SHOWN,
 	RESULT_MARKED_INCORRECT:
-		"A workspace admin marked an observation behind it as incorrect, so nothing more of it was sent.",
+		"A workspace admin marked a result behind it as incorrect, so nothing more of it was sent.",
 	COMPOSER_WITHHELD: REASON_NOT_SHOWN,
 	NOT_SENT_AGAIN: REASON_NOT_SHOWN,
 	NOTHING_NEW: REASON_NOT_SHOWN,

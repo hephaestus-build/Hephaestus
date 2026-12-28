@@ -430,7 +430,7 @@ export const Restored = meta.story({
 		const events = history(panelElement);
 		events.getByText("Withdrawn");
 		events.getByText("Restored");
-		events.getByText(/The observation stands after all/u);
+		events.getByText(/The result stands after all/u);
 		await expect(events.getByText(/an account that no longer exists/u)).toBeVisible();
 	},
 });
@@ -488,7 +488,7 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		panel.getByText(
-			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The observations behind it are unchanged.",
+			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The results behind it are unchanged.",
 		);
 		const events = history(panelElement);
 		events.getByText("Retraction incomplete");
@@ -504,7 +504,7 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 });
 
 /**
- * An observation behind the feedback is marked as incorrect, and its comment can still be on the work.
+ * A result behind the feedback is marked as incorrect, and its comment can still be on the work.
  * The page says no more, also while a try runs.
  */
 export const MarkedCommentOnWork = meta.story({
@@ -531,7 +531,7 @@ export const MarkedCommentTakenBack = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText(
-			"Hephaestus took back each comment that rests on an observation marked as incorrect.",
+			"Hephaestus took back each comment that rests on a result marked as incorrect.",
 		);
 		await expect(panel.queryByRole("button", { name: "Retry removal" })).toBeNull();
 	},
@@ -720,7 +720,7 @@ export const BasedOnAResultAndOneOfItsProblems = meta.story({
 		const result = within(entry);
 		await expect(result.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
 		await expect(entry).toHaveTextContent(
-			`${PRACTICE} · The whole observation · One problem of this result`,
+			`${PRACTICE} · The whole result · One problem of this result`,
 		);
 		await expect(levelsOpenedBy(result.getByRole("link", { name: SUMMARY }))).toEqual([
 			`result:${RESULT_ID}`,
@@ -729,21 +729,21 @@ export const BasedOnAResultAndOneOfItsProblems = meta.story({
 			levelsOpenedBy(result.getByRole("link", { name: `One problem of this result: ${SUMMARY}` })),
 		).toEqual([`problem:${PROBLEM_ID}`]);
 		const panel = within(panelElement);
-		await expect(panel.getByRole("button", { name: "Copy basis observation 1" })).toBeVisible();
-		await expect(panel.getByRole("button", { name: "Copy basis observation 2" })).toBeVisible();
+		await expect(panel.getByRole("button", { name: "Copy basis result 1" })).toBeVisible();
+		await expect(panel.getByRole("button", { name: "Copy basis result 2" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Copy basis problem 2" })).toBeVisible();
 		await expect(panel.getByText(PROBLEM_ID)).toBeVisible();
 	},
 });
 
-/** The server lists no observation of a personal review, so the section says what stays off it. */
+/** The server lists no result of a personal review, so the section says what stays off it. */
 export const BasedOnPersonalObservations = meta.story({
 	args: { feedback: ready(restingOn([])) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		const section = within(panel.getByRole("region", { name: "Based on" }));
 		await expect(
-			section.getByText("No observations listed. Observations from personal reviews stay private."),
+			section.getByText("No results listed. Results from personal reviews stay private."),
 		).toBeVisible();
 		await expect(section.queryByRole("list")).toBeNull();
 		await expect(panel.queryByRole("button", { name: /^Copy basis/u })).toBeNull();
@@ -793,7 +793,7 @@ export const BasedOnSeveralResults = meta.story({
 		const result = within(first);
 		await expect(result.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
 		await expect(first).toHaveTextContent(
-			`${PRACTICE} · The whole observation · One problem of this result · Another problem of this result`,
+			`${PRACTICE} · The whole result · One problem of this result · Another problem of this result`,
 		);
 		for (const [name, problemId] of [
 			[`One problem of this result: ${SUMMARY} (reference 1 of 2)`, PROBLEM_ID],
@@ -807,17 +807,17 @@ export const BasedOnSeveralResults = meta.story({
 		const other = within(second);
 		await expect(other.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
 		await expect(second).toHaveTextContent(`${PRACTICE} · One problem of this result`);
-		await expect(second).not.toHaveTextContent("The whole observation");
+		await expect(second).not.toHaveTextContent("The whole result");
 		await expect(second).not.toHaveTextContent("Another problem of this result");
 		await expect(
 			levelsOpenedBy(other.getByRole("link", { name: `One problem of this result: ${SUMMARY}` })),
 		).toEqual([`problem:${OTHER_PROBLEM_ID}`]);
 
 		const unavailable = within(third);
-		await expect(third).toHaveTextContent(`${PRACTICE} · The whole observation`);
+		await expect(third).toHaveTextContent(`${PRACTICE} · The whole result`);
 		await expect(unavailable.getAllByRole("link")).toHaveLength(1);
 		await expect(
-			levelsOpenedBy(unavailable.getByRole("link", { name: "Observation text unavailable" })),
+			levelsOpenedBy(unavailable.getByRole("link", { name: "Result text unavailable" })),
 		).toEqual([`result:${UNAVAILABLE_RESULT_ID}`]);
 		await expectNoPanelOverflow(panelElement);
 	},

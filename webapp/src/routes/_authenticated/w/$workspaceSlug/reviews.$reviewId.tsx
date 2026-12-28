@@ -111,7 +111,6 @@ function ReviewRoute() {
 	const needsPasskey =
 		admin && reads.admin.status === "error" && isProblemType(reads.admin.error, "passkey-required");
 	const item = own?.item ?? (detail?.contentState === "SHOWN" ? detail.item : undefined);
-	const active = isActiveReview(own?.live.status ?? detail?.status ?? "COMPLETE");
 	const back = (
 		<PageBack
 			parent={{
@@ -121,6 +120,7 @@ function ReviewRoute() {
 		/>
 	);
 	const state = reviewPageState(reads, own, detail, admin, needsPasskey);
+	const active = state.status === "ready" && isActiveReview(state.reviewStatus);
 	const repeatable = item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind) && !active;
 	const cancel = active && detail !== undefined ? <ReviewActions {...reads.cancel} /> : undefined;
 	if (detail?.kind === "SCAN") {

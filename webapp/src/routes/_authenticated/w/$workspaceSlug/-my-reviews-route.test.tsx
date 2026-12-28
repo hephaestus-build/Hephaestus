@@ -263,7 +263,8 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		feedbackAfterReview: { work: "PERSON_ONLY" },
 	};
 	const [practice, second] = operational.practices;
-	assert(practice !== undefined && second !== undefined, "The review needs two practices.");
+	assert(practice, "The review needs a practice with a result.");
+	assert(second, "The review needs a practice without a result.");
 	const earlier = {
 		...review,
 		id: "234f22a9-b5a3-4f4b-8bde-3ef6446027cf",
