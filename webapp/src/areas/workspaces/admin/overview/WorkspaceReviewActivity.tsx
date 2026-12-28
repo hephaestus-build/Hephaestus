@@ -7,7 +7,6 @@ import { WorkspaceResources, type UsageState } from "./WorkspaceResources";
 import { Section } from "@/components/patterns/page/Section";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Card, CardContent } from "@/components/ui/card";
 
 import type { OutcomeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import {
@@ -92,11 +91,7 @@ export function WorkspaceReviewActivity({
 			}
 		>
 			{empty ? (
-				<Card size="sm">
-					<CardContent>
-						<p className="text-sm text-muted-foreground">No activity {rangeDef.during}.</p>
-					</CardContent>
-				</Card>
+				<p className="text-sm text-muted-foreground">No activity {rangeDef.during}.</p>
 			) : (
 				<>
 					{overview.status === "error" && (

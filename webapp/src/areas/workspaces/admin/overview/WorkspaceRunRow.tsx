@@ -186,7 +186,7 @@ export function RunRow({
 	const StateIcon = state === "running" ? Spinner : def.icon;
 	const started = since.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 	return (
-		<Collapsible render={<tbody />}>
+		<Collapsible render={<tbody className="last:[&>tr:last-child]:border-0" />}>
 			<TableRow variant="static">
 				<TableCell className={cn(QUEUE_CELL, "max-w-0 pr-2 whitespace-normal")}>
 					<div className="flex items-start gap-1">

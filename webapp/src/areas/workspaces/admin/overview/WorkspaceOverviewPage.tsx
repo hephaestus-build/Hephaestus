@@ -33,7 +33,7 @@ export function WorkspaceOverviewPage({
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS["workspace-overview"]}
-				status={setupComplete === true ? setupDetails : undefined}
+
 				actions={
 					<>
 						<Button

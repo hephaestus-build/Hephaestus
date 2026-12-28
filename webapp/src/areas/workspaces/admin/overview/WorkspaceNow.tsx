@@ -12,7 +12,7 @@ import type { ReviewQueueState } from "@/areas/reviews/admin/practice-reviews/Re
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Card, CardContent } from "@/components/ui/card";
+
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -133,7 +133,7 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 		<Section
 			title="Now"
 			actions={
-				<div className="flex flex-wrap gap-3 text-sm tabular-nums">
+				<div className="flex min-h-7 flex-wrap items-center gap-3 text-sm tabular-nums">
 					{(["running", "waiting", "held"] as const).map((state) => {
 						const total = rows.filter((row) => row.state === state).length;
 						return total > 0 ? (
@@ -153,44 +153,42 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 				</div>
 			}
 		>
-			<Card size="sm">
-				<CardContent className="@container flex min-h-14 flex-col justify-center gap-3">
-					{idle === true && (
-						<p className="flex items-center gap-2 text-sm text-muted-foreground">
-							<CircleCheckIcon aria-hidden className="size-4" />
-							Nothing waits or runs.
-						</p>
-					)}
-					{rows.length > 0 && (
-						<Table aria-label="Current runs">
-							<TableHeader>
-								<TableRow variant="static">
-									<TableHead className="w-full pl-1">Run</TableHead>
-									<TableHead className="px-0">State</TableHead>
-									<TableHead className="px-0 text-right">Elapsed</TableHead>
-								</TableRow>
-							</TableHeader>
-							{rows.map(({ row }) => row)}
-						</Table>
-					)}
-					{more > 0 && (
-						<InlineLink
-							tone="action"
-							render={
-								<ReviewListLink
-									workspaceSlug={workspaceSlug}
-									destination={{ list: "reviews", search: { status: ["RUNNING", "QUEUED"] } }}
-								/>
-							}
-						>
-							View all active reviews ({more} more)
-						</InlineLink>
-					)}
-					{queue.status !== "ready" && <ReadStatus state={queue} name="the queue" />}
-					{mentoring.status !== "ready" && <ReadStatus state={mentoring} name="mentoring" />}
-					{comparisons.status !== "ready" && <ReadStatus state={comparisons} name="Calibration" />}
-				</CardContent>
-			</Card>
+			<div className="@container flex min-h-14 flex-col justify-center gap-3">
+				{idle === true && (
+					<p className="flex items-center gap-2 text-sm text-muted-foreground">
+						<CircleCheckIcon aria-hidden className="size-4" />
+						Nothing waits or runs.
+					</p>
+				)}
+				{rows.length > 0 && (
+					<Table aria-label="Current runs">
+						<TableHeader>
+							<TableRow variant="static">
+								<TableHead className="w-full ps-0">Run</TableHead>
+								<TableHead className="px-0">State</TableHead>
+								<TableHead className="px-0 text-right">Elapsed</TableHead>
+							</TableRow>
+						</TableHeader>
+						{rows.map(({ row }) => row)}
+					</Table>
+				)}
+				{more > 0 && (
+					<InlineLink
+						tone="action"
+						render={
+							<ReviewListLink
+								workspaceSlug={workspaceSlug}
+								destination={{ list: "reviews", search: { status: ["RUNNING", "QUEUED"] } }}
+							/>
+						}
+					>
+						View all active reviews ({more} more)
+					</InlineLink>
+				)}
+				{queue.status !== "ready" && <ReadStatus state={queue} name="the queue" />}
+				{mentoring.status !== "ready" && <ReadStatus state={mentoring} name="mentoring" />}
+				{comparisons.status !== "ready" && <ReadStatus state={comparisons} name="Calibration" />}
+			</div>
 		</Section>
 	);
 }
