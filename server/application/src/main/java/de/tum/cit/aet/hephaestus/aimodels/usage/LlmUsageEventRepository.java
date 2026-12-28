@@ -745,7 +745,8 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     @Query(
             value =
                     "SELECT e.funding_source AS funding, e.model AS model, date_trunc('day', e.occurred_at, 'UTC') AS day,"
-                            + " CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION' WHEN a.kind IN ('REVIEW_COMPOSE','TURN','ANSWER','FEEDBACK')"
+                            + " CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION' WHEN a.kind='REVIEW_COMPOSE' THEN 'REVIEW'"
+                            + " WHEN a.kind IN ('TURN','ANSWER','FEEDBACK')"
                             + " OR e.source_type IN ('CONVERSATION_TURN','MENTOR_ATTEMPT') THEN 'MENTORING'"
                             + " WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation, COALESCE(SUM("
                             + CONFIRMED

@@ -47,6 +47,25 @@ public final class RuntimeJobTestData {
 
     private RuntimeJobTestData() {}
 
+    /** A job whose composition run is at its first claim. */
+    public static UUID composition(JdbcTemplate jdbc, long workspaceId, UUID review) {
+        var job = UUID.randomUUID();
+        jdbc.update("""
+                WITH run AS (
+                  INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
+                      leased_until, available_at, created_at, started_at)
+                  VALUES (gen_random_uuid(), ?, 'REVIEW_COMPOSE', 'BATCH', ?, 'LEASED', 0, 1,
+                      now() + interval '10 minutes', now(), now(), now())
+                  RETURNING id)
+                INSERT INTO review_job(id, review_id, workspace_id, run_id, attempt, submitted_at, status, started_at, trace_id,
+                    input, config_snapshot)
+                SELECT ?, q.id, q.workspace_id, run.id, 0, now(), 'RUNNING', now(), 'trace',
+                       jsonb_build_object('itemId',q.item_id,'assignments',jsonb_build_array()), '{}'
+                  FROM run CROSS JOIN review q WHERE q.id=? AND q.workspace_id=?
+                """, workspaceId, "review:" + review, job, review, workspaceId);
+        return job;
+    }
+
     /** A capture's readiness report in which one practice runs, as every attempt that starts its sandbox has one. */
     public static AutomatedReviewReadinessReport readyReport(String itemKind, Instant decidedAt) {
         return readyReport(itemKind, decidedAt, "test-practice");

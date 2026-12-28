@@ -525,10 +525,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /user/features",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /user/home/activity",
 		"access": "internal"
 	},

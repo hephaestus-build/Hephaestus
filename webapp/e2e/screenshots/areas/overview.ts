@@ -654,6 +654,8 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		const list = `${ws}/practices/reviews`;
 		const noTiming = { count: 0, medianSeconds: null, p90Seconds: null };
 		return [
+			http.get(`${ws}/work-options`, () => HttpResponse.json({ kinds: [] })),
+			http.get(`${ws}/setup`, () => HttpResponse.json({ open: true, sources: [] })),
 			http.get(`${ws}/overview`, () => HttpResponse.json(harbourOverview)),
 			http.get(`${ws}/overview/attention`, () => HttpResponse.json(false)),
 			http.get(`${ws}/notices`, () => HttpResponse.json([])),

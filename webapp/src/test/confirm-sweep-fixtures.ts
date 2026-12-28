@@ -86,7 +86,6 @@ import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fix
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
-import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import {
 	ada,
 	OPEN_WORK,
@@ -331,7 +330,6 @@ export const accountHandlers = [
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
 	),
-	http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags({ PAGE_TOOLS: true }))),
 	http.get("*/user/ai-choice", () =>
 		HttpResponse.json({
 			choice: "IN_HOUSE_ONLY",
@@ -795,7 +793,29 @@ export function workspaceHandlers() {
 			HttpResponse.json(mockAvailableModels),
 		),
 		http.get("*/workspaces/:workspaceSlug/llm/connections", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/overview/mentoring", () =>
+			HttpResponse.json({
+				asOf: new Date(),
+				turns: 0,
+				knownParticipants: 0,
+				testDays: [],
+				days: [],
+				active: [],
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/practice-trials/comparisons/active", () =>
+			HttpResponse.json([]),
+		),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(usageReport())),
+		http.get("*/workspaces/:workspaceSlug/llm/usage/period", () =>
+			HttpResponse.json({
+				from: practiceReviewOverview.from,
+				to: new Date(),
+				partialHistory: false,
+				totals: [],
+				models: [],
+			}),
+		),
 		http.get("*/workspaces/:workspaceSlug/practice-drafts/proposals", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
@@ -889,8 +909,8 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
 			HttpResponse.json(page(profileReviews)),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/mentoring-plans`, () =>
-			HttpResponse.json([{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }]),
+		http.get(`*/workspaces/${WORKSPACE}/mentoring-plans/${MENTORING_PLAN_ID}`, () =>
+			HttpResponse.json({ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans`, () =>
 			HttpResponse.json(PLAN_SUMMARIES),

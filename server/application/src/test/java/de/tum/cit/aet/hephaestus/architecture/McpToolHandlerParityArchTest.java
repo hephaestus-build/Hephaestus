@@ -45,7 +45,7 @@ class McpToolHandlerParityArchTest extends HephaestusArchitectureTest {
     private static final List<Class<? extends Annotation>> MUTATIONS =
             List.of(PostMapping.class, PutMapping.class, PatchMapping.class, DeleteMapping.class);
 
-    private static final Set<McpScope> ONLY_READ = EnumSet.of(McpScope.PRACTICES_READ, McpScope.PLANS_READ);
+    private static final Set<McpScope> ONLY_READ = EnumSet.of(McpScope.PRACTICES_READ);
 
     private static final Set<String> AT_MOST_ADMIN =
             Set.of("@workspaceSecure.isMember()", "@workspaceSecure.isMemberWithoutElevation()", ADMIN);

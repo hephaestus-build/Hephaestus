@@ -3,13 +3,6 @@ import { z } from "zod";
 
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
 // The server ignores a key that it does not know, so a mistyped key is refused here.
-const identity = z.strictObject({
-	domain: z.string().optional(),
-	key: z.string().optional(),
-	classes: z.array(z.array(z.string())).optional(),
-	related: z.array(z.string()).optional(),
-	formerly: z.array(z.string()).optional(),
-});
 const index = z.strictObject({
 	version: z.string(),
 	groups: z.array(
@@ -19,10 +12,9 @@ const index = z.strictObject({
 			description: z.string().nullish(),
 			icon: z.string().nullish(),
 			color: z.string().nullish(),
-			practices: z.array(z.strictObject({ slug, identity: identity.optional() })),
+			practices: z.array(z.strictObject({ slug })),
 		}),
 	),
-	retiredIdentities: z.array(z.unknown()).optional(),
 });
 const header = z.object({
 	format: z.literal("hephaestus.practice/1"),

@@ -106,14 +106,14 @@ export function OverviewAttention({
 }) {
 	const retry = (
 		<Button variant="outline" size="sm" onClick={onRetry} pending={retrying}>
-			Try again
+			Refresh overview
 		</Button>
 	);
 	return (
 		<div className="grid gap-3" role="region" aria-label="Needs your attention">
 			{refreshFailed === true && (
 				<Alert variant="warning">
-					<AlertTitle>Could not refresh the overview</AlertTitle>
+					<AlertTitle>Hephaestus could not refresh the overview</AlertTitle>
 					<AlertDescription>
 						Last checked <RelativeTime value={checkedAt} />
 					</AlertDescription>
@@ -152,7 +152,7 @@ export function OverviewAttention({
 			)}
 			{unchecked.length > 0 && (
 				<Alert variant="warning">
-					<AlertTitle>Could not check {andList.format(unchecked)}</AlertTitle>
+					<AlertTitle>Hephaestus could not check {andList.format(unchecked)}</AlertTitle>
 					{refreshFailed !== true && <AlertDescription>{retry}</AlertDescription>}
 				</Alert>
 			)}
@@ -163,7 +163,7 @@ export function OverviewAttention({
 				refreshFailed !== true && (
 					<Alert>
 						<CircleCheck aria-hidden />
-						<AlertTitle>Nothing needs an admin</AlertTitle>
+						<AlertTitle>No admin action needed</AlertTitle>
 						<AlertDescription>
 							Checked <RelativeTime value={checkedAt} />
 						</AlertDescription>

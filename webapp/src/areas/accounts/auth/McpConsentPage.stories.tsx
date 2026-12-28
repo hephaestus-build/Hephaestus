@@ -77,13 +77,7 @@ function ChoosingScopes({ state, ...props }: McpConsentPageProps) {
 	);
 }
 
-const allScopes = [
-	"practices:read",
-	"practices:write",
-	"practices:publish",
-	"plans:read",
-	"plans:draft",
-];
+const allScopes = ["practices:read", "practices:write", "practices:publish"];
 
 /** Each permission has its own choice, and only the account's choice reaches the client. */
 export const SeveralPermissions = meta.story({
@@ -115,31 +109,11 @@ export const SeveralPermissions = meta.story({
 		await expect(readPractices).toBeEnabled();
 
 		await userEvent.click(readPractices);
-		await userEvent.click(canvas.getByRole("checkbox", { name: "Read plans" }));
-		await expect(canvas.getByRole("button", { name: "Allow" })).toBeEnabled();
-		await userEvent.click(canvas.getByRole("checkbox", { name: "Draft plans" }));
 		await expect(canvas.getByText(/Choose at least one permission/u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
 
-		await userEvent.click(canvas.getByRole("checkbox", { name: "Read plans" }));
+		await userEvent.click(readPractices);
 		await expect(canvas.getByRole("button", { name: "Allow" })).toBeEnabled();
-	},
-});
-
-/** The client asks for less, so the page offers only that. */
-export const PlansOnly = meta.story({
-	args: {
-		state: {
-			...choice,
-			status: "ready",
-			request: { ...request, scopes: ["plans:read", "plans:draft"] },
-			chosenScopes: ["plans:read"],
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("checkbox", { name: "Read plans" })).toBeChecked();
-		await expect(canvas.getByRole("checkbox", { name: "Draft plans" })).not.toBeChecked();
-		await expect(canvas.queryByRole("checkbox", { name: /practices/u })).toBeNull();
 	},
 });
 

@@ -44,12 +44,10 @@ class McpToolScopes implements McpOfferedScopes {
     }
 
     /**
-     * Whether a client that holds the scopes sees the tool in its list. It sees every tool for the things that one of
-     * its scopes is for, so a client that only reads practices still finds the tools that change them, and its call
+     * Whether a client sees a practice tool. A client with a practice scope sees all practice tools, and its call
      * gets the challenge that names the missing scope.
      */
     boolean lists(String tool, Collection<McpScope> held) {
-        return of(tool).filter(needed -> held.stream().anyMatch(needed::hasSubjectOf))
-                .isPresent();
+        return !held.isEmpty() && byTool.containsKey(tool);
     }
 }
