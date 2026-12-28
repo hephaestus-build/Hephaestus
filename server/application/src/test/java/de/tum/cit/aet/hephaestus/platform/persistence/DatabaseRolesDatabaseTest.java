@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -285,6 +286,46 @@ class DatabaseRolesDatabaseTest {
     @Test
     void shouldLetTheApplicationRoleUseRowsAndKeepPartitionsWhenTheOwnerMigrated() throws SQLException {
         assertApplicationWorks(INSTALLED);
+    }
+
+    @Test
+    void shouldRecordModelChargesWithoutExecuteGrantsWhenTheRolesAreSetUpAgain() throws SQLException {
+        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_installed");
+
+        try (Connection connection = connect(PostgreSQLTestContainer.asApplication(INSTALLED))) {
+            var application = jdbc(connection);
+            assertThat(application.queryForList("""
+                    SELECT routine FROM (VALUES ('public.llm_record_charges()'), ('public.llm_adjust_charges()')) names(routine)
+                    WHERE has_function_privilege(current_user, routine, 'EXECUTE')
+                    ORDER BY routine
+                    """, String.class))
+                    .as("model charge routines executable by the application role")
+                    .isEmpty();
+
+            connection.setAutoCommit(false);
+            try {
+                String balance = """
+                        SELECT CASE WHEN month_start = date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC')::date
+                                    THEN confirmed_usd ELSE 0 END
+                        FROM public.llm_budget WHERE workspace_id IS NULL AND purse = 'INSTALLATION'
+                        """;
+                BigDecimal before = Objects.requireNonNull(application.queryForObject(balance, BigDecimal.class));
+                UUID call = UUID.randomUUID();
+                application.update("""
+                        INSERT INTO public.llm_usage_event (id, job_type, source_type, source_id, model_kind, pricing_state,
+                            initial_pricing_state, cost_usd, started_at, occurred_at)
+                        VALUES (?, 'PROBE', 'PROBE', ?, 'CHAT', 'PRICED', 'PRICED', 0.25, now(), now())
+                        """, call, call);
+                assertThat(application.queryForObject(balance, BigDecimal.class))
+                        .isEqualByComparingTo(before.add(new BigDecimal("0.25")));
+
+                application.update("UPDATE public.llm_usage_event SET cost_usd = 0.75 WHERE id = ?", call);
+                assertThat(application.queryForObject(balance, BigDecimal.class))
+                        .isEqualByComparingTo(before.add(new BigDecimal("0.75")));
+            } finally {
+                connection.rollback();
+            }
+        }
     }
 
     /** A database that the administrator migrated, as every installation before 1.0 did. */
