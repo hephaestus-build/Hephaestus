@@ -31,17 +31,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityR
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CredentialGeneration;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -57,9 +53,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.GraphQlRequest;
 import org.springframework.graphql.ResponseError;
@@ -101,9 +95,6 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
     @Mock
     private GitHubUserProcessor userProcessor;
 
-    @Mock
-    private ApplicationEventPublisher eventPublisher;
-
     private CommitAuthorEnrichmentService service;
 
     @BeforeEach
@@ -118,9 +109,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                 graphQlSyncCoordinator,
                 exceptionClassifier,
                 userProcessor,
-                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
-                eventPublisher,
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
     }
 
     // Tests
@@ -144,9 +133,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     graphQlSyncCoordinator,
                     new GitHubExceptionClassifier(new SimpleMeterRegistry()),
                     userProcessor,
-                    SourceWritesFixture.over(new PassThroughTransactionTemplate()),
-                    eventPublisher,
-                    Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+                    SourceWritesFixture.over(new PassThroughTransactionTemplate()));
         }
 
         private Map<String, List<CommitAuthorEnrichmentService.CommitActor>> read(
@@ -463,7 +450,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of("gone@example.com"));
             when(identityResolutions.findNoAccountEmails(1L)).thenReturn(List.of("gone@example.com"));
 
-            service.enrichCommitAuthors(1L, "owner/repo", null, 1L, null);
+            service.enrichCommitAuthors(1L, "owner/repo", null, 1L);
 
             verify(authorResolver, never()).resolveByEmail(any(), any(), any());
         }
@@ -479,8 +466,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of(erased));
             when(erasure.removeIfErasedNoreply(2L, erased)).thenReturn(true);
 
-            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
-                    .isZero();
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L)).isZero();
 
             verify(authorResolver, never()).resolveByEmail(any(), any(), any());
         }
@@ -496,7 +482,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(1L))
                     .thenReturn(List.of());
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L);
 
             assertThat(result).isEqualTo(0);
             verify(authorResolver, never()).resolveByEmail(any(), any(), any());
@@ -520,7 +506,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("author@example.com", 1L, 42L))
                     .thenReturn(2);
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L);
 
             assertThat(result).isEqualTo(2);
             verify(commitRepository).bulkUpdateAuthorIdFromStoredEmail("author@example.com", 1L, 42L);
@@ -540,7 +526,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.bulkUpdateCommitterIdFromStoredEmail("committer@example.com", 1L, 99L))
                     .thenReturn(1);
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L);
 
             assertThat(result).isEqualTo(1);
             verify(commitRepository).bulkUpdateCommitterIdFromStoredEmail("committer@example.com", 1L, 99L);
@@ -559,7 +545,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(null);
 
             // ScopeId is null so API pass is skipped
-            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L);
 
             assertThat(result).isEqualTo(0);
             verify(commitRepository, never()).bulkUpdateAuthorIdFromStoredEmail(any(), anyLong(), anyLong());
@@ -583,7 +569,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("alice@example.com", 1L, 10L))
                     .thenReturn(2);
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L);
 
             assertThat(result).isEqualTo(2);
             // Alice's cluster updated, Bob's skipped
@@ -658,7 +644,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             gitHubReturns(
                     Map.of("author", actor(EMAIL, "author"), "committer", actor("committer@example.com", "committer")));
 
-            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L);
 
             verify(commitRepository).bulkUpdateAuthorIdByEmail(EMAIL, 1L, 7L);
             verify(client).document(contains("author { email user"));
@@ -677,8 +663,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     "author", actor(EMAIL, "author"),
                     "authors", Map.of("nodes", List.of(actor(EMAIL, "author"), actor(coAuthor, "co-author")))));
 
-            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
-                    .isEqualTo(1);
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L)).isEqualTo(1);
 
             verify(client).document(contains("authors(first: 100)"));
             verify(contributorRepository).backfillUserIdByEmail(coAuthor, 1L, 9L);
@@ -702,7 +687,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(erasure.removeIfErased(eq(2L), any(), eq(coAuthor)))
                     .thenAnswer(call -> Objects.equals(call.getArgument(1), 5L));
 
-            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L))
                     .as("linked rows")
                     .isZero();
 
@@ -718,7 +703,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
             when(erasure.removeIfErasedNoreply(2L, coAuthor)).thenReturn(true);
 
-            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L))
                     .as("linked rows")
                     .isZero();
 
@@ -737,7 +722,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(erasure.removeIfErased(eq(2L), any(), eq(EMAIL)))
                     .thenAnswer(call -> Objects.equals(call.getArgument(1), 5L));
 
-            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L))
                     .as("linked commits")
                     .isZero();
 
@@ -772,7 +757,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     Map.of("nodes", List.of(nobody(coAuthor)))));
             if (error) when(response.getErrors()).thenReturn(List.of(mock(ResponseError.class)));
 
-            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L);
 
             assertThat(removed)
                     .containsExactlyInAnyOrderElementsOf(error ? List.of() : List.of(EMAIL, committer, coAuthor));
@@ -785,7 +770,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             gitHubReturns(
                     Map.of("author", actor(EMAIL, null), "committer", actor("committer@example.com", "committer")));
 
-            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L);
 
             verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(anyString(), anyLong(), any());
         }
@@ -796,7 +781,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of(EMAIL));
             gitHubReturns(Map.of("author", actor("author@example.com", "author"), "committer", actor(EMAIL, null)));
 
-            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L);
 
             verify(commitRepository, never()).bulkUpdateCommitterIdByEmail(anyString(), anyLong(), any());
         }
@@ -813,7 +798,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(authorResolver.resolveByEmail(eq("unknown@personal.com"), any(), any()))
                     .thenReturn(null);
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L);
 
             assertThat(result).isEqualTo(0);
         }
@@ -840,7 +825,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.bulkUpdateCommitterIdFromStoredEmail("committer@example.com", 1L, 20L))
                     .thenReturn(1);
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L);
 
             assertThat(result).isEqualTo(2);
             verify(commitRepository).bulkUpdateAuthorIdFromStoredEmail("author@example.com", 1L, 10L);
@@ -869,7 +854,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             // the GraphQL client, the API fetch will fail/return empty.
             // The service handles this gracefully — no crash, just 0 from API.
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L);
 
             // Only the email-resolved enrichment should count
             assertThat(result).isGreaterThanOrEqualTo(1);
@@ -895,7 +880,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.bulkUpdateCommitterIdFromStoredEmail("same@example.com", 1L, 10L))
                     .thenReturn(1);
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L);
 
             assertThat(result).isEqualTo(2);
         }
@@ -916,7 +901,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("author@example.com", 1L, 42L))
                     .thenReturn(0);
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L);
 
             assertThat(result).isEqualTo(0);
         }
@@ -933,7 +918,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(1L))
                     .thenReturn(List.of());
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L);
 
             assertThat(result).isEqualTo(0);
             // Should never attempt to resolve the unresolvable email
@@ -947,7 +932,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(1L))
                     .thenReturn(List.of("noreply@github.com"));
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L);
 
             assertThat(result).isEqualTo(0);
             verify(authorResolver, never()).resolveByEmail(eq("noreply@github.com"), any(), any());
@@ -967,63 +952,12 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("real@example.com", 1L, 42L))
                     .thenReturn(3);
 
-            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L, null);
+            int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L);
 
             assertThat(result).isEqualTo(3);
             // noreply should be filtered, real email should be resolved
             verify(authorResolver, never()).resolveByEmail(eq("noreply@github.com"), any(), any());
             verify(authorResolver).resolveByEmail(eq("real@example.com"), any(), any());
-        }
-    }
-
-    @Nested
-    class DomainEventPublishing {
-
-        @Test
-        void shouldPublishReconciledEventWhenEnrichmentOccurs() {
-            Repository repository = new Repository();
-            repository.setId(1L);
-            repository.setNameWithOwner("owner/repo");
-            repository.setDefaultBranch("main");
-
-            when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
-                    .thenReturn(List.of("author@example.com"))
-                    .thenReturn(List.of());
-            when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(1L))
-                    .thenReturn(List.of())
-                    .thenReturn(List.of());
-            when(authorResolver.resolveByEmail(eq("author@example.com"), any(), any()))
-                    .thenReturn(42L);
-            when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("author@example.com", 1L, 42L))
-                    .thenReturn(2);
-
-            int result = service.enrichCommitAuthors(1L, "owner/repo", 7L, 1L, repository);
-
-            assertThat(result).isEqualTo(2);
-
-            ArgumentCaptor<ScmDomainEvent.CommitAuthorsReconciled> captor =
-                    ArgumentCaptor.forClass(ScmDomainEvent.CommitAuthorsReconciled.class);
-            verify(eventPublisher).publishEvent(captor.capture());
-            ScmDomainEvent.CommitAuthorsReconciled event = captor.getValue();
-            assertThat(event.repositoryId()).isEqualTo(1L);
-            assertThat(event.context().providerType()).isEqualTo(IdentityProviderType.GITHUB);
-            assertThat(event.context().scopeId()).isEqualTo(7L);
-            assertThat(event.context().repository()).isNotNull();
-            assertThat(event.context().repository().id()).isEqualTo(1L);
-            assertThat(event.context().repository().nameWithOwner()).isEqualTo("owner/repo");
-        }
-
-        @Test
-        void shouldNotPublishWhenNothingEnriched() {
-            when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
-                    .thenReturn(List.of());
-            when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(1L))
-                    .thenReturn(List.of());
-
-            int result = service.enrichCommitAuthors(1L, "owner/repo", 7L, 1L, null);
-
-            assertThat(result).isEqualTo(0);
-            verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.CommitAuthorsReconciled.class));
         }
     }
 }

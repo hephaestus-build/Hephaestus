@@ -18,10 +18,9 @@ final class ReviewsDataOwner implements DataOwner {
     ReviewsDataOwner(
             ObjectMapper mapper,
             EvidenceFolderPersonDataCatalog evidenceFolder,
-            GrowthPointPersonDataCatalog growthPoint,
             ReviewOccasionPersonDataCatalog occasions,
             BoardReviewExportAdapter reviews) {
-        local = OwnedStores.of(evidenceFolder, growthPoint, occasions);
+        local = OwnedStores.of(evidenceFolder, occasions);
         this.mapper = mapper;
         this.reviews = reviews;
     }

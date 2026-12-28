@@ -441,7 +441,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         Run run = connect(false, old, 15);
         doThrow(new IllegalStateException("First ledger repair failed"))
-                .doNothing()
+                .doReturn(0)
                 .when(ledger)
                 .reconcileRepository(eq(workspace.getId()), anyLong());
         doAnswer(invocation -> {

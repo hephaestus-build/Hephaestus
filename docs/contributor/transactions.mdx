@@ -405,7 +405,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - An erasure step whose store holds no workspace rows shares the team workspaces of the administrator instead (`AdministratorWorkspaceHold`).
   So it meets a workspace purge at the workspace row and not at the administrator's account.
 - A connection activation registers a namespace, so it needs the copy fence.
-  An admin connect or reconnect, an OAuth completion, a GitHub installation, the bootstrap of a default workspace and the creation of a workspace with a token take the fence before their first row.
+  An admin connect or reconnect, an OAuth completion, a GitHub installation and the creation of a workspace with a token take the fence before their first row.
 - A GitHub installation locks the person of a personal account, the installation ID, the workspace and the connection, in this order (`GitHubInstallationBinding`, `InstalledAccounts`).
   Work then stores the organization and the first repositories, in the same transaction.
 - Each OAuth completion locks the workspace row, so two first connections take turns.

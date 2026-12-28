@@ -1062,7 +1062,7 @@ public class GitHubDataSyncService {
     private int enrichCommitAuthors(SyncTarget syncTarget, Repository repository, long providerId) {
         try {
             return commitAuthorEnrichmentService.enrichCommitAuthors(
-                    repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId(), providerId, repository);
+                    repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId(), providerId);
         } catch (ConnectionEndedException | SyncRunLostException e) {
             throw e;
         } catch (Exception e) {

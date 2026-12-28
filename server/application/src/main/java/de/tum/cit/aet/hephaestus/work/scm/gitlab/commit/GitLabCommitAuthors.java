@@ -1,21 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import java.time.Clock;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +17,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
@@ -42,8 +35,6 @@ class GitLabCommitAuthors {
     private final UserRepository userRepository;
     private final GitLabUserService userService;
     private final CommitErasure erasure;
-    private final ApplicationEventPublisher eventPublisher;
-    private final Clock clock;
 
     /** GitLab named an account beside each email. The email of an erased person leaves every commit of the provider. */
     void removeErased(Map<Long, Set<String>> authorEmails, long providerId) {
@@ -67,14 +58,13 @@ class GitLabCommitAuthors {
      * Resolves each harvested {@code (author ID → email)} pair to a local {@code User}
      * row and backfills {@code commit_contributor.user_id} and the denormalized
      * {@code git_commit.author_id} and {@code git_commit.committer_id} columns, all scoped to
-     * this repository, so that commit-centric queries (activity feeds) see the attributed user. An author without a row
+     * this repository, so that commit queries see the attributed user. An author without a row
      * gets one from {@code reported}, for example a former member of the group.
      */
     int attribute(
             Map<Long, Set<String>> authorEmails,
             Map<Long, GitLabUserLookup> reported,
             long providerId,
-            Long scopeId,
             Repository repository,
             String safeProjectPath) {
         if (authorEmails.isEmpty()) return 0;
@@ -119,20 +109,6 @@ class GitLabCommitAuthors {
                     }
                 }
             }
-        }
-
-        // ItemEventDefinition downstream consumers (the activity ledger) that commit author
-        // identities
-        // for this repository have been reconciled. The activity module listens for this
-        // event and backfills COMMIT_CREATED rows whose actor_id was NULL at ingest time.
-        if (commitAuthorRowsUpdated > 0) {
-            eventPublisher.publishEvent(new ScmDomainEvent.CommitAuthorsReconciled(
-                    repositoryId,
-                    EventContext.forSync(
-                            scopeId,
-                            Objects.requireNonNull(RepositoryRef.from(repository)),
-                            IdentityProviderType.GITLAB,
-                            clock.instant())));
         }
 
         if (contributorRowsUpdated > 0

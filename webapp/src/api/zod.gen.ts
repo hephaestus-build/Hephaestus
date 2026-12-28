@@ -1163,14 +1163,6 @@ export const zExportStatus = z.object({
 });
 
 /**
- * Feature flags evaluated for the current user
- */
-export const zFeatureFlags = z.object({
-	PAGE_EXPERIENCE_METRICS: z.boolean(),
-	PAGE_TOOLS: z.boolean(),
-});
-
-/**
  * Who produced a record, as an administrator sees it; absent once the account is erased.
  */
 export const zFeedbackAccountRef = z.object({
@@ -3485,14 +3477,6 @@ export const zPracticeGroup = z.object({
 export const zPracticeGuide = z.object({
 	figures: z.record(z.string(), z.string()),
 	markdown: z.string().max(12000),
-});
-
-/**
- * What the practice's current version judges (ADR 0130). Two versions with one key and one comparability class judge the same thing, in any workspace.
- */
-export const zPracticeIdentity = z.object({
-	comparabilityClass: z.string(),
-	key: z.string(),
 });
 
 export const zPracticeLevel = z.enum(["ITEM", "MEMBER"]);
@@ -8758,9 +8742,7 @@ export const zPractice = z.object({
 	feedbackMode: zFeedbackModeAssignment,
 	groupSlug: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
-	identity: zPracticeIdentity.nullable(),
 	kind: z.string(),
-	portable: z.boolean(),
 	position: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })

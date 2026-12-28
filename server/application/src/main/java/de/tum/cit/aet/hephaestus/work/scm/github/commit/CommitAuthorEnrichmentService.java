@@ -17,11 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityR
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -30,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -39,7 +34,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -49,7 +43,6 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -128,8 +121,6 @@ public class CommitAuthorEnrichmentService {
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubUserProcessor userProcessor;
     private final SourceWrites sourceWrites;
-    private final ApplicationEventPublisher eventPublisher;
-    private final Clock clock;
 
     /**
      * Enriches unresolved commit authors/committers for a repository.
@@ -141,17 +132,9 @@ public class CommitAuthorEnrichmentService {
      * @param nameWithOwner    the repository name with owner (e.g. "owner/repo")
      * @param scopeId          the scope ID for GraphQL client authentication
      * @param providerId       the provider ID for scoping user lookups
-     * @param repository       the repository entity used to populate the {@link RepositoryRef}
-     *                         on the published {@link ScmDomainEvent.CommitAuthorsReconciled} event;
-     *                         may be {@code null} when a reference cannot be materialised.
      * @return the number of commits enriched
      */
-    public int enrichCommitAuthors(
-            Long repositoryId,
-            String nameWithOwner,
-            @Nullable Long scopeId,
-            Long providerId,
-            @Nullable Repository repository) {
+    public int enrichCommitAuthors(Long repositoryId, String nameWithOwner, @Nullable Long scopeId, Long providerId) {
         int coAuthors = scopeId == null ? 0 : enrichCoAuthors(repositoryId, nameWithOwner, scopeId, providerId);
 
         // Phase 1: Find all distinct unresolved emails from the database
@@ -227,26 +210,6 @@ public class CommitAuthorEnrichmentService {
         }
 
         int total = enrichedByEmail + enrichedByApi;
-
-        // ItemEventDefinition downstream consumers (the activity ledger) that commit author
-        // identities
-        // for this repository have been reconciled. The activity module listens for this
-        // event and backfills COMMIT_CREATED rows whose actor_id was NULL at ingest time.
-        // Must publish regardless of which phase did the work — a Phase-2-only enrichment
-        // would otherwise silently fail to trigger the activity backfill.
-        if (total > 0 && scopeId != null && repository != null) {
-            var reconciled = new ScmDomainEvent.CommitAuthorsReconciled(
-                    repositoryId,
-                    EventContext.forSync(
-                            scopeId,
-                            Objects.requireNonNull(RepositoryRef.from(repository)),
-                            IdentityProviderType.GITHUB,
-                            clock.instant()));
-            sourceWrites.writeLocal(() -> {
-                eventPublisher.publishEvent(reconciled);
-                return null;
-            });
-        }
 
         log.info(
                 "Completed commit author enrichment: repoId={}, enrichedByEmail={}, enrichedByApi={}, total={}",

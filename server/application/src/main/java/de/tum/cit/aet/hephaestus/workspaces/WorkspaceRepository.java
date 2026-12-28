@@ -246,10 +246,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     long countByIdInAndStatusAndKind(List<Long> ids, Workspace.WorkspaceStatus status, WorkspaceKind kind);
 
-    boolean existsByKind(WorkspaceKind kind);
-
-    Optional<Workspace> findFirstByKindOrderByIdAsc(WorkspaceKind kind);
-
     List<Workspace> findAllByKind(WorkspaceKind kind);
 
     List<Workspace> findByStatusAndKind(Workspace.WorkspaceStatus status, WorkspaceKind kind);

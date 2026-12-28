@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -62,13 +61,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -93,6 +93,13 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
     private static final String GITLAB = "https://first-sync.gitlab.example.test";
+
+    @TestBean(name = "monitoringExecutor")
+    private AsyncTaskExecutor monitoringExecutor;
+
+    static AsyncTaskExecutor monitoringExecutor() {
+        return new TaskExecutorAdapter(new SyncTaskExecutor());
+    }
 
     @MockitoSpyBean
     private GitHubAppTokenService appTokens;
@@ -491,12 +498,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void startServer(WorkspaceProvisioningHook... hooks) {
-        new WorkspaceStartupListener(
-                        activation,
-                        workspaces,
-                        mock(ApplicationEventPublisher.class),
-                        new TaskExecutorAdapter(new SyncTaskExecutor()),
-                        List.of(hooks))
+        new WorkspaceStartupListener(activation, new TaskExecutorAdapter(new SyncTaskExecutor()), List.of(hooks))
                 .onApplicationReady();
     }
 
