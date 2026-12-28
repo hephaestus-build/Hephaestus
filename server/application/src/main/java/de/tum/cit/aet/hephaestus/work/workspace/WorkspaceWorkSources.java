@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -19,8 +16,6 @@ import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.work.spi.PrivateReviewChoices;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceSetupDTO.WorkSourceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
@@ -30,7 +25,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -56,11 +50,6 @@ public class WorkspaceWorkSources {
     private final MessageRequests messages;
     private final List<ConnectionSyncStateProvider> states;
     private final TeamAiPermission sharedWork;
-    private final PrivateReviewChoices choices;
-    private final RepositoryReadAccess access;
-    private final AccountIdentityQuery identities;
-    private final IdentityProviderLookup providers;
-
     /** An administrator sees the submission policy. No submission or personal choice enters this read. */
     public WorkspaceSetupDTO setup(long workspaceId) {
         var sources = new ArrayList<WorkSourceDTO>();
@@ -95,7 +84,7 @@ public class WorkspaceWorkSources {
         }
     }
 
-    private boolean takesBoards(long workspaceId) {
+    boolean takesBoards(long workspaceId) {
         return workspaces
                 .findById(workspaceId)
                 .filter(WorkspaceQueries.ReviewWorkspace::active)
@@ -177,34 +166,5 @@ public class WorkspaceWorkSources {
                 active.stream().anyMatch(row -> row.lastSyncedAt() != null),
                 !usable || rows.stream().anyMatch(row -> row.lastError() != null || "FAILED".equals(row.state())),
                 usable && !active.isEmpty());
-    }
-
-    /** Only vocabulary crosses this boundary. A link to the same team does not grant access to any item. */
-    Set<IntegrationKind> visible(long workspaceId, long accountId) {
-        var kinds = EnumSet.noneOf(IntegrationKind.class);
-        scm.findActive(workspaceId)
-                .filter(source -> !access.confirmedFor(workspaceId, accountId).isEmpty())
-                .ifPresent(source -> kinds.add(source.kind()));
-        var links = identities.activeLinksForAccount(accountId);
-        teams.findActive(workspaceId).ifPresent(team -> {
-            var slack = providers.findIdsByType(IdentityProviderType.SLACK);
-            if (links.stream()
-                    .anyMatch(link ->
-                            slack.contains(link.providerId()) && team.teamId().equals(link.providerTeamId())))
-                kinds.add(IntegrationKind.SLACK);
-        });
-        documents.findActive(workspaceId).forEach(server -> {
-            if (server.serverUrl() == null || server.teamId() == null) return;
-            providers
-                    .findId(IdentityProviderType.OUTLINE, server.serverUrl())
-                    .filter(id -> links.stream()
-                            .anyMatch(link -> id.equals(link.providerId())
-                                    && server.teamId().equals(link.providerTeamId())))
-                    .ifPresent(id -> kinds.add(IntegrationKind.OUTLINE));
-        });
-        if (takesBoards(workspaceId)
-                && choices.forReview(workspaceId, accountId) == PrivateReviewChoices.Answer.PERMITTED)
-            kinds.add(IntegrationKind.FIGMA);
-        return kinds;
     }
 }

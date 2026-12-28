@@ -26,7 +26,7 @@ class WorkOptionsControllerTest extends BaseUnitTest {
     @Test
     void shouldKeepScheduledEventsAndOnlyTheCopiesAndEventsOfThisProvider() {
         var controller = new WorkOptionsController(
-                mock(WorkspaceWorkSources.class),
+                mock(MemberWorkSources.class),
                 new IntegrationManifestRegistry(List.of(new GitLabManifest(), new SlackManifest())),
                 new ItemDescriptorRegistry(List.of(
                         new ThreadItemDescriptor(),

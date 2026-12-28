@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequiredArgsConstructor
 @Tag(name = "Work Options", description = "Kinds of work available to this member")
 public class WorkOptionsController {
-    private final WorkspaceWorkSources sources;
+    private final MemberWorkSources sources;
     private final IntegrationManifestRegistry manifests;
     private final ItemDescriptorRegistry descriptors;
 
