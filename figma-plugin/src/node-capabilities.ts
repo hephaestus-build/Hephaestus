@@ -66,15 +66,17 @@ export function readBoard(page: Page, fileName: string): StoredBoard {
 }
 
 function storedBoard(page: Page) {
+	let value: string | undefined;
 	try {
-		const value = page.getSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY) ?? "";
-		const [, key, pageId, fileName] = /^(\S+) (\S+) (.*)$/su.exec(value) ?? [];
-		return pageId === page.id && isBoardKey(key) && fileName !== undefined
-			? { key, fileName }
-			: undefined;
+		value = page.getSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY);
 	} catch {
 		return undefined;
 	}
+	const { key, pageId, fileName } =
+		/^(?<key>\S+) (?<pageId>\S+) (?<fileName>.*)$/su.exec(value ?? "")?.groups ?? {};
+	return pageId === page.id && isBoardKey(key) && fileName !== undefined
+		? { key, fileName }
+		: undefined;
 }
 
 function storeBoard(page: Page, fileName: string, key: string) {

@@ -339,16 +339,33 @@ export function createReviewFlow({
 		});
 	}
 
-	function view(): ReviewView {
-		const takesBoards = workspace?.boardReviews === true;
-		let blocked = "";
-		if (workspace !== undefined && !takesBoards) {
-			blocked = "This workspace takes no boards.";
-		} else if (noPractice) {
-			blocked = workspace?.managesPractices
-				? "This workspace has no practice that gives feedback on a board. Add one in Practice setup, or change its feedback mode."
-				: "This workspace has no practice that gives feedback on a board.";
+	/** Why no review can start in this workspace, or nothing. */
+	function blocker() {
+		if (workspace?.boardReviews === false) {
+			return "This workspace takes no boards.";
 		}
+		if (!noPractice) {
+			return "";
+		}
+		return workspace?.managesPractices === true
+			? "This workspace has no practice that gives feedback on a board. Add one in Practice setup, or change its feedback mode."
+			: "This workspace has no practice that gives feedback on a board.";
+	}
+
+	function canSubmit() {
+		return (
+			workspace?.boardReviews === true &&
+			copyOf === undefined &&
+			preview !== undefined &&
+			!preview.tooLarge &&
+			chosen.size > 0 &&
+			chosen.size <= MAX_PRACTICES &&
+			!busy
+		);
+	}
+
+	function view(): ReviewView {
+		const blocked = copyOf === undefined ? blocker() : "";
 		return {
 			visible: workspaces !== undefined,
 			workspaces: [
@@ -361,18 +378,9 @@ export function createReviewFlow({
 				label: name,
 				checked: chosen.has(practiceId),
 			})),
-			canSubmit:
-				takesBoards &&
-				copyOf === undefined &&
-				preview !== undefined &&
-				!preview.tooLarge &&
-				chosen.size > 0 &&
-				chosen.size <= MAX_PRACTICES &&
-				!busy,
+			canSubmit: canSubmit(),
 			locked: busy,
-			message: [message, reading, copyOf === undefined ? blocked : ""]
-				.filter((text) => text !== "")
-				.join(" "),
+			message: [message, reading, blocked].filter((text) => text !== "").join(" "),
 			retry: retry !== undefined && !busy,
 			checkAgain: paused,
 			deletion: offered("delete"),
@@ -650,7 +658,7 @@ export function createReviewFlow({
 	async function submit() {
 		const from = workspace;
 		const sending = preview;
-		if (!view().canSubmit || from === undefined || sending === undefined) {
+		if (!canSubmit() || from === undefined || sending === undefined) {
 			return;
 		}
 		const practiceIds = [...chosen];
