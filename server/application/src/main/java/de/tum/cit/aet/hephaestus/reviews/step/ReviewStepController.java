@@ -67,6 +67,10 @@ public class ReviewStepController {
     record BegunCall(UUID id, ReviewSteps.@Nullable Answer answer) {}
 
     @PostMapping
+    @ApiResponse(
+            responseCode = "200",
+            description = "The call to run, or the answer that the review already has for it",
+            useReturnTypeSchema = true)
     @ReadsContext
     BegunCall begin(SandboxRun run, @RequestBody JsonNode request) {
         requireReview(run);
@@ -115,6 +119,7 @@ public class ReviewStepController {
     }
 
     @PutMapping("/{id}/start")
+    @ApiResponse(responseCode = "204", description = "The start is stored")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @ReadsContext
     void start(SandboxRun run, @PathVariable UUID id) {
@@ -123,6 +128,11 @@ public class ReviewStepController {
     }
 
     @PutMapping("/{id}")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The end is stored. An agent gets its answer back as the journal keeps it",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "204", description = "The end is stored", content = @Content)
     @ReadsContext
     ResponseEntity<ReviewSteps.Answer> end(SandboxRun run, @PathVariable UUID id, @RequestBody JsonNode request) {
         requireReview(run);
@@ -174,6 +184,7 @@ public class ReviewStepController {
     }
 
     @PutMapping("/{id}/log")
+    @ApiResponse(responseCode = "204", description = "The log is stored")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @ReadsContext
     void log(SandboxRun run, @PathVariable UUID id, @RequestBody JsonNode lines) {
