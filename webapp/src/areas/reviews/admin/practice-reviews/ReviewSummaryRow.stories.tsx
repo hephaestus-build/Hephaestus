@@ -72,19 +72,6 @@ export const Complete = meta.story({
 	},
 });
 
-/** Stacked on a phone, the row's buttons end above the link that opens it. */
-export const Narrow = meta.story({
-	parameters: { chromatic: { viewports: [320] } },
-	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		const link = canvas.getByRole("link", { name: /^Open review of #1423,/u });
-		const trace = canvas.getByRole("link", { name: /^Trace review of #1423,/u });
-		await expect(trace.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-			link.getBoundingClientRect().top,
-		);
-	},
-});
-
 /** A team review names the kind of work only, and says that its findings stay with the team. */
 export const TeamReview = meta.story({
 	args: { review: withheldReview(completed, "HIDDEN") },
@@ -203,10 +190,16 @@ export const PartialScan = meta.story({
 	},
 });
 
+/** Stacked on a phone, the row's buttons end above the link that opens it. */
 export const Narrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	play: async () => {
+	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
+		const link = canvas.getByRole("link", { name: /^Open review of #1423,/u });
+		const trace = canvas.getByRole("link", { name: /^Trace review of #1423,/u });
+		await expect(trace.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+			link.getBoundingClientRect().top,
+		);
 	},
 });
 
