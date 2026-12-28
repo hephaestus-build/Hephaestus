@@ -717,16 +717,26 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         UUID review = observed(first);
         submitted(asker, draft(source, "Another text"), UUID.randomUUID(), HttpStatus.CREATED);
         long export = readyExport(asker);
+        UUID removedCase = savedCaseOf(asker, first.versionId());
 
         delete(other, source);
         delete(asker, UUID.randomUUID());
         assertThat(rows.versions(workspace())).as("nothing of the asker's went").isEqualTo(2);
         assertThat(exportStatus(export)).isEqualTo("READY");
 
-        submitted(other, draft(source, "Their text"), UUID.randomUUID(), HttpStatus.CREATED);
+        var kept = submitted(other, draft(source, "Their text"), UUID.randomUUID(), HttpStatus.CREATED);
+        UUID keptCase = savedCaseOf(other, kept.versionId());
         delete(asker, source);
 
         assertThat(rows.versions(workspace())).as("the other member's version").isEqualTo(1);
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT id FROM calibration_capture WHERE workspace_id=? AND id IN (?, ?)",
+                                UUID.class,
+                                workspace(),
+                                removedCase,
+                                keptCase))
+                .containsExactly(keptCase);
         assertThat(exportStatus(export)).as("an export from before the delete").isEqualTo("EXPIRED");
         problem(get(asker, board(source, review)), HttpStatus.NOT_FOUND);
         assertThat(refusal(ask(asker, first.versionId(), practice)))
@@ -735,6 +745,21 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         delete(asker, source);
         submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
         assertThat(rows.versions(workspace())).isEqualTo(2);
+    }
+
+    private UUID savedCaseOf(Person owner, UUID version) {
+        UUID id = UUID.randomUUID();
+        assertThat(PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO calibration_capture (id, workspace_id, account_id, item_id, item_version, captured_at,
+                    expires_at, digest, dependencies)
+                SELECT ?, v.workspace_id, ?, i.id, v.id::text, now(), now() + interval '1 day', repeat('a',64),
+                    '{"kind":"design.board","identities":[],"writers":[],"repositories":[],"roles":[]}'::jsonb
+                FROM captured_version v JOIN item i ON i.workspace_id = v.workspace_id
+                    AND i.kind = 'design.board' AND i.source_id = v.work_id
+                WHERE v.workspace_id = ? AND v.id = ?
+                """, id, owner.account(), workspace(), version))
+                .isOne();
+        return id;
     }
 
     @Test
