@@ -76,11 +76,11 @@ export const Default = meta.story({
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
 		await expect(canvas.getByRole("link", { name: "Repositories" })).toHaveAttribute(
 			"href",
-			"/w/ase-complete/admin/integrations/scm",
+			"/w/ase-complete/integrations/github",
 		);
 		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
 			"href",
-			"/w/ase-complete/admin/models?purpose=PRACTICE_REVIEW",
+			"/w/ase-complete/models?purpose=PRACTICE_REVIEW",
 		);
 		await expect(canvas.getByRole("link", { name: "Practice reviews" })).toHaveAttribute(
 			"href",

@@ -47,9 +47,9 @@ import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { hasText } from "@/lib/text";
-import { useAuth } from "@/runtime/auth/AuthContext";
 import { toast } from "@/lib/toast";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
+import { useAuth } from "@/runtime/auth/AuthContext";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/settings/")({
@@ -301,9 +301,7 @@ function SettingsSetupLinks({ workspaceSlug, member }: { workspaceSlug: string; 
 				open: data.filter((notice) => notice.closedAt === undefined).length,
 			}))}
 			showAgain={
-				!overviewSetupOpen || getStartedHidden
-					? { onShow: showAgain, pending: showing }
-					: undefined
+				!overviewSetupOpen || getStartedHidden ? { onShow: showAgain, pending: showing } : undefined
 			}
 		/>
 	);

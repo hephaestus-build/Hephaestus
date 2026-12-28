@@ -89,7 +89,8 @@ export function useWorkspaceSetup(
 		primary ??
 		catalog?.find((candidate) => candidate.connectionState === "ACTIVE")?.kind ??
 		firstProvider ??
-		catalog?.find((candidate) => integrationDetail(candidate.kind).personalSetup !== undefined)?.kind ??
+		catalog?.find((candidate) => integrationDetail(candidate.kind).personalSetup !== undefined)
+			?.kind ??
 		catalog?.[0]?.kind;
 	const entry = catalog?.find((candidate) => candidate.kind === sourceKind);
 	const service = integrationDetail(sourceKind);
@@ -112,8 +113,12 @@ export function useWorkspaceSetup(
 	const bindingsQuery = useQuery({ ...listModelAssignmentsOptions({ path }), enabled });
 	const rollupQuery = useQuery({
 		...getFeedbackModeRollupOptions({ path }),
-		enabled: enabled && settled(workspaceQuery) && settled(catalogQuery) &&
-			settled(finishedReviewsQuery) && showFeedbackMode,
+		enabled:
+			enabled &&
+			settled(workspaceQuery) &&
+			settled(catalogQuery) &&
+			settled(finishedReviewsQuery) &&
+			showFeedbackMode,
 	});
 
 	const queries: UseQueryResult<unknown, unknown>[] = [
@@ -160,9 +165,13 @@ export function useWorkspaceSetup(
 		repositories: personal
 			? { status: "paired", reviewed: firstProvider === sourceKind }
 			: repositoriesFact(catalog, sourceKind, fresh(statusQuery)),
-		source: sourceKind === undefined
-			? undefined
-			: { kind: sourceKind, name: service.title ?? entry?.displayName ?? integrationPageTitle(sourceKind) },
+		source:
+			sourceKind === undefined
+				? undefined
+				: {
+						kind: sourceKind,
+						name: service.title ?? entry?.displayName ?? integrationPageTitle(sourceKind),
+					},
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined

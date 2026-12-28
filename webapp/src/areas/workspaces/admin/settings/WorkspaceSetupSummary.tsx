@@ -44,8 +44,10 @@ function rowLink(
 	const params = { workspaceSlug };
 	switch (id) {
 		case "repositories": {
-			const to = (sourceKind === undefined ? undefined : definitionFor(DETAIL_ROUTE, sourceKind, undefined)) ??
-				"/w/$workspaceSlug/integrations";
+			const to =
+				(sourceKind === undefined
+					? undefined
+					: definitionFor(DETAIL_ROUTE, sourceKind, undefined)) ?? "/w/$workspaceSlug/integrations";
 			return <Link to={to} params={params} />;
 		}
 		case "practiceReviews": {

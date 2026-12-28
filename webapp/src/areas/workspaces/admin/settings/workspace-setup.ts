@@ -122,9 +122,10 @@ function repositoriesRow(
 	const service = integrationDetail(source?.kind);
 	const { one: unit, many: units } = service.resource;
 	const title = source === undefined ? "Work source" : capitalise(units);
-	const connect = source === undefined
-		? "Connect a source to bring work into the workspace."
-		: `Connect ${source.name} to bring work into the workspace.`;
+	const connect =
+		source === undefined
+			? "Connect a source to bring work into the workspace."
+			: `Connect ${source.name} to bring work into the workspace.`;
 	switch (fact.status) {
 		case "unknown": {
 			return row("repositories", title, "unknown", UNKNOWN_SUMMARY);

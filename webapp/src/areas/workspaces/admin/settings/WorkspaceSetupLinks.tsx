@@ -1,8 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 
-import { workspaceSetupRows } from "./workspace-setup";
-import type { WorkspaceSetupSummaryState } from "./WorkspaceSetupSummary";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
@@ -15,6 +13,8 @@ import {
 } from "@/components/ui/item";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
+import { workspaceSetupRows } from "./workspace-setup";
+import type { WorkspaceSetupSummaryState } from "./WorkspaceSetupSummary";
 
 interface WorkspaceSetupLinksProps {
 	workspaceSlug: string;
