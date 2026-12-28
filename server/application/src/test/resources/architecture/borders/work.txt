@@ -4,13 +4,10 @@ Connections BootstrapPeople x1
 Connections ConnectableTool x1
 Connections ConnectionLocks x18
 Connections ConnectionState x4
-Connections EventAttempt x52
 Connections GitHubApp x4
 Connections GitHubEventResources x4
-Connections GitHubEventType x20
 Connections GitHubInstallationAction x3
 Connections GitHubTokenAccounts x1
-Connections GitLabEventType x8
 Connections GitLabWebhookRoute x1
 Connections InstallationConnections x1
 Connections InstallationNotFoundException x18
@@ -26,7 +23,6 @@ Connections OutlineEventType x2
 Connections PayloadParsingException x1
 Connections ProcessedEventListener x1
 Connections ProviderEvent x8
-Connections ProviderEventHandler x29
 Connections ProviderEventInterceptor x1
 Connections RecordedConnection x6
 Connections RecordedConnections x14

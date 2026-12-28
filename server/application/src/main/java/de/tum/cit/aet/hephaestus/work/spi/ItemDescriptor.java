@@ -7,7 +7,19 @@ import java.util.Set;
 public interface ItemDescriptor {
     ItemKind kind();
 
-    String displayName();
+    WorkWords words();
+
+    record WorkWords(String displayName, Words name, Words part) {
+        public WorkWords {
+            if (displayName.isBlank()) throw new IllegalArgumentException("Work needs a display name");
+        }
+    }
+
+    record Words(String one, String many) {
+        public Words {
+            if (one.isBlank() || many.isBlank()) throw new IllegalArgumentException("Work needs both word forms");
+        }
+    }
 
     List<ItemEventDefinition> events();
 

@@ -220,7 +220,7 @@ overrides:
   minimatch@>=10.0.0 <11.0.12: 11.0.23
   brace-expansion@>=5.0.0 <5.1.6: 5.1.6
   postcss-selector-parser@<6.1.5: 6.1.6
-  katex@<0.18.2: 0.19.1
+  katex@<0.18.2: 0.19.2
   cross-spawn@>=7.0.0 <7.1.1: 7.1.2
   ws@>=8.0.0 <8.23.0: 8.23.4
   semver@>=7.0.0 <7.8.6: 7.8.6
@@ -268,9 +268,6 @@ importers:
       '@earendil-works/pi-coding-agent':
         specifier: 1.6.0
         version: 1.6.0(patch_hash=5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(ws@8.23.4)(zod@4.6.7)
-      '@hephaestus-build/ichnaea':
-        specifier: github:hephaestus-build/ichnaea#970b38b9425069c09a4484523775d98dd6c30f0b
-        version: https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b(zod@4.6.7)
       '@hylimo/cli':
         specifier: 3.0.0-alpha.2
         version: 3.0.0-alpha.2
@@ -1899,14 +1896,6 @@ packages:
     peerDependenciesMeta:
       '@modelcontextprotocol/sdk':
         optional: true
-
-  '@hephaestus-build/ichnaea@https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b':
-    resolution: {gitHosted: true, integrity: sha512-x8rJS3He80+rJCQ7616v7YMj5TJvYPVQPh4kLt90RL4Fk0EK1zYDh/KFeADZDXCjv8Rw4RwVA2hsbdzVR1ljYQ==, tarball: https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b}
-    version: 0.0.0
-    engines: {node: '>=24.3'}
-    hasBin: true
-    peerDependencies:
-      zod: ^4.6.0
 
   '@hey-api/codegen-core@0.9.1':
     resolution: {integrity: sha512-s97jL1dgTMuiMHv2BZ1X4Tgd99Mf9GOvGdNqNcGwIMmnR+PgYNoraj4Zvp134MKsNCap/m7k0r0vKKnl56pj4w==}
@@ -6730,6 +6719,10 @@ packages:
     resolution: {integrity: sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==}
     hasBin: true
 
+  katex@0.19.2:
+    resolution: {integrity: sha512-4r4PIvWU9ocypqm5oshBhZlpaXLcZe0Xij7w8bdryFC0XPpa2iBt6RrojtnrcpeWMQeMKTjscLRzsMnj6LMl3g==}
+    hasBin: true
+
   keyv@5.6.0:
     resolution: {integrity: sha512-CYDD3SOtsHtyXeEORYRx2qBtpDJFjRTGXUtmNEMGyzYOKj1TE3tycdlho7kA1Ufx9OYWZzg52QFBGALTirzDSw==}
 
@@ -10667,10 +10660,6 @@ snapshots:
       - bufferutil
       - supports-color
       - utf-8-validate
-
-  '@hephaestus-build/ichnaea@https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b(zod@4.6.7)':
-    dependencies:
-      zod: 4.6.7
 
   '@hey-api/codegen-core@0.9.1(magicast@0.5.5)':
     dependencies:
@@ -15251,6 +15240,10 @@ snapshots:
     dependencies:
       commander: 15.0.0
 
+  katex@0.19.2:
+    dependencies:
+      commander: 15.0.0
+
   keyv@5.6.0:
     dependencies:
       '@keyv/serialize': 1.1.1
@@ -15666,7 +15659,7 @@ snapshots:
       dompurify: 3.5.2
       elkjs: 0.12.2
       es-toolkit: 1.53.1
-      katex: 0.19.1
+      katex: 0.19.2
       khroma: 2.1.0
       marked: 16.4.2
       roughjs: 4.6.6
@@ -15765,7 +15758,7 @@ snapshots:
     dependencies:
       '@types/katex': 0.16.8
       devlop: 1.1.0
-      katex: 0.19.1
+      katex: 0.19.2
       micromark-factory-space: 2.1.0
       micromark-util-character: 2.1.1
       micromark-util-symbol: 2.0.1

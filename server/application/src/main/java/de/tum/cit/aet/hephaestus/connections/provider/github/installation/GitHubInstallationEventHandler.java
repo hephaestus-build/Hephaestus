@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -22,9 +21,7 @@ import org.springframework.stereotype.Component;
 /** Binds a GitHub App installation to its workspace, and follows its suspension and its end, as GitHub reports them. */
 @Component
 @ConditionalOnServerRole
-public class GitHubInstallationEventHandler implements ProviderEventHandler<GitHubInstallationEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "installation." + GitHubEventType.INSTALLATION.getValue());
+public class GitHubInstallationEventHandler extends ProviderEventHandling<GitHubInstallationEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationEventHandler.class);
 
@@ -37,12 +34,17 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubInstallationEventDTO> payloadType() {
+    public String eventName() {
+        return "installation." + GitHubEventType.INSTALLATION.getValue();
+    }
+
+    @Override
+    protected Class<GitHubInstallationEventDTO> payloadType() {
         return GitHubInstallationEventDTO.class;
     }
 
@@ -51,7 +53,7 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
      * workspace in one short transaction. A slow provider API therefore holds no database connection and no workspace row lock.
      */
     @Override
-    public void handle(GitHubInstallationEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubInstallationEventDTO event, EventSteps attempt) {
         var installation = event.installation();
         if (installation == null || installation.id() == null) {
             log.warn("Received installation event with missing data: action={}", event.action());
@@ -59,8 +61,8 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
         }
         GitHubInstallationAction.Installation action = event.actionType();
         ProviderStatus status = readsStatus(action) ? readStatus(installation.id()) : ProviderStatus.NOT_READ;
-        Instant arrivedAt = attempt.stored().receivedAt();
-        attempt.once(() -> apply(event, installation, action, status, arrivedAt));
+        Instant arrivedAt = delivery.receivedAt();
+        writeOnce(attempt, () -> apply(event, installation, action, status, arrivedAt));
     }
 
     /** GitHub's installation status, as read before the transaction. */

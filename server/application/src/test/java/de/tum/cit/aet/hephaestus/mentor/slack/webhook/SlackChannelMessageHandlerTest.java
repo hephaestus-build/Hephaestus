@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -15,7 +15,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -30,7 +31,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
@@ -147,8 +149,14 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         return new SlackChannelMessageHandler(ingestService);
     }
 
-    private static ProviderEvent inboxMessage(String body) {
-        return ProviderEvents.event("slack.T1.C1.message", body);
+    private static Event inboxMessage(String body) {
+        return new Event("slack", "message", WORKSPACE, Instant.now(), body);
+    }
+
+    private static void handle(SlackChannelMessageHandler handler, Event event) {
+        TestEventAttempt.configure(handler, new PassThroughTransactionTemplate());
+        assertThat(handler.handle(event, TestEventAttempt.receivedAt(event.receivedAt())))
+                .isInstanceOf(EventHandler.Answer.Done.class);
     }
 
     private static final String PLAIN_MESSAGE = """

@@ -518,6 +518,7 @@ jobs:
               - 'webapp/src/components/ui/spinner.tsx'
               - 'webapp/src/lib/dates.ts'
               - 'webapp/src/lib/item-kinds.ts'
+              - 'webapp/src/lib/provider/provider-terms.ts'
               - 'webapp/src/lib/sign-in-providers.ts'
               - 'webapp/src/lib/text.ts'
               - 'webapp/src/styles.css'
@@ -866,6 +867,7 @@ jobs:
               - 'webapp/src/components/ui/spinner.tsx'
               - 'webapp/src/lib/dates.ts'
               - 'webapp/src/lib/item-kinds.ts'
+              - 'webapp/src/lib/provider/provider-terms.ts'
               - 'webapp/src/lib/sign-in-providers.ts'
               - 'webapp/src/lib/text.ts'
               - 'webapp/src/styles.css'
@@ -903,7 +905,6 @@ jobs:
               - 'server/public-api-operations.json'
               - 'scripts/client-generators/**'
               - 'scripts/check-api-compatibility.ts'
-              - 'scripts/check-client-generators.test.ts'
               - 'scripts/check-client-generators.ts'
               - 'scripts/ci-tool.ts'
               - 'scripts/lib/api-operation-classification.ts'
@@ -1343,8 +1344,6 @@ jobs:
               - 'docs/contributor/practice-feedback-language.mdx'
               - 'docs/contributor/composition-label-rubric.mdx'
               - 'scripts/feedback-eval-gate.ts'
-              - 'scripts/feedback-eval-decision.ts'
-              - 'scripts/feedback-eval-configuration.ts'
               - 'scripts/feedback-eval/**'
 
   Changesets:

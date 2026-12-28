@@ -1,10 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -16,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import java.io.Serial;
@@ -28,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,34 +34,12 @@ import tools.jackson.databind.ObjectMapper;
 /** Restores the original composition inputs of an admitted review without asking an item source to capture again. */
 @Component
 @ConditionalOnServerRole
+@RequiredArgsConstructor
 public class ReviewCompositionContinuation implements KeptCompositionInputs {
     private final ReviewCompositionBasisRepository bases;
     private final JobEvidenceFiles files;
     private final AttemptCopyReceipts receipts;
     private final ObjectMapper mapper;
-    private final FeedbackRepair repairs;
-    private final AgentCapacityProperties capacity;
-    private final AgentRuns runs;
-    private final ReviewCompositionResume resume;
-
-    public ReviewCompositionContinuation(
-            ReviewCompositionBasisRepository bases,
-            JobEvidenceFiles files,
-            AttemptCopyReceipts receipts,
-            ObjectMapper mapper,
-            FeedbackRepair repairs,
-            AgentCapacityProperties capacity,
-            AgentRuns runs,
-            ReviewCompositionResume resume) {
-        this.bases = bases;
-        this.files = files;
-        this.receipts = receipts;
-        this.mapper = mapper;
-        this.repairs = repairs;
-        this.capacity = capacity;
-        this.runs = runs;
-        this.resume = resume;
-    }
 
     public void holdRecoveryCustody() {
         receipts.holdCopyAdmission();
@@ -246,20 +221,13 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
 
     /**
      * Releases what an ended attempt kept for its composition. An unconfirmed or provider-unavailable composition
-     * cannot resume. After other outcomes a pending repair may resume, and a readable tool trace retains the inputs.
+     * cannot resume. After other outcomes a readable tool trace retains the inputs.
      */
     @Transactional
     @Override
     public void forget(ReviewJob job) {
         if (job.compositionUnrecorded() || job.getOutcome() == RefusalOutcome.PROVIDER_UNAVAILABLE) {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());
-            return;
-        }
-        // A stopped repair is not pending; reading it again here would see the row from before the stop's update.
-        if (ReviewRunKind.spentOnComposition(runs, job) > capacity.reviewRetries())
-            repairs.stop(job.getWorkspaceId(), job.getReviewId(), "RETRIES_EXHAUSTED");
-        else if (repairs.pending(job.getWorkspaceId(), job.getReviewId())) {
-            resume.resumeComposition(job.getWorkspaceId(), job.getReviewId());
             return;
         }
         if (bases.findTrace(job.getWorkspaceId(), job.getId())

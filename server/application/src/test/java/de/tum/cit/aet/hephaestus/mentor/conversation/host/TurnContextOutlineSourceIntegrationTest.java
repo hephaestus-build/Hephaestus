@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
@@ -226,7 +226,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
                             Instant.now(),
                             null,
                             null,
-                            EventAttempt.none());
+                            EventSteps.untracked());
                     return built;
                 })
                 .when(contexts)
@@ -266,7 +266,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
                 Instant.now(),
                 null,
                 null,
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertThat(sandboxState(reader)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
@@ -294,7 +294,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
                     Instant.now(),
                     null,
                     null,
-                    EventAttempt.none());
+                    EventSteps.untracked());
 
         assertThat(sandboxState(reader)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
@@ -350,7 +350,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
                 Instant.now(),
                 null,
                 null,
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertThat(sandboxState(later)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");

@@ -194,6 +194,22 @@ class ProductionSchemaContractIntegrationTest {
     }
 
     @Test
+    void shouldPreserveTheWorkspaceForeignKeysOfPracticesAndGroups() {
+        assertThat(jdbcTemplate.queryForList("""
+            SELECT conrelid::regclass || ':' || conname || ':' || pg_get_constraintdef(oid)
+            FROM pg_constraint
+            WHERE contype = 'f' AND convalidated AND confrelid = 'public.workspace'::regclass
+              AND conrelid IN ('public.practice'::regclass, 'public.practice_group'::regclass)
+            """, String.class))
+                .containsExactlyInAnyOrder(
+                        "practice:sfk_practice_workspace:FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE RESTRICT",
+                        "practice_group:sfk_practice_group_workspace:FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE RESTRICT");
+
+        assertColumnRequired("practice", "workspace_id");
+        assertColumnRequired("practice_group", "workspace_id");
+    }
+
+    @Test
     void shouldPreserveResultTenantAndProvenanceForeignKeys() {
         List<@Nullable String> foreignKeys = jdbcTemplate.queryForList("""
             SELECT DISTINCT rc.constraint_name || ':' || parent.table_name || ':' || rc.delete_rule

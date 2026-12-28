@@ -98,7 +98,6 @@ const call = reply.toolCalls[0];
 if (call === undefined) {
 	throw new Error(`The model wrote no tool call: ${reply.failure ?? "no failure"}`);
 }
-const deadline = new Date(Date.now() + 60_000).toISOString();
 const tool = async (id: string, name: string, args: unknown): Promise<number> => {
 	const response = await fetch(
 		`${gatewayUrl}/internal/agent/runs/${runId}/composition/tools/${name}`,
@@ -110,7 +109,6 @@ const tool = async (id: string, name: string, args: unknown): Promise<number> =>
 				callId: id,
 				arguments: args,
 				publicationContext: session.publicationContext,
-				deadline,
 			}),
 		},
 	);

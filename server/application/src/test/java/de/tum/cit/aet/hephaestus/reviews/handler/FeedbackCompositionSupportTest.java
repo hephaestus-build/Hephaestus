@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
@@ -73,7 +72,6 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
             history,
             copies,
             feedbackHistory,
-            mock(FeedbackRepair.class),
             references);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final ResultHistoryEntry current = result(42), earlier = spy(result(84));

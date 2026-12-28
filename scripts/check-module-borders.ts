@@ -6,10 +6,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { BASELINE_DIRECTORY, storeEntry } from "./lib/architecture-baselines.ts";
 import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
-import { BASELINE_DIRECTORY, storeEntry } from "./verticals/store.ts";
 
 const BORDERS = `${BASELINE_DIRECTORY}/borders`;
 const MAP = `${BASELINE_DIRECTORY}/target-modules.tsv`;

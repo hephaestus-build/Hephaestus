@@ -134,10 +134,11 @@ class FeedbackCopyWalk {
     }
 
     /**
-     * For each row, by its ID, the row whose copy the card reads (CARD-COMMANDS § 11 G4 and G6). A repair's edit replaces
-     * a posted copy in place, and the card reads the newest edit. A newer send of the same work and person replaces a copy
-     * before its first write, and the card reads the on-work feedback whose send did (G6); without one, the row has no
-     * entry and the card has no copy. All rows take their steps together, one read of each kind per step.
+     * For each row, by its ID, the row whose copy the card reads (CARD-COMMANDS § 11 G4 and G6). An edit of an
+     * earlier release replaces a posted copy in place, and the card reads the newest edit. A newer send of the same work
+     * and person replaces a copy before its first write, and the card reads the on-work feedback whose send did (G6);
+     * without one, the row has no entry and the card has no copy. All rows take their steps together, one read of
+     * each kind per step.
      */
     Map<UUID, Feedback> current(long workspaceId, long developerId, Collection<Feedback> rows) {
         var current = new HashMap<UUID, Feedback>();

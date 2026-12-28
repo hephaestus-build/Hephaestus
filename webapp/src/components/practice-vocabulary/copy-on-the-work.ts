@@ -10,7 +10,7 @@ export type CopyOnTheWork =
 	| {
 			copyState: "STAGED";
 			item: ItemRef;
-			/** Only while the copy's send has a deadline; a repair's send has none. */
+			/** Only while the copy's send has a deadline. */
 			deadlineAt?: Date;
 			words: CopyWords;
 			problems: CardProblem[];
