@@ -5,7 +5,15 @@ import { result as reviewResult } from "./lib/result.ts";
 
 import { bindWorkflow } from "./lib/runtime.ts";
 import { createWork } from "./lib/work.ts";
-import type { AgentOptions, Check, Json, Part, Practice } from "./lib/workflow.ts";
+import type {
+	AgentOptions,
+	Check,
+	Json,
+	Part,
+	Practice,
+	Person,
+	Workflow,
+} from "./lib/workflow.ts";
 
 const directory = new URL(
 	"../../../server/application/src/main/resources/workflows/bundled/",
@@ -44,6 +52,8 @@ export const commit = (letter: string, fields: Record<string, unknown> = {}) => 
 });
 
 interface Fixture {
+	people?: readonly Person[];
+	by?: Record<string, string>;
 	metadata?: Record<string, unknown>;
 	records?: Record<string, unknown>;
 	diff?: string;
@@ -57,9 +67,7 @@ const capture = (name: string, value: unknown) => ({
 });
 
 const program = z.object({
-	default: z.custom<(args: { practice: Practice }) => Promise<unknown>>(
-		(value) => typeof value === "function",
-	),
+	default: z.custom<Workflow>((value) => typeof value === "function"),
 });
 
 export function fixture(slug: string) {
@@ -67,47 +75,53 @@ export function fixture(slug: string) {
 		key: slug,
 		name: "Sample practice",
 		text: "Judge this example.",
-		person: { role: "AUTHOR", name: "nori" },
+		people: [{ id: "1", name: "nori", roles: ["AUTHOR"] }],
+		workflow: slug,
 		sources: [],
 	};
 	const load = import(new URL(`${slug}/workflow.ts`, directory).href);
 
-	const makeWork = ({ metadata, records, diff, parts }: Fixture) =>
-		createWork("scm.pull_request", "Sample change", practice.person, {
-			primary: capture("metadata.json", {
-				basis: { other_fields: "CAPTURE" },
-				pr_number: 7,
-				pr_url: "https://forge.example/team/app/pull/7",
-				repository_full_name: "team/app",
-				source_branch: "invoice-balance",
-				target_branch: "main",
-				commit_sha: sha("a"),
-				title: "Sample change",
-				body: "",
-				state: "MERGED",
-				is_merged: true,
-				is_draft: false,
-				merged_by: "nori",
-				merged_at: merge,
-				author: "nori",
-				labels: [],
-				assignees: [],
-				...metadata,
-			}),
-			item: null,
-			diff: { path: "diff.patch", text: diff ?? "" },
-			markChange: () => {
-				/* empty */
+	const makeWork = ({ metadata, records, diff, parts, by, people = practice.people }: Fixture) =>
+		createWork(
+			"scm.pull_request",
+			"Sample change",
+			by ?? Object.fromEntries(people.map((person) => [person.name, person.id])),
+			{
+				primary: capture("metadata.json", {
+					basis: { other_fields: "CAPTURE" },
+					pr_number: 7,
+					pr_url: "https://forge.example/team/app/pull/7",
+					repository_full_name: "team/app",
+					source_branch: "invoice-balance",
+					target_branch: "main",
+					commit_sha: sha("a"),
+					title: "Sample change",
+					body: "",
+					state: "MERGED",
+					is_merged: true,
+					is_draft: false,
+					merged_by: "nori",
+					merged_at: merge,
+					author: "nori",
+					labels: [],
+					assignees: [],
+					...metadata,
+				}),
+				item: { author: "nori" },
+				diff: { path: "diff.patch", text: diff ?? "" },
+				markChange: () => {
+					/* empty */
+				},
+				mark: () => {
+					/* empty */
+				},
+				record: async (name) =>
+					records && Object.hasOwn(records, name) ? capture(name, records[name]) : null,
+				file: async () => null,
+				grep: async () => [],
+				parts: async () => parts ?? [],
 			},
-			mark: () => {
-				/* empty */
-			},
-			record: async (name) =>
-				records && Object.hasOwn(records, name) ? capture(name, records[name]) : null,
-			file: async () => null,
-			grep: async () => [],
-			parts: async () => parts ?? [],
-		});
+		);
 	let current = makeWork({});
 	let reply: Reply;
 	const calls: Options[] = [];
@@ -121,14 +135,9 @@ export function fixture(slug: string) {
 		budget: { total: null, spent: () => 0, remaining: () => Infinity },
 		dataBytes: 200_000,
 		workBytes: (part) => part.characters,
-		branch: () => ({
-			run: async (_index, task) => task(),
-			joinBranches: () => {
-				/* empty */
-			},
-		}),
-		notRead: () => {
-			/* empty */
+		failed: () => undefined,
+		save: async () => {
+			throw new Error("Unexpected save.");
 		},
 		log: () => {
 			/* empty */
@@ -158,8 +167,16 @@ export function fixture(slug: string) {
 				throw new Error("Unexpected agent call.");
 			});
 		const entry = program.parse(await load);
-		const result = reviewResult.parse(await entry.default({ practice }));
-		return { result, calls: [...calls] };
+		const people = input.people ?? practice.people;
+		const value = await entry.default({ practices: [{ ...practice, people }], people });
+		const results = reviewResult.array().parse(Array.isArray(value) ? value : [value]);
+		return {
+			results,
+			get result() {
+				return reviewResult.parse(results[0]);
+			},
+			calls: [...calls],
+		};
 	};
 }
 
@@ -177,7 +194,6 @@ export const place = {
 	path: "context/metadata.json",
 	quote: "Sample change",
 	line: 2,
-	added: false,
 };
 export const problem = {
 	what: "The sample change leaves an item open.",
@@ -205,10 +221,6 @@ export function numbered(options: Options) {
 export const verdicts = (options: Options, verdict: Json) => ({
 	verdicts: numbered(options).map(({ number }) => ({ number, verdict })),
 });
-const notReadCause = z.object({ reason: z.literal("NOT_READ") });
-export const isNotRead = (error: unknown) =>
-	error instanceof Error && notReadCause.safeParse(error.cause).success;
-
 export const unreadIssues = {
 	workItems: [],
 	unresolvedReferences: [42],

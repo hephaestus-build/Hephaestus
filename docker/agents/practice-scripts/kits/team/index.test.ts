@@ -99,31 +99,36 @@ function text(over = "Bring your own cup", off = "Deposit machine") {
 
 function staged(_t: TestContext, boardJson: unknown, snapshot: string | null, kind = "team.board") {
 	const read = new Set<string>();
-	const work = createWork(kind, "Board", null, {
-		primary: null,
-		item: { ...item, kind },
-		itemEvidence: {
-			path: "context/snapshot/main.txt",
-			line: 1,
-			added: false,
-			quote: snapshot?.split("\n")[0] ?? "",
+	const work = createWork(
+		kind,
+		"Board",
+		{},
+		{
+			primary: null,
+			item: { ...item, kind },
+			itemEvidence: {
+				path: "context/snapshot/main.txt",
+				line: 1,
+
+				quote: snapshot?.split("\n")[0] ?? "",
+			},
+			diff: null,
+			markChange: () => undefined,
+			mark: (path) => {
+				read.add(path);
+			},
+			record: async (name) => {
+				let contents = snapshot;
+				if (name === "board.json") {
+					contents = boardJson === null ? null : JSON.stringify(boardJson);
+				}
+				return contents === null ? null : { path: `context/${name}`, text: contents };
+			},
+			file: async () => null,
+			grep: async () => [],
+			parts: async () => [],
 		},
-		diff: null,
-		markChange: () => undefined,
-		mark: (path) => {
-			read.add(path);
-		},
-		record: async (name) => {
-			let contents = snapshot;
-			if (name === "board.json") {
-				contents = boardJson === null ? null : JSON.stringify(boardJson);
-			}
-			return contents === null ? null : { path: `context/${name}`, text: contents };
-		},
-		file: async () => null,
-		grep: async () => [],
-		parts: async () => [],
-	});
+	);
 	return { work, read };
 }
 
@@ -232,7 +237,7 @@ void test("the team kit reads the board as typed records and cites an element's 
 	assert.deepEqual(note.evidence, {
 		path: "context/snapshot/main.txt",
 		line: 6,
-		added: false,
+
 		quote: "Sticky note in Gains × Use: Refunds",
 	});
 	assert.deepEqual([...read], ["context/board.json", "context/snapshot/main.txt"]);
