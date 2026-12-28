@@ -1,9 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useEffect } from "react";
 
-import { listReviewFeedbackOptions } from "@/api/@tanstack/react-query.gen";
-import type { ReviewFeedback, ReviewTraceContent, ReviewTraceResult } from "@/api/types.gen";
+import { listReviewFeedbackInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import type { ReviewFeedback, ReviewTraceContent } from "@/api/types.gen";
 import { feedbackLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import {
+	caseContext,
+	caseResults,
+	type CaseResult,
+} from "@/areas/reviews/review-page/review-case-model";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import {
@@ -22,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/dates";
 import { readRetry } from "@/lib/panel-state";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
+import { offsetPageParams, pageContents } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 interface FeedbackCaseProps {
@@ -38,18 +45,26 @@ export function StaffReviewFeedback({
 	destinationNote,
 }: FeedbackCaseProps) {
 	const canRead = trace?.feedback.loaded === true;
-	const options = listReviewFeedbackOptions({
+	const options = listReviewFeedbackInfiniteOptions({
 		path: { workspaceSlug },
-		query: { reviewId, destination: ["ON_WORK"] },
+		query: { reviewId, destination: ["ON_WORK"], size: 100 },
 		...inlinePasskey,
 	});
-	const query = useQuery({
+	const query = useInfiniteQuery({
 		...options,
+		...offsetPageParams,
 		enabled: canRead && destinationNote === undefined,
 		gcTime: 0,
 		staleTime: 0,
 	});
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	// A delivery on a later page can cover an earlier result.
+	const { fetchNextPage, hasNextPage, isFetching, isError } = query;
+	useEffect(() => {
+		if (canRead && destinationNote === undefined && hasNextPage && !isFetching && !isError) {
+			void fetchNextPage();
+		}
+	}, [canRead, destinationNote, hasNextPage, isFetching, isError, fetchNextPage]);
 	if (trace === undefined || !canRead) {
 		return <p>{destinationNote ?? "Feedback is unavailable to you."}</p>;
 	}
@@ -72,14 +87,14 @@ export function StaffReviewFeedback({
 			/>
 		);
 	}
-	if (query.isPending) {
+	if (query.isPending || hasNextPage) {
 		return <Skeleton className="h-16 w-full" aria-label="Loading feedback" aria-busy="true" />;
 	}
 	return (
 		<FeedbackCards
 			path={{ workspaceSlug, reviewId }}
 			trace={trace}
-			pieces={query.data.content.filter(({ destination }) => destination === "ON_WORK")}
+			pieces={pageContents(query.data.pages).filter(({ destination }) => destination === "ON_WORK")}
 		/>
 	);
 }
@@ -104,11 +119,9 @@ function FeedbackCards({
 			.flatMap(({ id }) => onWorkById.get(id)?.resultIds ?? []),
 	);
 	const practicePage = new Set(trace.feedback.onPracticePage.flatMap(({ resultIds }) => resultIds));
-	const remaining = trace.results.shown.filter(
+	const recordedResults = caseResults(trace.practices, trace.results.shown, caseContext(trace));
+	const remaining = recordedResults.filter(
 		({ id, evidenceHidden }) => !evidenceHidden && !delivered.has(id),
-	);
-	const practiceNames = new Map(
-		trace.practices.map(({ practiceSlug, practiceName }) => [practiceSlug, practiceName]),
 	);
 	return (
 		<div className="space-y-5">
@@ -116,7 +129,7 @@ function FeedbackCards({
 				<ul aria-label="Feedback on the work" className="space-y-3">
 					{pieces.map((piece) => {
 						const recorded = onWorkById.get(piece.id);
-						const results = trace.results.shown.filter(
+						const results = recordedResults.filter(
 							({ id, evidenceHidden }) =>
 								!evidenceHidden && recorded?.resultIds.includes(id) === true,
 						);
@@ -149,11 +162,7 @@ function FeedbackCards({
 										<ul className="space-y-1">
 											{results.map((result) => (
 												<li key={result.id}>
-													<FeedbackResult
-														path={path}
-														result={result}
-														practiceName={practiceNames.get(result.practiceSlug)}
-													/>
+													<FeedbackResult path={path} result={result} />
 												</li>
 											))}
 										</ul>
@@ -182,16 +191,12 @@ function FeedbackCards({
 					<ul className="divide-y rounded-md border">
 						{remaining.map((result) => {
 							const reason = practicePage.has(result.id)
-								? "Personal feedback is available to its reader."
+								? "The review prepared personal feedback."
 								: resultDelivery(result.id, pieces, onWorkById);
 							return (
 								<li className="space-y-1 p-3" key={result.id}>
-									<FeedbackResult
-										path={path}
-										result={result}
-										practiceName={practiceNames.get(result.practiceSlug)}
-									/>
-									{reason !== undefined && <p className="text-muted-foreground">{reason}</p>}
+									<FeedbackResult path={path} result={result} />
+									<p className="text-muted-foreground">{reason}</p>
 								</li>
 							);
 						})}
@@ -214,7 +219,7 @@ function resultDelivery(
 		({ id: feedbackId }) => onWorkById.get(feedbackId)?.resultIds.includes(id) === true,
 	);
 	if (piece === undefined) {
-		return;
+		return "No feedback on the work was recorded for this result.";
 	}
 	return piece.stopReason === null
 		? definitionFor(DELIVERY_STATE_DEFS, piece.state).description
@@ -224,11 +229,9 @@ function resultDelivery(
 function FeedbackResult({
 	path,
 	result,
-	practiceName,
 }: {
 	path: { workspaceSlug: string; reviewId: string };
-	result: ReviewTraceResult;
-	practiceName: string | undefined;
+	result: CaseResult;
 }) {
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -243,8 +246,9 @@ function FeedbackResult({
 					/>
 				}
 			>
-				{practiceName ?? result.summary ?? "Result"}
+				{result.practiceName}
 			</InlineLink>
+			{result.context?.subject && <span>{result.context.subject.name}</span>}
 			<StatusBadge def={definitionFor(OUTCOME_DEFS, result.outcome)} />
 		</div>
 	);

@@ -45,6 +45,7 @@ function WorkReviews() {
 				<Link
 					to="/w/$workspaceSlug/reviews/$reviewId"
 					params={{ workspaceSlug, reviewId: row.reviewId }}
+					search={{ mine: true }}
 				/>
 			)}
 		/>

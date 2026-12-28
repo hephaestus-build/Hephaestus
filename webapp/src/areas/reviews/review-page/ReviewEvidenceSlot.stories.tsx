@@ -144,19 +144,43 @@ export const Board = meta.story({
 	},
 });
 
+const sample = "The study compares noise at the start of the school day.";
+const method = {
+	source: "docs.document.core",
+	path: "Method → Sample",
+	line: 2,
+	endLine: 2,
+	quote: sample,
+	context: {
+		startLine: 1,
+		lines: ["We selected three schools.", sample, "We took one reading per classroom."],
+	},
+};
 export const Document = meta.story({
 	args: {
 		work: reviewedWork(seminarCourse.work[0].item),
-		citations: [
-			{
-				...citation,
-				path: "Method → Observations",
-				quote: "The study compares noise at the start of the school day.",
-			},
-		],
+		citations: [{ ...citation, path: method.path, quote: sample }],
+		placeFacts: [method],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We selected three schools.")).toBeVisible();
+		await expect(canvas.getByText(sample).tagName).toBe("MARK");
 	},
 });
 
+export const EarlierRevision = meta.story({
+	args: {
+		work: reviewedWork(seminarCourse.work[0].item),
+		citations: [{ ...citation, path: method.path, quote: "We measured classroom noise." }],
+		placeFacts: [method],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We measured classroom noise.")).toBeVisible();
+		await expect(canvas.queryByText(sample)).not.toBeInTheDocument();
+	},
+});
+
+const question = "Who will check the alerts before we open this to everyone?";
 export const Conversation = meta.story({
 	args: {
 		work: reviewedWork(story.otherWork.question),
@@ -164,9 +188,31 @@ export const Conversation = meta.story({
 			{
 				...citation,
 				sourceKind: "slack.conversation.thread",
-				quote: "Who will check the alerts before we open this to everyone?",
+				path: "Launch checks",
+				quote: question,
 			},
 		],
+		placeFacts: [
+			{
+				source: "slack.conversation.thread",
+				path: "Launch checks",
+				line: 2,
+				endLine: 2,
+				quote: question,
+				context: {
+					startLine: 1,
+					lines: [
+						"The release candidate is ready.",
+						question,
+						"I can check the dashboard this afternoon.",
+					],
+				},
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(question).tagName).toBe("MARK");
+		await expect(canvas.getByText("The release candidate is ready.")).toBeVisible();
 	},
 });
 

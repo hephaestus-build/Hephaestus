@@ -1,9 +1,9 @@
-import { useDrawerOpener } from "@/components/patterns/details/drawer/use-drawer-opener";
 import { useSearch } from "@tanstack/react-router";
 import { recordLevel, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import { parsePracticeReviewLevels } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { useDrawerOpener } from "@/components/patterns/details/drawer/use-drawer-opener";
 import { useSearchState } from "@/lib/search-params";
 
 export function useReviewRecordDrawer() {
@@ -12,7 +12,7 @@ export function useReviewRecordDrawer() {
 		select: (search) => parsePracticeReviewLevels(search.detail),
 	});
 	const controls = useDetailStack();
-	const opener = useDrawerOpener(stack.length>0);
+	const opener = useDrawerOpener(stack.length > 0);
 	const setSearch = useSearchState();
 	const openOverTrace = (record: RecordRef) => {
 		const [trace, over] = stack;

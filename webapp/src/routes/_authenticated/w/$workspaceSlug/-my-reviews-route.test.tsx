@@ -5,6 +5,7 @@ import { assert, beforeAll, beforeEach, expect, it, onTestFinished } from "vites
 
 import type { EvidenceCitation, ReviewTraceResult } from "@/api/types.gen";
 import {
+	reviewFeedback,
 	resultDetail,
 	reviewDetailCompleted,
 	reviewTraceOf,
@@ -85,6 +86,53 @@ it("opens a review of your work from the list on its own address", async () => {
 	await userEvent.click(row);
 	await screen.findByText(metOwnResult.practiceName, undefined, ROUTE_RENDER_WAIT);
 	expect(router.state.location.pathname).toBe(detail);
+});
+
+it("keeps an admin on their own review and follows the previous review across a page boundary", async () => {
+	servesOwnReview();
+	let staffReads = 0;
+	const earlier = {
+		...review,
+		id: "98000000-0000-4000-8000-000000000001",
+		createdAt: new Date(review.createdAt.getTime() - 60_000),
+	};
+	const fetched: number[] = [];
+	server.use(
+		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
+		http.get(`${api}/practices/reviews/${review.id}`, () => {
+			staffReads += 1;
+			return HttpResponse.json(reviewDetailCompleted);
+		}),
+		http.get(`${api}/practices/items/${item.id}`, ({ request }) => {
+			const page = Number(new URL(request.url).searchParams.get("page"));
+			fetched.push(page);
+			return HttpResponse.json({
+				item,
+				reviews: {
+					content: [
+						{
+							review: [review, earlier][page],
+							results: [],
+							feedback: [],
+							positionOnWork: 2 - page,
+							totalOnWork: 2,
+						},
+					],
+					page,
+					size: 1,
+					totalPages: 2,
+					totalElements: 2,
+				},
+			});
+		}),
+	);
+	renderRouteAtWithRouter(list);
+	await userEvent.click(await screen.findByRole("link", { name: item.label }, ROUTE_RENDER_WAIT));
+	await screen.findByText(metOwnResult.practiceName, undefined, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
+	await screen.findByText("Previous review", undefined, ROUTE_RENDER_WAIT);
+	expect(fetched).toContain(1);
+	expect(staffReads).toBe(0);
 });
 
 it("shows the owner their recorded steps without opening private contents through staff reads", async () => {
@@ -253,6 +301,62 @@ it("reads an operational agent's answer when an admin opens its trace entry", as
 	expect(answerReads).toBe(1);
 });
 
+it("checks later feedback pages before calling a result undelivered", async () => {
+	const operational = { ...reviewDetailCompleted, id: review.id, item, feedbackAfterReview: null };
+	const trace = reviewTraceOf(reviewDetailCompleted);
+	const entry = trace.content?.results.shown[0];
+	const [first, last] = reviewFeedback.filter((row) => row.destination === "ON_WORK");
+	assert(entry);
+	assert(first);
+	assert(last);
+	assert(trace.content);
+	const content = {
+		...trace.content,
+		results: { total: 1, shown: [entry] },
+		feedback: {
+			loaded: true,
+			onPracticePage: [],
+			onWork: [
+				{
+					id: last.id,
+					resultIds: [entry.id],
+					state: "DELIVERED",
+					textHidden: false,
+					text: "The second page covers this result.",
+					deliveredAt: last.createdAt,
+					comments: [],
+				},
+			],
+		},
+	};
+	server.use(
+		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
+		http.get(`${api}/practices/reviews/${review.id}`, () => HttpResponse.json(operational)),
+		http.get(`${api}/practices/reviews/${review.id}/trace`, () =>
+			HttpResponse.json({ ...trace, content }),
+		),
+		http.get(`${api}/practices/reviews/${review.id}/coverage`, () =>
+			HttpResponse.json({ contentState: "UNAVAILABLE", fileCount: null }),
+		),
+		http.get(`${api}/practices/reviews/${review.id}/steps`, () =>
+			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [] }),
+		),
+		http.get(`${api}/practices/reviews/feedback`, ({ request }) => {
+			const page = Number(new URL(request.url).searchParams.get("page"));
+			return HttpResponse.json({
+				page,
+				size: 1,
+				totalPages: 2,
+				totalElements: 2,
+				content: [first, { ...last, state: "DELIVERED", textHidden: false }].slice(page, page + 1),
+			});
+		}),
+	);
+	renderRouteAtWithRouter(`${detail}?view=feedback`);
+	await screen.findByText("The second page covers this result.", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("region", { name: "Results without feedback on the work" })).toBeNull();
+});
+
 it("moves Evidence with Places and compares the previous review", async () => {
 	const operational = {
 		...reviewDetailCompleted,
@@ -342,7 +446,12 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		},
 	};
 	let historyReads = 0;
+	let ownReads = 0;
 	server.use(
+		http.get(`${api}/my-reviews/${review.id}`, () => {
+			ownReads += 1;
+			return HttpResponse.json({ status: 404 }, { status: 404 });
+		}),
 		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
 		http.get(`${api}/practices/reviews/${review.id}`, () => HttpResponse.json(operational)),
 		http.get(`${api}/practices/reviews/${review.id}/coverage`, () =>
@@ -428,6 +537,12 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	await screen.findByText("src/queue.ts · After", undefined, ROUTE_RENDER_WAIT);
 	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
 	await screen.findAllByText(/gives personal feedback only/u, undefined, ROUTE_RENDER_WAIT);
+	const withoutFeedback = within(
+		screen.getByRole("region", { name: "Results without feedback on the work" }),
+	);
+	expect(withoutFeedback.getByText("Alex Rivera")).not.toBeNull();
+	expect(withoutFeedback.getByText("Priya Nair")).not.toBeNull();
+	expect(ownReads).toBe(0);
 	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
 	await screen.findByText("Previous review", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.getByRole("columnheader", { name: "This review" })).not.toBeNull();

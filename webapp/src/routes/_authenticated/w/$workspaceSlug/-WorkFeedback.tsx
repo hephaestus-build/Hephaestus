@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
-import type { GroupRef, ItemRef } from "@/api/types.gen";
+import type { GroupRef } from "@/api/types.gen";
 import { CopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
 import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import { usePracticePageFeedback } from "@/areas/mentor/hooks/use-practice-page-feedback";
@@ -23,12 +23,10 @@ export function useWorkFeedback(workspaceSlug: string, itemId: string, enabled: 
 
 export function WorkFeedback({
 	workspaceSlug,
-	item,
 	selected,
 	data,
 }: {
 	workspaceSlug: string;
-	item: ItemRef;
 	selected: string | undefined;
 	data: ReturnType<typeof useWorkFeedback>;
 }) {
@@ -54,7 +52,7 @@ export function WorkFeedback({
 				return (
 					<div id={card.feedbackId} key={card.feedbackId} className="scroll-mt-20">
 						<PracticeFeedbackCard
-							card={card}
+							card={{ ...card, onWork: true }}
 							point={
 								<FeedbackPoint
 									point={{
@@ -95,7 +93,7 @@ export function WorkFeedback({
 											<Link
 												to="/w/$workspaceSlug/reviews/$reviewId"
 												params={{ workspaceSlug, reviewId: result.reviewId }}
-												search={{ result: result.resultId }}
+												search={{ mine: true, result: result.resultId }}
 												hash={`result-${result.resultId}`}
 											/>
 										}
@@ -109,21 +107,9 @@ export function WorkFeedback({
 									<Button
 										variant="ghost"
 										size="sm"
-										render={
-											<Link
-												to="/w/$workspaceSlug/conversation"
-												params={{ workspaceSlug }}
-												state={{
-													feedbackDiscussion: {
-														id: card.feedbackId,
-														label: `${card.practiceName} · ${item.label}`,
-														workItemId: item.id,
-													},
-												}}
-											/>
-										}
+										render={<Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />}
 									>
-										Discuss
+										Open conversation
 									</Button>
 								)
 							}

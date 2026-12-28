@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 import {
 	cancelReviewMutation,
@@ -13,6 +14,7 @@ import {
 	getReviewStepOptions,
 	getReviewTraceOptions,
 	getWorkPageOptions,
+	getWorkPageInfiniteOptions,
 	listReviewStepsOptions,
 	listMyReviewStepsOptions,
 } from "@/api/@tanstack/react-query.gen";
@@ -31,7 +33,7 @@ import { isActiveReview } from "@/components/practice-vocabulary/review-status-d
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { panelState, readRetry } from "@/lib/panel-state";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
@@ -50,17 +52,6 @@ export function useReviewPageReads(
 	admin: boolean,
 	staff: boolean,
 ) {
-	const ownOptions = getMyReviewOptions({ path });
-	const ownQuery = useQuery({
-		...ownOptions,
-		...PRIVATE_READ,
-		enabled: member,
-		refetchInterval: reviewRefetchInterval((data: FollowedItemTrace) =>
-			isActiveReview(data.live.status),
-		),
-	});
-	useQueryReadRefusal(ownOptions.queryKey, ownQuery.isError, ownQuery.error);
-
 	const adminOptions = getReviewOptions({ path, ...inlinePasskey });
 	const adminQuery = useQuery({
 		...adminOptions,
@@ -69,6 +60,20 @@ export function useReviewPageReads(
 		refetchInterval: reviewRefetchInterval((data: ReviewDetail) => isActiveReview(data.status)),
 	});
 	useQueryReadRefusal(adminOptions.queryKey, adminQuery.isError, adminQuery.error);
+	const readOwn =
+		member &&
+		(!admin || (adminQuery.isError && isProblemType(adminQuery.error, "passkey-required")));
+	const ownOptions = getMyReviewOptions({ path });
+	const ownQuery = useQuery({
+		...ownOptions,
+		...PRIVATE_READ,
+		enabled: readOwn,
+		refetchInterval: reviewRefetchInterval((data: FollowedItemTrace) =>
+			isActiveReview(data.live.status),
+		),
+	});
+	useQueryReadRefusal(ownOptions.queryKey, ownQuery.isError, ownQuery.error);
+
 	const staffDetail =
 		admin &&
 		staff &&
@@ -78,9 +83,7 @@ export function useReviewPageReads(
 		adminQuery.data.audience !== "PERSONAL";
 	const polling = staffDetail && isActiveReview(adminQuery.data.status);
 	const personalItem =
-		staff &&
-		adminQuery.data?.audience === "PERSONAL" &&
-		adminQuery.data.contentState === "SHOWN"
+		staff && adminQuery.data?.audience === "PERSONAL" && adminQuery.data.contentState === "SHOWN"
 			? adminQuery.data.item.id
 			: undefined;
 	const workOptions = getWorkPageOptions({
@@ -128,10 +131,11 @@ export function useReviewPageReads(
 	return {
 		startedBy:
 			startedBy === null ? undefined : `Started by ${trigger?.label ?? "an event on the work"}`,
-		fileCount:
-			staffDetail && coverage.data !== undefined ? coverage.data.fileCount : null,
+		fileCount: staffDetail && coverage.data !== undefined ? coverage.data.fileCount : null,
 		author: personalItem !== undefined && work.isSuccess ? work.data.author : undefined,
-		own: panelState(ownQuery, (data) => ({ status: "ready" as const, data })),
+		own: readOwn
+			? panelState(ownQuery, (data) => ({ status: "ready" as const, data }))
+			: { status: "loading" as const },
 		admin: panelState(adminQuery, (data) => ({ status: "ready" as const, data })),
 		trace: staffDetail
 			? panelState(trace, (data) => ({ status: "ready" as const, data }))
@@ -174,7 +178,7 @@ export function OwnResultRead({
 	const detail = query.data;
 	return (
 		<>
-			<section aria-labelledby="own-case-evidence" className="min-w-0 space-y-3">
+			<section aria-labelledby="own-case-evidence" className="min-w-0 space-y-3 max-xl:order-last">
 				<h2 id="own-case-evidence" className="text-base font-semibold">
 					Evidence
 				</h2>
@@ -292,16 +296,18 @@ export function OwnReviewFeedback({
 	review: FollowedItemTrace["review"];
 	onlyPrivate?: boolean;
 }) {
-	if (review.feedbackAfterReview === undefined) {
-		return null;
+	const messages = (["work", "personal"] as const)
+		.filter((destination) => !onlyPrivate || destination === "personal")
+		.map((destination) => feedbackSentence(review.feedbackAfterReview, destination))
+		.filter((message) => message !== undefined);
+	if (messages.length === 0) {
+		return <p>No feedback decision was recorded for this review.</p>;
 	}
 	return (
 		<ul className="space-y-1 text-sm">
-			{(["work", "personal"] as const)
-				.filter((destination) => !onlyPrivate || destination === "personal")
-				.map((destination) => (
-					<li key={destination}>{feedbackSentence(review.feedbackAfterReview, destination)}</li>
-				))}
+			{messages.map((message) => (
+				<li key={message}>{message}</li>
+			))}
 		</ul>
 	);
 }
@@ -313,16 +319,40 @@ export function useReviewChanges(
 	staff: boolean,
 ) {
 	const address = { workspaceSlug: path.workspaceSlug, itemId };
-	const ownOptions = getWorkPageOptions({ path: address });
+	const ownOptions = getWorkPageInfiniteOptions({ path: address, query: { size: 50 } });
 	const staffOptions = getItemTraceOptions({ path: address, ...inlinePasskey });
-	const profile = useQuery({ ...ownOptions, ...PRIVATE_READ, enabled: own });
+	const profile = useInfiniteQuery({
+		...ownOptions,
+		...PRIVATE_READ,
+		enabled: own,
+		initialPageParam: 0,
+		getNextPageParam: ({ reviews }) =>
+			reviews.page + 1 < reviews.totalPages ? reviews.page + 1 : undefined,
+	});
+	const pages = profile.data?.pages ?? [];
+	const history = pages.flatMap((page) => page.reviews.content);
+	const current = history.find((row) => row.review.id === path.reviewId);
+	const needsEarlier =
+		own &&
+		profile.hasNextPage &&
+		(current === undefined ||
+			!history.some((row) => row.review.createdAt < current.review.createdAt));
+	const { fetchNextPage, isFetching, isError } = profile;
+	useEffect(() => {
+		if (needsEarlier && !isFetching && !isError) {
+			void fetchNextPage();
+		}
+	}, [needsEarlier, isFetching, isError, fetchNextPage]);
 	const trace = useQuery({ ...staffOptions, ...PRIVATE_READ, enabled: staff && !own });
 	useQueryReadRefusal(ownOptions.queryKey, profile.isError, profile.error);
 	useQueryReadRefusal(staffOptions.queryKey, trace.isError, trace.error);
 	if (own) {
-		return panelState(profile, (data) => ({
+		if (needsEarlier && !isError) {
+			return { status: "loading" as const };
+		}
+		return panelState(profile, () => ({
 			status: "ready" as const,
-			reviews: data.reviews.content.map(({ review, results }) => ({ review, results })),
+			reviews: history.map(({ review, results }) => ({ review, results })),
 		}));
 	}
 	return panelState(trace, (data) => ({

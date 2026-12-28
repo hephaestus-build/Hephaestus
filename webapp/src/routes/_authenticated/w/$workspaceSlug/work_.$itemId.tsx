@@ -29,6 +29,7 @@ import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-inte
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
+import { WorkReviewComparison } from "@/areas/reviews/review-page/WorkReviewComparison";
 import { personLevel } from "@/areas/work/activity/activity-search";
 import { WorkPage, type WorkPageProps } from "@/areas/work/activity/WorkPage";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -164,12 +165,7 @@ function WorkRoute() {
 			}
 			feedback={
 				item !== undefined && showsWorkFeedback(feedback, ownReviews.length > 0) ? (
-					<WorkFeedback
-						workspaceSlug={workspaceSlug}
-						item={item}
-						selected={selected}
-						data={feedback}
-					/>
+					<WorkFeedback workspaceSlug={workspaceSlug} selected={selected} data={feedback} />
 				) : undefined
 			}
 			reviews={
@@ -189,6 +185,7 @@ function WorkRoute() {
 								}
 							/>
 						)}
+						<WorkReviewComparison workspaceSlug={workspaceSlug} reviews={ownReviews} />
 						{refs.length > 0 ? (
 							<WorkReviews workspaceSlug={workspaceSlug} reviews={refs} own={ownReviews} />
 						) : (
@@ -350,6 +347,7 @@ function WorkReviews({
 											<Link
 												to="/w/$workspaceSlug/reviews/$reviewId"
 												params={{ workspaceSlug, reviewId: review.id }}
+												search={{ mine: profile === undefined ? undefined : true }}
 											/>
 										}
 									>
@@ -375,7 +373,7 @@ function WorkReviews({
 										<Link
 											to="/w/$workspaceSlug/reviews/$reviewId"
 											params={{ workspaceSlug, reviewId: review.id }}
-											search={{ outcome }}
+											search={{ outcome, mine: true }}
 										/>
 									))}
 								/>

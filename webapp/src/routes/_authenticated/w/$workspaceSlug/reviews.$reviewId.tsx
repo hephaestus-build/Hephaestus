@@ -1,5 +1,7 @@
 import { createFileRoute, Link, Navigate, notFound } from "@tanstack/react-router";
 import { z } from "zod";
+import { costText } from "@/areas/reviews/admin/practice-reviews/review-usage";
+import { ReviewTimeline } from "@/areas/reviews/review-page/ReviewTimeline";
 
 import type {
 	FollowedItemTrace,
@@ -79,9 +81,10 @@ import { useReviewRecordDrawer } from "./admin/practices/reviews/-use-review-rec
 
 const uuid = z.guid();
 const reviewSearch = reportSearchSchema.extend({
+	mine: z.literal(true).optional().catch(undefined),
 	result: uuid.optional().catch(undefined),
 	step: z.string().min(1).max(128).optional().catch(undefined),
-	quote: z.string().min(1).max(128).optional().catch(undefined),
+	quote: z.string().min(1).max(1024).optional().catch(undefined),
 	view: z.enum(["evidence", "workflow", "feedback", "changes"]).optional().catch(undefined),
 	outcome: z
 		.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"])
@@ -103,6 +106,11 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/$
 	component: ReviewRoute,
 });
 
+function visibleSteps(steps: ReturnType<typeof useReviewPageReads>["steps"]) {
+	return steps?.status === "ready" && steps.data.contentState === "SHOWN"
+		? steps.data.steps
+		: undefined;
+}
 function ReviewRoute() {
 	const path = Route.useParams();
 	const { workspaceSlug } = path;
@@ -110,7 +118,7 @@ function ReviewRoute() {
 	const setSearch = useSearchState();
 	const { result, step, quote } = search;
 	const access = useWorkspaceAccess();
-	const { member, staff, admin } = currentReviewReaders(access);
+	const { member, staff, admin } = currentReviewReaders(access, search.mine);
 	const drawer = useReviewRecordDrawer();
 	const reads = useReviewPageReads(path, member, admin, staff);
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => false });
@@ -124,11 +132,12 @@ function ReviewRoute() {
 	const needsPasskey =
 		admin && reads.admin.status === "error" && isProblemType(reads.admin.error, "passkey-required");
 	const item = own?.item ?? (detail?.contentState === "SHOWN" ? detail.item : undefined);
+	const personalList = own !== undefined || !admin;
 	const back = (
 		<PageBack
 			parent={{
-				path: `/w/${encodeURIComponent(workspaceSlug)}/${own !== undefined || !admin ? "work/reviews" : "reviews"}`,
-				name: own !== undefined || !admin ? "Reviews of your work" : "All reviews",
+				path: `/w/${encodeURIComponent(workspaceSlug)}/${personalList ? "work/reviews" : "reviews"}`,
+				name: personalList ? "Reviews of your work" : "All reviews",
 			}}
 		/>
 	);
@@ -184,6 +193,25 @@ function ReviewRoute() {
 					cancel
 				)
 			}
+			timeline={
+				technicalReview && (
+					<ReviewTimeline
+						createdAt={technicalReview.createdAt}
+						practiceNames={Object.fromEntries(
+							technicalReview.practices.map((practice) => [
+								practice.practiceSlug,
+								practice.practiceName,
+							]),
+						)}
+						calls={caseCalls(trace)}
+						steps={visibleSteps(reads.steps)}
+						selected={step}
+						onSelect={(id) => {
+							void setSearch((previous) => ({ ...previous, view: "workflow", step: id }));
+						}}
+					/>
+				)
+			}
 			practices={(outcome) => (
 				<CasePractices
 					workspaceSlug={workspaceSlug}
@@ -237,12 +265,12 @@ function ReviewRoute() {
 	);
 }
 
-function currentReviewReaders(access: ReturnType<typeof useWorkspaceAccess>) {
+function currentReviewReaders(access: ReturnType<typeof useWorkspaceAccess>, mine?: boolean) {
 	const member = access.role !== undefined && access.error === undefined;
 	return {
 		member,
-		staff: member && hasMinimumWorkspaceRole(access.role, "ADMIN"),
-		admin: access.isAdmin && access.error === undefined,
+		staff: mine !== true && member && hasMinimumWorkspaceRole(access.role, "ADMIN"),
+		admin: !(mine === true && member) && access.isAdmin && access.error === undefined,
 	};
 }
 
@@ -281,8 +309,11 @@ function reviewPageState(
 			createdAt: detail.createdAt,
 			reviewStatus: detail.status,
 			...(visible ? reviewVersion(detail.item, detail.itemVersion) : {}),
-			reviewedVersion: visible ? reviewVersion(detail.item,detail.itemVersion).reviewedVersion : undefined,
+			reviewedVersion: visible
+				? reviewVersion(detail.item, detail.itemVersion).reviewedVersion
+				: undefined,
 			elapsed: visible ? elapsed(detail.createdAt, detail.completedAt) : undefined,
+			cost: visible && detail.cost.priced ? costText(detail.cost, detail.usage) : undefined,
 			startedBy: visible ? reads.startedBy : undefined,
 			files: fileSummary(reads.fileCount),
 			outcomes:
@@ -451,7 +482,7 @@ function CallEvidenceLinks({
 								<Link
 									to="."
 									resetScroll
-									search={{ view: "evidence", result: resultId, quote: id }}
+									search={{ view: "evidence", result: resultId, quote: id, step: call }}
 								/>
 							}
 						>
@@ -496,7 +527,7 @@ function CasePractices({
 	if (own !== undefined) {
 		return (
 			<OwnCaseEvidence
-				key={`${selected ?? ""}:${outcome ?? ""}:${selectedPlace ?? ""}`}
+				key={outcome}
 				workspaceSlug={workspaceSlug}
 				item={own}
 				context={context}
@@ -526,7 +557,7 @@ function CasePractices({
 	}
 	return (
 		<ReviewCaseEvidence
-			key={`${selected ?? ""}:${outcome ?? ""}:${selectedPlace ?? ""}`}
+			key={outcome}
 			practices={detail.practices}
 			stopReason={detail.stopReason}
 			results={caseResults(detail.practices, trace.results.shown, context)}
@@ -537,7 +568,15 @@ function CasePractices({
 			selected={selected}
 			workspaceSlug={workspaceSlug}
 			renderCall={(id) => (
-				<InlineLink render={<Link to="." resetScroll search={{ view: "workflow", step: id }} />}>
+				<InlineLink
+					render={
+						<Link
+							to="."
+							resetScroll
+							search={(previous) => ({ ...previous, view: "workflow", step: id })}
+						/>
+					}
+				>
 					Agent call
 				</InlineLink>
 			)}
@@ -570,7 +609,7 @@ function CasePractices({
 								to="/w/$workspaceSlug/reviews/$reviewId"
 								params={{ workspaceSlug, reviewId }}
 								resetScroll
-								search={{ view: "feedback" }}
+								search={{ view: "feedback", result: result.id }}
 							/>
 						}
 					>
@@ -639,7 +678,8 @@ function ReviewChanges({
 		.filter(
 			({ review }) =>
 				review.id !== path.reviewId &&
-				(present === undefined || review.createdAt < present.review.createdAt),
+				present !== undefined &&
+				review.createdAt < present.review.createdAt,
 		)
 		.sort((left, right) => right.review.createdAt.getTime() - left.review.createdAt.getTime());
 	const previous = present === undefined ? undefined : earlier[0];
@@ -693,7 +733,11 @@ function ReviewChanges({
 										{review.id === path.reviewId ? "This review" : "Previous review"}
 									</dt>
 									<dd className="space-y-2">
-										<ReviewHistoryLink workspaceSlug={path.workspaceSlug} review={review} />
+										<ReviewHistoryLink
+											own={own}
+											workspaceSlug={path.workspaceSlug}
+											review={review}
+										/>
 										<div className="flex flex-wrap items-center gap-2">
 											<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
 											{review.id === path.reviewId && currentVersion !== undefined ? (
@@ -731,7 +775,7 @@ function ReviewChanges({
 					<ItemGroup render={<ul />} variant="outline">
 						{earlier.slice(previous === undefined ? 0 : 1).map(({ review }) => (
 							<li className="flex flex-wrap items-center gap-3 px-4 py-2" key={review.id}>
-								<ReviewHistoryLink workspaceSlug={path.workspaceSlug} review={review} />
+								<ReviewHistoryLink own={own} workspaceSlug={path.workspaceSlug} review={review} />
 								{historyVersion(review)}
 							</li>
 						))}
@@ -794,11 +838,13 @@ function historyVersion(review: ReviewRef) {
 }
 
 function ReviewHistoryLink({
+	own,
 	workspaceSlug,
 	review,
 }: {
 	workspaceSlug: string;
 	review: ReviewRef;
+	own: boolean;
 }) {
 	return (
 		<p>
@@ -807,6 +853,7 @@ function ReviewHistoryLink({
 					<Link
 						to="/w/$workspaceSlug/reviews/$reviewId"
 						params={{ workspaceSlug, reviewId: review.id }}
+						search={{ mine: own || undefined }}
 					/>
 				}
 			>

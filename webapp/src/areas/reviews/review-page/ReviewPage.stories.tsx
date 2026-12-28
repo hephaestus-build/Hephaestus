@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 import { story } from "#screenshot-story";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { ReviewPracticeRow } from "@/components/practice-vocabulary/ReviewPracticeRow";
+import { Button } from "@/components/ui/button";
 import { ItemGroup } from "@/components/ui/item";
 import { minutesBefore } from "@/stories/story-clock";
 import { ReviewPage } from "./ReviewPage";
@@ -92,4 +93,38 @@ export const Locked = meta.story({
 });
 export const Unavailable = meta.story({
 	args: { state: { status: "error", error: { status: 404 }, pending: false, onRetry: fn() } },
+});
+
+const calibration = fn();
+const calibrationReview = "10000000-0000-4000-8000-000000000005";
+export const RunAgainWith = meta.story({
+	args: {
+		actions: (
+			<Button
+				variant="outline"
+				onClick={() => {
+					calibration({
+						to: "/w/$workspaceSlug/practices/calibration",
+						params: { workspaceSlug: "orbit" },
+						search: { reviewId: calibrationReview, practiceId: "17" },
+					});
+				}}
+			>
+				Run again with …
+			</Button>
+		),
+		practices: () => (
+			<ItemGroup render={<ul />} variant="outline">
+				<ReviewPracticeRow name={practice.name} version={4} state={{ outcome: "NOT_MET" }}>
+					<p className="px-4 pb-3">{headline}</p>
+				</ReviewPracticeRow>
+			</ItemGroup>
+		),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Run again with …" }));
+		await expect(calibration).toHaveBeenCalledWith(
+			expect.objectContaining({ search: { reviewId: calibrationReview, practiceId: "17" } }),
+		);
+	},
 });

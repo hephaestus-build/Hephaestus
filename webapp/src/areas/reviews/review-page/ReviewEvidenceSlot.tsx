@@ -25,7 +25,7 @@ interface ReviewEvidenceSlotProps {
 	summary: string | null;
 	reason?: string | null;
 	hidden?: boolean;
-	anchors?: {elementId:string; label:string|null}[];
+	anchors?: { elementId: string; label: string | null }[];
 	placeFacts?: ReviewCasePlace[];
 	met?: boolean;
 }
@@ -84,7 +84,7 @@ export function ReviewEvidenceSlot({
 				<CodePassage
 					key={`${citation.path}:${citation.startLine}:${index}`}
 					citation={citation}
-					context={quoteFacts(placeFacts, citation)?.context}
+					context={retainedContext(citation, placeFacts)?.context}
 				/>
 			))}
 			{quoted.length > 0 && (
@@ -99,9 +99,7 @@ export function ReviewEvidenceSlot({
 									? citation.path
 									: evidenceSourceDef(citation.sourceKind).label}
 							</p>
-							<blockquote className="rounded-e-md border-s-2 border-brand bg-marked/20 p-3 whitespace-pre-wrap">
-								{citation.quote}
-							</blockquote>
+							<MarkedPassage citation={citation} place={retainedContext(citation, placeFacts)} />
 						</li>
 					))}
 				</ol>
@@ -109,6 +107,67 @@ export function ReviewEvidenceSlot({
 
 			{unread.length > 0 && <ResultEvidence citations={unread} />}
 		</div>
+	);
+}
+
+// A location can recur in an earlier revision. Never mark a different passage at those coordinates.
+function retainedContext(citation: EvidenceCitation, places?: ReviewCasePlace[]) {
+	const place = quoteFacts(places, citation);
+	if (
+		!place?.context ||
+		citation.quote === null ||
+		citation.quote === "" ||
+		place.quote !== citation.quote
+	) {
+		return;
+	}
+	const offset = place.line - place.context.startLine;
+	const length = place.endLine - place.line + 1;
+	if (offset < 0 || length < 1 || offset + length > place.context.lines.length) {
+		return;
+	}
+	if (
+		place.context.lines.slice(offset, offset + length).join("\n") !==
+		citation.quote.replace(/\n$/u, "")
+	) {
+		return;
+	}
+	return place;
+}
+
+function MarkedPassage({
+	citation,
+	place,
+}: {
+	citation: EvidenceCitation;
+	place?: ReviewCasePlace;
+}) {
+	if (!place?.context) {
+		return (
+			<blockquote className="rounded-e-md border-s-2 border-brand bg-marked/20 p-3 wrap-anywhere whitespace-pre-wrap">
+				{citation.quote}
+			</blockquote>
+		);
+	}
+	const { lines, startLine } = place.context;
+	return (
+		<blockquote className="space-y-2 rounded-md border p-4 leading-relaxed wrap-anywhere whitespace-pre-wrap">
+			{lines.map((text, index) => {
+				const line = startLine + index;
+				return line >= place.line && line <= place.endLine ? (
+					<mark
+						key={line}
+						className="block border-s-2 border-brand bg-marked/30 ps-3 text-foreground"
+					>
+						{text}
+					</mark>
+				) : (
+					<p key={line} className="ps-3 text-muted-foreground">
+						{text}
+					</p>
+				);
+			})}
+		</blockquote>
 	);
 }
 

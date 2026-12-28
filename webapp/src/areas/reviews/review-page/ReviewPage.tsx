@@ -43,6 +43,7 @@ export interface ReviewPageProps {
 				files?: string;
 				startedBy?: string;
 				elapsed?: string;
+				cost?: string;
 				outcomes?: ReviewResultCounts;
 				practiceProgress?: string;
 		  }>;
@@ -56,6 +57,7 @@ export interface ReviewPageProps {
 	renderOutcome?: (outcome: OutcomeFilter) => ReactElement;
 	practices?: (outcome: OutcomeFilter | undefined) => ReactNode;
 	workflow?: ReactNode;
+	timeline?: ReactNode;
 	feedback?: ReactNode;
 	changes?: ReactNode;
 }
@@ -71,6 +73,7 @@ export function ReviewPage({
 	outcome,
 	renderOutcome,
 	practices,
+	timeline,
 	workflow,
 	feedback,
 	changes,
@@ -109,6 +112,7 @@ export function ReviewPage({
 								(ready.origin !== undefined &&
 									definitionFor(REVIEW_ORIGIN_DEFS, ready.origin).label)}
 							{ready.elapsed !== undefined && <span>{ready.elapsed} elapsed</span>}
+							{ready.cost !== undefined && <span>{ready.cost}</span>}
 						</div>
 					)
 				}
@@ -151,10 +155,16 @@ export function ReviewPage({
 						))}
 					</TabsList>
 					<TabsContent value="evidence">
-						{practices?.(outcome) ?? <NoReviewRead>Evidence is unavailable.</NoReviewRead>}
+						<div className="space-y-6">
+							{practices?.(outcome) ?? <NoReviewRead>Evidence is unavailable.</NoReviewRead>}
+							{timeline}
+						</div>
 					</TabsContent>
 					<TabsContent value="workflow">
-						{workflow ?? <NoReviewRead>The workflow log is unavailable to you.</NoReviewRead>}
+						<div className="space-y-6">
+							{timeline}
+							{workflow ?? <NoReviewRead>The workflow log is unavailable to you.</NoReviewRead>}
+						</div>
 					</TabsContent>
 					<TabsContent value="feedback">
 						{feedback ?? <NoReviewRead>Feedback is unavailable to you.</NoReviewRead>}

@@ -47,3 +47,14 @@ export const NowMet = meta.story({
 });
 
 export const NoResults = meta.story({ args: { before: [], after: [] } });
+
+export const UnknownPeople = meta.story({
+	args: {
+		before: [{ ...before, context: undefined }],
+		after: [{ ...current, context: undefined }],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Now met")).toBeNull();
+		await expect(canvas.getAllByText("Results cannot be paired")).toHaveLength(2);
+	},
+});

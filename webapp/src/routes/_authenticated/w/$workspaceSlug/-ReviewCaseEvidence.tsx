@@ -1,5 +1,6 @@
 import { ChevronLeftIcon, ChevronRightIcon, CircleDashedIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useSearchPatch } from "@/lib/search-params";
 
 import type { EvidencePlace, FollowedItemTrace, ReviewPractice } from "@/api/types.gen";
 import { citationLocation } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
@@ -11,6 +12,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
 	caseSubjectKey,
+	asEvidencePlace,
 	evidencePlaceKey,
 	ownCaseResults,
 	quoteFacts,
@@ -85,14 +87,18 @@ export function ReviewCaseEvidence({
 		displayed.find(({ id }) => id === selected)?.practiceSlug ?? displayed[0]?.practiceSlug;
 	const [chosenPractice, choosePractice] = useState<string>();
 	const practiceSlug = chosenPractice ?? selectedPractice ?? practices[0]?.practiceSlug;
-	const [selection, select] = useState<{ resultId: string; place?: string }>();
+	const patch = useSearchPatch<{ result: string; quote?: string; step?: string }>();
 	function chooseResult(result: CaseResult, place?: string) {
-		choosePractice(result.practiceSlug);
-		select({ resultId: result.id, place });
+		choosePractice(undefined);
+		const fact =
+			place === undefined
+				? result.context?.places?.[0]
+				: result.context?.places?.find((row) => evidencePlaceKey(asEvidencePlace(row)) === place);
+		patch({ result: result.id, quote: fact?.id ?? place, step: fact?.call });
 	}
 	const practice = practices.find(({ practiceSlug: slug }) => slug === practiceSlug);
 	const answers = displayed.filter(({ practiceSlug: slug }) => slug === practiceSlug);
-	const current = answers.find(({ id }) => id === (selection?.resultId ?? selected)) ?? answers[0];
+	const current = answers.find(({ id }) => id === selected) ?? answers[0];
 	const planned =
 		outcome === undefined
 			? practices
@@ -125,7 +131,6 @@ export function ReviewCaseEvidence({
 						onResult={chooseResult}
 						onPractice={(slug) => {
 							choosePractice(slug);
-							select(undefined);
 						}}
 					/>
 				</section>
@@ -138,7 +143,7 @@ export function ReviewCaseEvidence({
 						current={current}
 						answers={answers}
 						results={displayed}
-						chosenPlace={selection?.place ?? selectedPlace}
+						chosenPlace={selectedPlace}
 						context={context}
 						renderCall={renderCall}
 						onChooseResult={chooseResult}
@@ -303,6 +308,7 @@ export function OwnCaseEvidence({
 		.filter((entry) => outcome === undefined || entry.outcome === outcome)
 		.sort((a, b) => Number(b.outcome === "NOT_MET") - Number(a.outcome === "NOT_MET"));
 	const [chosenResult, chooseResult] = useState<string>();
+	const patch = useSearchPatch<{ result: string }>();
 	const preferred = displayed.find(({ id }) => id === selected) ?? displayed[0];
 	const resultId = chosenResult ?? preferred?.id;
 	const current = displayed.find(({ id }) => id === resultId);
@@ -328,7 +334,10 @@ export function OwnCaseEvidence({
 						reason: reviewReasonSentence(practice.reason ?? null),
 					}))}
 					selectedPractice={resultId}
-					onResult={(entry) => chooseResult(entry.id)}
+					onResult={(entry) => {
+						chooseResult(undefined);
+						patch({ result: entry.id });
+					}}
 					onPractice={chooseResult}
 				/>
 			</section>
@@ -477,7 +486,10 @@ function ResultPanels({
 	}
 	return (
 		<>
-			<section aria-labelledby="review-evidence-places" className="min-w-0 space-y-3">
+			<section
+				aria-labelledby="review-evidence-places"
+				className="min-w-0 space-y-3 max-xl:order-last"
+			>
 				<h2 id="review-evidence-places" className="text-base font-semibold">
 					Evidence
 				</h2>

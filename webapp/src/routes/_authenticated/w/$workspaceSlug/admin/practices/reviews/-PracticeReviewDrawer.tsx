@@ -1,4 +1,4 @@
-import { lazy, Suspense,type RefObject } from "react";
+import { lazy, Suspense, type RefObject } from "react";
 
 import { LevelBodySkeleton } from "@/areas/reviews/admin/practice-reviews/LevelBodySkeleton";
 import type { RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
@@ -15,8 +15,8 @@ const ReviewDrawerRecord = lazy(async () => import("./-ReviewDrawerRecord"));
 const labelOf = (entry: PracticeReviewLevel) => PRACTICE_REVIEW_LEVEL_LABELS[entry.kind];
 
 export interface PracticeReviewDrawerProps {
-	pageLabel?:string;
-	opener:RefObject<HTMLElement|null>;
+	pageLabel?: string;
+	opener: RefObject<HTMLElement | null>;
 	workspaceSlug: string;
 	stack: PracticeReviewLevel[];
 	onClose: (depth: number) => void;
@@ -24,7 +24,8 @@ export interface PracticeReviewDrawerProps {
 }
 
 export function PracticeReviewDrawer({
-	pageLabel="Reviews",opener,
+	pageLabel = "Reviews",
+	opener,
 	workspaceSlug,
 	stack,
 	onClose,

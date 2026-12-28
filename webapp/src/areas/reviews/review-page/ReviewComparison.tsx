@@ -109,7 +109,11 @@ function compareResults(before: CaseResultSummary[], after: CaseResultSummary[])
 	return [...new Set([...next.keys(), ...old.keys()])].flatMap((key) => {
 		const previous = old.get(key) ?? [];
 		const current = next.get(key) ?? [];
-		if (previous.length > 1 || current.length > 1) {
+		if (
+			previous.length > 1 ||
+			current.length > 1 ||
+			(previous.length > 0 && current.length > 0 && current[0]?.context?.subject === undefined)
+		) {
 			return [
 				...previous.map((entry) => comparisonRow(entry.id, entry, undefined, true)),
 				...current.map((entry) => comparisonRow(entry.id, undefined, entry, true)),
