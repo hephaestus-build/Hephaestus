@@ -16,17 +16,12 @@ public interface Results {
     Map<UUID, Held> hold(long workspaceId, Collection<UUID> resultIds);
 
     /**
-     * As {@link #hold}, restricted to results linked to this team. A requested result outside the team answers
-     * {@link Held.Deleted} without waiting for it. The same lock statement includes the team's results behind
-     * {@code problemIds}, and the answer includes those results by result id. The caller still checks the problems.
-     * First share-locks the team's submitted versions among {@code versionIds} in id order.
+     * As {@link #hold}, for a text about a board. It first share-locks the board's versions among {@code versionIds} in
+     * id order. The same lock statement includes the results behind {@code problemIds}, and the answer includes those by
+     * result id. The caller still checks the problems.
      */
-    Map<UUID, Held> holdForTeam(
-            long workspaceId,
-            UUID teamId,
-            Collection<UUID> versionIds,
-            Collection<UUID> resultIds,
-            Collection<UUID> problemIds);
+    Map<UUID, Held> holdForBoard(
+            long workspaceId, Collection<UUID> versionIds, Collection<UUID> resultIds, Collection<UUID> problemIds);
 
     /**
      * What a held result is: it stands, or the reason why not. When more than one reason is true, the answer is the first

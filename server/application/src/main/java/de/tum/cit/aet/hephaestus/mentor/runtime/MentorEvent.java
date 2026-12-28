@@ -38,8 +38,7 @@ import org.jspecify.annotations.Nullable;
         indexes = {
             @Index(name = "idx_mentor_event_source", columnList = "account_id, source_id, owner_kind"),
             @Index(name = "idx_mentor_event_request", columnList = "account_id, request_id, owner_kind"),
-            @Index(name = "idx_mentor_event_team_source", columnList = "team_id, workspace_id, source_id"),
-            @Index(name = "idx_mentor_event_team_request", columnList = "team_id, workspace_id, request_id"),
+            @Index(name = "idx_mentor_event_board_request", columnList = "board_id, workspace_id, request_id"),
             @Index(name = "idx_mentor_event_work_place_request", columnList = "work_place_id, workspace_id, request_id")
         })
 @Getter
@@ -49,7 +48,7 @@ public class MentorEvent {
     @Id
     private UUID id;
 
-    /** The person the event is about. Only a team's or a work place's sealed review has none. */
+    /** The person the event is about. Only a board's or a work place's sealed review has none. */
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
@@ -57,8 +56,8 @@ public class MentorEvent {
     @ColumnDefault("'PERSONAL'")
     private OwnerKind ownerKind;
 
-    /** The owning team, set only for a {@link OwnerKind#TEAM} row, which also names the workspace. */
-    private @Nullable UUID teamId;
+    /** The owning board, set only for a {@link OwnerKind#BOARD} row, which also names the workspace. */
+    private @Nullable Long boardId;
 
     /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
     private @Nullable Long workPlaceId;
@@ -134,9 +133,8 @@ public class MentorEvent {
         AUTHOR_NOT_MEMBER,
         OWNER_REFUSED,
         MEMBER_UNAVAILABLE,
-        TEAM_GONE,
-        TEAM_NOT_ADMITTED,
-        FEATURE_OFF,
+        BOARD_GONE,
+        BOARD_REVIEWS_OFF,
         EXPIRED
     }
 }

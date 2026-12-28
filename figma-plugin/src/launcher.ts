@@ -1,5 +1,5 @@
 // The FigJam launcher card. Everyone who can open a board can read the synced state of a widget on it, so the card
-// keeps none: no feedback, team, token, status or review. It reaches Figma's widget API only through `LauncherApi`,
+// keeps none: no feedback, workspace, token, status or review. It reaches Figma's widget API only through `LauncherApi`,
 // which has no synced-state hook, and every person sees the same card.
 
 /** The part of Figma's widget API that the card uses (https://developers.figma.com/docs/widgets/api/figma-widget/). */

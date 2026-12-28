@@ -161,7 +161,6 @@ class ComposerReplayLiveTest {
                         .path("withheld")
                         .forEach(decision -> quiet.add(decision.path("reason").asString()));
                 decided.set("quiet", sorted(quiet));
-                decided.put("edit", accepted.hasNonNull("editOf"));
                 structure.withArray(destination).add(decided);
             }
         // A destination's pieces decide alike in any order.

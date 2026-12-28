@@ -39,11 +39,12 @@ public class ScanBudget {
     private final PracticeReviewProperties limits;
 
     /**
-     * Whether the team AI rule keeps the scan from every model. It comes before reuse and the budget; a read that fails
-     * throws ({@link ReviewMemberAiPolicy#refusesTeamWork}).
+     * Whether the board review switch keeps the scan from every model. It comes before reuse and the budget; a read that fails
+     * throws ({@link ReviewMemberAiPolicy#refusesBoardReview}).
      */
-    public boolean refusesTeamWork(ScanExecutionSnapshot scan) {
-        return policy.refusesTeamWork(scan.review().workspaceId(), scan.review().id());
+    public boolean refusesBoardReview(ScanExecutionSnapshot scan) {
+        return policy.refusesBoardReview(
+                scan.review().workspaceId(), scan.review().id());
     }
 
     /** @throws ScanBudgetNotChosenException while nobody has chosen the budget that pays for the next file */
@@ -74,8 +75,8 @@ public class ScanBudget {
     private boolean permitsPrograms(ScanExecutionSnapshot scan, List<ReviewAssignmentSnapshot> selected) {
         var workspaceId = scan.review().workspaceId();
         var reviewId = scan.review().id();
-        if (!policy.permitsTeamWork(workspaceId, reviewId))
-            throw new PermissionLost(ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        if (!policy.permitsSharedWork(workspaceId, reviewId))
+            throw new PermissionLost(ReviewStopReason.BOARD_REVIEWS_OFF);
         var cause = policy.suppressedAssignment(workspaceId, reviewId, selected);
         if (cause == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN)
             throw new ReviewMemberAiPolicy.SourceAttributionUnknown();

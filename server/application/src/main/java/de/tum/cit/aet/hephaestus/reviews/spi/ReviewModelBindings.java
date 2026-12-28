@@ -19,11 +19,11 @@ public interface ReviewModelBindings {
      */
     boolean choiceExcludesReadyModel(long workspaceId, List<@Nullable Long> developerIds);
 
-    /** The slots of a private review: the AI choice of the member who asks for it decides the model. */
+    /** The slots of a board review: the AI choice of the member who asks for it decides the model. */
     List<BoundModelSlot> modelsForRequester(long workspaceId, long requesterId);
 
     /**
-     * Why the requester's AI choice starts no private review. Empty when it allows a ready model. Also empty when it
+     * Why the requester's AI choice starts no board review. Empty when it allows a ready model. Also empty when it
      * allows AI and the workspace has no ready review model at all: {@link #noModelReady} names that outage.
      */
     Optional<RequesterAiRefusal> requesterRefusal(long workspaceId, long requesterId);

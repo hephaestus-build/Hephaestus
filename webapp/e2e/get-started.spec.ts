@@ -12,10 +12,11 @@ import { getResponse, http, HttpResponse } from "msw";
 import { expect, test } from "./fixtures.ts";
 import { API, APP } from "./journey-cost.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
-import { handlers, NOW, onboarding, WORKSPACE } from "./screenshots/workspace.ts";
+import { NOW, WORKSPACE } from "./screenshots/story.ts";
+import { handlers, onboarding } from "./screenshots/workspace.ts";
 
 const GET_STARTED_PAGE = `/w/${WORKSPACE}/onboarding`;
-const PROFILE = `/w/${WORKSPACE}/practice-profile`;
+const PROFILE = `/w/${WORKSPACE}/practices?view=yours`;
 
 /**
  * The member before their first review: no review recorded, nothing that blocks one, and so no

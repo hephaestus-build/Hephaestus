@@ -10,22 +10,21 @@ import org.jspecify.annotations.Nullable;
 public enum MentorCount {
     /** An answer effect whose committed answer text was missing at the proof. Any count is a defect. */
     ANSWER_TEXT_MISSING(Meter.ANSWER_TEXT_MISSING, null, null),
-    /** An account's or a team's review attempt, or a listing of them, failed and is tried again. */
+    /** An account's or a board's review attempt, or a listing of them, failed and is tried again. */
     REVIEW_RUN_FAILED(Meter.REVIEW_PASS_FAILURES, "step", "run"),
-    // What became of a team post that its commit answered: the read's silences, and the call's two ends.
-    TEAM_POST_WRITTEN(Meter.TEAM_POST, "outcome", "WRITTEN"),
-    TEAM_POST_ANSWER_INVALID(Meter.TEAM_POST, "outcome", "ANSWER_INVALID"),
-    TEAM_POST_NOTHING_TO_SAY(Meter.TEAM_POST, "outcome", "NOTHING_TO_SAY"),
-    TEAM_POST_NOT_ENABLED(Meter.TEAM_POST, "outcome", "NOT_ENABLED"),
-    TEAM_POST_TOO_LARGE(Meter.TEAM_POST, "outcome", "TOO_LARGE"),
-    TEAM_POST_OUTPUT_LIMIT(Meter.TEAM_POST, "outcome", "OUTPUT_LIMIT"),
-    // Why the check refused a team review reply.
-    TEAM_REPLY_REFUSED_MALFORMED(Meter.TEAM_REPLY_REFUSED, "reason", "MALFORMED"),
-    TEAM_REPLY_REFUSED_NO_CITATION(Meter.TEAM_REPLY_REFUSED, "reason", "NO_CITATION"),
-    TEAM_REPLY_REFUSED_UNKNOWN_CITATION(Meter.TEAM_REPLY_REFUSED, "reason", "UNKNOWN_CITATION"),
-    TEAM_REPLY_REFUSED_MEMBER_NAME(Meter.TEAM_REPLY_REFUSED, "reason", "MEMBER_NAME"),
-    TEAM_REPLY_REFUSED_GRADE_WORD(Meter.TEAM_REPLY_REFUSED, "reason", "GRADE_WORD"),
-    TEAM_REPLY_REFUSED_NO_CALL(Meter.TEAM_REPLY_REFUSED, "reason", "NO_CALL"),
+    // What became of a board post that its commit answered: the read's silences, and the call's two ends.
+    BOARD_POST_WRITTEN(Meter.BOARD_POST, "outcome", "WRITTEN"),
+    BOARD_POST_ANSWER_INVALID(Meter.BOARD_POST, "outcome", "ANSWER_INVALID"),
+    BOARD_POST_NOTHING_TO_SAY(Meter.BOARD_POST, "outcome", "NOTHING_TO_SAY"),
+    BOARD_POST_NOT_ENABLED(Meter.BOARD_POST, "outcome", "NOT_ENABLED"),
+    BOARD_POST_TOO_LARGE(Meter.BOARD_POST, "outcome", "TOO_LARGE"),
+    BOARD_POST_OUTPUT_LIMIT(Meter.BOARD_POST, "outcome", "OUTPUT_LIMIT"),
+    // Why the check refused a board review reply.
+    BOARD_REPLY_REFUSED_MALFORMED(Meter.BOARD_REPLY_REFUSED, "reason", "MALFORMED"),
+    BOARD_REPLY_REFUSED_NO_CITATION(Meter.BOARD_REPLY_REFUSED, "reason", "NO_CITATION"),
+    BOARD_REPLY_REFUSED_UNKNOWN_CITATION(Meter.BOARD_REPLY_REFUSED, "reason", "UNKNOWN_CITATION"),
+    BOARD_REPLY_REFUSED_GRADE_WORD(Meter.BOARD_REPLY_REFUSED, "reason", "GRADE_WORD"),
+    BOARD_REPLY_REFUSED_NO_CALL(Meter.BOARD_REPLY_REFUSED, "reason", "NO_CALL"),
     // A review call that the model gateway refused, for any owner, by what the attempt ended with.
     REVIEW_CALL_REFUSED_PASSING(Meter.REVIEW_CALL_REFUSED, "refusal", "passing"),
     REVIEW_CALL_REFUSED_CONSENT_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "consent_changed"),
@@ -36,14 +35,14 @@ public enum MentorCount {
     REVIEW_CALL_REFUSED_STALE_ATTEMPT(Meter.REVIEW_CALL_REFUSED, "refusal", "stale_attempt"),
     REVIEW_CALL_REFUSED_PROVIDER_REFUSED(Meter.REVIEW_CALL_REFUSED, "refusal", "provider_refused"),
     // A model call that failed because the AI provider was unavailable, by whose mentor made it.
-    PROVIDER_UNAVAILABLE_TEAM(Meter.PROVIDER_UNAVAILABLE, "owner", "team");
+    PROVIDER_UNAVAILABLE_BOARD(Meter.PROVIDER_UNAVAILABLE, "owner", "board");
 
     /** The meters that the constants count on. {@link MentorCounts} maps each to its catalog name. */
     enum Meter {
         ANSWER_TEXT_MISSING,
         REVIEW_PASS_FAILURES,
-        TEAM_POST,
-        TEAM_REPLY_REFUSED,
+        BOARD_POST,
+        BOARD_REPLY_REFUSED,
         REVIEW_CALL_REFUSED,
         PROVIDER_UNAVAILABLE
     }

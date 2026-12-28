@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
+	WorkSource,
 	MemberReviewReadiness,
 	PracticeProfileOverview,
 	WorkspaceOnboarding,
@@ -66,21 +67,20 @@ function listFor(
 	{
 		isAdmin = false,
 		setupOpen,
+		sources,
 		setupState = { status: "ready" },
-		workspaceProvider,
 	}: {
 		isAdmin?: boolean;
 		setupOpen?: boolean;
 		setupState?: LoadState;
-		workspaceProvider?: string;
+		sources?: WorkSource[];
 	} = {},
 ) {
 	const state = getStartedState({
 		workspaceName: "Acme",
 		isAdmin,
-		workspaceProvider,
 		onboarding: { state: { status: "ready" }, data: onboarding },
-		workspaceSetup: { state: setupState, open: setupOpen },
+		workspaceSetup: { state: setupState, open: setupOpen, sources },
 		review:
 			overview === undefined
 				? undefined
@@ -169,7 +169,7 @@ describe("Get started's rows", () => {
 		expect(words(row("PARTIAL")?.summary)).toMatch(/the part of your work that it reached/u);
 		// A status this client does not know: the row claims only that the review exists.
 		expect(words(row("SOMETHING_NEW")?.summary)).toBe(
-			"Your latest review is beside the title of your Practice profile.",
+			"Your latest review is at the top of your Practices page.",
 		);
 		// Still under way: a review that already recorded a result is left out of `activeReview`.
 		expect(row("RUNNING")?.status).toBe("in-progress");
@@ -262,6 +262,26 @@ describe("Get started's rows", () => {
 		expect(listFor(undefined, onboarding).setup).toStrictEqual([]);
 	});
 
+	it.each([
+		["GITHUB", true, true, "Syncing"],
+		["GITLAB", false, true, "Reconnect GitLab"],
+		["OUTLINE", true, true, "Syncing"],
+		["OUTLINE", true, false, "Select a collection"],
+		["SLACK", true, false, "Choose a channel"],
+	] as const)(
+		"shows the setup gap for %s (usable %s, selected %s)",
+		(provider, usable, selected, expected) => {
+			const list = listFor(undefined, undefined, {
+				isAdmin: true,
+				setupOpen: true,
+				sources: [{ provider, active: true, usable, selected, failed: !usable, ready: false }],
+			});
+			expect(words(list.setup.find((each) => each.id === "workspace-setup")?.summary)).toContain(
+				expected,
+			);
+		},
+	);
+
 	it("gives an admin the workspace setup step while the server says setup is open, with words for the gap", () => {
 		const withoutProvider = listFor(overviewOf(null), undefined, {
 			isAdmin: true,
@@ -269,7 +289,7 @@ describe("Get started's rows", () => {
 		});
 		const row = withoutProvider.setup.find((each) => each.id === "workspace-setup");
 		expect(row?.status).toBe("to-do");
-		expect(words(row?.summary)).toMatch(/^Connect GitHub or GitLab/u);
+		expect(words(row?.summary)).toMatch(/^Connect a source/u);
 		// It comes before the first review, so Continue leads to it.
 		expect(withoutProvider.setup.map((each) => each.id)).toStrictEqual([
 			"workspace-setup",
@@ -280,7 +300,16 @@ describe("Get started's rows", () => {
 		const withProvider = listFor(overviewOf(null), undefined, {
 			isAdmin: true,
 			setupOpen: true,
-			workspaceProvider: "GITHUB",
+			sources: [
+				{
+					provider: "GITHUB",
+					active: true,
+					usable: true,
+					selected: false,
+					ready: false,
+					failed: false,
+				},
+			],
 		});
 		expect(
 			words(withProvider.setup.find((each) => each.id === "workspace-setup")?.summary),

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultExampleDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -243,8 +242,8 @@ public class ResultPresentation {
                 m.getRemovalReason());
     }
 
-    public List<ReviewBoundFeedbackDTO> boundFeedback(Result r, TeamContent content) {
-        return communication.boundFeedback(r.getWorkspaceId(), r.getId(), content.endedReviewsParameter()).stream()
+    public List<ReviewBoundFeedbackDTO> boundFeedback(Result r) {
+        return communication.boundFeedback(r.getWorkspaceId(), r.getId()).stream()
                 .map(row -> new ReviewBoundFeedbackDTO(
                         row.getId(), row.getDestination(), row.getState(), row.getDeliveredAt(), row.getWithdrawn()))
                 .toList();

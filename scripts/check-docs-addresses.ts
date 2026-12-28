@@ -147,6 +147,31 @@ export function linkedAddresses(
 	});
 }
 
+const PAGE = /docs\/(?:user|admin|contributor)\/[\w./-]*?[\w-]+\.md\b(?!x)/gu;
+const RELEASED = new Set(["CHANGELOG.md", "MIGRATION.md"]);
+
+/** The failures for `git grep -n` lines (`file:line:text`), given which repository paths exist. */
+export function stalePagePaths(
+	grepLines: readonly string[],
+	exists: (file: string) => boolean,
+): string[] {
+	const failures: string[] = [];
+	for (const entry of grepLines) {
+		const { file, line, text } =
+			/^(?<file>[^:]+):(?<line>\d+):(?<text>.*)$/u.exec(entry)?.groups ?? {};
+		if (file === undefined || line === undefined || text === undefined || RELEASED.has(file)) {
+			continue;
+		}
+		for (const [page] of text.matchAll(PAGE)) {
+			// A path to no page at all is a test fixture or another gate's dead link; only a renamed page is in scope here.
+			if (!exists(page) && exists(`${page}x`)) {
+				failures.push(`${file}:${line} names ${page}, which is now ${page}x.`);
+			}
+		}
+	}
+	return failures;
+}
+
 if (process.argv[1] === import.meta.filename) {
 	const root = path.resolve(import.meta.dirname, "..");
 	const { sourcePages } = await import("../docs/src/lib/address-index.ts");
@@ -165,7 +190,13 @@ if (process.argv[1] === import.meta.filename) {
 	}
 	const grep = spawnSync(
 		"git",
-		["grep", "-nIE", String.raw`https://docs\.hephaestus\.build/`, "--", "."],
+		[
+			"grep",
+			"-nIE",
+			String.raw`https://docs\.hephaestus\.build/|docs/(user|admin|contributor)/[A-Za-z0-9_./-]+\.md`,
+			"--",
+			".",
+		],
 		{
 			cwd: root,
 			env: environmentWithoutGitRepository(),
@@ -177,6 +208,7 @@ if (process.argv[1] === import.meta.filename) {
 	if (grep.status !== 0 && grep.status !== 1) {
 		throw new Error(`git grep failed: ${grep.stderr}`);
 	}
+	const lines = grep.stdout.split("\n").filter((line) => line !== "");
 	const failures = [
 		...releasedAddresses(readFileSync(path.join(root, "docs", "released-paths.txt"), "utf8")).map(
 			(address) => ({
@@ -184,11 +216,12 @@ if (process.argv[1] === import.meta.filename) {
 				address,
 			}),
 		),
-		...linkedAddresses(grep.stdout.split("\n").filter((line) => line !== "")),
+		...linkedAddresses(lines),
 	].flatMap(({ where, address }) => {
 		const problem = addressProblem(address, site);
 		return problem === undefined ? [] : [`${where}: ${SITE}${address} — ${problem}`];
 	});
+	failures.push(...stalePagePaths(lines, (file) => existsSync(path.join(root, file))));
 	if (drift.length > 0) {
 		console.error(
 			`The source address index (docs/src/lib/address-index.ts) differs from the build:\n${drift.map((line) => `  ${line}`).join("\n")}`,

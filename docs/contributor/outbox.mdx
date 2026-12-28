@@ -217,7 +217,7 @@ A lane head is an action with no executing action in its lane.
 An admitted action also waits for an earlier action of its lane that has not started.
 On a work target, a later post or edit also waits when an earlier write is uncertain.
 The readback that can settle that write can run ahead of pending posts and edits.
-Corrections and repair readbacks use the feedback lane `feedback:<feedback id>`.
+Corrections use the feedback lane `feedback:<feedback id>`.
 A reclaim does not wait, so a lane whose holder crashed does not stall.
 This holds for a kind that the replica knows (see [Rows from a newer build](#rows-from-a-newer-build)).
 The unique index `ux_agent_action_lane_executing` allows one executing action per lane, also when two replicas claim at the same moment.

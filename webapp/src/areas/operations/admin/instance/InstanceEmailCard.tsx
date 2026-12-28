@@ -168,7 +168,7 @@ export function InstanceEmailCard({ state, pending, result, onSendTest }: Instan
 						<p className="text-sm text-muted-foreground">
 							Choose your optional email notifications in{" "}
 							<InlineLink render={<Link to="/settings" />} tone="prose">
-								User settings
+								Your settings
 							</InlineLink>
 							.
 						</p>

@@ -7,7 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
@@ -32,6 +37,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -70,6 +77,16 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private ProviderEventDispatch inbox;
+
+    @Autowired
+    private ProviderEventStore inboxStore;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private long workspaceId;
     private Repository testRepository;
     private IdentityProvider gitProvider;
 
@@ -122,12 +139,40 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = workspaceRepository.save(workspace).getId();
     }
 
     @Test
     void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.milestone");
+        assertThat(handler.eventName()).isEqualTo("repository.milestone");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldSkipAMilestoneWriteWhoseStepThePreviousVersionCommitted() throws IOException {
+        String subject = "github.HephaestusTest.TestRepository.milestone";
+        var body = new ClassPathResource("github/milestone.created.json").getContentAsString(StandardCharsets.UTF_8);
+        long event = StoredEventHandling.leased(inboxStore, jdbc, workspaceId, subject);
+        jdbc.update(
+                "INSERT INTO provider_event_step (event_id, step_name, processed_at) "
+                        + "VALUES (?, 'handler.GITHUB.repository.milestone', now())",
+                event);
+
+        var stored = ProviderEvents.event(subject, body);
+        var scope = new IntegrationDispatchScope(workspaceId);
+        scope.call(() -> StoredEventHandling.dispatch(
+                inbox, new ProviderEventStore.Claimed(event, workspaceId, stored, 2, 1, 1, null), handler));
+
+        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+                .isEmpty();
+
+        assertThat(inboxStore.complete(event, 1)).isTrue();
+
+        long firstDelivery = StoredEventHandling.leased(inboxStore, jdbc, workspaceId, subject);
+        scope.call(() -> StoredEventHandling.dispatch(
+                inbox, new ProviderEventStore.Claimed(firstDelivery, workspaceId, stored, 1, 0, 1, null), handler));
+        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+                .isPresent();
     }
 
     @Test

@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.repository.Repository;
 
 /**
- * A team question keeps its member's account, so a query that selects, locks, counts or changes the mentor's person
- * rows by account must also name the owner kind. Otherwise a personal claim, count or fence would take a team's row.
+ * The mentor's rows of a person, a board and a work place share their tables, so a query that selects, locks, counts or
+ * changes them must name the owner kind. Otherwise a personal claim, count or fence could take another owner's row.
  * Each table that a statement names needs its own predicate: through its alias, or bare when it has none.
  */
 class MentorOwnerKindArchitectureTest extends HephaestusArchitectureTest {

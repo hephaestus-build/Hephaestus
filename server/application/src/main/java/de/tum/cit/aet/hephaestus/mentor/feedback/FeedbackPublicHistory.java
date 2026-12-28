@@ -101,7 +101,7 @@ public class FeedbackPublicHistory {
                 })
                 .toList();
         if (permitted.isEmpty()) return Map.of();
-        var present = practices.facts(
+        var present = practices.practices(
                 workspaceId, permitted.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()));
         Map<UUID, AuthorizedSupport> authorized = new HashMap<>();
         for (var result : permitted) {

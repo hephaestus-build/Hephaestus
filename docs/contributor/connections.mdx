@@ -45,9 +45,6 @@ Active Connections and Event Handling appear twice: at the border for the other 
 
 </SystemDiagram>
 
-The Java types of each interface are in [`connections-interfaces.tsv`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/test/resources/architecture/connections-interfaces.tsv). An interface over HTTP has none.
-`ConnectionsComponentsArchTest` compares the code with that file.
-
 Each part has its own package in the server:
 
 | Part | Its responsibility | Package |
@@ -61,7 +58,7 @@ Each part has its own package in the server:
 The package `connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and `Upkeep` decides when to look at a token or a webhook again. Connection reads and writes the rows.
 
 The package `connections.contract` holds interfaces and plain values that other modules use too, such as `ConnectedRepositories`, `ProviderWriteGuard` and `RateLimitSnapshot`.
-It is no part of its own: the table of the Java types names the interface of each type. It holds no credential. [Module borders](./system-design.mdx#module-borders) says what a contract can carry.
+It holds no credential. [Module borders](./system-design.mdx#module-borders) says what a contract can carry.
 
 Some interfaces need more than their name:
 
@@ -108,6 +105,9 @@ Activation checks, credential replacement and provider cleanup stay inside Conne
 See [how the server retries](./ingest-durability.mdx).
 
 - **Event Handling.** The inbox hands a pull request to Work. The adapter names the resources of a delivery. Work and Mentor use `StoredEvents` to end events about a resource. Only Connections reads the webhook headers. The Outline adapter checks that the active subscription still uses the stored route before it gives the event to Work. [Stored events](./ingest-durability.mdx) lists the fields. The event that our GitHub App was installed, suspended or removed goes to the adapter.
+  An `EventHandler` receives an `Event` and `EventSteps`. The event carries the tool, name, workspace, receipt time and content.
+  An installation delivery has no workspace.
+  `EventSteps` keeps each step with its writes. The inbox skips a step that already committed.
 - **Data Erasure.** Connection decides when to erase the data of an ended connection.
   Each module implements `ConnectionDataErasure` and returns `ErasureProgress` after each batch.
   Return `MORE` if you erased some rows and more remain. Return `DONE` if no rows remain, also on a retry.

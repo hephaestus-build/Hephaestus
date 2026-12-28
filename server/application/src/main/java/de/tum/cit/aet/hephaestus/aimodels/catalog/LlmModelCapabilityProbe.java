@@ -64,15 +64,6 @@ public class LlmModelCapabilityProbe {
         }
     }
 
-    /**
-     * Why a test of the model must not be sent now, or null when it may: the AI-choice and budget rules that the model
-     * proxy applies to the test's calls, by the rule's name. Without an agent runtime no test can be sent.
-     */
-    public @Nullable String refusal(LlmModelResolver.ConnectionRef modelRef) {
-        LlmModelProbeGateway gateway = gateways.getIfAvailable();
-        return gateway == null ? "AGENT_RUNTIME_OFF" : gateway.refusal(modelRef);
-    }
-
     private static boolean served(LlmModelProbeGateway.Answer answer) {
         return answer.refusal() == null && answer.status() >= 200 && answer.status() < 300;
     }

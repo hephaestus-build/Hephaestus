@@ -103,11 +103,11 @@ public final class ScmCitableTexts {
 
     public static ChangedTexts changed(
             GitRepositoryManager git, ReviewRepositoryPreparer.PreparedReview prepared, Map<String, byte[]> files) {
-        var paths = git.changedPaths(prepared.key(), prepared.target(), prepared.head());
+        var paths = git.changedPaths(prepared.key(), prepared.base(), prepared.head());
         List<CitableText> texts = new ArrayList<>();
         Set<String> leftOut = new TreeSet<>();
         for (CitationSide side : CitationSide.values()) {
-            String commitSha = side == CitationSide.OLD ? prepared.target() : prepared.head();
+            String commitSha = side == CitationSide.OLD ? prepared.base() : prepared.head();
             Map<String, byte[]> captured = Objects.requireNonNull(
                     git.read(prepared.key(), repository -> {
                         Map<String, byte[]> result = new LinkedHashMap<>();

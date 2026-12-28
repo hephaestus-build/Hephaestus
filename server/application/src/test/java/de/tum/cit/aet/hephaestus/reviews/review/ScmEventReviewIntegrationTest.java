@@ -49,7 +49,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentReposit
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
@@ -769,7 +769,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(resultRows.findById(incumbent.getId()).orElseThrow().getEndedAt())
                 .isNull();
         assertThat(resultRows.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())
                 .doesNotContain(historical.getId());
     }
@@ -1089,7 +1089,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(historical.getItemVersion()).isEqualTo(prepared.version().value());
             assertThat(historical.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
             assertThat(resultRows.forDevelopersSince(
-                            item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
+                            item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                     .extracting(row -> row.id())
                     .doesNotContain(historical.getId());
         } finally {
@@ -1127,26 +1127,30 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var redAgain =
                 List.of(checkRun("build", "failure", readAt.plusSeconds(290)), checkRun("test", "success", readAt));
 
-        checkRuns.observe(repositoryId, running, context, EventAttempt.none());
-        checkRuns.observe(repositoryId, partial, context, EventAttempt.none());
+        checkRuns.observe(repositoryId, running, context, EventSteps.untracked());
+        checkRuns.observe(repositoryId, partial, context, EventSteps.untracked());
         assertThat(checksCompleted(item)).isEmpty();
 
-        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(60)), context, EventAttempt.none());
-        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(120)), context, EventAttempt.none());
+        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(60)), context, EventSteps.untracked());
+        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(120)), context, EventSteps.untracked());
         assertThat(checksCompleted(item)).containsExactly(prepared.version().value());
 
         // A re-run that settles with other results is a new occasion at the same version. A later read of the same
         // runs,
         // a lagging read that still shows the earlier runs, and a read that lists them in another order are not.
-        checkRuns.observe(repositoryId, settled(head, green, readAt.plusSeconds(180)), context, EventAttempt.none());
-        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(200)), context, EventAttempt.none());
+        checkRuns.observe(repositoryId, settled(head, green, readAt.plusSeconds(180)), context, EventSteps.untracked());
+        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(200)), context, EventSteps.untracked());
         checkRuns.observe(
-                repositoryId, settled(head, green.reversed(), readAt.plusSeconds(240)), context, EventAttempt.none());
+                repositoryId,
+                settled(head, green.reversed(), readAt.plusSeconds(240)),
+                context,
+                EventSteps.untracked());
         assertThat(checksCompleted(item))
                 .containsExactly(prepared.version().value(), prepared.version().value());
 
         // A third run that settles as the first did is a new occasion too: red, green, red.
-        checkRuns.observe(repositoryId, settled(head, redAgain, readAt.plusSeconds(300)), context, EventAttempt.none());
+        checkRuns.observe(
+                repositoryId, settled(head, redAgain, readAt.plusSeconds(300)), context, EventSteps.untracked());
         assertThat(checksCompleted(item))
                 .containsExactly(
                         prepared.version().value(),
@@ -1236,7 +1240,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(result.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(result.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
         assertThat(resultRows.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())
                 .doesNotContain(result.getId());
     }
@@ -1537,7 +1541,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         UUID.randomUUID(),
                         1,
                         Set.of(core),
-                        "3.2.0",
+                        "3.3.0",
                         3,
                         null,
                         Set.of(core),
@@ -1562,7 +1566,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThatThrownBy(() -> source.capture(
                         pinned,
                         new CaptureRequest(
-                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.2.0", 3, null, Set.of(core))))
+                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.3.0", 3, null, Set.of(core))))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1638,7 +1642,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 UUID.randomUUID(),
                 1,
                 Set.of(threads),
-                "3.2.0",
+                "3.3.0",
                 3,
                 null,
                 Set.of(threads),
@@ -1660,7 +1664,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(staged.toString()).doesNotContain("An edited later decision.");
         // The same request without its occasion reads the edited review, which no longer has the pinned version.
         var current = new CaptureRequest(
-                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.2.0", 3, null, Set.of(threads));
+                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.3.0", 3, null, Set.of(threads));
         assertThatThrownBy(() -> source.capture(pinned, current))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
@@ -1880,7 +1884,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                 UUID.randomUUID(),
                                 1,
                                 Set.of(kind),
-                                "3.2.0",
+                                "3.3.0",
                                 3,
                                 null,
                                 Set.of(kind),
@@ -2235,7 +2239,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 repositoryId,
                 new HeadCheckRuns(head, List.of(checkRun("build", "in_progress", null)), true, readAt, null),
                 context,
-                EventAttempt.none());
+                EventSteps.untracked());
         var author =
                 users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
         var commenter = new PersonIdentity(providerId(author), Long.toString(author.getNativeId()), null);
@@ -2253,7 +2257,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             List.of(checkRun("build", "success", readAt.plusSeconds(60))),
                             readAt.plusSeconds(60)),
                     context,
-                    EventAttempt.none());
+                    EventSteps.untracked());
             read.release().countDown();
             var outcome = requested.get(30, TimeUnit.SECONDS);
 
@@ -4597,7 +4601,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pinned = source.pinOccasion(prepared.item(), withAssignee.version(), occasion);
         var core = PullRequestContentSource.CORE;
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.2.0", 3, null, Set.of(core), occasion);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.3.0", 3, null, Set.of(core), occasion);
         UUID restriction = databaseTestUtils.erase(providerId(assignee), Long.toString(assignee.getNativeId()), "");
         try {
             assertThatThrownBy(() -> source.capture(pinned, request))
@@ -5361,7 +5365,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(resultRows.findById(current.getId()).orElseThrow().getEndedAt())
                 .isNull();
         assertThat(resultRows.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())
                 .doesNotContain(current.getId());
         var occasions = jdbc.queryForList(
@@ -5410,7 +5414,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(retired.getItemVersion()).isEqualTo(intervening.value());
         assertThat(retired.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
         assertThat(resultRows.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())
                 .doesNotContain(current.getId());
         assertThat(applicationEvents.stream(ItemSourceObserved.class, ItemSourceObserved::itemId, item.itemId())
@@ -7649,7 +7653,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                     checkRun("build", "success", ago(Duration.ofHours(old ? 7 : 1)))),
                             readAt),
                     context,
-                    EventAttempt.none());
+                    EventSteps.untracked());
 
             assertExpiredOnlyWhen(old, occasion(prepared, ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED));
         }
@@ -7998,7 +8002,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 repositoryId,
                 settled(head, List.of(checkRun("build", "success", readAt)), readAt),
                 context,
-                EventAttempt.none());
+                EventSteps.untracked());
     }
 
     /** Makes every window of this item due, then runs the closer once. */

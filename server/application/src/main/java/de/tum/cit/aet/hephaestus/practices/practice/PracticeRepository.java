@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -12,6 +13,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Each query here names the state, or has {@code WithDrafts} in its name and includes drafts, so a draft never reaches
@@ -21,18 +23,18 @@ import org.springframework.data.jpa.repository.Query;
  * again on every call.
  */
 @WorkspaceAgnostic("Reads carry workspaceId; primary-key locks and writes run after tenant validation;"
-        + " one count for the instance catalog spans workspaces and returns only a number")
+        + " the instance catalog reads workspace IDs to count where an offer is in use")
 public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
-        SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId
+        SELECT p FROM Practice p WHERE p.workspaceId = :workspaceId
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         """)
     List<Practice> findByWorkspaceId(Long workspaceId);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
-        SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId AND p.id = :id
+        SELECT p FROM Practice p WHERE p.workspaceId = :workspaceId AND p.id = :id
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         """)
     Optional<Practice> findByIdAndWorkspaceId(Long id, Long workspaceId);
@@ -42,10 +44,18 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
-        SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId AND p.id IN :ids
+        SELECT p FROM Practice p WHERE p.workspaceId = :workspaceId AND p.id IN :ids
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         """)
     List<Practice> findByWorkspaceIdAndIdIn(Long workspaceId, Collection<Long> ids);
+
+    @EntityGraph(attributePaths = {"group", "currentVersion"})
+    @Query("""
+        SELECT p FROM Practice p WHERE p.workspaceId = :workspaceId
+        AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
+        ORDER BY p.slug
+        """)
+    List<Practice> findInUseBySlug(long workspaceId);
 
     @EntityGraph(attributePaths = {"currentVersion"})
     List<Practice> findWithDraftsByWorkspaceIdOrderBySlugAsc(Long workspaceId);
@@ -55,20 +65,38 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
-        SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId AND p.kind = :kind
+        SELECT p FROM Practice p WHERE p.workspaceId = :workspaceId AND p.kind = :kind
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         """)
     List<Practice> findByWorkspaceIdAndKind(Long workspaceId, ItemKind kind);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
-        SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId AND p.slug = :slug
+        SELECT p FROM Practice p WHERE p.workspaceId = :workspaceId AND p.slug = :slug
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         """)
     Optional<Practice> findByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     Optional<Practice> findWithDraftsByWorkspaceIdAndSlug(Long workspaceId, String slug);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$ContentRow(
+            p.id, v.id, v.number, p.slug, p.kind, v.definition, v.reviewDigest, v.meaningKey)
+        FROM PracticeVersion v JOIN v.practice p
+        WHERE v.workspaceId = :workspaceId AND p.workspaceId = :workspaceId AND v.id IN :ids
+        """)
+    List<ContentRow> findContentsWithDrafts(long workspaceId, Collection<Long> ids);
+
+    record ContentRow(
+            long practiceId,
+            long versionId,
+            int number,
+            String slug,
+            ItemKind itemKind,
+            JsonNode definition,
+            String reviewDigest,
+            long meaningKey) {}
 
     // PostgreSQL gives an updated version a new xmin, also when a dismissed proposal returns to the list.
     @Query(value = """
@@ -90,15 +118,29 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$Member(
             p.group.id, p.id, p.feedbackMode, p.workCopyEnabled)
-        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.group.id IN :ids ORDER BY p.id
+        FROM Practice p WHERE p.workspaceId = :workspaceId AND p.group.id IN :ids ORDER BY p.id
         """)
     List<Member> membersWithDrafts(long workspaceId, Collection<Long> ids);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$WithCurrentMeaning(v, p, cv.meaningKey)
+        FROM PracticeVersion v JOIN v.practice p
+        LEFT JOIN p.currentVersion cv ON cv.workspaceId = :workspaceId AND cv.practice.id = p.id
+        WHERE v.workspaceId = :workspaceId AND p.workspaceId = :workspaceId AND v.id IN :ids
+        ORDER BY p.slug, v.name, v.id
+        """)
+    List<WithCurrentMeaning> versionsWithDraftsAndCurrentMeaning(long workspaceId, Collection<Long> ids);
+
+    record WithCurrentMeaning(
+            PracticeVersion version,
+            Practice practice,
+            @Nullable Long currentMeaningKey) {}
 
     record AssignmentLabel(long id, String slug) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$AssignmentLabel(p.id, p.slug)
-        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.id IN :ids
+        FROM Practice p WHERE p.workspaceId = :workspaceId AND p.id IN :ids
         """)
     List<AssignmentLabel> assignmentLabelsWithDrafts(long workspaceId, Collection<Long> ids);
 
@@ -106,14 +148,14 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$SlugId(p.slug, p.id)
-        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.slug IN :slugs
+        FROM Practice p WHERE p.workspaceId = :workspaceId AND p.slug IN :slugs
           AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         """)
     List<SlugId> idsBySlug(long workspaceId, Collection<String> slugs);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
-        SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId AND p.group.id = :groupId
+        SELECT p FROM Practice p WHERE p.workspaceId = :workspaceId AND p.group.id = :groupId
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         ORDER BY p.position ASC
         """)
@@ -121,7 +163,7 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
-        SELECT p FROM Practice p LEFT JOIN p.group g WHERE p.workspace.id = :workspaceId
+        SELECT p FROM Practice p LEFT JOIN p.group g WHERE p.workspaceId = :workspaceId
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         ORDER BY g.position ASC NULLS LAST, p.position ASC, p.slug ASC
         """)
@@ -133,37 +175,32 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     Optional<Practice> findWithDraftsByIdForUpdate(Long id);
 
     @Query("""
-        SELECT COALESCE(MAX(p.position), -1) FROM Practice p WHERE p.workspace.id = :workspaceId
+        SELECT COALESCE(MAX(p.position), -1) FROM Practice p WHERE p.workspaceId = :workspaceId
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         AND ((:groupId IS NULL AND p.group IS NULL) OR p.group.id = :groupId)
         """)
     int findMaxPosition(Long workspaceId, @Nullable Long groupId);
 
     @Query("""
-        SELECT COALESCE(MAX(p.position), -1) FROM Practice p WHERE p.workspace.id = :workspaceId
+        SELECT COALESCE(MAX(p.position), -1) FROM Practice p WHERE p.workspaceId = :workspaceId
         AND ((:groupId IS NULL AND p.group IS NULL) OR p.group.id = :groupId)
         """)
     int findMaxPositionWithDrafts(Long workspaceId, @Nullable Long groupId);
 
     @Query("""
         SELECT CASE WHEN COUNT(p) > 0 THEN true ELSE false END
-        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.slug = :slug
+        FROM Practice p WHERE p.workspaceId = :workspaceId AND p.slug = :slug
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         """)
     boolean existsByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
     boolean existsWithDraftsByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
-    /**
-     * How many active team workspaces use a practice of the instance catalog. Only the instance preview reads this
-     * count across workspaces. No workspace name, ID or local definition leaves the query.
-     */
+    /** Workspace IDs for the instance catalog's count of active team workspaces. */
     @Query("""
-        SELECT COUNT(DISTINCT p.workspace.id) FROM Practice p
+        SELECT DISTINCT p.workspaceId FROM Practice p
         WHERE p.catalogSlug = :catalogSlug
           AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
-          AND p.workspace.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
-          AND p.workspace.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
         """)
-    long countWorkspacesByCatalogSlug(String catalogSlug);
+    List<Long> findWorkspaceIdsByCatalogSlug(String catalogSlug);
 }

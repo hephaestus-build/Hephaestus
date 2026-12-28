@@ -114,6 +114,7 @@ Each row covers the page and its API. The API can return a field that the page d
 Workspace admins and owners can list workspace members, and users with their teams. Instance admins can also list members when they administer a workspace.
 
 Admins can see all provider teams in team setup.
+Each team has its own repository visibility setting for team activity.
 The team list and the team filter for members omit hidden teams and their subteams, also for the people in them.
 Members see a secret GitHub team only when they are in it.
 
@@ -122,7 +123,7 @@ Members see a secret GitHub team only when they are in it.
 | **Practice reviews**, **Feedback** | The developer of feedback on the work | The feedback, its delivery status, and the observations of operational reviews and of the admin's teams that it rests on |
 | **Practice reviews** and **Practice setup** | The account that acted | Who requested a repository review, requested or confirmed a review of past work, or set up a schedule. Also who marked an observation, decided about feedback, or wrote a practice version |
 | **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
-| **Members**, **Team setup**, **Team projects** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they answered that question, but not the answer |
+| **Members**, **Team setup** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they answered that question, but not the answer |
 | **Mentoring Plans** | The people whom a plan is for, and the person to ask about it. The API also names the admin who published it last | Name and account ID. To choose the people, also the provider login of each member |
 | **Workspace settings** | The admin that approved an MCP client, and the hidden people | The client. For a hidden person, the name and the provider login |
 | **Instance settings**, and the API of **Integrations** and **Failed events** | The admin that acted, by account ID | Who changed silent mode, started a sync, changed a Slack channel, or sent an event again |

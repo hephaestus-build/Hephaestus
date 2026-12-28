@@ -56,10 +56,10 @@ Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp
 
 1\. **The queue and the timing are operational facts** of ADR 0110 § Data contract: ids, statuses, times, durations and counts of reviews and jobs. They hold no count of results or feedback.
 
-| Tool | Maps to | Returns |
-| --- | --- | --- |
-| `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | running, waiting and held-for-budget counts, the oldest wait, reviews finished in the last hour and day, and the rate per hour, as they stand now. The head of the queue as review id, job status, held for budget, item reference and since |
-| `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | median and 90th percentile of each stage, and the share of each stage, over the last 7, 30 or 90 days; reviews waiting long, as they stand now; reviews finished after merge |
+| Tool                | Maps to                                            | Returns                                                                                                                                                                                                                                      |
+| ------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_review_queue`  | `ReviewOverviewController.getPracticeReviewQueue`  | running, waiting and held-for-budget counts, the oldest wait, reviews finished in the last hour and day, and the rate per hour, as they stand now. The head of the queue as review id, job status, held for budget, item reference and since |
+| `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | median and 90th percentile of each stage, and the share of each stage, over the last 7, 30 or 90 days; reviews waiting long, as they stand now; reviews finished after merge                                                                 |
 
 - The queue head is what `list_reviews` already returns for those reviews. It leaves out `progress`: an attempt's ended practices stay private until the review's last attempt admits them ([ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), which supersedes ADR 0063).
 - `get_review_timing` leaves out `feedbackWithheldAsMerged`, which counts feedback. Withheld feedback by stop reason in `get_practice_insights` covers it, under the rules of decision 2.
@@ -75,8 +75,9 @@ Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp
   - all its results come from one review, unless that review attributes its item only to the reading admin.
 
   The people are the ones that each review attributes its item to, as model routing reads them. An admin's own work is never hidden from that admin.
+
 - **Every number is a sum of published cells.** A practice's total, a week's total and the workspace total add only the cells that go out. Subtraction between two numbers, or between two calls, gives a sum of published cells, and no published cell holds one review alone.
-- **Team reviews stay out.** A result or a feedback of a review with the team audience never counts. The tool binds no readable team, so `TeamAudience.RESULT_READABLE` and `FEEDBACK_READABLE` leave every team review out, as `RESULT` and `FEEDBACK` do. The console's overview is different: it counts a team's results and feedback for staff, who read the team's reviews ([ADR 0167](0167-a-project-has-one-reviews-workflow.md) decision 3).
+- **Team reviews stay out.** A result or a feedback of a review with the team audience never counts. The tool binds no readable team, so `BoardAudience.RESULT_READABLE` and `FEEDBACK_READABLE` leave every team review out, as `RESULT` and `FEEDBACK` do. The console's overview is different: it counts a team's results and feedback for staff, who read the team's reviews ([ADR 0167](0167-a-project-has-one-reviews-workflow.md) decision 3).
 - **No breakdown** by review, item, person, repository or team. Reason and state values are codes from the server's known lists; a code outside them goes out as `UNKNOWN`.
 - **No filter.** The tool takes only the number of closed weeks. It accepts no practice, state, destination or reason filter, so no two filtered calls can be subtracted.
 - **The accepted residue.** A closed cell can still change in three ways: a feedback's state changes (awaiting approval to delivered), a result is marked incorrect, or an erasure removes a person's results. Two calls can then show that one feedback or one result of a practice in a past week changed. They show no text, and an erasure is the person's own request.
@@ -104,19 +105,19 @@ Each count's description says what it is not, in the review glossary's words. Ea
 Each problem has a code, a severity, the counts that prove it, and the tool that drills down.
 Every problem is about Hephaestus's operation or the workspace's configuration, never about anyone's work.
 
-| Code | When | Source |
-| --- | --- | --- |
-| `QUEUE_STALLED` | reviews wait, none finished in the last hour, and the oldest wait is longer than 30 minutes and longer than the 90th percentile of the queue stage of the last 7 days | `ReviewQueueService`, `ReviewTimingService` |
-| `QUEUE_HELD_FOR_BUDGET` | reviews are held for budget | `ReviewQueueService` |
-| `REVIEWS_OFF` | no review of the named practices can start: practice reviews or both switches are off, or requested reviews are off and the practice names no review event | `ReviewGate` |
-| `AUTOMATIC_REVIEWS_OFF` | work activity starts no review of the named practices, which have a review event, but requested, scheduled and backfill reviews start | `ReviewGate` |
-| `NO_MODEL` | no review model is ready for work of nobody in particular, so no person's work has one either | `ReviewModelBindings` |
-| `UNOFFERED_CAPABILITIES` | a practice names an event or an About role that its item kind does not offer, or its item kind no longer exists | `ReviewGate` |
-| `UNCAPTURABLE_READS` | a practice declares a source that the current source catalog cannot capture for its item kind, or a source contract version that Hephaestus no longer accepts | `ReviewGate` |
-| `PRACTICE_UNDECIDED` | over the last 4 closed weeks, a practice could not determine at least half of its published results | `PracticeInsightService` (decision 2) |
-| `DELIVERY_PAUSED` | feedback delivery is paused | `FeedbackSettingsService` (`deliveryStatus`) |
-| `FEEDBACK_OFF` | every practice in use has the effective feedback mode Off | `PracticeService` (each practice's effective mode) |
-| `NOTHING_IN_SCOPE` | the review scope selects no repository or no person | `ReviewSettingsService` (`scopeSummary`) |
+| Code                     | When                                                                                                                                                                  | Source                                             |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `QUEUE_STALLED`          | reviews wait, none finished in the last hour, and the oldest wait is longer than 30 minutes and longer than the 90th percentile of the queue stage of the last 7 days | `ReviewQueueService`, `ReviewTimingService`        |
+| `QUEUE_HELD_FOR_BUDGET`  | reviews are held for budget                                                                                                                                           | `ReviewQueueService`                               |
+| `REVIEWS_OFF`            | no review of the named practices can start: practice reviews or both switches are off, or requested reviews are off and the practice names no review event            | `ReviewGate`                                       |
+| `AUTOMATIC_REVIEWS_OFF`  | work activity starts no review of the named practices, which have a review event, but requested, scheduled and backfill reviews start                                 | `ReviewGate`                                       |
+| `NO_MODEL`               | no review model is ready for work of nobody in particular, so no person's work has one either                                                                         | `ReviewModelBindings`                              |
+| `UNOFFERED_CAPABILITIES` | a practice names an event or an About role that its item kind does not offer, or its item kind no longer exists                                                       | `ReviewGate`                                       |
+| `UNCAPTURABLE_READS`     | a practice declares a source that the current source catalog cannot capture for its item kind, or a source contract version that Hephaestus no longer accepts         | `ReviewGate`                                       |
+| `PRACTICE_UNDECIDED`     | over the last 4 closed weeks, a practice could not determine at least half of its published results                                                                   | `PracticeInsightService` (decision 2)              |
+| `DELIVERY_PAUSED`        | feedback delivery is paused                                                                                                                                           | `FeedbackSettingsService` (`deliveryStatus`)       |
+| `FEEDBACK_OFF`           | every practice in use has the effective feedback mode Off                                                                                                             | `PracticeService` (each practice's effective mode) |
+| `NOTHING_IN_SCOPE`       | the review scope selects no repository or no person                                                                                                                   | `ReviewSettingsService` (`scopeSummary`)           |
 
 Five codes tell an admin what stops the reviews of a practice: `REVIEWS_OFF`, `AUTOMATIC_REVIEWS_OFF`, `NO_MODEL`, `UNOFFERED_CAPABILITIES` and `UNCAPTURABLE_READS`.
 Their evidence counts the practices that the problem stops and names the first 20 by slug.
@@ -165,18 +166,18 @@ Once a separate seeded eval exists, it gates tool-description changes: [ADR 0110
 
 ### Surfaces
 
-| Surface | Decision |
-| --- | --- |
-| Integrations | Provider-neutral counts. `find_item` resolves GitHub and GitLab numbers only; Slack threads and Outline documents have no number, and a client finds their reviews with `list_reviews` filters |
-| Runtime roles | Server role only, as every MCP tool |
-| Wire contract | `GET /practices/reviews/health`, `GET /practices/reviews/insights` and the `ItemController.list` filters are OpenAPI operations, regenerated into both clients |
-| Schema | None. One new read query |
-| Destinations | No change. The tools read; they change no feedback on any destination |
-| Reverse states | Reads only. A grant's `reviews:explain` ends with the grant |
-| Both admin consoles | Workspace console: the consent page lists `reviews:explain`; the health problems may show in the review overview. Instance console: none |
-| UI states | The consent page's new scope row ships its stories |
-| Docs | Admin guide `mcp-clients.mdx`: the scopes table, what the client reads. Contributor guide `mcp-tools.mdx`. Glossary: shareable practice insights, health problem |
-| Release note | One changeset for each tool pull request, in the admin's voice |
+| Surface             | Decision                                                                                                                                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Integrations        | Provider-neutral counts. `find_item` resolves GitHub and GitLab numbers only; Slack threads and Outline documents have no number, and a client finds their reviews with `list_reviews` filters |
+| Runtime roles       | Server role only, as every MCP tool                                                                                                                                                            |
+| Wire contract       | `GET /practices/reviews/health`, `GET /practices/reviews/insights` and the `ItemController.list` filters are OpenAPI operations, regenerated into both clients                                 |
+| Schema              | None. One new read query                                                                                                                                                                       |
+| Destinations        | No change. The tools read; they change no feedback on any destination                                                                                                                          |
+| Reverse states      | Reads only. A grant's `reviews:explain` ends with the grant                                                                                                                                    |
+| Both admin consoles | Workspace console: the consent page lists `reviews:explain`; the health problems may show in the review overview. Instance console: none                                                       |
+| UI states           | The consent page's new scope row ships its stories                                                                                                                                             |
+| Docs                | Admin guide `mcp-clients.mdx`: the scopes table, what the client reads. Contributor guide `mcp-tools.mdx`. Glossary: shareable practice insights, health problem                               |
+| Release note        | One changeset for each tool pull request, in the admin's voice                                                                                                                                 |
 
 ## Consequences
 
@@ -246,3 +247,8 @@ The insights follow the accepted protections of [ADR 0125](0125-hephaestus-is-ne
 
 - `PracticeInsightServiceTest` must fail when a cell of fewer than 5 people goes out, the reader's own work included, when a unanimous cell goes out, or when a released week changes.
 - `McpExplainReviewIntegrationTest` must fail when `explain_review` returns a result outside a required validation or a correction, the reader's own review included.
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
+No review has a team audience. A board review names no person.
