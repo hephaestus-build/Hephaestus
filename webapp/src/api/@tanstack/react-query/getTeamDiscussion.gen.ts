@@ -17,7 +17,7 @@ export const getTeamDiscussionQueryKey = (options: Options<GetTeamDiscussionData
 /**
  * Read the discussion of a team review
  *
- * The messages of the review's discussion, oldest first, from the first message that the cursor names. A review without a discussion has no thread id and no message. A message of Hephaestus that rests on something this reader may not read, or that is gone, is STALE and shows no content. Reading records nothing.
+ * The feedback for the review, oldest first, from the first message that the cursor names. A review without a discussion has no thread id and no message. A message of Hephaestus that rests on something this reader may not read, or that is gone, is STALE and shows no content. Reading records nothing.
  */
 export const getTeamDiscussionOptions = (options: Options<GetTeamDiscussionData>) =>
 	queryOptions<
@@ -45,7 +45,7 @@ export const getTeamDiscussionInfiniteQueryKey = (
 /**
  * Read the discussion of a team review
  *
- * The messages of the review's discussion, oldest first, from the first message that the cursor names. A review without a discussion has no thread id and no message. A message of Hephaestus that rests on something this reader may not read, or that is gone, is STALE and shows no content. Reading records nothing.
+ * The feedback for the review, oldest first, from the first message that the cursor names. A review without a discussion has no thread id and no message. A message of Hephaestus that rests on something this reader may not read, or that is gone, is STALE and shows no content. Reading records nothing.
  */
 export const getTeamDiscussionInfiniteOptions = (options: Options<GetTeamDiscussionData>) => {
 	const opts = infiniteQueryOptions<

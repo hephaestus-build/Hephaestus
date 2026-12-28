@@ -84,10 +84,6 @@
 	},
 	"rules": [
 		{
-			"path": "java:integration/submission/adapter/MentorTeamDecisionsAdapter.java",
-			"to": "owner:mentor"
-		},
-		{
 			"path": "java:project/HostReview*",
 			"to": "owner:reviews"
 		},
@@ -752,10 +748,6 @@
 			"to": "owner:work"
 		},
 		{
-			"path": "java:integration/core/spi/TeamDecision*",
-			"to": "owner:workspaces"
-		},
-		{
 			"path": "java:integration/core/spi/ProjectTeam*",
 			"to": "owner:workspaces"
 		},
@@ -1220,10 +1212,6 @@
 			"to": "owner:mentor"
 		},
 		{
-			"path": "java:practices/spi/TeamGuidance*",
-			"to": "owner:mentor"
-		},
-		{
 			"path": "java:practices/spi/GuidanceSource*",
 			"to": "owner:mentor"
 		},
@@ -1684,10 +1672,6 @@
 			"to": "owner:work"
 		},
 		{
-			"path": "java:project/spi/CitedTeamVersions.java",
-			"to": "owner:workspaces"
-		},
-		{
 			"path": "java:project/spi/TeamStandingItems.java",
 			"to": "owner:workspaces"
 		},
@@ -1698,10 +1682,6 @@
 		{
 			"path": "java:workspace/spi/RepositorySyncScope.java",
 			"to": "owner:workspaces"
-		},
-		{
-			"path": "java:integration/submission/adapter/CitedTeamVersionsAdapter.java",
-			"to": "owner:work"
 		},
 		{
 			"path": "java:integration/submission/adapter/TeamStandingItemsAdapter.java",

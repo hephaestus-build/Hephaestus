@@ -20,7 +20,6 @@ const TEAM_READS: ReadonlySet<string> = new Set([
 	"listTeamReviewResults",
 	"compareTeamReview",
 	"getTeamDiscussion",
-	"listTeamDecisions",
 ]);
 
 /** No answer, or a server failure, can come after the server took the person out, so it does not say that they stay. */

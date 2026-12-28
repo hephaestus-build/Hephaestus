@@ -633,6 +633,14 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .filter(login -> !"admin".equals(login))
                 .toList();
         assertThat(alphaLogins).containsExactlyInAnyOrder(ownerAlpha.getLogin(), contributor.getLogin());
+        webTestClient
+                .get()
+                .uri("/workspaces/{workspaceSlug}/users", workspaceAlpha.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(contributor)))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
 
         List<UserTeamsDTO> betaUsers = webTestClient
                 .get()

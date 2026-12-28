@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { PracticeProposal } from "@/api/types.gen";
+import type { PracticeProposal, Trial } from "@/api/types.gen";
 import { definitionOf } from "@/mocks/fixtures/practice";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 
@@ -130,6 +130,24 @@ export const NewPracticeNoAnswer = meta.story({
 			canvas.getByText("This was tried on real work, but no trial gave an answer."),
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeEnabled();
+	},
+});
+const partlyRead: Pick<Trial, "outcome" | "outcomeRemoved"> = {
+	outcomeRemoved: false,
+	outcome: {
+		outcome: "NOT_MET",
+		summary: "The board names no owner for the return.",
+		explanation: "No note says who returns the cups.",
+		problems: [],
+		citations: [],
+		notRead: "Hidden layers and images were not read.",
+	},
+};
+/** The trial's capture left something out, so the outcome says what. */
+export const TrialOfPartlyReadWork = meta.story({
+	args: { result: { status: "ready", trial: partlyRead } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Hidden layers and images were not read.")).toBeVisible();
 	},
 });
 export const NewPracticeAnswered = meta.story({

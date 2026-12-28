@@ -14,7 +14,11 @@ const linkStyle =
 export function OutboundMark() {
 	return (
 		<>
-			<ExternalLinkIcon className="ms-0.5 inline size-3 shrink-0 align-baseline" aria-hidden />
+			{/* A word joiner: without it, the icon can wrap to a line of its own. Copied text omits it. */}
+			<span className="shrink-0 whitespace-nowrap select-none" aria-hidden>
+				{"\u2060"}
+				<ExternalLinkIcon className="ms-0.5 inline size-3 align-baseline" />
+			</span>
 			<span className="sr-only"> (opens in a new tab)</span>
 		</>
 	);

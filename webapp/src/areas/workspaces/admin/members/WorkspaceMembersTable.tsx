@@ -613,18 +613,16 @@ export function WorkspaceMembersTable({
 							className="w-full sm:w-[200px]"
 							aria-label="Filter members by team"
 						>
-							<Filter className="mr-2 h-4 w-4" />
+							<Filter />
 							<SelectValue placeholder="Filter by team" />
 						</SelectTrigger>
 						<SelectContent aria-label="Filter members by team" />
 					</Select>
 				</div>
-				<div className="flex items-center space-x-2">
+				<div className="flex items-center gap-2">
 					<DropdownMenu>
-						<DropdownMenuTrigger
-							render={<Button variant="outline" size="sm" className="ml-auto" />}
-						>
-							Columns <ChevronDown className="ml-2 h-4 w-4" />
+						<DropdownMenuTrigger render={<Button variant="outline" />}>
+							Columns <ChevronDown />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
 							<DropdownMenuGroup>
@@ -665,26 +663,24 @@ export function WorkspaceMembersTable({
 				)}
 			</Table>
 
-			<div className="flex flex-col items-center justify-between space-y-4 py-4 sm:flex-row sm:space-y-0 sm:space-x-2">
+			<div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
 				<div role="status" className="order-2 flex-1 text-sm text-muted-foreground sm:order-1">
 					{/* No count until the members are in: "0 of 0" while loading would read as a result. */}
 					{!loading && (
-						<div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
-							<span>
-								{updating ? (
-									showUpdating && "Updating members…"
-								) : (
-									<>
-										Showing {table.getRowModel().rows.length} of {table.getRowCount()}{" "}
-										{table.getRowCount() === 1 ? "member" : "members"}
-									</>
-								)}
-							</span>
-						</div>
+						<span>
+							{updating ? (
+								showUpdating && "Updating members…"
+							) : (
+								<>
+									Showing {table.getRowModel().rows.length} of {table.getRowCount()}{" "}
+									{table.getRowCount() === 1 ? "member" : "members"}
+								</>
+							)}
+						</span>
 					)}
 				</div>
-				<div className="order-1 flex flex-col items-center space-y-4 sm:order-2 sm:flex-row sm:space-y-0 sm:space-x-6 lg:space-x-8">
-					<div className="flex items-center space-x-2">
+				<div className="order-1 flex flex-col items-center gap-4 sm:order-2 sm:flex-row sm:gap-6">
+					<div className="flex items-center gap-2">
 						<Label
 							id="member-rows-per-page-label"
 							htmlFor="member-rows-per-page"
@@ -697,7 +693,7 @@ export function WorkspaceMembersTable({
 							onValueChange={requireSelection((value) => table.setPageSize(Number(value)))}
 							items={pageSizeItems}
 						>
-							<SelectTrigger id="member-rows-per-page" className="h-8 w-[70px]">
+							<SelectTrigger id="member-rows-per-page" className="w-[70px]">
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent side="top" aria-labelledby="member-rows-per-page-label" />

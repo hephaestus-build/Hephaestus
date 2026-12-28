@@ -53,7 +53,7 @@ const meta = preview.meta({
 			tokenValidationResult: { username: "admin-user", userId: 42 },
 		}),
 		(Story) => (
-			<div className="w-96">
+			<div className="w-96 max-w-full">
 				<Story />
 			</div>
 		),

@@ -178,7 +178,7 @@ Add it when a transaction takes it together with a lock that is.
 | 9 | The workspace's context fence (`ConversationContextFence`) | Exclusive to erase what turns read. A turn and a new review only try it. | An eraser, a turn, a review request |
 | 9a | The filing of a report (`ProductFeedbackFilingRepository`) | Exclusive | The draft of a report, its model calls, its routing, its filing and its follow-up in GitHub, a change by the person who sent it, an admin who resolves or reopens it (`FeedbackService.triage`), an erasure, a purge |
 | 10 | The sandbox, the turn, its run | The turn `FOR UPDATE`. The sandbox and the run shared, or exclusive to change them. | A turn, an erasure |
-| 11 | The review and the reviews that reuse its results, the item and its children, the revision of the review (`review_progress`), the submitted versions, the results, the feedback, the feedback copies, then the team redaction lock (`TeamRedactionLock`) before the first team message or team guidance row | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
+| 11 | The review and the reviews that reuse its results, the item and its children, the revision of the review (`review_progress`), the submitted versions, the results, the feedback, the feedback copies, then the team redaction lock (`TeamRedactionLock`) before the first team message row | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
 | 11a | The review occasions (`review_occasion`), after their item and its results | The item lock comes first and orders the decisions. A claim or the end of a check changes one row without the item lock, and then takes no other lock. `due_review_wakes` claims its rows with `SKIP LOCKED` and waits for nothing. | The event listener, the occasion pass and its worker, the request of an event review |
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
@@ -324,7 +324,6 @@ Each of these takes a pair of locks against the table. Do not add one without it
   They lock the questions about these commits first and then the commits, each in the order of their IDs (`CommitEmailErasure.lock`, `CommitIdentityResolutionService.apply`).
   The correction takes the person's write fence before them.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
-  The intake of a message, a member's question and its withdrawal also wait for the owner row, and none of them holds a review by then.
 - **The practice catalog after a new workspace.** The creation of a workspace takes `CatalogLock` last, before the commit and after its own new workspace row.
   No other holder of the catalog lock can wait for that row, because it is not committed yet.
 - **The account of the admin who ends a connection.** Each way to end a connection locks the workspace row first, then the connection row.
@@ -353,15 +352,10 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The workspace row after a channel.** The end of a consent announcement locks the channel and never waits for the workspace row, because a purge holds that row while it waits for the channel.
   Its insert takes only `FOR KEY SHARE` there, which does not conflict with the lock of the purge.
 - **The recovery of a repository removal.** It takes no removal lock, because it runs with background work off.
-- **The seal post of a team.** Its commit writes the team's guidance after the commit's own locks and before the post.
-  The seal holds the sources for the post and all guidance revisions together (`Results.holdForTeam`).
-  Reviews first asks Work to hold the submitted versions (`SubmittedVersions.holdAll`).
-  Then Reviews holds the results.
-  Then the seal takes the team redaction lock shared, once, before the first guidance entry row.
-  A retire takes no redaction lock of its own, so without this a later revise or the post would take it after an entry row.
-  The team feedback row and the discussion thread come last.
-- **The withdrawal of a member's question.** It takes the team's owner row and the request before the team redaction lock (`TeamQuestionWithdrawals`).
-  The seal post takes the owner row first too, so the two take turns there.
+- **The seal post of a team.** Its commit writes the team feedback row first.
+  Then it holds the source versions (`SubmittedVersions.holdAll`) and the source results together (`Results.holdForTeam`).
+  It locks the discussion thread last.
+  The commit holds the key of the review before that row, and the row goes only with its review. So a delete of the review waits at the review.
 
 #### People and workspaces
 
@@ -458,8 +452,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It also stops the resumed composition of a review that has ended.
   When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedResultEraser.stop`).
   It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
-- A team post, a guidance revision and a private answer about team work hold the submitted versions before the results.
-  Each hold takes shared locks in ID order, before the thread, guidance entry or conversation tree.
+- A team post and a private answer about team work hold the submitted versions before the results.
+  Each hold takes shared locks in ID order, before the thread or the conversation tree.
   `Results.holdForTeam` locks only results of the team, including the results of the problems that a post names.
   A second statement checks the locked results for incorrect marks and loss of text.
   An earlier result can still supply text after it ends.

@@ -44,15 +44,7 @@ public enum CascadeDependent {
     /**
      * A practice result about a source's work, with the feedback based on it and the scan-report members that name it.
      */
-    PRACTICE_RESULT(Home.STORE),
-
-    /**
-     * A Hephaestus message in a project team's review discussion, which can repeat the words of what it rests on.
-     */
-    TEAM_MENTOR_MESSAGE(Home.STORE),
-
-    /** A project team's guidance, which can repeat the words of the submitted work that it rests on. */
-    TEAM_GUIDANCE(Home.STORE);
+    PRACTICE_RESULT(Home.STORE);
 
     /** Where the dependent lives. */
     public enum Home {

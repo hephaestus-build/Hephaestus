@@ -49,7 +49,7 @@ class TeamSealReplyTest {
     @Test
     void shouldCountACitationGivenTwiceOnce() {
         var checked = check("{\"body\":\"The route has no fallback.\",\"citations\":[\"" + observation + "\",\""
-                + observation + "\"],\"choice\":null,\"revisits\":[]}");
+                + observation + "\"]}");
 
         assertThat(checked)
                 .isInstanceOfSatisfying(
@@ -59,7 +59,7 @@ class TeamSealReplyTest {
 
     @Test
     void shouldRefuseAReplyWithNoCitation() {
-        assertThat(check("{\"body\":\"The route has no fallback.\",\"citations\":[],\"choice\":null,\"revisits\":[]}"))
+        assertThat(check("{\"body\":\"The route has no fallback.\",\"citations\":[]}"))
                 .isEqualTo(new Refused(Reason.NO_CITATION));
     }
 
@@ -81,16 +81,16 @@ class TeamSealReplyTest {
                 REPLY     | NOT_JSON    | not json
                 REPLY     | WRONG_TYPE  | []
                 REPLY     | MISSING_KEY | {"body":"The route."}
-                REPLY     | UNKNOWN_KEY | {"body":"The route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"revisits":[],"draftNote":"Try this"}
+                REPLY     | UNKNOWN_KEY | {"body":"The route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"draftNote":"Try this"}
                 REPLY     | UNKNOWN_KEY | {"body":"The route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"draftNote":"Try this"}
-                BODY      | WRONG_TYPE  | {"body":7,"citations":[],"choice":null,"revisits":[]}
-                BODY      | WRONG_FORM  | {"body":"   ","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"revisits":[]}
-                BODY      | WRONG_FORM  | {"body":"The \\u0000 route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"revisits":[]}
-                BODY      | WRONG_FORM  | {"body":"The \\ud800 route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"revisits":[]}
-                CITATIONS | WRONG_TYPE  | {"body":"The route.","citations":"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01","choice":null,"revisits":[]}
-                CITATIONS | WRONG_FORM  | {"body":"The route.","citations":["3F6B2A52-0D8E-4C1F-9B55-6A0E8A8F1C01"],"choice":null,"revisits":[]}
-                CITATIONS | WRONG_FORM  | {"body":"The route.","citations":["3f6b2a52-d8e-4c1f-9b55-6a0e8a8f1c01"],"choice":null,"revisits":[]}
-                CITATIONS | WRONG_FORM  | {"body":"The route.","citations":[7],"choice":null,"revisits":[]}
+                BODY      | WRONG_TYPE  | {"body":7,"citations":[]}
+                BODY      | WRONG_FORM  | {"body":"   ","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"]}
+                BODY      | WRONG_FORM  | {"body":"The \\u0000 route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"]}
+                BODY      | WRONG_FORM  | {"body":"The \\ud800 route.","citations":["3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"]}
+                CITATIONS | WRONG_TYPE  | {"body":"The route.","citations":"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01"}
+                CITATIONS | WRONG_FORM  | {"body":"The route.","citations":["3F6B2A52-0D8E-4C1F-9B55-6A0E8A8F1C01"]}
+                CITATIONS | WRONG_FORM  | {"body":"The route.","citations":["3f6b2a52-d8e-4c1f-9b55-6a0e8a8f1c01"]}
+                CITATIONS | WRONG_FORM  | {"body":"The route.","citations":[7]}
                 """)
     void shouldRefuseAReplyOfAnotherShapeWithItsPathAndRule(Path path, Rule rule, String output) {
         assertThat(check(output)).isEqualTo(malformed(path, rule));
@@ -104,7 +104,8 @@ class TeamSealReplyTest {
         Arrays.fill(many, observation);
         assertThat(check(reply("The route has no fallback.", many)))
                 .isEqualTo(malformed(Path.CITATIONS, Rule.OUT_OF_RANGE));
-        assertThat(check(reply("a".repeat(TeamSealReply.MAX_BODY), observation)))
+        // The bound counts characters, so one outside the basic plane counts once.
+        assertThat(check(reply("😀".repeat(TeamSealReply.MAX_BODY), observation)))
                 .isInstanceOf(Accepted.class);
     }
 
@@ -173,17 +174,12 @@ class TeamSealReplyTest {
         var reply = reply("The team will add a fallback route.", observation);
 
         assertThat(TeamSealReply.check(
-                        mapper,
-                        reply,
-                        packet,
-                        List.of(),
-                        new TeamSealReply.MemberNames(Set.of("Will Turner"), Set.of("wturner"))))
+                        mapper, reply, packet, new TeamSealReply.MemberNames(Set.of("Will Turner"), Set.of("wturner"))))
                 .isInstanceOf(Accepted.class);
         assertThat(TeamSealReply.check(
                         mapper,
                         reply("wturner left the route open.", observation),
                         packet,
-                        List.of(),
                         new TeamSealReply.MemberNames(Set.of("Will Turner"), Set.of("wturner"))))
                 .isEqualTo(new Refused(Reason.MEMBER_NAME));
     }
@@ -201,7 +197,7 @@ class TeamSealReplyTest {
     void shouldMatchALoginOnlyAsAWhole(String body, boolean accepted) {
         var names = new TeamSealReply.MemberNames(Set.of(), Set.of("the-coder"));
 
-        var checked = TeamSealReply.check(mapper, reply(body, observation), packet, List.of(), names);
+        var checked = TeamSealReply.check(mapper, reply(body, observation), packet, names);
 
         if (accepted) assertThat(checked).isInstanceOf(Accepted.class);
         else assertThat(checked).isEqualTo(new Refused(Reason.MEMBER_NAME));
@@ -224,7 +220,7 @@ class TeamSealReplyTest {
     void shouldMatchANameStoredOrWrittenInCapitals(String body, boolean accepted) {
         var names = new TeamSealReply.MemberNames(Set.of("ALICE SMITH"), Set.of());
 
-        var checked = TeamSealReply.check(mapper, reply(body, observation), packet, List.of(), names);
+        var checked = TeamSealReply.check(mapper, reply(body, observation), packet, names);
 
         if (accepted) assertThat(checked).isInstanceOf(Accepted.class);
         else assertThat(checked).isEqualTo(new Refused(Reason.MEMBER_NAME));
@@ -246,7 +242,7 @@ class TeamSealReplyTest {
     void shouldMatchEachWordOfANameInAScriptWithoutCase(String body, boolean accepted) {
         var names = new TeamSealReply.MemberNames(Set.of("山田 太郎", "Will Turner"), Set.of());
 
-        var checked = TeamSealReply.check(mapper, reply(body, observation), packet, List.of(), names);
+        var checked = TeamSealReply.check(mapper, reply(body, observation), packet, names);
 
         if (accepted) assertThat(checked).isInstanceOf(Accepted.class);
         else assertThat(checked).isEqualTo(new Refused(Reason.MEMBER_NAME));
@@ -257,15 +253,13 @@ class TeamSealReplyTest {
     }
 
     private TeamSealReply.Checked check(String output) {
-        return TeamSealReply.check(mapper, output, packet, List.of(), MEMBERS);
+        return TeamSealReply.check(mapper, output, packet, MEMBERS);
     }
 
     private String reply(String body, UUID... citations) {
         var reply = mapper.createObjectNode().put("body", body);
         var array = reply.putArray("citations");
         for (var citation : citations) array.add(citation.toString());
-        reply.putNull("choice");
-        reply.putArray("revisits");
         return mapper.writeValueAsString(reply);
     }
 
@@ -280,9 +274,6 @@ class TeamSealReplyTest {
                         SEALED,
                         List.of(row),
                         null,
-                        List.of(),
-                        Set.of(),
-                        List.of(),
                         new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }

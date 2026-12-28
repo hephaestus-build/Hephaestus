@@ -78,7 +78,8 @@ class McpTrialTest extends BaseUnitTest {
                         "A reviewer cannot tell what the change is for.",
                         List.of(CITATION),
                         "Say why the change is needed.")),
-                List.of(CITATION));
+                List.of(CITATION),
+                "Some messages were not read.");
     }
 
     @Test
@@ -88,6 +89,7 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.outcome()).isEqualTo("NOT_MET");
         assertThat(output.summary()).isEqualTo("The description does not say why.");
         assertThat(output.explanation()).isEqualTo("The description lists the files and gives no reason.");
+        assertThat(output.notRead()).isEqualTo("Some messages were not read.");
         assertThat(output.detailWithheld()).isFalse();
         assertThat(output.problems()).singleElement().satisfies(problem -> {
             assertThat(problem.severity()).isEqualTo("MAJOR");
@@ -108,6 +110,7 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.detailWithheld()).isTrue();
         assertThat(output.summary()).isNull();
         assertThat(output.explanation()).isNull();
+        assertThat(output.notRead()).isNull();
         assertThat(output.problems()).isNull();
         assertThat(output.citations()).isNull();
     }

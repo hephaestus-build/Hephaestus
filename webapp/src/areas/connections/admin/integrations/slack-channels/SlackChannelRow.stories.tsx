@@ -33,7 +33,6 @@ const meta = preview.meta({
 					<TableRow>
 						<TableHead>Channel</TableHead>
 						<TableHead>Status</TableHead>
-						<TableHead className="text-right">Opted out</TableHead>
 						<TableHead>Announced</TableHead>
 						<TableHead className="w-0 text-right">
 							<span className="sr-only">Actions</span>

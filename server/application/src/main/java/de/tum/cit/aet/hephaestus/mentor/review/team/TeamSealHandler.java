@@ -15,11 +15,9 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewCallRefusals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
-import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamReviewWork;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
-import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -116,15 +114,9 @@ public class TeamSealHandler implements TeamReviewWork {
 
     /**
      * Calls the model at most {@link #CALLS} times. A reply that fails its check, or no reply, gets one more call
-     * (V25). So does an accepted reply whose due revisits were missing or failed their own check (V53): the reply with
-     * fewer refused revisits is posted, and a revisit refused in it stays silent, counted by its reason. A second call
-     * that fails without ending the attempt leaves the accepted reply to post: only its revisits are left out. A reply
+     * (V25). A reply
      * that the output limit cut makes the next call lean: a reasoning model that spent the limit on its reasoning would
      * spend it again on the same prompt. When the last call is cut too, the post stays silent as {@code OUTPUT_LIMIT}.
-     * A guidance entry that the check left out, or a choice that it dropped, gets no other call: the post goes without
-     * it, counted by its reason, and a dropped choice also warns. A reply that offers no choice although the packet named
-     * candidates is counted as declined, without a warning. Each malformed reply, choice, revisit and guidance
-     * entry is also counted by its {@link ReplyShape}.
      */
     private CommitResult post(TeamAttemptLease lease, FrozenRoute route, TeamSealRead.Packet packet) {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
@@ -153,16 +145,16 @@ public class TeamSealHandler implements TeamReviewWork {
                                 : new CommitResult.Lost());
                 if (ended != null) return ended;
                 // Without a reply to post, a later claim calls again, as it does for a person's review.
-                if (best == null || !attempts.renew(lease, RENEWAL)) return new CommitResult.Lost();
-                break;
+                return new CommitResult.Lost();
             }
             if (!attempts.renew(lease, RENEWAL)) return new CommitResult.Lost();
             deadline = clock.instant().plus(RENEWAL);
             var checked = answer instanceof ReviewModelCalls.Answer.Called(String arguments, String _)
-                    ? TeamSealReply.check(mapper, arguments, packet.packet(), packet.candidates(), packet.memberNames())
+                    ? TeamSealReply.check(mapper, arguments, packet.packet(), packet.memberNames())
                     : null;
             if (checked instanceof TeamSealReply.Accepted accepted) {
-                if (best == null || missed(accepted) < missed(best)) best = accepted;
+                best = accepted;
+                break;
             } else if (!cut) {
                 // A cut answer is no reply that the check refused: the output limit stopped it (OUTPUT_LIMIT).
                 var refused = checked instanceof TeamSealReply.Refused each ? each : null;
@@ -175,56 +167,19 @@ public class TeamSealHandler implements TeamReviewWork {
                     counts.replyShape(shape);
                 }
             }
-            if (best != null && missed(best) == 0) break;
         }
         if (best == null) {
             var silent = cut ? ReviewOutcome.OUTPUT_LIMIT : ReviewOutcome.ANSWER_INVALID;
-            var committed =
-                    counted(silent, attempts.commit(lease, new Outcome.Reviewed(new ReviewDecision(silent, silent))));
+            var committed = counted(silent, attempts.commit(lease, new Outcome.Reviewed(decision(silent))));
             if (silent == ReviewOutcome.ANSWER_INVALID && last != null && answered(committed)) {
                 refusedAll(last, refusedReplies, shapes);
             }
             return committed;
         }
         var post = TeamSealPost.of(lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), best);
-        var committed = counted(
+        return counted(
                 ReviewOutcome.WRITTEN,
-                commitStanding(
-                        attempts,
-                        lease,
-                        new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post, best.guidance())));
-        if (answered(committed)) {
-            var dropped = best.droppedChoice();
-            if (dropped != null) {
-                counts.increment(droppedChoice(dropped.reason()));
-                var shape = dropped.shape();
-                if (shape != null) counts.replyShape(shape);
-                warnChoiceDropped(lease, packet.review(), dropped);
-            } else if (best.choice() == null && !packet.candidates().isEmpty()) {
-                // The model judged that no candidate leaves a real choice. That is its call, not a failure: no warning.
-                counts.increment(MentorCount.TEAM_CHOICE_DECLINED);
-            }
-            for (var refused : best.refusedRevisits()) {
-                counts.increment(refusedRevisit(refused.reason()));
-                var shape = refused.shape();
-                if (shape != null) counts.replyShape(shape);
-            }
-            for (var change : best.guidance()) {
-                if (change instanceof TeamGuidanceChange.Invalid invalid) {
-                    counts.increment(invalidGuidance(invalid.reason()));
-                    var shape = invalid.shape();
-                    if (shape != null) counts.replyShape(shape);
-                }
-            }
-        }
-        return committed;
-    }
-
-    /** The due revisits that another call could still write: one the budget left out stays out on every call. */
-    private static long missed(TeamSealReply.Accepted reply) {
-        return reply.refusedRevisits().stream()
-                .filter(refused -> refused.reason() != TeamSealReply.Reason.LEFT_OUT)
-                .count();
+                commitStanding(attempts, lease, new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post)));
     }
 
     /**
@@ -274,24 +229,6 @@ public class TeamSealHandler implements TeamReviewWork {
                 .log("The check refused every reply of the team mentor, so its post stays silent");
     }
 
-    /**
-     * Says why the posted reply went out without its choice: the reason, and the schema path and rule of a malformed
-     * choice. Never the text of the choice or a key that the model chose.
-     */
-    private static void warnChoiceDropped(
-            TeamAttemptLease lease, SealedReviewRef review, TeamSealLoop.ChoiceDropped dropped) {
-        var shape = dropped.shape();
-        log.atWarn()
-                .addKeyValue("event.name", "mentor.review.team_choice_dropped")
-                .addKeyValue("workspace.id", review.workspaceId())
-                .addKeyValue("review.id", review.reviewId())
-                .addKeyValue("mentor.attempt.id", lease.attemptId())
-                .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
-                .addKeyValue("mentor.reply.reasons", dropped.reason().name())
-                .addKeyValue("mentor.reply.shapes", shape == null ? "" : shape.code())
-                .log("The check dropped the choice of the team mentor's reply, so its post goes out without it");
-    }
-
     private static String name(TeamSealReply.@Nullable Reason reason) {
         return reason == null ? "NO_CALL" : reason.name();
     }
@@ -305,46 +242,6 @@ public class TeamSealHandler implements TeamReviewWork {
             case UNKNOWN_CITATION -> MentorCount.TEAM_REPLY_REFUSED_UNKNOWN_CITATION;
             case MEMBER_NAME -> MentorCount.TEAM_REPLY_REFUSED_MEMBER_NAME;
             case GRADE_WORD -> MentorCount.TEAM_REPLY_REFUSED_GRADE_WORD;
-            case MISSING, LEFT_OUT, UNEARNED_CONCLUSION ->
-                throw new IllegalArgumentException("The check refuses no whole reply for " + reason.name());
-        };
-    }
-
-    private static MentorCount refusedRevisit(TeamSealReply.Reason reason) {
-        return switch (reason) {
-            case MALFORMED -> MentorCount.REVISIT_REFUSED_MALFORMED;
-            case NO_CITATION -> MentorCount.REVISIT_REFUSED_NO_CITATION;
-            case UNKNOWN_CITATION -> MentorCount.REVISIT_REFUSED_UNKNOWN_CITATION;
-            case MEMBER_NAME -> MentorCount.REVISIT_REFUSED_MEMBER_NAME;
-            case GRADE_WORD -> MentorCount.REVISIT_REFUSED_GRADE_WORD;
-            case MISSING -> MentorCount.REVISIT_REFUSED_MISSING;
-            case LEFT_OUT -> MentorCount.REVISIT_REFUSED_LEFT_OUT;
-            case UNEARNED_CONCLUSION -> MentorCount.REVISIT_REFUSED_UNEARNED_CONCLUSION;
-        };
-    }
-
-    private static MentorCount droppedChoice(TeamSealReply.Reason reason) {
-        return switch (reason) {
-            case MALFORMED -> MentorCount.TEAM_CHOICE_DROPPED_MALFORMED;
-            case NO_CITATION -> MentorCount.TEAM_CHOICE_DROPPED_NO_CITATION;
-            case UNKNOWN_CITATION -> MentorCount.TEAM_CHOICE_DROPPED_UNKNOWN_CITATION;
-            case MEMBER_NAME -> MentorCount.TEAM_CHOICE_DROPPED_MEMBER_NAME;
-            case GRADE_WORD -> MentorCount.TEAM_CHOICE_DROPPED_GRADE_WORD;
-            case MISSING, LEFT_OUT, UNEARNED_CONCLUSION ->
-                throw new IllegalArgumentException("The check drops no choice for " + reason.name());
-        };
-    }
-
-    private static MentorCount invalidGuidance(TeamGuidanceChange.Invalid.Reason reason) {
-        return switch (reason) {
-            case SHAPE -> MentorCount.TEAM_GUIDANCE_INVALID_SHAPE;
-            case UNKNOWN_VALUE -> MentorCount.TEAM_GUIDANCE_INVALID_UNKNOWN_VALUE;
-            case NOT_ASSESSED -> MentorCount.TEAM_GUIDANCE_INVALID_NOT_ASSESSED;
-            case DUPLICATE -> MentorCount.TEAM_GUIDANCE_INVALID_DUPLICATE;
-            case TEXT -> MentorCount.TEAM_GUIDANCE_INVALID_TEXT;
-            case SOURCES -> MentorCount.TEAM_GUIDANCE_INVALID_SOURCES;
-            case UNEARNED -> MentorCount.TEAM_GUIDANCE_INVALID_UNEARNED;
-            case NOTHING_TO_RETIRE -> MentorCount.TEAM_GUIDANCE_INVALID_NOTHING_TO_RETIRE;
         };
     }
 
@@ -353,8 +250,7 @@ public class TeamSealHandler implements TeamReviewWork {
     }
 
     /**
-     * Commits a post. A source of it that stopped standing after the commit's basis check rolls that commit back, the
-     * guidance that it wrote included. The attempt then ends with a changed basis, so a review's team gets the fixed
+     * Commits a post. A source of it that stopped standing after the commit's basis check rolls that commit back. The attempt then ends with a changed basis, so a review's team gets the fixed
      * line, and no later claim meets the same refusal.
      */
     static CommitResult commitStanding(MentorTeamAttempts attempts, TeamAttemptLease lease, Outcome outcome) {
@@ -380,12 +276,7 @@ public class TeamSealHandler implements TeamReviewWork {
         };
     }
 
-    /**
-     * A team review records its advice and its post; it has no work comment and no contact. The advice is {@code
-     * NOT_RUN} here: a silent read made no model call, and the commit of a written post replaces it with what became of
-     * the reply's guidance changes. Calls whose replies all failed their check record {@code ANSWER_INVALID} for both,
-     * since no guidance change could be read, or {@code OUTPUT_LIMIT} when the output limit cut the last one.
-     */
+    /** A team review writes only its post. */
     private static ReviewDecision decision(ReviewOutcome post) {
         return new ReviewDecision(ReviewOutcome.NOT_RUN, post);
     }

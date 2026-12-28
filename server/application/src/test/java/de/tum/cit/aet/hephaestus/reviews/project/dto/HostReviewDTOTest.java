@@ -65,7 +65,8 @@ class HostReviewDTOTest {
                 null,
                 RECORDED,
                 List.of(new TeamReviewObservations.Problem(UUID.randomUUID(), severity, null)),
-                List.of());
+                List.of(),
+                null);
 
         assertThatThrownBy(() -> HostReviewObservationDTO.from(observation, Map.of()))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -96,7 +97,8 @@ class HostReviewDTOTest {
                         List.of(
                                 new TeamReviewObservations.Anchor(VERSION, SNAPSHOT, "1:2"),
                                 new TeamReviewObservations.Anchor(VERSION, SNAPSHOT, "1:3"),
-                                new TeamReviewObservations.Anchor(VERSION, null, "1:4")))),
+                                new TeamReviewObservations.Anchor(VERSION, null, "1:4")),
+                        "Hidden layers were not read.")),
                 null);
 
         var review = HostReviewDTO.from(page, Map.of(new ElementRef(SNAPSHOT, "1:2"), "Who returns the mugs"));
@@ -126,7 +128,8 @@ class HostReviewDTOTest {
                                         new HostObservationCitationDTO(
                                                 VERSION, SNAPSHOT, "1:2", "Who returns the mugs"),
                                         new HostObservationCitationDTO(VERSION, SNAPSHOT, "1:3", null),
-                                        new HostObservationCitationDTO(VERSION, null, "1:4", null))))));
+                                        new HostObservationCitationDTO(VERSION, null, "1:4", null)),
+                                "Hidden layers were not read."))));
     }
 
     /**

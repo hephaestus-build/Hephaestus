@@ -101,7 +101,6 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     private TeamProjectRows rows;
     private Workspace course;
     private long workspace;
-    private long practice;
     private long student;
     private long admin;
     private UUID team;
@@ -116,7 +115,6 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         var scenario = data.scenario();
         course = scenario.workspace();
         workspace = Objects.requireNonNull(course.getId());
-        practice = Objects.requireNonNull(scenario.practice().getId());
         rows.teamMentoring(workspace, true);
         student = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
                 .getId());
@@ -160,29 +158,6 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
         assertRefused(submitting);
         assertThat(rows.versionStates(workspace, board)).isEmpty();
-    }
-
-    @Test
-    void shouldKeepADecisionThatCameBeforeTheRemoval() throws Exception {
-        UUID version = rows.version(workspace, board, 1, student, "30 days");
-        var held = hold(() -> decide(version));
-
-        removeBeside(held);
-
-        assertThat(decisions()).isOne();
-        assertThat(rows.versionStates(workspace, board)).containsExactly("WITHDRAWN");
-    }
-
-    @Test
-    void shouldRefuseADecisionThatComesAfterTheRemoval() throws Exception {
-        UUID version = rows.version(workspace, board, 1, student, "30 days");
-        var held = hold(() -> teamProjects.remove(workspace, team));
-
-        var deciding = CompletableFuture.runAsync(() -> decide(version));
-        held.commitAfter(deciding, () -> assertThat(deciding).isNotDone());
-
-        assertRefused(deciding);
-        assertThat(decisions()).isZero();
     }
 
     @Test
@@ -819,25 +794,5 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     private static void assertRefused(CompletableFuture<?> write) {
         assertThatThrownBy(() -> write.get(20, TimeUnit.SECONDS))
                 .hasCauseInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    private void decide(UUID version) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_decision(id, workspace_id, team_id, root_id, version_id, practice_id,"
-                        + " problem_identity, state, decided_by, decided_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, 'key:a', 'OPEN', ?, now())",
-                id,
-                workspace,
-                team,
-                id,
-                version,
-                practice,
-                student);
-    }
-
-    private long decisions() {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT count(*) FROM team_decision WHERE team_id = ?", Long.class, team));
     }
 }
