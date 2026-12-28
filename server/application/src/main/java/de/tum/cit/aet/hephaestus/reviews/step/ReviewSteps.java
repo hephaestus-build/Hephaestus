@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.CallRow;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Claim;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.OpenJob;
@@ -24,7 +25,10 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.State;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,6 +60,7 @@ class ReviewSteps {
     private final AttemptCopyReceipts receipts;
     private final PracticeVersions practices;
     private final JsonMapper json;
+    private final MeterRegistry meters;
     private final TransactionTemplate writes;
 
     ReviewSteps(
@@ -67,6 +72,7 @@ class ReviewSteps {
             AttemptCopyReceipts receipts,
             PracticeVersions practices,
             JsonMapper json,
+            MeterRegistry meters,
             PlatformTransactionManager manager) {
         this.steps = steps;
         this.runs = runs;
@@ -76,6 +82,7 @@ class ReviewSteps {
         this.receipts = receipts;
         this.practices = practices;
         this.json = json;
+        this.meters = meters;
         writes = new TransactionTemplate(manager);
         writes.setTimeout(5);
     }
@@ -97,7 +104,8 @@ class ReviewSteps {
     record Finish(@Nullable FailureReason reason, ObjectNode content) {}
 
     Begun begin(AgentRunFence fence, Begin call) {
-        return held(fence, job -> {
+        var interrupted = new ArrayList<String>(1);
+        var begun = held(fence, job -> {
             long workspace = fence.workspaceId();
             var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
             steps.lockJournal(workspace, job.getId());
@@ -140,6 +148,7 @@ class ReviewSteps {
                 }
                 if (fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch())
                     return new Begun(found.getId(), null);
+                if (State.RUNNING.name().equals(found.getStatus())) interrupted.add(found.getKind());
             } else if (steps.countCalls(workspace, job.getId()) >= STANDARD.calls()) {
                 throw refused(FailureReason.LIMIT.name());
             }
@@ -162,17 +171,20 @@ class ReviewSteps {
                     bounded(workspace, job.getId(), id, text));
             return new Begun(id, null);
         });
+        interrupted.forEach(kind -> measuredEnd(kind, "interrupted", null));
+        return begun;
     }
 
     void end(AgentRunFence fence, UUID id, Finish end) {
-        held(fence, job -> {
+        var kind = held(fence, job -> {
             steps.lockJournal(fence.workspaceId(), job.getId());
             var row = lock(fence, job, id);
             var content = content(row);
             var update = end.content();
             if (!State.RUNNING.name().equals(row.getStatus())) {
                 if (update.properties().stream()
-                        .allMatch(field -> field.getValue().equals(content.get(field.getKey())))) return true;
+                        .allMatch(field -> field.getValue().equals(content.get(field.getKey()))))
+                    return Optional.<String>empty();
                 if (!content.path("rechecking").asBoolean())
                     throw refused("The call already ended with a different value.");
                 content.remove(List.of("answer", "failure", "refused", "searched", "rechecking"));
@@ -185,8 +197,9 @@ class ReviewSteps {
                     state.name(),
                     end.reason() == null ? null : end.reason().name(),
                     bounded(fence.workspaceId(), job.getId(), id, content));
-            return true;
+            return Optional.of(row.getKind());
         });
+        kind.ifPresent(value -> measuredEnd(value, end.reason() == null ? "succeeded" : "failed", end.reason()));
     }
 
     void log(AgentRunFence fence, UUID id, JsonNode lines) {
@@ -206,6 +219,18 @@ class ReviewSteps {
             }
             return true;
         });
+    }
+
+    private void measuredEnd(String kind, String state, @Nullable FailureReason reason) {
+        meters.counter(
+                        PracticeMetrics.REVIEW_STEPS_ENDED,
+                        "kind",
+                        kind.toLowerCase(Locale.ROOT),
+                        "status",
+                        state,
+                        "reason",
+                        PracticeMetrics.constantLabel(reason == null ? null : reason.name()))
+                .increment();
     }
 
     private String bounded(long workspaceId, UUID jobId, UUID id, ObjectNode content) {

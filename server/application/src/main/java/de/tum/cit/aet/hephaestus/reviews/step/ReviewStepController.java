@@ -12,6 +12,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -39,6 +42,10 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnAgentRuntime
 @ConditionalOnBooleanProperty(RuntimeRole.AGENT_ENABLED_PROPERTY)
 @Profile("!specs & !cds-training")
+@ApiResponse(
+        responseCode = "422",
+        description = "The call or its contents do not fit the review journal",
+        content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
 @RequiredArgsConstructor
 public class ReviewStepController {
     private static final int REFUSED_BYTES = 512 * 1024;
