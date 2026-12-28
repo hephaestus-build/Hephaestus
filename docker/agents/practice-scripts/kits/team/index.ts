@@ -255,11 +255,11 @@ export async function readBoard(
 		parsed.data,
 		parsed.data.elements.map((element) => ({
 			...element,
-			mine: false,
+
 			evidence: {
 				path: pathOf(parsed.data.text),
 				line: element.firstLine,
-				added: false,
+
 				quote: lines.slice(element.firstLine - 1, element.lastLine).join("\n"),
 			},
 		})),

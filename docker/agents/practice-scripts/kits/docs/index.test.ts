@@ -28,24 +28,29 @@ void test("document records preserve native metadata and bigint ids", () => {
 
 void test("the docs kit gives each captured line its evidence", async () => {
 	let body: string | null = null;
-	const document = createWork("docs.document", "Deploy safely", null, {
-		primary: null,
-		item: metadata,
-		diff: null,
-		markChange: () => undefined,
-		mark: () => undefined,
-		record: async () => (body === null ? null : { path: "context/document.md", text: body }),
-		file: async () => null,
-		grep: async () => [],
-		parts: async () => [],
-	}).as("docs.document");
+	const document = createWork(
+		"docs.document",
+		"Deploy safely",
+		{},
+		{
+			primary: null,
+			item: metadata,
+			diff: null,
+			markChange: () => undefined,
+			mark: () => undefined,
+			record: async () => (body === null ? null : { path: "context/document.md", text: body }),
+			file: async () => null,
+			grep: async () => [],
+			parts: async () => [],
+		},
+	).as("docs.document");
 	assert.equal(await document.body(), null);
 	body = "# Release\nRun the checks first.";
 	const lines = await document.body();
 	assert.deepEqual(lines?.[1]?.evidence, {
 		path: "context/document.md",
 		line: 2,
-		added: false,
+
 		quote: "Run the checks first.",
 	});
 });
