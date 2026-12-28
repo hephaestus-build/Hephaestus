@@ -530,7 +530,7 @@ An account that you create after the restore sees no banner.
 9. From a recovery operator's address, sign in as an instance admin.
    Verify authenticated reads and encrypted values.
    If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.
-   Open **Instance settings** and check that **Silent mode** shows **On**.
+   Open **Instance administration → Overview** and check that **Silent mode** shows **On**.
    On **Sends held after a restore**, select **Refresh**.
    The hold can already have ended.
    If silent mode is off or you cannot find the hold, stop the servers, close egress and repeat step 7.
@@ -572,7 +572,7 @@ An account that you create after the restore sees no banner.
     WHERE state = 'FAILED' AND failure_code = 'EXTERNAL_COPIES_REQUIRE_REMOVAL';
     ```
 
-    Open each one at `/admin/person-data?requestId=<id>`, and select **Resume erasure…**.
+    Open each one at `/admin/people/requests?requestId=<id>`, and select **Resume erasure…**.
     A request that lists a copy outside Hephaestus needs [Remove feedback from a provider](./remove-feedback-from-a-provider) first.
     A request that lists a copy with an unresolved provider write needs [its delivery check](./person-data-requests#a-feedback-copy-has-an-unresolved-provider-write) first.
 14. Resume reconciliation only after its release and apply mode match the recovered deployment.

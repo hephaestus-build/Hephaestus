@@ -70,7 +70,7 @@ Replace these names if your release uses other names.
 
 At its next start, the server creates the GitLab sign-in provider if it does not exist.
 After that, the server ignores the client ID and secret of the chart.
-Change them under **Instance administration → Sign-in providers**, as [Login provider secrets](./secret-custody#login-provider-secrets) describes.
+Change them under **Instance administration → Settings → Sign-in**, as [Login provider secrets](./secret-custody#login-provider-secrets) describes.
 
 ## Email addresses
 
@@ -176,7 +176,7 @@ Hephaestus withholds feedback from practices that require the whole discussion.
 
 1. Set `config.gitlab.enabled` to `false` in `site.yaml`.
 2. Apply `site.yaml`.
-3. Open **Instance administration → Sign-in providers**.
+3. Open **Instance administration → Settings → Sign-in**.
 4. Turn off the GitLab provider. The confirmation shows [how many accounts sign in only with it](./instance-admin#sign-in-providers).
 5. Select **Disable provider**.
 
@@ -188,7 +188,7 @@ Their synced work stays.
 `config.gitlab.oauthBaseUrl` names the one GitLab instance of the install.
 The GitLab instance must be at the root of its host. The server does not start with a URL that has a path, such as `https://example.com/gitlab`.
 Hephaestus reads every GitLab project, member, and event from that instance, and it refuses a workspace on another instance.
-An instance admin can add a sign-in provider for another GitLab instance under **Instance administration → Sign-in providers**.
+An instance admin can add a sign-in provider for another GitLab instance under **Instance administration → Settings → Sign-in**.
 That provider allows sign-in only, not workspaces.
 
 For two GitLab instances, run one install for each instance, each with its own release name, database, and host.
@@ -264,7 +264,7 @@ Otherwise:
 The next check registers a new webhook.
 
 If you disconnect GitLab before the replacement, the old webhook can stay in GitLab.
-It shows as a block under **Instance administration → Provider resource cleanup**. Delete it in GitLab, then release its block.
+It shows as a block under **Instance administration → Workspaces → Access to services**. Delete it in GitLab, then release its block.
 
 ## GitLab without group webhooks
 
@@ -305,7 +305,7 @@ Hephaestus manages project webhooks as it manages the group webhook:
 A workspace removal sends the webhook removals, and then revokes the token under the conditions below. It does this for up to 30 seconds before it erases the token from Hephaestus.
 GitLab can fail to confirm a removal in that time, for example when it is unreachable or the group has many projects.
 If GitLab does not answer a webhook removal in that time, Hephaestus does not revoke the token.
-Each webhook or token that is left then shows as a block under **Instance administration → Provider resource cleanup**.
+Each webhook or token that is left then shows as a block under **Instance administration → Workspaces → Access to services**.
 To remove such a webhook:
 
 1. In GitLab, open the group, or each project that the workspace monitored, then **Settings → Webhooks**.

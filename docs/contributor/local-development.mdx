@@ -423,7 +423,7 @@ providers permit sign-in and identity linking. They do not permit syncing anothe
 
 App-level admin is the `APP_ADMIN` role on the `account` table, with authority `app_admin` in the JWT.
 `admin` is the per-workspace role name, which instance tokens exclude.
-An existing admin manages this role from the `/admin/users` UI.
+An existing admin manages this role from the `/admin/people` page.
 
 Before first boot, list the first admin in `HEPHAESTUS_AUTH_BOOTSTRAP_ADMINS`, for example `github:@you`.
 Promotion runs on their first login.

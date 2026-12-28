@@ -59,7 +59,7 @@ Use [If migration fails](./upgrade#if-migration-fails).
    Wait for an active run to finish.
 3. Verify the target's [signed release assets](./release-image-lock#independent-verification) and [chart](./kubernetes#verify-the-release-chart).
    Record the current chart, profile, site values and replica counts.
-   Open **Instance administration → Instance settings** and record the state of **Silent mode**.
+   Open **Instance administration → Overview** and record the state of **Silent mode**.
    [Turn on silent mode](./silent-deployment#undo) if it is off.
 4. Stop every role.
    Do phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the source release.
@@ -164,7 +164,7 @@ The migration entry of a stopped change can give its own rollback notes.
 ## Check that it worked
 
 1. Check the log of the migration Job and the readiness of the server.
-2. Open **Instance administration → Overview** and read **Configuration readiness**.
+2. Open **Instance administration → Settings** and read **Configuration readiness**.
 3. Resolve each item under **Action required**.
 4. Verify an authenticated read through the public gateway.
 5. Check that both legal pages are your own, as [Publish the legal pages](./legal-pages#check-that-it-worked) describes.

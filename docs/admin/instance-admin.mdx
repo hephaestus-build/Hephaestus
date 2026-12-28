@@ -308,7 +308,7 @@ A stale settings view cannot turn off a newer silent mode setting.
 If you turn silent mode off, Hephaestus does not replay feedback withheld while it was on.
 After a deployment with silent mode on, follow [Prove silence, then turn off silent mode](./silent-deployment).
 
-1. Open **Instance administration → Instance settings** to inspect or change silent mode.
+1. Open **Instance administration → Overview** to inspect or change silent mode.
 2. Before you turn it off, read the current state.
    To turn it off, you must have signed in recently. To turn it on, you need no recent sign-in.
    If your account must verify with a passkey, turning silent mode off needs a verification from the last 5 minutes.
@@ -331,7 +331,7 @@ Reads and feedback continue.
 Every signed-in person reads who runs the server under **User settings → Who runs this server**.
 They can read it before they join a workspace.
 
-1. Open **Instance administration → Instance settings**.
+1. Open **Instance administration → Settings**.
 2. Under **Who runs this server**, fill in the fields:
    - **Name**: the organization or person who runs the server.
    - **Statement address**: an `http` or `https` page that explains how you run it.
@@ -377,7 +377,7 @@ While [changes at the providers are stopped](#public-address), no removal is sen
 
 1. Check at the provider that the old resource is gone and its removal is complete.
    A timeout, a `202` answer, or a missing resource alone does not prove it. GitHub answers `202` when it accepts an uninstall.
-2. Open **Instance administration → Provider resource cleanup**, or the integration page of the workspace.
+2. Open **Instance administration → Workspaces → Access to services**, or the integration page of the workspace.
 3. Select **Confirm removal** for the exact resource.
 4. Select **I confirmed that the old resource is gone and its removal is complete.**
 5. Select **Release block**.
@@ -385,7 +385,7 @@ While [changes at the providers are stopped](#public-address), no removal is sen
 If the block belongs to a connection, the audit log of each workspace that used the resource records the release.
 Releasing does not restore erased work. Start the connection again afterwards.
 For Slack, release a waiting token removal before the block of its bot user.
-A block stays under **Instance administration → Provider resource cleanup** after its connection or workspace is deleted.
+A block stays under **Instance administration → Workspaces → Access to services** after its connection or workspace is deleted.
 
 ## Call the API
 
@@ -491,7 +491,7 @@ The check cannot find a provider account that is older than the stored identity,
 
 1. Before people can sign in to the rebuilt provider, give it a host name that Hephaestus did not use before.
    Do not use the old host name again.
-2. Open **Instance administration → Sign-in providers**.
+2. Open **Instance administration → Settings → Sign-in**.
 3. Add a sign-in provider with the new address and a new registration ID.
 4. Disable the old sign-in provider.
 5. Tell people that their first sign-in at the rebuilt provider creates a new account.

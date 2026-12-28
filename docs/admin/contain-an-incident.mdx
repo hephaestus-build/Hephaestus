@@ -19,7 +19,7 @@ Each switch stops one kind of work:
 
 | Switch | What it stops | What continues |
 | --- | --- | --- |
-| Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries, GitLab token rotation, and the revocation of a GitLab token after a disconnect. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
+| Silent mode, in **Instance administration → Overview** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries, GitLab token rotation, and the revocation of a GitLab token after a disconnect. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
 | A budget of $0, or a connection turned off | Model calls that the budget pays for or that go through the connection, also the calls of running reviews | Sync, provider writes, and other budgets and connections |
 | `sandbox.enabled: false` | Practice reviews and conversation turns. The chart sets `AGENT_ENABLED` from this value. | The API, sync and provider deliveries |
 | `sandbox.conversationTurns: 0` | New conversation turns | Practice reviews |
@@ -32,7 +32,7 @@ Silent mode holds back GitLab token rotation and the email that warns of an expi
 
 ## Stop external writes
 
-1. Open **Instance administration → Instance settings**.
+1. Open **Instance administration → Overview**.
 2. Select **Turn on silent mode…**.
 3. Enter the incident reference as the reason.
 4. Select **Turn on silent mode**.
@@ -52,7 +52,7 @@ A script can turn on silent mode with `PATCH /api/admin/settings/silent-mode` an
 A budget stops the model calls of one workspace.
 The model proxy also refuses the next call of a review that already runs.
 
-1. For the shared models of a workspace, open **Instance administration → AI usage**.
+1. For the shared models of a workspace, open **Instance administration → AI models → Usage and budget**.
    In the row of the workspace, select **Choose budget** or **Change budget**, and set the budget to $0.
 2. For a workspace that uses its own provider, a workspace admin sets the provider cap to $0.
    The cap is under **AI usage → Choose provider cap** or **Change provider cap** in the workspace administration.
@@ -137,9 +137,9 @@ Record the action in your incident record.
 
 ## Check that it worked
 
-1. Open **Instance administration → Instance settings**.
+1. Open **Instance administration → Overview**.
    The **Silent mode** card shows **On**.
-2. If you set a budget of $0, open **Instance administration → AI usage**.
+2. If you set a budget of $0, open **Instance administration → AI models → Usage and budget**.
    The row of the workspace shows **Paused**.
 3. If you stopped reviews, run `kubectl --namespace <sandbox namespace> get pods`.
    The command lists no Pod.
@@ -151,7 +151,7 @@ Record the action in your incident record.
 ## Undo
 
 1. Before you turn off silent mode, fix the cause and check that the next review gives correct feedback.
-2. Open **Instance administration → Instance settings**.
+2. Open **Instance administration → Overview**.
 3. Select **Turn off silent mode…**.
 4. Enter `turn off`.
 5. Select **Turn off silent mode**.
