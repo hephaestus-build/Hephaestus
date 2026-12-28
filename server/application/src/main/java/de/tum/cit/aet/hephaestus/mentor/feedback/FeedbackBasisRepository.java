@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
@@ -105,13 +106,14 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
     // allowance.
     @Query(value = """
         SELECT f.id AS feedbackId, f.destination AS destination, b.result_id AS resultId,
-          COALESCE(jsonb_array_length(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') > 0, true)
+          COALESCE(jsonb_array_length(v.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') > 0, true)
             AS delivering
         FROM feedback f JOIN text_source b ON b.feedback_id=f.id AND b.workspace_id=f.workspace_id
-          JOIN review r ON r.id=f.review_id AND r.workspace_id=f.workspace_id
+          JOIN review v ON v.id=f.review_id AND v.workspace_id=f.workspace_id
+          JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
         WHERE f.workspace_id=:workspaceId AND f.review_id=:reviewId AND f.person_account_id=:developerId
           AND f.destination IN ('PRACTICE_PAGE','CONVERSATION') AND b.result_id IN (:resultIds)
-        """, nativeQuery = true)
+          AND\s""" + BoardAudience.RESULT, nativeQuery = true)
     List<PrivateDecisionRow> findPrivateDecisions(
             @Param("workspaceId") long workspaceId,
             @Param("reviewId") UUID reviewId,
