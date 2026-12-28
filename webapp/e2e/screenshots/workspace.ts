@@ -18,6 +18,7 @@ import type {
 	ModelAssignment,
 	OffsetPageDtoReviewFeedback,
 	PracticeGroupStanding,
+	PracticeItemTypeOption,
 	PracticePageFeedback,
 	PracticeProfileOverview,
 	PracticeProposal,
@@ -37,12 +38,25 @@ import {
 import { releaseProposal } from "@/areas/practices/admin/practices/fixtures";
 import { buildFeedbackModeFixture } from "@/areas/practices/admin/practices/practice-feedback-mode/fixtures";
 import type { Wire } from "@/lib/dates";
+import { ITEM_KIND, itemKindLabel } from "@/lib/item-kinds";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
-import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import {
+	catalogOrigin,
+	mockPracticeDefinitionOptions,
+	MOCK_SOURCE_CONTRACT,
+} from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 
-import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
+import {
+	NOW,
+	WORKSPACE,
+	daysAgo,
+	minutesAgo,
+	seminarCourse,
+	story,
+	studioCourse,
+} from "#screenshot-story";
 
 const { alex } = story.people;
 const { retries, paging, metrics, cache } = story.work;
@@ -511,7 +525,7 @@ const feedbackModes = buildFeedbackModeFixture({
 	})),
 });
 
-export const catalog = {
+const catalog = {
 	groups: groups.map(({ slug, name }, position) =>
 		catalogGroup({ slug, name, position, description: null, icon: null, color: null }),
 	),
@@ -525,6 +539,83 @@ export const catalog = {
 			}),
 		),
 	),
+};
+
+const coursePractices = [...studioCourse.practices, ...seminarCourse.practices];
+const courseGroups = [
+	...new Map(coursePractices.map(({ group }) => [group.slug, group])).values(),
+].filter(({ slug }) => !catalog.groups.some((group) => group.slug === slug));
+const studioKind = {
+	kind: ITEM_KIND.teamBoard,
+	label: itemKindLabel(ITEM_KIND.teamBoard, 1),
+	events: [],
+	aboutRoles: [],
+	readSources: [
+		{
+			source: "team.work.elements",
+			label: "Submitted board",
+			needs: ["REQUIRED", "COMPLETE", "OPTIONAL"],
+			citation: { side: "FORBIDDEN", commit: "FORBIDDEN" },
+		},
+	],
+	reviewOnStateDimensions: [],
+	scanSupported: false,
+	feedbackOnWork: false,
+	scanItemKinds: [],
+	applicabilityClauses: [],
+	applicabilitySources: [],
+} satisfies PracticeItemTypeOption;
+
+const extendedCatalog = {
+	groups: [
+		...catalog.groups,
+		...courseGroups.map(({ slug, name }, index) =>
+			catalogGroup({
+				slug,
+				name,
+				position: catalog.groups.length + index,
+				description: null,
+				icon: null,
+				color: null,
+			}),
+		),
+	],
+	practices: [
+		...catalog.practices,
+		...coursePractices.map((practice, position) => {
+			const isTeamBoard = practice.itemKind === studioKind.kind;
+			return catalogPractice({
+				slug: practice.slug,
+				kind: practice.itemKind,
+				groupSlug: practice.group.slug,
+				position,
+				definition: catalogPracticeDefinition({
+					name: practice.name,
+					criteria: practice.name,
+					guidance: {
+						whyItMatters: null,
+						whatGoodLooksLike: null,
+						goingWell: null,
+						guide: null,
+						visual: null,
+					},
+					about: isTeamBoard ? null : "AUTHOR",
+					reviewOn: { events: isTeamBoard ? [] : ["docs.document.updated"], state: {} },
+					reads: {
+						contract: MOCK_SOURCE_CONTRACT,
+						sources: [
+							{
+								source: isTeamBoard ? "team.work.elements" : "docs.document.core",
+								need: "REQUIRED",
+							},
+						],
+					},
+					reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
+					lineNotes: false,
+				}),
+			});
+		}),
+	],
 };
 
 const setupPractices = feedbackModes.practices.map((practice) => {
@@ -610,9 +701,14 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get("*/admin/settings/silent-mode", () =>
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),
-	http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
+	http.get("*/admin/practice-catalog", () =>
+		HttpResponse.json(instanceAdmin ? extendedCatalog : catalog),
+	),
 	http.get("*/admin/practice-catalog/definition-options", () =>
-		HttpResponse.json(mockPracticeDefinitionOptions),
+		HttpResponse.json({
+			...mockPracticeDefinitionOptions,
+			itemTypes: [...mockPracticeDefinitionOptions.itemTypes, studioKind],
+		}),
 	),
 	http.get(`${ws}/practices/definition-options`, () =>
 		HttpResponse.json(mockPracticeDefinitionOptions),
