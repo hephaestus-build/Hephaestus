@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
@@ -144,8 +145,16 @@ class WorkspaceOverviewService {
         return new WorkspaceOverviewDTO.OverviewReviewState(
                 features.practicesEnabled() && features.eventReviewsEnabled(),
                 features.practicesEnabled() && features.requestReviewsEnabled(),
-                !sources.setupOpen(workspace.id()),
+                hasWorkSource(workspace.id()),
                 faults);
+    }
+
+    private boolean hasWorkSource(long workspaceId) {
+        return !sources.setupOpen(workspaceId)
+                || connectionCatalog.catalog(workspaceId).stream()
+                        .anyMatch(entry -> entry.kind().family() != IntegrationFamily.SCM
+                                && entry.connectionState() == ConnectionState.ACTIVE
+                                && entry.problem() == null);
     }
 
     private WorkspaceOverviewDTO.OverviewFeedbackState feedback(long workspaceId) {
