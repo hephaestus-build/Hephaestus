@@ -1,19 +1,19 @@
-import { z } from "zod";
+import type { z } from "zod";
 
-import { runtime } from "./runtime.ts";
+import type { Result } from "./result.ts";
+import { runtime, labels } from "./runtime.ts";
 import type {
 	AgentOptions,
 	Person,
 	Budget,
 	WorkflowInput,
-	Check,
 	Parallel,
 	Practice,
 	Work,
 } from "./workflow.ts";
 
 export { ROLES, SOURCES } from "./workflow.ts";
-export { batches, decideEach } from "./helpers.ts";
+export { agent, batches, decideEach, perPerson } from "./helpers.ts";
 export { z } from "zod";
 export { evidence, problem, result, SEVERITIES } from "./result.ts";
 export type { Evidence, Problem, Result } from "./result.ts";
@@ -21,22 +21,6 @@ export type { Evidence, Problem, Result } from "./result.ts";
 export type * from "./workflow.ts";
 export type { WorkFile, WorkLine, WorkMatch, WorkViews, WithEvidence } from "./work.ts";
 
-export function agent<S extends z.ZodType>(
-	prompt: string,
-	options: AgentOptions & { schema: S; check?: Check<z.output<S>> },
-): Promise<z.output<S>>;
-export function agent(prompt: string, options?: AgentOptions): Promise<string>;
-export async function agent(
-	prompt: string,
-	options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
-) {
-	try {
-		return await runtime().agent(prompt, options);
-	} catch (error) {
-		if (error instanceof Error && options?.label) labels.set(error, options.label);
-		throw error;
-	}
-}
 type CallOptions = Pick<AgentOptions, "label" | "phase">;
 export function workflow<S extends z.ZodType>(
 	name: string,
@@ -47,7 +31,7 @@ export function workflow(
 	name: string,
 	input?: WorkflowInput,
 	options?: CallOptions,
-): Promise<import("./result.ts").Result[]>;
+): Promise<Result[]>;
 export async function workflow(
 	name: string,
 	input?: WorkflowInput,
@@ -56,7 +40,9 @@ export async function workflow(
 	try {
 		return await runtime().workflow(name, input, options);
 	} catch (error) {
-		if (error instanceof Error) labels.set(error, options?.label ?? name);
+		if (error instanceof Error) {
+			labels.set(error, options?.label ?? name);
+		}
 		throw error;
 	}
 }
@@ -79,7 +65,6 @@ export const budget: Budget = {
 	remaining: () => runtime().budget.remaining(),
 };
 
-const labels = new WeakMap<Error, string>();
 export const parallel: Parallel = async (thunks) =>
 	Promise.all(
 		thunks.map(async (run, index) => {

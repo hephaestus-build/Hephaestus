@@ -12,6 +12,7 @@ import {
 	AwayError,
 	type Server,
 } from "./work/practice-scripts/host/contract.ts";
+import { answered, begun, evidence } from "./work/practice-scripts/host/input.ts";
 
 export const AWAY_MS = 120_000;
 
@@ -24,30 +25,6 @@ export function reviewRedactor(headers: RunContext["gateway"]["headers"]) {
 }
 
 const problem = z.object({ detail: z.string() });
-const answered = z.object({
-	value: z.json(),
-	searched: z.array(z.string()).optional(),
-	tokens: z.int().nonnegative(),
-});
-const begun = z.object({ id: z.string().min(1), answer: answered.optional() });
-const evidence = z.array(
-	z.union([
-		z.object({
-			place: z.object({
-				path: z.string(),
-				quote: z.string(),
-				source: z.string(),
-				line: z.number().int().positive(),
-				endLine: z.number().int().positive(),
-				label: z.string().optional(),
-				removed: z.literal(true).optional(),
-				added: z.boolean(),
-			}),
-		}),
-		z.object({ refused: z.string() }),
-	]),
-);
-
 export function reviewServer(
 	{ assignment, gateway, signal }: RunContext,
 	transport: typeof fetch = globalThis.fetch,
@@ -132,19 +109,13 @@ export function reviewServer(
 		log: async (id, lines) => {
 			await write("PUT", `calls/${encodeURIComponent(id)}/log`, lines);
 		},
-		evidence: async (practice, values) => {
-			const response = await request("POST", "evidence", { practice, values });
+		evidence: async (call, values) => {
+			const response = await request("POST", "evidence", { call, values });
 			const places = evidence.parse(response.data);
 			if (places.length !== values.length) {
 				throw new Error("The review server returned the wrong number of evidence checks");
 			}
 			return places;
-		},
-		check: async (practice, result, searched) => {
-			const answer = await request("POST", "results/check", { practice, result, searched });
-			return answer.status === 422
-				? (answer.detail ?? "The review server refused the result")
-				: undefined;
 		},
 		save: async (practice, end) => {
 			await write("PUT", `results/${encodeURIComponent(practice)}`, end);

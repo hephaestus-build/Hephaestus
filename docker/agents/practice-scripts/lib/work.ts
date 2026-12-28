@@ -154,11 +154,10 @@ function atElement(element: Board["elements"][number], evidence: Evidence) {
 }
 
 function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
-	function lookup(key: unknown) {
-		if ((typeof key === "string" || typeof key === "number") && Object.hasOwn(people, key))
-			return people[key];
-		return undefined;
-	}
+	const lookup = (key: unknown) =>
+		(typeof key === "string" || typeof key === "number") && Object.hasOwn(people, key)
+			? people[key]
+			: undefined;
 	const by = (id: unknown, login: unknown) => lookup(id) ?? lookup(login);
 	function primary() {
 		if (port.primary === null) {
@@ -231,10 +230,10 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	}
 	const { file } = port;
 	const grep = async (pattern: RegExp) => port.grep(pattern.source, pattern.flags);
-	function patchAuthor() {
+	const patchAuthor = (() => {
 		const author = z.object({ author_id: z.unknown(), author: z.unknown() }).safeParse(port.item);
 		return author.success ? by(author.data.author_id, author.data.author) : undefined;
-	}
+	})();
 	const pr = {
 		get record() {
 			const value = record(pullRequestRecordSchema, "author", "author_id");
@@ -256,8 +255,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 					return null;
 				}
 
-				const author = patchAuthor();
-				return paths.map((path) => ({ ...path, by: author }));
+				return paths.map((path) => ({ ...path, by: patchAuthor }));
 			},
 			files(rule?: (path: string) => boolean) {
 				if (port.diff === null) {
@@ -276,7 +274,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 								{
 									number,
 									text,
-									by: patchAuthor(),
+									by: patchAuthor,
 									evidence: {
 										path,
 										line: number,

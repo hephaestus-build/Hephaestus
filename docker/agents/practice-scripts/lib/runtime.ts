@@ -5,7 +5,11 @@ import type { AgentOptions, Budget, WorkflowInput, Check, Part, Work } from "./w
 interface Runtime {
 	agent: (
 		prompt: string,
-		options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
+		options?: AgentOptions & {
+			data?: z.output<ReturnType<typeof z.json>>;
+			schema?: z.ZodType;
+			check?: Check<never>;
+		},
 	) => Promise<unknown>;
 	workflow: (
 		name: string,
@@ -16,17 +20,14 @@ interface Runtime {
 	save: (results: readonly Result[]) => Promise<void>;
 	dataBytes: number;
 	workBytes: (part: Part) => number;
-
 	log: (message: string) => void;
 	budget: Budget;
 	work: Work;
 }
 
+export const labels = new WeakMap<Error, string>();
 let bound: Runtime | undefined;
 export function bindWorkflow(value: Runtime): void {
-	if (bound !== undefined) {
-		throw new Error("The workflow already has a runtime.");
-	}
 	bound = value;
 }
 

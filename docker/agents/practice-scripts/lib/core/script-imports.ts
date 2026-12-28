@@ -39,7 +39,6 @@ export function guardWorkflowImports(
 	code: Readonly<Record<string, string>>,
 	root: boolean,
 	entry: string,
-	run = false,
 ): void {
 	const files = new Map(Object.entries(code).map(([file, text]) => [WORKFLOW + file, text]));
 	// The hook that is registered last runs first, so this one sees only what the guard lets through.
@@ -71,14 +70,13 @@ export function guardWorkflowImports(
 		const url = new URL(specifier, parentURL).href;
 		const namespace = nested.exec(parentURL.slice(own.length))?.[0] ?? "";
 		return (
-			!run &&
 			url.startsWith(own + namespace) &&
 			!url.startsWith(`${own}${namespace}workflows/`) &&
 			files.has(url) &&
 			url.endsWith(".ts")
 		);
 	};
-	const entries = run ? new Map<string, string>() : new Map(publicEntries());
+	const entries = new Map(publicEntries());
 	if (!root) {
 		entries.delete(`${PACKAGE_NAME}/review`);
 	}

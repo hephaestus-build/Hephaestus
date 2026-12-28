@@ -22,7 +22,7 @@ import {
 } from "../lib/core/script-run.ts";
 import { errorWith, workflowFailure } from "../lib/core/workflow-failure.ts";
 import type { Json, Meta } from "../lib/workflow.ts";
-import { AttemptEndedError, AwayError } from "./contract.ts";
+import { AttemptEndedError, AwayError, type Failure } from "./contract.ts";
 
 export const endsAttempt = (error: unknown) =>
 	error instanceof AttemptEndedError || error instanceof AwayError;
@@ -36,18 +36,15 @@ export interface ProgramRequest {
 	request: Request;
 	at?: string;
 	meta: Meta;
-	practiceMeta: Meta;
 	check: (answer: Json, normalized?: boolean) => Promise<AnswerCheck>;
-	session?: string;
-	branch?: string;
 	signal: AbortSignal;
 }
 
 interface ProgramActions {
 	signal: AbortSignal;
 	mark: (path: string) => void;
-	log: (line: string, session?: string) => void;
-	markListed: () => void;
+	log: (line: string, failure?: Failure) => void;
+	meters: Set<(tokens: number) => void>;
 	markChange: (paths: readonly string[]) => void;
 	request: (request: ProgramRequest) => Promise<unknown>;
 	stop: (error: AttemptEndedError | AwayError) => void;
@@ -56,7 +53,7 @@ interface ProgramActions {
 export async function runProgram(job: WorkflowJob, actions: ProgramActions): Promise<Json> {
 	actions.signal.throwIfAborted();
 	const process = forkedProgram({
-		execArgv: programFlags(readableRoots([]), job.run === true),
+		execArgv: programFlags(readableRoots([])),
 		timeoutMs: 0,
 	});
 	const closed = Promise.withResolvers<ProcessClose>();
@@ -94,7 +91,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 		}
 	};
 	watchIdle();
-	const memoryLimit = job.run === true ? 256 * 1024 * 1024 : PROGRAM_MEMORY;
+	const memoryLimit = PROGRAM_MEMORY;
 	let sample: ReturnType<typeof setTimeout> | undefined;
 	async function watchMemory() {
 		const resident = await process.residentBytes();
@@ -130,7 +127,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 		message: Extract<ReturnType<typeof workflowMessageSchema.parse>, { kind: "request" }>,
 		declared: Meta,
 	) {
-		const { id, request, at: place, session, branch } = message;
+		const { id, request, at: place } = message;
 		active.add(id);
 		watchIdle();
 		try {
@@ -138,10 +135,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 				id,
 				request,
 				at: place,
-				meta: message.meta ?? declared,
-				practiceMeta: declared,
-				session,
-				branch,
+				meta: declared,
 				signal,
 				check: async (answer, normalized = false) => {
 					signal.throwIfAborted();
@@ -163,10 +157,8 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 			process.send({ kind: "reply", id, value });
 		} catch (error) {
 			const failure = workflowFailure(error, place);
-			if (endsAttempt(error) || (job.root && request.op === "save")) {
+			if (endsAttempt(error)) {
 				fail(error);
-			} else if (!job.root && failure.reason === "LIMIT") {
-				fail(errorWith(failure));
 			} else if (!signal.aborted) {
 				process.send({ kind: "rejected", id, failure });
 			}
@@ -228,16 +220,12 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 					actions.mark(message.path);
 					break;
 				}
-				case "change-listed": {
-					actions.markListed();
-					break;
-				}
 				case "change-read": {
 					actions.markChange(message.paths);
 					break;
 				}
 				case "log": {
-					actions.log(message.text, message.session);
+					actions.log(message.text, message.failure);
 					break;
 				}
 				case "result": {
@@ -265,7 +253,14 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	} catch (error) {
 		fail(error);
 	}
+	const meter = (tokens: number) => {
+		if (process.connected && !ended) {
+			process.send({ kind: "spent", tokens });
+		}
+	};
+	actions.meters.add(meter);
 	const [outcome] = await Promise.allSettled([done.promise] as const);
+	actions.meters.delete(meter);
 	abort[Symbol.dispose]();
 	clearTimeout(idle);
 	clearTimeout(sample);

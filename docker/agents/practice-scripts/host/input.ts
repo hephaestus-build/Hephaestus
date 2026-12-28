@@ -1,7 +1,8 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { z } from "zod";
+import { CHANGES } from "../lib/result.ts";
 
-import { SOURCES, type Json } from "../lib/workflow.ts";
+import { ROLES, SOURCES, type Json } from "../lib/workflow.ts";
 import type { ReviewInput } from "./contract.ts";
 
 const text = z.string().min(1);
@@ -22,6 +23,7 @@ const workflowPackage = z
 		"The package needs a workflow.ts entry.",
 	);
 
+const person = z.strictObject({ id: text, name: text, roles: z.array(z.enum(ROLES)) });
 const input = z.strictObject({
 	kind: text,
 	name: text,
@@ -33,13 +35,13 @@ const input = z.strictObject({
 			key: text,
 			name: text,
 			text,
-			person: z.strictObject({ name: text, role: text }).nullable(),
+			people: z.array(person),
 			workflow: name,
-			identities: z.array(text),
-			budget: z.int().nonnegative().nullable(),
 			sources: z.array(z.strictObject({ kind: z.enum(SOURCES), required: z.boolean() })),
 		}),
 	),
+	people: z.array(person.extend({ identities: z.array(text) })),
+	budget: z.int().nonnegative().nullable(),
 	workflows: z.record(name, workflowPackage),
 	review: workflowPackage,
 	deadline: z.int().positive(),
@@ -74,3 +76,51 @@ type Exact<A, B> = [A, Fields<A>] extends [B, Fields<B>]
 export const reviewInputSchema: Exact<z.output<typeof input>, Mutable<ReviewInput>> extends true
 	? typeof input
 	: never = input;
+
+export const answered = z.object({
+	did: z
+		.array(
+			z.object({
+				at: z.int(),
+				tool: z.string(),
+				on: z.string(),
+				failed: z.literal(true).optional(),
+			}),
+		)
+		.optional(),
+	facts: z
+		.object({
+			read: z.array(
+				z.object({
+					source: z.enum(SOURCES),
+					read: z.int().nonnegative(),
+					of: z.int().nonnegative(),
+					missed: z.array(z.string()).optional(),
+				}),
+			),
+			agents: z.object({ asked: z.int().nonnegative(), failed: z.int().nonnegative() }),
+			notCaptured: z.array(z.string()),
+		})
+		.optional(),
+	value: z.json(),
+	tokens: z.int().nonnegative(),
+});
+export const begun = z.object({ id: z.string().min(1), answer: answered.optional() });
+export const evidence = z.array(
+	z.union([
+		z.object({
+			place: z.object({
+				path: z.string(),
+				quote: z.string(),
+				source: z.enum(SOURCES),
+				line: z.number().int().positive(),
+				endLine: z.number().int().positive(),
+				label: z.string().optional(),
+				change: z.enum(CHANGES).optional(),
+				by: z.string().optional(),
+				call: z.string().optional(),
+			}),
+		}),
+		z.object({ refused: z.string() }),
+	]),
+);
