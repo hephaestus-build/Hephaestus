@@ -36,7 +36,34 @@ const work = [
 	}),
 ];
 
-const practices = [story.feedback.verify, story.feedback.tests];
+const practices = [
+	{
+		...story.feedback.verify,
+		practice: {
+			...story.feedback.verify.practice,
+			slug: "review-ready-work-state-how-to-verify-the-change",
+		},
+		group: {
+			slug: "review-ready-work",
+			name: "Packaging work for review",
+			color: "blue",
+			icon: "PackageCheck",
+		},
+	},
+	{
+		...story.feedback.tests,
+		practice: {
+			...story.feedback.tests.practice,
+			slug: "testing-discipline-include-tests-with-the-change",
+		},
+		group: {
+			slug: "testing-discipline",
+			name: "Testing your changes",
+			color: "amber",
+			icon: "TestTube",
+		},
+	},
+] as const;
 
 function outcomes(results: readonly Pick<ReviewResult, "outcome">[]): ReviewResultCounts {
 	return {
@@ -129,7 +156,7 @@ const problems: Wire<ReviewProblem>[] = results.flatMap((result) =>
 		currentness: result.currentness,
 		endLine: null,
 		evidenceHidden: false,
-		group: null,
+		group: practices.find(({ practice }) => practice.slug === result.practiceSlug)?.group ?? null,
 		id,
 		item: result.item,
 		markedIncorrectAt: null,
@@ -181,9 +208,16 @@ function reviewList(query: URLSearchParams) {
 function reviewScope(query: URLSearchParams) {
 	const reviewIds = new Set(reviewList(query).map(({ id }) => id));
 	const practiceSlugs = query.getAll("practiceSlug");
+	const groupSlugs = query.getAll("groupSlug");
+	const groupPracticeSlugs = new Set<string>(
+		practices
+			.filter(({ group }) => groupSlugs.includes(group.slug))
+			.map(({ practice }) => practice.slug),
+	);
 	const includes = (row: { reviewId: string; practiceSlug: string }) =>
 		reviewIds.has(row.reviewId) &&
-		(practiceSlugs.length === 0 || practiceSlugs.includes(row.practiceSlug));
+		(practiceSlugs.length === 0 || practiceSlugs.includes(row.practiceSlug)) &&
+		(groupSlugs.length === 0 || groupPracticeSlugs.has(row.practiceSlug));
 	return { results: results.filter(includes), problems: problems.filter(includes) };
 }
 
@@ -279,14 +313,31 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		}),
 		http.get(`${list}/results`, ({ request }) => {
 			const query = new URL(request.url).searchParams;
+			const selectedOutcomes = query.getAll("outcome");
 			return canAdminister
-				? HttpResponse.json(pageOf(reviewScope(query).results, query))
+				? HttpResponse.json(
+						pageOf(
+							reviewScope(query).results.filter(
+								({ outcome }) =>
+									selectedOutcomes.length === 0 || selectedOutcomes.includes(outcome),
+							),
+							query,
+						),
+					)
 				: new HttpResponse(null, { status: 403 });
 		}),
 		http.get(`${list}/problems`, ({ request }) => {
 			const query = new URL(request.url).searchParams;
+			const severities = query.getAll("severity");
 			return canAdminister
-				? HttpResponse.json(pageOf(reviewScope(query).problems, query))
+				? HttpResponse.json(
+						pageOf(
+							reviewScope(query).problems.filter(
+								({ severity }) => severities.length === 0 || severities.includes(severity),
+							),
+							query,
+						),
+					)
 				: new HttpResponse(null, { status: 403 });
 		}),
 		http.get(`${list}/overview`, ({ request }) => {
@@ -308,10 +359,10 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				practices:
 					rows.length === 0
 						? []
-						: practices.map(({ practice }) => ({
+						: practices.map(({ practice, group }) => ({
 								practiceName: practice.name,
 								practiceSlug: practice.slug,
-								group: null,
+								group,
 								feedback: null,
 								results: outcomes(
 									scoped.results.filter(({ practiceSlug }) => practiceSlug === practice.slug),
