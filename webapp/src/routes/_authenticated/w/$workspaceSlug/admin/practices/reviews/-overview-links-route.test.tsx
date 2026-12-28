@@ -127,6 +127,33 @@ function holdAllTimeOverview() {
 	return overview.resolve;
 }
 
+function serveMentoring() {
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/feedback/delivery-summary", () =>
+			HttpResponse.json({
+				current: {
+					from: "2026-10-12T00:00:00Z",
+					to: "2026-10-19T00:00:00Z",
+					stages: [],
+					withholdingReasons: [],
+				},
+				previous: {
+					from: "2026-10-05T00:00:00Z",
+					to: "2026-10-12T00:00:00Z",
+					stages: [],
+					withholdingReasons: [],
+				},
+				openFailures: [],
+				postedByDay: [],
+				publicOutcomes: [],
+			}),
+		),
+		http.get("*/workspaces/acme/practices/reviews/feedback/comments", () =>
+			HttpResponse.json({ content: [], size: 25, page: 0, totalElements: 0, totalPages: 0 }),
+		),
+	);
+}
+
 it("waits for the selected range's overview before showing its feedback reasons", async () => {
 	const finishOverview = holdAllTimeOverview();
 	const { queryClient } = renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
@@ -157,6 +184,7 @@ it("waits for the selected range's overview before showing its feedback reasons"
 describe("the overview's figures open the lists filtered to them", () => {
 	it("opens the Feedback table filtered to a Feedback tile count over the range, and back", async () => {
 		serveAttention();
+		serveMentoring();
 		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
 
 		const legend = await screen.findByRole(
@@ -188,6 +216,7 @@ describe("the overview's figures open the lists filtered to them", () => {
 
 	it("opens all time with no first day, and its figures' lists with no date filter", async () => {
 		const { overviewReads } = serveAttention();
+		serveMentoring();
 		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?range=all`);
 
 		const allTime = await screen.findByRole("radio", { name: "All time" }, ROUTE_RENDER_WAIT);
