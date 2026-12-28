@@ -57,8 +57,9 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         var rows = store.export(selection, frozenScope);
+        if (store.store().equals("review_item")) return reviewItems(rows, selection, frozenScope);
         String ownerTable = switch (store.store()) {
-            case "result", "problem", "result_mark", "review_item" -> "result";
+            case "result", "problem", "result_mark" -> "result";
             case "feedback",
                     "feedback_basis",
                     "feedback_response",
@@ -78,12 +79,50 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
                 .map(row -> {
                     var reference = row.path(ownerColumn);
                     boolean own = reference.isString() && owned.contains(UUID.fromString(reference.asString()));
-                    if (own) return row;
-                    var metadata = mapper.createObjectNode();
-                    keys.forEach(key -> metadata.set(key, row.path(key)));
-                    return metadata;
+                    return own ? row : metadata(row, keys);
                 })
                 .toList();
+    }
+
+    private JsonNode metadata(JsonNode row, Set<String> keys) {
+        var metadata = mapper.createObjectNode();
+        keys.forEach(key -> metadata.set(key, row.path(key)));
+        return metadata;
+    }
+
+    /** A person sees an item in full only when each of its results is about them, because its detail is of all. */
+    private List<JsonNode> reviewItems(List<JsonNode> rows, PersonDataSelection selection, PersonScope scope) {
+        if (rows.isEmpty()) return rows;
+        var keys = selection.rows().getFirst().columns().keySet();
+        var owned = Set.copyOf(jdbc.query(
+                "SELECT r.review_id,r.practice_id,r.item_id FROM result r"
+                        + " JOIN jsonb_populate_recordset(NULL::review_item,CAST(:rows AS jsonb)) t"
+                        + " USING(workspace_id,review_id,practice_id,item_id)"
+                        + " GROUP BY r.workspace_id,r.review_id,r.practice_id,r.item_id"
+                        + " HAVING bool_and(coalesce(r.person_account_id=:account,false)"
+                        + " OR r.review_id=ANY(:privateReviews))",
+                Map.of(
+                        "rows",
+                        mapper.writeValueAsString(
+                                rows.stream().map(row -> metadata(row, keys)).toList()),
+                        "account",
+                        Objects.requireNonNullElse(scope.accountId(), -1L),
+                        "privateReviews",
+                        new SqlArrayValue("uuid", bindings.privateReviews(scope).toArray())),
+                (row, index) -> new ItemKey(
+                        Objects.requireNonNull(row.getObject(1, UUID.class)), row.getLong(2), row.getLong(3))));
+        return rows.stream()
+                .map(row -> owned.contains(ItemKey.of(row)) ? row : metadata(row, keys))
+                .toList();
+    }
+
+    private record ItemKey(UUID review, long practice, long item) {
+        static ItemKey of(JsonNode row) {
+            return new ItemKey(
+                    UUID.fromString(row.path("review_id").asString()),
+                    row.path("practice_id").asLong(),
+                    row.path("item_id").asLong());
+        }
     }
 
     private Set<UUID> ownedReferences(
