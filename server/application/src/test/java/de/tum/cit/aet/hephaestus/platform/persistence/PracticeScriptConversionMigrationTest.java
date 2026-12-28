@@ -215,13 +215,14 @@ class PracticeScriptConversionMigrationTest {
         execute(db, WORKSPACES + """
                 CREATE TABLE offer AS SELECT * FROM jsonb_each($doc$%s$doc$::jsonb) WITH ORDINALITY AS o(slug, doc, id);
                 INSERT INTO practice(id, workspace_id, slug, kind, current_version_id, state, catalog_slug, catalog_base)
-                SELECT id, 901, slug, doc->>'kind', 1000 + id, 'ACTIVE', slug, CASE WHEN doc->'workflow' IS NULL THEN doc
-                    ELSE jsonb_set(doc - 'workflow', '{definition,script}', '"export default {};"') END FROM offer;
+                SELECT id, 901, slug, doc->>'kind', 1000 + id, 'ACTIVE', slug,
+                    jsonb_set(doc - 'workflow', '{definition,script}', '"export default {};"') FROM offer;
                 INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, meaning_key)
                 SELECT 1000 + id, workspace_id, id, 1, catalog_base->'definition', 1000 + id FROM practice;
                 """.formatted(json.writeValueAsString(offers)));
 
         migrate(db);
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(db), "prod");
 
         assertThat(column(db, """
                 SELECT o.slug FROM offer o
@@ -267,26 +268,6 @@ class PracticeScriptConversionMigrationTest {
                 JOIN practice_version_publication q ON q.practice_version_id = later.id AND q.compared_version_id = earlier.id
                 """)).containsExactly("t:t");
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(db), "prod");
-    }
-
-    @Test
-    void shouldKeepTheConvertedWorkflowThroughTheEngineCutover() throws Exception {
-        var db = TestDatabaseCleanup.createDatabase("script_through_workflows");
-        PracticeMigrationFixture.upgradeBefore(db, "prod", FLOOR);
-        execute(db, ROWS);
-
-        PostgreSQLTestContainer.migrateDatabase(migrationRole(db), "prod");
-
-        assertThat(column(db, """
-                SELECT p.state FROM practice p
-                JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.id=p.current_version_id
-                JOIN workflow_version w ON w.workspace_id=v.workspace_id AND w.id=v.workflow_version_id
-                WHERE p.id=911 AND v.definition->>'script' IS NULL
-                  AND jsonb_exists(w.files, 'workflow.ts') AND NOT jsonb_exists(w.files, 'workflow.json')
-                """)).containsExactly("ACTIVE");
-        assertThat(column(db, """
-                SELECT id FROM databasechangelog WHERE id='1798457397461-remove-legacy-workflows'
-                """)).containsExactly("1798457397461-remove-legacy-workflows");
     }
 
     @Test

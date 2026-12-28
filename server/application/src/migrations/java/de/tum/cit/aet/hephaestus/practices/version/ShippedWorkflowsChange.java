@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import java.sql.SQLException;
+import java.util.Map;
 import liquibase.change.custom.CustomTaskChange;
 import liquibase.database.Database;
 import liquibase.database.jvm.JdbcConnection;
@@ -83,11 +84,15 @@ public final class ShippedWorkflowsChange implements CustomTaskChange, CustomPre
                 .getUnderlyingConnection()
                 .prepareStatement(
                         "INSERT INTO public.shipped_workflow (slug, digest, files) VALUES (?, ?, ?::jsonb)")) {
-            for (var shipped : ShippedPractices.workflows().entrySet()) {
-                insert.setString(1, shipped.getKey());
-                insert.setString(
-                        2, new FolderWorkflow(shipped.getKey(), shipped.getKey(), shipped.getValue()).digest());
-                insert.setString(3, json.writeValueAsString(shipped.getValue()));
+            var packages = ShippedPractices.workflows();
+            for (var folder : ShippedPractices.folders().keySet()) {
+                String slug = folder.substring(folder.indexOf('/') + 1);
+                // The conversion stops a practice that has no package here. A practice that now uses the default
+                // workflow gets a package with an old manifest, and the change that removes those packages follows.
+                var files = packages.getOrDefault(slug, Map.of("workflow.ts", "", "workflow.json", "{}"));
+                insert.setString(1, slug);
+                insert.setString(2, new FolderWorkflow(slug, slug, files).digest());
+                insert.setString(3, json.writeValueAsString(files));
                 insert.addBatch();
             }
             insert.executeBatch();

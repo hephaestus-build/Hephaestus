@@ -85,7 +85,7 @@ public interface ReviewItemCopiedIdentityRepository extends JpaRepository<Review
                 c.providerType, c.providerOrigin, c.subject, c.teamId, c.onlyNamed)
             FROM ReviewItemCopiedIdentity c JOIN ReviewItem m ON m.workspaceId = c.workspaceId
               AND m.reviewId = c.reviewId AND m.practiceId = c.practiceId AND m.itemId = c.itemId
-            WHERE c.workspaceId = :workspaceId AND m.resultId IS NOT NULL
+            WHERE c.workspaceId = :workspaceId AND m.state = de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItemState.JUDGED
             """)
     List<PersonCopyIdentity> findPeopleOfResults(@Param("workspaceId") long workspaceId);
 }

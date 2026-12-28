@@ -41,7 +41,7 @@ class ReviewPeopleMigrationTest {
             UPDATE review_item SET state='JUDGED',result_id='00000000-0000-0000-0000-000000978021',
                 detail='{"developerId":978003}' WHERE workspace_id=978001 AND state='LISTED';
             """);
-        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(changelog, 3));
+        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(changelog, 4));
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT m.state || '|' || m.reason || '|' || p.status || '|' || p.reason
             FROM review_item m JOIN review_practice p USING(workspace_id,review_id,practice_id)
