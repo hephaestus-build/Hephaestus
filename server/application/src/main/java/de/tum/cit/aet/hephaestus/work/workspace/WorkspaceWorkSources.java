@@ -13,12 +13,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.work.spi.CollectionReadiness;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceSetupDTO.WorkSourceDTO;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.SourceState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
@@ -44,7 +42,7 @@ public class WorkspaceWorkSources {
     private final WorkspaceQueries workspaces;
     private final DocumentServers documents;
     private final Optional<DocumentRequests> requests;
-    private final OutlineCollectionRepository collections;
+    private final CollectionReadiness collections;
     private final MessageTeams teams;
     private final MessageRequests messages;
     private final List<ConnectionSyncStateProvider> states;
@@ -86,7 +84,7 @@ public class WorkspaceWorkSources {
     }
 
     private WorkSourceDTO repositories(long id, ActiveConnection connection, boolean running) {
-        var all = scope.modes(id).orElseThrow().repositories() == ReviewScopeMode.ALL;
+        var all = scope.modes(id).orElseThrow().allRepositories();
         var targets = all
                 ? Set.<Long>of()
                 : workspaces.reviewRepositoryTargets(id).stream()
@@ -115,10 +113,7 @@ public class WorkspaceWorkSources {
     }
 
     private WorkSourceDTO collections(DocumentServer server, boolean running) {
-        var selected =
-                collections.findByWorkspaceIdAndConnectionId(server.workspaceId(), server.connectionId()).stream()
-                        .filter(OutlineCollection::isEnabled)
-                        .toList();
+        var selection = collections.forConnection(server.workspaceId(), server.connectionId());
         boolean usable = running
                 && readableToken(server.workspaceId(), documents.kind())
                 && requests.filter(reader -> reader.findActive(server.workspaceId())
@@ -126,10 +121,14 @@ public class WorkspaceWorkSources {
                                 .filter(reader::isCurrent)
                                 .isPresent())
                         .isPresent();
-        boolean read = selected.stream().anyMatch(row -> row.getDocumentsSyncedAt() != null);
-        boolean failed = selected.stream().anyMatch(row -> row.getLastSyncError() != null);
         return new WorkSourceDTO(
-                documents.kind(), true, usable, !selected.isEmpty(), read, failed || !usable, usable && read);
+                documents.kind(),
+                true,
+                usable,
+                selection.selected(),
+                selection.firstRead(),
+                selection.failed() || !usable,
+                usable && selection.firstRead());
     }
 
     private WorkSourceDTO channels(MessageTeam team, boolean running) {

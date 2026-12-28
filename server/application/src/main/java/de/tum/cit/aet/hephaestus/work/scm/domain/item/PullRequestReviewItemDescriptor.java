@@ -26,12 +26,9 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
     @Override
     public WorkWords words() {
         return new WorkWords(
-                new Words("pull or merge request review", "pull or merge request reviews"), new Words("file", "files"));
-    }
-
-    @Override
-    public String displayName() {
-        return "Pull or merge request review";
+                "Pull or merge request review",
+                new Words("pull or merge request review", "pull or merge request reviews"),
+                new Words("file", "files"));
     }
 
     @Override

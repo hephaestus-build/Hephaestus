@@ -31,7 +31,7 @@ class MemberWorkSources {
     private final IdentityProviderLookup providers;
 
     /** Only vocabulary crosses this boundary. A link to the same team does not grant access to any item. */
-    Set<IntegrationKind> visible(long workspaceId, long accountId) {
+    public Set<IntegrationKind> visible(long workspaceId, long accountId) {
         var kinds = EnumSet.noneOf(IntegrationKind.class);
         scm.findActive(workspaceId)
                 .filter(source -> !access.confirmedFor(workspaceId, accountId).isEmpty())
@@ -49,7 +49,8 @@ class MemberWorkSources {
                         || team.isBlank()) continue;
                 if (links.stream().anyMatch(link -> {
                     var provider = byId.get(link.providerId());
-                    return IntegrationKind.of(provider.type()) == connection.kind()
+                    return provider != null
+                            && IntegrationKind.of(provider.type()) == connection.kind()
                             && ScmOrigin.same(provider.serverUrl(), connection.serverUrl())
                             && team.equals(link.providerTeamId());
                 })) kinds.add(connection.kind());

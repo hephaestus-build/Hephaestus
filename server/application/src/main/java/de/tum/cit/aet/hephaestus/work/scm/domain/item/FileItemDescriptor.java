@@ -22,12 +22,7 @@ public class FileItemDescriptor implements ItemDescriptor {
 
     @Override
     public WorkWords words() {
-        return new WorkWords(new Words("file", "files"), new Words("line", "lines"));
-    }
-
-    @Override
-    public String displayName() {
-        return "File";
+        return new WorkWords("File", new Words("file", "files"), new Words("line", "lines"));
     }
 
     @Override

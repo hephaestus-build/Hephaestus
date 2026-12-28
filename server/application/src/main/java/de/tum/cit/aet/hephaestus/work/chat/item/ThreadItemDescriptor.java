@@ -32,12 +32,7 @@ public class ThreadItemDescriptor implements ItemDescriptor {
 
     @Override
     public WorkWords words() {
-        return new WorkWords(new Words("thread", "threads"), new Words("message", "messages"));
-    }
-
-    @Override
-    public String displayName() {
-        return "Conversation thread";
+        return new WorkWords("Conversation thread", new Words("thread", "threads"), new Words("message", "messages"));
     }
 
     @Override

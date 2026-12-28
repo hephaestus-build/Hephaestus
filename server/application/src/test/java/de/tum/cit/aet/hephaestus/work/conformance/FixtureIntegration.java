@@ -93,12 +93,7 @@ final class FixtureIntegration {
 
             @Override
             public WorkWords words() {
-                return new WorkWords(new Words("widget", "widgets"), new Words("section", "sections"));
-            }
-
-            @Override
-            public String displayName() {
-                return "Widget";
+                return new WorkWords("Widget", new Words("widget", "widgets"), new Words("section", "sections"));
             }
 
             @Override

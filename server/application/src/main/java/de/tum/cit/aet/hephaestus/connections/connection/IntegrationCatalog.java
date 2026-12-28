@@ -33,7 +33,8 @@ public class IntegrationCatalog {
     }
 
     ConnectableTool.@Nullable ScopeWordsDTO scope(IntegrationKind kind) {
-        return connectable.get(kind).scope();
+        var tool = connectable.get(kind);
+        return tool == null ? null : tool.scope();
     }
 
     /**

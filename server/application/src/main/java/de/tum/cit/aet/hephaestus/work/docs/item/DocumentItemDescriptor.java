@@ -28,12 +28,7 @@ public class DocumentItemDescriptor implements ItemDescriptor {
 
     @Override
     public WorkWords words() {
-        return new WorkWords(new Words("document", "documents"), new Words("section", "sections"));
-    }
-
-    @Override
-    public String displayName() {
-        return "Document";
+        return new WorkWords("Document", new Words("document", "documents"), new Words("section", "sections"));
     }
 
     @Override

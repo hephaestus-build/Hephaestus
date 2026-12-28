@@ -46,7 +46,11 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         when(catalog.version()).thenReturn(new SourceContractVersion("3.2.0"));
         when(catalog.sources()).thenReturn(List.of());
         when(descriptor.kind()).thenReturn(new ItemKind("scm.pull_request"));
-        when(descriptor.displayName()).thenReturn("Pull request");
+        when(descriptor.words())
+                .thenReturn(new ItemDescriptor.WorkWords(
+                        "Pull request",
+                        new ItemDescriptor.Words("pull request", "pull requests"),
+                        new ItemDescriptor.Words("line", "lines")));
         when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         when(descriptor.events()).thenReturn(List.of(event));
         when(descriptor.reviewCapabilities())

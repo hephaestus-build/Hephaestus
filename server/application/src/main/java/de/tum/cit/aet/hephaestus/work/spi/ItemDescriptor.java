@@ -7,11 +7,13 @@ import java.util.Set;
 public interface ItemDescriptor {
     ItemKind kind();
 
-    String displayName();
-
     WorkWords words();
 
-    record WorkWords(Words name, Words part) {}
+    record WorkWords(String displayName, Words name, Words part) {
+        public WorkWords {
+            if (displayName.isBlank()) throw new IllegalArgumentException("Work needs a display name");
+        }
+    }
 
     record Words(String one, String many) {
         public Words {
