@@ -63,10 +63,6 @@ BEGIN
     IF (SELECT v.definition #>> '{reads,contract}' FROM practice_version v WHERE v.id = 979802) <> '3.1.0' THEN
         RAISE EXCEPTION 'The practice for a pull request got another contract';
     END IF;
-    IF (SELECT array_agg(concat_ws('/', id, status, payload IS NULL) ORDER BY id) FROM account_export
-        WHERE account_id IN (979801, 979802)) IS DISTINCT FROM ARRAY['979801/EXPIRED/t', '979802/EXPIRED/t'] THEN
-        RAISE EXCEPTION 'The upgrade kept a ready export of a removed board';
-    END IF;
     IF NOT (SELECT board_reviews_enabled FROM workspace WHERE id = 979800) THEN
         RAISE EXCEPTION 'The workspace lost its choice about boards';
     END IF;

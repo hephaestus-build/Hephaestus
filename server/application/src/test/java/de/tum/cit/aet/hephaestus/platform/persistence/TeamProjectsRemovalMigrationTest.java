@@ -49,8 +49,14 @@ class TeamProjectsRemovalMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, USED))
                 .as("what the workspace used of AI, also for the deleted reviews")
                 .isEqualTo(used);
-        // The baseline has no such record and no captured board.
-        if (release.equals("baseline")) return;
+        // The second account has a captured board only in the later release.
+        boolean baseline = release.equals("baseline");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT concat_ws('/', id, status, payload IS NULL)
+                FROM account_export WHERE account_id IN (979801, 979802) ORDER BY id
+                """))
+                .containsExactly("979801/EXPIRED/t", baseline ? "979802/READY/f" : "979802/EXPIRED/t");
+        if (baseline) return;
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT e.text FROM conversation c
                 JOIN conversation_entry e ON e.conversation_id = c.id AND e.workspace_id = c.workspace_id
