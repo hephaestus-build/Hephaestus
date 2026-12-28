@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCatalog;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticeDTO;
 import de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticesPurgeContributor;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadService;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.PracticeReleaseService;
@@ -47,6 +48,7 @@ class WorkspaceOverviewService {
     private final ReviewPracticeQueries practices;
     private final PracticeReleaseService releases;
     private final FeedbackSending sending;
+    private final FeedbackReadService delivery;
     private final ConfigAuditQuery audit;
     private final FeedbackModeRollupService feedbackModes;
     private final ConnectionCatalog connectionCatalog;
@@ -67,6 +69,7 @@ class WorkspaceOverviewService {
                 check("models", () -> models(workspace)),
                 check("integrations", () -> integrations(id)),
                 check("silent_mode", silentMode::isSilentModeEngaged),
+                check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(id)),
                 check("practices", () -> !practices.inUse(id).isEmpty()),
                 check("first_review", () -> reviewHealth.hasFinishedOwnReview(id, reader)),
                 check("practice_updates", () -> releases.list(workspace, false).stream()
@@ -78,7 +81,8 @@ class WorkspaceOverviewService {
         var reviews = check("reviews", () -> reviews(workspace, reader));
         var integrations = check("integrations", () -> integrations(workspace.id()));
         var models = check("models", () -> models(workspace));
-        return (reviews != null && !reviews.faults().isEmpty())
+        return Boolean.TRUE.equals(check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(workspace.id())))
+                || (reviews != null && !reviews.faults().isEmpty())
                 || (integrations != null && !integrations.faults().isEmpty())
                 || (models != null && (models.budgetReached() || models.unpricedUsage()
                         || models.reviewUnavailable() || models.chatUnavailable()));

@@ -15,6 +15,7 @@ public record WorkspaceOverviewDTO(
         @Nullable OverviewModelState models,
         @Nullable OverviewIntegrationState integrations,
         @Nullable Boolean silentMode,
+        @Nullable Boolean commentDeliveryFailed,
         @Nullable Boolean practicesChosen,
         @Nullable Boolean firstReviewAvailable,
         @Nullable Long pendingPracticeUpdates) {
