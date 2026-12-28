@@ -56,8 +56,10 @@ function ReviewsLayoutRoute() {
 	const setSearch = useSearchState();
 	const matchRoute = useMatchRoute();
 	const onOverview =
-		matchRoute({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params: { workspaceSlug } }) !==
-		false;
+		matchRoute({
+			to: "/w/$workspaceSlug/admin/practices/reviews/overview",
+			params: { workspaceSlug },
+		}) !== false;
 	const openOverTrace = (record: RecordRef) => {
 		const [trace, over] = stack;
 		if (trace?.kind !== "trace") {

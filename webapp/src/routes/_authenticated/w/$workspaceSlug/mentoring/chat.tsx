@@ -51,11 +51,9 @@ function ChatRoute() {
 	const slack = catalog.data?.find((entry) => entry.kind === "SLACK");
 	const outline = catalog.data?.find((entry) => entry.kind === "OUTLINE");
 	const scm = catalog.data?.some((entry) => entry.kind === "GITHUB" || entry.kind === "GITLAB");
-	const hasSlack =
-		slack?.connectionState === "ACTIVE" &&
-		slack.credentialsStored &&
-		slack.noActionReason !== "NOT_ENABLED" &&
-		slack.problem === undefined;
+	const slackConnected =
+		slack?.connectionState === "ACTIVE" && slack.noActionReason !== "NOT_ENABLED";
+	const hasSlack = slackConnected && slack.credentialsStored && slack.problem === undefined;
 	const refusedSlack =
 		slack?.problem?.type === "CREDENTIAL_REFUSED" || slack?.problem?.type === "PROVIDER_REFUSED";
 	const withoutSlack = refusedSlack ? "In the app. Slack refused the connection." : "In the app";
@@ -80,6 +78,19 @@ function ChatRoute() {
 	const pausedCollections = hasOutline
 		? (collections.data?.filter((collection) => collection.state === "PAUSED").length ?? 0)
 		: 0;
+	const sourceCounts = [
+		scm === true
+			? `${formatNumber(repositoryCount)} ${repositoryCount === 1 ? "repository" : "repositories"}`
+			: undefined,
+		hasSlack
+			? `${formatNumber(channelCount)} ${channelCount === 1 ? "channel" : "channels"}`
+			: undefined,
+		hasOutline
+			? `${formatNumber(collectionCount)} ${collectionCount === 1 ? "collection" : "collections"}`
+			: undefined,
+	]
+		.filter((source) => source !== undefined)
+		.join(", ");
 
 	return (
 		<MentoringChatPage
@@ -100,7 +111,7 @@ function ChatRoute() {
 					status: "ready" as const,
 					value: hasSlack ? "In the app and in Slack messages" : withoutSlack,
 				})),
-				link: (
+				link: slackConnected && (
 					<InlineLink
 						render={<Link to="/w/$workspaceSlug/admin/integrations/slack" params={path} />}
 					>
@@ -115,8 +126,9 @@ function ChatRoute() {
 								status: "ready",
 								value: (
 									<>
-										{formatNumber(repositoryCount)} repositories, {formatNumber(channelCount)}{" "}
-										channels, {formatNumber(collectionCount)} collections
+										{sourceCounts.length === 0
+											? "No connected sources available to chat"
+											: sourceCounts}
 										{pausedCollections > 0 && ` · ${formatNumber(pausedCollections)} paused`}
 										{collectionCount > 0 && (
 											<span className="block">

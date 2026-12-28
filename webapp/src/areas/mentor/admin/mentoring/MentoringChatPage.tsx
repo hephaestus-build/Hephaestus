@@ -40,7 +40,7 @@ export function MentoringChatPage({ access, where, sources, usage }: MentoringCh
 			...where,
 			title: "Where",
 			icon: MessageSquareIcon,
-			errorTitle: "We could not load Slack availability",
+			errorTitle: "We could not load where people can ask",
 		},
 		{
 			...sources,

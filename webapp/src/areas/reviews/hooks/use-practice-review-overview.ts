@@ -24,7 +24,10 @@ import {
 	type ReviewRange,
 	UTC_DAY_MS,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
-import { ACTIVE_REVIEW_POLL_MS, scopeQuery } from "@/areas/reviews/admin/practice-reviews/review-search";
+import {
+	ACTIVE_REVIEW_POLL_MS,
+	scopeQuery,
+} from "@/areas/reviews/admin/practice-reviews/review-search";
 import type {
 	PreviousReviewPeriodState,
 	ReviewOverviewState,
