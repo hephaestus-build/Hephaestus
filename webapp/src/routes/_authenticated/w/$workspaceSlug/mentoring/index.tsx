@@ -83,9 +83,10 @@ function FeedbackRoute() {
 	const privatePlaces = kinds.filter(
 		(kind) => !kind.feedbackOnWork && kind.kind !== ITEM_KIND.document,
 	);
-	const canPost = kinds.length === 0 || commentKinds.length > 0;
+	const canPost = !definitions.isPending && (kinds.length === 0 || commentKinds.length > 0);
 	const canSendPrivate =
-		kinds.length === 0 || kinds.some((kind) => kind.kind !== ITEM_KIND.document);
+		!definitions.isPending &&
+		(kinds.length === 0 || kinds.some((kind) => kind.kind !== ITEM_KIND.document));
 	const summaryOptions = getMentoringDeliverySummaryOptions({ path });
 	const summary = useQuery({ ...summaryOptions, enabled: readDelivery });
 	const commentsOptions = listMentoringCommentsInfiniteOptions({

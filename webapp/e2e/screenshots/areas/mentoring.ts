@@ -10,6 +10,7 @@ import type {
 	MentoringPlanSummary,
 	ModelAssignment,
 	PracticeDefinitionOptions,
+	PracticeGroup,
 	PracticeSettings,
 	UpdatePracticeSettingsRequest,
 	MentoringComment,
@@ -25,7 +26,8 @@ import {
 import { toUtcDayParam } from "@/lib/date-range-search";
 import type { Wire } from "@/lib/dates";
 import { itemKindLabel } from "@/lib/item-kinds";
-import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
+import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 import {
@@ -397,6 +399,7 @@ function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["r
 	const workspace = workspaceListItem(course.slug, {
 		displayName: course.name,
 		practicesEnabled: true,
+		providerType: undefined,
 	});
 	return [
 		http.get(base, () => HttpResponse.json(workspace)),
@@ -415,6 +418,40 @@ function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["r
 		http.get(`${base}/practice-settings`, () => HttpResponse.json(settings)),
 		http.get(`${base}/feedback-settings`, () => HttpResponse.json(sending)),
 		http.get(`${base}/practices`, () => HttpResponse.json([])),
+		http.get(`${base}/onboarding/me`, () => HttpResponse.json(workspaceOnboarding(course.name))),
+		http.get(`${base}/practice-groups`, () =>
+			HttpResponse.json(
+				course.groups.map(
+					(group, position) =>
+						({
+							...group,
+							id: group.slug,
+							position,
+							createdAt: daysAgo(90),
+							updatedAt: null,
+							description: null,
+							icon: null,
+							shownToPeople: true,
+							catalogOrigin: catalogOrigin(),
+							etag: '"1"',
+						}) satisfies Wire<PracticeGroup>,
+				),
+			),
+		),
+		http.get(`${base}/practices/reviews/feedback`, ({ request }) =>
+			HttpResponse.json(pageOf([], new URL(request.url))),
+		),
+		http.get(`${base}/practices/reviews/feedback/locations`, () => HttpResponse.json([])),
+		http.get(`${base}/practices/reviews/feedback/reasons`, () => HttpResponse.json([])),
+		http.get(`${base}/practices/reviews/tab-counts`, () =>
+			HttpResponse.json({
+				reviews: course.reviews.length,
+				results: course.observations.length,
+				problems: course.observations.filter(({ problem }) => problem !== null).length,
+				feedback: course.feedback.filter(({ destination }) => destination === "ON_WORK").length,
+			}),
+		),
+
 		http.get(`${base}/practices/definition-options`, () =>
 			HttpResponse.json(definitionOptions(course)),
 		),
