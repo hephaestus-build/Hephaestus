@@ -3,8 +3,8 @@ import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { AiChoice } from "@/api/types.gen";
+import environment from "@/environment";
 import { server } from "@/mocks/server";
-import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { nextFrame } from "@/test/async";
 import { installModelContext } from "@/test/model-context";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
@@ -20,17 +20,13 @@ const SWITCH = "Browser assistant";
 /** `currentUser` in the mock fixtures has the id 42. */
 const GRANT_KEY = "hephaestus:browser-assistant:42";
 
-const answered = { features: false, aiChoice: false };
+const answered = { aiChoice: false };
 
 function serve({ pageTools, choice }: { pageTools: boolean; choice: AiChoice | null }) {
-	answered.features = false;
+	environment.pageTools = pageTools;
 	answered.aiChoice = false;
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([])),
-		http.get("*/user/features", () => {
-			answered.features = true;
-			return HttpResponse.json(mockFeatureFlags({ PAGE_TOOLS: pageTools }));
-		}),
 		http.get("*/user/ai-choice", () => {
 			answered.aiChoice = true;
 			return HttpResponse.json({ choice, updatedAt: null });
@@ -42,7 +38,7 @@ function serve({ pageTools, choice }: { pageTools: boolean; choice: AiChoice | n
 async function settingsLoaded() {
 	renderRouteAt("/settings/ai");
 	await screen.findByRole("radio", { name: /^Cloud /u }, ROUTE_RENDER_WAIT);
-	await waitFor(() => expect(answered).toStrictEqual({ features: true, aiChoice: true }));
+	await waitFor(() => expect(answered).toStrictEqual({ aiChoice: true }));
 	await nextFrame();
 }
 

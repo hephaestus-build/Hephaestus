@@ -180,3 +180,8 @@ Delivery and Connections implement the interface `RestoreHold`. If a hold has no
 
 - Amazon S3, [Conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html). `If-None-Match: *` refuses to replace a stored object. This gives decision 4.
 - Amazon S3, [Object Lock](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html). Retention is a bucket or object setting, not a prefix setting. This gives the separate journal bucket of decision 7.
+
+## Update — 2026-12-28: the journal keeps kinds with replay steps
+
+The current journal has no writer or replay step for `EXPERIMENT_WITHDRAWN` or `EXPERIMENT_KEY_DESTROYED`.
+The schema and the recovery manifest no longer accept these two kinds.

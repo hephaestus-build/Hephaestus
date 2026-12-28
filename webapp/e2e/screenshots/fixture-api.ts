@@ -20,6 +20,8 @@ export async function useFixtureApi(
 		deploymentEnvironment: "local",
 		commit: "",
 		browserFaultReports: false,
+		pageExperienceMetrics: false,
+		pageTools: false,
 		publicUsage: false,
 	};
 	const element = `<script type="application/json" id="hephaestus-config">${JSON.stringify(record).replaceAll("<", String.raw`\u003c`)}</script>`;

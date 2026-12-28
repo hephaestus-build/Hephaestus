@@ -1,7 +1,13 @@
 import { z } from "zod";
 
+declare const __DEV_FLAGS__: {
+	browserFaultReports: boolean;
+	pageExperienceMetrics: boolean;
+	pageTools: boolean;
+};
+
 /**
- * The config record that the server writes into `index.html` (ADR 0100; server `core.webapp.WebAppConfig`). The
+ * The config record that the server writes into `index.html` (ADR 0100; server `WebAppIndex`). The
  * development server serves the page without one, so every value has a default for a run on this origin.
  */
 const configRecord = z.object({
@@ -12,6 +18,8 @@ const configRecord = z.object({
 	deploymentEnvironment: z.string(),
 	commit: z.string(),
 	browserFaultReports: z.boolean(),
+	pageExperienceMetrics: z.boolean(),
+	pageTools: z.boolean(),
 	publicUsage: z.boolean(),
 });
 
@@ -22,6 +30,8 @@ function readConfigRecord(): z.infer<typeof configRecord> | undefined {
 }
 
 const record = readConfigRecord();
+// oxlint-disable-next-line unicorn/no-typeof-undefined -- Storybook can load without this Vite define.
+const devFlags = typeof __DEV_FLAGS__ === "undefined" ? undefined : __DEV_FLAGS__;
 
 /** The CSRF double-submit cookie of a deployment, which the `prod` profile requires to be secure. */
 const SECURE_XSRF_COOKIE_NAME = "__Host-XSRF-TOKEN";
@@ -60,8 +70,14 @@ const environment = {
 		commit: record?.commit ?? "",
 	},
 
-	/** The operator's switch for browser fault reports. Anonymous pages read it here, not from the reader's flags. */
-	browserFaultReports: record?.browserFaultReports ?? false,
+	/** The operator's switch for browser fault reports, also available on signed-out pages. */
+	browserFaultReports: record
+		? record.browserFaultReports
+		: (devFlags?.browserFaultReports ?? false),
+	pageExperienceMetrics: record
+		? record.pageExperienceMetrics
+		: (devFlags?.pageExperienceMetrics ?? false),
+	pageTools: record ? record.pageTools : (devFlags?.pageTools ?? false),
 
 	/** Whether Hephaestus in numbers was on when the server wrote this page. */
 	publicUsage: record?.publicUsage ?? false,

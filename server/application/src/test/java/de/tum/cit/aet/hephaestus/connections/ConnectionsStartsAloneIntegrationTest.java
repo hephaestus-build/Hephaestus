@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
-import de.tum.cit.aet.hephaestus.connections.connection.BootstrapPeople;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
@@ -106,7 +105,6 @@ class ConnectionsStartsAloneIntegrationTest {
     private static final Set<String> MODULES = withItsDeclaredModules("connections");
 
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
-            BootstrapPeople.class,
             ConnectedRepositories.class,
             ConversationContextLocks.class,
             GitHubGraphQlModel.class,

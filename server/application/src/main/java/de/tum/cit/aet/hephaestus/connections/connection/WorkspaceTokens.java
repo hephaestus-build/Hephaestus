@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
@@ -12,7 +11,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -91,16 +89,6 @@ class WorkspaceTokens {
                 new ConfirmedToken(connect, confirmed.config(), account.name(), request.token()));
     }
 
-    BootstrapOwner findOwner(Request request) {
-        FirstSourceRules tool = rulesOf(request.tool());
-        return tool.findOwner(tool.serverUrl(request.serverUrl()), request.token(), request.account());
-    }
-
-    Optional<SelectedRepository> findRepository(Request request, String nameWithOwner) {
-        FirstSourceRules tool = rulesOf(request.tool());
-        return tool.findRepository(tool.serverUrl(request.serverUrl()), request.token(), nameWithOwner);
-    }
-
     private FirstSourceRules rulesOf(IntegrationKind tool) {
         FirstSourceRules found = rules.get(tool);
         if (found == null) throw new IllegalArgumentException(tool + " cannot start a workspace");
@@ -108,7 +96,7 @@ class WorkspaceTokens {
     }
 
     /**
-     * @param account the login or path of the account, as the person or the settings of the server name it
+     * @param account the login or path of the account, as the person names it
      * @param accountId the tool's ID of the account, if the person chose the account from a list of the tool. It decides,
      *     because the name can belong to another account since then
      * @param serverUrl the server that the person named, or {@code null} for the usual one of the tool
