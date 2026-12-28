@@ -267,13 +267,14 @@ await test("a copied file tells the panel only the name of the original, until a
 	const copy = { copyOf: "Riverside Loop" };
 	assert.deepEqual(boardOf(), copy);
 	uiEvents.emit("message", { type: "board", key: "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d" });
-	figmaEvents.emit("selectionchange");
+	assert.deepEqual(posted.at(-2), { type: "board" });
+	assert.equal(selectionMessages(), 2);
 	assert.deepEqual(boardOf(), copy);
 	assert.equal(JSON.stringify(posted).includes(boardKey), false);
-	uiEvents.emit("message", { type: "keep-board" });
+	uiEvents.emit("message", { type: "keep-board", seen: "Riverside Loop" });
 	assert.deepEqual(boardOf(), { key: boardKey });
 	const key = "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d";
-	uiEvents.emit("message", { type: "start-board", key });
+	uiEvents.emit("message", { type: "start-board", key, seen: boardKey });
 	assert.deepEqual(boardOf(), { key });
 	figmaEvents.emit("close");
 	await panel;

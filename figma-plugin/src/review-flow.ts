@@ -91,8 +91,11 @@ interface Options {
 	render: (view: ReviewView) => void;
 	/** Gives the open board its key, and answers the key that the board holds, or undefined if Figma refused. */
 	claimBoard: () => Promise<string | undefined>;
-	/** Gives the open board a new key, or keeps its key under the file's name of now. The board is read again then. */
-	markBoard: (as: "fresh" | "renamed") => void;
+	/**
+	 * Gives the open board a new key, or keeps its key under the file's name of now, unless it no longer says what the
+	 * member saw: its key, or the file's old name. The board is read again then.
+	 */
+	markBoard: (as: "fresh" | "renamed", seen: string) => void;
 	/** Hephaestus started a review of work from this node, so the node can offer the way back to the panel. */
 	reviewed: (node: string) => void;
 	/** Reads the member's workspaces again, as the panel does after it connects. */
@@ -382,7 +385,10 @@ export function createReviewFlow({
 	}
 
 	function offered(act: "delete" | "fresh") {
-		if (busy || reviews.length === 0) {
+		// A copy can be stored without a review, when Hephaestus refused the request for one.
+		const has =
+			act === "delete" ? board !== undefined && workspace !== undefined : reviews.length > 0;
+		if (busy || !has) {
 			return "none" as const;
 		}
 		return asked === act ? ("asked" as const) : ("offered" as const);
@@ -655,7 +661,8 @@ export function createReviewFlow({
 		asked = undefined;
 		message = "Sending your board…";
 		emit();
-		const key = board ?? (await claimBoard());
+		const known = board;
+		const key = await claimBoard();
 		if (connection.signal.aborted) {
 			return;
 		}
@@ -665,6 +672,16 @@ export function createReviewFlow({
 		}
 		if (key === undefined) {
 			finish(own, "Figma did not let Hephaestus mark this board, so we sent nothing.");
+			return;
+		}
+		if (known !== undefined && key !== known) {
+			// Another person started the board fresh, and Figma tells the panel nothing about that.
+			busy = false;
+			leaveBoard();
+			board = key;
+			message = NOT_SENT;
+			emit();
+			await watch();
 			return;
 		}
 		board = key;
@@ -837,14 +854,15 @@ export function createReviewFlow({
 
 		/** The member's answer about a file with another name, or the second word on "Start fresh for this board". */
 		answerBoard(as: "fresh" | "renamed") {
-			if (busy || (copyOf === undefined && !(as === "fresh" && asked === "fresh"))) {
+			const seen = copyOf ?? (as === "fresh" && asked === "fresh" ? board : undefined);
+			if (seen === undefined) {
 				return;
 			}
 			asked = undefined;
 			marking = true;
 			message = "";
 			emit();
-			markBoard(as);
+			markBoard(as, seen);
 		},
 
 		/** Deletes what this member sent from the board, with the reviews and the feedback of it. */

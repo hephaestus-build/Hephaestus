@@ -60,10 +60,12 @@ export type UiMessage =
 	| { type: "reviewed"; node: string }
 	/** Gives the open board this key, unless it holds one. The panel makes it: the main thread has no Web Crypto. */
 	| { type: "board"; key: string }
-	/** Gives the open board this key in place of the one it holds. */
-	| { type: "start-board"; key: string }
-	/** The open file has another name now, and it is no copy. */
-	| { type: "keep-board" }
+	/**
+	 * A person's answer about the open board: a new key, or the same key under the file's name of now. `seen` is the key
+	 * or the old name that the panel showed. If the board says something else now, another person was first.
+	 */
+	| { type: "start-board"; key: string; seen: string }
+	| { type: "keep-board"; seen: string }
 	| { type: "remove-relaunch" }
 	| PreviewRequest
 	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
@@ -150,6 +152,18 @@ function parseShow(id: unknown, nodes: unknown): UiMessage | undefined {
  * The panel is a separate frame, so its messages cross a trust boundary: anything that is not exactly a known message is
  * ignored.
  */
+function parseAnswer(value: { type: unknown }, seen: unknown, keys: number): UiMessage | undefined {
+	if (typeof seen !== "string") {
+		return undefined;
+	}
+	if (value.type === "keep-board" && keys === 2) {
+		return { type: "keep-board", seen };
+	}
+	return value.type === "start-board" && keys === 3 && "key" in value && isBoardKey(value.key)
+		? { type: "start-board", key: value.key, seen }
+		: undefined;
+}
+
 export function parseUiMessage(value: unknown): UiMessage | undefined {
 	if (typeof value !== "object" || value === null || !("type" in value)) {
 		return undefined;
@@ -164,8 +178,8 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 	if (value.type === "remove-relaunch") {
 		return keys === 1 ? { type: "remove-relaunch" } : undefined;
 	}
-	if (value.type === "keep-board") {
-		return keys === 1 ? { type: "keep-board" } : undefined;
+	if ("seen" in value) {
+		return parseAnswer(value, value.seen, keys);
 	}
 	return parseRecord(value, keys);
 }
@@ -193,12 +207,12 @@ function parseRecord(value: object, keys: number): UiMessage | undefined {
 	}
 	if (
 		"type" in value &&
-		(value.type === "board" || value.type === "start-board") &&
+		value.type === "board" &&
 		keys === 2 &&
 		"key" in value &&
 		isBoardKey(value.key)
 	) {
-		return { type: value.type, key: value.key };
+		return { type: "board", key: value.key };
 	}
 	return undefined;
 }

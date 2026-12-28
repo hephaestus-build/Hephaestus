@@ -1,12 +1,11 @@
 import { DEFAULT_SIZE, panelSize, parseUiMessage, type MainMessage } from "./messages.ts";
 import {
 	addReviewRelaunch,
+	answerBoard,
 	claimBoardKey,
 	hasReviewRelaunch,
-	keepBoard,
 	readBoard,
 	removeReviewRelaunch,
-	startBoard,
 	TAGGABLE,
 } from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
@@ -225,15 +224,19 @@ export async function openPanel({ relaunch }: { relaunch: boolean }): Promise<vo
 		if (message.type === "board") {
 			const key = claimBoardKey(figma.currentPage, figma.root.name, message.key);
 			send({ type: "board", ...(key === undefined ? {} : { key }) });
+			if (key === undefined) {
+				// The file can have another name since the last selection: then the panel must ask.
+				sendSelection();
+			}
 			return;
 		}
 		if (message.type === "start-board") {
-			startBoard(figma.currentPage, figma.root.name, message.key);
+			answerBoard(figma.currentPage, figma.root.name, message.seen, message.key);
 			sendSelection();
 			return;
 		}
 		if (message.type === "keep-board") {
-			keepBoard(figma.currentPage, figma.root.name);
+			answerBoard(figma.currentPage, figma.root.name, message.seen);
 			sendSelection();
 			return;
 		}

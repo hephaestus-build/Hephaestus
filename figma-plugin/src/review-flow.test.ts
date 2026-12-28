@@ -154,7 +154,7 @@ function setup() {
 	};
 	const reloadWorkspaces = mock.fn();
 	const claimBoard = mock.fn(async (): Promise<string | undefined> => BOARD);
-	const markBoard = mock.fn((_as: "fresh" | "renamed") => {
+	const markBoard = mock.fn((_as: "fresh" | "renamed", _seen: string) => {
 		/* The tests read what it was given. */
 	});
 	const reviewed = mock.fn((_node: string) => {
@@ -326,7 +326,6 @@ await test("a board gets its key with the first submission and keeps it for the 
 	await h.flow.submit();
 	h.flow.setBoard({ key: BOARD });
 	await h.flow.submit();
-	assert.equal(h.claimBoard.mock.callCount(), 1);
 	assert.deepEqual(
 		h.bodies().map(({ sourceKey }) => sourceKey),
 		[BOARD, BOARD],
@@ -693,13 +692,39 @@ await test("the member deletes what they sent only after a second step", async (
 	await h.flow.deleteSent();
 	assert.deepEqual(h.session.deleteBoard.mock.calls[1]?.arguments, [BOARD]);
 	assert.deepEqual(h.flow.view().reviews, []);
-	assert.equal(h.flow.view().deletion, "none");
 	assert.match(h.flow.view().message, /is deleted/u);
+});
+
+await test("a copy that was stored without a review can still be deleted", async () => {
+	const h = setup();
+	await ready(h, [autumn], BOARD);
+	h.session.requestReview.mock.mockImplementationOnce(async () => refused({ status: 503 }));
+	await h.flow.submit();
+	assert.deepEqual(h.flow.view().reviews, []);
+	assert.equal(h.flow.view().deletion, "offered");
+});
+
+await test("a board that another person started fresh gets nothing under its old key", async () => {
+	const h = setup();
+	h.stored.set(`autumn ${BOARD}`, [written]);
+	h.stored.set(`autumn ${OTHER_BOARD}`, [{ ...written, reviewId: "r-2" }]);
+	await ready(h, [autumn], BOARD);
+	h.claimBoard.mock.mockImplementationOnce(async () => OTHER_BOARD);
+	await h.flow.submit();
+	await setImmediate();
+	assert.equal(h.session.submitBoard.mock.callCount(), 0);
+	const view = h.flow.view();
+	assert.match(view.message, /we sent nothing/u);
+	assert.deepEqual(
+		view.reviews.map(({ reviewId }) => reviewId),
+		["r-2"],
+	);
 });
 
 await test("a copied file shows and asks for nothing of the original, and starts with a new key", async () => {
 	const h = setup();
 	h.stored.set(`autumn ${BOARD}`, [written]);
+	h.claimBoard.mock.mockImplementation(async () => OTHER_BOARD);
 	h.flow.setBoard({ copyOf: "Riverside Loop" });
 	h.flow.setWorkspaces([autumn]);
 	await setImmediate();
@@ -713,7 +738,7 @@ await test("a copied file shows and asks for nothing of the original, and starts
 	assert.equal(h.reads(), 0);
 
 	h.flow.answerBoard("fresh");
-	assert.deepEqual(h.markBoard.mock.calls[0]?.arguments, ["fresh"]);
+	assert.deepEqual(h.markBoard.mock.calls[0]?.arguments, ["fresh", "Riverside Loop"]);
 	h.flow.setBoard({ copyOf: "Riverside Loop" });
 	assert.match(h.flow.view().message, /did not let Hephaestus mark this board/u);
 	h.flow.answerBoard("fresh");
@@ -744,7 +769,7 @@ await test("a member starts a board fresh only after a second step", async () =>
 	h.flow.askAgain("fresh");
 	assert.deepEqual([h.flow.view().fresh, h.flow.view().deletion], ["asked", "offered"]);
 	h.flow.answerBoard("fresh");
-	assert.equal(h.markBoard.mock.callCount(), 1);
+	assert.deepEqual(h.markBoard.mock.calls[0]?.arguments, ["fresh", BOARD]);
 	h.flow.setBoard({ key: OTHER_BOARD });
 	assert.deepEqual(h.flow.view().reviews, []);
 });

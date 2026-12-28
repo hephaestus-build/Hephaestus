@@ -77,8 +77,7 @@ function storedBoard(page: Page) {
 	}
 }
 
-/** Gives the page this key in place of any other. If Figma refuses, the page keeps what it holds. */
-export function startBoard(page: Page, fileName: string, key: string) {
+function storeBoard(page: Page, fileName: string, key: string) {
 	try {
 		page.setSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY, `${key} ${page.id} ${fileName}`);
 	} catch {
@@ -86,18 +85,24 @@ export function startBoard(page: Page, fileName: string, key: string) {
 	}
 }
 
-/** The file has another name and is no copy: the page keeps its key under the name of now. */
-export function keepBoard(page: Page, fileName: string) {
+/**
+ * Stores a person's answer about the board: this new key, or without one the key it has, under the file's name of now.
+ * It does so only while the page still says what the person saw: a panel does not hear that another person was first.
+ */
+export function answerBoard(page: Page, fileName: string, seen: string, newKey?: string) {
 	const stored = storedBoard(page);
-	if (stored !== undefined) {
-		startBoard(page, fileName, stored.key);
+	if (
+		stored !== undefined &&
+		seen === (stored.fileName === fileName ? stored.key : stored.fileName)
+	) {
+		storeBoard(page, fileName, newKey ?? stored.key);
 	}
 }
 
 /** Gives the page the key unless it holds one, and answers the key that it gives now: none if Figma refused. */
 export function claimBoardKey(page: Page, fileName: string, key: string): string | undefined {
 	if (readBoard(page, fileName) === undefined) {
-		startBoard(page, fileName, key);
+		storeBoard(page, fileName, key);
 	}
 	const held = readBoard(page, fileName);
 	return held !== undefined && "key" in held ? held.key : undefined;

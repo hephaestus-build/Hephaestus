@@ -34,4 +34,4 @@ Before you save a practice folder that you keep outside Hephaestus again, change
 3. Set the source contract to 3.3.0.
 
 The workspace setting `teamMentorEnabled` is now `boardReviewsEnabled`, and it keeps its value.
-In a workspace where it was on, members can ask for board reviews after the upgrade, and every member who opens the board reads them. To stop that, set `boardReviewsEnabled` to `false`. Change API clients that use it. The refusal code `TEAM_AI_NOT_PERMITTED` is now `BOARD_REVIEWS_OFF`.
+In a workspace where it was on, members can ask for board reviews after the upgrade, and every member who opens the board reads them. To stop new board reviews, set `boardReviewsEnabled` to `false`. Members can still read the board reviews that exist. Change API clients that use it. The refusal code `TEAM_AI_NOT_PERMITTED` is now `BOARD_REVIEWS_OFF`.

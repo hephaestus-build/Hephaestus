@@ -117,11 +117,11 @@ const flow = createReviewFlow({
 	session,
 	render: review,
 	claimBoard,
-	markBoard: (as) => {
+	markBoard: (as, seen) => {
 		const message: UiMessage =
 			as === "fresh"
-				? { type: "start-board", key: newRequestKey(globalThis.crypto) }
-				: { type: "keep-board" };
+				? { type: "start-board", key: newRequestKey(globalThis.crypto), seen }
+				: { type: "keep-board", seen };
 		parent.postMessage({ pluginMessage: message }, "*");
 	},
 	reviewed: (node) => {

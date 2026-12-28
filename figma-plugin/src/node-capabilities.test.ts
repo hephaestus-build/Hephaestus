@@ -3,14 +3,13 @@ import { test } from "node:test";
 
 import {
 	addReviewRelaunch,
+	answerBoard,
 	type CapabilityNode,
 	claimBoardKey,
 	hasReviewRelaunch,
 	inspectNode,
-	keepBoard,
 	readBoard,
 	removeReviewRelaunch,
-	startBoard,
 } from "./node-capabilities.ts";
 
 /** A node as Figma gives it for some FigJam tables and their cells: none of the relaunch or plugin-data methods. */
@@ -175,9 +174,22 @@ await test("board key: a file with another name gives no key until a person says
 	assert.deepEqual(readBoard(copy, name), { copyOf: FILE });
 	assert.equal(claimBoardKey(copy, name, second), undefined);
 	assert.deepEqual(readBoard(copy, name), { copyOf: FILE });
-	startBoard(copy, name, second);
+	answerBoard(copy, name, first, second);
+	assert.deepEqual(readBoard(copy, name), { copyOf: FILE });
+	answerBoard(copy, name, FILE, second);
 	assert.deepEqual(readBoard(copy, name), { key: second });
 	assert.deepEqual(readBoard(board, FILE), { key: first });
-	keepBoard(board, "Riverside Loop 2027");
+	answerBoard(board, "Riverside Loop 2027", FILE);
 	assert.deepEqual(readBoard(board, "Riverside Loop 2027"), { key: first });
+});
+
+await test("board key: a second answer to the same question leaves the first in place", () => {
+	const copy = page("0:1", new Map([["hephaestus/board", `${first} 0:1 ${FILE}`]]));
+	const name = `${FILE} (Copy)`;
+	answerBoard(copy, name, FILE, second);
+	const late = "9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e";
+	answerBoard(copy, name, FILE, late);
+	assert.deepEqual(readBoard(copy, name), { key: second });
+	answerBoard(copy, name, second, late);
+	assert.deepEqual(readBoard(copy, name), { key: late });
 });
