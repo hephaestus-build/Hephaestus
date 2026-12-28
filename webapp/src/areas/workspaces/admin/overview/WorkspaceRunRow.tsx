@@ -1,4 +1,9 @@
-import { FlaskConicalIcon, MessagesSquareIcon, ClipboardCheckIcon } from "lucide-react";
+import {
+	ClockAlertIcon,
+	FlaskConicalIcon,
+	MessagesSquareIcon,
+	ClipboardCheckIcon,
+} from "lucide-react";
 import type { ReactNode, ReactElement } from "react";
 import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
 import {
@@ -43,9 +48,11 @@ export function WorkspaceRunRow({
 	queue,
 	item,
 	openReview,
+	averageSeconds,
 }: {
 	queue: ReviewQueue;
 	item: ReviewQueueItem;
+	averageSeconds?: number;
 	openReview: (id: string) => ReactElement;
 }) {
 	const state = queueItemState(item);
@@ -64,6 +71,7 @@ export function WorkspaceRunRow({
 	return (
 		<RunRow
 			kind={operation}
+			averageSeconds={averageSeconds}
 			state={state}
 			since={item.since}
 			asOf={queue.asOf}
@@ -145,6 +153,7 @@ export function RunRow({
 	since,
 	asOf,
 	details,
+	averageSeconds,
 }: {
 	kind: string;
 	subject?: ReactNode;
@@ -155,12 +164,16 @@ export function RunRow({
 	since: Date;
 	asOf: Date;
 	details: ReactNode;
+	averageSeconds?: number;
 }) {
+	const average = state === "running" ? averageSeconds : undefined;
+	const seconds = (asOf.getTime() - since.getTime()) / 1000;
+	const long = average !== undefined && seconds >= Math.max(average * 2, average + 60);
 	const WorkIcon = kind.startsWith("Mentor") ? MessagesSquareIcon : ClipboardCheckIcon;
 	const Icon = kind === "Calibration" ? FlaskConicalIcon : WorkIcon;
 	const started = since.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 	return (
-		<li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_minmax(0,0.64fr)_6rem] @3xl:items-center">
+		<li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_minmax(0,0.64fr)_7rem] @3xl:items-center">
 			<div className="min-w-0 space-y-1">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
 					<span className="inline-flex items-center gap-1.5 font-medium">
@@ -176,14 +189,27 @@ export function RunRow({
 				{progress}
 				{details}
 			</div>
-			<time
-				dateTime={since.toISOString()}
-				title={started}
-				className="col-start-2 row-start-1 text-right text-sm whitespace-nowrap tabular-nums @3xl:col-start-3"
-			>
-				<span className="sr-only">{state} for </span>
-				{elapsedTime(since, asOf)}
-			</time>
+			<div className="col-start-2 row-start-1 text-right text-sm whitespace-nowrap tabular-nums @3xl:col-start-3">
+				<time
+					dateTime={since.toISOString()}
+					title={started}
+					className={long ? "inline-flex items-center gap-1 font-medium text-warning" : undefined}
+				>
+					{long && (
+						<>
+							<ClockAlertIcon aria-hidden className="size-3.5" />
+							<span className="sr-only">Long run. </span>
+						</>
+					)}
+					<span className="sr-only">{state} for </span>
+					{elapsedTime(since, asOf)}
+				</time>
+				{average !== undefined && (
+					<span className="block text-xs text-muted-foreground">
+						30-day avg. {durationText(average)}
+					</span>
+				)}
+			</div>
 		</li>
 	);
 }

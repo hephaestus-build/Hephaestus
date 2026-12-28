@@ -10,6 +10,7 @@ import {
 	reviewQueueHead,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -115,13 +116,15 @@ it("keeps a known connection fault when another read fails", async () => {
 
 it("returns to the selected Overview range when an admin closes a queue review", async () => {
 	const review = reviewDetailQueued;
+	let profile: string | null = null;
 	server.use(
-		http.get("*/workspaces/acme/practices/reviews/queue", () =>
-			HttpResponse.json({
+		http.get("*/workspaces/acme/practices/reviews/queue", ({ request }) => {
+			profile = new URL(request.url).searchParams.get("profile");
+			return HttpResponse.json({
 				...busyReviewQueue,
 				head: [{ ...reviewQueueHead.runningLong, reviewId: review.id, item: review.item }],
-			}),
-		),
+			});
+		}),
 		http.get(`*/workspaces/acme/practices/reviews/${review.id}`, () => HttpResponse.json(review)),
 		http.get(`*/workspaces/acme/practices/reviews/${review.id}/feedback-checks`, () =>
 			HttpResponse.json([]),
@@ -134,6 +137,7 @@ it("returns to the selected Overview range when an admin closes a queue review",
 		{ name: "running operations" },
 		ROUTE_RENDER_WAIT,
 	);
+	expect(profile).toBe("true");
 	await userEvent.click(within(running).getByRole("link"));
 	const drawer = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 	expect(router.state.location.pathname).toBe("/w/acme/overview");
@@ -176,11 +180,14 @@ it("reads the same period for turns and spend and opens test statistics without 
 	const comparisonId = "671e5035-3280-42fd-8775-9fa346d39be9";
 	const startedAt = new Date();
 	const reads = new Map<string, string | null>();
+	const turns = new Set<string | null>();
+	const baseline = reviewRangeStart(startedAt.getTime(), "30d").toISOString();
 	const tests = vi.fn(() => HttpResponse.json({}));
 	server.use(
 		http.get("*/workspaces/acme/overview/mentoring", ({ request }) => {
 			const params = new URL(request.url).searchParams;
-			reads.set(`turns-${String(params.has("to"))}`, params.get("from"));
+			const from = params.get("from");
+			turns.add(from);
 			return HttpResponse.json({
 				asOf: startedAt,
 				turns: 1,
@@ -221,9 +228,12 @@ it("reads the same period for turns and spend and opens test statistics without 
 	renderRouteAtWithRouter("/w/acme/overview?range=7d");
 	await screen.findByText("Lee Park", undefined, ROUTE_RENDER_WAIT);
 	await screen.findByText("No usage recorded.", undefined, ROUTE_RENDER_WAIT);
-	expect(reads.get("turns-false")).toMatch(/T00:00:00(?:\.000)?Z$/u);
-	expect(reads.get("usage-false")).toBe(reads.get("turns-false"));
-	expect(reads.get("usage-true")).toBe(reads.get("turns-true"));
+	await waitFor(() => {
+		expect(turns).toContain(baseline);
+	});
+	expect(reads.get("usage-false")).toBe(reviewRangeStart(startedAt.getTime(), "7d").toISOString());
+	expect(turns).toContain(reads.get("usage-false"));
+	expect(turns).toContain(reads.get("usage-true"));
 	expect(reads.get("usage-true")).not.toBe(reads.get("usage-false"));
 	await screen.findByText("Test 1 · running", undefined, ROUTE_RENDER_WAIT);
 	expect(tests).not.toHaveBeenCalled();

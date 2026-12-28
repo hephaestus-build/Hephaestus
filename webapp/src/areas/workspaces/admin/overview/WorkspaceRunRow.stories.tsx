@@ -23,7 +23,7 @@ const meta = preview.meta({
 	},
 });
 /** The requester and the subject are separate. Only a repeat attempt gets a number. */
-export const Review = meta.story({});
+export const Review = meta.story({ args: { averageSeconds: 172 } });
 export const Delayed = meta.story({
 	args: { item: { ...reviewQueueHead.waitingLong, delayReason: "MODEL_POOL" } },
 });

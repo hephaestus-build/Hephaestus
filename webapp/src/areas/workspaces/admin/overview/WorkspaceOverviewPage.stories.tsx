@@ -66,6 +66,15 @@ function sections(phase: Phase) {
 					...initialQueue,
 					queue: {
 						...initialQueue.queue,
+						profile: initialQueue.queue.profile ?? {
+							arrived:
+								initialQueue.queue.running +
+								initialQueue.queue.waiting +
+								initialQueue.queue.heldForBudget,
+							finished: 0,
+							groups: [],
+							next: [],
+						},
 						finishedLastHour: Math.min(1, recent),
 						finishedLastDay: recent,
 						finishedPerHourLastDay: recent / 24,
@@ -88,7 +97,14 @@ function sections(phase: Phase) {
 				}
 			/>
 		),
-		now: <WorkspaceNow {...current} queue={queue} workspaceSlug="orbit" />,
+		now: (
+			<WorkspaceNow
+				{...current}
+				baseline={activityPeriod(phase, "30d").activity.days}
+				queue={queue}
+				workspaceSlug="orbit"
+			/>
+		),
 		reviewActivity: (
 			<Stateful<ReviewRange> initial={phase === "recovered" ? "7d" : "30d"}>
 				{(range, setRange) => {

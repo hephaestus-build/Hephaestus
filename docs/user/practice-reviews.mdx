@@ -111,7 +111,9 @@ Open **Overview** in the workspace to see what Hephaestus is doing.
 If setup is incomplete, follow the link for each remaining step.
 
 - **Now** groups work by what is running, waiting or on hold.
-  Check the oldest review wait and any recorded delay.
+  Compare requests with finished reviews in the last hour.
+  The oldest review can still be waiting for a provider. The preview lists eligible jobs in dispatch order.
+  The 30-day average uses at least five completed runs of the same kind. It excludes the first wait.
   When the queue is long, open the list for that state to see the rest of the reviews.
   Open the work to inspect a review. The name after **For** identifies whose work the review checks.
   A Calibration comparison shows each test. The tests send no feedback and leave live results and standing unchanged.
@@ -136,7 +138,7 @@ If setup is incomplete, follow the link for each remaining step.
   [Read the answer](./practices.mdx#test-a-workflow) to check whether a completed test found what you expected.
 - **Resources** shows how much each operation cost and how long it ran.
   **AI spend** counts charges on the day of the model call. An unpriced call has no confirmed cost.
-  **Tokens** counts uncached input, cache reads, cache writes and output. Output includes reasoning tokens.
+  **Tokens** counts new input, cache reads, cache writes and output. New input excludes both cache reads and cache writes. Output includes reasoning tokens.
   **Monthly budget** always shows the current month. Open it to check usage and limits.
   **Run time** groups runs by the day Hephaestus created them.
   It measures time from the first start to the end and can include waits between attempts.

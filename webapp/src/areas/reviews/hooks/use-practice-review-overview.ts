@@ -100,10 +100,11 @@ export function usePracticeReviewTiming(
 export function usePracticeReviewQueue(
 	workspaceSlug: string,
 	overview: ReviewOverviewState,
+	profile?: true,
 ): ReviewQueueState {
 	const overviewActive = overview.status === "ready" && reviewsActive(overview.overview);
 	const query = useQuery({
-		...getReviewQueueOptions({ path: { workspaceSlug } }),
+		...getReviewQueueOptions({ path: { workspaceSlug }, query: profile ? { profile } : undefined }),
 		refetchInterval: ({ state: { data } }) =>
 			overviewActive || (data !== undefined && queueActive(data))
 				? QUEUE_POLL_MS
