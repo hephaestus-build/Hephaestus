@@ -43,6 +43,44 @@ tests:
               summary: "Practice profile route /api/workspaces/{workspaceSlug}/practice-profile/reviews takes more than 2 seconds at p95"
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: Home reports slow reads and repeated workspace failures
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/user/home/feedback",le="2.0"}'
+        values: "0x70"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/user/home/feedback",le="5.0"}'
+        values: "0+1x70"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/user/home/feedback",le="+Inf"}'
+        values: "0+1x70"
+      - series: 'http_server_requests_seconds_count{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/user/home/feedback"}'
+        values: "0+1x70"
+      - series: 'hephaestus_home_workspace_failures_total{job="hephaestus"}'
+        values: "0x20 0+1x50"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: HephaestusHomeRouteSlow
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: HephaestusHomeRouteSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              uri: "/api/user/home/feedback"
+            exp_annotations:
+              summary: Home route /api/user/home/feedback takes more than 2 seconds at p95
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 14m
+        alertname: HephaestusHomeWorkspaceReadFailing
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: HephaestusHomeWorkspaceReadFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Home could not read one or more workspaces
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: sync errors in two daily runs fire, one bad run and missing repositories do not
     interval: 1h
     input_series:
