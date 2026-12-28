@@ -87,24 +87,11 @@ class PracticePiAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStageTheResultNormalizerAndNoPracticeScriptStageWhenBuildingTheSpec() {
+    void shouldStageTheReviewKindWithoutToolkitLinks() {
         var spec = adapter.buildSandboxSpec(proxyRequest());
 
-        assertThat(spec.inputFiles().keySet())
-                .contains("pi-change.js", "pi-result-normalize.js", "pi-task-paths.js")
-                .doesNotContain("pi-practice-scripts.sh", "pi-practice-scripts.ts", "pi-observation-normalize.ts");
-        assertThat(spec.command().getLast()).doesNotContain("pi-practice-scripts");
-    }
-
-    @Test
-    void shouldLinkTheToolkitAfterTheWritableDirectoriesAndBeforeNodeWhenBuildingTheCommand() {
-        String command = adapter.buildSandboxSpec(proxyRequest()).command().getLast();
-        String link = "ln -sfn /opt/practice-scripts/lib /workspace/work/practice-scripts/lib";
-
-        assertThat(command).contains("mkdir -p /workspace/work/practice-scripts/ && " + link + " && ");
-        assertThat(command.indexOf(link)).isGreaterThan(command.indexOf("mkdir -p " + SandboxLayout.PI_AGENT_DIR));
-        assertThat(command.indexOf(link)).isLessThan(command.indexOf("node "));
-        assertThat(command.indexOf("node ")).isLessThan(command.indexOf(SandboxLayout.RUNNER_SCRIPT_FILENAME));
+        assertThat(spec.inputFiles()).containsKey(SandboxLayout.RUNNER_SCRIPT_FILENAME);
+        assertThat(spec.command().getLast()).doesNotContain("ln -sfn");
     }
 
     @Test
