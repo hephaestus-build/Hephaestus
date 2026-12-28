@@ -15,16 +15,11 @@ import { toast } from "@/lib/toast";
 import {
 	adminCompleteLlmModelPriceMutation,
 	adminCreateLlmConnectionMutation,
-	adminClearNewWorkspaceLlmBudgetMutation,
 	adminCreateLlmModelMutation,
 	adminDeleteLlmConnectionMutation,
 	adminDeleteLlmModelMutation,
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
-	adminGetNewWorkspaceLlmBudgetOptions,
-	adminGetNewWorkspaceLlmBudgetQueryKey,
-	adminGetPersonalAiSettingsOptions,
-	adminGetPersonalAiSettingsQueryKey,
 	adminListIncompleteLlmModelPricesOptions,
 	adminListIncompleteLlmModelPricesQueryKey,
 	adminListLlmConnectionsOptions,
@@ -40,14 +35,11 @@ import {
 	adminUpdateLlmModelPriceMutation,
 	adminUpdateLlmModelSharingMutation,
 	adminUpdateLlmSettingsMutation,
-	adminUpdateNewWorkspaceLlmBudgetMutation,
-	adminUpdatePersonalAiSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	CreateLlmConnectionRequest,
 	LlmConnection,
 	LlmModel,
-	NewWorkspaceBudget,
 	UpdateInstanceLlmSettingsRequest,
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
@@ -59,15 +51,6 @@ import { AdminLlmModelCacheRatesDialog } from "@/areas/ai-models/admin/instance-
 import { AdminLlmModelFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelFormDialog";
 import { AdminLlmModelsSection } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelsSection";
 import { InstanceLlmSettingsCard } from "@/areas/ai-models/admin/instance-llm/InstanceLlmSettingsCard";
-import {
-	InstanceNewWorkspaceBudgetCard,
-	type NewWorkspaceBudgetState,
-} from "@/areas/ai-models/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
-import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai-models/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
-import {
-	PersonalAiSettingsCard,
-	type PersonalAiSettingsState,
-} from "@/areas/ai-models/admin/instance-llm/PersonalAiSettingsCard";
 import {
 	type AdminLlmModelSaveBody,
 	AdminLlmModelSaveError,
@@ -88,7 +71,7 @@ import {
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
 
-export const Route = createFileRoute("/_authenticated/admin/models")({
+export const Route = createFileRoute("/_authenticated/admin/models/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-ai-models"]),
 	component: AdminLlmPage,
 });
@@ -175,10 +158,7 @@ function AdminLlmPage() {
 		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
 	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
 	const invalidateModels = async () =>
-		Promise.all([
-			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
-		]);
+		Promise.all([queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() })]);
 
 	const capabilityProbe = useMutation({
 		...adminProbeLlmModelCapabilitiesMutation(),
@@ -496,10 +476,6 @@ function AdminLlmPage() {
 				/>
 			)}
 
-			<NewWorkspaceBudgetSection />
-
-			<PersonalAiSettingsSection />
-
 			<AdminLlmConnectionFormDialog
 				open={connectionDialog !== null}
 				onOpenChange={(open) => {
@@ -685,114 +661,5 @@ function CacheRatesDialog({
 				}
 			}}
 		/>
-	);
-}
-
-function PersonalAiSettingsSection() {
-	const queryClient = useQueryClient();
-	const personalQuery = useQuery(adminGetPersonalAiSettingsOptions());
-	const updatePersonal = useMutation({
-		...adminUpdatePersonalAiSettingsMutation(),
-		onSuccess: async (saved) => {
-			// A read that started before the save ended can hold the old settings: it must not land after these.
-			await queryClient.cancelQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
-			queryClient.setQueryData(adminGetPersonalAiSettingsQueryKey(), saved);
-			toast.success("Settings saved");
-		},
-		onError: (error) => {
-			// A newer version (412) or a model that changed (409): the form shows what is saved now, beside the edit.
-			void queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
-			toast.error("We could not save settings", {
-				description:
-					problemStatusOf(error) === 412
-						? "They changed since you opened them. Your changes are still in the form."
-						: problemDetailOf(error),
-			});
-		},
-	});
-
-	let personalState: PersonalAiSettingsState = { status: "loading" };
-	if (personalQuery.data) {
-		personalState = {
-			status: "ready",
-			settings: personalQuery.data,
-			pending: updatePersonal.isPending,
-			refreshFailure: personalQuery.isError
-				? { error: personalQuery.error, ...readRetry(personalQuery) }
-				: undefined,
-			onSave: (body, etag) => updatePersonal.mutate({ headers: { "If-Match": etag }, body }),
-		};
-	} else if (personalQuery.isError) {
-		personalState = { status: "error", error: personalQuery.error, ...readRetry(personalQuery) };
-	}
-
-	return <PersonalAiSettingsCard state={personalState} />;
-}
-
-function NewWorkspaceBudgetSection() {
-	const queryClient = useQueryClient();
-	const budgetQuery = useQuery(adminGetNewWorkspaceLlmBudgetOptions());
-	const [editing, setEditing] = useState<NewWorkspaceBudget | null>(null);
-	const show = async (saved: NewWorkspaceBudget) => {
-		// A read that started before the write ended can hold the old default: it must not land after it.
-		await queryClient.cancelQueries({ queryKey: adminGetNewWorkspaceLlmBudgetQueryKey() });
-		queryClient.setQueryData(adminGetNewWorkspaceLlmBudgetQueryKey(), saved);
-	};
-	const choose = useMutation({
-		...adminUpdateNewWorkspaceLlmBudgetMutation(),
-		onSuccess: async (saved) => {
-			await show(saved);
-			setEditing(null);
-			toast.success("Default saved. It applies to workspaces created from now on.");
-		},
-	});
-	const clear = useMutation({
-		...adminClearNewWorkspaceLlmBudgetMutation(),
-		onSuccess: async (saved) => {
-			await show(saved);
-			toast.success("Default cleared. New workspaces start without a budget.");
-		},
-		onError: (error) =>
-			toast.error("We could not clear the default", { description: problemDetailOf(error) }),
-	});
-
-	let state: NewWorkspaceBudgetState = { status: "loading" };
-	const budget = budgetQuery.data;
-	if (budget) {
-		state = {
-			status: "ready",
-			budget,
-			clearing: clear.isPending,
-			onChoose: () => setEditing(budget),
-			onClear: () => clear.mutate({}),
-		};
-	} else if (budgetQuery.isError) {
-		state = { status: "error", error: budgetQuery.error, ...readRetry(budgetQuery) };
-	}
-
-	return (
-		<>
-			<InstanceNewWorkspaceBudgetCard state={state} />
-			<InstanceNewWorkspaceBudgetDialog
-				budget={editing}
-				pending={choose.isPending}
-				serverError={
-					choose.error == null
-						? null
-						: problemDetailOf(choose.error, "We could not save the default")
-				}
-				onOpenChange={(open) => {
-					if (!open) {
-						setEditing(null);
-						choose.reset();
-					}
-				}}
-				onSubmit={(monthlyBudgetUsd) =>
-					choose.mutate({
-						body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
-					})
-				}
-			/>
-		</>
 	);
 }

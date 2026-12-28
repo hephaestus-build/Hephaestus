@@ -22,7 +22,12 @@ import {
 
 // Mounting the real route pulls in the whole admin layout and its lazy modules.
 beforeAll(
-	async () => loadRouteCode("/admin/feedback", "/w/acme/practices/code-review"),
+	async () =>
+		loadRouteCode(
+			"/admin/feedback",
+			"/admin/feedback/destinations",
+			"/w/acme/practices/code-review",
+		),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -261,7 +266,7 @@ describe("instance product feedback destinations", () => {
 				});
 			}),
 		);
-		renderRouteAt("/admin/feedback");
+		renderRouteAt("/admin/feedback/destinations");
 		const user = userEvent.setup();
 
 		const privateRepository = await screen.findByRole(
@@ -305,7 +310,7 @@ describe("instance product feedback destinations", () => {
 				),
 			),
 		);
-		renderRouteAt("/admin/feedback");
+		renderRouteAt("/admin/feedback/destinations");
 		const user = userEvent.setup();
 
 		await user.click(await screen.findByRole("switch", { name: "Pause" }, ROUTE_RENDER_WAIT));

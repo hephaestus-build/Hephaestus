@@ -2,29 +2,13 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
-import { expectTargetSize, horizontalScrollParentOf } from "@/stories/reflow";
+import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
+import { expectTargetSize } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
 import { AdminInstanceLlmUsageTable } from "./AdminInstanceLlmUsageTable";
 
 const FX_DISCLOSURE = /reference rate published on/u;
-
-async function expandedPanelFor(
-	canvas: StoryContext["canvas"],
-	displayName: string,
-): Promise<HTMLElement> {
-	const toggle = await canvas.findByRole("button", {
-		name: new RegExp(`^details for ${displayName}`, "iu"),
-		expanded: true,
-	});
-	const panelId = toggle.getAttribute("aria-controls");
-	const panel = panelId == null ? null : document.getElementById(panelId);
-	if (panel == null) {
-		throw new Error(`The expand toggle for ${displayName} points at no panel.`);
-	}
-	return panel;
-}
 
 const pausedOnSharedBudget: AdminWorkspaceLlmUsage = {
 	workspaceSlug: "example-workspace",
@@ -156,35 +140,6 @@ const rows: AdminWorkspaceLlmUsage[] = [
 	pausedOnItsOwnProviderCap,
 ];
 
-function detailReportFor(row: AdminWorkspaceLlmUsage): WorkspaceLlmUsageReport {
-	const { workspaceSlug: _workspaceSlug, displayName: _displayName, events, ...limits } = row;
-	const figures = {
-		instanceTotalCostUsd: row.instanceTotalCostUsd,
-		ownProviderTotalCostUsd: row.ownProviderTotalCostUsd,
-		unpricedEventCount: 0,
-		events,
-	};
-	return {
-		...limits,
-		month: "2026-07",
-		unpricedEventCount: 0,
-		byJobType: [
-			{
-				jobType: "PRACTICE_REVIEW",
-				...figures,
-				inputTokens: events * 4000,
-				outputTokens: events * 600,
-				cacheReadTokens: events * 500,
-				cacheWriteTokens: events * 100,
-				totalCalls: events * 3,
-			},
-		],
-		byDay: [{ day: new Date("2026-07-05T00:00:00.000Z"), ...figures }],
-	};
-}
-
-const detailReport = detailReportFor(pausedOnSharedBudget);
-
 const thirtyWorkspaces: AdminWorkspaceLlmUsage[] = Array.from({ length: 30 }, (_, index) => {
 	const number = String(index + 1).padStart(2, "0");
 	return {
@@ -225,13 +180,12 @@ const meta = preview.meta({
 		view: { q: "", sort: "sharedSpend", desc: true, page: 0 },
 		onViewChange: fn(),
 		usage: { status: "ready", rows },
-		month: "2026-07",
-		now: new Date("2026-07-10T12:00:00.000Z"),
 		isCurrentMonth: true,
 		fx: undefined,
-		expandedWorkspaceSlug: null,
-		detail: { status: "loading" },
-		onToggleDetails: fn(),
+		workspaceLink: (slug) => ({
+			to: "/admin/workspaces/$workspaceId",
+			params: { workspaceId: String(rows.findIndex((row) => row.workspaceSlug === slug) + 1) },
+		}),
 		onEditSharedModelBudget: fn(),
 	},
 });
@@ -403,127 +357,6 @@ export const SharedModelsOnly = meta.story({
 	},
 });
 
-export const Expanded = meta.story({
-	args: {
-		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
-		detail: { status: "ready", report: detailReport },
-	},
-	play: async ({ canvas, userEvent }) => {
-		const element = await expandedPanelFor(canvas, pausedOnSharedBudget.displayName);
-		const panel = within(element);
-		await expect(getComputedStyle(element).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-		await expect(
-			panel.getByRole("heading", { level: 2, name: pausedOnSharedBudget.displayName }),
-		).toBeVisible();
-		await expect(panel.getByText("Usage details")).toBeVisible();
-		await expect(
-			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-		).toStrictEqual(["By use", "By day"]);
-		await expect(element.closest("table")).toBeNull();
-
-		// A filter can remove the trigger while the report stays open.
-		const search = canvas.getByLabelText("Search workspaces");
-		await userEvent.type(search, "Sandbox");
-		await expect(
-			canvas.queryByRole("button", { name: "Details for Example Workspace" }),
-		).toBeNull();
-		await expect(canvas.getByText("Usage details")).toBeVisible();
-		await userEvent.clear(search);
-		const restored = await expandedPanelFor(canvas, pausedOnSharedBudget.displayName);
-		await expect(within(restored).getByText("Usage details")).toBeVisible();
-	},
-});
-
-export const ExpandedAfterRetention = meta.story({
-	args: {
-		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
-		detail: {
-			status: "ready",
-			report: { ...detailReport, instanceTotalCostUsd: detailReport.instanceTotalCostUsd + 1 },
-		},
-	},
-	play: async ({ canvas }) => {
-		const panel = within(await expandedPanelFor(canvas, pausedOnSharedBudget.displayName));
-		await expect(panel.getByText(/tables include only calls with saved details/u)).toBeVisible();
-	},
-});
-
-export const ExpandedNoCallDetailsLeft = meta.story({
-	args: {
-		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
-		detail: { status: "ready", report: { ...detailReport, byJobType: [], byDay: [] } },
-	},
-	play: async ({ canvas }) => {
-		const panel = within(await expandedPanelFor(canvas, pausedOnSharedBudget.displayName));
-		await expect(panel.getByText(/details expire/u)).toBeVisible();
-		await expect(panel.queryByRole("table")).toBeNull();
-		await expect(panel.queryByText("No usage")).toBeNull();
-	},
-});
-
-/** The panel asks the instance admin to choose the budget that is theirs to choose. */
-export const ExpandedBudgetNotChosen = meta.story({
-	args: {
-		usage: { status: "ready", rows: [budgetNotChosen] },
-		expandedWorkspaceSlug: budgetNotChosen.workspaceSlug,
-		detail: { status: "ready", report: detailReportFor(budgetNotChosen) },
-	},
-	play: async ({ canvas }) => {
-		const panel = within(await expandedPanelFor(canvas, budgetNotChosen.displayName));
-		const alert = panel.getByRole("status");
-		await expect(alert).toHaveTextContent("Fresh Start has no shared-model budget yet");
-		await expect(alert).toHaveTextContent(
-			"Its paid shared models wait. Choose a monthly amount or No limit.",
-		);
-	},
-});
-
-/** A provider cap is the workspace's to choose, so the panel names its admins and asks nothing of an upgrade's No limit. */
-export const ExpandedProviderCapNotChosen = meta.story({
-	args: {
-		usage: { status: "ready", rows: [keptByTheUpgrade] },
-		expandedWorkspaceSlug: keptByTheUpgrade.workspaceSlug,
-		detail: { status: "ready", report: detailReportFor(keptByTheUpgrade) },
-	},
-	play: async ({ canvas }) => {
-		const panel = within(await expandedPanelFor(canvas, keptByTheUpgrade.displayName));
-		const alert = panel.getByRole("status");
-		await expect(alert).toHaveTextContent("Legacy Lab has no provider cap yet");
-		await expect(alert).toHaveTextContent(
-			"Paid models on its own provider wait until Legacy Lab’s admins choose a monthly amount or No limit.",
-		);
-	},
-});
-
-/** Totals leave this usage out, so the panel says how much is missing and where shared rates are set. */
-export const ExpandedWithUnavailableCost = meta.story({
-	args: {
-		expandedWorkspaceSlug: nearingItsOwnProviderCap.workspaceSlug,
-		detail: {
-			status: "ready",
-			report: { ...detailReportFor(nearingItsOwnProviderCap), unpricedEventCount: 7 },
-		},
-	},
-	play: async ({ canvas }) => {
-		const panel = within(await expandedPanelFor(canvas, nearingItsOwnProviderCap.displayName));
-		const alert = panel.getByRole("note");
-		await expect(alert).toHaveTextContent("7 uses have unavailable cost");
-		await expect(alert).toHaveTextContent(
-			`${nearingItsOwnProviderCap.displayName}’s admins set rates for its own models.`,
-		);
-		const runTypes = within(panel.getByRole("table", { name: "AI spend by use" }));
-		const row = runTypes.getByRole("row", { name: /^Practice review/u });
-		await expect(within(row).getByText("$13.48")).toBeVisible();
-		await expect(within(row).getByText("$21.40")).toBeVisible();
-		await expect(within(row).getByText("74")).toBeVisible();
-		await expect(within(alert).getByRole("link", { name: "AI models" })).toHaveAttribute(
-			"href",
-			"/admin/models",
-		);
-		await expect(panel.getByRole("status")).toHaveTextContent(/of its provider cap/u);
-	},
-});
-
 export const DisplayCurrencyThisMonth = meta.story({
 	args: {
 		fx: {
@@ -536,31 +369,6 @@ export const DisplayCurrencyThisMonth = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(FX_DISCLOSURE)).toBeVisible();
 		canvas.getByLabelText("about 21.99 euros");
-	},
-});
-
-/**
- * WCAG 2.2 SC 1.4.10: the rollup takes the data-table exception and scrolls sideways, but the
- * breakdown must not nest inside that scroller — two scrollers to read one number is
- * two-dimensional scrolling.
- */
-export const ExpandedMobileReflow = meta.story({
-	args: {
-		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
-		detail: { status: "ready", report: detailReport },
-	},
-	parameters: {
-		chromatic: { viewports: [320, 375, 1024] },
-	},
-	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas, canvasElement }) => {
-		const panel = await expandedPanelFor(canvas, pausedOnSharedBudget.displayName);
-		const rollupScroller = horizontalScrollParentOf(
-			canvas.getByRole("table", { name: /Per-workspace AI spend/u }),
-		);
-
-		await expect(rollupScroller.contains(panel)).toBe(false);
-		await expect(panel.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1);
 	},
 });
 
@@ -696,8 +504,9 @@ export const PastMonth = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /budget for/u })).toBeNull();
-		await expect(canvas.getAllByRole("button", { name: /^Details for/u })).toHaveLength(
-			rows.length,
+		await expect(canvas.getByRole("link", { name: "Example Workspace" })).toHaveAttribute(
+			"href",
+			"/admin/workspaces/1",
 		);
 	},
 });
@@ -774,25 +583,5 @@ export const ForbiddenError = meta.story({
 			onRetry: fn(),
 			error: { status: 403, detail: "Instance admin access is required." },
 		},
-	},
-});
-
-export const DetailsLoading = meta.story({
-	args: {
-		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
-		detail: { status: "loading" },
-	},
-});
-const retryDetails = fn();
-export const DetailsFailed = meta.story({
-	args: {
-		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
-		detail: { status: "error", error: { status: 500 }, pending: false, onRetry: retryDetails },
-	},
-	play: async ({ canvas, userEvent }) => {
-		const panel = within(await expandedPanelFor(canvas, pausedOnSharedBudget.displayName));
-		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
-		await expect(retryDetails).toHaveBeenCalledTimes(1);
-		await expect(canvas.getByRole("table", { name: /^Per-workspace AI spend/u })).toBeVisible();
 	},
 });

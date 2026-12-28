@@ -55,18 +55,18 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 const INSTANCE_DESTINATIONS: Destination[] = [
 	["/admin", "Overview"],
 	["/admin/workspaces", "Workspaces"],
-	["/admin/github-installations", "Workspaces"],
-	["/admin/failed-events", "Workspaces"],
-	["/admin/users", "People"],
-	["/admin/person-data", "People"],
+	["/admin/workspaces/1", "Workspaces"],
+	["/admin/workspaces/access", "Workspaces"],
+	["/admin/people", "People"],
+	["/admin/people/requests", "People"],
 	["/admin/catalog", "Practice catalog"],
 	["/admin/models", "AI models"],
-	["/admin/usage", "AI models"],
+	["/admin/models/usage", "AI models"],
 	["/admin/feedback", "Product feedback"],
+	["/admin/feedback/destinations", "Product feedback"],
 	["/admin/settings", "Settings"],
-	["/admin/login-providers", "Settings"],
-	["/admin/audit", "Settings"],
-	["/admin/provider-resource-cleanup", "Settings"],
+	["/admin/settings/sign-in", "Settings"],
+	["/admin/settings/audit", "Settings"],
 	["/admin/research", "Research"],
 ];
 
@@ -102,7 +102,11 @@ function renderEntries(entries: readonly NavigationEntry[], address: string) {
 describe("NavEntries", () => {
 	it.each([
 		...WORKSPACE_DESTINATIONS.map(([path, entry]) => ({ path, entry, entries: WORKSPACE_ENTRIES })),
-		...INSTANCE_DESTINATIONS.map(([path, entry]) => ({ path, entry, entries: instanceEntries() })),
+		...INSTANCE_DESTINATIONS.map(([path, entry]) => ({
+			path,
+			entry,
+			entries: instanceEntries(undefined, true),
+		})),
 	])("marks only $entry as current on $path", async ({ path, entry, entries }) => {
 		renderEntries(entries, path);
 		await screen.findByRole("list", { name: "Entries" });

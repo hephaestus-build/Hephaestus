@@ -134,11 +134,11 @@ export function workspaceAdminEntries({
 }
 
 /** Instance administration. Its pages keep the workspace that the reader came from. */
-export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
+export function instanceEntries(chromeWorkspace?: string, showResearch = false): NavigationEntry[] {
 	const search = { chromeWorkspace };
 	const overview = linkOptions({ to: "/admin", search });
 	const workspaces = linkOptions({ to: "/admin/workspaces", search });
-	const people = linkOptions({ to: "/admin/users", search });
+	const people = linkOptions({ to: "/admin/people", search });
 	const catalog = linkOptions({ to: "/admin/catalog", search });
 	const models = linkOptions({ to: "/admin/models", search });
 	const feedback = linkOptions({ to: "/admin/feedback", search });
@@ -148,23 +148,30 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 		{
 			id: "instance-overview",
 			link: overview,
-			pages: [{ id: "instance-administration", link: overview, keywords: ["overview", "server"] }],
+			pages: [
+				{
+					id: "instance-administration",
+					link: overview,
+					keywords: ["overview", "server", "silent mode"],
+				},
+			],
 		},
 		{
 			id: "instance-workspaces",
 			link: workspaces,
 			pages: [
-				{ id: "instance-workspaces", tab: "All workspaces", link: workspaces },
+				{ id: "instance-workspaces", tab: "All", link: workspaces },
 				{
-					id: "github-installations",
-					tab: "GitHub installations",
-					link: linkOptions({ to: "/admin/github-installations", search }),
-				},
-				{
-					id: "instance-failed-events",
-					tab: "Failed events",
-					link: linkOptions({ to: "/admin/failed-events", search }),
-					keywords: ["replay", "webhook", "event"],
+					id: "workspace-service-access",
+					tab: "Access to services",
+					link: linkOptions({ to: "/admin/workspaces/access", search }),
+					keywords: [
+						"GitHub installations",
+						"failed events",
+						"replay",
+						"webhook",
+						"provider resource cleanup",
+					],
 				},
 			],
 		},
@@ -176,7 +183,7 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 				{
 					id: "person-data",
 					tab: "Data requests",
-					link: linkOptions({ to: "/admin/person-data", search }),
+					link: linkOptions({ to: "/admin/people/requests", search }),
 					keywords: ["person data", "erasure", "access requests"],
 				},
 			],
@@ -194,7 +201,7 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 				{
 					id: "instance-ai-usage",
 					tab: "Usage and budget",
-					link: linkOptions({ to: "/admin/usage", search }),
+					link: linkOptions({ to: "/admin/models/usage", search }),
 					keywords: ["AI usage", "cost"],
 				},
 			],
@@ -202,7 +209,14 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 		{
 			id: "reports",
 			link: feedback,
-			pages: [{ id: "reports", link: feedback, keywords: ["reports", "bug reports"] }],
+			pages: [
+				{ id: "reports", tab: "Messages", link: feedback, keywords: ["reports", "bug reports"] },
+				{
+					id: "feedback-destinations",
+					tab: "Where they go",
+					link: linkOptions({ to: "/admin/feedback/destinations", search }),
+				},
+			],
 		},
 		{
 			id: "instance-settings",
@@ -212,31 +226,31 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 					id: "instance-settings",
 					tab: "General",
 					link: settings,
-					keywords: ["instance settings", "silent mode", "public address", "email", "passkeys"],
+					keywords: ["instance settings", "public address", "email"],
 				},
 				{
 					id: "login-providers",
 					tab: "Sign-in",
-					link: linkOptions({ to: "/admin/login-providers", search }),
+					link: linkOptions({ to: "/admin/settings/sign-in", search }),
 					keywords: ["sign-in providers", "login", "authentication", "SSO", "OpenID Connect"],
 				},
 				{
 					id: "instance-audit-log",
 					tab: "Audit log",
-					link: linkOptions({ to: "/admin/audit", search: { ...search, tab: "signins" } }),
-				},
-				{
-					id: "provider-resource-cleanup",
-					tab: "Cleanup",
-					link: linkOptions({ to: "/admin/provider-resource-cleanup", search }),
-					keywords: ["provider resource cleanup", "webhooks"],
+					link: linkOptions({ to: "/admin/settings/audit", search: { ...search, tab: "signins" } }),
 				},
 			],
 		},
-		{
-			id: "research-datasets",
-			link: research,
-			pages: [{ id: "research-datasets", link: research, keywords: ["research datasets"] }],
-		},
+		...(showResearch
+			? [
+					{
+						id: "research-datasets" as const,
+						link: research,
+						pages: [
+							{ id: "research-datasets" as const, link: research, keywords: ["research datasets"] },
+						],
+					},
+				]
+			: []),
 	];
 }

@@ -10,6 +10,7 @@ import {
 	checkResearchRemovalsMutation,
 	closeResearchDisclosureMutation,
 	getConsentStatusOptions,
+	adminHasResearchQueryKey,
 	listResearchReservedDaysOptions,
 	listResearchReservedDaysQueryKey,
 	narrowResearchReservedDaysMutation,
@@ -123,6 +124,7 @@ function ResearchRoute() {
 		onSuccess: (receipt) => {
 			setOutcome(receipt === undefined ? { kind: "downloaded" } : { kind: "receipt", receipt });
 			setCompleted((count) => count + 1);
+			void queryClient.invalidateQueries({ queryKey: adminHasResearchQueryKey() });
 			refreshOpenDatasets();
 			if (reserved.isFetched || reserved.isFetching) {
 				void refreshReservedDays();
@@ -146,6 +148,7 @@ function ResearchRoute() {
 		...closeResearchDisclosureMutation(),
 		onSuccess: () => {
 			toast.success("Dataset closed. Its participant keys are no longer linked to accounts.");
+			void queryClient.invalidateQueries({ queryKey: adminHasResearchQueryKey() });
 			refreshOpenDatasets();
 		},
 		onError: refreshOpenDatasets,

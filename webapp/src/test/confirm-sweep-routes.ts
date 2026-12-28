@@ -76,50 +76,54 @@ export const ACCOUNT_ROUTES = {
 
 export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/": { url: "/admin", heading: "Overview" },
-	"/_authenticated/admin/audit": { url: "/admin/audit", heading: "Settings" },
 	"/_authenticated/admin/catalog/": {
 		url: "/admin/catalog",
 		heading: "Practice catalog",
 		mustReach: ["Include Keep changes small for workspaces", "Include Retired work for workspaces"],
 	},
-	"/_authenticated/admin/failed-events": {
-		url: "/admin/failed-events",
+	"/_authenticated/admin/workspaces/access": {
+		url: "/admin/workspaces/access",
 		heading: "Workspaces",
 	},
-	"/_authenticated/admin/feedback": { url: "/admin/feedback", heading: "Product feedback" },
-	"/_authenticated/admin/github-installations": {
-		url: "/admin/github-installations",
-		heading: "Workspaces",
+	"/_authenticated/admin/workspaces/": { url: "/admin/workspaces", heading: "Workspaces" },
+	"/_authenticated/admin/workspaces/$workspaceId": { url: "/admin/workspaces/1", heading: "Acme" },
+	"/_authenticated/admin/feedback/": { url: "/admin/feedback", heading: "Product feedback" },
+	"/_authenticated/admin/feedback/destinations": {
+		url: "/admin/feedback/destinations",
+		heading: "Product feedback",
 	},
-	"/_authenticated/admin/login-providers": {
-		url: "/admin/login-providers",
+	"/_authenticated/admin/settings/sign-in": {
+		url: "/admin/settings/sign-in",
 		heading: "Settings",
 		mustReach: ["GitHub", "University login"],
 	},
-	"/_authenticated/admin/models": {
+	"/_authenticated/admin/settings/audit": { url: "/admin/settings/audit", heading: "Settings" },
+	"/_authenticated/admin/models/": {
 		url: "/admin/models",
 		heading: "AI models",
 		mustReach: ["Spare provider"],
 	},
-	"/_authenticated/admin/person-data": { url: "/admin/person-data", heading: "People" },
-	"/_authenticated/admin/provider-resource-cleanup": {
-		url: "/admin/provider-resource-cleanup",
-		heading: "Settings",
-	},
+	"/_authenticated/admin/models/usage": { url: "/admin/models/usage", heading: "AI models" },
+	"/_authenticated/admin/people/requests": { url: "/admin/people/requests", heading: "People" },
+	"/_authenticated/admin/people/": { url: "/admin/people", heading: "People" },
 	"/_authenticated/admin/research": { url: "/admin/research", heading: "Research" },
-	"/_authenticated/admin/settings": {
+	"/_authenticated/admin/settings/": {
 		url: "/admin/settings",
 		heading: "Settings",
-		mustReach: [
-			"Allow public activity pages",
-			"Publish Hephaestus in numbers",
-			"Personal admin protection",
-		],
+		mustReach: ["Allow public activity pages", "Publish Hephaestus in numbers"],
 	},
-	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI models" },
-	"/_authenticated/admin/users": { url: "/admin/users", heading: "People" },
-	"/_authenticated/admin/workspaces": { url: "/admin/workspaces", heading: "Workspaces" },
 } satisfies Partial<Record<RouteId, SweptRoute>>;
+
+const INSTANCE_REDIRECT_IDS = new Set([
+	"/_authenticated/admin/audit",
+	"/_authenticated/admin/failed-events",
+	"/_authenticated/admin/github-installations",
+	"/_authenticated/admin/login-providers",
+	"/_authenticated/admin/person-data",
+	"/_authenticated/admin/provider-resource-cleanup",
+	"/_authenticated/admin/usage",
+	"/_authenticated/admin/users",
+]);
 
 const WORKSPACE_SETTING_SWITCHES = [
 	"Publish the page",
@@ -357,7 +361,9 @@ export function signedInPageIds(): string[] {
 		routeTree,
 		context: { queryClient: testQueryClient(), auth: undefined },
 	});
-	return pageIds(routeTree).filter((id) => id.startsWith("/_authenticated/"));
+	return pageIds(routeTree).filter(
+		(id) => id.startsWith("/_authenticated/") && !INSTANCE_REDIRECT_IDS.has(id),
+	);
 }
 
 const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [

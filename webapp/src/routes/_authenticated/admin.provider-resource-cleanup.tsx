@@ -1,26 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-
-import { ProviderResourceCleanups } from "@/areas/connections/admin/integrations/ProviderResourceCleanups";
-import { useInstanceProviderResourceCleanups } from "@/areas/connections/hooks/use-provider-resource-cleanup";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { instanceAdminHead } from "@/lib/page-title";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_authenticated/admin/provider-resource-cleanup")({
-	head: instanceAdminHead(PAGE_LABELS["provider-resource-cleanup"]),
-	component: AdminProviderResourceCleanupsPage,
+	beforeLoad: ({ search }) => {
+		throw redirect({
+			to: "/admin/workspaces/access",
+			search,
+			hash: "provider-resource-cleanup",
+			replace: true,
+		});
+	},
 });
-
-function AdminProviderResourceCleanupsPage() {
-	const cleanups = useInstanceProviderResourceCleanups();
-	return (
-		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS["provider-resource-cleanup"]}
-				description="Check which webhooks and permissions Hephaestus still needs to remove from providers, including those from deleted connections."
-			/>
-			<ProviderResourceCleanups {...cleanups} />
-		</PageLayout>
-	);
-}

@@ -140,7 +140,7 @@ export function AdminLlmModelsSection({
 						{models.map((model) => {
 							const busy = mutatingIds.has(model.id);
 							return (
-								<TableRow key={model.id}>
+								<TableRow key={model.id} id={`model-${model.id}`}>
 									<TableHead
 										scope="row"
 										variant="body"

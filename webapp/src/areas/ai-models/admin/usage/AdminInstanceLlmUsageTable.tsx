@@ -1,26 +1,19 @@
-import { Link } from "@tanstack/react-router";
+import { Link, type LinkOptions } from "@tanstack/react-router";
 import {
 	createColumnHelper,
 	functionalUpdate,
 	type SortingState,
 	useTable,
 } from "@tanstack/react-table";
-import { ChevronDown, ChevronRight, CircleDollarSign, Info } from "lucide-react";
+import { CircleDollarSign, Info } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
-import { type ReactNode, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { type ReactNode, useMemo } from "react";
 import type { PanelState } from "@/lib/panel-state";
 
 import { cn } from "cn";
-import type {
-	AdminWorkspaceLlmUsage,
-	LlmBudgetChoice,
-	LlmUnmeasuredUsage,
-	WorkspaceLlmUsageReport,
-} from "@/api/types.gen";
+import type { AdminWorkspaceLlmUsage, LlmBudgetChoice, LlmUnmeasuredUsage } from "@/api/types.gen";
 import { CAP_STATE_DEFS, type CapState } from "@/areas/ai-models/vocabulary/cap-state-defs";
 import type { Purse } from "@/areas/ai-models/vocabulary/purse-defs";
-import { Section } from "@/components/patterns/page/Section";
 import {
 	type DataTableFeatures,
 	dataTableFeatures,
@@ -31,7 +24,7 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { Pagination } from "@/components/ui/pagination";
@@ -47,17 +40,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 
-import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
-import { BudgetPaceAlert } from "./BudgetPaceAlert";
 import { CapIsNotMonthScoped } from "./CapIsNotMonthScoped";
 import { CapMeter, capState } from "./CapMeter";
-import { ExpiredDetailsNote } from "./ExpiredDetailsNote";
 import { type Fx, FxDisclosure, FxSpendLine, spendConversion } from "./fx";
-import { LlmUsageByDayTable, LlmUsageByJobTypeTable } from "./LlmUsageBreakdownTables";
 import { MoneyCell } from "./MoneyCell";
 import { PurseHeading, PurseLeaf } from "./PurseHeading";
-import { UnavailableCostAlert } from "./UnavailableCostAlert";
-import { usageAlerts } from "./usage-alerts";
 import {
 	type AdminInstanceUsageView,
 	INSTANCE_USAGE_SEARCH_MAX_LENGTH,
@@ -67,9 +54,6 @@ import {
 import {
 	budgetUsedPercent,
 	FIRST_COLUMN,
-	hasBreakdown,
-	hasExpiredDetails,
-	projectBudget,
 	purseCap,
 	unchosenState,
 	unmeasuredOf,
@@ -81,21 +65,14 @@ export const INSTANCE_USAGE_PAGE_SIZE = 25;
 
 // TanStack Table caches data by array identity; share the loading fallback.
 const NO_WORKSPACES: AdminWorkspaceLlmUsage[] = [];
-type UsageDetail = PanelState<{ report: WorkspaceLlmUsageReport }>;
 export interface AdminInstanceLlmUsageTableProps {
 	usage: PanelState<{ rows: AdminWorkspaceLlmUsage[] }>;
-	/** ISO `yyyy-MM`. */
-	month: string;
-	/** The instant the projection is measured against. */
-	now: Date;
 	fx?: Fx;
 	/** UTC. The verdicts read *current* caps, so only the current month can show a real pause. */
 	isCurrentMonth: boolean;
 	view: AdminInstanceUsageView;
 	onViewChange: (patch: Partial<AdminInstanceUsageView>) => void;
-	expandedWorkspaceSlug: string | null;
-	detail: UsageDetail;
-	onToggleDetails: (workspace: AdminWorkspaceLlmUsage) => void;
+	workspaceLink: (slug: string) => LinkOptions | undefined;
 	onEditSharedModelBudget: (workspace: AdminWorkspaceLlmUsage) => void;
 }
 
@@ -163,18 +140,13 @@ function shownSort(
 /** The provider cap is read-only here by design: it is the workspace's own money. */
 export function AdminInstanceLlmUsageTable({
 	usage,
-	month,
-	now,
 	fx,
 	isCurrentMonth,
 	view,
 	onViewChange,
-	expandedWorkspaceSlug,
-	detail,
-	onToggleDetails,
+	workspaceLink,
 	onEditSharedModelBudget,
 }: AdminInstanceLlmUsageTableProps) {
-	const [detailHost, setDetailHost] = useState<HTMLDivElement | null>(null);
 	const rows = usage.status === "ready" ? usage.rows : NO_WORKSPACES;
 	const loading = usage.status === "loading";
 	const purses = pursesOf({ ownProviderInUse: rows.some((row) => row.ownProviderInUse) });
@@ -197,14 +169,22 @@ export function AdminInstanceLlmUsageTable({
 				columnHelper.accessor("displayName", {
 					id: "workspace",
 					header: "Workspace",
-					cell: ({ row }) => (
-						<>
-							<div className="font-medium">{row.original.displayName}</div>
-							<div className="font-mono text-xs text-muted-foreground">
-								{row.original.workspaceSlug}
-							</div>
-						</>
-					),
+					cell: ({ row }) => {
+						const { displayName, workspaceSlug } = row.original;
+						const link = workspaceLink(workspaceSlug);
+						return (
+							<>
+								<div className="font-medium">
+									{link === undefined ? (
+										displayName
+									) : (
+										<InlineLink render={<Link {...link} />}>{displayName}</InlineLink>
+									)}
+								</div>
+								<div className="font-mono text-xs text-muted-foreground">{workspaceSlug}</div>
+							</>
+						);
+					},
 					meta: { className: cn(FIRST_COLUMN, "w-full") },
 				}),
 				...purses.map((purse) =>
@@ -270,7 +250,7 @@ export function AdminInstanceLlmUsageTable({
 					),
 				}),
 			]),
-		[purses, fx, isCurrentMonth, onEditSharedModelBudget],
+		[purses, fx, isCurrentMonth, onEditSharedModelBudget, workspaceLink],
 	);
 
 	const table = useTable({
@@ -313,9 +293,6 @@ export function AdminInstanceLlmUsageTable({
 		);
 	}
 
-	// Detail lives *beside* the table, not in a `colSpan` row: nested, its breakdown tables would open
-	// a horizontal scroller inside the table's — two-dimensional scrolling (WCAG 2.2 SC 1.4.10).
-	const expandedRow = rows.find((row) => row.workspaceSlug === expandedWorkspaceSlug);
 	const hasConversion = rows.some(
 		(row) =>
 			spendConversion(row.instanceTotalCostUsd, fx) != null ||
@@ -326,16 +303,6 @@ export function AdminInstanceLlmUsageTable({
 		(page + 1) * INSTANCE_USAGE_PAGE_SIZE,
 	);
 	const hasFilter = view.q.trim() !== "";
-	const details = expandedRow != null && (
-		<WorkspaceUsageDetails
-			workspace={expandedRow}
-			detail={detail}
-			fx={fx}
-			month={month}
-			now={now}
-			isCurrentMonth={isCurrentMonth}
-		/>
-	);
 
 	return (
 		<div className="space-y-8">
@@ -380,17 +347,9 @@ export function AdminInstanceLlmUsageTable({
 								</TableRow>
 							)}
 							{visibleRows.map((row) => (
-								<Collapsible
-									key={row.id}
-									render={<TableRow variant="static" />}
-									open={row.original === expandedRow}
-									onOpenChange={() => onToggleDetails(row.original)}
-								>
+								<TableRow key={row.id} variant="static">
 									<DataTableCells cells={row.getVisibleCells()} />
-									{row.original === expandedRow &&
-										detailHost &&
-										createPortal(<CollapsibleContent>{details}</CollapsibleContent>, detailHost)}
-								</Collapsible>
+								</TableRow>
 							))}
 						</TableBody>
 					)}
@@ -401,12 +360,6 @@ export function AdminInstanceLlmUsageTable({
 					onPageChange={(next) => onViewChange({ page: next - 1 })}
 				/>
 			</div>
-
-			{expandedRow && (
-				<div ref={setDetailHost}>
-					{!visibleRows.some((row) => row.original === expandedRow) && details}
-				</div>
-			)}
 
 			{hasConversion && <FxDisclosure fx={fx} isCurrentMonth={isCurrentMonth} />}
 		</div>
@@ -420,129 +373,23 @@ interface RowActionsProps {
 }
 
 function RowActions({ workspace, isCurrentMonth, onEditSharedModelBudget }: RowActionsProps) {
+	if (!isCurrentMonth) {
+		return null;
+	}
 	const budgetAction =
 		unchosenState(workspace.instanceBudgetChoice) == null ? "Change budget" : "Choose budget";
 	return (
 		<div className="flex justify-end gap-2">
-			<CollapsibleTrigger
-				render={<Button variant="outline" size="sm" />}
-				aria-label={`Details for ${workspace.displayName}`}
+			<Button
+				variant="outline"
+				size="sm"
+				// Must start with the visible label for speech control (WCAG SC 2.5.3).
+				aria-label={`${budgetAction} for ${workspace.displayName} (shared models)`}
+				onClick={() => onEditSharedModelBudget(workspace)}
 			>
-				{({ open }) => (
-					<>
-						{open ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
-						Details
-					</>
-				)}
-			</CollapsibleTrigger>
-			{/* Current month only: a budget is not month-scoped, so editing one from a closed month
-			    would quietly change what runs today. */}
-			{isCurrentMonth && (
-				<Button
-					variant="outline"
-					size="sm"
-					// Must start with the visible label for speech control (WCAG SC 2.5.3).
-					aria-label={`${budgetAction} for ${workspace.displayName} (shared models)`}
-					onClick={() => onEditSharedModelBudget(workspace)}
-				>
-					{budgetAction}
-				</Button>
-			)}
+				{budgetAction}
+			</Button>
 		</div>
-	);
-}
-
-interface WorkspaceUsageDetailsProps {
-	workspace: AdminWorkspaceLlmUsage;
-	detail: UsageDetail;
-	/** The table's own rate, not the detail report's: nothing enforces that the two responses agree. */
-	fx: Fx;
-	month: string;
-	now: Date;
-	isCurrentMonth: boolean;
-}
-
-function WorkspaceUsageDetails({
-	workspace,
-	detail,
-	fx,
-	month,
-	now,
-	isCurrentMonth,
-}: WorkspaceUsageDetailsProps) {
-	const report = detail.status === "ready" ? detail.report : undefined;
-	const purses = pursesOf(workspace);
-	const alerts = report == null ? [] : usageAlerts(report, isCurrentMonth);
-	const detailsExpired = report != null && hasExpiredDetails(report, purses, isCurrentMonth);
-	const hasTables = report == null || hasBreakdown(report) || !detailsExpired;
-	return (
-		<Section
-			title={workspace.displayName}
-			description="Usage details"
-			size="lg"
-			className="space-y-6 border-t pt-6"
-		>
-			{detail.status === "error" ? (
-				<QueryErrorAlert
-					error={detail.error}
-					title={`We could not load usage details for ${workspace.displayName}`}
-					pending={detail.pending}
-					onRetry={detail.onRetry}
-				/>
-			) : (
-				<div className="space-y-8">
-					{alerts.length > 0 && (
-						<div className="space-y-4">
-							{alerts.map((alert) => {
-								if (alert.kind === "BUDGET_NOT_CHOSEN") {
-									return (
-										<BudgetNotChosenAlert
-											key={`not-chosen-${alert.purse}`}
-											purse={alert.purse}
-											subjectName={workspace.displayName}
-										/>
-									);
-								}
-								if (alert.kind === "NEAR_CAP") {
-									return (
-										<BudgetPaceAlert
-											key={alert.purse}
-											purse={alert.purse}
-											subjectName={workspace.displayName}
-											percent={alert.percent}
-											spendUsd={alert.spendUsd}
-											capUsd={alert.capUsd}
-											projection={projectBudget(alert.spendUsd, alert.capUsd, month, now)}
-											fx={fx}
-										/>
-									);
-								}
-								return (
-									<UnavailableCostAlert key="unavailable-cost" uses={alert.uses}>
-										Set rates for shared models in{" "}
-										<Link to="/admin/models" className="underline underline-offset-4">
-											AI models
-										</Link>
-										. {workspace.displayName}’s admins set rates for its own models.
-									</UnavailableCostAlert>
-								);
-							})}
-						</div>
-					)}
-					{detailsExpired && <ExpiredDetailsNote hasTables={hasTables} />}
-					{hasTables && (
-						<>
-							<Section level={3} title="By use">
-								<LlmUsageByJobTypeTable report={report} purses={purses} />
-							</Section>
-							<Section level={3} title="By day">
-								<LlmUsageByDayTable report={report} purses={purses} />
-							</Section>
-						</>
-					)}
-				</div>
-			)}
-		</Section>
 	);
 }
 

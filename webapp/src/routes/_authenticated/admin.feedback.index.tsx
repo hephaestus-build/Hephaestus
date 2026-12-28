@@ -7,7 +7,6 @@ import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
-	adminListLlmModelsOptions,
 	adminListProductFeedbackOptions,
 	adminListProductFeedbackQueryKey,
 	adminTriageProductFeedbackMutation,
@@ -20,17 +19,12 @@ import {
 	fileAllSavedProductFeedbackMutation,
 	fileSavedProductFeedbackMutation,
 	getEmailStatusOptions,
-	updateProductFeedbackDestinationsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import {
 	AdminFeedbackList,
 	type AdminFeedbackListState,
 	type FeedbackStatusFilter,
 } from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
-import {
-	AdminProductFeedbackDestinationsCard,
-	type AdminProductFeedbackDestinationsState,
-} from "@/areas/operations/admin/product-feedback/AdminProductFeedbackDestinationsCard";
 import { AdminProductFeedbackMoveReports } from "@/areas/operations/admin/product-feedback/AdminProductFeedbackMoveReports";
 import {
 	AdminProductFeedbackNeedsActionList,
@@ -65,7 +59,7 @@ const STATUS_OPTIONS: { value: FeedbackStatusFilter; label: string }[] = [
 	{ value: "ALL", label: "All" },
 ];
 
-export const Route = createFileRoute("/_authenticated/admin/feedback")({
+export const Route = createFileRoute("/_authenticated/admin/feedback/")({
 	head: instanceAdminHead(PAGE_LABELS.reports),
 	validateSearch: z.object({
 		status: z
@@ -130,7 +124,6 @@ function AdminProductFeedbackPage() {
 	const emailStatus = useQuery(getEmailStatusOptions());
 
 	const destinationsQuery = useQuery(getProductFeedbackDestinationsOptions());
-	const modelsQuery = useQuery(adminListLlmModelsOptions());
 	// Changing a destination asks for a recent sign-in; the refusal opens that ask instead of a toast.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
@@ -153,41 +146,6 @@ function AdminProductFeedbackPage() {
 			toast.error("We could not file this report", { description: problemDetailOf(error) });
 		},
 	});
-	const saveDestinations = useMutation({
-		...updateProductFeedbackDestinationsMutation(),
-		onSuccess: (saved) => {
-			queryClient.setQueryData(getProductFeedbackDestinationsQueryKey(), saved);
-			toast.success("Destinations saved");
-		},
-		onError: (error) => {
-			const stepUp = stepUpChallengeOf(error);
-			if (stepUp) {
-				setChallenge(stepUp);
-				return;
-			}
-			toast.error("We could not save the destinations", { description: problemDetailOf(error) });
-		},
-	});
-	let destinationsState: AdminProductFeedbackDestinationsState;
-	if (destinationsQuery.isPending) {
-		destinationsState = { status: "loading" };
-	} else if (destinationsQuery.isError) {
-		destinationsState = {
-			status: "error",
-			error: destinationsQuery.error,
-			...readRetry(destinationsQuery),
-		};
-	} else {
-		const savedModel = destinationsQuery.data.llmModelId;
-		destinationsState = {
-			status: "ready",
-			destinations: destinationsQuery.data,
-			// The saved model stays selectable after it was turned off, so a save does not drop it silently.
-			models: (modelsQuery.data ?? []).filter((model) => model.enabled || model.id === savedModel),
-			pending: saveDestinations.isPending,
-			onSave: (body) => saveDestinations.mutate({ body }),
-		};
-	}
 
 	const needsActionQuery = useQuery(listProductFeedbackNeedsActionOptions());
 	const retryFiling = useMutation({
@@ -270,14 +228,10 @@ function AdminProductFeedbackPage() {
 
 	return (
 		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS.reports}
-				description="Review reports from users and choose where Hephaestus sends them."
-			/>
-
-			<AdminProductFeedbackDestinationsCard state={destinationsState} />
+			<PageHeader title={PAGE_LABELS.reports} />
 
 			<Section
+				id="feedback-needs-action"
 				title="Needs action"
 				description="Retry failed reports or finish removing GitHub issues for erased reports. If email is available, Hephaestus sends each alert to the admin address."
 			>

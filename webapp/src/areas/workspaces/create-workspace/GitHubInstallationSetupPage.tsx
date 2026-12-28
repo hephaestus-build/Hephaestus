@@ -135,7 +135,7 @@ export function GitHubInstallationSetupPage({ state }: { state: GitHubInstallati
 					)}
 					{(state.status === "awaiting-approval" || state.status === "declined") &&
 						state.canApprove && (
-							<Link to="/admin/github-installations" className={buttonVariants()}>
+							<Link to="/admin/workspaces/access" className={buttonVariants()}>
 								Review installations
 							</Link>
 						)}

@@ -2,6 +2,7 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useSidebar } from "@/components/ui/sidebar";
 import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
+import { useInstanceResearch } from "@/hooks/use-instance-research";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
 import { type Command, commandList } from "@/lib/commands/command-list";
@@ -24,6 +25,7 @@ export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseComm
 	const navigate = useNavigate();
 	const { href } = useLocation();
 	const { isAppAdmin } = useAuth();
+	const showResearch = useInstanceResearch(isAppAdmin);
 	const access = useWorkspaceAccess();
 	const showConversation = useConversationInNavigation();
 	const switchWorkspace = useWorkspaceSwitcher();
@@ -36,6 +38,7 @@ export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseComm
 		isAdmin: access.isAdmin,
 		isOwner: hasMinimumWorkspaceRole(access.role, "OWNER"),
 		isAppAdmin,
+		showResearch,
 		showConversation,
 		returnTo: href,
 	});

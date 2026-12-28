@@ -86,6 +86,7 @@ export interface CommandListInputs {
 	isOwner: boolean;
 	/** An instance admin (ADR 0017). */
 	isAppAdmin: boolean;
+	showResearch?: boolean;
 	/** Whether the sidebar lists Ask Hephaestus. */
 	showConversation: boolean;
 	/** Where "Your AI choice" returns after a change: the page that the reader left. */
@@ -102,6 +103,7 @@ export function commandList({
 	isAdmin,
 	isOwner,
 	isAppAdmin,
+	showResearch,
 	showConversation,
 	returnTo,
 }: CommandListInputs): Command[] {
@@ -174,7 +176,7 @@ export function commandList({
 		);
 	}
 	if (isAppAdmin) {
-		entryPages("Instance administration", instanceEntries(chromeWorkspace));
+		entryPages("Instance administration", instanceEntries(chromeWorkspace, showResearch));
 	}
 
 	for (const workspace of workspaces) {

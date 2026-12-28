@@ -119,6 +119,7 @@ import {
 import { profileReviews } from "@/stories/profile-reviews-story-mock-data";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { ConversationFake } from "@/test/conversation-server";
+import { orbitDetails, openServer } from "../../e2e/screenshots/areas/server";
 
 /**
  * The reads of a populated instance and of the workspace `acme`, where the reader is an instance
@@ -254,6 +255,24 @@ const installation = {
 
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
+	http.get("*/admin/overview", () => HttpResponse.json(openServer)),
+	http.get("*/admin/restore-barrier", () =>
+		HttpResponse.json({
+			state: "NONE",
+			sends: { content: [] },
+			counts: [],
+			someNotListed: false,
+		}),
+	),
+	http.get("*/admin/research-disclosures/availability", () => HttpResponse.json(false)),
+	http.get("*/admin/workspaces/1", () =>
+		HttpResponse.json({
+			...orbitDetails,
+			workspace: { ...orbitDetails.workspace, workspaceSlug: "acme", displayName: "Acme" },
+		}),
+	),
+	http.get("*/admin/workspaces/1/usage", () => HttpResponse.json(usageReport())),
+
 	http.get("*/admin/settings/silent-mode", () =>
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),

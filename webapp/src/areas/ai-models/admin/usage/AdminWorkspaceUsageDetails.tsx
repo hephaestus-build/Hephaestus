@@ -1,0 +1,112 @@
+import { Link } from "@tanstack/react-router";
+
+import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import type { PanelState } from "@/lib/panel-state";
+
+import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
+import { BudgetPaceAlert } from "./BudgetPaceAlert";
+import { ExpiredDetailsNote } from "./ExpiredDetailsNote";
+import type { Fx } from "./fx";
+import { LlmUsageByDayTable, LlmUsageByJobTypeTable } from "./LlmUsageBreakdownTables";
+import { UnavailableCostAlert } from "./UnavailableCostAlert";
+import { usageAlerts } from "./usage-alerts";
+import {
+	formatMonthLabel,
+	hasBreakdown,
+	hasExpiredDetails,
+	projectBudget,
+	pursesOf,
+} from "./usage-utils";
+
+type UsageDetail = PanelState<{ report: WorkspaceLlmUsageReport }>;
+
+interface AdminWorkspaceUsageDetailsProps {
+	workspace: AdminWorkspaceLlmUsage;
+	detail: UsageDetail;
+	/** The table's own rate, not the detail report's: nothing enforces that the two responses agree. */
+	fx: Fx;
+	month: string;
+	now: Date;
+	isCurrentMonth: boolean;
+}
+
+export function AdminWorkspaceUsageDetails({
+	workspace,
+	detail,
+	fx,
+	month,
+	now,
+	isCurrentMonth,
+}: AdminWorkspaceUsageDetailsProps) {
+	const report = detail.status === "ready" ? detail.report : undefined;
+	const purses = pursesOf(report ?? workspace);
+	const alerts = report == null ? [] : usageAlerts(report, isCurrentMonth);
+	const detailsExpired = report != null && hasExpiredDetails(report, purses, isCurrentMonth);
+	const hasTables = report == null || hasBreakdown(report) || !detailsExpired;
+	return (
+		<Section title="Usage details" description={formatMonthLabel(month)}>
+			{detail.status === "error" ? (
+				<QueryErrorAlert
+					error={detail.error}
+					title={`We could not load usage details for ${workspace.displayName}`}
+					pending={detail.pending}
+					onRetry={detail.onRetry}
+				/>
+			) : (
+				<div className="space-y-8">
+					{alerts.length > 0 && (
+						<div className="space-y-4">
+							{alerts.map((alert) => {
+								if (alert.kind === "BUDGET_NOT_CHOSEN") {
+									return (
+										<BudgetNotChosenAlert
+											key={`not-chosen-${alert.purse}`}
+											purse={alert.purse}
+											subjectName={workspace.displayName}
+										/>
+									);
+								}
+								if (alert.kind === "NEAR_CAP") {
+									return (
+										<BudgetPaceAlert
+											key={alert.purse}
+											purse={alert.purse}
+											subjectName={workspace.displayName}
+											percent={alert.percent}
+											spendUsd={alert.spendUsd}
+											capUsd={alert.capUsd}
+											projection={projectBudget(alert.spendUsd, alert.capUsd, month, now)}
+											fx={fx}
+										/>
+									);
+								}
+								return (
+									<UnavailableCostAlert key="unavailable-cost" uses={alert.uses}>
+										Set rates for shared models in{" "}
+										<Link to="/admin/models" className="underline underline-offset-4">
+											AI models
+										</Link>
+										. {workspace.displayName}’s admins set rates for its own models.
+									</UnavailableCostAlert>
+								);
+							})}
+						</div>
+					)}
+					{detailsExpired && <ExpiredDetailsNote hasTables={hasTables} />}
+					{hasTables && (
+						<>
+							<Section level={3} title="By use">
+								<LlmUsageByJobTypeTable report={report} purses={purses} />
+							</Section>
+							<Section level={3} title="By day">
+								<LlmUsageByDayTable report={report} purses={purses} />
+							</Section>
+						</>
+					)}
+				</div>
+			)}
+		</Section>
+	);
+}

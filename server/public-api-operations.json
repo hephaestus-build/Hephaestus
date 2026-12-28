@@ -348,6 +348,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/overview",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/person-data/providers",
 		"access": "internal"
 	},
@@ -400,6 +404,10 @@
 		]
 	},
 	{
+		"operation": "GET /admin/research-disclosures/availability",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/research-disclosures/reserved-days",
 		"access": "public",
 		"callers": [
@@ -450,6 +458,22 @@
 	},
 	{
 		"operation": "GET /admin/workspaces",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/workspaces/health",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/workspaces/{workspaceId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/workspaces/{workspaceId}/owner-candidates",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/workspaces/{workspaceId}/usage",
 		"access": "internal"
 	},
 	{

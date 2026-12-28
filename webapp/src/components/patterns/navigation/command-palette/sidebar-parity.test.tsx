@@ -214,6 +214,7 @@ it("reaches every signed-in page from an entry, the account menu, or a named pla
 		isAdmin: true,
 		isOwner: true,
 		isAppAdmin: true,
+		showResearch: true,
 		showConversation: true,
 		workspaces: [workspace],
 		activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },

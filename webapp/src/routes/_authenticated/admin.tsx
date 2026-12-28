@@ -47,12 +47,11 @@ function AdminLayout() {
 		silentModeQuery.isError && !problemIsRetryable(silentModeQuery.error)
 			? undefined
 			: silentModeQuery.data;
-	// The settings page owns this query's error; a second alert here would just stack on it.
-	const onSettingsPage = useMatchRoute()({ to: "/admin/settings" }) !== false;
+	const onOverview = useMatchRoute()({ to: "/admin", fuzzy: false }) !== false;
 	let topStrip: ReactNode = null;
-	if (silentMode?.engaged === true) {
+	if (silentMode?.engaged === true && !onOverview) {
 		topStrip = <SilentModeBanner silentMode={silentMode} readerId={getUserId()} />;
-	} else if (silentModeQuery.isError && !onSettingsPage) {
+	} else if (silentModeQuery.isError && !onOverview) {
 		// Unknown delivery state is not "delivering": say so rather than silently showing nothing.
 		topStrip = (
 			<QueryErrorAlert

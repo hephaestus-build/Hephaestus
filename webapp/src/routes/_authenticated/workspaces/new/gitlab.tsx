@@ -157,7 +157,7 @@ function GitLabWizardPage() {
 					}
 				/>
 				{isAppAdmin && (
-					<Button className="self-start" render={<Link to="/admin/login-providers" />}>
+					<Button className="self-start" render={<Link to="/admin/settings/sign-in" />}>
 						Manage sign-in providers
 					</Button>
 				)}

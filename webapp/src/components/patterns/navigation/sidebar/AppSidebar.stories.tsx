@@ -158,7 +158,7 @@ export const WorkspaceOwner = meta.story({
 });
 
 export const Server = meta.story({
-	args: { context: "admin", waitingReports: 3 },
+	args: { context: "admin", waitingReports: 3, showResearch: true },
 	play: async ({ canvas, canvasElement }) => {
 		await expect(entriesOf(canvas, "Instance administration")).toEqual(SERVER_ENTRIES);
 		await expect(
@@ -178,7 +178,7 @@ export const Server = meta.story({
 
 export const ServerOnPhone = meta.story({
 	...onPhone,
-	args: { context: "admin", waitingReports: 3 },
+	args: { context: "admin", waitingReports: 3, showResearch: true },
 	play: async ({ canvas, canvasElement }) => {
 		const sheet = await openSheet(canvas, canvasElement);
 		await expect(entriesOf(sheet, "Instance administration")).toEqual(SERVER_ENTRIES);

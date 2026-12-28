@@ -6,13 +6,13 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
 	adminListWorkspacesQueryKey,
-	listMembershipsQueryKey,
+	adminListWorkspaceOwnerCandidatesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	AdminWorkspaceView,
 	AppointOwnerRequest,
 	SilentMode,
-	OffsetPageDtoWorkspaceMembership,
+	OffsetPageDtoOwnerCandidate,
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import { zAppointOwnerRequest } from "@/api/zod.gen";
@@ -20,8 +20,12 @@ import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import { orbitDetails } from "../../../e2e/screenshots/areas/server";
 
-beforeAll(async () => loadRouteCode("/admin/workspaces"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/admin/workspaces", "/admin/workspaces/3"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
@@ -87,6 +91,13 @@ function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 		http.get("*/admin/settings/silent-mode", () =>
 			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
 		),
+		http.get("*/admin/workspaces/:id", ({ params }) => {
+			const workspace = served.rows.find((row) => row.id === Number(params.id));
+			return workspace === undefined
+				? HttpResponse.json({ status: 404 }, { status: 404 })
+				: HttpResponse.json({ ...orbitDetails, workspace });
+		}),
+
 		http.get("*/admin/workspaces", async () => {
 			await served.hold;
 			served.answered += 1;
@@ -143,35 +154,22 @@ function member(
 	};
 }
 
-/**
- * Serves Design Lab's member list as the server does: sorted by name, narrowed to current members
- * with an active account when the request asks for them, and paged. Records each `active` value.
- */
 function serveMembers(members: Wire<WorkspaceMembership>[]) {
-	const read = { active: [] as (string | null)[] };
 	server.use(
-		http.get("*/workspaces/design-lab/members", ({ request }) => {
-			const query = new URL(request.url).searchParams;
-			read.active.push(query.get("active"));
+		http.get("*/admin/workspaces/3/owner-candidates", () => {
 			const matching = members
-				.filter(
-					(row) =>
-						query.get("active") !== "true" ||
-						(row.leftAt === null && row.account.status === "ACTIVE"),
-				)
+				.filter((row) => row.leftAt === null && row.account.status === "ACTIVE")
 				.sort((a, b) => (a.account.displayName ?? "").localeCompare(b.account.displayName ?? ""));
-			const page = Number(query.get("page") ?? 0);
-			const size = Number(query.get("size") ?? 50);
+			const size = 20;
 			return HttpResponse.json({
-				content: matching.slice(page * size, (page + 1) * size),
-				page,
+				content: matching.slice(0, size).map(({ account, role }) => ({ account, role })),
+				page: 0,
 				size,
 				totalElements: matching.length,
 				totalPages: Math.ceil(matching.length / size),
-			} satisfies Wire<OffsetPageDtoWorkspaceMembership>);
+			} satisfies Wire<OffsetPageDtoOwnerCandidate>);
 		}),
 	);
-	return read;
 }
 
 describe("instance workspaces route", () => {
@@ -259,9 +257,24 @@ describe("instance workspaces route", () => {
 		expect(screen.queryByRole("link", administration("Design Lab"))).toBeNull();
 	});
 
+	it("shows exactly the workspaces with a refused connection", async () => {
+		serveWorkspaces([aet, fixtureWorkshop, designLab]);
+		server.use(
+			http.get("*/admin/workspaces/health", () =>
+				HttpResponse.json({ refusedWorkspaceIds: [1, 3], unchosenBudgetWorkspaceIds: [] }),
+			),
+		);
+		renderRouteAt("/admin/workspaces?health=refused");
+		await screen.findByRole("link", { name: "AET" });
+		expect(screen.getByRole("link", { name: "Design Lab" }).getAttribute("href")).toBe(
+			"/admin/workspaces/3",
+		);
+		expect(screen.queryByRole("link", { name: "Fixture Workshop" })).toBeNull();
+	});
+
 	it("appoints a current member with an active account as the owner, then reads the list again", async () => {
 		const served = serveWorkspaces([aet, ownerlessDesignLab]);
-		const read = serveMembers([
+		serveMembers([
 			member("21", "Grace Hopper", { role: "ADMIN" }),
 			member("22", "Blocked Ben", { status: "BLOCKED" }),
 			member("23", "Left Lena", { leftAt: "2026-06-01T09:00:00Z" }),
@@ -274,46 +287,43 @@ describe("instance workspaces route", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAt("/admin/workspaces");
+		renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 		expect(screen.queryByRole("button", { name: "Appoint owner of AET" })).toBeNull();
 
 		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
-		expect(read.active).toContain("true");
 		// A blocked account cannot sign in, and a member who left is no member: neither is offered.
 		expect(screen.queryByRole("radio", { name: /Blocked Ben/u })).toBeNull();
 		expect(screen.queryByRole("radio", { name: /Left Lena/u })).toBeNull();
 		await user.click(screen.getByRole("button", { name: "Make Grace Hopper the owner" }));
 
 		await waitFor(() => expect(appointed).toStrictEqual([{ accountId: "21" }]));
-		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "Appoint owner of Design Lab" })).toBeNull(),
-		);
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Appoint owner" })).toBeNull());
 		screen.getByText("grace");
 	});
 
 	it("withdraws a selected owner when the member list can no longer be verified", async () => {
 		serveWorkspaces([ownerlessDesignLab]);
 		serveMembers([member("21", "Grace Hopper")]);
-		const queryClient = renderRouteAt("/admin/workspaces");
+		const queryClient = renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
 		screen.getByRole("button", { name: "Make Grace Hopper the owner" });
 
 		server.use(
-			http.get("*/workspaces/design-lab/members", () =>
+			http.get("*/admin/workspaces/3/owner-candidates", () =>
 				HttpResponse.json({ status: 503, title: "Members unavailable" }, { status: 503 }),
 			),
 		);
 		await act(async () => {
 			await queryClient.invalidateQueries({
-				queryKey: listMembershipsQueryKey({ path: { workspaceSlug: "design-lab" } }),
+				queryKey: adminListWorkspaceOwnerCandidatesQueryKey({ path: { workspaceId: 3 } }),
 			});
 		});
 		await screen.findByText("We could not load the members");
@@ -328,15 +338,14 @@ describe("instance workspaces route", () => {
 			{ ...ownerlessDesignLab, status: "SUSPENDED", closingAt: "2026-06-01T09:00:00Z" },
 			{ ...aet, status: "SUSPENDED", ownerLogin: undefined, hasOwner: false },
 		]);
-		const read = serveMembers([member("21", "Grace Hopper")]);
-		renderRouteAt("/admin/workspaces");
+		serveMembers([member("21", "Grace Hopper")]);
+		renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 
 		await screen.findByRole("radio", { name: /Grace Hopper/u });
-		expect(read.active).toContain("true");
 		expect(screen.queryByRole("button", { name: "Appoint owner of AET", hidden: true })).toBeNull();
 	});
 
@@ -355,10 +364,10 @@ describe("instance workspaces route", () => {
 			),
 			member("21", "Zoe Candidate"),
 		]);
-		renderRouteAt("/admin/workspaces");
+		renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 
 		await screen.findByRole("radio", { name: /Zoe Candidate/u });
@@ -374,10 +383,10 @@ describe("instance workspaces route", () => {
 				member(String(100 + index), `Member ${String(index).padStart(2, "0")}`),
 			),
 		);
-		renderRouteAt("/admin/workspaces");
+		renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 
 		await screen.findByRole("radio", { name: /Member 00/u });
@@ -401,17 +410,15 @@ describe("instance workspaces route", () => {
 				);
 			}),
 		);
-		renderRouteAt("/admin/workspaces");
+		renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
 		await user.click(screen.getByRole("button", { name: "Make Grace Hopper the owner" }));
 
-		await screen.findByText(/Design Lab has an owner/u);
-		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "Appoint owner of Design Lab" })).toBeNull(),
-		);
+		await screen.findByText("grace");
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Appoint owner" })).toBeNull());
 	});
 });

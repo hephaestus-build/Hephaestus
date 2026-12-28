@@ -50,6 +50,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	isOwner?: boolean;
 	/** Product feedback that waits for an instance admin, shown in the instance sidebar. */
 	waitingReports?: number;
+	showResearch?: boolean;
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
 	conversationUnread?: boolean;
@@ -73,6 +74,7 @@ export function AppSidebar({
 	isAdmin,
 	isOwner = false,
 	waitingReports = 0,
+	showResearch = false,
 	showConversation,
 	conversationUnread = false,
 	context,
@@ -132,7 +134,7 @@ export function AppSidebar({
 			>
 				<NavEntries
 					label={PAGE_LABELS["instance-administration"]}
-					entries={instanceEntries(workspaceSlug)}
+					entries={instanceEntries(workspaceSlug, showResearch)}
 					mark={waiting}
 				/>
 			</NavContextHeader>

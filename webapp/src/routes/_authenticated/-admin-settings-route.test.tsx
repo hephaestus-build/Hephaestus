@@ -25,7 +25,10 @@ import { testReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 import { type Answer, failed, never, ok, serve, signInAgain } from "@/test/serve";
 
-beforeAll(async () => loadRouteCode("/admin/settings", "/admin/users"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/admin/settings", "/admin/people", "/admin"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 // The footer flag lives as long as the document; each test starts from a page that the server wrote with it off.
 afterEach(() => {
@@ -135,7 +138,7 @@ describe("silent mode", () => {
 			reads.answer = ok(engaged(2));
 			return HttpResponse.json({ status: 412, title: "Changed" }, { status: 412 });
 		});
-		const queryClient = renderRouteAt("/admin/settings");
+		const queryClient = renderRouteAt("/admin");
 
 		await confirmTurnOff(user);
 		await screen.findByText(/Check the current state, then try again/u);
@@ -146,7 +149,7 @@ describe("silent mode", () => {
 		changes.answer = failed(412);
 		reads.answer = failed(503);
 		const { dialog, confirm } = await confirmTurnOff(user);
-		await screen.findByText("We could not verify the current instance settings");
+		await screen.findByText("We could not verify silent mode");
 		await within(dialog).findByText(/We could not verify the current settings/u);
 		expect(confirm).toHaveProperty("disabled", true);
 
@@ -165,7 +168,8 @@ describe("silent mode", () => {
 		]);
 	});
 
-	it("turns on without a read of the settings, and keeps the typed reason until it is on", async () => {
+	it("turns on while the overview and silent mode reads fail, and keeps the typed reason until it is on", async () => {
+		serve("get", "*/admin/overview", failed(503));
 		const user = userEvent.setup();
 		const firstRead = deferred();
 		const reads = serve("get", SILENT_MODE, async () => {
@@ -177,14 +181,15 @@ describe("silent mode", () => {
 			SILENT_MODE,
 			failed(503, { title: "The change did not arrive." }),
 		);
-		const queryClient = renderRouteAt("/admin/settings");
+		const queryClient = renderRouteAt("/admin");
 
+		await screen.findByText("We could not load the server overview", undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText("Checking…", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: TURN_OFF })).toBeNull();
 		const { draft, confirm } = await draftTurnOn(user, "bad feedback");
 
 		firstRead.resolve();
-		await screen.findByText("We could not load instance settings");
+		await screen.findByText("We could not load silent mode");
 		expect(draft).toHaveProperty("isConnected", true);
 
 		reads.answer = never;
@@ -208,7 +213,7 @@ describe("silent mode", () => {
 		await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
 		changes.answer = ok(engaged(2));
 		await user.click(confirm);
-		await screen.findByText(/Silent mode is on\. Workspace/u);
+		await screen.findByText(/Silent mode is on\. Comments/u);
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		const release = await screen.findByRole("button", { name: TURN_OFF });
 		await waitFor(() => expect(release).toHaveProperty("disabled", false));
@@ -222,7 +227,7 @@ describe("silent mode", () => {
 		const user = userEvent.setup();
 		serve("get", SILENT_MODE, never);
 		const changes = serve("patch", SILENT_MODE, ok(engaged(2)));
-		renderRouteAt("/admin/settings");
+		renderRouteAt("/admin");
 		const { confirm } = await draftTurnOn(user, "incident");
 		await user.click(confirm);
 		await screen.findByRole("button", { name: TURN_OFF });
@@ -239,7 +244,7 @@ describe("silent mode", () => {
 			reads.answer = ok(engaged(3));
 			return HttpResponse.json(engaged(3));
 		});
-		const queryClient = renderRouteAt("/admin/settings");
+		const queryClient = renderRouteAt("/admin");
 		const { draft, confirm } = await draftTurnOn(user, "outage");
 
 		reads.answer = ok(off(2, 8));
@@ -247,15 +252,15 @@ describe("silent mode", () => {
 		await screen.findByText(/last changed by another instance admin/u);
 		reads.answer = failed(503);
 		await rereadSilentMode(queryClient);
-		await screen.findByText("We could not verify the current instance settings");
+		await screen.findByText("We could not verify silent mode");
 		// The open modal dialog sets aria-hidden on the page behind it, which includes its Retry.
-		screen.getByRole("button", { name: "Retry (instance settings)", hidden: true });
+		screen.getByRole("button", { name: "Retry (silent mode)", hidden: true });
 		screen.getByText(/last changed by another instance admin/u);
 		expect(draft).toHaveProperty("isConnected", true);
 		expect(draft.value).toBe("outage");
 
 		await user.click(confirm);
-		await screen.findByText(BANNER);
+		await screen.findByRole("button", { name: TURN_OFF });
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
 		// Another admin turns it off, on and off again, and this page reads that before its own answer comes.
@@ -293,31 +298,30 @@ describe("silent mode", () => {
 			await accepted.promise;
 			return HttpResponse.json(engaged(3));
 		});
-		const queryClient = renderRouteAt("/admin/settings");
+		const queryClient = renderRouteAt("/admin");
 		await user.click(await screen.findByRole("button", { name: TURN_OFF }, ROUTE_RENDER_WAIT));
 		await screen.findByRole("alertdialog");
-		screen.getByText(BANNER);
+		screen.getByRole("heading", { name: "Overview", hidden: true });
 
 		reads.answer = failed(403);
 		await rereadSilentMode(queryClient);
 		expect(reads.requests).toHaveLength(2);
-		await screen.findByText("You do not have access to instance settings");
+		await screen.findByText("You do not have access to silent mode");
 		expectSettingsWithdrawn();
-		expect(screen.queryByRole("button", { name: "Retry (instance settings)" })).toBeNull();
-		screen.getByRole("button", { name: "Send test email" });
-		await screen.findByRole("switch", { name: "Allow public activity pages" });
+		expect(screen.queryByRole("button", { name: "Retry (silent mode)" })).toBeNull();
+		screen.getByRole("heading", { name: "Overview" });
 
 		reads.answer = failed(503);
 		await rereadSilentMode(queryClient);
 		expect(reads.requests).toHaveLength(3);
-		await screen.findByText("We could not load instance settings");
+		await screen.findByText("We could not load silent mode");
 		// An outage tells nothing about access, so the brake is there again, without what was refused.
 		expectSettingsNotShown();
 		screen.getByRole("button", { name: TURN_ON });
-		expect(screen.queryByText("We could not verify the current instance settings")).toBeNull();
+		expect(screen.queryByText("We could not verify silent mode")).toBeNull();
 
 		reads.answer = ok(off(2));
-		await user.click(screen.getByRole("button", { name: "Retry (instance settings)" }));
+		await user.click(screen.getByRole("button", { name: "Retry (silent mode)" }));
 		await screen.findByText(/last changed by another instance admin/u);
 		screen.getByRole("button", { name: TURN_ON });
 		expect(screen.queryByText(BANNER)).toBeNull();
@@ -329,7 +333,7 @@ describe("silent mode", () => {
 		await waitFor(() => expect(changes.requests).toHaveLength(1));
 		reads.answer = failed(403);
 		await rereadSilentMode(queryClient);
-		await screen.findByText("You do not have access to instance settings");
+		await screen.findByText("You do not have access to silent mode");
 		expectSettingsWithdrawn();
 		// The read after the change stays open, so it cannot take back what the answer would show.
 		const fresh = deferred();
@@ -338,12 +342,12 @@ describe("silent mode", () => {
 			return HttpResponse.json(engaged(4));
 		};
 		accepted.resolve();
-		await screen.findByText(/Silent mode is on\. Workspace/u);
+		await screen.findByText(/Silent mode is on\. Comments/u);
 		await waitFor(() => expect(reads.requests).toHaveLength(6));
 		expectSettingsNotShown();
 
 		fresh.resolve();
-		await screen.findByText(BANNER);
+		await screen.findByRole("button", { name: TURN_OFF });
 		await screen.findByRole("button", { name: TURN_OFF });
 		expect(changes.requests.map(({ body }) => body)).toStrictEqual([
 			{ engaged: true, reason: "incident" },
@@ -353,7 +357,7 @@ describe("silent mode", () => {
 	it("withdraws a refused banner on another admin page, also through a later outage", async () => {
 		const user = userEvent.setup();
 		const reads = serve("get", SILENT_MODE, ok(engaged(1)));
-		const queryClient = renderRouteAt("/admin/users");
+		const queryClient = renderRouteAt("/admin/people");
 		await screen.findByText(BANNER, undefined, ROUTE_RENDER_WAIT);
 
 		reads.answer = failed(403);
@@ -641,7 +645,7 @@ describe("test email", () => {
 
 		await screen.findByText("Not sent", undefined, ROUTE_RENDER_WAIT);
 		screen.getByText("2 emails wait for another try.");
-		await screen.findByText("We could not load instance settings");
+		await screen.findByText("We could not load the instance delivery state");
 		expect(screen.queryByRole("button", { name: TURN_OFF })).toBeNull();
 		const recipient = screen.getByRole("textbox", { name: "Recipient" });
 		await user.type(recipient, "  ops@example.org ");
@@ -734,7 +738,7 @@ describe("sends held after a restore", () => {
 		const lifted = { ...heldBarrier([]), state: "LIFTED", liftedAt: LIFTED_AT, counts: [] };
 		const reads = serve("get", BARRIER, ok(lifted));
 		const holds = serve("post", `${BARRIER}/hold`, failed(409));
-		const queryClient = renderRouteAt("/admin/settings");
+		const queryClient = renderRouteAt("/admin");
 		const hold = async () =>
 			confirmChange(user, "Hold sends again…", "Hold sends again?", "Hold sends again");
 
@@ -771,7 +775,7 @@ describe("sends held after a restore", () => {
 		const user = userEvent.setup();
 		const reads = serve("get", BARRIER, twoPages);
 		const stops = serve("post", `${BARRIER}/stop-checks`, failed(409));
-		const queryClient = renderRouteAt("/admin/settings");
+		const queryClient = renderRouteAt("/admin");
 		const stop = async () =>
 			confirmChange(user, "Stop the checks…", "Stop the checks?", "Stop the checks");
 

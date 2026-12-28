@@ -1,0 +1,190 @@
+import { Link } from "@tanstack/react-router";
+import { CircleCheck, CircleDashed, CircleAlert } from "lucide-react";
+import type { ReactNode } from "react";
+
+import type { AdminWorkspaceDetails } from "@/api/types.gen";
+import { PageBack } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { InlineLink } from "@/components/ui/inline-link";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
+import { adminWorkspaceStatus } from "./AdminWorkspacesTable";
+
+const integrations = {
+	CONNECTED: {
+		label: "Connected",
+		icon: CircleCheck,
+		badgeVariant: "success",
+		description: "Hephaestus has no open problem for this integration.",
+	},
+	REFUSED: {
+		label: "Refused",
+		icon: CircleAlert,
+		badgeVariant: "destructive",
+		description: "The provider refused this connection.",
+	},
+	PROBLEM: {
+		label: "Needs attention",
+		icon: CircleAlert,
+		badgeVariant: "warning",
+		description: "Hephaestus recorded a problem with this integration.",
+	},
+	DISCONNECTED: {
+		label: "Disconnected",
+		icon: CircleDashed,
+		badgeVariant: "outline",
+		description: "This integration no longer connects to the workspace.",
+	},
+} satisfies StatusDefs<"CONNECTED" | "REFUSED" | "PROBLEM" | "DISCONNECTED">;
+
+function integrationStatus(integration: AdminWorkspaceDetails["integrations"][number]) {
+	if (integration.refused) {
+		return integrations.REFUSED;
+	}
+	if (integration.state === "DISCONNECTED") {
+		return integrations.DISCONNECTED;
+	}
+	return integration.problems.length > 0 ? integrations.PROBLEM : integrations.CONNECTED;
+}
+
+export function AdminWorkspacePage({
+	state,
+	onChangeBudget,
+	onAppointOwner,
+	budget,
+	usageDetails,
+	audit,
+}: {
+	state: PanelState<{ details: AdminWorkspaceDetails }>;
+	onChangeBudget: (details: AdminWorkspaceDetails) => void;
+	onAppointOwner?: () => void;
+	budget?: ReactNode;
+	usageDetails?: ReactNode;
+	audit?: ReactNode;
+}) {
+	const details = state.status === "ready" ? state.details : undefined;
+	const workspace = details?.workspace;
+	const canOpen = workspace !== undefined && workspace.status !== "PURGED";
+	return (
+		<PageLayout width="focused">
+			<PageHeader
+				title={workspace?.displayName ?? "Workspace"}
+				back={
+					<PageBack
+						parent={{ path: "/admin/workspaces", name: "Workspaces" }}
+						alternateParent={{ path: "/admin/models/usage", name: "Usage and budget" }}
+					/>
+				}
+				status={workspace && <StatusBadge def={adminWorkspaceStatus(workspace)} />}
+				actions={
+					canOpen ? (
+						<Button
+							render={
+								<Link
+									to="/w/$workspaceSlug/admin/settings"
+									params={{ workspaceSlug: workspace.workspaceSlug }}
+								/>
+							}
+						>
+							Open workspace
+						</Button>
+					) : undefined
+				}
+			/>
+			{state.status === "loading" && (
+				<div role="region" aria-label="Workspace details" aria-busy="true" className="space-y-5">
+					<Skeleton className="h-24 w-full" aria-hidden />
+					<Skeleton className="h-44 w-full" aria-hidden />
+					<Skeleton className="h-24 w-full" aria-hidden />
+				</div>
+			)}
+			{state.status === "error" && (
+				<QueryErrorAlert
+					title="We could not load the workspace"
+					error={state.error}
+					pending={state.pending}
+					onRetry={state.onRetry}
+				/>
+			)}
+			{details && (
+				<>
+					<Section
+						title="Workspace details"
+						actions={
+							onAppointOwner && (
+								<Button variant="outline" size="sm" onClick={onAppointOwner}>
+									Appoint owner
+								</Button>
+							)
+						}
+					>
+						<DescriptionList>
+							<DescriptionListRow label="Owner">
+								{details.workspace.ownerLogin ?? "No active owner"}
+							</DescriptionListRow>
+							<DescriptionListRow label="Short name">
+								{details.workspace.workspaceSlug}
+							</DescriptionListRow>
+						</DescriptionList>
+					</Section>
+					<Section
+						title="Shared-model budget"
+						actions={
+							canOpen ? (
+								<Button variant="outline" size="sm" onClick={() => onChangeBudget(details)}>
+									Change budget
+								</Button>
+							) : undefined
+						}
+					>
+						{budget}
+					</Section>
+					<Section title="Shared AI models">
+						{details.sharedModels.length === 0 ? (
+							<p className="text-sm text-muted-foreground">
+								No shared models are available to this workspace.
+							</p>
+						) : (
+							<ul className="space-y-2 text-sm">
+								{details.sharedModels.map((model) => (
+									<li key={model.id} className="flex flex-wrap items-center gap-2">
+										<InlineLink render={<Link to="/admin/models" hash={`model-${model.id}`} />}>
+											{model.name}
+										</InlineLink>
+										{model.refusedAt != null && <StatusBadge def={integrations.REFUSED} />}
+									</li>
+								))}
+							</ul>
+						)}
+					</Section>
+					<Section title="Integrations">
+						{details.integrations.length === 0 ? (
+							<p className="text-sm text-muted-foreground">No integrations are connected.</p>
+						) : (
+							<DescriptionList>
+								{details.integrations.map((integration) => (
+									<DescriptionListRow
+										key={integration.kind}
+										label={getProviderLabel(integration.kind)}
+									>
+										<StatusBadge def={integrationStatus(integration)} />
+									</DescriptionListRow>
+								))}
+							</DescriptionList>
+						)}
+					</Section>
+					{usageDetails}
+					{audit && <Section title="Audit log">{audit}</Section>}
+				</>
+			)}
+		</PageLayout>
+	);
+}

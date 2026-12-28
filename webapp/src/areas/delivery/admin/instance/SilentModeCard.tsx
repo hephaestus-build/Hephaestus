@@ -115,8 +115,8 @@ export function SilentModeCard({
 					}
 				/>
 				<CardDescription>
-					Silent mode stops posts to GitHub, GitLab, and Slack and blocks email across all
-					workspaces. Reviews continue and still count toward AI budgets.
+					Silent mode holds back comments, Slack replies, and email. Reviews, feedback in
+					Hephaestus, and model costs continue.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-2">

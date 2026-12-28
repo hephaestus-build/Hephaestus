@@ -72,8 +72,10 @@ beforeEach(() => {
 describe("person data route", () => {
 	it("sends that the listed copies are removed", async () => {
 		const bodies = serve([reply, { ...reply, workspaceId: 8 }]);
-		renderRouteAt(`/admin/person-data?requestId=${requestId}`);
+		const { router } = renderRouteAtWithRouter(`/admin/person-data?requestId=${requestId}`);
 		await erase("I removed all 2 listed copies");
+		expect(router.state.location.pathname).toBe("/admin/people/requests");
+		expect(router.state.location.search).toMatchObject({ requestId });
 		await expect.poll(() => bodies).toHaveLength(1);
 		expect(bodies[0]).toStrictEqual({
 			externalCopiesRemoved: true,

@@ -117,24 +117,27 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([
 			"instance-administration",
 			"instance-workspaces",
-			"github-installations",
-			"instance-failed-events",
+			"workspace-service-access",
 			"users",
 			"person-data",
 			"practice-catalog",
 			"instance-ai-models",
 			"instance-ai-usage",
 			"reports",
+			"feedback-destinations",
 			"instance-settings",
 			"login-providers",
 			"instance-audit-log",
-			"provider-resource-cleanup",
-			"research-datasets",
 		]);
 		expect(linkOf(commands, "users")).toStrictEqual({
-			to: "/admin/users",
+			to: "/admin/people",
 			search: { chromeWorkspace: "acme" },
 		});
+	});
+
+	it("shows Research only when the server has research available", () => {
+		const commands = commandList({ ...member, isAppAdmin: true, showResearch: true });
+		expect(linkOf(commands, "research-datasets")).toMatchObject({ to: "/admin/research" });
 	});
 
 	it("offers account pages and actions without a workspace", () => {

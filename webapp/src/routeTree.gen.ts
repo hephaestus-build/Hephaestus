@@ -34,22 +34,30 @@ import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminAuditRouteImport } from './routes/_authenticated/admin.audit'
 import { Route as AuthenticatedAdminCatalogRouteImport } from './routes/_authenticated/admin.catalog'
 import { Route as AuthenticatedAdminFailedEventsRouteImport } from './routes/_authenticated/admin.failed-events'
-import { Route as AuthenticatedAdminFeedbackRouteImport } from './routes/_authenticated/admin.feedback'
 import { Route as AuthenticatedAdminGithubInstallationsRouteImport } from './routes/_authenticated/admin.github-installations'
 import { Route as AuthenticatedAdminLoginProvidersRouteImport } from './routes/_authenticated/admin.login-providers'
-import { Route as AuthenticatedAdminModelsRouteImport } from './routes/_authenticated/admin.models'
 import { Route as AuthenticatedAdminPersonDataRouteImport } from './routes/_authenticated/admin.person-data'
 import { Route as AuthenticatedAdminProviderResourceCleanupRouteImport } from './routes/_authenticated/admin.provider-resource-cleanup'
 import { Route as AuthenticatedAdminResearchRouteImport } from './routes/_authenticated/admin.research'
-import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin.settings'
 import { Route as AuthenticatedAdminUsageRouteImport } from './routes/_authenticated/admin.usage'
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated/admin.users'
-import { Route as AuthenticatedAdminWorkspacesRouteImport } from './routes/_authenticated/admin.workspaces'
 import { Route as AuthenticatedMcpAuthorizeRouteImport } from './routes/_authenticated/mcp.authorize'
 import { Route as AuthenticatedWWorkspaceSlugRouteRouteImport } from './routes/_authenticated/w/$workspaceSlug/route'
 import { Route as WWorkspaceSlugIndexRouteImport } from './routes/w.$workspaceSlug.index'
 import { Route as WWorkspaceSlugLoginRouteImport } from './routes/w/$workspaceSlug/login'
 import { Route as AuthenticatedAdminCatalogIndexRouteImport } from './routes/_authenticated/admin.catalog.index'
+import { Route as AuthenticatedAdminFeedbackIndexRouteImport } from './routes/_authenticated/admin.feedback.index'
+import { Route as AuthenticatedAdminFeedbackDestinationsRouteImport } from './routes/_authenticated/admin.feedback.destinations'
+import { Route as AuthenticatedAdminModelsIndexRouteImport } from './routes/_authenticated/admin.models.index'
+import { Route as AuthenticatedAdminModelsUsageRouteImport } from './routes/_authenticated/admin.models.usage'
+import { Route as AuthenticatedAdminPeopleIndexRouteImport } from './routes/_authenticated/admin.people.index'
+import { Route as AuthenticatedAdminPeopleRequestsRouteImport } from './routes/_authenticated/admin.people.requests'
+import { Route as AuthenticatedAdminSettingsIndexRouteImport } from './routes/_authenticated/admin.settings.index'
+import { Route as AuthenticatedAdminSettingsAuditRouteImport } from './routes/_authenticated/admin.settings.audit'
+import { Route as AuthenticatedAdminSettingsSignInRouteImport } from './routes/_authenticated/admin.settings.sign-in'
+import { Route as AuthenticatedAdminWorkspacesIndexRouteImport } from './routes/_authenticated/admin.workspaces.index'
+import { Route as AuthenticatedAdminWorkspacesWorkspaceIdRouteImport } from './routes/_authenticated/admin.workspaces.$workspaceId'
+import { Route as AuthenticatedAdminWorkspacesAccessRouteImport } from './routes/_authenticated/admin.workspaces.access'
 import { Route as AuthenticatedJoinWorkspaceSlugConfirmRouteImport } from './routes/_authenticated/join.$workspaceSlug.confirm'
 import { Route as AuthenticatedWWorkspaceSlugAdminRouteRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/route'
 import { Route as AuthenticatedWWorkspaceSlugConversationRouteImport } from './routes/_authenticated/w/$workspaceSlug/conversation'
@@ -228,12 +236,6 @@ const AuthenticatedAdminFailedEventsRoute =
     path: '/failed-events',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
-const AuthenticatedAdminFeedbackRoute =
-  AuthenticatedAdminFeedbackRouteImport.update({
-    id: '/feedback',
-    path: '/feedback',
-    getParentRoute: () => AuthenticatedAdminRoute,
-  } as any)
 const AuthenticatedAdminGithubInstallationsRoute =
   AuthenticatedAdminGithubInstallationsRouteImport.update({
     id: '/github-installations',
@@ -244,12 +246,6 @@ const AuthenticatedAdminLoginProvidersRoute =
   AuthenticatedAdminLoginProvidersRouteImport.update({
     id: '/login-providers',
     path: '/login-providers',
-    getParentRoute: () => AuthenticatedAdminRoute,
-  } as any)
-const AuthenticatedAdminModelsRoute =
-  AuthenticatedAdminModelsRouteImport.update({
-    id: '/models',
-    path: '/models',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedAdminPersonDataRoute =
@@ -270,12 +266,6 @@ const AuthenticatedAdminResearchRoute =
     path: '/research',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
-const AuthenticatedAdminSettingsRoute =
-  AuthenticatedAdminSettingsRouteImport.update({
-    id: '/settings',
-    path: '/settings',
-    getParentRoute: () => AuthenticatedAdminRoute,
-  } as any)
 const AuthenticatedAdminUsageRoute = AuthenticatedAdminUsageRouteImport.update({
   id: '/usage',
   path: '/usage',
@@ -286,12 +276,6 @@ const AuthenticatedAdminUsersRoute = AuthenticatedAdminUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthenticatedAdminRoute,
 } as any)
-const AuthenticatedAdminWorkspacesRoute =
-  AuthenticatedAdminWorkspacesRouteImport.update({
-    id: '/workspaces',
-    path: '/workspaces',
-    getParentRoute: () => AuthenticatedAdminRoute,
-  } as any)
 const AuthenticatedMcpAuthorizeRoute =
   AuthenticatedMcpAuthorizeRouteImport.update({
     id: '/mcp/authorize',
@@ -319,6 +303,78 @@ const AuthenticatedAdminCatalogIndexRoute =
     id: '/',
     path: '/',
     getParentRoute: () => AuthenticatedAdminCatalogRoute,
+  } as any)
+const AuthenticatedAdminFeedbackIndexRoute =
+  AuthenticatedAdminFeedbackIndexRouteImport.update({
+    id: '/feedback/',
+    path: '/feedback/',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminFeedbackDestinationsRoute =
+  AuthenticatedAdminFeedbackDestinationsRouteImport.update({
+    id: '/feedback/destinations',
+    path: '/feedback/destinations',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminModelsIndexRoute =
+  AuthenticatedAdminModelsIndexRouteImport.update({
+    id: '/models/',
+    path: '/models/',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminModelsUsageRoute =
+  AuthenticatedAdminModelsUsageRouteImport.update({
+    id: '/models/usage',
+    path: '/models/usage',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminPeopleIndexRoute =
+  AuthenticatedAdminPeopleIndexRouteImport.update({
+    id: '/people/',
+    path: '/people/',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminPeopleRequestsRoute =
+  AuthenticatedAdminPeopleRequestsRouteImport.update({
+    id: '/people/requests',
+    path: '/people/requests',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminSettingsIndexRoute =
+  AuthenticatedAdminSettingsIndexRouteImport.update({
+    id: '/settings/',
+    path: '/settings/',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminSettingsAuditRoute =
+  AuthenticatedAdminSettingsAuditRouteImport.update({
+    id: '/settings/audit',
+    path: '/settings/audit',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminSettingsSignInRoute =
+  AuthenticatedAdminSettingsSignInRouteImport.update({
+    id: '/settings/sign-in',
+    path: '/settings/sign-in',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminWorkspacesIndexRoute =
+  AuthenticatedAdminWorkspacesIndexRouteImport.update({
+    id: '/workspaces/',
+    path: '/workspaces/',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminWorkspacesWorkspaceIdRoute =
+  AuthenticatedAdminWorkspacesWorkspaceIdRouteImport.update({
+    id: '/workspaces/$workspaceId',
+    path: '/workspaces/$workspaceId',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminWorkspacesAccessRoute =
+  AuthenticatedAdminWorkspacesAccessRouteImport.update({
+    id: '/workspaces/access',
+    path: '/workspaces/access',
+    getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedJoinWorkspaceSlugConfirmRoute =
   AuthenticatedJoinWorkspaceSlugConfirmRouteImport.update({
@@ -644,22 +700,25 @@ export interface FileRoutesByFullPath {
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
   '/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
-  '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
-  '/admin/models': typeof AuthenticatedAdminModelsRoute
   '/admin/person-data': typeof AuthenticatedAdminPersonDataRoute
   '/admin/provider-resource-cleanup': typeof AuthenticatedAdminProviderResourceCleanupRoute
   '/admin/research': typeof AuthenticatedAdminResearchRoute
-  '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/usage': typeof AuthenticatedAdminUsageRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
-  '/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
   '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/w/$workspaceSlug/': typeof WWorkspaceSlugIndexRoute
   '/w/$workspaceSlug/admin': typeof AuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren
+  '/admin/feedback/destinations': typeof AuthenticatedAdminFeedbackDestinationsRoute
+  '/admin/models/usage': typeof AuthenticatedAdminModelsUsageRoute
+  '/admin/people/requests': typeof AuthenticatedAdminPeopleRequestsRoute
+  '/admin/settings/audit': typeof AuthenticatedAdminSettingsAuditRoute
+  '/admin/settings/sign-in': typeof AuthenticatedAdminSettingsSignInRoute
+  '/admin/workspaces/$workspaceId': typeof AuthenticatedAdminWorkspacesWorkspaceIdRoute
+  '/admin/workspaces/access': typeof AuthenticatedAdminWorkspacesAccessRoute
   '/join/$workspaceSlug/confirm': typeof AuthenticatedJoinWorkspaceSlugConfirmRoute
   '/w/$workspaceSlug/conversation': typeof AuthenticatedWWorkspaceSlugConversationRoute
   '/w/$workspaceSlug/example': typeof AuthenticatedWWorkspaceSlugExampleRoute
@@ -673,6 +732,11 @@ export interface FileRoutesByFullPath {
   '/workspaces/new/gitlab': typeof AuthenticatedWorkspacesNewGitlabRoute
   '/github/installations/$installationId/setup': typeof GithubInstallationsInstallationIdSetupRoute
   '/admin/catalog/': typeof AuthenticatedAdminCatalogIndexRoute
+  '/admin/feedback/': typeof AuthenticatedAdminFeedbackIndexRoute
+  '/admin/models/': typeof AuthenticatedAdminModelsIndexRoute
+  '/admin/people/': typeof AuthenticatedAdminPeopleIndexRoute
+  '/admin/settings/': typeof AuthenticatedAdminSettingsIndexRoute
+  '/admin/workspaces/': typeof AuthenticatedAdminWorkspacesIndexRoute
   '/workspaces/new/': typeof AuthenticatedWorkspacesNewIndexRoute
   '/w/$workspaceSlug/admin/audit': typeof AuthenticatedWWorkspaceSlugAdminAuditRoute
   '/w/$workspaceSlug/admin/integrations': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsRouteWithChildren
@@ -732,20 +796,23 @@ export interface FileRoutesByTo {
   '/w/$workspaceSlug': typeof WWorkspaceSlugIndexRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
-  '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
-  '/admin/models': typeof AuthenticatedAdminModelsRoute
   '/admin/person-data': typeof AuthenticatedAdminPersonDataRoute
   '/admin/provider-resource-cleanup': typeof AuthenticatedAdminProviderResourceCleanupRoute
   '/admin/research': typeof AuthenticatedAdminResearchRoute
-  '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/usage': typeof AuthenticatedAdminUsageRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
-  '/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
   '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
+  '/admin/feedback/destinations': typeof AuthenticatedAdminFeedbackDestinationsRoute
+  '/admin/models/usage': typeof AuthenticatedAdminModelsUsageRoute
+  '/admin/people/requests': typeof AuthenticatedAdminPeopleRequestsRoute
+  '/admin/settings/audit': typeof AuthenticatedAdminSettingsAuditRoute
+  '/admin/settings/sign-in': typeof AuthenticatedAdminSettingsSignInRoute
+  '/admin/workspaces/$workspaceId': typeof AuthenticatedAdminWorkspacesWorkspaceIdRoute
+  '/admin/workspaces/access': typeof AuthenticatedAdminWorkspacesAccessRoute
   '/join/$workspaceSlug/confirm': typeof AuthenticatedJoinWorkspaceSlugConfirmRoute
   '/w/$workspaceSlug/conversation': typeof AuthenticatedWWorkspaceSlugConversationRoute
   '/w/$workspaceSlug/example': typeof AuthenticatedWWorkspaceSlugExampleRoute
@@ -759,6 +826,11 @@ export interface FileRoutesByTo {
   '/workspaces/new/gitlab': typeof AuthenticatedWorkspacesNewGitlabRoute
   '/github/installations/$installationId/setup': typeof GithubInstallationsInstallationIdSetupRoute
   '/admin/catalog': typeof AuthenticatedAdminCatalogIndexRoute
+  '/admin/feedback': typeof AuthenticatedAdminFeedbackIndexRoute
+  '/admin/models': typeof AuthenticatedAdminModelsIndexRoute
+  '/admin/people': typeof AuthenticatedAdminPeopleIndexRoute
+  '/admin/settings': typeof AuthenticatedAdminSettingsIndexRoute
+  '/admin/workspaces': typeof AuthenticatedAdminWorkspacesIndexRoute
   '/workspaces/new': typeof AuthenticatedWorkspacesNewIndexRoute
   '/w/$workspaceSlug/admin/audit': typeof AuthenticatedWWorkspaceSlugAdminAuditRoute
   '/w/$workspaceSlug/admin/members': typeof AuthenticatedWWorkspaceSlugAdminMembersRoute
@@ -819,22 +891,25 @@ export interface FileRoutesById {
   '/_authenticated/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/_authenticated/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
   '/_authenticated/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
-  '/_authenticated/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/_authenticated/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/_authenticated/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
-  '/_authenticated/admin/models': typeof AuthenticatedAdminModelsRoute
   '/_authenticated/admin/person-data': typeof AuthenticatedAdminPersonDataRoute
   '/_authenticated/admin/provider-resource-cleanup': typeof AuthenticatedAdminProviderResourceCleanupRoute
   '/_authenticated/admin/research': typeof AuthenticatedAdminResearchRoute
-  '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/_authenticated/admin/usage': typeof AuthenticatedAdminUsageRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
-  '/_authenticated/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
   '/_authenticated/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/w/$workspaceSlug/': typeof WWorkspaceSlugIndexRoute
   '/_authenticated/w/$workspaceSlug/admin': typeof AuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren
+  '/_authenticated/admin/feedback/destinations': typeof AuthenticatedAdminFeedbackDestinationsRoute
+  '/_authenticated/admin/models/usage': typeof AuthenticatedAdminModelsUsageRoute
+  '/_authenticated/admin/people/requests': typeof AuthenticatedAdminPeopleRequestsRoute
+  '/_authenticated/admin/settings/audit': typeof AuthenticatedAdminSettingsAuditRoute
+  '/_authenticated/admin/settings/sign-in': typeof AuthenticatedAdminSettingsSignInRoute
+  '/_authenticated/admin/workspaces/$workspaceId': typeof AuthenticatedAdminWorkspacesWorkspaceIdRoute
+  '/_authenticated/admin/workspaces/access': typeof AuthenticatedAdminWorkspacesAccessRoute
   '/_authenticated/join/$workspaceSlug/confirm': typeof AuthenticatedJoinWorkspaceSlugConfirmRoute
   '/_authenticated/w/$workspaceSlug/conversation': typeof AuthenticatedWWorkspaceSlugConversationRoute
   '/_authenticated/w/$workspaceSlug/example': typeof AuthenticatedWWorkspaceSlugExampleRoute
@@ -848,6 +923,11 @@ export interface FileRoutesById {
   '/_authenticated/workspaces/new/gitlab': typeof AuthenticatedWorkspacesNewGitlabRoute
   '/github/installations/$installationId/setup': typeof GithubInstallationsInstallationIdSetupRoute
   '/_authenticated/admin/catalog/': typeof AuthenticatedAdminCatalogIndexRoute
+  '/_authenticated/admin/feedback/': typeof AuthenticatedAdminFeedbackIndexRoute
+  '/_authenticated/admin/models/': typeof AuthenticatedAdminModelsIndexRoute
+  '/_authenticated/admin/people/': typeof AuthenticatedAdminPeopleIndexRoute
+  '/_authenticated/admin/settings/': typeof AuthenticatedAdminSettingsIndexRoute
+  '/_authenticated/admin/workspaces/': typeof AuthenticatedAdminWorkspacesIndexRoute
   '/_authenticated/workspaces/new/': typeof AuthenticatedWorkspacesNewIndexRoute
   '/_authenticated/w/$workspaceSlug/admin/audit': typeof AuthenticatedWWorkspaceSlugAdminAuditRoute
   '/_authenticated/w/$workspaceSlug/admin/integrations': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsRouteWithChildren
@@ -911,22 +991,25 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/catalog'
     | '/admin/failed-events'
-    | '/admin/feedback'
     | '/admin/github-installations'
     | '/admin/login-providers'
-    | '/admin/models'
     | '/admin/person-data'
     | '/admin/provider-resource-cleanup'
     | '/admin/research'
-    | '/admin/settings'
     | '/admin/usage'
     | '/admin/users'
-    | '/admin/workspaces'
     | '/mcp/authorize'
     | '/w/$workspaceSlug/login'
     | '/admin/'
     | '/w/$workspaceSlug/'
     | '/w/$workspaceSlug/admin'
+    | '/admin/feedback/destinations'
+    | '/admin/models/usage'
+    | '/admin/people/requests'
+    | '/admin/settings/audit'
+    | '/admin/settings/sign-in'
+    | '/admin/workspaces/$workspaceId'
+    | '/admin/workspaces/access'
     | '/join/$workspaceSlug/confirm'
     | '/w/$workspaceSlug/conversation'
     | '/w/$workspaceSlug/example'
@@ -940,6 +1023,11 @@ export interface FileRouteTypes {
     | '/workspaces/new/gitlab'
     | '/github/installations/$installationId/setup'
     | '/admin/catalog/'
+    | '/admin/feedback/'
+    | '/admin/models/'
+    | '/admin/people/'
+    | '/admin/settings/'
+    | '/admin/workspaces/'
     | '/workspaces/new/'
     | '/w/$workspaceSlug/admin/audit'
     | '/w/$workspaceSlug/admin/integrations'
@@ -999,20 +1087,23 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug'
     | '/admin/audit'
     | '/admin/failed-events'
-    | '/admin/feedback'
     | '/admin/github-installations'
     | '/admin/login-providers'
-    | '/admin/models'
     | '/admin/person-data'
     | '/admin/provider-resource-cleanup'
     | '/admin/research'
-    | '/admin/settings'
     | '/admin/usage'
     | '/admin/users'
-    | '/admin/workspaces'
     | '/mcp/authorize'
     | '/w/$workspaceSlug/login'
     | '/admin'
+    | '/admin/feedback/destinations'
+    | '/admin/models/usage'
+    | '/admin/people/requests'
+    | '/admin/settings/audit'
+    | '/admin/settings/sign-in'
+    | '/admin/workspaces/$workspaceId'
+    | '/admin/workspaces/access'
     | '/join/$workspaceSlug/confirm'
     | '/w/$workspaceSlug/conversation'
     | '/w/$workspaceSlug/example'
@@ -1026,6 +1117,11 @@ export interface FileRouteTypes {
     | '/workspaces/new/gitlab'
     | '/github/installations/$installationId/setup'
     | '/admin/catalog'
+    | '/admin/feedback'
+    | '/admin/models'
+    | '/admin/people'
+    | '/admin/settings'
+    | '/admin/workspaces'
     | '/workspaces/new'
     | '/w/$workspaceSlug/admin/audit'
     | '/w/$workspaceSlug/admin/members'
@@ -1085,22 +1181,25 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/audit'
     | '/_authenticated/admin/catalog'
     | '/_authenticated/admin/failed-events'
-    | '/_authenticated/admin/feedback'
     | '/_authenticated/admin/github-installations'
     | '/_authenticated/admin/login-providers'
-    | '/_authenticated/admin/models'
     | '/_authenticated/admin/person-data'
     | '/_authenticated/admin/provider-resource-cleanup'
     | '/_authenticated/admin/research'
-    | '/_authenticated/admin/settings'
     | '/_authenticated/admin/usage'
     | '/_authenticated/admin/users'
-    | '/_authenticated/admin/workspaces'
     | '/_authenticated/mcp/authorize'
     | '/w/$workspaceSlug/login'
     | '/_authenticated/admin/'
     | '/w/$workspaceSlug/'
     | '/_authenticated/w/$workspaceSlug/admin'
+    | '/_authenticated/admin/feedback/destinations'
+    | '/_authenticated/admin/models/usage'
+    | '/_authenticated/admin/people/requests'
+    | '/_authenticated/admin/settings/audit'
+    | '/_authenticated/admin/settings/sign-in'
+    | '/_authenticated/admin/workspaces/$workspaceId'
+    | '/_authenticated/admin/workspaces/access'
     | '/_authenticated/join/$workspaceSlug/confirm'
     | '/_authenticated/w/$workspaceSlug/conversation'
     | '/_authenticated/w/$workspaceSlug/example'
@@ -1114,6 +1213,11 @@ export interface FileRouteTypes {
     | '/_authenticated/workspaces/new/gitlab'
     | '/github/installations/$installationId/setup'
     | '/_authenticated/admin/catalog/'
+    | '/_authenticated/admin/feedback/'
+    | '/_authenticated/admin/models/'
+    | '/_authenticated/admin/people/'
+    | '/_authenticated/admin/settings/'
+    | '/_authenticated/admin/workspaces/'
     | '/_authenticated/workspaces/new/'
     | '/_authenticated/w/$workspaceSlug/admin/audit'
     | '/_authenticated/w/$workspaceSlug/admin/integrations'
@@ -1348,13 +1452,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminFailedEventsRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
-    '/_authenticated/admin/feedback': {
-      id: '/_authenticated/admin/feedback'
-      path: '/feedback'
-      fullPath: '/admin/feedback'
-      preLoaderRoute: typeof AuthenticatedAdminFeedbackRouteImport
-      parentRoute: typeof AuthenticatedAdminRoute
-    }
     '/_authenticated/admin/github-installations': {
       id: '/_authenticated/admin/github-installations'
       path: '/github-installations'
@@ -1367,13 +1464,6 @@ declare module '@tanstack/react-router' {
       path: '/login-providers'
       fullPath: '/admin/login-providers'
       preLoaderRoute: typeof AuthenticatedAdminLoginProvidersRouteImport
-      parentRoute: typeof AuthenticatedAdminRoute
-    }
-    '/_authenticated/admin/models': {
-      id: '/_authenticated/admin/models'
-      path: '/models'
-      fullPath: '/admin/models'
-      preLoaderRoute: typeof AuthenticatedAdminModelsRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/person-data': {
@@ -1397,13 +1487,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminResearchRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
-    '/_authenticated/admin/settings': {
-      id: '/_authenticated/admin/settings'
-      path: '/settings'
-      fullPath: '/admin/settings'
-      preLoaderRoute: typeof AuthenticatedAdminSettingsRouteImport
-      parentRoute: typeof AuthenticatedAdminRoute
-    }
     '/_authenticated/admin/usage': {
       id: '/_authenticated/admin/usage'
       path: '/usage'
@@ -1416,13 +1499,6 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/admin/users'
       preLoaderRoute: typeof AuthenticatedAdminUsersRouteImport
-      parentRoute: typeof AuthenticatedAdminRoute
-    }
-    '/_authenticated/admin/workspaces': {
-      id: '/_authenticated/admin/workspaces'
-      path: '/workspaces'
-      fullPath: '/admin/workspaces'
-      preLoaderRoute: typeof AuthenticatedAdminWorkspacesRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/mcp/authorize': {
@@ -1459,6 +1535,90 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/catalog/'
       preLoaderRoute: typeof AuthenticatedAdminCatalogIndexRouteImport
       parentRoute: typeof AuthenticatedAdminCatalogRoute
+    }
+    '/_authenticated/admin/feedback/': {
+      id: '/_authenticated/admin/feedback/'
+      path: '/feedback'
+      fullPath: '/admin/feedback/'
+      preLoaderRoute: typeof AuthenticatedAdminFeedbackIndexRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/feedback/destinations': {
+      id: '/_authenticated/admin/feedback/destinations'
+      path: '/feedback/destinations'
+      fullPath: '/admin/feedback/destinations'
+      preLoaderRoute: typeof AuthenticatedAdminFeedbackDestinationsRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/models/': {
+      id: '/_authenticated/admin/models/'
+      path: '/models'
+      fullPath: '/admin/models/'
+      preLoaderRoute: typeof AuthenticatedAdminModelsIndexRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/models/usage': {
+      id: '/_authenticated/admin/models/usage'
+      path: '/models/usage'
+      fullPath: '/admin/models/usage'
+      preLoaderRoute: typeof AuthenticatedAdminModelsUsageRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/people/': {
+      id: '/_authenticated/admin/people/'
+      path: '/people'
+      fullPath: '/admin/people/'
+      preLoaderRoute: typeof AuthenticatedAdminPeopleIndexRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/people/requests': {
+      id: '/_authenticated/admin/people/requests'
+      path: '/people/requests'
+      fullPath: '/admin/people/requests'
+      preLoaderRoute: typeof AuthenticatedAdminPeopleRequestsRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/settings/': {
+      id: '/_authenticated/admin/settings/'
+      path: '/settings'
+      fullPath: '/admin/settings/'
+      preLoaderRoute: typeof AuthenticatedAdminSettingsIndexRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/settings/audit': {
+      id: '/_authenticated/admin/settings/audit'
+      path: '/settings/audit'
+      fullPath: '/admin/settings/audit'
+      preLoaderRoute: typeof AuthenticatedAdminSettingsAuditRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/settings/sign-in': {
+      id: '/_authenticated/admin/settings/sign-in'
+      path: '/settings/sign-in'
+      fullPath: '/admin/settings/sign-in'
+      preLoaderRoute: typeof AuthenticatedAdminSettingsSignInRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/workspaces/': {
+      id: '/_authenticated/admin/workspaces/'
+      path: '/workspaces'
+      fullPath: '/admin/workspaces/'
+      preLoaderRoute: typeof AuthenticatedAdminWorkspacesIndexRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/workspaces/$workspaceId': {
+      id: '/_authenticated/admin/workspaces/$workspaceId'
+      path: '/workspaces/$workspaceId'
+      fullPath: '/admin/workspaces/$workspaceId'
+      preLoaderRoute: typeof AuthenticatedAdminWorkspacesWorkspaceIdRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/workspaces/access': {
+      id: '/_authenticated/admin/workspaces/access'
+      path: '/workspaces/access'
+      fullPath: '/admin/workspaces/access'
+      preLoaderRoute: typeof AuthenticatedAdminWorkspacesAccessRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/join/$workspaceSlug/confirm': {
       id: '/_authenticated/join/$workspaceSlug/confirm'
@@ -1817,38 +1977,58 @@ interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminAuditRoute: typeof AuthenticatedAdminAuditRoute
   AuthenticatedAdminCatalogRoute: typeof AuthenticatedAdminCatalogRouteWithChildren
   AuthenticatedAdminFailedEventsRoute: typeof AuthenticatedAdminFailedEventsRoute
-  AuthenticatedAdminFeedbackRoute: typeof AuthenticatedAdminFeedbackRoute
   AuthenticatedAdminGithubInstallationsRoute: typeof AuthenticatedAdminGithubInstallationsRoute
   AuthenticatedAdminLoginProvidersRoute: typeof AuthenticatedAdminLoginProvidersRoute
-  AuthenticatedAdminModelsRoute: typeof AuthenticatedAdminModelsRoute
   AuthenticatedAdminPersonDataRoute: typeof AuthenticatedAdminPersonDataRoute
   AuthenticatedAdminProviderResourceCleanupRoute: typeof AuthenticatedAdminProviderResourceCleanupRoute
   AuthenticatedAdminResearchRoute: typeof AuthenticatedAdminResearchRoute
-  AuthenticatedAdminSettingsRoute: typeof AuthenticatedAdminSettingsRoute
   AuthenticatedAdminUsageRoute: typeof AuthenticatedAdminUsageRoute
   AuthenticatedAdminUsersRoute: typeof AuthenticatedAdminUsersRoute
-  AuthenticatedAdminWorkspacesRoute: typeof AuthenticatedAdminWorkspacesRoute
   AuthenticatedAdminIndexRoute: typeof AuthenticatedAdminIndexRoute
+  AuthenticatedAdminFeedbackDestinationsRoute: typeof AuthenticatedAdminFeedbackDestinationsRoute
+  AuthenticatedAdminModelsUsageRoute: typeof AuthenticatedAdminModelsUsageRoute
+  AuthenticatedAdminPeopleRequestsRoute: typeof AuthenticatedAdminPeopleRequestsRoute
+  AuthenticatedAdminSettingsAuditRoute: typeof AuthenticatedAdminSettingsAuditRoute
+  AuthenticatedAdminSettingsSignInRoute: typeof AuthenticatedAdminSettingsSignInRoute
+  AuthenticatedAdminWorkspacesWorkspaceIdRoute: typeof AuthenticatedAdminWorkspacesWorkspaceIdRoute
+  AuthenticatedAdminWorkspacesAccessRoute: typeof AuthenticatedAdminWorkspacesAccessRoute
+  AuthenticatedAdminFeedbackIndexRoute: typeof AuthenticatedAdminFeedbackIndexRoute
+  AuthenticatedAdminModelsIndexRoute: typeof AuthenticatedAdminModelsIndexRoute
+  AuthenticatedAdminPeopleIndexRoute: typeof AuthenticatedAdminPeopleIndexRoute
+  AuthenticatedAdminSettingsIndexRoute: typeof AuthenticatedAdminSettingsIndexRoute
+  AuthenticatedAdminWorkspacesIndexRoute: typeof AuthenticatedAdminWorkspacesIndexRoute
 }
 
 const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminAuditRoute: AuthenticatedAdminAuditRoute,
   AuthenticatedAdminCatalogRoute: AuthenticatedAdminCatalogRouteWithChildren,
   AuthenticatedAdminFailedEventsRoute: AuthenticatedAdminFailedEventsRoute,
-  AuthenticatedAdminFeedbackRoute: AuthenticatedAdminFeedbackRoute,
   AuthenticatedAdminGithubInstallationsRoute:
     AuthenticatedAdminGithubInstallationsRoute,
   AuthenticatedAdminLoginProvidersRoute: AuthenticatedAdminLoginProvidersRoute,
-  AuthenticatedAdminModelsRoute: AuthenticatedAdminModelsRoute,
   AuthenticatedAdminPersonDataRoute: AuthenticatedAdminPersonDataRoute,
   AuthenticatedAdminProviderResourceCleanupRoute:
     AuthenticatedAdminProviderResourceCleanupRoute,
   AuthenticatedAdminResearchRoute: AuthenticatedAdminResearchRoute,
-  AuthenticatedAdminSettingsRoute: AuthenticatedAdminSettingsRoute,
   AuthenticatedAdminUsageRoute: AuthenticatedAdminUsageRoute,
   AuthenticatedAdminUsersRoute: AuthenticatedAdminUsersRoute,
-  AuthenticatedAdminWorkspacesRoute: AuthenticatedAdminWorkspacesRoute,
   AuthenticatedAdminIndexRoute: AuthenticatedAdminIndexRoute,
+  AuthenticatedAdminFeedbackDestinationsRoute:
+    AuthenticatedAdminFeedbackDestinationsRoute,
+  AuthenticatedAdminModelsUsageRoute: AuthenticatedAdminModelsUsageRoute,
+  AuthenticatedAdminPeopleRequestsRoute: AuthenticatedAdminPeopleRequestsRoute,
+  AuthenticatedAdminSettingsAuditRoute: AuthenticatedAdminSettingsAuditRoute,
+  AuthenticatedAdminSettingsSignInRoute: AuthenticatedAdminSettingsSignInRoute,
+  AuthenticatedAdminWorkspacesWorkspaceIdRoute:
+    AuthenticatedAdminWorkspacesWorkspaceIdRoute,
+  AuthenticatedAdminWorkspacesAccessRoute:
+    AuthenticatedAdminWorkspacesAccessRoute,
+  AuthenticatedAdminFeedbackIndexRoute: AuthenticatedAdminFeedbackIndexRoute,
+  AuthenticatedAdminModelsIndexRoute: AuthenticatedAdminModelsIndexRoute,
+  AuthenticatedAdminPeopleIndexRoute: AuthenticatedAdminPeopleIndexRoute,
+  AuthenticatedAdminSettingsIndexRoute: AuthenticatedAdminSettingsIndexRoute,
+  AuthenticatedAdminWorkspacesIndexRoute:
+    AuthenticatedAdminWorkspacesIndexRoute,
 }
 
 const AuthenticatedAdminRouteWithChildren =

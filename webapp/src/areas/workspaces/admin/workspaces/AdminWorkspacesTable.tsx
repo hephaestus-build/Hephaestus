@@ -6,7 +6,6 @@ import {
 	Settings,
 	TriangleAlert,
 	UnplugIcon,
-	UserRoundPlus,
 	XIcon,
 } from "lucide-react";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -20,7 +19,8 @@ import {
 } from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
 import {
 	TableSkeleton,
 	Table,
@@ -40,8 +40,6 @@ export interface AdminWorkspacesTableProps {
 	workspaces: AdminWorkspaceView[];
 	state: RetainedReadState;
 	hasSearch: boolean;
-	/** Opens the appointment of an owner for an active or closed workspace that has none. */
-	onAppointOwner: (workspace: AdminWorkspaceView) => void;
 }
 
 type WorkspaceStatus = AdminWorkspaceView["status"];
@@ -79,12 +77,18 @@ const CLOSED_WORKSPACE_DEF: StatusDef = {
 	description: "The GitHub App was uninstalled, so nobody can resume the workspace here.",
 };
 
+export function adminWorkspaceStatus(workspace: AdminWorkspaceView) {
+	return isClosed(workspace)
+		? CLOSED_WORKSPACE_DEF
+		: definitionFor(WORKSPACE_STATUS_DEFS, workspace.status);
+}
+
 function isClosed(workspace: AdminWorkspaceView) {
 	return workspace.status === "SUSPENDED" && workspace.closingAt !== undefined;
 }
 
 /** A suspended workspace that is not closed is first resumed in its administration. */
-function needsOwner(workspace: AdminWorkspaceView) {
+export function canAppointWorkspaceOwner(workspace: AdminWorkspaceView) {
 	return !workspace.hasOwner && (workspace.status === "ACTIVE" || isClosed(workspace));
 }
 
@@ -120,12 +124,7 @@ function WorkspacesTableHeader() {
  * Metadata only: a workspace's content is reached through its administration or a user view, never
  * listed here.
  */
-export function AdminWorkspacesTable({
-	workspaces,
-	state,
-	hasSearch,
-	onAppointOwner,
-}: AdminWorkspacesTableProps) {
+export function AdminWorkspacesTable({ workspaces, state, hasSearch }: AdminWorkspacesTableProps) {
 	if (state.status === "error") {
 		return <QueryErrorAlert title="We could not load workspaces" {...state} />;
 	}
@@ -155,7 +154,7 @@ export function AdminWorkspacesTable({
 		);
 	}
 
-	const ownerless = workspaces.filter(needsOwner).length;
+	const ownerless = workspaces.filter(canAppointWorkspaceOwner).length;
 
 	return (
 		<>
@@ -180,19 +179,23 @@ export function AdminWorkspacesTable({
 				<TableBody>
 					{workspaces.map((ws) => (
 						<TableRow key={ws.id}>
-							<TableCell className="font-medium">{ws.displayName}</TableCell>
+							<TableCell className="font-medium">
+								<InlineLink
+									render={
+										<Link
+											to="/admin/workspaces/$workspaceId"
+											params={{ workspaceId: String(ws.id) }}
+										/>
+									}
+								>
+									{ws.displayName}
+								</InlineLink>
+							</TableCell>
 							<TableCell className="font-mono text-xs text-muted-foreground">
 								{ws.workspaceSlug}
 							</TableCell>
 							<TableCell>
-								<StatusBadge
-									def={
-										isClosed(ws)
-											? CLOSED_WORKSPACE_DEF
-											: definitionFor(WORKSPACE_STATUS_DEFS, ws.status)
-									}
-									wrap
-								/>
+								<StatusBadge def={adminWorkspaceStatus(ws)} wrap />
 							</TableCell>
 							<TableCell>
 								{hasText(ws.providerType) ? (
@@ -219,17 +222,6 @@ export function AdminWorkspacesTable({
 									<span className="text-sm text-muted-foreground">Available when active</span>
 								) : (
 									<div className="flex justify-end gap-2">
-										{needsOwner(ws) && (
-											<Button
-												variant="outline"
-												size="sm"
-												aria-label={`Appoint owner of ${ws.displayName}`}
-												onClick={() => onAppointOwner(ws)}
-											>
-												<UserRoundPlus aria-hidden />
-												Appoint owner
-											</Button>
-										)}
 										{/* A suspended workspace's administration offers only its resume and deletion. */}
 										<Link
 											to="/w/$workspaceSlug/admin/settings"

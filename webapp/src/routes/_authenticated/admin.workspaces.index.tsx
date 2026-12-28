@@ -1,0 +1,136 @@
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useDeferredValue } from "react";
+import { z } from "zod";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
+
+import {
+	adminGetWorkspaceHealthOptions,
+	adminListWorkspacesOptions,
+	listGitHubInstallationsOptions,
+} from "@/api/@tanstack/react-query.gen";
+import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { FilterToggle } from "@/components/patterns/results/FilterToggle";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { InlineLink } from "@/components/ui/inline-link";
+import { SearchInput } from "@/components/ui/input-group";
+import { Label } from "@/components/ui/label";
+import { instanceAdminHead } from "@/lib/page-title";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+export const Route = createFileRoute("/_authenticated/admin/workspaces/")({
+	head: instanceAdminHead(PAGE_LABELS["instance-workspaces"]),
+	validateSearch: z.object({
+		q: z.string().max(200).optional().catch(undefined),
+		health: z.enum(["refused", "no-budget"]).optional().catch(undefined),
+	}),
+	component: AdminWorkspacesPage,
+});
+
+function AdminWorkspacesPage() {
+	const navigate = useNavigate({ from: Route.fullPath });
+	const { q: search = "", health } = Route.useSearch();
+	const deferredSearch = useDeferredValue(search);
+
+	const listOptions = adminListWorkspacesOptions();
+	const listQuery = useQuery(listOptions);
+	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
+	const list = retainedRead(listQuery);
+	const healthOptions = adminGetWorkspaceHealthOptions();
+	const healthQuery = useQuery({ ...healthOptions, enabled: health !== undefined });
+	useQueryReadRefusal(healthOptions.queryKey, healthQuery.isError, healthQuery.error);
+	const healthRead = retainedRead(healthQuery);
+	const installations = useQuery(listGitHubInstallationsOptions());
+	const awaiting = installations.isError
+		? undefined
+		: installations.data?.filter((item) => item.waitsFor === "APPROVAL").length;
+	const matches =
+		health === "refused"
+			? healthRead.data?.refusedWorkspaceIds
+			: healthRead.data?.unchosenBudgetWorkspaceIds;
+	const ids = new Set(matches);
+	const all = (list.data ?? []).filter(
+		(workspace) => health === undefined || ids.has(workspace.id),
+	);
+	const state =
+		health !== undefined &&
+		list.state.status === "ready" &&
+		(healthRead.state.status !== "ready" || healthRead.state.refreshFailure !== undefined)
+			? healthRead.state
+			: list.state;
+
+	const term = deferredSearch.trim().toLowerCase();
+	const workspaces = term
+		? all.filter((ws) =>
+				[
+					ws.displayName,
+					ws.workspaceSlug,
+					ws.accountLogin,
+					ws.ownerLogin,
+					ws.status,
+					ws.providerType,
+				]
+					.filter(Boolean)
+					.some((field) => field?.toLowerCase().includes(term) === true),
+			)
+		: all;
+
+	return (
+		<PageLayout>
+			<PageHeader title={PAGE_LABELS["instance-workspaces"]} />
+
+			{awaiting != null && awaiting > 0 ? (
+				<InlineLink render={<Link to="/admin/workspaces/access" hash="github-installations" />}>
+					{awaiting === 1 ? "1 GitHub installation waits" : `${awaiting} GitHub installations wait`}
+				</InlineLink>
+			) : null}
+
+			<FilterToolbar
+				hasFilter={search.length > 0 || health !== undefined}
+				onReset={() => {
+					void navigate({ search: {}, replace: true, resetScroll: false });
+				}}
+			>
+				<Label htmlFor="admin-workspaces-search" className="sr-only">
+					Search workspaces
+				</Label>
+				<SearchInput
+					id="admin-workspaces-search"
+					placeholder="Search workspaces…"
+					value={search}
+					onChange={(event) => {
+						void navigate({
+							search: (previous) => ({ ...previous, q: event.target.value || undefined }),
+							replace: true,
+							resetScroll: false,
+						});
+					}}
+				/>
+				<FilterToggle
+					label="Show"
+					value={health ?? "all"}
+					options={[
+						{ value: "all", label: "All" },
+						{ value: "refused", label: "Refused connection" },
+						{ value: "no-budget", label: "No budget" },
+					]}
+					onChange={(value) => {
+						void navigate({
+							search: (previous) => ({ ...previous, health: value === "all" ? undefined : value }),
+							resetScroll: false,
+						});
+					}}
+				/>
+			</FilterToolbar>
+
+			<AdminWorkspacesTable
+				workspaces={workspaces}
+				state={state}
+				hasSearch={term.length > 0 || health !== undefined}
+			/>
+		</PageLayout>
+	);
+}

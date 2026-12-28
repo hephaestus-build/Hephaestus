@@ -67,7 +67,7 @@ export const AwaitingApprovalForAnAdmin = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Review installations" })).toHaveAttribute(
 			"href",
-			"/admin/github-installations",
+			"/admin/workspaces/access",
 		);
 	},
 });

@@ -44,7 +44,7 @@ export function SilentModeBanner({ silentMode, readerId }: SilentModeBannerProps
 			</AlertDescription>
 			<AlertAction>
 				<Link
-					to="/admin/settings"
+					to="/admin"
 					hash="silent-mode"
 					className={buttonVariants({ variant: "outline", size: "sm" })}
 				>
