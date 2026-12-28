@@ -243,22 +243,21 @@ function SetupAction({
 	const description = unknown || row.status === "in-progress" ? row.summary : purpose[row.id];
 	return (
 		<li>
-			<Item
-				variant="row"
-				aria-current={primary ? "step" : undefined}
-				render={target}
-			>
-				<ItemMedia
-					className={
-						primary
-							? "rounded-full bg-primary p-1 text-primary-foreground"
-							: "text-muted-foreground"
-					}
-				>
+			<Item variant="row" render={target}>
+				<ItemMedia className={primary ? "text-foreground" : "text-muted-foreground"}>
 					<Icon className="size-4" aria-hidden />
 				</ItemMedia>
 				<ItemContent>
-					<ItemTitle>{primary ? <strong>{action}</strong> : action}</ItemTitle>
+					<ItemTitle>
+						{primary ? (
+							<strong>
+								<span className="sr-only">Next step · </span>
+								{action}
+							</strong>
+						) : (
+							action
+						)}
+					</ItemTitle>
 					<ItemDescription>{description}</ItemDescription>
 				</ItemContent>
 				<ItemActions>
