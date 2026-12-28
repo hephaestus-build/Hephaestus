@@ -6,12 +6,16 @@ import type { TimeBucketSize } from "@/api/types.gen";
 import { Slider, SliderControl, SliderThumb, SliderTrack } from "@/components/ui/slider";
 import { Toolbar, ToolbarLink } from "@/components/ui/toolbar";
 import { useNow } from "@/hooks/use-now";
-import { formatUtcShortDay } from "@/lib/dates";
+import { DATE_LOCALE, formatUtcShortDay } from "@/lib/dates";
 
 import { Hatch, peakIndex, trackRows } from "./bar-chart";
 import { type DateSpan, utcBucketWindow, utcBucketLabel, utcStartLabel } from "./time-buckets";
 
+const weekday = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "short", timeZone: "UTC" });
+
 export interface BucketBarsProps {
+	/** The tallest count across related charts. All those charts must cover the same intervals. */
+	scaleMax?: number;
 	/**
 	 * One count per bucket, oldest first, each keyed by its start in milliseconds; `null` for a
 	 * count the server withholds.
@@ -57,6 +61,7 @@ export function BucketBars({
 	name,
 	fill,
 	previous,
+	scaleMax,
 	showAxis = true,
 	inspectable = false,
 	formatValue = String,
@@ -75,7 +80,7 @@ export function BucketBars({
 	const marked = inspected ?? selected;
 	const tracked = trackRows(rows);
 	const peak = Math.max(0, ...tracked.map(({ count }) => count));
-	const scale = Math.max(peak, ...(previous?.map((count) => count ?? 0) ?? [])) || 1;
+	const scale = Math.max(scaleMax ?? 0, peak, ...(previous?.map((count) => count ?? 0) ?? [])) || 1;
 	const peakAt = peakIndex(tracked.map(({ count }) => count));
 	const height = (count: number) => `${(count / scale) * 100}%`;
 	const shown = rows.findIndex(({ start }) => start === inspected);
@@ -172,8 +177,9 @@ export function BucketBars({
 			{peakAt !== undefined && peak > 0 && (
 				<span
 					data-slot="peak-label"
-					className="pointer-events-none absolute top-0 left-(--peak-left) -translate-x-1/2 text-xs font-medium whitespace-nowrap text-foreground tabular-nums"
+					className="pointer-events-none absolute top-(--peak-top) left-(--peak-left) -translate-x-1/2 text-xs font-medium whitespace-nowrap text-foreground tabular-nums"
 					style={{
+						"--peak-top": `calc((100% - var(--spacing) * 4) * ${1 - peak / scale})`,
 						"--peak-left": `clamp(min(5ch,50%), ${((peakAt + 0.5) / rows.length) * 100}%, max(50%, 100% - 5ch))`,
 					}}
 				>
@@ -276,15 +282,25 @@ export function BucketBars({
 				))}
 			{showAxis && first !== undefined && (
 				<div aria-hidden className="flex justify-between text-xs text-muted-foreground">
-					<span>
-						{utcStartLabel(
-							utcBucketWindow(new Date(first.start), bucket, span).from,
-							bucket,
-							nowMs,
-						)}
-					</span>
-					{!inspectable && <span>UTC {bucket.toLowerCase()}s</span>}
-					<span>{lastDay}</span>
+					{inspectable && bucket === "DAY" && rows.length === 7 ? (
+						rows.map((row) => (
+							<span className="min-w-0 flex-1 text-center" key={row.start}>
+								{weekday.format(row.start)}
+							</span>
+						))
+					) : (
+						<>
+							<span>
+								{utcStartLabel(
+									utcBucketWindow(new Date(first.start), bucket, span).from,
+									bucket,
+									nowMs,
+								)}
+							</span>
+							{!inspectable && <span>UTC {bucket.toLowerCase()}s</span>}
+							<span>{lastDay}</span>
+						</>
+					)}
 				</div>
 			)}
 			{rows.some((row) => row.count === null) && (

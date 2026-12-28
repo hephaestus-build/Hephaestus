@@ -141,3 +141,18 @@ export const Attention = meta.story({
 		});
 	},
 });
+
+/** The same peak is worth half the height on a scale shared with a busier series. */
+export const SharedScale = meta.story({
+	args: { inspectable: true, scaleMax: 8, rows: days([1, 4, 0, 2, 1, 1, 2]) },
+	play: async ({ canvas, canvasElement }) => {
+		await expect(canvas.getByText("Sun")).toBeVisible();
+		const track = canvasElement.querySelectorAll('[data-slot="bucket-track"]')[1];
+		if (!track?.firstElementChild) {
+			throw new Error("Missing bar");
+		}
+		await expect(track.firstElementChild.getBoundingClientRect().height).toBeCloseTo(
+			track.getBoundingClientRect().height / 2,
+		);
+	},
+});
