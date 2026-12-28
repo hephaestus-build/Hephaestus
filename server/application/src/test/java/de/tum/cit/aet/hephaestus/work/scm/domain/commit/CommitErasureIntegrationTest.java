@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -77,9 +76,6 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityRestrictionService restrictions;
-
-    @Autowired
-    private WorkspaceRepository workspaces;
 
     @Autowired
     private JdbcTemplate jdbc;
