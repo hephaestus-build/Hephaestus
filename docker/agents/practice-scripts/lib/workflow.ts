@@ -76,7 +76,7 @@ export interface AgentOptions {
 	phase?: string;
 	/** Default "strong". Without a quick model, the strong one serves both. */
 	model?: ModelChoice;
-	/** Default "medium". The host takes the nearest that the model knows. */
+	/** Default: what the settings chose, which is also the most. The host takes the nearest that the model knows. */
 	effort?: Effort;
 	/** The host adds the text with its line numbers, marked as captured work. */
 	work?: Part | readonly Part[];

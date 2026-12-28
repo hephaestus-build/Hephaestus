@@ -38,13 +38,21 @@ export interface ReviewModel {
 	/** Part of the key of a call: another model is another question. */
 	id: string;
 	contextTokens: number;
-	/** What the model knows. Empty: the host sends none. */
+	/**
+	 * From the lowest to the one that the settings chose, which is also the default. An author can ask for less, not for
+	 * more. Empty when the model knows none: the host then sends none.
+	 */
 	efforts: readonly Effort[];
 }
 
 export interface ReviewPractice extends Practice {
 	/** The entry in `workflows`: "default", or the practice's own. */
 	workflow: string;
+	/**
+	 * How the captured records name the person of the review: account ids first, then logins. `mine` compares these and never
+	 * a display name. No author sees them.
+	 */
+	identities: readonly string[];
 	/** Tokens: what the review had at its start, divided by its practices. The same in each attempt. Null without a limit. */
 	budget: number | null;
 }

@@ -35,6 +35,7 @@ const input = z.strictObject({
 			text,
 			person: z.strictObject({ name: text, role: text }).nullable(),
 			workflow: name,
+			identities: z.array(text),
 			budget: z.int().nonnegative().nullable(),
 			sources: z.array(z.strictObject({ kind: z.enum(SOURCES), required: z.boolean() })),
 		}),
