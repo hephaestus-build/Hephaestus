@@ -14,8 +14,8 @@ export default async function review({ practice }: { practice: Practice }) {
 	const pr = work.as("scm.pull_request");
 	const change = pr.record;
 	const { inline, general } = await pr.comments();
-	const { threads, decisions, complete } = await pr.reviews();
-	if (!inline || !general || !complete) {
+	const { threads, decisions, captured } = await pr.reviews();
+	if (!inline || !general || !captured) {
 		throw new Error("The review discussion is unavailable.");
 	}
 	const linked = await pr.linkedIssues();

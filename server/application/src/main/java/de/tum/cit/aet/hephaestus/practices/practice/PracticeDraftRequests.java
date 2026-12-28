@@ -58,7 +58,6 @@ class PracticeDraftRequests {
             Map<String, String> folder,
             @Nullable Long expectedVersionId,
             List<SharedWorkflowTargetDTO> shared) {
-        PracticeFiles.requireSize(folder);
         var read = files.read(slug, folder);
         var document = read.document();
         if (document == null) throw new PracticeFolderInvalidException(read.problems());
@@ -67,8 +66,7 @@ class PracticeDraftRequests {
             try {
                 workflows.requireFit(document.kind(), document.definition(), workflow);
             } catch (InvalidInputException invalid) {
-                throw new PracticeFolderInvalidException(
-                        List.of(PracticeFiles.workflowProblem(invalid.getMessage())), invalid);
+                throw new PracticeFolderInvalidException(List.of(PracticeFiles.workflowProblem(invalid)), invalid);
             }
         } else if (!shared.isEmpty()) throw noPackageToShare();
         var warnings = new ArrayList<PracticeFileProblemDTO>();
@@ -122,7 +120,7 @@ class PracticeDraftRequests {
         // Instructions are for the standard workflow, which runs no script.
         if (instructions != null)
             definition = definition.withCriteria(instructions).withoutScript();
-        var pin = instructions != null ? null : base.getWorkflow();
+        var pin = instructions != null || versions.needsWorkflowRewrite(base) ? null : base.getWorkflow();
         if (choice != null) {
             definition = definition.withoutScript();
             pin = new WorkflowPin(Long.parseLong(choice.workflowVersionId()), choice.practiceKey());

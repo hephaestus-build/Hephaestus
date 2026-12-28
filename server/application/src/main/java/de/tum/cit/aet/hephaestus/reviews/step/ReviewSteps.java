@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.CallRow;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Claim;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.OpenJob;
@@ -24,7 +25,10 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.State;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,6 +50,8 @@ import tools.jackson.databind.node.ObjectNode;
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 class ReviewSteps {
+    private static final long JOURNAL_BYTES = 16L * 1024 * 1024;
+
     private final ReviewStepRepository steps;
     private final AgentRuns runs;
     private final AgentRunAuthority authority;
@@ -54,6 +60,7 @@ class ReviewSteps {
     private final AttemptCopyReceipts receipts;
     private final PracticeVersions practices;
     private final JsonMapper json;
+    private final MeterRegistry meters;
     private final TransactionTemplate writes;
 
     ReviewSteps(
@@ -65,6 +72,7 @@ class ReviewSteps {
             AttemptCopyReceipts receipts,
             PracticeVersions practices,
             JsonMapper json,
+            MeterRegistry meters,
             PlatformTransactionManager manager) {
         this.steps = steps;
         this.runs = runs;
@@ -74,6 +82,7 @@ class ReviewSteps {
         this.receipts = receipts;
         this.practices = practices;
         this.json = json;
+        this.meters = meters;
         writes = new TransactionTemplate(manager);
         writes.setTimeout(5);
     }
@@ -95,14 +104,15 @@ class ReviewSteps {
     record Finish(@Nullable FailureReason reason, ObjectNode content) {}
 
     Begun begin(AgentRunFence fence, Begin call) {
-        return held(fence, job -> {
+        var interrupted = new ArrayList<String>(1);
+        var begun = held(fence, job -> {
             long workspace = fence.workspaceId();
             var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
             steps.lockJournal(workspace, job.getId());
             Long practice = call.practice() == null ? null : practiceId(workspace, job.getReviewId(), call.practice());
             var parent = call.parent();
             if (parent == null) {
-                if (practice != null || call.kind() != ReviewStepKind.WORKFLOW) throw refused("Invalid root call.");
+                if (call.kind() != ReviewStepKind.WORKFLOW) throw refused("An agent needs a parent workflow.");
             } else {
                 var enclosing = steps.parent(workspace, claim, job.getEvidenceCopyId(), parent)
                         .orElseThrow(() -> refused("The parent workflow is closed or unknown."));
@@ -120,8 +130,8 @@ class ReviewSteps {
                         || !found.getKind().equals(call.kind().name()))
                     throw refused("The call key belongs to a different call.");
                 var content = content(found);
-                // The root workflow coordinates writes. Each attempt must run it from the start.
-                if (parent != null && State.SUCCEEDED.name().equals(found.getStatus())) {
+                if (call.kind() == ReviewStepKind.AGENT
+                        && State.SUCCEEDED.name().equals(found.getStatus())) {
                     var answer = content.get("answer");
                     if (answer != null) {
                         if (!fence.runId().equals(found.getRunId()) || fence.epoch() != found.getLeaseEpoch())
@@ -138,6 +148,7 @@ class ReviewSteps {
                 }
                 if (fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch())
                     return new Begun(found.getId(), null);
+                if (State.RUNNING.name().equals(found.getStatus())) interrupted.add(found.getKind());
             } else if (steps.countCalls(workspace, job.getId()) >= STANDARD.calls()) {
                 throw refused(FailureReason.LIMIT.name());
             }
@@ -157,19 +168,23 @@ class ReviewSteps {
                     call.kind().name(),
                     practice,
                     model,
-                    json.writeValueAsString(text));
+                    bounded(workspace, job.getId(), id, text));
             return new Begun(id, null);
         });
+        interrupted.forEach(kind -> measuredEnd(kind, "interrupted", null));
+        return begun;
     }
 
     void end(AgentRunFence fence, UUID id, Finish end) {
-        held(fence, job -> {
+        var kind = held(fence, job -> {
+            steps.lockJournal(fence.workspaceId(), job.getId());
             var row = lock(fence, job, id);
             var content = content(row);
             var update = end.content();
             if (!State.RUNNING.name().equals(row.getStatus())) {
                 if (update.properties().stream()
-                        .allMatch(field -> field.getValue().equals(content.get(field.getKey())))) return true;
+                        .allMatch(field -> field.getValue().equals(content.get(field.getKey()))))
+                    return Optional.<String>empty();
                 if (!content.path("rechecking").asBoolean())
                     throw refused("The call already ended with a different value.");
                 content.remove(List.of("answer", "failure", "refused", "searched", "rechecking"));
@@ -181,13 +196,15 @@ class ReviewSteps {
                     id,
                     state.name(),
                     end.reason() == null ? null : end.reason().name(),
-                    json.writeValueAsString(content));
-            return true;
+                    bounded(fence.workspaceId(), job.getId(), id, content));
+            return Optional.of(row.getKind());
         });
+        kind.ifPresent(value -> measuredEnd(value, end.reason() == null ? "succeeded" : "failed", end.reason()));
     }
 
     void log(AgentRunFence fence, UUID id, JsonNode lines) {
         held(fence, job -> {
+            steps.lockJournal(fence.workspaceId(), job.getId());
             var row = lock(fence, job, id);
             if (!ReviewStepKind.WORKFLOW.name().equals(row.getKind()))
                 throw refused("Only a workflow can write a log.");
@@ -198,10 +215,29 @@ class ReviewSteps {
             }
             if (lines.size() > previous.size()) {
                 content.set("log", lines);
-                steps.log(fence.workspaceId(), id, json.writeValueAsString(content));
+                steps.log(fence.workspaceId(), id, bounded(fence.workspaceId(), job.getId(), id, content));
             }
             return true;
         });
+    }
+
+    private void measuredEnd(String kind, String state, @Nullable FailureReason reason) {
+        meters.counter(
+                        PracticeMetrics.REVIEW_STEPS_ENDED,
+                        "kind",
+                        kind.toLowerCase(Locale.ROOT),
+                        "status",
+                        state,
+                        "reason",
+                        PracticeMetrics.constantLabel(reason == null ? null : reason.name()))
+                .increment();
+    }
+
+    private String bounded(long workspaceId, UUID jobId, UUID id, ObjectNode content) {
+        String text = json.writeValueAsString(content);
+        if (steps.storedBytes(workspaceId, jobId, id) + ReviewStepContent.bytes(text) > JOURNAL_BYTES)
+            throw refused(FailureReason.LIMIT.name());
+        return text;
     }
 
     private CallRow lock(AgentRunFence fence, OpenJob job, UUID id) {
@@ -240,7 +276,7 @@ class ReviewSteps {
                 int attempt = ReviewRunKind.attempt(fence.epoch());
                 var job = steps.findOpenJob(fence.workspaceId(), fence.runId(), attempt)
                         .orElseThrow(ReviewSteps::ended);
-                if (receipts.writerRefusesAi(job.getId(), fence.workspaceId(), attempt)) throw ended();
+                if (receipts.writerRefusesAiHeld(job.getId(), fence.workspaceId(), attempt)) throw ended();
                 return Optional.of(write.apply(job));
             }));
         } catch (TransientDataAccessException | TransactionTimedOutException | TeamAiRuleUnreadable unread) {

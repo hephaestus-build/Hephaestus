@@ -101,15 +101,12 @@ export default async function review(): Promise<Result> {
 		};
 	}
 	const mergeTime = Date.parse(mergedAt ?? "");
-	const reviews = await pr.reviews();
-	const { decisions, complete } = reviews;
-	const historyComplete =
-		"decisionHistoryComplete" in reviews && reviews.decisionHistoryComplete === true;
+	const { decisions, captured, decisionHistoryComplete } = await pr.reviews();
 	if (
 		(merged_by ?? "") === "" ||
 		(author ?? "") === "" ||
 		!Number.isFinite(mergeTime) ||
-		!complete
+		!captured
 	) {
 		throw new Error(
 			"The capture does not establish the author, merger, merge time, and review decisions.",
@@ -165,7 +162,7 @@ export default async function review(): Promise<Result> {
 	}
 	if (
 		possibleRequest ||
-		!historyComplete ||
+		!decisionHistoryComplete ||
 		states.some((s) => s.approvalUnknown || s.approval !== undefined)
 	) {
 		return {

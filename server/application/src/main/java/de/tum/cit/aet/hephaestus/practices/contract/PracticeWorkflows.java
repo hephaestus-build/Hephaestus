@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.contract;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** The workflow packages that practice versions name. A package that belongs to another workspace is missing. */
@@ -17,6 +18,10 @@ public interface PracticeWorkflows {
     WorkflowContentDTO defaultWorkflow();
 
     WorkflowMetaDTO meta(String workflowSource);
+
+    default WorkflowMetaDTO meta(Map<String, String> files) {
+        return meta(Objects.requireNonNull(files.get("workflow.ts")));
+    }
 
     boolean needsRewrite(long workspaceId, long practiceVersionId);
 

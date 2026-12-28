@@ -78,7 +78,7 @@ public final class ReviewStepFixtures {
                         status.name(),
                         status.name(),
                         content,
-                        content == null ? 0 : content.length(),
+                        content == null ? (status == ReviewStepView.State.RUNNING ? 0 : 2) : content.length(),
                         job,
                         workspace);
         return id;

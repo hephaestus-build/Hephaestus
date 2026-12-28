@@ -43,7 +43,13 @@ class WorkflowFilesTest extends BaseUnitTest {
     @Test
     void shouldFreezeCalledFilesInTheDigest() {
         var authored = Map.of("workflow.ts", META + "export default async () => workflow('default');");
-        var dependency = Map.of("workflow.ts", PROGRAM, "lib/text.ts", "export const message = 'one';");
+        var dependency = Map.of(
+                "workflow.ts",
+                PROGRAM,
+                "lib/text.ts",
+                "export const message = 'one';",
+                "workflows/child/workflow.ts",
+                PROGRAM);
         var checked = packages.check(authored, name -> dependency);
         assertThat(checked.files()).containsEntry("workflows/default/lib/text.ts", dependency.get("lib/text.ts"));
         assertThat(packages.check(authored, name -> Map.of("workflow.ts", PROGRAM))

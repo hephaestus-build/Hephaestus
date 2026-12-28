@@ -36,13 +36,15 @@ export async function localServer(input: ReviewInput, folder: string) {
 		evidence: async (key, values) =>
 			Promise.all(values.map(async (value) => capture.checkEvidence(getPractice(key), value))),
 		check: async (key, value: Result, read: SourcesRead) => {
-			const needsWhole =
-				value.outcome !== "NOT_MET" || value.problems.some(({ missing }) => missing !== undefined);
-			if (!needsWhole) {
+			const absence =
+				value.outcome === "NOT_MET" && value.problems.some(({ missing }) => missing !== undefined);
+			if (value.outcome === "NOT_MET" && !absence) {
 				return;
 			}
+			// Nobody reads a whole repository: only a claim that something is missing needs a search over all of it.
 			const missing = getPractice(key).sources.filter(
-				({ kind, required }) => required && read[kind] !== "WHOLE",
+				({ kind, required }) =>
+					required && read[kind] !== "WHOLE" && (absence || kind !== "scm.repository.tree"),
 			);
 			return missing.length === 0
 				? undefined

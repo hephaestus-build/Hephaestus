@@ -145,7 +145,10 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         var read = succeeded(review, "read");
         var failed = store(
-                review, "judge", ReviewStepView.State.FAILED, "{\"error\":\"The model said: %s\"}".formatted(WORDS));
+                review,
+                "judge",
+                ReviewStepView.State.FAILED,
+                "{\"failure\":{\"message\":\"The model said: %s\"}}".formatted(WORDS));
         assertThat(ok(step(review, read)).toString()).contains(WORDS);
         assertThat(ok(step(review, failed)).toString()).contains(WORDS);
 

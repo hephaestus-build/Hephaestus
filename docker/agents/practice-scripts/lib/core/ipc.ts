@@ -77,10 +77,16 @@ export const metaSchema = z.object({
 		.max(2)
 		.optional(),
 });
+const answerCheck = z.strictObject({
+	malformed: z.string().optional(),
+	refused: z.string().optional(),
+});
+export type AnswerCheck = z.infer<typeof answerCheck>;
+
 export const workflowMessageSchema = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("started"), meta: metaSchema }),
 	z.strictObject({ kind: z.literal("request"), id, request, at: z.string().optional() }),
-	z.strictObject({ kind: z.literal("check"), id, reason: z.string().optional() }),
+	z.strictObject({ kind: z.literal("check"), id, check: answerCheck }),
 	z.strictObject({ kind: z.literal("mark"), path: text }),
 	z.strictObject({ kind: z.literal("phase"), title }),
 	z.strictObject({ kind: z.literal("log"), text: z.string().max(MAX_LOG_CHARS) }),

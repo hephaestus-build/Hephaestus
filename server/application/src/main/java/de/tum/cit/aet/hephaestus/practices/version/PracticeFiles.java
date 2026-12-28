@@ -591,6 +591,14 @@ public class PracticeFiles {
         return problem(WorkflowFiles.ENTRY, PracticeFileProblemDTO.FILE_INVALID, message);
     }
 
+    public static PracticeFileProblemDTO workflowProblem(InvalidInputException invalid) {
+        String message = Objects.toString(invalid.getMessage(), "");
+        if (invalid instanceof WorkflowFileProblem located)
+            return new PracticeFileProblemDTO(
+                    located.file(), located.line(), located.column(), PracticeFileProblemDTO.FILE_INVALID, message);
+        return workflowProblem(message);
+    }
+
     private static PracticeFileProblemDTO problem(String file, String code, String message) {
         return new PracticeFileProblemDTO(file, null, null, code, message);
     }

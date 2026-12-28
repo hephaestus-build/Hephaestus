@@ -148,6 +148,11 @@ public class AttemptCopyReceipts {
         return choices.anyRefusesAi(receipts.writers(jobId, workspaceId, attempt));
     }
 
+    /** Checks the writers while a journal write holds the copy. */
+    public boolean writerRefusesAiHeld(UUID jobId, long workspaceId, int attempt) {
+        return choices.anyRefusesAiHeld(receipts.writers(jobId, workspaceId, attempt));
+    }
+
     /** The same for the captures that the job sealed its results from. */
     public boolean writerRefusesAi(ReviewJob sealed) {
         return writerRefusesAi(sealed.getId(), sealed.getWorkspaceId(), ResultAdmissionService.citationAttempt(sealed));

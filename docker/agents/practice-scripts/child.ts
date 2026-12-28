@@ -9,6 +9,7 @@ import {
 	json,
 	MAX_IPC_MESSAGE_BYTES,
 	metaSchema,
+	type AnswerCheck,
 	type HostMessage,
 	type Request,
 	type WorkflowMessage,
@@ -32,7 +33,7 @@ const serialize = JSON.stringify;
 const bytes = (value: string) => Buffer.byteLength(value);
 const first = Promise.withResolvers<HostMessage>();
 const pending = new Map<number, (message: HostMessage) => void>();
-const checks = new Map<number, (value: Json) => Promise<string | undefined>>();
+const checks = new Map<number, (value: Json) => Promise<AnswerCheck>>();
 const sendLast = promisify((message: WorkflowMessage, sent: (error: Error | null) => void) => {
 	send(serialize(message), undefined, undefined, sent);
 });
@@ -73,16 +74,17 @@ child.on("message", (message: HostMessage) => {
 		}
 		case "check": {
 			void (async () => {
-				let reason: string | undefined;
+				const validate = checks.get(message.request);
+				let response: AnswerCheck;
 				try {
-					const check = checks.get(message.request);
-					if (check !== undefined) {
-						reason = await checking.run(true, check, message.value);
-					}
+					response =
+						validate === undefined
+							? { malformed: "The workflow has no check for this answer." }
+							: await checking.run(true, validate, message.value);
 				} catch (error) {
-					reason = workflowFailure(error).message;
+					response = { refused: workflowFailure(error).message };
 				}
-				post({ kind: "check", id: message.id, reason: reason?.slice(0, 2000) });
+				post({ kind: "check", id: message.id, check: response });
 			})();
 			return;
 		}
@@ -101,7 +103,7 @@ child.on("message", (message: HostMessage) => {
 
 async function request<T>(
 	value: Request,
-	validate?: (value: Json) => Promise<string | undefined>,
+	validate?: (value: Json) => Promise<AnswerCheck>,
 ): Promise<T> {
 	forbidReadInCheck();
 	nextId += 1;
@@ -239,13 +241,16 @@ try {
 				async (value) => {
 					const parsed = await shape.safeParseAsync(value);
 					if (!parsed.success) {
-						return parsed.error.issues
-							.map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-							.join("\n");
+						return {
+							malformed: parsed.error.issues
+								.map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+								.join("\n")
+								.slice(0, 8000),
+						};
 					}
-					// The public overload pairs the check with the schema before these options reach the runtime.
 					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The overload pairs the check with the schema output.
-					return check?.(parsed.data as never);
+					const refused = await check?.(parsed.data as never);
+					return { refused: refused?.slice(0, 8000) };
 				},
 			);
 			return shape.parseAsync(accepted);

@@ -29,7 +29,7 @@ class BundledPracticeCatalogLoaderTest extends BaseUnitTest {
     void shouldOfferEachPackageWithItsPractice() {
         var mapper = JsonMapper.builder().build();
         var validator = mock(PracticeDefinitionValidator.class);
-        assertThat(ShippedPractices.workflows()).hasSize(34);
+        assertThat(ShippedPractices.workflows()).hasSize(13);
         var loader = new BundledPracticeCatalogLoader(mapper, validator);
         var workflows = ShippedPractices.workflows();
         for (var entry : loader.catalog().practices()) {
@@ -56,20 +56,17 @@ class BundledPracticeCatalogLoaderTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameThePracticeWhenItsPackageHasAnotherName() {
+    void shouldNameThePracticeWhenItsWorkflowHasNoMeta() {
         var workflows = ShippedPractices.workflows();
-        var files = Objects.requireNonNull(workflows.get(SLUG));
-        files.replace(
-                "workflow.json",
-                Objects.requireNonNull(files.get("workflow.json")).replaceFirst("\"name\": \"", "\"name\": \"Not "));
-        assertInvalid(workflows, SLUG + ": The practice and package names differ.");
+        Objects.requireNonNull(workflows.get(SLUG)).put("workflow.ts", "export default async () => ({})");
+        assertInvalid(workflows, SLUG + ": Export a meta object");
     }
 
     @Test
     void shouldNameThePracticeWhenItsProgramIsMissing() {
         var workflows = ShippedPractices.workflows();
         Objects.requireNonNull(workflows.get(SLUG)).remove("workflow.ts");
-        assertInvalid(workflows, SLUG + ": A package needs");
+        assertInvalid(workflows, SLUG + ": Add workflow.ts");
     }
 
     private static void assertInvalid(Map<String, Map<String, String>> workflows, String message) {

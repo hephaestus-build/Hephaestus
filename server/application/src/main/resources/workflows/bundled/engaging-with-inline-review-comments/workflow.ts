@@ -15,9 +15,9 @@ export default async function review({ practice }: { practice: Practice }) {
 	const change = pr.record;
 	const { author } = change;
 	const { inline, general } = await pr.comments();
-	const { threads, decisions, complete } = await pr.reviews();
+	const { threads, decisions, captured } = await pr.reviews();
 	const commits = await pr.commits();
-	if (!inline || !general || !complete) {
+	if (!inline || !general || !captured) {
 		throw new Error("The review discussion is unavailable.");
 	}
 

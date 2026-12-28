@@ -83,11 +83,7 @@ class WorkflowFiles {
             if (dependency == null) return true;
             if (dependency.containsKey("workflow.json") || !dependency.containsKey(ENTRY)) return false;
             dependency.forEach((dependencyPath, dependencyText) -> {
-                String fullPath =
-                        dependencyPath.startsWith(FROZEN) ? dependencyPath : FROZEN + name + "/" + dependencyPath;
-                var earlier = frozen.putIfAbsent(fullPath, dependencyText);
-                if (earlier != null && !earlier.equals(dependencyText))
-                    throw problem(path, text, 0, "Called workflows use different versions of " + fullPath + ".");
+                frozen.put(FROZEN + name + "/" + dependencyPath, dependencyText);
             });
             return true;
         }));
@@ -210,14 +206,18 @@ class WorkflowFiles {
                             tokens.get(i + 1).offset(),
                             "Import @hephaestus/workflow or a file in this workflow.");
             }
-            if (at(tokens, i, "workflow", "(")) {
-                if (i + 3 >= tokens.size()
-                        || !tokens.get(i + 2).quoted()
-                        || !Set.of(",", ")").contains(tokens.get(i + 3).text()))
-                    throw problem(path, source, token.offset(), "Call workflow with a literal name.");
-                var name = literal(path, source, tokens.get(i + 2));
-                if (!isKey(name) || !resolve.apply(name))
-                    throw problem(path, source, tokens.get(i + 2).offset(), "Choose a workflow that exists.");
+            if (token.text().equals("workflow")) {
+                int argument = argument(tokens, i + 1);
+                if (argument >= 0) {
+                    if (argument + 1 >= tokens.size()
+                            || !tokens.get(argument).quoted()
+                            || !Set.of(",", ")")
+                                    .contains(tokens.get(argument + 1).text()))
+                        throw problem(path, source, token.offset(), "Call workflow with a literal name.");
+                    var name = literal(path, source, tokens.get(argument));
+                    if (!isKey(name) || !resolve.apply(name))
+                        throw problem(path, source, tokens.get(argument).offset(), "Choose a workflow that exists.");
+                }
             }
             if ((at(tokens, i, "phase", "(") || at(tokens, i, "phase", ":"))
                     && i + 2 < tokens.size()
@@ -226,6 +226,21 @@ class WorkflowFiles {
                 throw problem(path, source, tokens.get(i + 2).offset(), "Choose a phase from meta.");
         }
         if (path.equals(ENTRY) && !exported) throw problem(path, source, 0, "Add a default export to workflow.ts.");
+    }
+
+    private static int argument(List<Token> tokens, int offset) {
+        if (at(tokens, offset, "<")) {
+            int depth = 1;
+            for (offset++; offset < tokens.size(); offset++) {
+                if (at(tokens, offset, "<")) depth++;
+                if (at(tokens, offset, ">") && --depth == 0) {
+                    offset++;
+                    break;
+                }
+                if (at(tokens, offset, ";")) return -1;
+            }
+        }
+        return at(tokens, offset, "(") ? offset + 1 : -1;
     }
 
     private static boolean local(String file, String name, Map<String, String> files) {
