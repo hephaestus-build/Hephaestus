@@ -589,7 +589,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionDigest("proof");
         var capture = new JsonMapper().createObjectNode();
         capture.putObject("compositionClaim").putObject("snapshot").put("withholdOnly", "TEAM_AI_NOT_PERMITTED");
-        keptResult(capture);
+        when(assignments.hasSavedResults(job)).thenReturn(true);
         job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
@@ -614,7 +614,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 .putObject("snapshot")
                 .put("withholdOnly", "TEAM_AI_NOT_PERMITTED")
                 .put("withheld", true);
-        keptResult(capture);
+        when(assignments.hasSavedResults(job)).thenReturn(true);
         job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
@@ -669,7 +669,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
         var capture = new JsonMapper().createObjectNode();
-        keptResult(capture);
+        when(assignments.hasSavedResults(job)).thenReturn(true);
         teamWithheld(capture);
         job.setCapture(capture);
 
@@ -732,7 +732,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionDigest("delivered");
         if (outcome != null) job.dropReport(outcome);
         var capture = new JsonMapper().createObjectNode();
-        keptResult(capture);
+        when(assignments.hasSavedResults(job)).thenReturn(true);
         job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
@@ -746,12 +746,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     /** The seal's receipt of one written result, as {@code ResultAdmissionService} keeps it in the capture. */
-    private static void keptResult(ObjectNode capture) {
-        capture.putObject("admission")
-                .putArray("resultIds")
-                .add(UUID.randomUUID().toString());
-    }
-
     /** A practice that staging or the seal withheld for the team rule, as the seal records it in the capture. */
     private static void teamWithheld(ObjectNode capture) {
         capture.putArray("withheld")

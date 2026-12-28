@@ -112,7 +112,7 @@ public class AttemptCopyReceipts {
 
     /** Whether the version that a team submitted for the review was withdrawn or has expired. */
     public boolean submittedVersionEnded(long workspaceId, UUID reviewId) {
-        return Boolean.TRUE.equals(transactions.execute(status -> writeGuard.holdsEndedVersion(workspaceId, reviewId)));
+        return writeGuard.versionEnded(workspaceId, reviewId);
     }
 
     /** See {@link EvidenceReceipts#completeReceipt}. */

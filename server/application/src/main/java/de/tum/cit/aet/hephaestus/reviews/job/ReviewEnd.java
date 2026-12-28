@@ -19,6 +19,7 @@ public class ReviewEnd {
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
     private final ReviewRunKind reviewRuns;
+    private final ReviewJobAssignments assignments;
     private final ReviewJobTelemetry telemetry;
 
     /** The time from the attempt's start to the last request of its sandbox. */
@@ -26,10 +27,13 @@ public class ReviewEnd {
         telemetry.executed(job);
     }
 
-    /** Hands the admitted review on to the run that composes its feedback, or completes it when it composes none. */
+    /**
+     * Hands the admitted review on to the run that composes its feedback. A review that composes none completes, and so
+     * does one that holds no result.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void complete(ReviewJob job, AgentRunFence fence) {
-        if (reviewRuns.composes(job)) {
+        if (reviewRuns.composes(job) && assignments.hasSavedResults(job)) {
             if (reviewRuns.continueToCompose(job.getId(), fence).isEmpty()) throw new StaleRunException(fence);
             return;
         }

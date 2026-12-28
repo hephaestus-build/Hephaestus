@@ -109,6 +109,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -557,5 +559,20 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         SecurityFilterAutoConfiguration.class
     })
     @Import(SandboxGatewayTestConfiguration.class)
-    static class GatewayApplication {}
+    static class GatewayApplication implements WebMvcConfigurer {
+        private final AgentRuns runs;
+        private final AgentRunAuthority authority;
+        private final Tracer tracer;
+
+        GatewayApplication(AgentRuns runs, AgentRunAuthority authority, Tracer tracer) {
+            this.runs = runs;
+            this.authority = authority;
+            this.tracer = tracer;
+        }
+
+        @Override
+        public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
+            resolvers.add(new SandboxRunArgumentResolver(runs, authority, tracer));
+        }
+    }
 }

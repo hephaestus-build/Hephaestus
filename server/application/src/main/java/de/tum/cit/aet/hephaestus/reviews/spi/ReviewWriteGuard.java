@@ -11,4 +11,7 @@ public interface ReviewWriteGuard {
      * it cannot end while the caller writes. Call it before {@link #lock}. False for other work, which it does not read.
      */
     boolean holdsEndedVersion(long workspaceId, UUID reviewId);
+
+    /** What {@link #holdsEndedVersion} answers, read with no lock: for a caller that writes nothing from the version. */
+    boolean versionEnded(long workspaceId, UUID reviewId);
 }
