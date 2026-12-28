@@ -30,6 +30,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
@@ -57,6 +59,7 @@ public class PracticeTrialService {
     private final ReviewService reviews;
     private final TrialReviews trials;
     private final WorkspaceAdminAssurance adminAssurance;
+    private final ItemDescriptorRegistry descriptors;
     private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
@@ -96,6 +99,15 @@ public class PracticeTrialService {
         return reviews.request(trial);
     }
 
+    /** Whether only a scan reviews the kind, such as a file, for a practice of the item that holds it. */
+    private boolean isReviewedOnlyByScans(ItemKind kind) {
+        return descriptors
+                .descriptorFor(kind)
+                .map(descriptor ->
+                        descriptor.reviewCapabilities().scanItemKinds().contains(kind))
+                .orElse(false);
+    }
+
     private ReviewRequest.ReviewRequestBuilder trialRequest(
             long workspaceId, StartTrialRequestDTO request, long accountId) {
         // A draft practice exists to be tried, so the trial reads drafts too.
@@ -103,8 +115,7 @@ public class PracticeTrialService {
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);
-        // Only a scan reviews a file, for a practice of the repository.
-        if (item.kind().isCapturedWork() || item.kind().value().equals("scm.file"))
+        if (item.kind().isCapturedWork() || isReviewedOnlyByScans(item.kind()))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         return ReviewRequest.builder()

@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -102,7 +103,8 @@ class AnswerCheckTest {
                 RuntimeReviewTestData.assignment(null, null).practice());
 
         var check = new AnswerCheck(
-                new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper))),
+                new CandidateEvidenceVerifier(
+                        catalogs, List.of(new ScmCitationVerifier(mapper)), new ScanScopes(List.of())),
                 catalogs,
                 new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())));
         when(files.registerReadReceipts(manifest, List.of(), catalogs)).thenReturn(manifest);

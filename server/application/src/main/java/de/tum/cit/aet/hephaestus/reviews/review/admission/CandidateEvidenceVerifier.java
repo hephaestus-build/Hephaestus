@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.Serial;
@@ -45,8 +46,10 @@ import org.springframework.stereotype.Component;
 public class CandidateEvidenceVerifier {
     private final ClasspathSourceCatalogRegistry catalogs;
     private final Map<ItemKind, CitationVerifier> verifiers;
+    private final ScanScopes scanScopes;
 
-    public CandidateEvidenceVerifier(ClasspathSourceCatalogRegistry catalogs, List<CitationVerifier> verifiers) {
+    public CandidateEvidenceVerifier(
+            ClasspathSourceCatalogRegistry catalogs, List<CitationVerifier> verifiers, ScanScopes scanScopes) {
         this.catalogs = catalogs;
         var byKind = new HashMap<ItemKind, CitationVerifier>();
         for (var verifier : verifiers) {
@@ -56,6 +59,7 @@ public class CandidateEvidenceVerifier {
             }
         }
         this.verifiers = Map.copyOf(byKind);
+        this.scanScopes = scanScopes;
     }
 
     static final class Unverified extends RuntimeException {
@@ -320,7 +324,7 @@ public class CandidateEvidenceVerifier {
     }
 
     /** What the domain must check of a problem's basis, or null if the basis holds without it. */
-    private static @Nullable BasisToCheck basis(
+    private @Nullable BasisToCheck basis(
             ReviewAssignmentSnapshot assignment,
             ReviewKind scope,
             @Nullable CitationVerifier verifier,
@@ -328,7 +332,8 @@ public class CandidateEvidenceVerifier {
             int index,
             int citationOffset) {
         // A scan and a trial of a repository read a tree at one commit, where nothing changes.
-        boolean atCommit = scope == ReviewKind.SCAN || assignment.item().kind().isReadAtCommit();
+        boolean atCommit = scope == ReviewKind.SCAN
+                || scanScopes.contains(assignment.item().kind());
         if (atCommit && !(problem.basis() instanceof StateBasis))
             throw new Unverified(
                     CandidateRefusal.BASIS_STATE_UNSUPPORTED, "Work at one commit requires a state basis", null);

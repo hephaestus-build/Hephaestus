@@ -15,12 +15,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchExceptio
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -75,9 +77,14 @@ public class ScmRepositoryAccess {
     /** A mirror that an authorized workspace reads: its key, its clone URL and the provider it is fetched from. */
     public record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind) {}
 
+    /** Whether an item of {@code kind} reads a repository mirror: a repository or a file does, work does not. */
+    public static boolean readsMirror(ItemKind kind) {
+        return kind.equals(ScmItemEvents.REPOSITORY) || kind.equals(ScmItemEvents.FILE);
+    }
+
     /** The mirror that a repository or a file item reads, behind the item checks that its pin makes first. */
     public Remote remote(ItemRef item) {
-        if (!item.kind().isReadAtCommit()) throw new IllegalArgumentException("Work reads no repository mirror");
+        if (!readsMirror(item.kind())) throw new IllegalArgumentException("Work reads no repository mirror");
         boolean file = item.kind().equals(ScmItemEvents.FILE);
         items.require(item);
         if (file ? item.path() == null : item.sourceId() == null) throw ScmItemAccess.invisible();
@@ -95,6 +102,11 @@ public class ScmRepositoryAccess {
         String clone = GitCloneUrl.of(connection.serverUrl(), repository.getNameWithOwner())
                 .orElseThrow(() -> unavailable("Repository path is invalid"));
         return new Remote(new RepositoryKey(workspaceId, repository.getId()), clone, connection.kind());
+    }
+
+    /** Whether the mirror was fetched and holds the commit {@code sha}. */
+    boolean holds(Remote remote, @Nullable String sha) {
+        return sha != null && git.isRepositoryCloned(remote.key()) && git.commitExists(remote.key(), sha);
     }
 
     /**

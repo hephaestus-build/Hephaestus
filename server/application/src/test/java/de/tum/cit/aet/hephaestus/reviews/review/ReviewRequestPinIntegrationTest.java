@@ -909,7 +909,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .version(new ItemVersion("selected-version", null))
                 .build();
         doReturn(snapshot).when(productItems).pin(eq(ref), isNull());
-        doReturn(snapshot).when(productItems).pinStored(eq(ref), isNull());
         when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
         when(budget.canRequest(workspace, ReviewKind.TRIAL, null)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
@@ -1057,7 +1056,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 })
                 .when(productItems)
                 .pin(eq(item), isNull());
-        doReturn(snapshot).when(productItems).pinStored(eq(item), isNull());
         return pin;
     }
 

@@ -103,9 +103,12 @@ class CaseAccess {
                     : versions.states(ws, List.of(ref)).get(ref);
             if (held != SubmittedVersions.State.AVAILABLE) return Access.ENDED;
             version = new ItemVersion(capture.version(), null);
+        } else if (items.isScanScope(item.kind())) {
+            // The case reads one commit. The current one can need a fetch, which this transaction may not wait for.
+            version = new ItemVersion(capture.version(), null);
         }
         try {
-            var current = items.pinStored(item, version);
+            var current = items.pin(item, version);
             if (!Objects.equals(connection(current), deps.connection())
                     || !items.refusingWriters(current).isEmpty()) return Access.ENDED;
             return hold && !current.version().value().equals(capture.version()) ? Access.PAUSED : Access.AVAILABLE;

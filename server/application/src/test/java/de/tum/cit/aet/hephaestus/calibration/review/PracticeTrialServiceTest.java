@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemCaptureProblemAdvice;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -74,6 +75,7 @@ class PracticeTrialServiceTest {
             reviews,
             trials,
             mock(WorkspaceAdminAssurance.class),
+            mock(ItemDescriptorRegistry.class),
             removals,
             sources,
             JsonMapper.builder().build(),

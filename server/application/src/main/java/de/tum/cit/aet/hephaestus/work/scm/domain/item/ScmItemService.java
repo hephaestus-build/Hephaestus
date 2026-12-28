@@ -63,6 +63,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -116,16 +117,19 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList()), refs);
     }
 
-    /** Syncs the mirror that a repository or a file reads with no transaction, then pins in a short one. */
+    /**
+     * Syncs the mirror that a repository or a file reads with no transaction, then pins in a short one. A commit never
+     * changes, so a pin at one that the mirror holds fetches nothing, and a caller that holds a transaction may ask for
+     * it. If the mirror lacks the commit, that caller gets {@link ItemCaptureCode#VERSION_UNAVAILABLE}.
+     */
     @Override
     public ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested) {
-        if (item.kind().isReadAtCommit()) repositories.sync(transactions.read(() -> repositories.remote(item)));
-        return pinStored(item, requested);
-    }
-
-    /** Reads a repository or a file from the mirror as it was last fetched. */
-    @Override
-    public ItemSnapshot pinStored(ItemRef item, @Nullable ItemVersion requested) {
+        if (ScmRepositoryAccess.readsMirror(item.kind())) {
+            var remote = transactions.read(() -> repositories.remote(item));
+            if (requested == null
+                    || (!TransactionSynchronizationManager.isActualTransactionActive()
+                            && !repositories.holds(remote, commit(item, requested)))) repositories.sync(remote);
+        }
         return transactions.read(() -> pinItem(item, requested));
     }
 
@@ -162,6 +166,10 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         return Optional.of(linkedVersion
                 .map(context -> ScmVersion.withContext(version, context))
                 .orElse(version));
+    }
+
+    private static @Nullable String commit(ItemRef item, ItemVersion version) {
+        return item.kind().equals(ScmItemEvents.FILE) ? version.baseVersion() : version.value();
     }
 
     private ItemSnapshot pinItem(ItemRef item, @Nullable ItemVersion requested) {
@@ -491,7 +499,8 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
         var item = pinned.item();
         var preparation = new ScmCapturePreparation();
-        if (item.kind().isReadAtCommit()) repositories.sync(transactions.read(() -> repositories.remote(item)));
+        if (ScmRepositoryAccess.readsMirror(item.kind()))
+            repositories.sync(transactions.read(() -> repositories.remote(item)));
         else if (workCapture.readsClone(item.kind(), request)) {
             var reviewed = transactions.read(() -> workCapture.reviewedRepository(pinned, request.eventId()));
             preparation.fetch(() -> workCapture.fetch(reviewed));

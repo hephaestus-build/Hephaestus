@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -123,7 +124,8 @@ class PinnedInlineAnchorsTest {
                 .put("failedReads", 0)
                 .put("complete", true)
                 .putArray("receipts");
-        var admitted = new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper)))
+        var admitted = new CandidateEvidenceVerifier(
+                        catalogs, List.of(new ScmCitationVerifier(mapper)), new ScanScopes(List.of()))
                 .verifyCandidate(files, assignment, ReviewKind.ITEM, CandidateParser.parse(raw), captured)
                 .citations()
                 .getFirst();

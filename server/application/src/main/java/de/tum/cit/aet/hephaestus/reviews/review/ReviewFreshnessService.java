@@ -154,8 +154,8 @@ public class ReviewFreshnessService implements ReviewFreshness {
     }
 
     /** A scan, or a trial of a repository: the commit that it reads never changes, so no source can move. */
-    private static boolean readsCommit(Review review) {
-        return review.getKind() == ReviewKind.SCAN || new ItemKind(review.getItemKind()).isReadAtCommit();
+    private boolean readsCommit(Review review) {
+        return review.getKind() == ReviewKind.SCAN || work.isScanScope(new ItemKind(review.getItemKind()));
     }
 
     private static @Nullable UUID occasion(Review review) {

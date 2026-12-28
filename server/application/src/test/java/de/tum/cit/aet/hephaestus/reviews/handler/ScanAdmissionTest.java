@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -234,7 +235,8 @@ class ScanAdmissionTest extends BaseUnitTest {
 
     private void admit(ObjectNode candidate, List<ReadReceipt> receipts) {
         var files = new EvidenceFileReads(files(), new FabricLayout(root.toString()), mock(ReviewJobRepository.class));
-        var verifier = new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper)));
+        var verifier = new CandidateEvidenceVerifier(
+                catalogs, List.of(new ScmCitationVerifier(mapper)), new ScanScopes(List.of()));
         var service = new ReviewJobOutput(
                 assignments,
                 files,

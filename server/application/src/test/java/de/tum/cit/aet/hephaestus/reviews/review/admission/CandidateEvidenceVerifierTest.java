@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -100,7 +101,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 .thenReturn(true);
         when(domain.kinds()).thenReturn(Set.of(KIND));
         lenient().when(domain.verify(any())).thenReturn(CitationVerdict.refused(List.of()));
-        return new CandidateEvidenceVerifier(catalogs, List.of(domain));
+        return new CandidateEvidenceVerifier(catalogs, List.of(domain), new ScanScopes(List.of()));
     }
 
     private CandidateEvidenceVerifier verifier(String text) {
@@ -217,7 +218,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         when(files.readText(README_TEXT, digest(README))).thenReturn(Optional.of(README));
         when(files.readText(SMOKE_TEXT, digest(SMOKE))).thenReturn(Optional.of(SMOKE));
         when(files.readText(RANGE_TEXT, digest(RANGE))).thenReturn(Optional.of(RANGE));
-        return new CandidateEvidenceVerifier(catalogs, List.of(domain));
+        return new CandidateEvidenceVerifier(catalogs, List.of(domain), new ScanScopes(List.of()));
     }
 
     /** A change capture as the server stages it: the change record and several diff texts of one kind. */
@@ -642,7 +643,8 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 """);
             raw.putArray("citations").add(expected);
             var clock = Clock.fixed(Instant.parse("2026-12-27T00:00:00Z"), ZoneOffset.UTC);
-            var verifier = new CandidateEvidenceVerifier(new ClasspathSourceCatalogRegistry(MAPPER, clock), List.of());
+            var verifier = new CandidateEvidenceVerifier(
+                    new ClasspathSourceCatalogRegistry(MAPPER, clock), List.of(), new ScanScopes(List.of()));
             var kind = new ItemKind(fixture.path("manifest").path("itemKind").asString());
             var verified = verifier.verifyCandidate(
                     files,
@@ -661,7 +663,8 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     @Test
     void shouldRefuseADocumentCitationWhenTheAssignedWorkIsABoard() {
         var clock = Clock.fixed(Instant.parse("2026-12-27T00:00:00Z"), ZoneOffset.UTC);
-        var verifier = new CandidateEvidenceVerifier(new ClasspathSourceCatalogRegistry(MAPPER, clock), List.of());
+        var verifier = new CandidateEvidenceVerifier(
+                new ClasspathSourceCatalogRegistry(MAPPER, clock), List.of(), new ScanScopes(List.of()));
         lenient().when(files.readText("context/body.txt", digest(TEXT))).thenReturn(Optional.of(TEXT));
 
         assertThatThrownBy(() -> verifier.verifyCandidate(
@@ -917,7 +920,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         var catalog = mock(SourceCatalog.class);
         when(catalogs.current()).thenReturn(catalog);
         when(catalog.source(SOURCE)).thenReturn(Optional.empty());
-        var verifier = new CandidateEvidenceVerifier(catalogs, List.of());
+        var verifier = new CandidateEvidenceVerifier(catalogs, List.of(), new ScanScopes(List.of()));
         assertThatThrownBy(() ->
                         verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate(), captured(true)))
                 .isInstanceOfSatisfying(

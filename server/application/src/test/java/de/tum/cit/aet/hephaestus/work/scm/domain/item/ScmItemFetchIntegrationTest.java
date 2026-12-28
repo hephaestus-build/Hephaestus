@@ -105,6 +105,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
@@ -1011,6 +1012,25 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> new TransactionTemplate(transactions).execute(status -> sources.pin(root, null)))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(transactionAtProvider).isEmpty();
+    }
+
+    @Test
+    void shouldPinACommitOfTheMirrorWithoutAFetchWhenTheCallerHoldsATransaction() {
+        var root = repositoryItem(fixture());
+        var version = new ItemVersion(COMMIT, null);
+        when(git.isRepositoryCloned(any())).thenReturn(true);
+        when(git.commitExists(any(), eq(COMMIT))).thenReturn(true);
+
+        var pinned = new TransactionTemplate(transactions).execute(status -> sources.pin(root, version));
+
+        assertThat(pinned).isNotNull();
+        assertThat(pinned.version()).isEqualTo(version);
+        assertThat(sources.pin(root, version).version()).isEqualTo(version);
+        assertThat(transactionAtProvider).isEmpty();
+
+        when(git.commitExists(any(), eq(COMMIT))).thenReturn(false);
+        sources.pin(root, version);
+        assertThat(transactionAtProvider).isNotEmpty().containsOnly(false);
     }
 
     @Test
