@@ -135,19 +135,17 @@ class ServerActivityService {
                 Long.class);
         // The notice read binds one workspace per transaction. Keep it outside the aggregate snapshot.
         return connected.stream()
-                .flatMap(id -> notices.list(id).stream()
-                        .filter(n -> !n.openedAt().isAfter(to)
-                                && (n.closedAt() == null || n.closedAt().isAfter(from)))
-                        .map(n -> new ServerActivityDTO.ConnectionFault(
-                                id,
-                                Objects.requireNonNull(names.get(id)),
-                                n.tool(),
-                                n.cause(),
-                                n.action(),
-                                n.openedAt(),
-                                n.closedAt())))
+                .flatMap(workspaceKey -> {
+                    long id = Objects.requireNonNull(workspaceKey);
+                    var name = Objects.requireNonNull(names.get(id));
+                    return notices.list(id).stream()
+                            .filter(n -> !n.openedAt().isAfter(to)
+                                    && (n.closedAt() == null || n.closedAt().isAfter(from)))
+                            .map(n -> new ServerActivityDTO.ConnectionFault(
+                                    id, name, n.tool(), n.cause(), n.action(), n.openedAt(), n.closedAt()));
+                })
                 .sorted(Comparator.comparing(ServerActivityDTO.ConnectionFault::openedAt)
-                        .thenComparing(ServerActivityDTO.ConnectionFault::workspaceId)
+                        .thenComparingLong(ServerActivityDTO.ConnectionFault::workspaceId)
                         .thenComparing(ServerActivityDTO.ConnectionFault::kind)
                         .thenComparing(ServerActivityDTO.ConnectionFault::cause))
                 .toList();

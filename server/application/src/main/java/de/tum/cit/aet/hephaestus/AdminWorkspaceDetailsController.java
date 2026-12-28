@@ -78,9 +78,10 @@ class AdminWorkspaceDetailsController {
     public WorkspaceLlmUsageReportDTO usage(
             @PathVariable long workspaceId,
             @RequestParam(required = false) @Pattern(regexp = "\\d{4}-(0[1-9]|1[0-2])") @Nullable String month) {
-        workspaces.find(workspaceId).orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
+        var workspace =
+                workspaces.find(workspaceId).orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
         return usageDetails.getWorkspaceReport(
-                workspaceId, month == null ? YearMonth.now(clock.withZone(ZoneOffset.UTC)) : YearMonth.parse(month));
+                workspace.id(), month == null ? YearMonth.now(clock.withZone(ZoneOffset.UTC)) : YearMonth.parse(month));
     }
 
     public record AdminWorkspaceDetailsDTO(
