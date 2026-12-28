@@ -469,7 +469,7 @@ function previewState(
 		case "CLOSED": {
 			return "closed";
 		}
-		default: {
+		case undefined: {
 			break;
 		}
 	}

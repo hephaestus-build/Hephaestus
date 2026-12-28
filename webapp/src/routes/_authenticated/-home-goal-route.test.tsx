@@ -66,6 +66,9 @@ it("opens the goal from its former address", async () => {
 
 it("does not describe unreadable review history as a first day", async () => {
 	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("garden", { practicesEnabled: true })]),
+		),
 		http.get("*/workspaces/garden/practice-profile/overview", () =>
 			HttpResponse.json({ status: 403 }, { status: 403 }),
 		),

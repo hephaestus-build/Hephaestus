@@ -8,9 +8,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/home/feedback.tsx?tsr-split=component",
-			"growthBytes": 92692,
+			"growthBytes": 95530,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "The feedback list groups the same cards by date or practice and shows a saved answer and rating separately."
+			"reason": "The feedback list shows why cards appear, distinguishes withdrawn feedback and copies, and links to the original observation."
 		},
 		{
 			"load": "src/routes/_authenticated/home/index.tsx?tsr-split=component",
