@@ -133,10 +133,7 @@ export function PracticeReviewPeriods({
 	practiceSlug,
 }: PracticeReviewPeriodsProps) {
 	return (
-		<Section
-			title="In real reviews"
-			description="Compare the last 30 complete days with the 30 before them. Personal reviews are private."
-		>
+		<Section title="In real reviews" description="Personal reviews are private.">
 			{state.status === "loading" && (
 				<div role="status" aria-busy="true" aria-label="Loading review periods">
 					<Skeleton className="h-28 w-full" />
