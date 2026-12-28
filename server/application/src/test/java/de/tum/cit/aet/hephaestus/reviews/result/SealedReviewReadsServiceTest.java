@@ -8,7 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
@@ -51,7 +51,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
     private final Removals removals = mock(Removals.class);
     private final SourceSuppressions sources = mock(SourceSuppressions.class);
-    private final PracticeVersions practices = mock(PracticeVersions.class);
+    private final Practices practices = mock(Practices.class);
     private final SealedReviewReadsService reads = new SealedReviewReadsService(
             results,
             proof,
@@ -117,6 +117,10 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
                                 1,
                                 title,
                                 PRACTICE_VERSION,
+                                PRACTICE_VERSION,
+                                true,
+                                true,
+                                null,
                                 null,
                                 null,
                                 null,

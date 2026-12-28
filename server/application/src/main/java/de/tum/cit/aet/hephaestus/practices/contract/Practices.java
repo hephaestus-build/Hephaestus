@@ -6,9 +6,19 @@ import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
-/** Workspace reads for the Mentor and research. A missing or foreign ID has no answer. */
+/** Workspace reads for practices and their saved versions. A missing or foreign ID has no answer. */
 public interface Practices {
-    Map<Long, PresentPractice> facts(long workspaceId, Set<Long> practiceIds);
+    Map<Long, PresentPractice> practices(long workspaceId, Set<Long> practiceIds);
+
+    /** Practices in use, including stopped practices, by slug. */
+    List<PresentPractice> inUse(long workspaceId);
+
+    /** Groups by position, then by name, including hidden groups. */
+    List<PresentPractice.Group> groups(long workspaceId);
+
+    Map<Long, Long> meaningKeysAt(long workspaceId, Set<Long> practiceIds, Instant at);
+
+    MeaningKeys meanings(long workspaceId, Set<Long> practiceIds);
 
     Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds);
 
@@ -21,6 +31,9 @@ public interface Practices {
      * number. A version after which no other meaning key came into use is missing from the answer.
      */
     Map<VersionAt, Instant> questionChangedAt(long workspaceId, Set<VersionAt> versions);
+
+    /** The versions of each practice that ask the same question with the same workflow package. */
+    Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds);
 
     FeedbackMode workspaceFeedbackMode(long workspaceId);
 

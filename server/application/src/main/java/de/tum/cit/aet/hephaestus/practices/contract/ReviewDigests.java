@@ -4,7 +4,7 @@ import java.util.Set;
 
 /**
  * Which versions of a practice are the same check. This decides only whether an earlier result can be used in place of a
- * new check. {@link PracticeMeanings} says which versions expect the same.
+ * new check. {@link Practices#meanings} says which versions expect the same.
  */
 public interface ReviewDigests {
     /**

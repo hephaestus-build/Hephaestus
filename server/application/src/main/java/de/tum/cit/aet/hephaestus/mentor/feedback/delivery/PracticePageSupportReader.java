@@ -48,7 +48,7 @@ public class PracticePageSupportReader {
             Instant now,
             @Nullable Instant answerAsOf) {
         var practice = Optional.ofNullable(
-                        practices.facts(workspaceId, Set.of(practiceId)).get(practiceId))
+                        practices.practices(workspaceId, Set.of(practiceId)).get(practiceId))
                 .filter(PresentPractice::inUse)
                 .orElseThrow();
         var prior = previous.find(workspaceId, developerId, practice.id(), practice.stoppedAt(), now, answerAsOf);

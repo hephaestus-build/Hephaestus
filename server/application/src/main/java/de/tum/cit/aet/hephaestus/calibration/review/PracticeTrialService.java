@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
@@ -63,7 +63,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PracticeTrialService {
     private final ProductItemQuery items;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final ReviewService reviews;
     private final TrialReviews trials;
     private final WorkspaceAdminAssurance adminAssurance;
@@ -118,7 +118,7 @@ public class PracticeTrialService {
     private ReviewRequest.ReviewRequestBuilder trialRequest(
             long workspaceId, StartTrialRequestDTO request, long accountId) {
         // A draft practice exists to be tried, so the trial reads drafts too.
-        long practice = practices.matching(workspaceId, request.practiceSlug(), null).stream()
+        long practice = practices.bySlug(workspaceId, request.practiceSlug(), null).stream()
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);

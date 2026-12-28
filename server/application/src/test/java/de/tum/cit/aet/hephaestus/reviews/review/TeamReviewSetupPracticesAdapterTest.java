@@ -5,7 +5,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -34,7 +34,7 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
     private ReviewPracticeQueries practices;
 
     @Mock
-    private PracticeVersions present;
+    private Practices present;
 
     @Mock
     private PracticeLocks locks;
@@ -79,7 +79,8 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
 
     private static PresentPractice practice(long id, String slug, String state) {
         var version = PracticeContractFixtures.version(id * 10, 1, slug, null);
-        return new PresentPractice(id, slug, 0, null, !state.equals("DRAFT"), state, null, null, version);
+        return new PresentPractice(
+                id, slug, 0, null, !state.equals("DRAFT"), state, "scm.pull_request", false, null, null, version);
     }
 
     @Test

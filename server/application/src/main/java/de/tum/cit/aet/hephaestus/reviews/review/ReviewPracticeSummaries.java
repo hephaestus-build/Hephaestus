@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
@@ -30,7 +31,7 @@ import org.springframework.stereotype.Service;
 class ReviewPracticeSummaries {
     private final ReviewLiveQueryService live;
     private final ReviewPracticeRepository assignments;
-    private final PracticeVersions labels;
+    private final Practices labels;
     private final ReviewPracticeQueries practices;
     private final ReviewItemRepository members;
 
@@ -43,7 +44,7 @@ class ReviewPracticeSummaries {
     final class Reads {
         private final Set<Long> visible;
         private final Map<UUID, List<ReviewPractice>> assignmentsByReview;
-        private final Map<Long, String> slugs;
+        private final Map<Long, PresentPractice> slugs;
         private final Map<Long, PracticeVersionFacts> versionById;
         private final Map<UUID, Map<Long, ReviewItemRepository.PracticeCounts>> counts = new HashMap<>();
         /** The reason of each done practice whose run produced only refused candidates. */
@@ -58,7 +59,7 @@ class ReviewPracticeSummaries {
                     .map(ReviewPractice::getPracticeId)
                     .collect(Collectors.toSet());
             visible = onMemberRoutes ? live.enabled(ws, List.copyOf(practiceIds)) : practiceIds;
-            slugs = labels.slugs(ws, visible);
+            slugs = labels.practices(ws, visible);
             var versionIds = assignmentsByReview.values().stream()
                     .flatMap(List::stream)
                     .map(ReviewPractice::getPracticeVersionId)
@@ -88,7 +89,8 @@ class ReviewPracticeSummaries {
             var refusals = candidateRefusals.getOrDefault(review.getId(), Map.of());
             return visible(review).stream()
                     .map(a -> {
-                        var slug = Objects.requireNonNull(slugs.get(a.getPracticeId()));
+                        var slug = Objects.requireNonNull(slugs.get(a.getPracticeId()))
+                                .slug();
                         var v = PracticeVersionFacts.pinned(versionById, a.getPracticeId(), a.getPracticeVersionId());
                         var count = stored.get(a.getPracticeId());
                         var stage = stage(review, a, count);

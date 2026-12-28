@@ -47,6 +47,14 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         """)
     List<Practice> findByWorkspaceIdAndIdIn(Long workspaceId, Collection<Long> ids);
 
+    @EntityGraph(attributePaths = {"group", "currentVersion"})
+    @Query("""
+        SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId
+        AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
+        ORDER BY p.slug
+        """)
+    List<Practice> findInUseBySlug(long workspaceId);
+
     @EntityGraph(attributePaths = {"currentVersion"})
     List<Practice> findWithDraftsByWorkspaceIdOrderBySlugAsc(Long workspaceId);
 
@@ -93,14 +101,6 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         FROM Practice p WHERE p.workspace.id = :workspaceId AND p.group.id IN :ids ORDER BY p.id
         """)
     List<Member> membersWithDrafts(long workspaceId, Collection<Long> ids);
-
-    record AssignmentLabel(long id, String slug) {}
-
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$AssignmentLabel(p.id, p.slug)
-        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.id IN :ids
-        """)
-    List<AssignmentLabel> assignmentLabelsWithDrafts(long workspaceId, Collection<Long> ids);
 
     record SlugId(String slug, long id) {}
 

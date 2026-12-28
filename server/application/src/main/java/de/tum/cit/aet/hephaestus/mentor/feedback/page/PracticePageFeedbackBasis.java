@@ -106,7 +106,7 @@ public class PracticePageFeedbackBasis {
 
     /** The practices with these IDs that are in use, as they are now. */
     public Map<Long, PresentPractice> practicesById(long workspaceId, Set<Long> practiceIds) {
-        return practices.facts(workspaceId, practiceIds).values().stream()
+        return practices.practices(workspaceId, practiceIds).values().stream()
                 .filter(PresentPractice::inUse)
                 .collect(Collectors.toMap(PresentPractice::id, Function.identity()));
     }

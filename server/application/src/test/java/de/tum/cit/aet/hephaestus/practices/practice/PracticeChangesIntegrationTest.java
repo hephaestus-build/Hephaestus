@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withCriteria;
+import static de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures.currentPins;
 import static de.tum.cit.aet.hephaestus.practices.version.PracticePublication.Channel.MCP;
 import static de.tum.cit.aet.hephaestus.practices.version.PracticePublication.Channel.WEB;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
@@ -109,7 +109,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     CatalogOriginPresenter presenter;
 
     @Autowired
-    PracticeMeanings meanings;
+    Practices meanings;
 
     @Autowired
     PracticeWorkflows workflows;
@@ -216,8 +216,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         assertThat(uses()).containsExactly(first, second);
         changes.use(ctx, use);
         assertThat(uses()).as("the same use again").containsExactly(first, second);
-        assertThat(meanings.withCurrentMeaning(workspace, Set.of(first, second)))
-                .containsExactlyInAnyOrder(first, second);
+        assertThat(currentPins(meanings, workspace, Set.of(first, second))).containsExactlyInAnyOrder(first, second);
         assertThat(research.bundleMatches(workspace, Set.of(), Set.of(first, second))
                         .versions())
                 .extracting(BundleMatch.ResearchVersion::id, BundleMatch.ResearchVersion::hasWorkflow)
@@ -265,7 +264,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         changes.use(ctx, List.of(new Target(slug, second, third)));
 
         assertThat(keys(first, second, third)).containsExactly(first, first, third);
-        assertThat(meanings.withCurrentMeaning(workspace, Set.of(first, second, third)))
+        assertThat(currentPins(meanings, workspace, Set.of(first, second, third)))
                 .containsExactly(third);
     }
 
@@ -285,7 +284,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
                 practice(slug), DefinitionTestFixtures.withLineNotes(DEFINITION, !DEFINITION.lineNotes()), null));
 
         assertThat(keys(first, second, third)).containsExactly(first, second, second);
-        assertThat(meanings.withCurrentMeaning(workspace, Set.of(first, second, third)))
+        assertThat(currentPins(meanings, workspace, Set.of(first, second, third)))
                 .containsExactlyInAnyOrder(second, third);
     }
 
@@ -326,6 +325,11 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
                 old,
                 workspace);
 
+        var facts =
+                Objects.requireNonNull(meanings.versions(workspace, Set.of(old)).get(old));
+        assertThat(facts.id()).isEqualTo(old);
+        assertThat(facts.number()).isEqualTo(9);
+        if (stored.contains("{reviewOn}")) assertThat(facts.readable()).isFalse();
         assertRefused(Reason.CANNOT_RUN, () -> changes.use(ctx, List.of(new Target(slug, first, old))));
         assertRefused(
                 Reason.CANNOT_RUN,

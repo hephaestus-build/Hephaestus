@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialStarts;
@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -40,7 +41,7 @@ public class ReviewJobAssignments {
     private final ReviewAssignmentStore membership;
     private final ReviewFreshness freshness;
     private final EndedVersionAssignments endedVersions;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final StoppedPractices stoppedPractices;
     private final SavedTrialInputs savedTrials;
     private final TrialStarts trialStarts;
@@ -82,12 +83,13 @@ public class ReviewJobAssignments {
     /** The job's frozen assignments by practice slug, also when the item was removed: {@link #load} then refuses. */
     public Map<String, ReviewAssignmentId> bySlug(ReviewJob job) {
         var frozen = job.getInput().assignments();
-        var slugs = practices.slugs(
+        var slugs = practices.practices(
                 job.getWorkspaceId(),
                 frozen.stream().map(ReviewAssignmentId::practiceId).collect(Collectors.toSet()));
         return frozen.stream()
                 .filter(id -> slugs.containsKey(id.practiceId()))
-                .collect(Collectors.toMap(id -> slugs.get(id.practiceId()), Function.identity()));
+                .collect(Collectors.toMap(
+                        id -> Objects.requireNonNull(slugs.get(id.practiceId())).slug(), Function.identity()));
     }
 
     public List<ReviewAssignmentSnapshot> load(ReviewJob job) {

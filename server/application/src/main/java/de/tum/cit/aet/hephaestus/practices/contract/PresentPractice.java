@@ -21,9 +21,22 @@ public record PresentPractice(
         @Nullable Group group,
         boolean inUse,
         String state,
+        String kind,
+        boolean stopped,
         @Nullable String feedbackMode,
         @Nullable Instant stoppedAt,
         VersionFacts current) {
+    public boolean stoppedSince(Instant since) {
+        return stopped || (stoppedAt != null && !stoppedAt.isBefore(since));
+    }
+
     /** @param position its place among the groups of the workspace */
-    public record Group(String slug, String name, int position) {}
+    public record Group(
+            String slug,
+            String name,
+            int position,
+            @Nullable String description,
+            @Nullable String icon,
+            @Nullable String color,
+            boolean shown) {}
 }

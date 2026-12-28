@@ -1,13 +1,24 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /** Practices as the contract answers them, for the tests of its readers. */
 public final class PracticeContractFixtures {
     private PracticeContractFixtures() {}
+
+    public static Set<Long> currentPins(Practices practices, long workspaceId, Set<Long> pins) {
+        return practices.versions(workspaceId, pins).values().stream()
+                .filter(version -> Objects.equals(version.meaningKey(), version.currentMeaningKey()))
+                .map(VersionFacts::id)
+                .collect(Collectors.toSet());
+    }
 
     public static VersionFacts version(long id, int number, String title, @Nullable String about) {
         return new VersionFacts(
@@ -17,6 +28,10 @@ public final class PracticeContractFixtures {
                 number,
                 title,
                 number,
+                (long) number,
+                true,
+                true,
+                null,
                 about,
                 title + " matters.",
                 title + " looks good.",
@@ -35,6 +50,8 @@ public final class PracticeContractFixtures {
                 null,
                 inUse,
                 inUse ? "ACTIVE" : "DRAFT",
+                "scm.pull_request",
+                false,
                 feedbackMode,
                 null,
                 current);

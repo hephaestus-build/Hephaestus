@@ -96,11 +96,11 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                         use("practices.A", "practices.old.Told"),
                         use("practices.A", "mentor.contract.Figures"),
                         use("practices.A", "mentor.Audited"),
-                        use("accounts.A", "practices.contract.PracticeVersions")))
+                        use("accounts.A", "practices.contract.Practices")))
                 .as("also of its contract and its annotations")
                 .isEqualTo(Map.of(
                         "Practices", Map.of("Mentor Told", 4, "Mentor Figures", 1, "Mentor Audited", 1),
-                        "Accounts", Map.of("Practices PracticeVersions", 1)));
+                        "Accounts", Map.of("Practices Practices", 1)));
     }
 
     @Test
@@ -112,7 +112,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                 .isEqualTo(
                         Map.of("Mentor", Map.of("Practices Practice", 1, "Practices Terms", 1, "Practices Inner", 1)));
         assertThat(refused(
-                        use("mentor.A", "practices.contract.PracticeVersions"),
+                        use("mentor.A", "practices.contract.Practices"),
                         use("mentor.A", "practices.Client"),
                         use("mentor.A", "practices.Audited"),
                         use("mentor.A", "accounts.Account"),

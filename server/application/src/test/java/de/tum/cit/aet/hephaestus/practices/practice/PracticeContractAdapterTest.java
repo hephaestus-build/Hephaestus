@@ -34,9 +34,9 @@ class PracticeContractAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldReadNothingWhenNoIdIsAsked() {
-        assertThat(contract.slugs(WORKSPACE, Set.of())).isEmpty();
-        assertThat(contract.scannedKinds(WORKSPACE, Set.of())).isEmpty();
-        assertThat(contract.matching(WORKSPACE, null, null)).isEmpty();
+        assertThat(contract.practices(WORKSPACE, Set.of())).isEmpty();
+        assertThat(contract.versions(WORKSPACE, Set.of())).isEmpty();
+        assertThat(contract.bySlug(WORKSPACE, null, null)).isEmpty();
         verifyNoInteractions(practices, versions, groups, service, filters);
     }
 }

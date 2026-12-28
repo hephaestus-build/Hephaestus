@@ -61,7 +61,7 @@ class PracticePageWordsTest {
         var result = result(8);
         var practices = mock(Practices.class);
         var present = PracticeContractFixtures.version(9, 2, "Later title", "AUTHOR");
-        when(practices.facts(1, Set.of(5L)))
+        when(practices.practices(1, Set.of(5L)))
                 .thenReturn(Map.of(5L, PracticeContractFixtures.practice(present, inUse, chosen)));
         var real = basis(practices);
         var basis = mock(PracticePageFeedbackBasis.class);

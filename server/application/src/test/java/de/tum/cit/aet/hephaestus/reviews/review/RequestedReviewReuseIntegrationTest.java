@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures.currentPins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -13,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceStatementInspector;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -111,7 +112,7 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
     PracticeVersionService versions;
 
     @Autowired
-    PracticeMeanings meanings;
+    Practices meanings;
 
     @Autowired
     TransactionTemplate transactions;
@@ -393,7 +394,7 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
                     latest,
                     workspace);
         });
-        assertThat(meanings.withCurrentMeaning(workspace, Set.of(checked, latest)))
+        assertThat(currentPins(meanings, workspace, Set.of(checked, latest)))
                 .containsExactlyInAnyOrder(checked, latest);
         var pending = requested(ReviewOrigin.REQUEST);
 

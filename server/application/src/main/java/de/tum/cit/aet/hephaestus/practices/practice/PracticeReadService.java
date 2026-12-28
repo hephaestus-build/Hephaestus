@@ -7,19 +7,12 @@ import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackContext;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
-import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.QuestionChanges;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +30,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class PracticeReadService implements Practices {
-    private final PracticeVersions reads;
+class PracticeReadService {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final PracticeVersionService definitions;
@@ -46,35 +38,11 @@ class PracticeReadService implements Practices {
     private final ResearchPracticeRepository research;
     private final BundledStandards bundled;
 
-    @Override
-    public Map<Long, PresentPractice> facts(long workspaceId, Set<Long> practiceIds) {
-        return reads.practices(workspaceId, practiceIds);
-    }
-
-    @Override
-    public Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds) {
-        return reads.versions(workspaceId, versionIds);
-    }
-
-    @Override
-    public Set<Long> bySlug(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug) {
-        return reads.matching(workspaceId, practiceSlug, groupSlug);
-    }
-
-    @Override
-    public Map<VersionAt, Instant> questionChangedAt(long workspaceId, Set<VersionAt> asked) {
-        if (asked.isEmpty()) return Map.of();
-        var versionIds = asked.stream().map(VersionAt::versionId).collect(Collectors.toSet());
-        return QuestionChanges.first(asked, versions.questionsOfOwners(workspaceId, versionIds));
-    }
-
-    @Override
     public FeedbackMode workspaceFeedbackMode(long workspaceId) {
         return defaults.forWorkspace(workspaceId).defaultFeedbackMode();
     }
 
     /** Practices visible in a conversation, in catalog order. */
-    @Override
     public List<CatalogPractice> list(long workspaceId) {
         var mode = defaults.rawDefaultFeedbackMode(workspaceId);
         return practices.findAllForCatalog(workspaceId).stream()
@@ -99,7 +67,6 @@ class PracticeReadService implements Practices {
                 .toList();
     }
 
-    @Override
     public Map<Long, FeedbackContext> feedbackContext(long workspaceId, Set<Long> versionIds) {
         if (versionIds.isEmpty()) return Map.of();
         return versions.findWithPracticesAndDrafts(workspaceId, versionIds).stream()
@@ -145,7 +112,6 @@ class PracticeReadService implements Practices {
         return Map.copyOf(required);
     }
 
-    @Override
     public BundleMatch bundleMatches(long workspaceId, Set<Long> practiceIds, Set<Long> versionIds) {
         var origins = research.practices(workspaceId, practiceIds.toArray(Long[]::new)).stream()
                 .map(row -> new BundleMatch.ResearchPractice(row.getId(), row.getCatalogSlug()))

@@ -450,7 +450,7 @@ public class FeedbackGate {
                     .map(Result::getPracticeVersionId)
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
-            var present = practices.facts(workspaceId, ids);
+            var present = practices.practices(workspaceId, ids);
             var checked = practices.feedbackContext(workspaceId, pins);
             ids.forEach(id -> practicesById.put(id, Optional.ofNullable(present.get(id))));
             pins.forEach(id -> versionsById.put(id, Optional.ofNullable(checked.get(id))));
@@ -526,7 +526,7 @@ public class FeedbackGate {
                 var practice = practicesById.computeIfAbsent(
                         result.getPracticeId(),
                         key -> Optional.ofNullable(
-                                practices.facts(workspaceId, Set.of(key)).get(key)));
+                                practices.practices(workspaceId, Set.of(key)).get(key)));
                 if (version.isEmpty() || practice.isEmpty() || !practice.get().inUse()) {
                     stale = true;
                     continue;

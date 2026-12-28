@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -29,6 +30,20 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         """)
     List<PracticeVersion> findWithPracticesAndDrafts(long workspaceId, Collection<Long> ids);
 
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$WithCurrentMeaning(v, p, cv.meaningKey)
+        FROM PracticeVersion v JOIN v.practice p
+        LEFT JOIN p.currentVersion cv ON cv.workspaceId = :workspaceId AND cv.practice.id = p.id
+        WHERE v.workspaceId = :workspaceId AND p.workspace.id = :workspaceId AND v.id IN :ids
+        ORDER BY p.slug, v.name, v.id
+        """)
+    List<WithCurrentMeaning> findWithCurrentMeaning(long workspaceId, Collection<Long> ids);
+
+    record WithCurrentMeaning(
+            PracticeVersion version,
+            Practice practice,
+            @Nullable Long currentMeaningKey) {}
+
     /** The version of each practice that was in use at that time; a practice that was not in use yet is absent. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$MeaningAt(v.id, used.practiceId, v.meaningKey)
@@ -41,20 +56,6 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<MeaningAt> findAt(long workspaceId, Collection<Long> practiceIds, Instant at);
 
     record MeaningAt(long id, long practiceId, long meaningKey) {}
-
-    /** The item kind that each version's scan section declares; null when it declares no scan. */
-    @Query(value = """
-        SELECT v.id AS id, v.definition -> 'scan' ->> 'itemKind' AS "itemKind" FROM practice_version v
-        WHERE v.workspace_id = :workspaceId AND v.id IN (:ids)
-        """, nativeQuery = true)
-    List<ScanKind> scanKinds(long workspaceId, Collection<Long> ids);
-
-    interface ScanKind {
-        long getId();
-
-        @Nullable
-        String getItemKind();
-    }
 
     List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(
             Long workspaceId, Long practiceId);

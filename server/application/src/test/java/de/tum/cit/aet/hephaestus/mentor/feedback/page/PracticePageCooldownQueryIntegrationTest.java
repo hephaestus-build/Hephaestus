@@ -107,7 +107,7 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
 
     private List<Feedback> latest(long practiceId) {
         var practice = Objects.requireNonNull(
-                practices.facts(workspace.getId(), Set.of(practiceId)).get(practiceId));
+                practices.practices(workspace.getId(), Set.of(practiceId)).get(practiceId));
         return feedback.findLatestPracticePage(workspace.getId(), developerId, practice.id(), practice.stoppedAt());
     }
 
