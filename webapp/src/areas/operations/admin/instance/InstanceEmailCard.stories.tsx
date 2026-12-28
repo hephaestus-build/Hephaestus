@@ -137,7 +137,7 @@ export const Sent = meta.story({
 		await expect(canvas.getByRole("status")).toHaveTextContent(/ops@example\.org/u);
 		await expect(canvas.getByRole("link", { name: "your settings" })).toHaveAttribute(
 			"href",
-			"/settings#email",
+			"/settings/notifications#email",
 		);
 	},
 	args: {

@@ -208,7 +208,7 @@ export const PrivateIssue = meta.story({
 		await expect(canvas.getByText("It is not marked public, so it stays private.")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "your settings" })).toHaveAttribute(
 			"href",
-			"/settings#product-feedback",
+			"/settings/privacy#product-feedback",
 		);
 		await expect(canvas.getByRole("switch", { name: "Allow public" })).toHaveAccessibleDescription(
 			`${privateIssue.message} The maintainers can then publish it as a public issue.`,
