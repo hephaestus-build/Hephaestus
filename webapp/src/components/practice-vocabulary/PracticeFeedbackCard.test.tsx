@@ -54,10 +54,9 @@ describe("PracticeFeedbackCard", () => {
 	it("shows a rating and a disagreement pressed together", () => {
 		renderCard({ usefulness: "HELPFUL", resolution: "DISAGREE" });
 
-		const pressed = screen.getAllByRole("button", { pressed: true });
-		expect(pressed.map((button) => button.getAttribute("aria-label"))).toStrictEqual([
-			"Helpful",
-			"Disagree",
+		expect(screen.getAllByRole("button", { pressed: true })).toStrictEqual([
+			screen.getByRole("button", { name: "Helpful" }),
+			screen.getByRole("button", { name: "Disagree" }),
 		]);
 	});
 

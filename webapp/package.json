@@ -4,7 +4,8 @@
 	"private": true,
 	"type": "module",
 	"imports": {
-		"#.storybook/preview": "./.storybook/preview.tsx"
+		"#.storybook/preview": "./.storybook/preview.tsx",
+		"#screenshot-story": "./e2e/screenshots/story.ts"
 	},
 	"scripts": {
 		"dev": "vp dev",
