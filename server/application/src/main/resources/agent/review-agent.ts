@@ -87,7 +87,6 @@ function modelConfiguration(folder: string, task: AgentTask): ProviderConfig {
 export function reviewAgent(options: AgentOptions): RunAgent {
 	const redact = reviewRedactor(options.gateway.headers);
 	const callProvider = providerCalls(options.clock);
-	const toolSet = options.toolSet ?? "six";
 	return async (task) => {
 		try {
 			task.signal.throwIfAborted();
@@ -123,6 +122,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 	};
 
 	async function runInView(task: AgentTask, scratch: string, cwd: string, outputs: Set<string>) {
+		const toolSet = task.toolSet ?? options.toolSet ?? "six";
 		const config = modelConfiguration(options.folder, task);
 		const runtime = await ModelRuntime.create({
 			authPath: `${options.agentDir}/auth.json`,
