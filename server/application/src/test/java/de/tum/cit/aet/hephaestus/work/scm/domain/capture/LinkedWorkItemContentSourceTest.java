@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
@@ -208,6 +209,9 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
 
     private Issue issue(int number, String title, String body) {
         Issue issue = new Issue();
+        var repository = new Repository();
+        repository.setId(REPO_ID);
+        issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle(title);
         issue.setBody(body);
@@ -477,6 +481,33 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                             .valueStream()
                             .map(item -> item.get("how").asString()))
                     .containsExactly("closesOnMerge", "mentions");
+        }
+
+        @Test
+        void shouldCaptureBothIssuesWhenAClosingIssueSharesTheNumberOfALocalMention() throws Exception {
+            var pr = new PullRequest();
+            pr.setId(PR_ID);
+            pr.setBody("See #42");
+            when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(pr));
+            var other = issue(42, "Foreign closing issue", "Foreign text");
+            other.requireRepository().setId(456L);
+            when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(other));
+            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42))
+                    .thenReturn(Optional.of(issue(42, "Local mention", "Local text")));
+
+            var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
+            var items = objectMapper
+                    .readTree(captured.files().get(LinkedWorkItemContentSource.OUTPUT_FILE))
+                    .path("workItems");
+
+            assertThat(items.valueStream().map(item -> item.path("how").asString()))
+                    .containsExactly("closesOnMerge", "mentions");
+            assertThat(new String(
+                            captured.files().get(items.path(0).path("path").asString()), StandardCharsets.UTF_8))
+                    .contains("Foreign text");
+            assertThat(new String(
+                            captured.files().get(items.path(1).path("path").asString()), StandardCharsets.UTF_8))
+                    .contains("Local text");
         }
 
         @Test

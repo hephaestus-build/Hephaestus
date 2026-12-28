@@ -139,11 +139,11 @@ public class LinkedWorkItemContentSource {
 
             // The provider's closing candidates before what the text mentions: a link made in the
             // provider's UI matches no `#N`.
-            Map<Integer, Issue> closing = new LinkedHashMap<>();
+            Map<IssueKey, Issue> closing = new LinkedHashMap<>();
             if (pullRequest != null) {
                 List<Issue> closingIssues = pullRequestRepository.findClosingIssuesById(pullRequest.getId());
                 for (Issue issue : closingIssues) {
-                    closing.put(issue.getNumber(), issue);
+                    closing.put(key(issue), issue);
                 }
             }
             // An event review reads references from the words its occasion retained. The linked issues themselves are
@@ -158,7 +158,7 @@ public class LinkedWorkItemContentSource {
                                     .map(ItemVersion::value)
                                     .orElse(null)))
                 return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE);
-            Set<Integer> numbers = new LinkedHashSet<>(closing.keySet());
+            Set<Integer> numbers = new LinkedHashSet<>();
             var references = new IssueReferences(capture);
             collect(NUMBER_REF, title, numbers);
             String visibleBody = body == null
@@ -183,37 +183,38 @@ public class LinkedWorkItemContentSource {
             ArrayNode items = objectMapper.createArrayNode();
             List<Integer> unresolved = new ArrayList<>();
             Map<String, byte[]> files = new LinkedHashMap<>();
-            List<Issue> linked = new ArrayList<>();
+            Map<IssueKey, Issue> linked = new LinkedHashMap<>(closing);
             for (int number : numbers) {
-                Optional<Issue> resolved = closing.containsKey(number)
-                        ? Optional.of(closing.get(number))
-                        : issueRepository.findByRepositoryIdAndNumber(repositoryId, number);
+                var key = new IssueKey(repositoryId, number);
+                if (linked.containsKey(key)) continue;
+                var resolved = issueRepository.findByRepositoryIdAndNumber(repositoryId, number);
                 if (resolved.isEmpty()) {
                     // Found, and pointing at an issue this repository does not mirror: another
                     // repository or an external tracker.
                     unresolved.add(number);
                     continue;
                 }
-                linked.add(resolved.get());
+                linked.put(key, resolved.get());
             }
-            var contributor = consent.contributorsFor(linked.stream()
+            var contributor = consent.contributorsFor(linked.values().stream()
                     .map(Issue::getAuthor)
                     .filter(Objects::nonNull)
                     .toList());
             boolean wordsLeftOut = false;
-            for (Issue issue : linked) {
+            for (var entry : linked.entrySet()) {
+                var issue = entry.getValue();
                 if (CapturedReferences.recording()) {
                     CapturedReferences.include(Kind.LINKED_ISSUE, issue.getId());
                     CapturedReferences.repository(issue.requireRepository().getId());
                 }
-                int number = issue.getNumber();
                 // A linked issue's author is no subject of this review: their refusal leaves out its text only.
                 boolean leftOut = issue.getAuthor() != null && !consent.admits(contributor.apply(issue.getAuthor()));
                 wordsLeftOut |= leftOut;
-                items.add(toItem(issue, closing.containsKey(number) ? "closesOnMerge" : "mentions", leftOut));
-                files.put(
-                        ITEMS_PREFIX + number + ".md",
-                        leftOut ? LeftOutWords.MARKER.getBytes(StandardCharsets.UTF_8) : asText(issue));
+                String path = path(entry.getKey(), repositoryId);
+                var item = toItem(issue, closing.containsKey(entry.getKey()) ? "closesOnMerge" : "mentions", leftOut);
+                item.put("path", path);
+                items.add(item);
+                files.put(path, leftOut ? LeftOutWords.MARKER.getBytes(StandardCharsets.UTF_8) : asText(issue));
             }
 
             ObjectNode root = objectMapper.createObjectNode();
@@ -280,11 +281,25 @@ public class LinkedWorkItemContentSource {
         parts.add(head);
         parts.add(title);
         parts.add(body);
-        closingIssues.stream().sorted(Comparator.comparingInt(Issue::getNumber)).forEach(issue -> {
-            parts.add(String.valueOf(issue.getNumber()));
-            parts.add(text(issue));
-        });
+        closingIssues.stream()
+                .sorted(Comparator.comparingLong((Issue issue) -> key(issue).repositoryId())
+                        .thenComparingInt(Issue::getNumber))
+                .forEach(issue -> {
+                    parts.add(key(issue).repositoryId() + "#" + issue.getNumber());
+                    parts.add(text(issue));
+                });
         return Optional.of(ScmVersion.ofContentDigest(parts.toArray(String[]::new)));
+    }
+
+    private record IssueKey(long repositoryId, int number) {}
+
+    private static IssueKey key(Issue issue) {
+        return new IssueKey(issue.requireRepository().getId(), issue.getNumber());
+    }
+
+    private static String path(IssueKey issue, long repositoryId) {
+        String prefix = issue.repositoryId() == repositoryId ? "" : issue.repositoryId() + "-";
+        return ITEMS_PREFIX + prefix + issue.number() + ".md";
     }
 
     public static byte[] asText(Issue issue) {
