@@ -46,7 +46,7 @@ export const Ready = meta.story({
 		);
 		await expect(canvas.getByRole("link", { name: "Connection notices" })).toHaveAttribute(
 			"href",
-			"/w/orbit/integrations#connection-notices",
+			"/w/orbit/integrations",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Show Get started again" }));
 		await expect(show).toHaveBeenCalledOnce();

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -120,78 +120,124 @@ function mockIntegrationPage(entry = SLACK) {
 	);
 }
 
-it("keeps the latest closed notice visible when the catalog fails", async () => {
-	mockIntegrationPage();
+const slackNotice = {
+	tool: "SLACK",
+	cause: "CREDENTIAL_REFUSED",
+	action: "RECONNECT",
+	openedAt: "2026-12-26T14:00:00Z",
+};
+
+it("puts open problems once on their cards, ahead of healthy cards", async () => {
+	mockIntegrationPage(CONNECTED_GITHUB);
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
-			HttpResponse.json(null, { status: 503 }),
+			HttpResponse.json([
+				{
+					kind: "OUTLINE",
+					displayName: "Outline",
+					nextAction: "CONNECT",
+					managedAtProvider: false,
+					credentialsStored: false,
+				},
+				{
+					...CONNECTED_SLACK,
+					connectionId: 8,
+					problem: { type: "CREDENTIAL_REFUSED", action: "RECONNECT" },
+				},
+				CONNECTED_GITHUB,
+			]),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/8/sync", () =>
+			HttpResponse.json({
+				connectionId: 8,
+				connectionState: "ACTIVE",
+				kind: "SLACK",
+				health: "DEGRADED",
+				resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
+				freshness: "NEVER",
+			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/notices", () =>
 			HttpResponse.json([
+				slackNotice,
 				{
-					tool: "SLACK",
-					cause: "CREDENTIAL_REFUSED",
-					action: "RECONNECT",
+					tool: "GITHUB",
+					cause: "PROVIDER_SUSPENDED",
+					action: "RESTORE_AT_PROVIDER",
 					openedAt: "2026-12-26T14:00:00Z",
 					closedAt: "2026-12-27T14:00:00Z",
 				},
 			]),
 		),
-	);
-	renderRouteAtWithRouter("/w/intro-course/integrations#connection-notices");
-	await expect(
-		screen.findByText("Slack refused access", undefined, ROUTE_RENDER_WAIT),
-	).resolves.not.toBeNull();
-	expect(screen.getByText(/Opened.*Closed/u)).not.toBeNull();
-});
-
-it("counts integrations with a failed event and keeps the filter in the address", async () => {
-	mockIntegrationPage(CONNECTED_GITHUB);
-	server.use(
-		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
-			HttpResponse.json([CONNECTED_GITHUB, SLACK]),
-		),
 		http.get("*/workspaces/:workspaceSlug/failed-events", ({ request }) => {
 			const provider = new URL(request.url).searchParams.get("provider");
-			const logs = new Map([
+			const list = [
+				{
+					id: 31,
+					provider: "GITHUB",
+					errorClass: "java.lang.IllegalStateException",
+					receivedAt: "2026-12-20T14:00:00Z",
+					failedAt: "2026-12-20T14:00:00Z",
+				},
+			];
+			const events = new Map<string | null, typeof list>([
+				[null, list],
+				["GITHUB", list],
 				["SLACK", []],
-				["null", []],
-				[
-					"GITHUB",
-					[
-						{
-							id: 31,
-							provider: "GITHUB",
-							errorClass: "java.lang.IllegalStateException",
-							receivedAt: "2026-12-20T14:00:00Z",
-							failedAt: "2026-12-20T14:00:00Z",
-						},
-					],
-				],
+				["OUTLINE", []],
 			]);
-			return HttpResponse.json({ content: logs.get(String(provider)) });
+			return HttpResponse.json({ content: events.get(provider) });
 		}),
 	);
-	const { router } = renderRouteAtWithRouter("/w/intro-course/integrations");
-	const filter = await screen.findByRole("button", { name: "Needs an admin · 1" });
-	expect(screen.getByRole("link", { name: "Connect Slack" })).not.toBeNull();
-	await userEvent.click(filter);
+	renderRouteAtWithRouter("/w/intro-course/integrations");
+	const details = await screen.findByRole(
+		"button",
+		{ name: /connection details.*Slack/iu },
+		ROUTE_RENDER_WAIT,
+	);
+	const github = screen.getByRole("heading", { name: "GitHub" });
+	const outline = screen.getByRole("heading", { name: "Outline" });
 	await waitFor(() => {
-		expect(router.state.location.search).toMatchObject({ attention: true });
-		expect(screen.queryByRole("link", { name: "Connect Slack" })).toBeNull();
+		const headings = screen
+			.getAllByRole("heading", { level: 2 })
+			.map(({ textContent }) => textContent);
+		expect(headings.indexOf(github.textContent)).toBeLessThan(
+			headings.indexOf(outline.textContent),
+		);
+		expect(headings.indexOf("Slack")).toBeLessThan(headings.indexOf(outline.textContent));
 	});
+	const replay = screen.getByRole("link", { name: "Review failed events" });
+	expect(replay.closest('[data-slot="card"]')).toBe(github.closest('[data-slot="card"]'));
+	expect(screen.getAllByRole("link", { name: "Review failed events" })).toHaveLength(1);
+	expect(screen.getByText("Slack did not accept the token")).not.toBeNull();
+	expect(screen.getByRole("link", { name: "Reconnect Slack" }).getAttribute("href")).toBe(
+		"/w/intro-course/integrations/slack",
+	);
+	expect(screen.queryByRole("region", { name: "Connection notices" })).toBeNull();
+	expect(screen.queryByText(/app is suspended in GitHub/iu)).toBeNull();
+	expect(screen.queryByText(/IP address/iu)).toBeNull();
+	await userEvent.click(details);
+	expect(screen.getByText(/IP address/iu)).not.toBeNull();
+	expect(screen.getByText(/Opened/u)).not.toBeNull();
 });
 
-it("offers an exit from an empty filter and omits the filter once cleared", async () => {
+it("keeps an open notice above the catalog when its tool has no card", async () => {
 	mockIntegrationPage(CONNECTED_GITHUB);
-	const { router } = renderRouteAtWithRouter("/w/intro-course/integrations?attention=true");
-	const filter = await screen.findByRole("button", { name: "Needs an admin · 0" });
-	await screen.findByText("No integrations need an admin.");
-	await userEvent.click(filter);
-	await waitFor(() => {
-		expect(router.state.location.search).not.toHaveProperty("attention");
-		expect(screen.queryByRole("button", { name: /Needs an admin/iu })).toBeNull();
-	});
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([slackNotice])),
+	);
+	renderRouteAtWithRouter("/w/intro-course/integrations");
+	const notice = await screen.findByRole(
+		"region",
+		{ name: "Connection notices" },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(
+		within(notice).getByRole("link", { name: "Slack refused access" }).getAttribute("href"),
+	).toBe("/w/intro-course/integrations/slack");
+	expect(notice.compareDocumentPosition(screen.getByRole("heading", { name: "GitHub" }))).toBe(
+		Node.DOCUMENT_POSITION_FOLLOWING,
+	);
 });
 
 describe("integration connection outcome", () => {

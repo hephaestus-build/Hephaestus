@@ -201,7 +201,7 @@ export const Configured = meta.story({
 });
 export const EditAndDiscard = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const save = canvas.getByRole("button", { name: "Save onboarding settings" });
+		const save = canvas.getByRole("button", { name: "Save first visit" });
 		await expect(save).toHaveAttribute(
 			"data-agent-confirm",
 			"Saves the onboarding settings of this workspace.",
@@ -222,7 +222,7 @@ export const SaveRequiredLink = meta.story({
 	render: (args) => <AfterSave {...args} outcome={{ status: "saved" }} />,
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Outline" }));
-		await userEvent.click(canvas.getByRole("button", { name: "Save onboarding settings" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save first visit" }));
 		await expect(readyState(args.state).onSave).toHaveBeenCalledWith({
 			enabled: true,
 			revision: 1,
@@ -230,14 +230,14 @@ export const SaveRequiredLink = meta.story({
 		});
 		// The saved payload came back as the settings, so the form is pristine again and still shows it.
 		await expect(canvas.getByRole("checkbox", { name: "Outline" })).toBeChecked();
-		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save onboarding settings" }));
+		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save first visit" }));
 	},
 });
 export const Saving = meta.story({
 	render: (args) => <AfterSave {...args} outcome={{ status: "saving" }} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
-		await userEvent.click(canvas.getByRole("button", { name: "Save onboarding settings" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save first visit" }));
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -255,13 +255,13 @@ export const SaveFailed = meta.story({
 	),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
-		await userEvent.click(canvas.getByRole("button", { name: "Save onboarding settings" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save first visit" }));
 		const alert = canvas.getByRole("alert");
 		await expect(alert).toHaveTextContent("We could not save onboarding settings");
 		await expect(alert).toHaveTextContent("Onboarding settings changed. Reload before saving.");
 		// The draft survives the failure, so the reader can retry without redoing it.
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
-		await expect(canvas.getByRole("button", { name: "Save onboarding settings" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Save first visit" })).toBeEnabled();
 		// The failure was about that draft; discarding it takes the alert with it.
 		await userEvent.click(canvas.getByRole("button", { name: "Discard changes" }));
 		await expect(canvas.queryByRole("alert")).toBeNull();
@@ -277,7 +277,7 @@ export const Conflicted = meta.story({
 			userEvent.click(canvas.getByRole("button", { name: "Change settings elsewhere" })),
 		);
 		const region = canvas.getByText(conflict).closest('[role="status"]');
-		const save = canvas.getByRole("button", { name: "Save onboarding settings" });
+		const save = canvas.getByRole("button", { name: "Save first visit" });
 		await expectGenuinelyDisabled(save);
 		// Out of the tab order, so the reason has to reach a reader through the description.
 		await expect(save).toHaveAccessibleDescription(/Someone changed these settings/u);

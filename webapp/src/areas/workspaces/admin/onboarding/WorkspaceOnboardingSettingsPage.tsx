@@ -323,7 +323,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						aria-describedby={conflicted ? `${id}-conflict` : undefined}
 						data-agent-confirm="Saves the onboarding settings of this workspace."
 					>
-						{saving ? "Saving…" : "Save onboarding settings"}
+						{saving ? "Saving…" : "Save first visit"}
 					</Button>
 					<Button
 						type="button"

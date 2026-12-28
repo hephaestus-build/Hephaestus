@@ -609,10 +609,7 @@ export function WorkspaceOverviewPage({
 					)}
 					{reviewActivity}
 					{integrationStatus}
-					<InlineLink
-						tone="prose"
-						render={<Link {...links.get("integrations")} hash="connection-notices" />}
-					>
+					<InlineLink tone="prose" render={<Link {...links.get("integrations")} />}>
 						See connection notices
 					</InlineLink>
 					{budgetStatus}

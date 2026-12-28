@@ -30,7 +30,13 @@ function WorkspaceFailedEventsPage() {
 			<PageHeader
 				back={<PageBack parent={workspaceIntegrationsBackParent(workspaceSlug)} />}
 				title={PAGE_LABELS["failed-events"]}
-				description="The workspace may be missing changes from these events. Give the event number and time to your instance operator so they can check the server log."
+				description={
+					<>
+						The workspace may be missing changes from these events. A sync brings back most changes.
+						To recover a deletion or a message to Hephaestus, replay the event. Give your instance
+						operator the event number and time to check the server log.
+					</>
+				}
 			/>
 			<FailedEvents {...useWorkspaceFailedEvents(workspaceSlug)} />
 		</PageLayout>

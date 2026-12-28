@@ -700,7 +700,7 @@ describe("onboarding mutations across workspace navigation", () => {
 		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/settings");
 		await screen.findByRole("switch", { name: ASK_ON_FIRST_VISIT }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("switch", { name: ASK_ON_FIRST_VISIT }));
-		fireEvent.click(screen.getByRole("button", { name: "Save onboarding settings" }));
+		fireEvent.click(screen.getByRole("button", { name: "Save first visit" }));
 		await waitFor(() => expect(started).toBe(true));
 		await act(async () => {
 			await router.navigate({

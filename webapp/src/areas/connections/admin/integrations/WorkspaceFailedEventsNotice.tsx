@@ -7,16 +7,13 @@ export interface WorkspaceFailedEventsNoticeProps {
 	workspaceSlug: string;
 }
 
-/** Leads from the integrations overview to the failed events, which no connection card shows. */
+/** Leads from an integrations warning to the list where an admin can replay failed events. */
 export function WorkspaceFailedEventsNotice({ workspaceSlug }: WorkspaceFailedEventsNoticeProps) {
 	return (
 		<Alert variant="warning">
 			<TriangleAlertIcon />
-			<AlertTitle>Hephaestus could not handle some events</AlertTitle>
+			<AlertTitle>Some events failed</AlertTitle>
 			<AlertDescription>
-				What they reported can be missing here. Sync now brings back most changes to your work. It
-				can miss a deletion, and it does not answer a message to Hephaestus. For those, replay the
-				event.{" "}
 				<Link to="/w/$workspaceSlug/integrations/failed-events" params={{ workspaceSlug }}>
 					Review failed events
 				</Link>

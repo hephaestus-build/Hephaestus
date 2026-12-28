@@ -1,14 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, PlugZapIcon } from "lucide-react";
+import { ArrowRightIcon, PlugZapIcon, TriangleAlertIcon } from "lucide-react";
 import type {
+	ConnectionProblem,
 	ConnectionSyncStatus,
 	IntegrationCatalogEntry,
 	IntegrationNoActionReason,
+	WorkspaceNotice,
 } from "@/api/types.gen";
 import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	Card,
@@ -18,19 +21,23 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { LoadState } from "@/lib/panel-state";
 import { integrationDetail, integrationPageTitle } from "@/lib/provider/integration-details";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
-import { repairLinkLabel } from "./connection-problem-copy";
+import { connectionProblemCopy, repairLinkLabel } from "./connection-problem-copy";
 import { freshnessTone, neverSyncedLabel } from "./sync-format";
 import { WorkspaceActiveJobProgress } from "./WorkspaceActiveJobProgress";
 import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge";
-import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
+import { WorkspaceFailedEventsNotice } from "./WorkspaceFailedEventsNotice";
 import { WorkspaceSyncNowButton } from "./WorkspaceSyncNowButton";
+
+const NO_NOTICES: readonly WorkspaceNotice[] = [];
 
 type DetailRoute = NonNullable<(typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE]>;
 
@@ -55,6 +62,8 @@ export interface WorkspaceIntegrationOverviewCardProps {
 	workspaceSlug: string;
 	entry: IntegrationCatalogEntry;
 	status?: ConnectionSyncStatus;
+	notices?: readonly WorkspaceNotice[];
+	hasFailedEvent?: boolean;
 	statusState: LoadState;
 	pending?: boolean;
 	onSync: () => void;
@@ -64,6 +73,8 @@ export function WorkspaceIntegrationOverviewCard({
 	workspaceSlug,
 	entry,
 	status,
+	notices = NO_NOTICES,
+	hasFailedEvent = false,
 	statusState,
 	pending = false,
 	onSync,
@@ -73,7 +84,20 @@ export function WorkspaceIntegrationOverviewCard({
 	const offersSync = entry.nextAction === "SYNC";
 	const notEnabled = entry.noActionReason === "NOT_ENABLED";
 	// The page has no control for a repair while the integration is off.
-	const repairable = notEnabled ? undefined : entry.problem;
+	const problems = new Map<string, { problem: ConnectionProblem; openedAt?: Date }>();
+	if (entry.problem != null) {
+		problems.set(entry.problem.type, { problem: entry.problem });
+	}
+	for (const notice of notices) {
+		const problem = problems.get(notice.cause)?.problem ?? {
+			type: notice.cause,
+			action: notice.action,
+		};
+		problems.set(notice.cause, { problem, openedAt: notice.openedAt });
+	}
+	const repairable = notEnabled
+		? undefined
+		: (entry.problem ?? problems.values().next().value?.problem);
 	const repairLabel = repairLinkLabel(repairable, entry.kind, entry.displayName);
 	const Icon = getProviderIcon(entry.kind);
 	const { personalSetup } = integrationDetail(entry.kind);
@@ -100,12 +124,16 @@ export function WorkspaceIntegrationOverviewCard({
 				)}
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">
-				<WorkspaceConnectionStateNotice
-					problem={entry.problem}
-					kind={entry.kind}
-					displayName={entry.displayName}
-					notEnabled={notEnabled}
-				/>
+				{[...problems.values()].map(({ problem, openedAt }) => (
+					<CardConnectionProblem
+						key={problem.type}
+						entry={entry}
+						problem={problem}
+						openedAt={openedAt}
+						notEnabled={notEnabled}
+					/>
+				))}
+				{hasFailedEvent && <WorkspaceFailedEventsNotice workspaceSlug={workspaceSlug} />}
 				{personalSetup !== undefined && !notEnabled ? (
 					<p className="text-sm text-muted-foreground">{personalSetup}</p>
 				) : (
@@ -161,6 +189,58 @@ export function WorkspaceIntegrationOverviewCard({
 				</CardFooter>
 			)}
 		</Card>
+	);
+}
+
+function CardConnectionProblem({
+	entry,
+	problem,
+	openedAt,
+	notEnabled,
+}: {
+	entry: IntegrationCatalogEntry;
+	problem: ConnectionProblem;
+	openedAt?: Date;
+	notEnabled: boolean;
+}) {
+	const copy = connectionProblemCopy(problem, entry.kind, entry.displayName, notEnabled);
+	const slackRefused = entry.kind === "SLACK" && problem.type === "CREDENTIAL_REFUSED";
+	const title = slackRefused ? "Slack did not accept the token" : copy.title;
+	const found = asDate(problem.since);
+	const opened = asDate(openedAt);
+	return (
+		<Alert variant="warning">
+			<TriangleAlertIcon />
+			<AlertTitle>{title}</AlertTitle>
+			<AlertDescription>
+				<Collapsible>
+					<CollapsibleSummary aria-label={`Connection details: ${title}`}>
+						Connection details
+					</CollapsibleSummary>
+					<CollapsibleContent>
+						<p>
+							{copy.happened} {copy.repair} {copy.afterwards}
+						</p>
+						{slackRefused && opened !== undefined && (
+							<p>
+								If Slack ended access, open the Slack connection to check the deletion date. To keep
+								the data, connect the same Slack workspace before that date.
+							</p>
+						)}
+						{found !== undefined && found.getTime() !== opened?.getTime() && (
+							<p>
+								Found <RelativeTime value={found} />.
+							</p>
+						)}
+						{opened !== undefined && (
+							<p>
+								Opened <RelativeTime value={opened} />.
+							</p>
+						)}
+					</CollapsibleContent>
+				</Collapsible>
+			</AlertDescription>
+		</Alert>
 	);
 }
 

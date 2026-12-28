@@ -1,7 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
-import { z } from "zod";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 import {
@@ -17,7 +16,7 @@ import {
 	listFailedEventsOptions,
 	listWorkspaceNoticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { IntegrationCatalogEntry } from "@/api/types.gen";
+import type { IntegrationCatalogEntry, WorkspaceNotice } from "@/api/types.gen";
 import { returnedJobMessage } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceFailedEventsNotice } from "@/areas/connections/admin/integrations/WorkspaceFailedEventsNotice";
 import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
@@ -30,19 +29,16 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Toggle } from "@/components/ui/toggle";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { workspaceAdminHead } from "@/lib/page-title";
-import { panelState, queryLoadState } from "@/lib/panel-state";
+import { queryLoadState, readRetry } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { integrationDetail } from "@/lib/provider/integration-details";
-import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrations/")({
 	staticData: { workspaceAccess: workspaceAdminAccess },
 	beforeLoad: requireWorkspaceAdmin,
-	validateSearch: z.object({ attention: z.boolean().optional().catch(undefined) }),
 	head: workspaceAdminHead(PAGE_LABELS.integrations),
 	// The same integration can appear in another workspace, so a switch
 	// would otherwise leave a sync this workspace never asked for pending on the matching card.
@@ -52,8 +48,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrati
 
 function IntegrationsOverview() {
 	const { workspaceSlug: slug } = Route.useParams();
-	const { attention } = Route.useSearch();
-	const setSearch = useSearchState();
 
 	const catalogOptions = getIntegrationCatalogOptions({ path: { workspaceSlug: slug } });
 	const catalogQuery = useQuery(catalogOptions);
@@ -61,7 +55,7 @@ function IntegrationsOverview() {
 	const noticesOptions = listWorkspaceNoticesOptions({ path: { workspaceSlug: slug } });
 	const noticesQuery = useQuery(noticesOptions);
 	useQueryReadRefusal(noticesOptions.queryKey, noticesQuery.isError, noticesQuery.error);
-	const { hasFailedEvents, failure: checkFailure } = useFailedEventsCheck(slug);
+	const { failedProvider, failure: checkFailure } = useFailedEventsCheck(slug);
 	const state = queryLoadState(catalogQuery);
 	const catalogEntries = catalogQuery.data ?? [];
 	const entries = catalogEntries.filter(
@@ -96,16 +90,21 @@ function IntegrationsOverview() {
 			refetchInterval: syncPollInterval(false),
 		})),
 	});
-	const needsAttention = entries.filter((entry, index) => {
-		const check = issueChecks[index];
-		return entry.problem != null || (check?.isSuccess === true && check.data.content.length > 0);
-	});
-	const checked = catalogQuery.isSuccess && issueChecks.every((check) => check.isSuccess);
-	const filtered = attention === true ? needsAttention : [...entries, ...personal.values()];
+	const openNotices = (noticesQuery.data ?? []).filter(({ closedAt }) => closedAt == null);
+	const cards = [...entries, ...personal.values()]
+		.map((entry, index) => {
+			const notices = openNotices.filter(({ tool }) => tool === entry.kind);
+			const hasFailedEvent =
+				entry.kind === failedProvider || (issueChecks[index]?.data?.content.length ?? 0) > 0;
+			return { entry, notices, hasFailedEvent };
+		})
+		.sort((left, right) => Number(needsRepair(right)) - Number(needsRepair(left)));
+	const kindsWithCards = new Set(cards.map(({ entry }) => entry.kind));
+	const orphanNotices = openNotices.filter(({ tool }) => !kindsWithCards.has(tool));
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
 	const checkRetryRef = useFocusOnLeave(headingId);
-	const filterRef = useFocusOnLeave(headingId);
+	const noticesRetryRef = useFocusOnLeave(headingId);
 
 	let catalog: ReactNode;
 	if (state.status === "error") {
@@ -118,32 +117,23 @@ function IntegrationsOverview() {
 				retryRef={retryRef}
 			/>
 		);
-	} else if (
-		state.status === "loading" ||
-		(attention === true && issueChecks.some((check) => check.isPending))
-	) {
+	} else if (state.status === "loading") {
 		catalog = (
 			<div className="grid items-start gap-4 sm:grid-cols-2">
 				<Skeleton className="h-40 w-full" />
 				<Skeleton className="h-40 w-full" />
 			</div>
 		);
-	} else if (attention === true && filtered.length === 0) {
-		catalog = (
-			<p>
-				{issueChecks.some((check) => check.isError)
-					? "We could not check all integrations."
-					: "No integrations need an admin."}
-			</p>
-		);
 	} else {
 		catalog = (
 			<div className="grid items-start gap-4 sm:grid-cols-2">
-				{filtered.map((entry) => (
+				{cards.map(({ entry, notices, hasFailedEvent }) => (
 					<IntegrationOverviewCardContainer
 						key={`${entry.kind}/${entry.connectionId ?? "new"}`}
 						workspaceSlug={slug}
 						entry={entry}
+						notices={notices}
+						hasFailedEvent={hasFailedEvent}
 					/>
 				))}
 			</div>
@@ -152,12 +142,23 @@ function IntegrationsOverview() {
 
 	return (
 		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS.integrations}
-				headingId={catalogQuery.isSuccess ? headingId : undefined}
-			/>
+			<PageHeader title={PAGE_LABELS.integrations} headingId={headingId} />
 
-			{hasFailedEvents && <WorkspaceFailedEventsNotice workspaceSlug={slug} />}
+			{state.status !== "loading" &&
+				failedProvider !== undefined &&
+				!kindsWithCards.has(failedProvider) && <WorkspaceFailedEventsNotice workspaceSlug={slug} />}
+			{state.status !== "loading" && orphanNotices.length > 0 && (
+				<WorkspaceNotices workspaceSlug={slug} notices={orphanNotices} />
+			)}
+			{noticesQuery.isError && !noticesQuery.data && (
+				<QueryErrorAlert
+					title="We could not load connection notices"
+					error={noticesQuery.error}
+					retryRef={noticesRetryRef}
+					retrySubject="connection notices"
+					{...readRetry(noticesQuery)}
+				/>
+			)}
 			{checkFailure !== undefined && state.status === "ready" && (
 				<QueryErrorAlert
 					title="We could not check for failed events"
@@ -165,48 +166,33 @@ function IntegrationsOverview() {
 					{...checkFailure}
 				/>
 			)}
-			{(attention === true ||
-				(catalogQuery.isSuccess && (!checked || needsAttention.length > 0))) && (
-				<Toggle
-					ref={filterRef}
-					className="w-fit"
-					variant="outline"
-					pressed={attention === true}
-					onPressedChange={(pressed) => {
-						void setSearch((previous) => ({
-							...previous,
-							attention: pressed ? true : undefined,
-						}));
-					}}
-				>
-					Needs an admin{checked ? ` · ${needsAttention.length}` : ""}
-				</Toggle>
-			)}
 			{catalog}
-			<WorkspaceNotices
-				workspaceSlug={slug}
-				state={panelState(noticesQuery, (notices) => ({ status: "ready" as const, notices }))}
-			/>
-			<p className="text-sm text-muted-foreground">
-				Looking for the AI provider?{" "}
-				<Link
-					className="underline underline-offset-4"
-					to="/w/$workspaceSlug/models"
-					params={{ workspaceSlug: slug }}
-				>
-					AI models
-				</Link>
-			</p>
 		</PageLayout>
 	);
+}
+
+function needsRepair({
+	entry,
+	notices,
+	hasFailedEvent,
+}: {
+	entry: IntegrationCatalogEntry;
+	notices: WorkspaceNotice[];
+	hasFailedEvent: boolean;
+}) {
+	return entry.problem != null || notices.length > 0 || hasFailedEvent;
 }
 
 function IntegrationOverviewCardContainer({
 	workspaceSlug,
 	entry,
+	notices,
+	hasFailedEvent,
 }: {
 	workspaceSlug: string;
-	entry: Parameters<typeof WorkspaceIntegrationOverviewCard>[0]["entry"];
+	entry: IntegrationCatalogEntry;
+	notices: WorkspaceNotice[];
+	hasFailedEvent: boolean;
 }) {
 	const queryClient = useQueryClient();
 	const { connectionId } = entry;
@@ -232,6 +218,8 @@ function IntegrationOverviewCardContainer({
 		<WorkspaceIntegrationOverviewCard
 			workspaceSlug={workspaceSlug}
 			entry={entry}
+			notices={notices}
+			hasFailedEvent={hasFailedEvent}
 			status={status}
 			statusState={queryLoadState(statusQuery)}
 			pending={triggerSync.isPending}

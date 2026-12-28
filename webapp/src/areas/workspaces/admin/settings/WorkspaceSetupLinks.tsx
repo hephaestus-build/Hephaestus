@@ -72,15 +72,7 @@ export function WorkspaceSetupLinks({
 			<Item render={<li />} variant="row">
 				<ItemContent>
 					<ItemTitle>
-						<InlineLink
-							render={
-								<Link
-									to="/w/$workspaceSlug/integrations"
-									params={params}
-									hash="connection-notices"
-								/>
-							}
-						>
+						<InlineLink render={<Link to="/w/$workspaceSlug/integrations" params={params} />}>
 							Connection notices
 						</InlineLink>
 					</ItemTitle>

@@ -359,7 +359,8 @@ export const WebhookConnectionError = meta.story({
 		status: { ...status, health: "DEGRADED" },
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
 		await expect(canvas.getByText("GitLab reported a failed webhook delivery")).toBeVisible();
 		await expect(canvas.getByText(/ask your instance operator/iu)).toBeVisible();
 	},
@@ -371,7 +372,8 @@ export const WebhookHttpError = meta.story({
 		status: { ...status, health: "DEGRADED" },
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
 		await expect(canvas.getByText(/error status/iu)).toBeVisible();
 	},
 });
@@ -387,10 +389,23 @@ export const SlackTokenRefused = meta.story({
 			problem: { type: "CREDENTIAL_REFUSED", action: "RECONNECT" },
 		},
 		status: { ...status, kind: "SLACK", health: "DEGRADED" },
+		notices: [
+			{
+				tool: "SLACK",
+				cause: "CREDENTIAL_REFUSED",
+				action: "RECONNECT",
+				openedAt: daysBefore(2),
+			},
+		],
 	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack did not confirm this token")).toBeVisible();
+	play: async ({ canvas, userEvent: user }) => {
+		await expect(canvas.getByText("Slack did not accept the token")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Reconnect Slack" })).toBeVisible();
+		await expect(canvas.queryByText(/IP address/iu)).not.toBeInTheDocument();
+		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
+		await expect(canvas.getByText(/IP address/iu)).toBeVisible();
+		await expect(canvas.getByText(/Opened/u)).toBeVisible();
+		await expect(canvas.getByText(/connect the same Slack workspace/u)).toBeVisible();
 	},
 });
 
@@ -549,8 +564,9 @@ export const TokenRefusedWhileNotEnabled = meta.story({
 		status: { ...status, kind: "SLACK", health: "DEGRADED" },
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack did not confirm this token")).toBeVisible();
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
+		await expect(canvas.getByText("Slack did not accept the token")).toBeVisible();
 		await expect(
 			canvas.getByText(/the connection can be repaired after slack is enabled/iu),
 		).toBeVisible();
