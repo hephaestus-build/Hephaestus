@@ -297,7 +297,9 @@ describe("a row's own record, Track and Trace", () => {
 		expect(sheet.querySelector<HTMLElement>('[data-here="true"]')?.dataset.stepKey).toBe("review");
 
 		await userEvent.click(
-			within(within(over).getByRole("list", { name: "Path" })).getByText("Practice reviews"),
+			within(within(over).getByRole("list", { name: "Path" })).getByRole("button", {
+				name: "Reviews",
+			}),
 		);
 		await waitFor(
 			() => expect(router.state.location.search).not.toHaveProperty("detail"),
