@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,7 +13,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * The lease SQL of a board's attempts, on the database clock, as {@link MentorAttemptRepository} is a person's.
+ * The lease SQL of a board's attempts, on the database clock.
  * Each statement names the board and its workspace and locks one row kind: the request before the attempt, in separate
  * statements. Claim and control locks are {@code SKIP LOCKED}, so neither ever waits.
  */
@@ -37,7 +38,7 @@ public interface MentorBoardAttemptRepository extends Repository<MentorAttempt, 
             WHERE workspace_id = :workspace AND board_id = :board AND owner_kind = 'BOARD' AND state = 'LEASED'
                 AND leased_until > clock_timestamp()
             """, nativeQuery = true)
-    MentorAttemptRepository.LiveLeases liveLeases(@Param("workspace") long workspace, @Param("board") long board);
+    LiveLeases liveLeases(@Param("workspace") long workspace, @Param("board") long board);
 
     /** Attempts of the class that a claim may take, oldest first. It locks nothing; each claim checks again. */
     @Query(value = """
@@ -95,7 +96,7 @@ public interface MentorBoardAttemptRepository extends Repository<MentorAttempt, 
                 RETURNING t.lease_epoch AS epoch, t.leased_until AS leased_until, t.claims AS claims)
             SELECT epoch, leased_until AS "leasedUntil", claims FROM leased
             """, nativeQuery = true)
-    Optional<MentorAttemptRepository.Leased> leaseOrSkip(
+    Optional<Leased> leaseOrSkip(
             @Param("workspace") long workspace,
             @Param("board") long board,
             @Param("attempt") UUID attempt,
@@ -193,7 +194,7 @@ public interface MentorBoardAttemptRepository extends Repository<MentorAttempt, 
 
     /**
      * The board's live requests that a precedence rule ends, with the rule's request reason and the request's
-     * review, as {@link MentorAttemptRepository#OVERDUE} is a person's. A renew that extended the lease before
+     * review. A renew that extended the lease before
      * it lapsed can still commit after a read without a lock, so only {@link #overdueHeld} decides.
      */
     String OVERDUE = """
@@ -357,7 +358,7 @@ public interface MentorBoardAttemptRepository extends Repository<MentorAttempt, 
     Optional<UUID> shareAttempt(
             @Param("workspace") long workspace, @Param("board") long board, @Param("attempt") UUID attempt);
 
-    /** As {@link MentorAttemptRepository#held}, for a board's attempt. */
+    /** Reads the current lease and request state. */
     @Query(value = """
             SELECT (a.state = 'LEASED' AND a.lease_epoch = :epoch AND a.lease_token = :token
                     AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()) AS held,
@@ -368,7 +369,7 @@ public interface MentorBoardAttemptRepository extends Repository<MentorAttempt, 
             WHERE a.workspace_id = :workspace AND a.board_id = :board AND a.owner_kind = 'BOARD'
                 AND r.workspace_id = :workspace AND r.owner_kind = 'BOARD' AND a.id = :attempt
             """, nativeQuery = true)
-    MentorAttemptRepository.Held held(
+    Held held(
             @Param("workspace") long workspace,
             @Param("board") long board,
             @Param("attempt") UUID attempt,
@@ -391,17 +392,16 @@ public interface MentorBoardAttemptRepository extends Repository<MentorAttempt, 
     Optional<MentorAttempt> attemptOf(
             @Param("workspace") long workspace, @Param("board") long board, @Param("id") UUID id);
 
-    /** Freezes the admitted route on the held attempt, once, as {@link MentorAttemptRepository#freeze}. */
+    /** Freezes the admitted route on the held attempt, once. */
     @Modifying
     @Query(value = """
-            UPDATE mentor_attempt SET route_payer = :#{#r.payer().name()},
-                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint),
+            UPDATE mentor_attempt SET route_workspace_id = :#{#r.workspaceId()},
                 route_model_catalog = :#{#r.catalog().name()}, route_model_id = :#{#r.modelId()},
                 route_connection_id = :#{#r.connectionId()}
             WHERE workspace_id = :#{#l.board().workspaceId()} AND board_id = :#{#l.board().boardId()}
                 AND owner_kind = 'BOARD' AND id = :#{#l.attemptId()}
                 AND lease_epoch = :#{#l.leaseEpoch()} AND lease_token = :#{#l.leaseToken()} AND state = 'LEASED'
-                AND route_payer IS NULL
+                AND route_model_catalog IS NULL
             """, nativeQuery = true)
     int freeze(@Param("l") BoardAttemptLease lease, @Param("r") FrozenRoute route);
 
@@ -451,7 +451,13 @@ public interface MentorBoardAttemptRepository extends Repository<MentorAttempt, 
     }
 
     /** A due attempt, with the review that its request answers. */
-    interface Due extends MentorAttemptRepository.Due {
+    interface Due {
+        UUID getAttempt();
+
+        UUID getRequest();
+
+        int getVersion();
+
         UUID getReview();
     }
 
@@ -473,5 +479,29 @@ public interface MentorBoardAttemptRepository extends Repository<MentorAttempt, 
 
         @Nullable
         Long getEpoch();
+    }
+
+    interface Held {
+        boolean getHeld();
+
+        boolean getLive();
+
+        boolean getCurrent();
+
+        String getRequestState();
+    }
+
+    interface LiveLeases {
+        long getTotal();
+
+        long getBackground();
+    }
+
+    interface Leased {
+        long getEpoch();
+
+        Instant getLeasedUntil();
+
+        int getClaims();
     }
 }

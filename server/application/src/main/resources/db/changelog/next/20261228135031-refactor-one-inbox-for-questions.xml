@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798465831473-1" author="hephaestus">
+        <comment>Remove the unused personal question inbox. Keep conversations, goals, and board review work.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+DROP FUNCTION public.mentor_effect_action_owner(uuid);
+DROP FUNCTION public.mentor_effect_owner(uuid);
+DROP FUNCTION public.mentor_erase_places(bigint, boolean);
+DROP FUNCTION public.mentor_erase_slack(bigint);
+DROP FUNCTION public.mentor_lock_workspace_rows(bigint);
+DROP FUNCTION public.mentor_retract_states(uuid[]);
+DROP FUNCTION public.mentor_source_owner(bigint, text, text);
+DROP FUNCTION public.mentor_call_source(uuid, bigint);
+DROP TRIGGER llm_usage_mentor_call_run_agrees ON public.llm_usage_event;
+DROP TRIGGER mentor_attempt_run_agrees ON public.mentor_attempt;
+DROP FUNCTION public.guard_mentor_run_link();
+
+DROP TABLE public.reply_coverage;
+DROP TABLE public.mentor_message;
+DROP TABLE public.mentor_place;
+DROP TABLE public.mentor_effect;
+DELETE FROM public.agent_action WHERE kind = 'MENTOR_EFFECT';
+
+DELETE FROM public.mentor_event WHERE owner_kind = 'PERSONAL';
+DELETE FROM public.mentor_attempt_basis_edge WHERE owner_kind = 'PERSONAL';
+DELETE FROM public.mentor_attempt_basis WHERE owner_kind = 'PERSONAL';
+DELETE FROM public.mentor_attempt WHERE owner_kind = 'PERSONAL';
+DELETE FROM public.mentor_request WHERE owner_kind = 'PERSONAL';
+
+ALTER TABLE public.mentor_event
+    DROP CONSTRAINT sfk_mentor_event_request,
+    DROP CONSTRAINT ck_mentor_event_owner_kind,
+    DROP CONSTRAINT ck_mentor_event_kind_shape,
+    DROP CONSTRAINT ck_mentor_event_kind,
+    ADD CONSTRAINT ck_mentor_event_owner_kind CHECK (owner_kind IN ('BOARD', 'WORK_PLACE')),
+    ADD CONSTRAINT ck_mentor_event_kind CHECK (kind = 'REVIEW_SEALED'),
+    ADD CONSTRAINT ck_mentor_event_kind_shape CHECK (
+        workspace_id IS NOT NULL AND review_id IS NOT NULL AND job_id IS NOT NULL AND admission_digest IS NOT NULL
+        AND ((disposition = 'OPENED') = (request_id IS NOT NULL))),
+    ALTER COLUMN owner_kind DROP DEFAULT;
+ALTER TABLE public.mentor_attempt_basis_edge
+    DROP CONSTRAINT sfk_mentor_attempt_basis_edge_basis,
+    DROP CONSTRAINT ck_mentor_attempt_basis_edge_owner_kind,
+    ADD CONSTRAINT ck_mentor_attempt_basis_edge_owner_kind CHECK (owner_kind IN ('BOARD', 'WORK_PLACE'));
+ALTER TABLE public.mentor_attempt_basis
+    DROP CONSTRAINT sfk_mentor_attempt_basis_attempt,
+    DROP CONSTRAINT ck_mentor_attempt_basis_owner_kind,
+    ADD CONSTRAINT ck_mentor_attempt_basis_owner_kind CHECK (owner_kind IN ('BOARD', 'WORK_PLACE'));
+ALTER TABLE public.mentor_attempt
+    DROP CONSTRAINT sfk_mentor_attempt_request,
+    DROP CONSTRAINT ck_mentor_attempt_owner_kind,
+    ADD CONSTRAINT ck_mentor_attempt_owner_kind CHECK (owner_kind IN ('BOARD', 'WORK_PLACE')),
+    DROP CONSTRAINT ck_mentor_attempt_work_place_shape,
+    ADD CONSTRAINT ck_mentor_attempt_work_place_shape CHECK (owner_kind <> 'WORK_PLACE' OR workspace_id IS NOT NULL),
+    ALTER COLUMN owner_kind DROP DEFAULT;
+ALTER TABLE public.mentor_request
+    DROP CONSTRAINT ck_mentor_request_owner_kind,
+    DROP CONSTRAINT ck_mentor_request_kind_shape,
+    DROP CONSTRAINT ck_mentor_request_kind,
+    ADD CONSTRAINT ck_mentor_request_owner_kind CHECK (owner_kind IN ('BOARD', 'WORK_PLACE')),
+    ADD CONSTRAINT ck_mentor_request_kind CHECK (kind = 'REVIEW'),
+    ADD CONSTRAINT ck_mentor_request_kind_shape CHECK (
+        event_id IS NOT NULL AND review_id IS NOT NULL AND workspace_id IS NOT NULL),
+    ALTER COLUMN owner_kind DROP DEFAULT,
+    ALTER COLUMN kind DROP DEFAULT;
+
+DROP POLICY mentor_event_owner ON public.mentor_event;
+DROP POLICY mentor_request_owner ON public.mentor_request;
+DROP POLICY mentor_attempt_owner ON public.mentor_attempt;
+DROP POLICY mentor_attempt_basis_owner ON public.mentor_attempt_basis;
+DROP POLICY mentor_attempt_basis_edge_owner ON public.mentor_attempt_basis_edge;
+
+ALTER TABLE public.mentor_event
+    DROP COLUMN account_id, DROP COLUMN binding_id, DROP COLUMN native_event_id,
+    DROP COLUMN source_id, DROP COLUMN source_ref;
+ALTER TABLE public.mentor_request
+    DROP COLUMN account_id, DROP COLUMN source_id,
+    DROP COLUMN audience_transport, DROP COLUMN audience_connection_id,
+    DROP COLUMN audience_container_id, DROP COLUMN audience_thread_root,
+    DROP COLUMN scope_account_generation, DROP COLUMN scope_reader_epoch, DROP COLUMN scope_consent_epoch,
+    DROP COLUMN scope_authority, DROP COLUMN scope_workspace_id, DROP COLUMN scope_workspace_generation,
+    DROP COLUMN scope_binding_id, DROP COLUMN scope_binding_generation, DROP COLUMN scope_native_actor_id,
+    DROP COLUMN admitted_revision, DROP COLUMN admitted_source_ref, DROP COLUMN delivery_generation,
+    DROP COLUMN delivery_fence;
+ALTER TABLE public.mentor_attempt
+    DROP COLUMN account_id, DROP COLUMN run_id,
+    DROP COLUMN observed_epoch, DROP COLUMN observed_at, DROP COLUMN observed_reader_epoch, DROP COLUMN observed_readers,
+    DROP COLUMN basis_id, DROP COLUMN route_payer, DROP COLUMN route_tier, DROP COLUMN route_price_id,
+    DROP COLUMN route_context_window_tokens, DROP COLUMN route_max_output_tokens;
+ALTER TABLE public.mentor_attempt
+    ADD CONSTRAINT ck_mentor_attempt_route_model_catalog_set CHECK (
+        (route_workspace_id IS NULL) = (route_model_catalog IS NULL));
+ALTER TABLE public.mentor_attempt_basis DROP COLUMN account_id;
+ALTER TABLE public.mentor_attempt_basis_edge DROP COLUMN account_id;
+DROP TABLE public.mentor_source;
+DROP TABLE public.mentor_owner;
+DELETE FROM public.provider_event WHERE producer = 'MENTOR';
+ALTER TABLE public.provider_event DROP COLUMN author, DROP COLUMN producer;
+
+ALTER TABLE public.agent_action DROP CONSTRAINT ck_agent_action_kind,
+    ADD CONSTRAINT ck_agent_action_kind CHECK (kind IN ('EMAIL','FILE_ISSUE','WORK_COMMENT','WORK_THREAD',
+        'SLACK_POST','SLACK_NOTICE','SLACK_JOIN','SLACK_CONSENT','REVIEW_COMMAND_REPLY'));
+
+CREATE OR REPLACE FUNCTION public.mentor_erase_workspace(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM 1 FROM public.mentor_request WHERE workspace_id = $1 ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_event WHERE workspace_id = $1 ORDER BY id FOR UPDATE;
+        DELETE FROM public.mentor_event WHERE workspace_id = $1;
+        DELETE FROM public.mentor_request WHERE workspace_id = $1;
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+
+CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE(board_id bigint, workspace_id bigint, review_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+        SELECT a.board_id, r.workspace_id, r.review_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id AND r.board_id = a.board_id
+            AND r.workspace_id = a.workspace_id AND r.owner_kind = 'BOARD'
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED'
+            AND a.leased_until > statement_timestamp() AND a.owner_kind = 'BOARD'
+    $$;
+ALTER FUNCTION public.mentor_call_source(uuid, bigint) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_call_source(uuid, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_call_source(uuid, bigint) TO hephaestus_app;
+        ]]></sql>
+        <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

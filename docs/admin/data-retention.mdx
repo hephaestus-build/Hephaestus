@@ -24,7 +24,7 @@ A waiting event and a failed event keep the payload, because a retry or a replay
 
 Of an Outline event, Hephaestus stores only the event, the IDs and the times. It drops the title, the text and the people before it stores the event.
 
-A Slack direct message that the mentor takes is an exception. It is stored as a handled event. It keeps its text until the row is deleted, but only if the mentor opens a request for it. The press of a button in Slack keeps no payload.
+A press of a button in Slack keeps no payload.
 
 | Event | Retention | Where to change it |
 | --- | --- | --- |

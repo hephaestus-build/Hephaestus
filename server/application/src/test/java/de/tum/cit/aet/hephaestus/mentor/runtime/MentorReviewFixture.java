@@ -179,7 +179,7 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
     UUID event(Sealed review, String sealedAt) {
         UUID event = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_event(id, account_id, kind, disposition, workspace_id, review_id, job_id,
+                INSERT INTO mentor_event(id, kind, disposition, workspace_id, review_id, job_id,
                     admission_digest, occurred_at, received_at)
                 VALUES (?, ?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, %s, now())
                 """.formatted(sealedAt), event, account, workspace, review.review(), review.job(), DIGEST);

@@ -52,9 +52,6 @@ public enum ActionKind {
     /** A durable Slack DM notice. An empty history cannot authorize another post after an unknown write. */
     SLACK_NOTICE(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
 
-    /** One immutable, authorized Mentor effect on Slack. A possible write is reconciled in its original location. */
-    MENTOR_EFFECT(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
-
     /** Joins a registered public Slack channel; membership provides readback after an unknown outcome. */
     SLACK_JOIN(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
 
@@ -103,7 +100,7 @@ public enum ActionKind {
      * rule because a person can delete the first post.
      */
     boolean absenceProvable() {
-        return this == MENTOR_EFFECT || this == SLACK_JOIN;
+        return this == SLACK_JOIN;
     }
 
     /**
@@ -111,7 +108,7 @@ public enum ActionKind {
      * earlier write first ({@link ActionAttempt#lookFirst()}), so a second revision of it could write twice.
      */
     boolean canBeWantedAgain() {
-        return this == SLACK_POST || this == SLACK_NOTICE || this == MENTOR_EFFECT || this == FILE_ISSUE;
+        return this == SLACK_POST || this == SLACK_NOTICE || this == FILE_ISSUE;
     }
 
     /** What the restore barrier does with a live action of this kind ({@link RestoreTreatment}). */

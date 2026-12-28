@@ -24,8 +24,6 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ServerAnswerFixture;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -684,10 +682,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 payer,
                 "place:" + UUID.randomUUID(),
                 personal ? "{\"account\":1}" : "{\"workspace\":1}");
-        // The table owner seeds the attempt. The application role opens the call with no owner bound, as the proxy
-        // does: row-level security hides the attempt from it, and the guard still finds the attempt's run.
-        UUID attempt = ServerAnswerFixture.mentorAttempt(
-                PostgreSQLTestContainer.ownerJdbc(), asker, reviewed, workspaceId, run);
+        UUID attempt = UUID.randomUUID();
         jdbc.update(
                 """
                 INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt,

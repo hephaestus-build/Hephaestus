@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
@@ -164,6 +165,9 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackQueryRepository feedbackQueries;
+
+    @Autowired
+    private PersonDataService personData;
 
     /** The application's own connection, which joins the transaction of the commit. */
     @Autowired
@@ -732,8 +736,13 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
      * not cite. The record that it was delivered stays.
      */
     @Test
-    void shouldDeleteTheFeedbackWhenARowThatItRestsOnWithoutCitingIsDeleted() {
-        UUID earlierResult = earlierReview();
+    void shouldEraseBoardFeedbackThatUsedAPersonsWorkWithoutCitingIt() {
+        long earlierAuthor = MentorReviewFixture.linkedAccount(accounts, identities, providers);
+        owner.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
+                earlierAuthor);
+        memberships.createMembership(scenario.workspace(), earlierAuthor, WorkspaceRole.MEMBER);
+        UUID earlierResult = earlierReview(earlierAuthor);
         BoardAttemptLease lease = prepared();
         var post = sealPost(Set.of());
         assertThat(post.post().sources()).anyMatch(source -> source.id().equals(earlierResult) && !source.cited());
@@ -741,7 +750,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
         assertThat(written()).containsExactly(BODY);
 
-        owner.update("DELETE FROM result WHERE id = ?", earlierResult);
+        personData.eraseForAccount(earlierAuthor);
 
         assertThat(written()).isEmpty();
         assertThat(feedback()).containsExactly("FEEDBACK:null");
@@ -749,8 +758,11 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
 
     /** An earlier review of the same board, on its own version and sealed before the current one. */
     private UUID earlierReview() {
-        UUID earlierVersion =
-                submitted.version(scenario.workspace(), board.boardId(), student, "Cup return, first try");
+        return earlierReview(student);
+    }
+
+    private UUID earlierReview(long author) {
+        UUID earlierVersion = submitted.version(scenario.workspace(), board.boardId(), author, "Cup return, first try");
         owner.update(
                 "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ? AND workspace_id = ?"
                         + " AND ended_at IS NULL",

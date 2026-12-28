@@ -16,14 +16,13 @@ interface MentorCallSourceRepository extends Repository<MentorAttempt, UUID> {
             SELECT board_id AS "boardId",
                 workspace_id AS "workspaceId", review_id AS "reviewId"
             FROM public.mentor_call_source(:attempt, :epoch)
-            WHERE owner_kind = 'BOARD' AND review_id IS NOT NULL
             """, nativeQuery = true)
     Optional<Row> source(@Param("attempt") UUID attempt, @Param("epoch") long epoch);
 
     interface Row {
         long getBoardId();
 
-        Long getWorkspaceId();
+        long getWorkspaceId();
 
         UUID getReviewId();
     }

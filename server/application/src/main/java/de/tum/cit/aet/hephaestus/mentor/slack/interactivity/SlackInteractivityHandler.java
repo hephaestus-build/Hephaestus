@@ -180,7 +180,7 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
                 default -> log.debug("slack.interactivity: unhandled action_id {}", actionId);
             }
         }
-        return new Answer.Handled(null, null, null, false);
+        return new Answer.Consumed();
     }
 
     private void handleChannelMessageOptOut(

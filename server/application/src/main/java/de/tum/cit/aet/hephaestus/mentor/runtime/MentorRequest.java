@@ -1,18 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
-import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
-import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
-import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -21,7 +15,6 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,43 +23,26 @@ import org.jspecify.annotations.Nullable;
  * rechecks the stamp, it never captures a new one.
  */
 @Entity
-@PersonOwned
 @Table(
         name = "mentor_request",
         uniqueConstraints = {
-            // One request per source; a source has one account, so the pair is unique where the source is.
-            @UniqueConstraint(
-                    name = "uk_mentor_request_source",
-                    columnNames = {"account_id", "source_id"}),
-            @UniqueConstraint(
-                    name = "uk_mentor_request_owner",
-                    columnNames = {"account_id", "id"}),
             // One request per sealed review event.
             @UniqueConstraint(name = "uk_mentor_request_event", columnNames = "event_id"),
-            // A reference names its owner too: the account and owner kind, and a board row's board and workspace.
-            @UniqueConstraint(
-                    name = "uk_mentor_request_owner_kind",
-                    columnNames = {"account_id", "owner_kind", "id"}),
             @UniqueConstraint(
                     name = "uk_mentor_request_board",
                     columnNames = {"board_id", "workspace_id", "id"}),
             @UniqueConstraint(
                     name = "uk_mentor_request_work_place",
                     columnNames = {"work_place_id", "workspace_id", "id"})
-        },
-        indexes = @Index(name = "idx_mentor_request_source", columnList = "account_id, source_id, owner_kind"))
+        })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MentorRequest {
     @Id
     private UUID id;
 
-    /** The person who asked. A board's review has none. */
-    private @Nullable Long accountId;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
-    @ColumnDefault("'PERSONAL'")
     private OwnerKind ownerKind;
 
     /** The owning board, set only for a {@link OwnerKind#BOARD} row. */
@@ -84,10 +60,7 @@ public class MentorRequest {
      */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
-    @ColumnDefault("'MESSAGE'")
     private Kind kind;
-
-    private @Nullable UUID sourceId;
 
     private @Nullable UUID eventId;
 
@@ -99,52 +72,11 @@ public class MentorRequest {
     @Column(nullable = false, length = 16)
     private State state;
 
-    @Enumerated(EnumType.STRING)
-    @Column(length = 16)
-    private @Nullable Transport audienceTransport;
-
-    private @Nullable Long audienceConnectionId;
-
-    private @Nullable String audienceContainerId;
-
-    private @Nullable String audienceThreadRoot;
-
-    private @Nullable Long scopeAccountGeneration;
-
-    private @Nullable Long scopeReaderEpoch;
-
-    private @Nullable Long scopeConsentEpoch;
-
-    /** Which {@code AuthorityScope} the stamp holds; the scope columns below are set for it alone. */
-    @Column(length = 16)
-    private @Nullable String scopeAuthority;
-
-    private @Nullable Long scopeWorkspaceId;
-
-    private @Nullable Long scopeWorkspaceGeneration;
-
-    private @Nullable Long scopeBindingId;
-
-    private @Nullable Long scopeBindingGeneration;
-
-    private @Nullable String scopeNativeActorId;
-
     @Column(nullable = false)
     private Instant openedAt;
 
     @Column(nullable = false)
     private Instant deadline;
-
-    /**
-     * The question revision and provider-event ref that this version admitted. Only an authorized edit, which raises
-     * the version, moves them; an attempt answers this revision, never the source's newest. A request without
-     * them answers nothing.
-     */
-    @Column(length = 64)
-    private @Nullable String admittedRevision;
-
-    @Column(length = 64)
-    private @Nullable String admittedSourceRef;
 
     /** A review request's outcomes, each a code and never text: the work comment, the advice, the contact, the post. */
     @Enumerated(EnumType.STRING)
@@ -168,19 +100,6 @@ public class MentorRequest {
     @Column(length = 32)
     private @Nullable CheckRefusal workRefusal;
 
-    /**
-     * Raised under the request lock by a Stop, a delete, or an unauthorized edit, whether the request is live or
-     * settled. An effect pins it, and its delivery is refused once it moved: a Stop that lost to completion still
-     * fences the unsent answer.
-     */
-    @ColumnDefault("0")
-    private long deliveryGeneration;
-
-    /** Why the delivery generation last moved. */
-    @Enumerated(EnumType.STRING)
-    @Column(length = 16)
-    private @Nullable DeliveryFence deliveryFence;
-
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
     private @Nullable EndReason endReason;
@@ -190,8 +109,6 @@ public class MentorRequest {
     /** Whose mentor work the request is, from the row's owner columns, which the owner CHECK keeps whole. */
     public ReviewScope owner() {
         return switch (ownerKind) {
-            case PERSONAL ->
-                new ReviewScope.Personal(Objects.requireNonNull(accountId, "A personal request names its account"));
             case BOARD ->
                 new ReviewScope.Board(
                         Objects.requireNonNull(workspaceId, "A board request names its workspace"),
@@ -200,47 +117,7 @@ public class MentorRequest {
         };
     }
 
-    /** Where intake stamped the question's audience. Only a question has one. */
-    public Audience audience() {
-        return new Audience(
-                Objects.requireNonNull(audienceTransport, "A question names its audience"),
-                audienceConnectionId,
-                Objects.requireNonNull(audienceContainerId),
-                audienceThreadRoot);
-    }
-
-    /** The authority that intake stamped on the question, rebuilt for its live recheck. Only a question has one. */
-    public ScopeStamp scopeStamp() {
-        long account = Objects.requireNonNull(accountId, "A question names its account");
-        AuthorityScope authority = switch (Objects.requireNonNull(scopeAuthority, "A question names its authority")) {
-            case "PERSONAL" -> new AuthorityScope.Personal();
-            case "WORKSPACE" ->
-                new AuthorityScope.Workspace(
-                        Objects.requireNonNull(scopeWorkspaceId), Objects.requireNonNull(scopeWorkspaceGeneration));
-            case "SLACK" ->
-                new AuthorityScope.Slack(
-                        Objects.requireNonNull(scopeWorkspaceId),
-                        Objects.requireNonNull(scopeBindingId),
-                        Objects.requireNonNull(scopeBindingGeneration),
-                        Objects.requireNonNull(scopeNativeActorId));
-            default -> throw new IllegalStateException("Unknown authority " + scopeAuthority);
-        };
-        return new ScopeStamp(
-                account,
-                Objects.requireNonNull(scopeAccountGeneration),
-                Objects.requireNonNull(scopeReaderEpoch),
-                Objects.requireNonNull(scopeConsentEpoch),
-                authority);
-    }
-
-    public enum DeliveryFence {
-        STOPPED,
-        SOURCE_DELETED,
-        SOURCE_EDITED
-    }
-
     public enum Kind {
-        MESSAGE,
         REVIEW
     }
 

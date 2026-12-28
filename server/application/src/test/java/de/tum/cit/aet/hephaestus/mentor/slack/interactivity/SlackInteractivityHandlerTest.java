@@ -107,9 +107,9 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     }
 
     private void handleBlockActions(ObjectNode payload) {
-        assertThat(handler.receive(payload, new EventArrivalFixture(WORKSPACE_ID, 3, 5, RECEIVED_AT)))
+        assertThat(handler.receive(payload, new EventArrivalFixture(WORKSPACE_ID, RECEIVED_AT)))
                 .as("the row keeps no content and no header about the person")
-                .isEqualTo(new Answer.Handled(null, null, null, false));
+                .isEqualTo(new Answer.Consumed());
     }
 
     private ObjectNode blockActions(String actionId, String value) {

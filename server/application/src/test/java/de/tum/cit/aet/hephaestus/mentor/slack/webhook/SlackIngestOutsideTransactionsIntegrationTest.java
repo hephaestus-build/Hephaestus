@@ -323,7 +323,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 verified.subject(),
                 delivery,
                 verified.onlyRemoves(),
-                new ProviderEvent.Details(null, null, verified.about(), null, null, Map.of()),
+                new ProviderEvent.Details(null, null, verified.about(), Map.of()),
                 payload)));
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery));

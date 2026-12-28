@@ -6,8 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ServerAnswerFixture;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -599,8 +597,7 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID personalCall(long account, AgentRunFence fence) {
-        UUID attempt = ServerAnswerFixture.mentorAttempt(
-                PostgreSQLTestContainer.ownerJdbc(), account, workspace, null, fence.runId());
+        UUID attempt = UUID.randomUUID();
         UUID call = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, run_id, lease_epoch,

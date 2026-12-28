@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
-import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -15,7 +13,6 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,20 +21,14 @@ import org.jspecify.annotations.Nullable;
  * its admission instead. A CHECK keeps each kind to its own columns.
  */
 @Entity
-@PersonOwned
 @Table(
         name = "mentor_event",
         uniqueConstraints = {
-            @UniqueConstraint(
-                    name = "uk_mentor_event_key",
-                    columnNames = {"binding_id", "native_event_id"}),
             @UniqueConstraint(
                     name = "uk_mentor_event_review",
                     columnNames = {"review_id", "workspace_id"})
         },
         indexes = {
-            @Index(name = "idx_mentor_event_source", columnList = "account_id, source_id, owner_kind"),
-            @Index(name = "idx_mentor_event_request", columnList = "account_id, request_id, owner_kind"),
             @Index(name = "idx_mentor_event_board_request", columnList = "board_id, workspace_id, request_id"),
             @Index(name = "idx_mentor_event_work_place_request", columnList = "work_place_id, workspace_id, request_id")
         })
@@ -48,12 +39,8 @@ public class MentorEvent {
     @Id
     private UUID id;
 
-    /** The person the event is about. Only a board's or a work place's sealed review has none. */
-    private @Nullable Long accountId;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
-    @ColumnDefault("'PERSONAL'")
     private OwnerKind ownerKind;
 
     /** The owning board, set only for a {@link OwnerKind#BOARD} row, which also names the workspace. */
@@ -62,15 +49,9 @@ public class MentorEvent {
     /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
     private @Nullable Long workPlaceId;
 
-    private @Nullable Long bindingId;
-
-    private @Nullable String nativeEventId;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
-    private IngressKind kind;
-
-    private @Nullable UUID sourceId;
+    private Kind kind;
 
     private @Nullable UUID requestId;
 
@@ -81,10 +62,6 @@ public class MentorEvent {
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
     private @Nullable Reason reason;
-
-    /** The retained provider record, {@code provider-event:<id>}; the event row holds no message text. */
-    @Column(length = 64)
-    private @Nullable String sourceRef;
 
     /** A sealed review's workspace, review, job and admission digest; null for a provider event. */
     private @Nullable Long workspaceId;
@@ -101,6 +78,10 @@ public class MentorEvent {
 
     @Column(nullable = false)
     private Instant receivedAt;
+
+    enum Kind {
+        REVIEW_SEALED
+    }
 
     public enum Disposition {
         /** A sealed review waits for the mentor's review handler. */

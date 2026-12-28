@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -166,7 +165,7 @@ class MentorBoardAuthorityIntegrationTest extends BaseIntegrationTest {
 
         assertThat(prepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
         assertThat(row("mentor_attempt", lease.attemptId()))
-                .containsEntry("route_payer", "WORKSPACE")
+                .containsEntry("route_workspace_id", seeds.workspace())
                 .containsEntry("route_model_id", 11L);
         assertThat(feedback()).isEmpty();
     }
@@ -313,7 +312,7 @@ class MentorBoardAuthorityIntegrationTest extends BaseIntegrationTest {
         assertThat(prepare(lease))
                 .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
         assertThat(row("mentor_request", request)).containsEntry("end_reason", "NOT_ADMITTED");
-        assertThat(row("mentor_attempt", lease.attemptId())).containsEntry("route_payer", null);
+        assertThat(row("mentor_attempt", lease.attemptId())).containsEntry("route_model_catalog", null);
         assertThat(feedback()).containsExactly("SILENT:NOT_ADMITTED");
     }
 
@@ -349,19 +348,6 @@ class MentorBoardAuthorityIntegrationTest extends BaseIntegrationTest {
         assertThat(feedback()).isEmpty();
     }
 
-    /** A board review request ends with a review decision; any other outcome is a defect that writes nothing. */
-    @Test
-    void shouldRollBackACommitOfABoardReviewWithAnAnswer() {
-        BoardAttemptLease lease = leased();
-        prepare(lease);
-
-        assertThatThrownBy(() -> commit(lease, new Outcome.Answered(null, "Use a guard clause.")))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(row("mentor_request", request)).containsEntry("state", "RUNNING");
-        assertThat(row("mentor_attempt", lease.attemptId())).containsEntry("state", "LEASED");
-        assertThat(feedback()).isEmpty();
-    }
-
     /** Seeds a sealed board review in this status with its event, its open request and one queued background attempt. */
     private void sealBoardReview(String status) {
         review = UUID.randomUUID();
@@ -374,21 +360,21 @@ class MentorBoardAuthorityIntegrationTest extends BaseIntegrationTest {
         UUID job = seeds.job(review, MentorReviewFixture.DIGEST);
         UUID event = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_event(id, account_id, kind, disposition, workspace_id, review_id, job_id,
+                INSERT INTO mentor_event(id, kind, disposition, workspace_id, review_id, job_id,
                     admission_digest, occurred_at, received_at, owner_kind, board_id)
-                VALUES (?, NULL, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), 'BOARD', ?)
+                VALUES (?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), 'BOARD', ?)
                 """, event, seeds.workspace(), review, job, MentorReviewFixture.DIGEST, board.boardId());
         request = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
+                INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
                     opened_at, deadline, owner_kind, board_id)
-                VALUES (?, NULL, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', 'BOARD', ?)
+                VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', 'BOARD', ?)
                 """, request, event, review, seeds.workspace(), board.boardId());
         owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, event);
         owner.update("""
-                INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
+                INSERT INTO mentor_attempt(id, request_id, request_version, work_class, state, claims,
                     lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
-                VALUES (?, NULL, ?, 1, 'BACKGROUND', 'QUEUED', 0, 0, now() - interval '1 minute',
+                VALUES (?, ?, 1, 'BACKGROUND', 'QUEUED', 0, 0, now() - interval '1 minute',
                     now() + interval '1 hour', now(), 'BOARD', ?, ?)
                 """, UUID.randomUUID(), request, board.boardId(), seeds.workspace());
     }

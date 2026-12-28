@@ -29,8 +29,6 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final Set<String> SHARED_WORKSPACE_TABLES =
             Set.of("captured_work", "comment_placement", "practice_version_use", "thread_message");
     private static final String BOARD_OWNER = "(" + WORKSPACE_POLICY + " AND (board_id = current_owner_board()))";
-    private static final String PERSONAL_POLICY =
-            "(((owner_kind)::text = 'PERSONAL'::text) AND (account_id = current_owner_account()))";
     private static final String BOARD_POLICY = "(((owner_kind)::text = 'BOARD'::text)"
             + " AND (workspace_id = current_owner_workspace()) AND (board_id = current_owner_board()))";
 
@@ -40,24 +38,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final List<Policy> ACCOUNT_POLICIES = List.of(new Policy("*", OWNER_POLICY, OWNER_POLICY));
 
     /** The mentor's rows that only a person owns. */
-    private static final List<Policy> PERSON_POLICIES = List.of(new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY));
-
-    /** A person's rows answer to the bound account, and a board's to the bound workspace and board. */
-    private static final List<Policy> PERSON_OR_BOARD_POLICIES =
-            List.of(new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY), new Policy("*", BOARD_POLICY, BOARD_POLICY));
-
-    /**
-     * A sealed review's event, request and attempts may also be a work place's (ADR 0160, amendment of 2026-12-08):
-     * they answer to the bound workspace and work place, and no person's or board's binding shows them.
-     */
-    private static final List<Policy> PERSON_BOARD_OR_WORK_PLACE_POLICIES = List.of(
-            new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY),
-            new Policy("*", BOARD_POLICY, BOARD_POLICY),
-            new Policy("*", WORK_PLACE_POLICY, WORK_PLACE_POLICY));
-
-    private static final Set<String> WORK_PLACE_TABLES = Set.of("mentor_attempt", "mentor_event", "mentor_request");
-
-    private static final Set<String> PERSON_ONLY_TABLES = Set.of("mentor_effect", "mentor_source");
+    private static final List<Policy> BOARD_OR_WORK_PLACE_POLICIES =
+            List.of(new Policy("*", BOARD_POLICY, BOARD_POLICY), new Policy("*", WORK_PLACE_POLICY, WORK_PLACE_POLICY));
 
     @Autowired
     private EntityManagerFactory entities;
@@ -96,7 +78,11 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                     continue;
                 }
                 switch (scope) {
-                    case PERSON, PERSON_OR_AUDIENCE -> assertSecurity(table);
+                    case PERSON -> assertSecurity(table);
+                    case BOARD_OR_WORK_PLACE -> {
+                        assertPolicies(table, BOARD_OR_WORK_PLACE_POLICIES);
+                        assertInvokerViews(table);
+                    }
                     case WORKSPACE -> assertWorkspaceSecurity(table);
                     case INSTANCE_OR_WORKSPACE -> {
                         assertThat(table).isEqualTo("llm_budget");
@@ -108,7 +94,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                         assertInvokerViews(table);
                     }
                     case BOARD -> {
-                        assertPolicies(table, List.of(new Policy("*", BOARD_OWNER, BOARD_OWNER)));
+                        String policy = table.equals("mentor_board_owner") ? BOARD_OWNER : BOARD_POLICY;
+                        assertPolicies(table, List.of(new Policy("*", policy, policy)));
                         assertInvokerViews(table);
                     }
                     default -> throw new AssertionError("Declare the owner policy of " + table);
@@ -220,14 +207,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertSecurity(String table) {
-        var expected = WORK_PLACE_TABLES.contains(table)
-                ? PERSON_BOARD_OR_WORK_PLACE_POLICIES
-                : PERSON_ONLY_TABLES.contains(table)
-                        ? PERSON_POLICIES
-                        : TableScope.PERSON_OR_AUDIENCE.tables().contains(table)
-                                ? PERSON_OR_BOARD_POLICIES
-                                : ACCOUNT_POLICIES;
-        assertPolicies(table, expected);
+        assertPolicies(table, ACCOUNT_POLICIES);
         assertThat(jdbc.queryForObject("""
             SELECT EXISTS (
                 SELECT FROM pg_index i

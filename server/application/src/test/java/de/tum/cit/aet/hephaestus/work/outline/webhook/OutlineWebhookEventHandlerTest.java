@@ -99,8 +99,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
         return ProviderEvents.event(
                 "outline.sub-1.event",
                 body.getBytes(StandardCharsets.UTF_8),
-                new ProviderEvent.Details(
-                        null, new ProviderEvent.Subscription(ROUTE), List.of(), null, null, Map.of()));
+                new ProviderEvent.Details(null, new ProviderEvent.Subscription(ROUTE), List.of(), Map.of()));
     }
 
     private static final DocumentGrant GRANT = new DocumentGrant(

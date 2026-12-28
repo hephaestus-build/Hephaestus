@@ -672,13 +672,6 @@ groups:
         annotations:
           summary: The AI provider failed at least three of the mentor's review calls in 45 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusMentorAnswerTextMissing
-        expr: sum(increase(mentor_effect_answer_missing_total{job="hephaestus"}[15m])) > 0
-        labels:
-          severity: warning
-        annotations:
-          summary: The mentor refused to post an answer. Missing answer text indicates a defect.
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorBoardFeedbackSilent
         expr: sum(increase(mentor_review_board_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2
         labels:

@@ -33,9 +33,9 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
     /** Opens a request for a board's sealed review. */
     @Modifying
     @Query(value = """
-            INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
+            INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
                 opened_at, deadline, owner_kind, board_id)
-            SELECT :request, NULL, 'REVIEW', e.id, e.review_id, e.workspace_id, 1, 'OPEN', clock_timestamp(),
+            SELECT :request, 'REVIEW', e.id, e.review_id, e.workspace_id, 1, 'OPEN', clock_timestamp(),
                 e.occurred_at + make_interval(secs => :lifetime), 'BOARD', e.board_id
             FROM mentor_event e
             WHERE e.id = :event AND e.workspace_id = :workspace AND e.board_id = :board AND e.owner_kind = 'BOARD'
@@ -50,9 +50,9 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
     /** Queues an attempt for a board's request. */
     @Modifying
     @Query(value = """
-            INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
+            INSERT INTO mentor_attempt(id, request_id, request_version, work_class, state, claims,
                 lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
-            SELECT :id, NULL, r.id, r.version, 'BACKGROUND', 'QUEUED', 0, 0, clock_timestamp(), r.deadline,
+            SELECT :id, r.id, r.version, 'BACKGROUND', 'QUEUED', 0, 0, clock_timestamp(), r.deadline,
                 clock_timestamp(), 'BOARD', r.board_id, r.workspace_id
             FROM mentor_request r
             WHERE r.id = :request AND r.workspace_id = :workspace AND r.board_id = :board AND r.owner_kind = 'BOARD'

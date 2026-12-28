@@ -465,7 +465,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "SLACK_POST, SOURCE_TIME, false,",
         "SLACK_POST, SOURCE_TIME, true,",
         "SLACK_CONSENT, SOURCE_TIME, false,",
-        "MENTOR_EFFECT, SOURCE_TIME, true,",
         "WORK_COMMENT, TARGET, false, POST",
         "WORK_COMMENT, TARGET, false, READBACK",
         "WORK_COMMENT, NOT_NEEDED, false, EDIT",

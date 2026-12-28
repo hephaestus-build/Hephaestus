@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -20,14 +19,9 @@ import org.jspecify.annotations.Nullable;
  * later read compares them to find a withdrawn, expired or erased source. The attempt's deletion removes it.
  */
 @Entity
-@PersonOwned
 @Table(
         name = "mentor_attempt_basis",
         uniqueConstraints = {
-            // A reference names its owner too: the account and owner kind, and a board row's board and workspace.
-            @UniqueConstraint(
-                    name = "uk_mentor_attempt_basis_owner_kind",
-                    columnNames = {"account_id", "owner_kind", "attempt_id"}),
             @UniqueConstraint(
                     name = "uk_mentor_attempt_basis_board",
                     columnNames = {"board_id", "workspace_id", "attempt_id"})
@@ -37,9 +31,6 @@ import org.jspecify.annotations.Nullable;
 public class MentorAttemptBasis {
     @Id
     private UUID attemptId;
-
-    /** The attempt's account. Only a board's review attempt has none. */
-    private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -20,13 +19,6 @@ class ReviewKindRulesTest {
             mock(ReviewRouteAdmission.class),
             mock(OnWorkFeedback.class),
             mock(BoardFeedbackCommit.class));
-
-    @Test
-    void shouldAdmitOnlyABoardForAReview() {
-        for (var owner : OwnerKind.values()) {
-            assertThat(rules.serves(owner)).isEqualTo(owner == OwnerKind.BOARD);
-        }
-    }
 
     @Test
     void shouldRefuseABoardOutcomeOnAPersonalRequest() {

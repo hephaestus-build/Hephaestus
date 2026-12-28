@@ -774,7 +774,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 "gitlab.?connection." + connection.getId() + ".project",
                 ("{\"event_name\":\"project_transfer\",\"project_id\":" + NATIVE_ID + "}")
                         .getBytes(StandardCharsets.UTF_8),
-                new ProviderEvent.Details(origin, sender, List.of(), null, null, Map.of()));
+                new ProviderEvent.Details(origin, sender, List.of(), Map.of()));
         try (var executor = Executors.newSingleThreadExecutor()) {
             var handled = new AtomicBoolean();
             var result = executor.submit(

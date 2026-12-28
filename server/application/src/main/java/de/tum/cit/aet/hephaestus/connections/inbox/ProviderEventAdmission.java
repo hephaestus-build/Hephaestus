@@ -41,18 +41,9 @@ public interface ProviderEventAdmission<T> {
         @NamedInterface(name = "spi", propagate = false)
         record StoreNothing() implements Answer {}
 
-        /**
-         * The work is done, and the queue never sees the event.
-         *
-         * @param resource the message that the admission identified, or null to keep the resources of the delivery
-         * @param keepsContent whether the row keeps the content too
-         */
+        /** The receipt stays without its content. The queue has no work for it. */
         @NamedInterface(name = "spi", propagate = false)
-        record Handled(
-                @Nullable String producer,
-                @Nullable String resource,
-                @Nullable String author,
-                boolean keepsContent) implements Answer {}
+        record Consumed() implements Answer {}
 
         /**
          * The queue gives the event to the handler of its subject.

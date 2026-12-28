@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -34,112 +33,34 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
-    private final long member = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-
     @Test
     void shouldNameTheRequestOfASealedReviewExactlyWhenTheEventOpenedIt() {
         long workspace = workspace();
+        long board = BoardRows.board(workspace);
         UUID review = review(workspace);
-        UUID pending = event(workspace, review, member, "PERSONAL", null, "PENDING", null);
-        UUID request = reviewRequest(workspace, review, pending, member, "PERSONAL", null);
+        UUID pending = event(workspace, review, board, "PENDING", null);
+        UUID request = reviewRequest(workspace, review, pending, board);
 
-        refused(
-                () -> event(workspace, review(workspace), member, "PERSONAL", null, "OPENED", null),
-                "ck_mentor_event_kind_shape");
-        refused(
-                () -> event(workspace, review(workspace), member, "PERSONAL", null, "PENDING", request),
-                "ck_mentor_event_kind_shape");
+        refused(() -> event(workspace, review(workspace), board, "OPENED", null), "ck_mentor_event_kind_shape");
+        refused(() -> event(workspace, review(workspace), board, "PENDING", request), "ck_mentor_event_kind_shape");
         owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, pending);
         assertThat(owner.queryForObject("SELECT request_id FROM mentor_event WHERE id = ?", UUID.class, pending))
                 .isEqualTo(request);
 
-        UUID recorded = event(workspace, review(workspace), member, "PERSONAL", null, "RECORDED", null);
+        UUID recorded = event(workspace, review(workspace), board, "RECORDED", null);
         owner.update("UPDATE mentor_event SET reason = 'BOARD_GONE' WHERE id = ?", recorded);
         refused(
                 () -> owner.update("UPDATE mentor_event SET reason = 'GONE' WHERE id = ?", recorded),
                 "ck_mentor_event_reason");
     }
 
-    /** A board's sealed review and its request name no person, and every other event and request names one. */
-    @Test
-    void shouldLeaveOnlyABoardsSealedReviewWithoutARequester() {
-        long workspace = workspace();
-        long board = BoardRows.board(workspace);
-
-        refused(
-                () -> event(workspace, review(workspace), null, "PERSONAL", null, "PENDING", null),
-                "ck_mentor_event_owner");
-        refused(
-                () -> event(workspace, review(workspace), member, "BOARD", board, "PENDING", null),
-                "ck_mentor_event_owner");
-        UUID named = review(workspace);
-        UUID namedEvent = event(workspace, named, null, "BOARD", board, "PENDING", null);
-        refused(() -> reviewRequest(workspace, named, namedEvent, member, "BOARD", board), "ck_mentor_request_owner");
-        UUID boards = event(workspace, review(workspace), null, "BOARD", board, "PENDING", null);
-        assertThat(count("mentor_event", boards)).isOne();
-
-        UUID review = review(workspace);
-        UUID event = event(workspace, review, null, "BOARD", board, "PENDING", null);
-        refused(() -> reviewRequest(workspace, review, event, null, "PERSONAL", null), "ck_mentor_request_owner");
-        assertThat(count("mentor_request", reviewRequest(workspace, review, event, null, "BOARD", board)))
-                .isOne();
-    }
-
-    /** A message request keeps its source and route, a review request its event, review and workspace. */
-    @Test
-    void shouldKeepEachRequestKindToItsOwnColumns() {
-        long workspace = workspace();
-        UUID review = review(workspace);
-        UUID event = event(workspace, review, member, "PERSONAL", null, "PENDING", null);
-        UUID request = reviewRequest(workspace, review, event, member, "PERSONAL", null);
-        assertThat(owner.queryForMap(
-                        "SELECT kind, source_id, delivery_generation FROM mentor_request WHERE id = ?", request))
-                .containsEntry("kind", "REVIEW")
-                .containsEntry("source_id", null)
-                .containsEntry("delivery_generation", 0L);
-
-        UUID question = messageRequest(workspace);
-        for (String change : List.of(
-                "source_id = (SELECT source_id FROM mentor_request WHERE id = '" + question + "')",
-                "workspace_id = NULL",
-                "delivery_fence = 'STOPPED'",
-                "audience_transport = 'APP'",
-                "scope_authority = 'PERSONAL'",
-                "event_id = NULL")) {
-            refused(
-                    () -> owner.update("UPDATE mentor_request SET " + change + " WHERE id = ?", request),
-                    "ck_mentor_request_kind_shape");
-        }
-        refused(
-                () -> owner.update("UPDATE mentor_request SET kind = 'SURVEY' WHERE id = ?", request),
-                "ck_mentor_request_kind");
-
-        for (String change :
-                List.of("event_id = gen_random_uuid()", "work_outcome = 'WRITTEN'", "admitted_source_ref = NULL")) {
-            refused(
-                    () -> owner.update("UPDATE mentor_request SET " + change + " WHERE id = ?", question),
-                    "ck_mentor_request_kind_shape");
-        }
-        // Both kinds keep a delivery generation, so the fence and a Stop read one type.
-        for (UUID either : List.of(request, question)) {
-            refused(
-                    () -> owner.update("UPDATE mentor_request SET delivery_generation = NULL WHERE id = ?", either),
-                    "delivery_generation");
-        }
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"work_outcome", "advice_outcome", "contact_outcome", "post_outcome"})
     void shouldRecordEachOutcomeAsOneOfItsCodes(String column) {
         long workspace = workspace();
+        long board = BoardRows.board(workspace);
         UUID review = review(workspace);
-        UUID request = reviewRequest(
-                workspace,
-                review,
-                event(workspace, review, member, "PERSONAL", null, "PENDING", null),
-                member,
-                "PERSONAL",
-                null);
+        UUID request = reviewRequest(workspace, review, event(workspace, review, board, "PENDING", null), board);
 
         for (ReviewOutcome outcome : ReviewOutcome.values()) {
             owner.update("UPDATE mentor_request SET " + column + " = ? WHERE id = ?", outcome.name(), request);
@@ -157,14 +78,9 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreTheRefusingStepOnlyBesideACheckRefusedWork() {
         long workspace = workspace();
+        long board = BoardRows.board(workspace);
         UUID review = review(workspace);
-        UUID request = reviewRequest(
-                workspace,
-                review,
-                event(workspace, review, member, "PERSONAL", null, "PENDING", null),
-                member,
-                "PERSONAL",
-                null);
+        UUID request = reviewRequest(workspace, review, event(workspace, review, board, "PENDING", null), board);
 
         for (CheckRefusal step : CheckRefusal.values()) {
             owner.update(
@@ -186,44 +102,31 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldOpenOneRequestPerReviewAndPerEvent() {
         long workspace = workspace();
+        long board = BoardRows.board(workspace);
         UUID review = review(workspace);
-        UUID event = event(workspace, review, member, "PERSONAL", null, "PENDING", null);
-        reviewRequest(workspace, review, event, member, "PERSONAL", null);
+        UUID event = event(workspace, review, board, "PENDING", null);
+        reviewRequest(workspace, review, event, board);
 
-        refused(
-                () -> reviewRequest(workspace, review(workspace), event, member, "PERSONAL", null),
-                "uk_mentor_request_event");
-        refused(
-                () -> reviewRequest(workspace, review, UUID.randomUUID(), member, "PERSONAL", null),
-                "uk_mentor_request_review");
-        refused(
-                () -> reviewRequest(workspace(), review, UUID.randomUUID(), member, "PERSONAL", null),
-                "sfk_mentor_request_review");
+        refused(() -> reviewRequest(workspace, review(workspace), event, board), "uk_mentor_request_event");
+        refused(() -> reviewRequest(workspace, review, UUID.randomUUID(), board), "uk_mentor_request_review");
+        refused(() -> reviewRequest(workspace(), review, UUID.randomUUID(), board), "sfk_mentor_request_review");
     }
 
     /**
      * A review's purge or retention removes the request and its attempts for either owner. The event that opened the
      * request names it, and goes in the same delete.
      */
-    @ParameterizedTest
-    @ValueSource(strings = {"PERSONAL", "BOARD"})
-    void shouldEraseAReviewsRequestWithTheReview(String ownerKind) {
+    @Test
+    void shouldEraseAReviewsRequestWithTheReview() {
         long workspace = workspace();
-        @Nullable Long board = ownerKind.equals("BOARD") ? BoardRows.board(workspace) : null;
-        @Nullable Long account = board == null ? member : null;
+        long board = BoardRows.board(workspace);
         UUID review = review(workspace);
         UUID kept = review(workspace);
-        UUID opened = event(workspace, review, account, ownerKind, board, "PENDING", null);
-        UUID request = reviewRequest(workspace, review, opened, account, ownerKind, board);
+        UUID opened = event(workspace, review, board, "PENDING", null);
+        UUID request = reviewRequest(workspace, review, opened, board);
         owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, opened);
-        UUID keptRequest = reviewRequest(
-                workspace,
-                kept,
-                event(workspace, kept, account, ownerKind, board, "PENDING", null),
-                account,
-                ownerKind,
-                board);
-        UUID attempt = attempt(request, account, ownerKind, board, board == null ? null : workspace, 1);
+        UUID keptRequest = reviewRequest(workspace, kept, event(workspace, kept, board, "PENDING", null), board);
+        UUID attempt = attempt(request, board, workspace, 1);
 
         owner.update("DELETE FROM review WHERE id = ?", review);
 
@@ -240,76 +143,33 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining("\"" + constraint + "\"");
     }
 
-    private UUID event(
-            long workspace,
-            UUID review,
-            @Nullable Long account,
-            String ownerKind,
-            @Nullable Long board,
-            String disposition,
-            @Nullable UUID request) {
+    private UUID event(long workspace, UUID review, long board, String disposition, @Nullable UUID request) {
         UUID event = UUID.randomUUID();
-        owner.update(
-                """
-                INSERT INTO mentor_event(id, account_id, kind, disposition, request_id, workspace_id, review_id,
+        owner.update("""
+                INSERT INTO mentor_event(id, kind, disposition, request_id, workspace_id, review_id,
                     job_id, admission_digest, occurred_at, received_at, owner_kind, board_id)
-                VALUES (?, ?, 'REVIEW_SEALED', ?, ?, ?, ?, ?, ?, now(), now(), ?, ?)
-                """,
-                event,
-                account,
-                disposition,
-                request,
-                workspace,
-                review,
-                UUID.randomUUID(),
-                DIGEST,
-                ownerKind,
-                board);
+                VALUES (?, 'REVIEW_SEALED', ?, ?, ?, ?, ?, ?, now(), now(), 'BOARD', ?)
+                """, event, disposition, request, workspace, review, UUID.randomUUID(), DIGEST, board);
         return event;
     }
 
-    private UUID reviewRequest(
-            long workspace, UUID review, UUID event, @Nullable Long account, String ownerKind, @Nullable Long board) {
+    private UUID reviewRequest(long workspace, UUID review, UUID event, long board) {
         UUID request = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
+                INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
                     opened_at, deadline, owner_kind, board_id)
-                VALUES (?, ?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', ?, ?)
-                """, request, account, event, review, workspace, ownerKind, board);
+                VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', 'BOARD', ?)
+                """, request, event, review, workspace, board);
         return request;
     }
 
-    private UUID messageRequest(long workspace) {
-        UUID source = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state)
-                VALUES (?, ?, 7, ?, 'D1', ?, 'MENTOR', '1', 'LIVE')
-                """, source, member, workspace, source.toString());
-        UUID request = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
-                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation)
-                VALUES (?, ?, ?, 1, 'OPEN', 'SLACK', 'D1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour', '1',
-                    'provider-event:1', 0)
-                """, request, member, source);
-        return request;
-    }
-
-    private UUID attempt(
-            UUID request,
-            @Nullable Long account,
-            String ownerKind,
-            @Nullable Long board,
-            @Nullable Long workspace,
-            int version) {
+    private UUID attempt(UUID request, long board, @Nullable Long workspace, int version) {
         UUID attempt = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
+                INSERT INTO mentor_attempt(id, request_id, request_version, work_class, state, claims,
                     lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
-                VALUES (?, ?, ?, ?, 'BACKGROUND', 'QUEUED', 0, 0, now(), now() + interval '2 hours', now(), ?, ?, ?)
-                """, attempt, account, request, version, ownerKind, board, workspace);
+                VALUES (?, ?, ?, 'BACKGROUND', 'QUEUED', 0, 0, now(), now() + interval '2 hours', now(), 'BOARD', ?, ?)
+                """, attempt, request, version, board, workspace);
         return attempt;
     }
 

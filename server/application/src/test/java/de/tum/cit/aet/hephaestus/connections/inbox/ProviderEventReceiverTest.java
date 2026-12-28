@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -152,15 +152,15 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         ProviderEventAdmission<?> admission = mock(ProviderEventAdmission.class);
         when(admission.kind()).thenReturn(KIND);
         when(admission.onlyEvent()).thenReturn(Optional.empty());
-        when(inboxArrivals.receive(eq(11L), any(), eq(admission))).thenReturn(true);
-        when(inboxArrivals.receive(eq(12L), any(), eq(admission))).thenReturn(false);
+        when(inboxArrivals.receive(any(), eq(admission))).thenReturn(true, false);
 
         assertThat(receive(receiver(admission), List.of())).isEqualTo(new Stored(1));
 
         var arrival = ArgumentCaptor.forClass(Arrival.class);
-        verify(inboxArrivals).receive(eq(11L), arrival.capture(), eq(admission));
-        assertThat(arrival.getValue().payload()).isEqualTo(BODY);
-        verify(inboxArrivals).receive(eq(12L), any(), eq(admission));
+        verify(inboxArrivals, times(2)).receive(arrival.capture(), eq(admission));
+        assertThat(arrival.getAllValues()).extracting(Arrival::workspaceId).containsExactly(7L, 8L);
+        assertThat(arrival.getAllValues())
+                .allSatisfy(row -> assertThat(row.payload()).isEqualTo(BODY));
         assertThat(arrivals()).isEmpty();
     }
 
@@ -175,7 +175,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         ProviderEventAdmission<?> clicks = mock(ProviderEventAdmission.class);
         when(clicks.kind()).thenReturn(KIND);
         when(clicks.onlyEvent()).thenReturn(Optional.of(click));
-        when(inboxArrivals.receive(eq(11L), any(), eq(clicks))).thenReturn(true);
+        when(inboxArrivals.receive(any(), eq(clicks))).thenReturn(true);
         var receiver = receiver(others, clicks);
         var withoutClicks = receiver(others);
         when(resolver.dispatch(SUBJECT)).thenReturn(Optional.empty());
@@ -184,7 +184,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         assertThat(receive(receiver, List.of())).isEqualTo(new Stored(1));
         assertThat(receive(withoutClicks, List.of())).isEqualTo(new Reception.Unread("click"));
 
-        verify(inboxArrivals, never()).receive(anyLong(), any(), eq(others));
+        verify(inboxArrivals, never()).receive(any(), eq(others));
     }
 
     private void found(List<Recipient> active, List<String> refusals) {

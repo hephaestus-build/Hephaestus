@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Leases a board's attempts and ends its overdue requests, as {@link MentorAttempts} does a person's (RV3 § 4,
+ * Leases a board's attempts and ends its overdue requests (RV3 § 4,
  * the board table). Every method binds the board and never an account, so no person's row opens. Nothing here
  * calls a model or a provider, and nothing reads content.
  *
@@ -52,6 +52,9 @@ import org.springframework.transaction.annotation.Transactional;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class MentorBoardAttempts {
+    private static final int OWNER_LEASES = 2;
+    private static final int OWNER_BACKGROUND = 1;
+
     private final MentorBoardAttemptRepository attempts;
     private final MentorBoardOwnerRepository boardOwners;
     private final WorkspaceLocks workspaces;
@@ -76,8 +79,8 @@ public class MentorBoardAttempts {
     }
 
     /**
-     * Leases up to {@code limit} due attempts of the class for one board, with the per-account limits per board: two
-     * leases, of which background work holds at most one. A claim never waits. It also ends the board's attempts that a
+     * Leases up to {@code limit} due attempts of the class for one board. A board can hold two leases, of which
+     * background work holds at most one. A claim never waits. It also ends the board's attempts that a
      * newer version replaced, unless a lease still holds them.
      *
      * <p>Before it leases a review's attempt, it asks the board AI rule ({@link BoardReviewUse}, as the review job's
@@ -93,9 +96,8 @@ public class MentorBoardAttempts {
         long id = board.boardId();
         if (boardOwners.lockOrSkip(workspace, id).isEmpty()) return List.of();
         var live = attempts.liveLeases(workspace, id);
-        long room = Math.min(limit, MentorAttempts.OWNER_LEASES - live.getTotal());
-        if (workClass == WorkClass.BACKGROUND)
-            room = Math.min(room, MentorAttempts.OWNER_BACKGROUND - live.getBackground());
+        long room = Math.min(limit, OWNER_LEASES - live.getTotal());
+        if (workClass == WorkClass.BACKGROUND) room = Math.min(room, OWNER_BACKGROUND - live.getBackground());
         var leases = new ArrayList<BoardAttemptLease>();
         // A few more candidates than room, so a skipped row does not leave a lease unclaimed this pass.
         var candidates = room <= 0
@@ -179,8 +181,8 @@ public class MentorBoardAttempts {
     }
 
     /**
-     * The control pass over one board's live requests of one kind (R2 § 2.2), with the personal precedence: a request
-     * whose deadline passed expires; one whose current attempt ran out of work time, or out of claims after its lease
+     * The control pass over one board's live requests (R2 § 2.2). A request whose deadline passed expires.
+     * A request whose current attempt ran out of work time, or out of claims after its lease
      * lapsed, fails. Its attempts end first, and the request settles only once none is left. A review request records
      * its board post as not run, and its ending as withheld with the request's reason, in the same transaction. The
      * candidate read takes no lock, so the pass reads each request's rule again after it holds the request, and that
@@ -291,7 +293,7 @@ public class MentorBoardAttempts {
         if (token == null
                 || until == null
                 || !FrozenRoute.workspace(workspace, catalog, modelId, connectionId)
-                        .equals(MentorAttempts.frozen(held))) return false;
+                        .equals(frozen(held))) return false;
         var lease = new BoardAttemptLease(
                 board,
                 attemptId,
@@ -328,7 +330,7 @@ public class MentorBoardAttempts {
     }
 
     /**
-     * Prepares a board's held attempt for its model calls, as {@link MentorAttempts#prepare} does a person's: the board
+     * Prepares a board's held attempt for its model calls: the board
      * must still be allowed to have the request answered, and the request kind admits the route. A refusal ends the
      * attempt, fails the request and, for a review, records the board's ending. Database only.
      *
@@ -354,17 +356,17 @@ public class MentorBoardAttempts {
         var request = attempts.requestOf(workspace, id, lease.requestId()).orElseThrow();
         var attempt = attempts.attemptOf(workspace, id, lease.attemptId()).orElseThrow();
         @Nullable MentorRequestKindRules rules = rules(request.getKind());
-        MentorAttempts.@Nullable End refused = use instanceof BoardReviewUse.Refused refusal
-                ? MentorAttempts.End.failed(endReason(refusal))
+        @Nullable End refused = use instanceof BoardReviewUse.Refused refusal
+                ? End.failed(endReason(refusal))
                 : rules == null
-                        ? MentorAttempts.End.failed(MentorRequest.EndReason.NOT_ADMITTED)
-                        : MentorAttempts.authority(rules, request, attempt);
+                        ? End.failed(MentorRequest.EndReason.NOT_ADMITTED)
+                        : authority(rules, request, attempt);
         if (refused != null) return refuse(lease, request, refused, rules);
-        @Nullable FrozenRoute route = MentorAttempts.frozen(attempt);
+        @Nullable FrozenRoute route = frozen(attempt);
         if (route == null) {
             switch (Objects.requireNonNull(rules).admit(request, attempt)) {
                 case RouteAdmission.Refused ignored -> {
-                    var notAdmitted = MentorAttempts.End.failed(MentorRequest.EndReason.NOT_ADMITTED);
+                    var notAdmitted = End.failed(MentorRequest.EndReason.NOT_ADMITTED);
                     return refuse(lease, request, notAdmitted, rules);
                 }
                 case RouteAdmission.Admitted(FrozenRoute admitted) -> {
@@ -380,7 +382,7 @@ public class MentorBoardAttempts {
     }
 
     /**
-     * The terminal compare-and-set of a board's held attempt, as {@link MentorAttempts#commit} is a person's. A settled
+     * The terminal compare-and-set of a board's held attempt. A settled
      * review request also records the board's ending: the board feedback withheld with its code, in this transaction.
      * Database only.
      *
@@ -406,16 +408,16 @@ public class MentorBoardAttempts {
         // Loaded only now, under the locks, so the kind's hook sees the request's state as this commit found it.
         var request = attempts.requestOf(workspace, id, lease.requestId()).orElseThrow();
         var attempt = attempts.attemptOf(workspace, id, lease.attemptId()).orElseThrow();
-        MentorAttempts.@Nullable End guarded = use instanceof BoardReviewUse.Refused refusal
-                ? MentorAttempts.End.failed(endReason(refusal))
+        @Nullable End guarded = use instanceof BoardReviewUse.Refused refusal
+                ? End.failed(endReason(refusal))
                 : rules == null
-                        ? MentorAttempts.End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)
-                        : MentorAttempts.guards(rules, request, attempt, outcome);
+                        ? End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)
+                        : guards(rules, request, attempt, outcome);
         var held = attempts.held(workspace, id, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
         boolean stale = outcome instanceof Outcome.Failed(Refusal refusal) && refusal == Refusal.STALE_ATTEMPT;
         if (!held.getHeld() || stale) return new CommitResult.Lost();
-        MentorAttempts.@Nullable End first = MentorAttempts.End.precedence(held);
-        MentorAttempts.End end = first != null ? first : guarded != null ? guarded : MentorAttempts.End.of(outcome);
+        @Nullable End first = End.precedence(held);
+        End end = first != null ? first : guarded != null ? guarded : End.of(outcome);
         if (attempts.endHeld(lease, end.attempt().name()) != 1) {
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         }
@@ -455,10 +457,7 @@ public class MentorBoardAttempts {
 
     /** A prepare refusal always fails the request, so {@code end} names its state and reason. */
     private PrepareResult refuse(
-            BoardAttemptLease lease,
-            MentorRequest request,
-            MentorAttempts.End end,
-            @Nullable MentorRequestKindRules rules) {
+            BoardAttemptLease lease, MentorRequest request, End end, @Nullable MentorRequestKindRules rules) {
         var board = lease.board();
         var state = Objects.requireNonNull(end.request());
         var reason = Objects.requireNonNull(end.reason());
@@ -554,10 +553,7 @@ public class MentorBoardAttempts {
     }
 
     private @Nullable MentorRequestKindRules rules(MentorRequest.Kind kind) {
-        return kinds.stream()
-                .filter(rules -> rules.kind() == kind && rules.serves(OwnerKind.BOARD))
-                .findFirst()
-                .orElse(null);
+        return kinds.stream().filter(rules -> rules.kind() == kind).findFirst().orElse(null);
     }
 
     /**
@@ -581,7 +577,7 @@ public class MentorBoardAttempts {
         if (!reviews.tryHoldKey(workspace, review)
                 || attempts.lockLiveOrSkip(workspace, id, request).isEmpty()) return false;
         int live = attempts.liveAttempts(workspace, id, request);
-        var ended = MentorAttempts.End.failed(reason).attempt();
+        var ended = End.failed(reason).attempt();
         if (attempts.endLiveOrSkip(workspace, id, request, ended.name()) < live) return false;
         var _ = attempts.settle(workspace, id, request, MentorRequest.State.FAILED.name(), reason.name());
         endings.withheldWithoutWaiting(board, review, reason);
@@ -610,5 +606,88 @@ public class MentorBoardAttempts {
             return false;
         owners.ofBoardJob(board.workspaceId(), board.boardId());
         return true;
+    }
+
+    private static @Nullable End guards(
+            MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt, Outcome outcome) {
+        @Nullable End refused = authority(rules, request, attempt);
+        if (refused != null) return refused;
+        boolean read = outcome instanceof Outcome.Reviewed || outcome instanceof Outcome.BoardReviewed;
+        if (read && !rules.basisCurrent(request, attempt, outcome))
+            return End.failed(MentorRequest.EndReason.BASIS_CHANGED);
+        return null;
+    }
+
+    private static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
+        return rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
+    }
+
+    /** The route that the attempt froze, or null before its first prepare. */
+    static @Nullable FrozenRoute frozen(MentorAttempt attempt) {
+        if (attempt.getRouteModelCatalog() == null) return null;
+        return FrozenRoute.workspace(
+                Objects.requireNonNull(attempt.getRouteWorkspaceId()),
+                Objects.requireNonNull(attempt.getRouteModelCatalog()),
+                Objects.requireNonNull(attempt.getRouteModelId()),
+                Objects.requireNonNull(attempt.getRouteConnectionId()));
+    }
+
+    /** How an attempt ends, and how its request settles: a null request state leaves the request as it is. */
+    private record End(
+            MentorAttempt.EndReason attempt,
+            MentorRequest.@Nullable State request,
+            MentorRequest.@Nullable EndReason reason) {
+
+        /** The request failed for {@code reason}; a consent change ends the attempt the same way (R2 § 2.3). */
+        static End failed(MentorRequest.EndReason reason) {
+            var attempt = switch (reason) {
+                case CONSENT_CHANGED -> MentorAttempt.EndReason.CONSENT_CHANGED;
+                case NOT_ADMITTED, BOARD_REVIEWS_OFF -> MentorAttempt.EndReason.NOT_ADMITTED;
+                case BASIS_CHANGED -> MentorAttempt.EndReason.BASIS_CHANGED;
+                case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
+                case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
+                case PROVIDER_REFUSED -> MentorAttempt.EndReason.PROVIDER_REFUSED;
+                case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
+                case REVIEW_NOT_COMPLETED -> MentorAttempt.EndReason.REVIEW_NOT_COMPLETED;
+                case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
+                default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
+            };
+            return new End(attempt, MentorRequest.State.FAILED, reason);
+        }
+
+        /**
+         * § 2.2's rules that come before any outcome: the request settled or moved on. Its deadline is not among them:
+         * every attempt's work deadline falls at or before its request's, and a held lease needs a work deadline still
+         * ahead, so a held attempt's request has not expired. The control pass expires it once the lease is gone.
+         */
+        private static @Nullable End precedence(MentorBoardAttemptRepository.Held held) {
+            if (!held.getLive()) return new End(MentorAttempt.EndReason.FENCED, null, null);
+            if (!held.getCurrent()) return new End(MentorAttempt.EndReason.VERSION_STALE, null, null);
+            return null;
+        }
+
+        static End of(Outcome outcome) {
+            return switch (outcome) {
+                // A board's seal post ends its request as any review decision does; its writes are the board commit's.
+                case Outcome.Reviewed _, Outcome.BoardReviewed _ ->
+                    new End(
+                            MentorAttempt.EndReason.ANSWERED,
+                            MentorRequest.State.ANSWERED,
+                            MentorRequest.EndReason.REVIEWED);
+                case Outcome.Failed(Refusal refusal) ->
+                    failed(
+                            switch (refusal) {
+                                case CONSENT_CHANGED, PERSON_UNAVAILABLE -> MentorRequest.EndReason.CONSENT_CHANGED;
+                                case AUTHORIZATION_CHANGED -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
+                                case NOT_ADMITTED -> MentorRequest.EndReason.NOT_ADMITTED;
+                                case LIMITS_CHANGED -> MentorRequest.EndReason.LIMIT_REACHED;
+                                case PROVIDER_REFUSED -> MentorRequest.EndReason.PROVIDER_REFUSED;
+                                // Both calls were made and neither reply passed: no later claim calls again.
+                                case ANSWER_INVALID -> MentorRequest.EndReason.ATTEMPTS_EXHAUSTED;
+                                case BASIS_CHANGED -> MentorRequest.EndReason.BASIS_CHANGED;
+                                default -> MentorRequest.EndReason.TEMPORARY;
+                            });
+            };
+        }
     }
 }

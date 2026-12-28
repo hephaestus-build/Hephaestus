@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,11 +22,9 @@ import org.jspecify.annotations.Nullable;
 
 /** One row that an attempt read: its kind, id, revision and time. It holds no text. */
 @Entity
-@PersonOwned
 @Table(
         name = "mentor_attempt_basis_edge",
         indexes = {
-            @Index(name = "idx_mentor_attempt_basis_edge_basis", columnList = "account_id, owner_kind, attempt_id"),
             @Index(name = "idx_mentor_attempt_basis_edge_board", columnList = "board_id, workspace_id, attempt_id")
         })
 @IdClass(MentorAttemptBasisEdge.Key.class)
@@ -39,9 +36,6 @@ public class MentorAttemptBasisEdge {
 
     @Id
     private int ordinal;
-
-    /** The attempt's account. Only a board's review attempt has none. */
-    private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

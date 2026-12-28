@@ -445,8 +445,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var handler = webhookHandler();
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
-                new ProviderEvent.Details(
-                        null, new ProviderEvent.Subscription("key/route"), List.of(), null, null, Map.of()),
+                new ProviderEvent.Details(null, new ProviderEvent.Subscription("key/route"), List.of(), Map.of()),
                 "{\"webhookSubscriptionId\":\"sub\",\"event\":\"documents.delete\",\"payload\":{\"id\":\"%s\"}}"
                         .formatted(DOC_ONE)
                         .getBytes(StandardCharsets.UTF_8),
@@ -477,8 +476,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var handler = webhookHandler();
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
-                new ProviderEvent.Details(
-                        null, new ProviderEvent.Subscription("key/route"), List.of(), null, null, Map.of()),
+                new ProviderEvent.Details(null, new ProviderEvent.Subscription("key/route"), List.of(), Map.of()),
                 """
                 {"webhookSubscriptionId":"sub","event":"documents.delete","payload":{"id":"%s","model":
                 {"id":"%s","collectionId":"%s","updatedAt":"%s","deletedAt":"%s"}}}
@@ -622,7 +620,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 key,
                 verified.onlyRemoves(),
                 new ProviderEvent.Details(
-                        null, new ProviderEvent.Subscription("key/route"), verified.about(), null, null, Map.of()),
+                        null, new ProviderEvent.Subscription("key/route"), verified.about(), Map.of()),
                 content)));
         return Objects.requireNonNull(
                 eventJdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, key));
@@ -640,7 +638,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 (row, line) -> new ProviderEvent(
                         row.getString("subject"),
                         new ProviderEvent.Details(
-                                null, new ProviderEvent.Subscription("key/route"), List.of(), null, null, Map.of()),
+                                null, new ProviderEvent.Subscription("key/route"), List.of(), Map.of()),
                         row.getBytes("payload"),
                         RECEIVED_AT),
                 event);

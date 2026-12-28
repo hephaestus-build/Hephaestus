@@ -375,7 +375,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     void shouldDetachPersonalCallsAndDeleteAttemptsBeforeTheirRunsAndTheAccount() {
         assertThat(registry.stores())
                 .extracting(PersonDataContributor::store)
-                .containsSubsequence("llm_usage_event", "mentor_attempt", "agent_run", "account");
+                .containsSubsequence("llm_usage_event", "agent_run", "account");
     }
 
     /**
@@ -2861,8 +2861,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
         otherSourceRows.seedScm(other.getId(), Objects.requireNonNull(scm.getId()), 997400L);
-        otherSourceRows.seedReplyCoverage(
-                Objects.requireNonNull(otherAccount.getId()), firstWorkspace, "other-person-coverage");
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
         link(otherAccount, github, "8484", null);
         otherSourceRows.seedScm(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
@@ -3076,8 +3074,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(counts.get("oauth_state_nonce")).isEqualTo(1L);
         assertThat(counts.get("client_session")).isEqualTo(1L);
-        // The person's own coverage row; another person's row stays out of the selection.
-        assertThat(counts.get("reply_coverage")).isEqualTo(1L);
         assertThat(counts.get("client_sign_in_handoff")).isEqualTo(1L);
         assertThat(counts.get("mcp_client_grant")).isEqualTo(1L);
         assertThat(export.path("stores").path("mcp_client_grant").toString())
@@ -3350,8 +3346,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "feedback_decision_actor",
                 "product_feedback_resolver",
                 "review_attempt_input",
-                "review_step",
-                "reply_coverage")) {
+                "review_step")) {
             expectedReceipts.put(store, 0L);
         }
         assertThat(completed)

@@ -193,8 +193,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         var message = ProviderEvents.event(
                 subject,
                 kept,
-                new ProviderEvent.Details(
-                        null, new ProviderEvent.Subscription(ROUTE), List.of(), null, null, Map.of()));
+                new ProviderEvent.Details(null, new ProviderEvent.Subscription(ROUTE), List.of(), Map.of()));
 
         handle(handler, message);
 

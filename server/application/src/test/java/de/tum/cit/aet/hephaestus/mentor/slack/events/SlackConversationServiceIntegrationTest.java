@@ -591,7 +591,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         verified.subject(),
                         delivery,
                         verified.onlyRemoves(),
-                        new ProviderEvent.Details(null, null, verified.about(), null, null, Map.of()),
+                        new ProviderEvent.Details(null, null, verified.about(), Map.of()),
                         payload))))
                 .isOne();
         return Objects.requireNonNull(

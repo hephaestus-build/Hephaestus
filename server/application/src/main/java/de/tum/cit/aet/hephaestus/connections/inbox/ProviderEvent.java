@@ -70,8 +70,6 @@ public record ProviderEvent(String subject, Details details, byte[] payload, Ins
             @Nullable String sourceServerUrl,
             @Nullable Sender sender,
             List<String> about,
-            @Nullable String author,
-            @Nullable String producer,
             Map<String, String> traceContext) {
         public Details {
             about = List.copyOf(about);

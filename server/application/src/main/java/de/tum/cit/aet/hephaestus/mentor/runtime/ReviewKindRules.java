@@ -35,14 +35,6 @@ class ReviewKindRules implements MentorRequestKindRules {
     }
 
     @Override
-    public boolean serves(OwnerKind owner) {
-        return owner == OwnerKind.BOARD;
-    }
-
-    @Override
-    public void holdSources(long account, UUID request) {}
-
-    @Override
     public RouteAdmission admit(MentorRequest request, MentorAttempt attempt) {
         @Nullable SealedReviewRef review = sealed(request);
         if (review == null) return new RouteAdmission.Refused("REVIEW_GONE");
@@ -65,7 +57,7 @@ class ReviewKindRules implements MentorRequestKindRules {
                 .isPresent()) return Optional.of(MentorRequest.EndReason.REVIEW_NOT_COMPLETED);
         var refused = authority.refusal(request.owner(), review).map(ReviewKindRules::end);
         if (refused.isPresent()) return refused;
-        @Nullable FrozenRoute route = MentorAttempts.frozen(attempt);
+        @Nullable FrozenRoute route = MentorBoardAttempts.frozen(attempt);
         if (route != null && !routes.routes(request.owner(), review, route))
             return Optional.of(MentorRequest.EndReason.NOT_ADMITTED);
         return Optional.empty();

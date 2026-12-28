@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.function.BiFunction;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -48,7 +46,7 @@ public class InboxArrivals {
      * @return whether the inbox holds one more row
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public <T> boolean receive(long connectionId, Arrival arrival, ProviderEventAdmission<T> admission) {
+    public <T> boolean receive(Arrival arrival, ProviderEventAdmission<T> admission) {
         long workspaceId = Objects.requireNonNull(arrival.workspaceId());
         events.boundLocks(admission.lockWait().toMillis() + "ms");
         // The row comes first, so a repeated delivery asks nobody. It gets the content only when the answer allows it.
@@ -57,18 +55,10 @@ public class InboxArrivals {
         long id = stored.get().getId();
         Answer answer = admission.receive(
                 mapper.readValue(arrival.payload(), admission.payloadType()),
-                new Received(
-                        workspaceId,
-                        connectionId,
-                        id,
-                        stored.get().getReceivedAt(),
-                        (producer, resource) -> events.handledAuthor(
-                                workspaceId, arrival.provider().path(), producer, resource)));
+                new Received(workspaceId, stored.get().getReceivedAt()));
         int changed = switch (answer) {
             case Answer.StoreNothing() -> events.deleteHandled(workspaceId, id);
-            case Answer.Handled(var producer, var resource, var author, var keepsContent) ->
-                events.keepHandled(
-                        workspaceId, id, producer, resource, author, keepsContent ? arrival.payload() : noContent());
+            case Answer.Consumed() -> 1;
             case Answer.Later(var reduced) ->
                 enqueue(
                         workspaceId,
@@ -87,18 +77,7 @@ public class InboxArrivals {
         return queued;
     }
 
-    private record Received(
-            long workspaceId,
-            long connectionId,
-            long rowId,
-            Instant receivedAt,
-            BiFunction<String, String, Optional<String>> earlier)
-            implements EventArrival {
-        @Override
-        public Optional<String> earlierAuthor(String producer, String resource) {
-            return earlier.apply(producer, resource);
-        }
-    }
+    private record Received(long workspaceId, Instant receivedAt) implements EventArrival {}
 
     private static Arrival withoutContent(Arrival arrival) {
         return new Arrival(

@@ -974,7 +974,7 @@ class GitLabEventInterceptorTest {
         return ProviderEvents.event(
                 "gitlab.?connection." + CONNECTION_ID + ".issue",
                 body.getBytes(StandardCharsets.UTF_8),
-                new ProviderEvent.Details(ORIGIN, webhook, List.of(), null, null, Map.of()));
+                new ProviderEvent.Details(ORIGIN, webhook, List.of(), Map.of()));
     }
 
     private Repository repository(long nativeId, String nameWithOwner) {

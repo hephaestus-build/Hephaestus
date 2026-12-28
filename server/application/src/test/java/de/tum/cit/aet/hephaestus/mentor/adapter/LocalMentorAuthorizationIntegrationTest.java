@@ -8,13 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
-import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
-import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -111,20 +109,6 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAnAudienceThatIsNotTheAppBeforeItTakesAnyGuard() {
-        var slack = new Audience(Transport.SLACK, 7L, "D1", null);
-        var connected = new Audience(Transport.APP, 7L, "thread-1", null);
-        ScopeStamp stamp = capture(workspaceId()).orElseThrow();
-
-        assertThat(inTransaction(() -> authorization.captureApp(account, slack, null)))
-                .isEqualTo(new Capture.Refused());
-        assertThat(inTransaction(() -> authorization.captureApp(account, connected, workspaceId())))
-                .isEqualTo(new Capture.Refused());
-        assertThat(current(stamp, slack)).isFalse();
-        assertThat(current(stamp, connected)).isFalse();
-    }
-
-    @Test
     void shouldRefuseAnAccountThatIsNotActive() {
         long blocked = account(Account.Status.BLOCKED);
         long unclaimed = account(Account.Status.UNCLAIMED);
@@ -214,33 +198,6 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         assertThat(current(personal, APP)).as("an unblock does not revive it").isFalse();
         assertThat(current(inWorkspace, APP)).isFalse();
         assertThat(current(capture(null).orElseThrow(), APP)).isTrue();
-    }
-
-    /** No grant record exists yet, so an item that depends on a grant is denied. */
-    @Test
-    void shouldRefuseAStampThatDependsOnAGrant() {
-        ScopeStamp stamp = capture(null).orElseThrow();
-        var granted =
-                new ScopeStamp(stamp.accountId(), stamp.accountGeneration(), stamp.readerEpoch(), 1, stamp.authority());
-
-        assertThat(current(granted, APP)).isFalse();
-    }
-
-    /** A Slack binding without a connection captures nothing, and no stamp on it is current. */
-    @Test
-    void shouldAdmitNoSlackScopeWithoutItsConnection() {
-        var slack = new Audience(Transport.SLACK, 7L, "D1", null);
-        var stamp = new ScopeStamp(
-                account,
-                accountGeneration(),
-                ScopeStamp.NO_READER_POLICY,
-                ScopeStamp.NO_GRANT,
-                new AuthorityScope.Slack(workspaceId(), 7, 0, "U1"));
-
-        assertThat(inTransaction(() -> authorization.captureSlack(
-                        new VerifiedActor("U1", account), new Binding(workspaceId(), 7, "T1"), slack)))
-                .isEqualTo(new Capture.Refused());
-        assertThat(current(stamp, slack)).isFalse();
     }
 
     /** The narrowing writer holds its guard first: the recheck does not wait, answers busy, and the retry refuses. */
