@@ -1075,7 +1075,7 @@ export const TabsToObservationButtons = meta.story({
 		await userEvent.tab();
 		await expect(firstObservation).toHaveFocus();
 		await expect(firstObservation).toHaveAccessibleName(
-			"Open the observation on #backend-review, 12 August",
+			"Open the result on #backend-review, 12 August",
 		);
 		await userEvent.keyboard("{ArrowRight}");
 		await expect(firstObservation).toHaveFocus();
@@ -1437,7 +1437,7 @@ export const OpensItsObservation = meta.story({
 	play: async ({ args, canvas }) => {
 		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
 		const open = timeline.getByRole("button", {
-			name: "Open the observation on #22, 11 September",
+			name: "Open the result on #22, 11 September",
 		});
 		await expectTouchTarget(open);
 		await userEvent.click(open);

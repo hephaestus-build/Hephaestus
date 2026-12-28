@@ -79,8 +79,8 @@ import { useReviewRecordDrawer } from "./admin/practices/reviews/-use-review-rec
 const uuid = z.guid();
 const reviewSearch = reportSearchSchema.extend({
 	result: uuid.optional().catch(undefined),
-	step: uuid.optional().catch(undefined),
-	quote: uuid.optional().catch(undefined),
+	step: z.string().min(1).max(128).optional().catch(undefined),
+	quote: z.string().min(1).max(128).optional().catch(undefined),
 	view: z.enum(["evidence", "workflow", "feedback", "changes"]).optional().catch(undefined),
 	outcome: z
 		.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"])
@@ -635,12 +635,14 @@ function ReviewChanges({
 									</dt>
 									<dd className="space-y-2">
 										<ReviewHistoryLink workspaceSlug={path.workspaceSlug} review={review} />
-										<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
-										{review.id === path.reviewId && currentVersion !== undefined ? (
-											<p>Version {currentVersion}</p>
-										) : (
-											historyVersion(review)
-										)}
+										<div className="flex flex-wrap items-center gap-2">
+											<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
+											{review.id === path.reviewId && currentVersion !== undefined ? (
+												<span>Version {currentVersion}</span>
+											) : (
+												historyVersion(review)
+											)}
+										</div>
 										{results !== undefined && results.length > 0 && (
 											<p>
 												{countReviewOutcomes(results).met} met ·{" "}

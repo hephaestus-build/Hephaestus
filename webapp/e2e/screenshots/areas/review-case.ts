@@ -210,7 +210,10 @@ export function completeCaseRecords(entry: CourseReview) {
 
 export function previousCaseRecords(entry: CourseReview, current: CourseResult[]): CourseResult[] {
 	return current
-		.filter((record) => subjectOf(record).id !== priya.id)
+		.filter((record) => {
+			const owner = subjectOf(record);
+			return owner.kind === "work" || owner.id === alex.id;
+		})
 		.map((record, index) => {
 			const previous = {
 				...record,

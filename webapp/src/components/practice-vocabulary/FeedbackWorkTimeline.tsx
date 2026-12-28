@@ -171,8 +171,8 @@ function FeedbackCreated({ right }: { right: Joint }) {
  * one marked "resolves", so the line shows what the meter counts. It is a horizontal `Timeline`
  * with one tab stop and Left and Right between pieces (wrapped in Right to left text), and each
  * piece is named by its work and described by "28 August, needed attention"; a piece before the
- * feedback adds "before this feedback". A piece with an observation opens it from its marker,
- * "Open the observation", while its label keeps the link to the work; both stay in the Tab order. A
+ * feedback adds "before this feedback". A piece with a result opens it from its marker,
+ * "Open the result", while its label keeps the link to the work; both stay in the Tab order. A
  * narrow screen scrolls the line inside its own box, newest in view until the reader scrolls away
  * or a piece takes focus.
  */
@@ -269,7 +269,7 @@ export function FeedbackWorkTimeline({
 														<button
 															type="button"
 															data-observation-action=""
-															aria-label={`Open the observation on ${piece.ref.label}, ${formatDay(piece.date)}`}
+															aria-label={`Open the result on ${piece.ref.label}, ${formatDay(piece.date)}`}
 															onClick={() => onOpenObservation({ observationId, ref: piece.ref })}
 															// The marker keeps its place on the line; the padding only widens what a press hits.
 															className={cn(
@@ -281,7 +281,7 @@ export function FeedbackWorkTimeline({
 												>
 													{icon}
 												</TooltipTrigger>
-												<TooltipContent>Open the observation</TooltipContent>
+												<TooltipContent>Open the result</TooltipContent>
 											</Tooltip>
 										) : (
 											<TimelineMarker variant="icon">{icon}</TimelineMarker>

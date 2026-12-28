@@ -24,7 +24,6 @@ interface ReviewEvidenceSlotProps {
 	citations: EvidenceCitation[];
 	summary: string | null;
 	reason?: string | null;
-	scopeNote?: string | null;
 	hidden?: boolean;
 	anchors?: ReviewAnchor[];
 	placeFacts?: ReviewCasePlace[];
@@ -37,7 +36,6 @@ export function ReviewEvidenceSlot({
 	citations,
 	summary,
 	reason,
-	scopeNote,
 	hidden,
 	anchors,
 	placeFacts,
@@ -109,7 +107,6 @@ export function ReviewEvidenceSlot({
 				</ol>
 			)}
 
-			{hasText(scopeNote) && <p className="text-muted-foreground">{scopeNote}</p>}
 			{unread.length > 0 && <ResultEvidence citations={unread} />}
 		</div>
 	);

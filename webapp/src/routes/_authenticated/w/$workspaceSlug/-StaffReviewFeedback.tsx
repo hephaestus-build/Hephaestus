@@ -19,7 +19,7 @@ import { copyCountsSentence } from "@/components/practice-vocabulary/feedback-co
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCalendarDate } from "@/lib/dates";
+import { formatDateTime } from "@/lib/dates";
 import { readRetry } from "@/lib/panel-state";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -134,10 +134,7 @@ function FeedbackCards({
 									<StatusBadge def={definitionFor(DELIVERY_STATE_DEFS, piece.state)} />
 								</div>
 								<p className="text-muted-foreground">
-									{[
-										piece.person?.displayName,
-										formatCalendarDate(piece.deliveredAt ?? piece.createdAt),
-									]
+									{[piece.person?.displayName, formatDateTime(piece.deliveredAt ?? piece.createdAt)]
 										.filter(Boolean)
 										.join(" · ")}
 								</p>

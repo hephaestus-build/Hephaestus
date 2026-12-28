@@ -186,7 +186,7 @@ function CaseResultGroups<T extends CaseResultSummary>({
 	return (
 		<div className="space-y-3">
 			{named && (
-				<div role="group" aria-label="Group results">
+				<div role="group" aria-label="Group results" className="flex flex-wrap gap-2">
 					<Toggle
 						variant="outline"
 						size="sm"
@@ -531,7 +531,6 @@ function ResultPanels({
 						met={current.outcome === "MET"}
 						summary={current.summary}
 						reason={record.explanation}
-						scopeNote={record.notRead}
 						hidden={record.evidenceHidden}
 					/>
 				)}
