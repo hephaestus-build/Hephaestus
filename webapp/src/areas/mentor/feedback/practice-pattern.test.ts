@@ -23,7 +23,7 @@ describe("practicePatternOf", () => {
 			cleanCount: 1,
 			cleanNeeded: 3,
 		});
-		expect(cleanProgress(SAMPLE_PATTERN)).toBe("1 clean in a row · 2 more resolve it");
+		expect(cleanProgress(SAMPLE_PATTERN)).toBe("1 met in a row · 2 more resolve it");
 	});
 
 	it("reads the pattern from an open card that rests on one piece of work", () => {

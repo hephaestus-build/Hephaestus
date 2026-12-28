@@ -19,7 +19,7 @@ describe("workSeenIn", () => {
 			"Recurring in three pull requests",
 		);
 		expect(workSeenIn([ref(4, ITEM_KIND.pullRequest, "GITLAB")])?.label).toBe(
-			"Recurring in one merge request",
+			"Seen on one merge request",
 		);
 	});
 
@@ -27,7 +27,7 @@ describe("workSeenIn", () => {
 		expect(workSeenIn([ref(1, ITEM_KIND.issue), ref(2, ITEM_KIND.issue)])?.label).toBe(
 			"Recurring in two issues",
 		);
-		expect(workSeenIn([ref(1, ITEM_KIND.thread, "none")])?.label).toBe("Recurring in one thread");
+		expect(workSeenIn([ref(1, ITEM_KIND.thread, "none")])?.label).toBe("Seen on one thread");
 	});
 
 	it("says pull or merge request when the providers differ", () => {
@@ -40,7 +40,7 @@ describe("workSeenIn", () => {
 		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.issue)])?.label).toBe(
 			"Recurring in two pieces of reviewed work",
 		);
-		expect(workSeenIn([ref(1, "scm.wiki_page")])?.label).toBe("Recurring in one piece of work");
+		expect(workSeenIn([ref(1, "scm.wiki_page")])?.label).toBe("Seen on one piece of work");
 	});
 
 	it("goes to digits from ten", () => {

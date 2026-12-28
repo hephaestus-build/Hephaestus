@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 import { REMOVE_COMMENTS_CONFIRMATION } from "./comment-removal";
 
@@ -24,7 +24,7 @@ export interface FeedbackResponseFormProps {
 	onCancel?: () => void;
 }
 
-/** Save a private note or a response. Cancel discards the draft and keeps the previous response. */
+/** Save a note or a response. Cancel discards the draft and keeps the previous response. */
 export function FeedbackResponseForm({
 	name,
 	label,
@@ -54,14 +54,16 @@ export function FeedbackResponseForm({
 		>
 			<Field>
 				<FieldLabel>{label}</FieldLabel>
-				<Input
+				<Textarea
+					rows={2}
 					value={comment}
-					onChange={(event) => setComment(event.target.value.trimStart())}
+					onValueChange={(value) => setComment(value.trimStart())}
 					disabled={locked}
 					maxLength={FEEDBACK_COMMENT_MAX_LENGTH}
 					placeholder={placeholder}
 					autoComplete="off"
 				/>
+				<FieldDescription>Your workspace admins can read this.</FieldDescription>
 			</Field>
 			{removal !== undefined && (
 				<Field orientation="horizontal">
