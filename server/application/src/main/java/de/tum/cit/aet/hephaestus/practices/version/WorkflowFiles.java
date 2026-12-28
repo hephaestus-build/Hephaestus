@@ -43,8 +43,8 @@ class WorkflowFiles {
             + "|`(?:\\\\[\\s\\S]|[^`\\\\])*+`|[A-Za-z_$][\\w$]*+|[\\s\\S]");
     private static final Pattern REGEX =
             Pattern.compile("/(?![*/])(?:\\\\.|\\[(?:\\\\.|[^\\]\\\\\\n])*+]|[^/\\\\\\[\\n])++/[a-z]*+");
-    private static final Set<String> BEFORE_A_VALUE =
-            Set.of("return", "typeof", "case", "in", "of", "instanceof", "new", "delete", "void", "throw", "await", "else");
+    private static final Set<String> BEFORE_A_VALUE = Set.of(
+            "return", "typeof", "case", "in", "of", "instanceof", "new", "delete", "void", "throw", "await", "else");
 
     private final JsonMapper json;
 
