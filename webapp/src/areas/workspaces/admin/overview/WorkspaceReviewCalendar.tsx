@@ -1,11 +1,5 @@
 import { cn } from "cn";
-import {
-	MessagesSquareIcon,
-	FlaskConicalIcon,
-	MessageCircleIcon,
-	PenLineIcon,
-	ArrowRightIcon,
-} from "lucide-react";
+import { MessagesSquareIcon, FlaskConicalIcon, MessageCircleIcon, PenLineIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type {
 	MentoringActivity,
@@ -46,6 +40,7 @@ import { durationText } from "@/lib/dates";
 import { isKnownItemKind, itemKindNoun, itemKindIcon } from "@/lib/item-kinds";
 import { exactCount, sumText } from "@/lib/small-counts";
 import { ActivityRow, type Timeline } from "./ActivityRow";
+import { runSlots } from "./run-outcomes";
 import type { WorkspaceReviewActivityProps } from "./WorkspaceReviewActivity";
 
 type CalendarProps = Pick<ReviewPipelineProps, "previous" | "previousName" | "scope" | "stages"> &
@@ -305,11 +300,13 @@ function Places({
 					return null;
 				}
 				const Icon = FEEDBACK_LOCATION_DEFS[location].icon;
+				const destination =
+					location === "PRACTICE_PAGES" && n === 1 ? "Practice page" : labels[location];
 				return (
 					<li key={location}>
 						<InlineLink
 							tone="action"
-							aria-label={`${n} ${labels[location]} ${where.toLowerCase()}`}
+							aria-label={`${n} ${destination} ${where.toLowerCase()}`}
 							render={
 								<ReviewListLink
 									workspaceSlug={workspaceSlug}
@@ -325,7 +322,7 @@ function Places({
 							}
 						>
 							<Icon aria-hidden className="size-3.5" />
-							{n} {location === "PRACTICE_PAGES" && n === 1 ? "Practice page" : labels[location]}
+							{n} {destination}
 						</InlineLink>
 					</li>
 				);
@@ -411,33 +408,6 @@ function Practices({
 }
 
 const countRuns = (days: WorkspaceRunDay[]) => days.reduce((n, day) => n + day.amount, 0);
-function runSlots(rows: WorkspaceRunDay[], replies = false): OutcomeSlot[] {
-	const completed = countRuns(rows.filter((day) => day.outcome === "COMPLETED"));
-	const answer = completed === 1 ? "answer" : "answers";
-	const defs = [
-		["QUEUED", statuses.QUEUED, "waiting"],
-		["LEASED", statuses.RUNNING, "running"],
-		["COMPLETED", statuses.COMPLETE, replies ? answer : "completed"],
-		[
-			"HANDED_OFF",
-			{ ...statuses.PARTIAL, icon: ArrowRightIcon, badgeVariant: "secondary" },
-			"continued in another run",
-		],
-		["CANCELLED", statuses.CANCELLED, "cancelled"],
-		["FAILED", statuses.FAILED, "failed"],
-		["ATTEMPTS_EXHAUSTED", statuses.FAILED, "failed after retries"],
-		["NOT_STARTED", statuses.FAILED, "waited too long"],
-		["DEADLINE", statuses.FAILED, "timed out"],
-		["AUTHORITY_CHANGED", statuses.CANCELLED, "stopped after access changed"],
-	] as const;
-	return defs.map(([key, def, word]) => ({
-		key: key === "LEASED" ? "RUNNING" : key,
-		def,
-		label: word,
-		count: countRuns(rows.filter((day) => (day.outcome ?? day.state) === key)),
-	}));
-}
-
 function runDays(timeline: Timeline, rows: WorkspaceRunDay[], mentor: boolean) {
 	return timeline.buckets.map(({ start }) => {
 		const { from, to } = utcBucketWindow(start, timeline.bucket, timeline);
@@ -445,10 +415,13 @@ function runDays(timeline: Timeline, rows: WorkspaceRunDay[], mentor: boolean) {
 		const slots = runSlots(runs).filter((s) => s.count > 0);
 		const feedback = countRuns(runs.filter((r) => r.operation === "FEEDBACK"));
 		const count = countRuns(runs);
-		const kinds =
-			mentor && count > 0
-				? [`${feedback} for feedback`, `${count - feedback} in conversations`]
-				: [];
+		const kinds: string[] = [];
+		if (mentor && feedback > 0) {
+			kinds.push(`${feedback} for feedback`);
+		}
+		if (mentor && count > feedback) {
+			kinds.push(`${count - feedback} in conversations`);
+		}
 		return {
 			start: start.getTime(),
 			count,

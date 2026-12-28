@@ -176,6 +176,8 @@ export const FirstReview = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Now" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Activity" })).toBeVisible();
+		await expect(canvas.queryByRole("slider", { name: "Date for run time" })).toBeNull();
+		await expect(canvas.getByText("Median review wait 3 s")).toBeVisible();
 	},
 });
 /** Setup is complete. There is history, but no work in progress. */

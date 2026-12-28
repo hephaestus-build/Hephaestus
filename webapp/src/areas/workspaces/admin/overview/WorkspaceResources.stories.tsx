@@ -95,5 +95,6 @@ export const Trends = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("slider", { name: "Date for ai spend" })).toHaveValue("6");
 		await expect(canvas.getByRole("slider", { name: "Date for run time" })).toHaveValue("6");
+		await expect(canvas.getByText("Median review wait 3 s")).toBeVisible();
 	},
 });

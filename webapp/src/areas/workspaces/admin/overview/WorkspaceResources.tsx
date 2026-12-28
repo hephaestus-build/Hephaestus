@@ -24,6 +24,7 @@ import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
 import { ActivityRow, byDate, type Timeline } from "./ActivityRow";
 import { groupsOf } from "./resource-groups";
+import { runStopLabel } from "./run-outcomes";
 
 export type UsageState = PanelState<{ usage: PeriodUsage }>;
 
@@ -100,7 +101,7 @@ export function WorkspaceResources({
 	const measured = timing.status === "ready" && !timing.stale ? timing.timing : undefined;
 	return (
 		<section aria-label="Resources" className="@container">
-			<div className="flex items-center justify-between">
+			<div className="mb-3 flex items-center justify-between">
 				<h3 className="font-semibold">Resources</h3>
 				{workspaceSlug !== undefined && (
 					<InlineLink
@@ -169,7 +170,7 @@ export function WorkspaceResources({
 								? { current: elapsed(days), prior: priorTime, period: previousName }
 								: undefined
 						}
-						timeline={timeline}
+						timeline={measuredTime === "—" ? undefined : timeline}
 						rows={
 							timeline &&
 							activity &&
@@ -187,19 +188,14 @@ export function WorkspaceResources({
 									Total wait <strong>{seconds(days, "waiting")}</strong>
 								</span>
 							)}
-							{measured && (
-								<p className="w-full text-xs text-muted-foreground">
-									Median review time ·{" "}
-									{measured.queue.medianSeconds == null
-										? "—"
-										: durationText(measured.queue.medianSeconds)}{" "}
-									waiting ·{" "}
-									{measured.model.medianSeconds == null
-										? "—"
-										: durationText(measured.model.medianSeconds)}{" "}
-									running the model
-								</p>
-							)}
+							<div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground empty:hidden">
+								{measured?.queue.medianSeconds != null && (
+									<span>Median review wait {durationText(measured.queue.medianSeconds)}</span>
+								)}
+								{measured?.model.medianSeconds != null && (
+									<span>Median model time {durationText(measured.model.medianSeconds)}</span>
+								)}
+							</div>
 						</section>
 					</ActivityRow>
 				)}
@@ -277,8 +273,7 @@ export function WorkspaceResources({
 											groupsOf(failed, (row) => row.outcome),
 											([reason, items]) => (
 												<p key={reason}>
-													{sum(items, (row) => row.amount)} ·{" "}
-													{reason?.replaceAll("_", " ").toLowerCase()}
+													{sum(items, (row) => row.amount)} · {runStopLabel(reason)}
 												</p>
 											),
 										)}

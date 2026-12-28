@@ -1,18 +1,13 @@
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
-import { Measured, Empty as EmptyUsage } from "./WorkspaceResources.stories";
-
+import { quietPracticeReviewOverview } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { withStandardPage } from "@/stories/decorators";
-
-import {
-	deliveredByLocationCounts,
-	practiceReviewOverview,
-	quietPracticeReviewOverview,
-	practiceReviewTiming,
-	reviewOverviewScope,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { activityPeriod } from "./overview-activity-fixtures";
+import { Empty as EmptyUsage } from "./WorkspaceResources.stories";
 import { WorkspaceReviewActivity } from "./WorkspaceReviewActivity";
 
+const period = activityPeriod("busy", "30d");
+const previous = activityPeriod("busy", "30d", true);
 const meta = preview.meta({
 	component: WorkspaceReviewActivity,
 	decorators: [withStandardPage],
@@ -20,34 +15,16 @@ const meta = preview.meta({
 		workspaceSlug: "acme",
 		range: "30d",
 		onRangeChange: fn(),
-		scope: { ...reviewOverviewScope, utcDates: true, liveOnly: true },
-		overview: { status: "ready", overview: practiceReviewOverview, stale: false },
-		previous: { status: "none" },
-		locations: { status: "ready", counts: deliveredByLocationCounts },
-		usage: Measured.composed.args.usage,
-		mentoring: {
-			status: "ready",
-			activity: {
-				asOf: practiceReviewOverview.to,
-				active: [],
-				turns: 21,
-				knownParticipants: 6,
-				days: [
-					{
-						day: practiceReviewOverview.from,
-						operation: "TURN",
-						state: "ENDED",
-						outcome: "COMPLETED",
-						amount: 21,
-						elapsed: 132,
-						waiting: 10,
-						response: 142,
-						retried: 0,
-					},
-				],
-			},
-		},
-		timing: { status: "ready", timing: practiceReviewTiming, stale: false },
+		scope: period.scope,
+		overview: { status: "ready", overview: period.overview, stale: false },
+		previous: { status: "ready", period: { overview: previous.overview } },
+		previousActivity: previous.activity,
+		previousUsage: previous.usage,
+		locations: period.locations,
+		withheldLocations: period.withheldLocations,
+		usage: { status: "ready", usage: period.usage },
+		mentoring: { status: "ready", activity: period.activity },
+		timing: { status: "ready", timing: period.timing, stale: false },
 	},
 });
 
@@ -71,9 +48,9 @@ export const InspectActivity = meta.story({
 		await expect(day.get("liveOnly")).toBe("true");
 		await expect(results).toHaveAttribute("href", href);
 		await userEvent.tab();
-		const practice = canvas.getByRole<HTMLAnchorElement>("link", { name: /^11 not met/u });
+		const practice = canvas.getByRole<HTMLAnchorElement>("link", { name: /^12 not met/u });
 		const filters = new URL(practice.href).searchParams;
-		await expect(filters.get("practiceSlug")).toContain("errors-carry-context");
+		await expect(filters.get("practiceSlug")).toContain("the-change-explains-itself");
 		await expect(filters.get("outcome")).toContain("NOT_MET");
 	},
 });
@@ -84,7 +61,7 @@ export const Empty = meta.story({
 		mentoring: {
 			status: "ready",
 			activity: {
-				asOf: practiceReviewOverview.to,
+				asOf: period.overview.to,
 				days: [],
 				active: [],
 				turns: 0,
@@ -104,9 +81,9 @@ export const StopReasons = meta.story({
 			status: "ready",
 			stale: false,
 			overview: {
-				...practiceReviewOverview,
-				failedReviews: { EXECUTION_FAILED: 3 },
-				withheldFeedback: { NOTHING_NEW: 2, COMPOSER_WITHHELD: 1, REJECTED: 1 },
+				...period.overview,
+				failedReviews: { EXECUTION_FAILED: 2 },
+				withheldFeedback: { NOTHING_NEW: 1, COMPOSER_WITHHELD: 1 },
 			},
 		},
 	},
@@ -126,11 +103,18 @@ export const Loading = meta.story({
 export const DocumentsOnly = meta.story({
 	args: {
 		feedbackSupported: false,
+		mentoring: {
+			status: "ready",
+			activity: {
+				...period.activity,
+				days: period.activity.days.filter((d) => d.operation !== "FEEDBACK"),
+			},
+		},
 		timing: {
 			status: "ready",
 			stale: false,
 			timing: {
-				...practiceReviewTiming,
+				...period.timing,
 				total: { count: 0, medianSeconds: null, p90Seconds: null },
 				totalShares: null,
 				totalSharesUnavailable: "NO_MEASURED_TIME",
@@ -169,11 +153,28 @@ export const DestinationsUnavailable = meta.story({
 export const BeforeFirstReview = meta.story({
 	args: {
 		range: "all",
+		timing: {
+			status: "ready",
+			timing: {
+				...period.timing,
+				queue: { count: 0, medianSeconds: null, p90Seconds: null },
+				model: { count: 0, medianSeconds: null, p90Seconds: null },
+			},
+			stale: false,
+		},
+		mentoring: {
+			status: "ready",
+			activity: {
+				...period.activity,
+				days: period.activity.days.filter((d) => d.operation === "TURN"),
+			},
+		},
+		usage: EmptyUsage.composed.args.usage,
 		scope: { liveOnly: true },
 		overview: {
 			status: "ready",
 			stale: false,
-			overview: { ...quietPracticeReviewOverview, from: practiceReviewOverview.to, buckets: [] },
+			overview: { ...quietPracticeReviewOverview, from: period.overview.to, buckets: [] },
 		},
 	},
 	play: async ({ canvas, userEvent }) => {

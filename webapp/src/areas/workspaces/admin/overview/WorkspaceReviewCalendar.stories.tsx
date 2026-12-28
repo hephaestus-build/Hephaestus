@@ -3,15 +3,12 @@ import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
-import {
-	practiceReviewOverview,
-	readyReviewOverview,
-	reviewOverviewScope,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { readyReviewOverview } from "@/areas/reviews/admin/practice-reviews/fixtures";
 
 import { activityPeriod } from "./overview-activity-fixtures";
 import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
+const period = activityPeriod("busy", "30d");
 const meta = preview.meta({
 	component: WorkspaceReviewCalendar,
 	decorators: [withStandardPage],
@@ -19,7 +16,7 @@ const meta = preview.meta({
 		state: { status: "loading" },
 		previous: { status: "none" },
 		previousName: "the previous 30 days",
-		scope: reviewOverviewScope,
+		scope: period.scope,
 		workspaceSlug: "acme",
 	},
 });
@@ -35,30 +32,29 @@ export const Loading = meta.story({
 
 /** Each outcome links to the rows it counts. A correction does not change the stored outcome. */
 export const ReviewOutcomes = meta.story({
-	args: { state: readyReviewOverview(practiceReviewOverview) },
+	args: { state: readyReviewOverview({ ...period.overview, resultsMarkedIncorrect: 1 }) },
 	play: async ({ canvas }) => {
 		for (const word of ["waiting", "running", "completed", "partial", "failed", "cancelled"]) {
 			await expect(
 				canvas.getByRole("link", { name: new RegExp(String.raw`^\d+ ${word}$`, "u") }),
 			).toHaveAttribute("href", expect.stringContaining("status="));
 		}
-		await expect(canvas.getByRole("link", { name: /could not determine/u })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /^\d+ could not determine$/u })).toHaveAttribute(
 			"href",
 			expect.stringContaining("COULD_NOT_DETERMINE"),
 		);
 	},
 });
 export const GitLab = meta.story({
-	args: { state: readyReviewOverview(), provider: "GITLAB" },
+	args: { state: readyReviewOverview(period.overview), provider: "GITLAB" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "39 merge requests" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "27 merge requests" })).toHaveAttribute(
 			"href",
 			expect.stringContaining("itemKind=scm.pull_request"),
 		);
 	},
 });
 
-const period = activityPeriod("busy", "30d");
 /** Each bar opens its UTC day. The period heading keeps its own link. */
 export const DailyBreakdown = meta.story({
 	args: { state: readyReviewOverview(period.overview), scope: period.scope },
