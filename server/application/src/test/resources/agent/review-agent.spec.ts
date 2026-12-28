@@ -376,13 +376,18 @@ void test("a busy gateway pool waits beyond the provider outage window", async (
 	assert.ok(busy > 1);
 });
 
-void test("a transport retry presents the same claim and stops if the gateway ended it", async (t) => {
+void test("a retry keeps its claim and distinguishes the agent limit from the end of the attempt", async (t) => {
+	let limited = false;
 	let fetched = 0;
 	const gateway = createServer((request, response) => {
 		fetched += 1;
 		assert.equal(request.headers["x-agent-step"], fixture.call);
 		assert.equal(request.headers.authorization, "Bearer test-token");
-		response.writeHead(409, { "Hephaestus-Proxy-Refusal": "ATTEMPT_ENDED" }).end();
+		response
+			.writeHead(limited ? 403 : 409, {
+				"Hephaestus-Proxy-Refusal": limited ? "AGENT_LIMIT" : "ATTEMPT_ENDED",
+			})
+			.end();
 	});
 	gateway.listen(0, "127.0.0.1");
 	await once(gateway, "listening");
@@ -408,6 +413,11 @@ void test("a transport retry presents the same claim and stops if the gateway en
 	await assert.rejects(run({ ...fixture, maxModelCalls: 1 }), AttemptEndedError);
 	assert.equal(calls, 2);
 	assert.equal(fetched, 1);
+	limited = true;
+	await assert.rejects(run({ ...fixture, maxModelCalls: 1 }), {
+		cause: { reason: "LIMIT", message: "The agent reached its model call limit without an answer" },
+	});
+	assert.equal(fetched, 2);
 });
 
 void test("names, card titles and tool text stay in captured material", async (t) => {

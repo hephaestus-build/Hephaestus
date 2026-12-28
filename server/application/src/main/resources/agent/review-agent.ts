@@ -15,7 +15,12 @@ import {
 import { z } from "zod";
 import type { RunContext } from "./driver.ts";
 import { outsideWorkspace } from "./pi-agent-sandbox.ts";
-import { type ModelClock, type ModelStream, providerCalls } from "./pi-model-call.ts";
+import {
+	AgentRunError,
+	type ModelClock,
+	type ModelStream,
+	providerCalls,
+} from "./pi-model-call.ts";
 import {
 	loadProviderConfig,
 	type ProviderConfig,
@@ -31,7 +36,6 @@ import {
 	AttemptEndedError,
 	AwayError,
 	type AgentTask,
-	type Failure,
 	type RunAgent,
 } from "./work/practice-scripts/host/contract.ts";
 
@@ -46,13 +50,6 @@ function lastText(content: AssistantMessage["content"]) {
 
 function jsonForJournal(value: unknown): Json {
 	return z.json().safeParse(value).data ?? null;
-}
-
-class AgentRunError extends Error {
-	override name = "AgentRunError";
-	constructor(message: string, reason: Failure["reason"] = "MODEL_FAILED") {
-		super(message, { cause: { reason, message } satisfies Failure });
-	}
 }
 
 interface AgentOptions {
@@ -258,7 +255,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 		session.agent.streamFunction = async (requestModel, context, request) => {
 			signal.throwIfAborted();
 			if (calls >= task.maxModelCalls) {
-				stopped = new AgentRunError("The agent reached its model call limit without an answer");
+				stopped = AgentRunError.limit();
 				throw stopped;
 			}
 			calls += 1;
