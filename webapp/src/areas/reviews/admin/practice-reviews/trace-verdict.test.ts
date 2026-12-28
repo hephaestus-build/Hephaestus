@@ -69,7 +69,7 @@ describe("traceVerdict on a review", () => {
 			end: { kind: "delivered", reason: "it was delivered on GitHub" },
 		});
 		expect(verdictOf("many-feedback").sentence).toBe(
-			"This review completed after 9 min. Delivery was recorded for 10 of 10 listed pieces of feedback. The listed feedback was intended for delivery on GitHub and on the practice page.",
+			"This review completed after 9 min. Delivery was recorded for 10 of 10 listed pieces of feedback. The listed feedback was intended for delivery on GitHub and in Hephaestus.",
 		);
 	});
 
