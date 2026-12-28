@@ -936,8 +936,58 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldRefuseOptedOutDeveloperWhenTheNativeAccountChoiceChanges() {
+        var result = resultWithStateFilter("state", "open");
+        supportOnWorkFeedback(result);
+        bind(piece, result);
+        when(authorization.permitsAll(
+                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(result.getId()));
+        assertThat(gate.evaluate(piece, FeedbackCheckStage.EGRESS).allowed()).isTrue();
+        var token = "mock-jwt-member-" + developerId;
+        webTestClient
+                .get()
+                .uri("/user/home/activity")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.hasNew")
+                .isEqualTo(true);
+
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", developerId);
         assertThat(gate.evaluate(piece, FeedbackCheckStage.EGRESS).reason()).isEqualTo(FeedbackStopReason.NO_AI);
+        webTestClient
+                .get()
+                .uri("/user/home/activity")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.hasNew")
+                .isEqualTo(false);
+        webTestClient
+                .get()
+                .uri("/user/home/feedback")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.page.content")
+                .isEmpty();
+        webTestClient
+                .post()
+                .uri("/workspaces/{slug}/practices/feedback/practice-page/seen", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(token))
+                .bodyValue(Map.of("ids", List.of(piece.getId())))
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+        var stored = feedback.findById(piece.getId()).orElseThrow();
+        assertThat(stored.getSeenAt()).isNull();
+        assertThat(stored.getDeliveredAt()).isNull();
     }
 
     @Test
