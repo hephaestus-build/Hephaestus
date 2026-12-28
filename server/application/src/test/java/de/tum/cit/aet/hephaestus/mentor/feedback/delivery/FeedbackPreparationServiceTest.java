@@ -167,7 +167,7 @@ class FeedbackPreparationServiceTest {
         long versionId = 8;
         // The practice is about the reviewer by now. The version that the result was checked with decides.
         var later = PracticeContractFixtures.version(9, 2, "Later title", "REVIEWER");
-        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)));
+        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)));
         when(practices.versions(1, Set.of(versionId)))
                 .thenReturn(Map.of(versionId, PracticeContractFixtures.version(versionId, 1, "Tests", "AUTHOR")));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId)))

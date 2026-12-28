@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -9,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class TeamAiReviewCheckService implements TeamAiReviewCheck {
     private final ReviewRepository reviews;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final ItemIndexService items;
     private final TeamAiPermission permission;
 
@@ -43,18 +43,16 @@ class TeamAiReviewCheckService implements TeamAiReviewCheck {
                     .map(ReviewRepository.TeamWorkShape::getVersionId)
                     .filter(Objects::nonNull)
                     .collect(Collectors.toUnmodifiableSet());
-            var scanned = practices.scannedKinds(workspaceId, pins);
+            var scanned = practices.versions(workspaceId, pins);
             // A pin that the workspace does not hold cannot be checked, so the check refuses.
             if (scanned.size() != pins.size()) return false;
-            if (scanned.values().stream().anyMatch(TeamAiReviewCheckService::scansTeamItems)) {
+            if (scanned.values().stream()
+                    .map(VersionFacts::scannedKind)
+                    .anyMatch(kind -> kind != null && kind.startsWith(ItemKind.TEAM_WORK_PREFIX))) {
                 return permission.permitsTeamWork(workspaceId);
             }
         }
         return !isSubmittedItem(workspaceId, shape.getItemId()) || permission.permitsTeamWork(workspaceId);
-    }
-
-    private static boolean scansTeamItems(Optional<String> kind) {
-        return kind.filter(name -> name.startsWith(ItemKind.TEAM_WORK_PREFIX)).isPresent();
     }
 
     private boolean isSubmittedItem(long workspaceId, long itemId) {

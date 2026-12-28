@@ -133,19 +133,10 @@ export default defineMain({
 			"@tanstack/react-router-devtools",
 		];
 		const { graph, parts } = componentIndex(shared.titles);
-		// Stories render the form contract; the production runtime check exercises Monaco itself.
 		return mergeConfig(viteConfig, {
 			define: {
 				__STORY_IMPORTS__: JSON.stringify(graph),
 				__PRIMITIVE_PARTS__: JSON.stringify(parts),
-			},
-			resolve: {
-				alias: [
-					{
-						find: /^@\/areas\/practices\/admin\/practice-editor\/CodeEditor$/u,
-						replacement: path.resolve(import.meta.dirname, "../src/test/code-editor.mock.tsx"),
-					},
-				],
 			},
 		});
 	},

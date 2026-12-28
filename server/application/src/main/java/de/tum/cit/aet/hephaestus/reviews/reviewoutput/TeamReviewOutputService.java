@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
@@ -53,8 +53,8 @@ public class TeamReviewOutputService {
     private final ResultRepository results;
     private final ReviewResultQueryService presentation;
     private final ReviewContentStates contentStates;
-    private final PracticeMeanings meanings;
-    private final PracticeVersions versions;
+    private final Practices versions;
+    private final ReviewDigests digests;
 
     /**
      * One page of the review's observations, newest first. Once the reviewed version ended, or while a restriction
@@ -152,7 +152,7 @@ public class TeamReviewOutputService {
         if (current.isEmpty()) return notComparable;
         Map<UUID, UUID> comparablePrior = new HashMap<>();
         var currentResults = results.findByWorkspaceIdAndIdIn(workspaceId, current);
-        var keys = meanings.keys(
+        var keys = versions.meanings(
                 workspaceId, currentResults.stream().map(Result::getPracticeId).collect(Collectors.toSet()));
         for (var result : currentResults) {
             var version = result.getPracticeVersionId();
@@ -171,7 +171,7 @@ public class TeamReviewOutputService {
         var problems = presentation.memberProblems(
                 workspaceId,
                 changes.stream().map(TeamReviewOutputService::problemOf).collect(Collectors.toUnmodifiableSet()));
-        var sameCheck = versions.sameQuestion(
+        var sameCheck = digests.sameQuestion(
                 workspaceId,
                 changes.stream()
                         .filter(change -> ProblemBaselineState.ABSENT.name().equals(change.getComparison()))

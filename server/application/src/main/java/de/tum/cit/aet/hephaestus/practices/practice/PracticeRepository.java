@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -12,6 +13,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Each query here names the state, or has {@code WithDrafts} in its name and includes drafts, so a draft never reaches
@@ -47,6 +49,14 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         """)
     List<Practice> findByWorkspaceIdAndIdIn(Long workspaceId, Collection<Long> ids);
 
+    @EntityGraph(attributePaths = {"group", "currentVersion"})
+    @Query("""
+        SELECT p FROM Practice p WHERE p.workspaceId = :workspaceId
+        AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
+        ORDER BY p.slug
+        """)
+    List<Practice> findInUseBySlug(long workspaceId);
+
     @EntityGraph(attributePaths = {"currentVersion"})
     List<Practice> findWithDraftsByWorkspaceIdOrderBySlugAsc(Long workspaceId);
 
@@ -69,6 +79,24 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     Optional<Practice> findWithDraftsByWorkspaceIdAndSlug(Long workspaceId, String slug);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$ContentRow(
+            p.id, v.id, v.number, p.slug, p.kind, v.definition, v.reviewDigest, v.meaningKey)
+        FROM PracticeVersion v JOIN v.practice p
+        WHERE v.workspaceId = :workspaceId AND p.workspaceId = :workspaceId AND v.id IN :ids
+        """)
+    List<ContentRow> findContentsWithDrafts(long workspaceId, Collection<Long> ids);
+
+    record ContentRow(
+            long practiceId,
+            long versionId,
+            int number,
+            String slug,
+            ItemKind itemKind,
+            JsonNode definition,
+            String reviewDigest,
+            long meaningKey) {}
 
     // PostgreSQL gives an updated version a new xmin, also when a dismissed proposal returns to the list.
     @Query(value = """
@@ -93,6 +121,20 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         FROM Practice p WHERE p.workspaceId = :workspaceId AND p.group.id IN :ids ORDER BY p.id
         """)
     List<Member> membersWithDrafts(long workspaceId, Collection<Long> ids);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$WithCurrentMeaning(v, p, cv.meaningKey)
+        FROM PracticeVersion v JOIN v.practice p
+        LEFT JOIN p.currentVersion cv ON cv.workspaceId = :workspaceId AND cv.practice.id = p.id
+        WHERE v.workspaceId = :workspaceId AND p.workspaceId = :workspaceId AND v.id IN :ids
+        ORDER BY p.slug, v.name, v.id
+        """)
+    List<WithCurrentMeaning> versionsWithDraftsAndCurrentMeaning(long workspaceId, Collection<Long> ids);
+
+    record WithCurrentMeaning(
+            PracticeVersion version,
+            Practice practice,
+            @Nullable Long currentMeaningKey) {}
 
     record AssignmentLabel(long id, String slug) {}
 

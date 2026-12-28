@@ -457,8 +457,8 @@ It also checks that every package survives both format conversions.
 Then the release workflow attaches the SPDX predicate as a Cosign attestation and verifies image signatures and build provenance.
 SBOMs, reports, policy, checksums, and `manifest.json` become release assets.
 
-Evidence capture processes two subjects at a time and waits for both before starting the next pair.
-A failed capture blocks the bundle after its in-flight peer finishes. Trivy uses its
+Evidence capture starts a new subject when a slot is free, with up to three subjects in flight.
+After a capture fails, the generator waits for the running captures and reports each failure. Trivy uses its
 [memory scan cache](https://trivy.dev/latest/docs/configuration/cache/) because the filesystem cache
 locks out concurrent processes.
 

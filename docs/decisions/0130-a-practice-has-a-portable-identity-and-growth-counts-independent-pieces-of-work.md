@@ -120,4 +120,4 @@ The reason is learner agency: the person decides how much help to take, and the 
 ## Update — 2026-12-28: Remove comparability classes and growth points
 
 Practice versions no longer store portable identities or comparability classes. The growth point table had no production writer and is removed.
-Catalog adoption and updates still use the catalog slug. The privacy journal still recognizes its growth deletion fact during recovery.
+Catalog adoption and updates still use the catalog slug.

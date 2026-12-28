@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import static de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures.currentPins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
@@ -50,16 +50,13 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     WorkflowVersionService packages;
 
     @Autowired
-    PracticeVersions contract;
+    Practices contract;
 
     @Autowired
     PracticeWorkflows workflows;
 
     @Autowired
     StoredWorkflows stored;
-
-    @Autowired
-    PracticeMeanings meanings;
 
     @Autowired
     ReviewDigests reviewDigests;
@@ -121,14 +118,14 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long otherKey = id(named(practice, corrected, "verify"));
 
         var all = Set.of(none, old, now, same, otherKey);
-        assertThat(meanings.withCurrentMeaning(workspace, all)).containsExactly(otherKey);
+        assertThat(currentPins(contract, workspace, all)).containsExactly(otherKey);
         long again = id(named(practice, corrected, "names-issue"));
-        assertThat(meanings.withCurrentMeaning(workspace, Set.of(none, old, now, same, otherKey, again)))
+        assertThat(currentPins(contract, workspace, Set.of(none, old, now, same, otherKey, again)))
                 .as("the package that was in use last with this check")
                 .containsExactlyInAnyOrder(now, same, again);
         assertThat(reviewDigests.withSameDigest(workspace, now)).containsExactlyInAnyOrder(now, same, again);
         assertThat(reviewDigests.withSameDigest(workspace, none)).containsExactly(none);
-        assertThat(contract.sameQuestion(workspace, all))
+        assertThat(reviewDigests.sameQuestion(workspace, all))
                 .isEqualTo(Map.of(
                         none, Set.of(none),
                         old, Set.of(old),
