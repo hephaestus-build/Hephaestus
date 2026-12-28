@@ -544,7 +544,7 @@ public class EvidenceCaptures {
 
     /**
      * Adds the writers of earlier attempts' copies to the receipt of the capture that a seal reads its results under. A
-     * sealed review can hold practices that earlier attempts staged, with quotes from their own captures, and every later
+     * sealed review can hold practices that earlier attempts saved, with quotes from their own captures, and every later
      * call asks this one receipt, which {@link EvidenceReceipts#writers} reads. The caller holds copy admission.
      */
     public void adoptWriters(UUID jobId, long workspaceId, int sealedAttempt) {

@@ -447,6 +447,30 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         assertThat(b.folder(next)).doesNotExist();
     }
 
+    @Test
+    void shouldKeepTheWriterOfTheFirstCaptureOnTheReceiptThatEndsTheRestartedReview() throws Exception {
+        var job = runningJob("writers-after-restart");
+        var first = new Server(temporary.resolve("a"), job);
+        var original = person("first-author");
+        first.captureKept(job, () -> first.recorder.recordWriter(original)).close();
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        var second = new Server(temporary.resolve("b"), next);
+        var later = person("second-author");
+        second.captureKept(next, () -> second.recorder.recordWriter(later)).close();
+        var current = jobs.findById(job.getId()).orElseThrow();
+        assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
+                .contains(later)
+                .doesNotContain(original);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            second.receipts.holdCopyAdmission();
+            second.receipts.adoptWriters(new AdmissionIdentity(
+                    current.getId(), current.getWorkspaceId(), current.getAttempt(), current.getRunId()));
+        });
+        assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
+                .contains(original, later);
+    }
+
     /** The files go after the attempt built its folder from them and before it takes the copy over. */
     @Test
     void shouldCaptureAgainWhenTheRecordedFilesWentBeforeTheAttemptTookTheCopyOver() throws Exception {
