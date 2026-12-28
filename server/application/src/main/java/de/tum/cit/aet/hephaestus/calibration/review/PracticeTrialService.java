@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -77,10 +78,8 @@ public class PracticeTrialService {
     private final SavedCases cases;
     private final ReviewRuntimeQuery runtime;
 
-    public record PracticeTests(List<PracticeTestSummaryDTO> content, boolean hasNext) {}
-
     @Transactional(readOnly = true)
-    public PracticeTests history(long workspaceId, long practiceId, long accountId, int page) {
+    public OffsetPageDTO<PracticeTestSummaryDTO> history(long workspaceId, long practiceId, long accountId, int page) {
         if (!practices.practices(workspaceId, Set.of(practiceId)).containsKey(practiceId))
             throw new EntityNotFoundException("Practice", Long.toString(practiceId));
         var rows = trials.history(workspaceId, practiceId, PageRequest.of(page, 25));
@@ -103,7 +102,8 @@ public class PracticeTrialService {
                             Objects.equals(row.requestedById(), accountId) ? row.reviewId() : null);
                 })
                 .toList();
-        return new PracticeTests(summaries, rows.hasNext());
+        return new OffsetPageDTO<>(
+                summaries, rows.getNumber(), rows.getSize(), rows.getTotalElements(), rows.getTotalPages());
     }
 
     /** Capture the requested work under the same authority as a trial, without running a check. */

@@ -27,6 +27,7 @@ const KIND: Readonly<Record<string, string>> = {
 	nameWithOwner: "project",
 	parentEntryId: "entry",
 	planId: "plan",
+	practiceId: "practiceId",
 	practiceIds: "practiceId",
 	practiceSlug: "practice",
 	practiceVersionId: "practiceVersion",
