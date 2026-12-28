@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -88,9 +87,10 @@ public class PracticePageWords {
 
     private static FeedbackMode mode(PresentPractice practice, FeedbackMode workspaceMode) {
         return switch (practice.feedbackMode()) {
-            case PracticeFeedbackMode.NotDecided ignored -> FeedbackMode.OFF;
-            case PracticeFeedbackMode.FollowsWorkspace ignored -> workspaceMode;
-            case PracticeFeedbackMode.Own own -> own.mode();
+            case NOT_DECIDED, OFF -> FeedbackMode.OFF;
+            case FOLLOWS_WORKSPACE -> workspaceMode;
+            case ON_REQUEST -> FeedbackMode.ON_REQUEST;
+            case AUTOMATIC -> FeedbackMode.AUTOMATIC;
         };
     }
 

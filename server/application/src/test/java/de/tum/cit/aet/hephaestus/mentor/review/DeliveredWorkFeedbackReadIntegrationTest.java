@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -56,7 +56,7 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     private DeliveredWorkFeedbackRepository ledger;
 
     @Autowired
-    private Practices practices;
+    private FeedbackPractices practices;
 
     @Autowired
     private PracticeVersionService versions;

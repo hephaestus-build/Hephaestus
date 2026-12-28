@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
@@ -64,11 +65,8 @@ class PracticePageWordsTest {
         var result = result(8);
         var practices = mock(Practices.class);
         var present = PracticeContractFixtures.version(9, 2, "Later title", "AUTHOR");
-        PracticeFeedbackMode feedbackMode = switch (chosen) {
-            case null -> new PracticeFeedbackMode.FollowsWorkspace();
-            case "NOT_DECIDED" -> new PracticeFeedbackMode.NotDecided();
-            default -> new PracticeFeedbackMode.Own(FeedbackMode.valueOf(chosen));
-        };
+        var feedbackMode =
+                chosen == null ? PracticeFeedbackMode.FOLLOWS_WORKSPACE : PracticeFeedbackMode.valueOf(chosen);
         var practice = new PresentPractice(
                 5,
                 present.practiceSlug(),
@@ -125,6 +123,7 @@ class PracticePageWordsTest {
                 mock(ResultFactsQuery.class),
                 mock(PageResults.class),
                 practices,
+                mock(FeedbackPractices.class),
                 mock(ResultVisibilityPolicy.class),
                 mock(FeedbackViews.class));
     }

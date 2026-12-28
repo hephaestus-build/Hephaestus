@@ -144,7 +144,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactlyInAnyOrder(now, same, again);
         assertThat(reviewDigests.withSameDigest(workspace, now)).containsExactlyInAnyOrder(now, same, again);
         assertThat(reviewDigests.withSameDigest(workspace, none)).containsExactly(none);
-        assertThat(contract.sameQuestion(workspace, all))
+        assertThat(reviewDigests.sameQuestion(workspace, all))
                 .isEqualTo(Map.of(
                         none, Set.of(none),
                         old, Set.of(old),

@@ -89,7 +89,7 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
                 state,
                 "scm.pull_request",
                 false,
-                new PracticeFeedbackMode.FollowsWorkspace(),
+                PracticeFeedbackMode.FOLLOWS_WORKSPACE,
                 null,
                 version);
     }

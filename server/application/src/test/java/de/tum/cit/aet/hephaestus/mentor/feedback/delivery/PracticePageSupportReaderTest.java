@@ -85,7 +85,7 @@ class PracticePageSupportReaderTest {
                 "ACTIVE",
                 "scm.pull_request",
                 false,
-                new PracticeFeedbackMode.FollowsWorkspace(),
+                PracticeFeedbackMode.FOLLOWS_WORKSPACE,
                 stoppedAt,
                 renamed);
         when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, resumed));

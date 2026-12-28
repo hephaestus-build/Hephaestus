@@ -55,8 +55,8 @@ public final class PracticeContractFixtures {
                 "scm.pull_request",
                 false,
                 feedbackMode == null
-                        ? new PracticeFeedbackMode.FollowsWorkspace()
-                        : new PracticeFeedbackMode.Own(feedbackMode),
+                        ? PracticeFeedbackMode.FOLLOWS_WORKSPACE
+                        : PracticeFeedbackMode.valueOf(feedbackMode.name()),
                 null,
                 current);
     }

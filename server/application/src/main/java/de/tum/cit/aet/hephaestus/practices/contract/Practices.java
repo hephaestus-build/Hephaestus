@@ -31,15 +31,4 @@ public interface Practices {
      * number. A version after which no other meaning key came into use is missing from the answer.
      */
     Map<VersionAt, Instant> questionChangedAt(long workspaceId, Set<VersionAt> versions);
-
-    /** The versions of each practice that ask the same question with the same workflow package. */
-    Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds);
-
-    FeedbackMode workspaceFeedbackMode(long workspaceId);
-
-    List<CatalogPractice> list(long workspaceId);
-
-    Map<Long, FeedbackContext> feedbackContext(long workspaceId, Set<Long> versionIds);
-
-    BundleMatch bundleMatches(long workspaceId, Set<Long> practiceIds, Set<Long> versionIds);
 }

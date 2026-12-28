@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackContext;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidanceRules;
@@ -30,7 +31,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class PracticeReadService {
+class PracticeReadService implements FeedbackPractices {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final PracticeVersionService definitions;
@@ -38,11 +39,13 @@ class PracticeReadService {
     private final ResearchPracticeRepository research;
     private final BundledStandards bundled;
 
+    @Override
     public FeedbackMode workspaceFeedbackMode(long workspaceId) {
         return defaults.forWorkspace(workspaceId).defaultFeedbackMode();
     }
 
     /** Practices visible in a conversation, in catalog order. */
+    @Override
     public List<CatalogPractice> list(long workspaceId) {
         var mode = defaults.rawDefaultFeedbackMode(workspaceId);
         return practices.findAllForCatalog(workspaceId).stream()
@@ -67,6 +70,7 @@ class PracticeReadService {
                 .toList();
     }
 
+    @Override
     public Map<Long, FeedbackContext> feedbackContext(long workspaceId, Set<Long> versionIds) {
         if (versionIds.isEmpty()) return Map.of();
         return versions.findWithPracticesAndDrafts(workspaceId, versionIds).stream()
@@ -112,6 +116,7 @@ class PracticeReadService {
         return Map.copyOf(required);
     }
 
+    @Override
     public BundleMatch bundleMatches(long workspaceId, Set<Long> practiceIds, Set<Long> versionIds) {
         var origins = research.practices(workspaceId, practiceIds.toArray(Long[]::new)).stream()
                 .map(row -> new BundleMatch.ResearchPractice(row.getId(), row.getCatalogSlug()))

@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
 import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchRows.ItemRow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
@@ -26,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Reads one workspace's research rows for the authorised participants from a single snapshot.
- * Reviews, the Mentor, Practices and Work each answer for their own rows inside this transaction, and Reviews and the
+ * Reviews, the Mentor, FeedbackPractices and Work each answer for their own rows inside this transaction, and Reviews and the
  * Mentor apply their audience rule and their redaction first. {@link ResearchDatasetAssembler} decides what of these
  * rows the file holds. The number of statements does not depend on the number of participants or reviews. The Mentor
  * reads its feedback in pages, with two statements for each page.
@@ -49,7 +49,7 @@ class ResearchDatasetReader {
     private final ResearchResults results;
     private final MentorFigures mentor;
     private final Reviews reviews;
-    private final Practices practices;
+    private final FeedbackPractices practices;
     private final WorkItems workItems;
 
     /**

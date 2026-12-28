@@ -8,6 +8,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
@@ -68,7 +69,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
             var read = statements.measure(() -> {
                 assertThat(page.practicesById(workspace, ids)).hasSize(ids.size());
                 assertThat(contract.versions(workspace, pins)).hasSize(pins.size());
-                assertThat(contract.feedbackContext(workspace, pins)).hasSize(pins.size());
+                assertThat(feedbackPractices.feedbackContext(workspace, pins)).hasSize(pins.size());
                 assertThat(contract.questionChangedAt(workspace, now(pins))).isEmpty();
                 return ids.size();
             });
@@ -92,6 +93,9 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     Practices contract;
+
+    @Autowired
+    FeedbackPractices feedbackPractices;
 
     @Autowired
     ReviewDigests reviewDigests;
@@ -402,7 +406,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(new PresentPractice.Group("contract-group", "Contract group", 3, null, null, null, true));
         assertThat(practice.inUse()).isTrue();
         assertThat(practice.kind()).isEqualTo(own.getKind().value());
-        assertThat(practice.feedbackMode()).isEqualTo(new PracticeFeedbackMode.Own(FeedbackMode.ON_REQUEST));
+        assertThat(practice.feedbackMode()).isEqualTo(PracticeFeedbackMode.ON_REQUEST);
         assertThat(practice.current().title()).isEqualTo("Present title");
         assertThat(practice.current()).isEqualTo(checked.get(latestId));
         var draftNow = Objects.requireNonNull(present.get(draftId));
@@ -410,7 +414,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(draftNow.state()).isEqualTo("DRAFT");
         assertThat(practice.state()).isEqualTo("ACTIVE");
         assertThat(draftNow.group()).isNull();
-        assertThat(draftNow.feedbackMode()).isEqualTo(new PracticeFeedbackMode.FollowsWorkspace());
+        assertThat(draftNow.feedbackMode()).isEqualTo(PracticeFeedbackMode.FOLLOWS_WORKSPACE);
         assertThat(checked).containsOnlyKeys(firstId, proposedId, latestId, draftVersionId);
         var before = Objects.requireNonNull(checked.get(firstId));
         assertThat(before.practiceId()).isEqualTo(id);

@@ -2,10 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
-import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
-import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackContext;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.MeaningKeys;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
@@ -18,7 +14,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeRes
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.QuestionChanges;
 import java.time.Instant;
 import java.util.Collections;
@@ -32,7 +27,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -45,10 +39,8 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
-    private final PracticeVersionService service;
     private final ReviewPracticeFilterRepository filters;
     private final JsonMapper mapper;
-    private final ObjectProvider<PracticeReadService> serverReads;
 
     @Override
     public Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds) {
@@ -121,31 +113,6 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
         return QuestionChanges.first(asked, versions.questionsOfOwners(workspaceId, versionIds));
     }
 
-    @Override
-    public FeedbackMode workspaceFeedbackMode(long workspaceId) {
-        return serverReads.getObject().workspaceFeedbackMode(workspaceId);
-    }
-
-    @Override
-    public List<CatalogPractice> list(long workspaceId) {
-        return serverReads.getObject().list(workspaceId);
-    }
-
-    @Override
-    public Map<Long, FeedbackContext> feedbackContext(long workspaceId, Set<Long> versionIds) {
-        return serverReads.getObject().feedbackContext(workspaceId, versionIds);
-    }
-
-    @Override
-    public BundleMatch bundleMatches(long workspaceId, Set<Long> practiceIds, Set<Long> versionIds) {
-        return serverReads.getObject().bundleMatches(workspaceId, practiceIds, versionIds);
-    }
-
-    @Override
-    public Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds) {
-        return service.sameQuestion(workspaceId, versionIds);
-    }
-
     /** Only the database knows the order of its collation, so the answer keeps the order of the rows. */
     private static <R, V> Map<Long, V> inOrder(List<R> rows, Function<R, V> toValue, Function<V, Long> id) {
         Map<Long, V> values = new LinkedHashMap<>();
@@ -169,7 +136,7 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
                 practice.getState().name(),
                 practice.getKind().value(),
                 practice.isStopped(),
-                chosen == null ? new PracticeFeedbackMode.FollowsWorkspace() : new PracticeFeedbackMode.Own(chosen),
+                chosen == null ? PracticeFeedbackMode.FOLLOWS_WORKSPACE : PracticeFeedbackMode.valueOf(chosen.name()),
                 practice.getStoppedAt(),
                 facts(practice, current, current.getMeaningKey()));
     }

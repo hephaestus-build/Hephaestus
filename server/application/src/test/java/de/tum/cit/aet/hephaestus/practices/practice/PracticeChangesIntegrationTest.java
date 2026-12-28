@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
@@ -115,7 +116,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     PracticeWorkflows workflows;
 
     @Autowired
-    Practices research;
+    FeedbackPractices research;
 
     @Autowired
     PracticeWorkspacePurgeContributor purge;

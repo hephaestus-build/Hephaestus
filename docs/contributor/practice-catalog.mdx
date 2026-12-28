@@ -243,6 +243,8 @@ Both answers list the practices by slug, in the order of the database.
 A list that shows practices keeps this order and does not sort again.
 `bySlug` gives the IDs for a practice slug, a group slug or both. A list with such a filter compares only these IDs in its own query.
 
+The server role also provides `FeedbackPractices` for the Mentor and the research export.
+`workspaceFeedbackMode` gives the default mode for the workspace.
 `feedbackContext` gives the name, reason, example, limits and delivery conditions of the version that the review used.
 `list` gives the practices that a conversation can use, in catalog order.
 `bundleMatches` lets the research export compare each recorded version with the catalog that this release ships.
@@ -253,7 +255,8 @@ It reads only `workspace_id`, `id` and `kind` from `practice`.
 `meanings` gives the [meaning key](#meaning-key) of each version of a practice.
 `meaningKeysAt` gives the key in use for each practice at the specified time.
 `versions` also gives the current meaning key of the practice for comparison.
-`ReviewDigests` gives the versions with the same review digest and workflow package. Only the reuse of a result asks it.
+`ReviewDigests.withSameDigest` gives the versions with the same review digest and workflow package for result reuse.
+`ReviewDigests.sameQuestion` compares the questions of versions for trials and review output.
 
 `PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
 

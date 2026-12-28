@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
@@ -53,6 +54,7 @@ public class TeamReviewOutputService {
     private final ReviewResultQueryService presentation;
     private final ReviewContentStates contentStates;
     private final Practices versions;
+    private final ReviewDigests digests;
 
     /**
      * One page of the review's observations, newest first. Once the reviewed version ended, or while a restriction
@@ -169,7 +171,7 @@ public class TeamReviewOutputService {
         var problems = presentation.memberProblems(
                 workspaceId,
                 changes.stream().map(TeamReviewOutputService::problemOf).collect(Collectors.toUnmodifiableSet()));
-        var sameCheck = versions.sameQuestion(
+        var sameCheck = digests.sameQuestion(
                 workspaceId,
                 changes.stream()
                         .filter(change -> ProblemBaselineState.ABSENT.name().equals(change.getComparison()))
