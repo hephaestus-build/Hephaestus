@@ -126,6 +126,13 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         """)
     List<Practice> findAllForCatalog(Long workspaceId);
 
+    @EntityGraph(attributePaths = {"group", "currentVersion"})
+    @Query("""
+        SELECT p FROM Practice p LEFT JOIN p.group g WHERE p.workspace.id = :workspaceId
+        ORDER BY g.position ASC NULLS LAST, p.position ASC, p.slug ASC
+        """)
+    List<Practice> findAllForCatalogWithDrafts(Long workspaceId);
+
     /** A draft too: its next version is added under this lock. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Practice p WHERE p.id = :id")

@@ -160,17 +160,17 @@ public class PracticeService {
 
     @Transactional
     public Practice updatePractice(WorkspaceContext ctx, String slug, @Valid UpdatePracticeRequestDTO request) {
-        return update(ctx, slug, request, false).practice();
+        return update(ctx, slug, request).practice();
     }
 
     public record ClientEdit(Practice practice, @Nullable String proposedVersionId) {}
 
     @Transactional
     public ClientEdit updateFromClient(WorkspaceContext ctx, String slug, @Valid UpdatePracticeRequestDTO request) {
-        return update(ctx, slug, request, true);
+        return update(ctx, slug, request);
     }
 
-    private ClientEdit update(WorkspaceContext ctx, String slug, UpdatePracticeRequestDTO request, boolean fromClient) {
+    private ClientEdit update(WorkspaceContext ctx, String slug, UpdatePracticeRequestDTO request) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
         long expectedVersionId = Long.parseLong(request.expectedVersionId());
@@ -182,10 +182,7 @@ public class PracticeService {
         var definition = versions.asEdit(practice, request.definition().toDefinition());
         var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
         var current = versions.definitionOf(practice.getCurrentVersion());
-        // Who reviews decides if Hephaestus checks the work at all, so a client puts that in use with its own scope.
-        if (fromClient
-                && (definition.changesCriteriaOf(current)
-                        || !definition.reviewedBy().equals(current.reviewedBy()))) {
+        if (definition.changesCriteriaOf(current) || !definition.reviewedBy().equals(current.reviewedBy())) {
             var proposal = versions.propose(practice, definition, actor);
             recordUnchanged(ctx, practice);
             return new ClientEdit(practice, String.valueOf(proposal.getId()));
@@ -244,6 +241,10 @@ public class PracticeService {
         return practices
                 .findWithDraftsByIdAndWorkspaceId(id, ctx.id())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", Long.toString(id)));
+    }
+
+    public List<Practice> listPracticePagesForAdmin(WorkspaceContext ctx) {
+        return practices.findAllForCatalogWithDrafts(ctx.id());
     }
 
     static boolean isShownToMembers(Practice practice) {

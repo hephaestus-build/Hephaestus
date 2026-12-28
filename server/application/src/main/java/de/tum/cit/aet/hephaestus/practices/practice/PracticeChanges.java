@@ -201,16 +201,14 @@ public class PracticeChanges {
         return publish(ctx, versionsToPublish, channel, confirmNotTested, Map.of());
     }
 
-    /** The release has already been published in the catalog. Record the workspace answer in the same transaction
-     * as its first use. A mixed check has no trial and the admin must confirm it in the preview. */
+    /** A catalog copy has already been published. Its first use is a separate workspace decision. */
     @Transactional
-    public List<Practice> acceptCatalog(
+    public void stageCatalog(
             WorkspaceContext ctx, Map<Answered, TestState> selection, PracticePublication.Channel channel) {
         var changed = selection.keySet().stream()
                 .filter(answer -> answer.target().versionId() != answer.target().expectedVersionId())
                 .toList();
         if (!changed.isEmpty()) publish(ctx, changed, channel, true, selection);
-        return putInUse(ctx, selection.keySet().stream().map(Answered::target).toList());
     }
 
     private List<Published> publish(

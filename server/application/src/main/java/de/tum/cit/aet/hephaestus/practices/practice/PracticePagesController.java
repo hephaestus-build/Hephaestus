@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -39,6 +40,7 @@ public class PracticePagesController {
     private final WorkspaceReviewDefaultsProvider defaults;
     private final CatalogOriginPresenter presenter;
     private final ObjectProvider<DeliveredPracticeFeedback> delivered;
+    private final PracticeFileService files;
 
     @GetMapping
     @PreAuthorize("@workspaceSecure.isMember()")
@@ -48,6 +50,13 @@ public class PracticePagesController {
         return practices.listMemberPractices(ctx).stream()
                 .map(practice -> summary(practice, versions.definitionOf(practice.getCurrentVersion()), mode))
                 .toList();
+    }
+
+    @GetMapping("/admin")
+    @RequireAtLeastWorkspaceAdmin
+    @Operation(operationId = "listAdminPracticePages")
+    public List<PracticeDTO> adminList(WorkspaceContext ctx) {
+        return presenter.presentPractices(ctx.id(), practices.listPracticePagesForAdmin(ctx));
     }
 
     @GetMapping("/{practiceId}")
@@ -70,6 +79,13 @@ public class PracticePagesController {
     @Operation(operationId = "getAdminPracticePage")
     public PracticeDTO admin(WorkspaceContext ctx, @PathVariable String practiceId) {
         return presenter.present(ctx.id(), practices.getPracticeForAdmin(ctx, practiceId(practiceId)));
+    }
+
+    @GetMapping("/{practiceId}/files")
+    @RequireAtLeastWorkspaceAdmin
+    @Operation(operationId = "getPracticePageFiles")
+    public Map<String, String> files(WorkspaceContext ctx, @PathVariable String practiceId) {
+        return files.export(ctx, practiceId(practiceId));
     }
 
     private static long practiceId(String value) {

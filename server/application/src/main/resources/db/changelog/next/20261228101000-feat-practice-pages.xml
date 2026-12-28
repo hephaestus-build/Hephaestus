@@ -10,7 +10,7 @@ ALTER TABLE public.practice
 ALTER TABLE public.practice ALTER COLUMN sending_decided SET DEFAULT false;
 UPDATE public.practice SET sending_decided = false WHERE state = 'DRAFT';
 
-CREATE TEMP TABLE practice_delivery_before ON COMMIT DROP AS
+CREATE TABLE public.practice_delivery_before AS
 SELECT p.id, p.workspace_id,
        COALESCE(p.feedback_mode, g.feedback_mode, s.default_feedback_mode, 'AUTOMATIC') AS mode,
        (s.default_feedback_mode IS NOT NULL AND s.work_copy_enabled
@@ -35,7 +35,7 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1
-        FROM practice_delivery_before b
+        FROM public.practice_delivery_before b
         LEFT JOIN public.practice p ON p.id = b.id AND p.workspace_id = b.workspace_id
         LEFT JOIN public.practice_settings s ON s.workspace_id = b.workspace_id
         WHERE p.id IS NULL
@@ -46,6 +46,7 @@ BEGIN
         RAISE EXCEPTION 'A practice delivery rule changed during migration.';
     END IF;
 END $$;
+DROP TABLE public.practice_delivery_before;
         ]]></sql>
         <rollback>
             <sql>

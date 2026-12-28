@@ -18,6 +18,7 @@ import java.util.UUID;
 import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -290,6 +291,16 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           AND p.practiceVersionId IN :versionIds
         """)
     List<TrialReviews.TrialRun> findTrialRuns(long workspaceId, Collection<Long> versionIds);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialRun(
+            p.practiceVersionId, r.id, r.requestedById, r.status, p.status, r.createdAt)
+        FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
+        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+          AND p.practiceId = :practiceId AND p.practiceVersionId IS NOT NULL
+        ORDER BY r.createdAt DESC, r.id DESC
+        """)
+    Slice<TrialReviews.TrialRun> findTrialHistory(long workspaceId, long practiceId, Pageable page);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialState(

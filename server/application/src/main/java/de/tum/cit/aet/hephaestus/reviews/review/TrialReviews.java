@@ -15,6 +15,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
@@ -36,6 +38,8 @@ public interface TrialReviews {
 
     /** The trials of these versions, also after a trial's report expired. */
     List<TrialRun> runs(long workspaceId, Set<Long> versionIds);
+
+    Slice<TrialRun> history(long workspaceId, long practiceId, Pageable page);
 
     /** A tag for each draft, computed from its trials in review ID order. */
     Map<Long, String> trialTags(long workspaceId, Set<Long> practiceIds);

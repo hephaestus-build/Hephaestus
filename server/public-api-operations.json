@@ -932,11 +932,19 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-pages/admin",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-pages/{practiceId}",
 		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-pages/{practiceId}/admin",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-pages/{practiceId}/files",
 		"access": "internal"
 	},
 	{
@@ -953,6 +961,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-settings",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-trials",
 		"access": "internal"
 	},
 	{

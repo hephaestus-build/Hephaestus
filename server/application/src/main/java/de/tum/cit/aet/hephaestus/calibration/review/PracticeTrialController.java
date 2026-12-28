@@ -17,6 +17,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /** Trials of practices: workspace admins only (ADR 0118 decision 10). */
 @ConditionalOnServerRole
@@ -99,5 +102,15 @@ public class PracticeTrialController {
     public TrialDTO get(WorkspaceContext context, @PathVariable UUID trialId) {
         return trials.get(
                 context.id(), trialId, SecurityUtils.getCurrentAccountId().orElseThrow());
+    }
+
+    @GetMapping
+    @Operation(operationId = "listPracticeTests")
+    public PracticeTrialService.PracticeTests history(
+            WorkspaceContext context,
+            @RequestParam @Min(1) long practiceId,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(10000) int page) {
+        return trials.history(
+                context.id(), practiceId, SecurityUtils.getCurrentAccountId().orElseThrow(), page);
     }
 }

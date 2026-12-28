@@ -39,7 +39,15 @@ public class PracticeFileService {
     }
 
     private Map<String, String> folder(WorkspaceContext ctx, String slug) {
-        var practice = practices.getPractice(ctx, slug);
+        return folder(ctx, practices.getPractice(ctx, slug));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, String> export(WorkspaceContext ctx, long practiceId) {
+        return folder(ctx, practices.getPracticeForAdmin(ctx, practiceId));
+    }
+
+    private Map<String, String> folder(WorkspaceContext ctx, Practice practice) {
         var definition = json.convertValue(practice.getCurrentVersion().getDefinition(), PracticeDefinition.class);
         var group = practice.getGroup() == null ? null : practice.getGroup().getSlug();
         return files.write(
