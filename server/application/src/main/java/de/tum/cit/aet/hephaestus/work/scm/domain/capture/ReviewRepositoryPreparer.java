@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.jgit.errors.MissingObjectException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewRepositoryPreparer {
+    private static final String NO_RANGE = "Pinned review diff range is unavailable";
+
     private final GitRepositoryManager git;
     private final PullRequestRepository pullRequests;
     private final ActiveConnections connections;
@@ -48,7 +51,7 @@ public class ReviewRepositoryPreparer {
     /** The reviewed repository of pinned work, authorized for the workspace: what {@link #fetch} syncs. */
     public record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind, ScmCapturedWork work) {}
 
-    public record PreparedReview(RepositoryKey key, String head, String target) {}
+    public record PreparedReview(RepositoryKey key, String head, String base) {}
 
     @Transactional(readOnly = true)
     public RepositoryKey authorize(ScmCaptureContext capture) {
@@ -195,15 +198,23 @@ public class ReviewRepositoryPreparer {
     private Optional<PreparedReview> inMirror(Remote remote) {
         var key = remote.key();
         var range = range(remote.work());
-        return git.isRepositoryCloned(key)
-                        && git.commitExists(key, range.head())
-                        && git.commitExists(key, range.target())
-                ? Optional.of(new PreparedReview(key, range.head(), range.target()))
-                : Optional.empty();
+        if (!git.isRepositoryCloned(key)
+                || !git.commitExists(key, range.head())
+                || !git.commitExists(key, range.target())) return Optional.empty();
+        String base;
+        try {
+            base = git.reviewBase(key, range.target(), range.head());
+        } catch (GitRepositoryManager.GitOperationException failure) {
+            if (failure.getCause() instanceof MissingObjectException)
+                throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, NO_RANGE, failure);
+            throw failure;
+        }
+        if (base == null) throw noRange();
+        return Optional.of(new PreparedReview(key, range.head(), base));
     }
 
     private static ItemCaptureException noRange() {
-        return new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned review diff range is unavailable");
+        return new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, NO_RANGE);
     }
 
     private record Range(String head, String target) {}

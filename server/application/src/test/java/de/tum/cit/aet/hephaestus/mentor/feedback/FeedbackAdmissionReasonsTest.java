@@ -152,7 +152,7 @@ class FeedbackAdmissionReasonsTest {
         var version = PracticeContractFixtures.version(8, 1, "Focused tests", "AUTHOR");
         when(practices.versions(1, Set.of(8L))).thenReturn(Map.of(8L, version));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(current.getId()))).thenReturn(List.of(current));
-        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(version)));
+        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(version)));
         when(previous.find(1, 7, 5L, null, now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(anyLong(), anyLong(), anyLong(), any(), any()))
                 .thenReturn(List.of(current));
