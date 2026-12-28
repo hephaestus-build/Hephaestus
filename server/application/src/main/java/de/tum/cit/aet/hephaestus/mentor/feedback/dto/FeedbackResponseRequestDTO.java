@@ -19,11 +19,7 @@ public record FeedbackResponseRequestDTO(
         @Nullable @Schema(description = "What the recipient decided to do with the feedback")
         FeedbackResolution resolution,
 
-        @Nullable
-        @Size(max = 2000)
-        @Schema(
-                description = "Optional note. Only the recipient reads it, a disagreement's included.",
-                maxLength = 2000)
+        @Nullable @Size(max = 2000) @Schema(description = "Optional note", maxLength = 2000)
         String comment,
 
         @Nullable
@@ -31,4 +27,11 @@ public record FeedbackResponseRequestDTO(
                 description =
                         "With DISAGREE, also removes the comments that Hephaestus posted about this point. A later"
                                 + " response does not bring them back.")
-        Boolean removeComment) {}
+        Boolean removeComment,
+
+        @Nullable
+        @Schema(
+                description =
+                        "Whether the page told the person that the workspace admins can read this response. Without it,"
+                                + " admins do not see the response.")
+        Boolean adminsMayRead) {}

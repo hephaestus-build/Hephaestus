@@ -44,6 +44,8 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"getOwnResult",
 	// A disagreement can ask to remove the comment, which the copy on the work then shows.
 	"getFeedbackCard",
+	// A reader who is an admin reads the same response in the review records.
+	"getReviewFeedback",
 ]);
 
 /**
@@ -90,7 +92,11 @@ export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackRespons
 				return clear(feedbackId);
 			}
 			return saved(
-				replaceMutation.mutateAsync({ path: { workspaceSlug, feedbackId }, body: response }),
+				replaceMutation.mutateAsync({
+					path: { workspaceSlug, feedbackId },
+					// Every surface that answers shows ADMINS_CAN_READ.
+					body: { ...response, adminsMayRead: true },
+				}),
 			);
 		},
 		clear: (feedbackId) => {

@@ -858,7 +858,7 @@ describe("a feedback card", () => {
 		await userEvent.click(helpful);
 		held.resolve();
 		await waitFor(() => expect(helpful.getAttribute("aria-disabled")).not.toBe("true"));
-		expect(written).toStrictEqual([[feedback.id, { usefulness: "HELPFUL" }]]);
+		expect(written).toStrictEqual([[feedback.id, { usefulness: "HELPFUL", adminsMayRead: true }]]);
 
 		fireEvent.click(screen.getByRole("button", { name: "Learn more about this practice" }));
 		const guide = await screen.findByRole("tab", { name: "Guide" }, ROUTE_RENDER_WAIT);
@@ -985,7 +985,10 @@ describe("a feedback card", () => {
 		await confirm();
 
 		// The answer that stands keeps its rating and note: the write replaces the whole response.
-		const answer = [ON_WORK, { ...recorded, resolution: "DISAGREE", removeComment: true }];
+		const answer = [
+			ON_WORK,
+			{ ...recorded, resolution: "DISAGREE", removeComment: true, adminsMayRead: true },
+		];
 		await waitFor(() => expect(written).toStrictEqual([answer, answer]), SETTLE_WAIT);
 	});
 });

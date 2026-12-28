@@ -19,7 +19,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 | Your Practices page and its feedback | No | Your feedback: its text, its delivery state and your name. Not your Practices page | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
 | Practice observations | Team findings for current team members, otherwise only unnamed counts | The Observations and Problems tabs show operational reviews and reviews of teams the admin belongs to | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
 | A board that you captured for a private review, and its observations | No | That a review ran, with its status, cost and day. Not the board, its title or the observations | In a workspace that they open as an admin, the same as workspace admins | No |
-| Your answers to feedback | No | No, a **Disagree** included | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
+| Your answers to feedback, with your ratings and notes | No | Yes, with your name. Not the answers from before this version | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
 | Your conversation with Hephaestus | No | No | No | No |
 | What you change in a Mentoring Plan for yourself | No | No | No | No |
 | Security events, such as your sign-ins, with IP address and browser | No | No | Yes, and they can export them | No |
@@ -47,16 +47,13 @@ If the notice or the contact is missing, ask the organization that runs your ins
   Workspace admins who may read the repository can read what the trial found and the lines it cites.
   A trial is not feedback for you and adds no observation about you. If you choose **No AI**, nobody can try a practice on your pull requests, merge requests or issues.
   If an admin reads the trial in an AI client, that client sends the result to its own model provider.
-- **Your answers to feedback are yours.**
-  Hephaestus does not tell workspace admins whether you disagreed, marked feedback addressed or not applicable, or rated it.
-  It does not show them your notes.
+- **Your answers to feedback** are open to your workspace admins, with your name.
+  They can read whether you disagreed, marked feedback addressed or not applicable, how you rated it, and your note.
+  An answer from before this version stays closed to them until you change it. An answer with an old note stays closed until you change the note.
   Disagreeing or marking a point not applicable keeps it out of later feedback on the same work.
   This applies to comments on the work, your Practices page, and conversation.
 - **When Hephaestus does not send feedback**, workspace admins see on the feedback screens that it was not sent.
   That can mean an earlier answer, one of your settings or another cause, and the screen does not say which.
-  A point missing from a later comment on the work does not show that you answered.
-  A fix or another review can also leave it out.
-  An admin who knows the work can still sometimes guess.
 - **Your own settings are private.**
   Workspace admins do not see your AI choice, or whether you turned off **Comments on your work**.
   If your work never gets a review, a reader can still guess that a setting is the cause.

@@ -10,6 +10,9 @@ import { REMOVE_COMMENTS_CONFIRMATION } from "./comment-removal";
 /** The limit on FeedbackResponseRequest.comment. */
 const FEEDBACK_COMMENT_MAX_LENGTH = 2000;
 
+/** Each write of a response says that the person read this (`adminsMayRead`). */
+export const ADMINS_CAN_READ = "Your workspace admins can read this.";
+
 export interface FeedbackResponseFormProps {
 	name: string;
 	label: string;
@@ -24,7 +27,7 @@ export interface FeedbackResponseFormProps {
 	onCancel?: () => void;
 }
 
-/** Save a private note or a response. Cancel discards the draft and keeps the previous response. */
+/** Save a note or a response. Cancel discards the draft and keeps the previous response. */
 export function FeedbackResponseForm({
 	name,
 	label,
@@ -62,6 +65,7 @@ export function FeedbackResponseForm({
 					placeholder={placeholder}
 					autoComplete="off"
 				/>
+				<FieldDescription>{ADMINS_CAN_READ}</FieldDescription>
 			</Field>
 			{removal !== undefined && (
 				<Field orientation="horizontal">

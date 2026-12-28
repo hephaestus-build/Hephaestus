@@ -167,7 +167,7 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "HELPFUL" },
+			body: { usefulness: "HELPFUL", adminsMayRead: true },
 		});
 	});
 
@@ -232,6 +232,7 @@ describe("usePracticePageFeedback", () => {
 					usefulness: "UNHELPFUL",
 					resolution: "ADDRESSED",
 					comment: "The rename was its own PR",
+					adminsMayRead: true,
 				},
 			},
 		]);
@@ -291,7 +292,7 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "UNHELPFUL", comment: "Already do this" },
+			body: { usefulness: "UNHELPFUL", comment: "Already do this", adminsMayRead: true },
 		});
 	});
 
@@ -314,6 +315,7 @@ describe("usePracticePageFeedback", () => {
 				usefulness: "UNHELPFUL",
 				resolution: "DISAGREE",
 				comment: "The rename was its own PR",
+				adminsMayRead: true,
 			},
 		});
 		expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined();
@@ -338,7 +340,12 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "HELPFUL", resolution: "DISAGREE", comment: "#17 already split it" },
+			body: {
+				usefulness: "HELPFUL",
+				resolution: "DISAGREE",
+				comment: "#17 already split it",
+				adminsMayRead: true,
+			},
 		});
 		await waitFor(() => expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined());
 	});
@@ -419,7 +426,12 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "HELPFUL", resolution: "DISAGREE", removeComment: true },
+			body: {
+				usefulness: "HELPFUL",
+				resolution: "DISAGREE",
+				removeComment: true,
+				adminsMayRead: true,
+			},
 		});
 	});
 
@@ -436,6 +448,9 @@ describe("usePracticePageFeedback", () => {
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
-		expect(written[0]).toStrictEqual({ method: "PUT", body: { usefulness: "UNHELPFUL" } });
+		expect(written[0]).toStrictEqual({
+			method: "PUT",
+			body: { usefulness: "UNHELPFUL", adminsMayRead: true },
+		});
 	});
 });

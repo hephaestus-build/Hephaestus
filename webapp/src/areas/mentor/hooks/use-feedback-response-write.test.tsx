@@ -75,6 +75,7 @@ describe("useFeedbackResponseWrite", () => {
 				usefulness: "HELPFUL",
 				resolution: "ADDRESSED",
 				comment: "Split into two pull requests.",
+				adminsMayRead: true,
 			},
 		});
 	});
@@ -94,6 +95,7 @@ describe("useFeedbackResponseWrite", () => {
 			usefulness: "UNHELPFUL",
 			resolution: "DISAGREE",
 			comment: "The rename was its own pull request.",
+			adminsMayRead: true,
 		});
 	});
 
@@ -111,7 +113,11 @@ describe("useFeedbackResponseWrite", () => {
 
 		answer.resolve();
 		await waitFor(() => expect(written).toHaveLength(2));
-		expect(written[1]?.body).toStrictEqual({ usefulness: "HELPFUL", resolution: "NOT_APPLICABLE" });
+		expect(written[1]?.body).toStrictEqual({
+			usefulness: "HELPFUL",
+			resolution: "NOT_APPLICABLE",
+			adminsMayRead: true,
+		});
 	});
 
 	it("clears the response through the endpoint's delete", async () => {
@@ -149,7 +155,11 @@ describe("useFeedbackResponseWrite", () => {
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
-		expect(written[0]?.body).toStrictEqual({ usefulness: "HELPFUL", resolution: "DISAGREE" });
+		expect(written[0]?.body).toStrictEqual({
+			usefulness: "HELPFUL",
+			resolution: "DISAGREE",
+			adminsMayRead: true,
+		});
 	});
 
 	it("marks every read that carries a response stale in this workspace only", async () => {
@@ -165,10 +175,10 @@ describe("useFeedbackResponseWrite", () => {
 			listOwnResultsQueryKey({ path, query: { itemId: "1423" } }),
 			getOwnResultQueryKey({ path: { ...path, resultId: "00000000-0000-0000-0000-000000000102" } }),
 			getFeedbackCardQueryKey({ path: { ...path, feedbackId } }),
+			getReviewFeedbackQueryKey({ path: { ...path, feedbackId } }),
 		];
 		const unchanged = [
 			getOwnPracticePageFeedbackQueryKey({ path: elsewhere }),
-			getReviewFeedbackQueryKey({ path: { ...path, feedbackId } }),
 			getReviewTabCountsQueryKey({ path }),
 		];
 		for (const key of [...carriers, ...unchanged]) {

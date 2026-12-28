@@ -46,7 +46,7 @@ export const RemoveComment = meta.story({
 	args: {
 		label: "Why do you disagree?",
 		name: "Why you disagree",
-		placeholder: "Private note (optional)",
+		placeholder: "Note (optional)",
 		submitLabel: "Save disagreement",
 		removal: REMOVE_COMMENT_CHOICE,
 	},

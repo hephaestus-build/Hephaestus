@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -15,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -80,7 +82,14 @@ class FeedbackResponseServiceTest {
                     return null;
                 })
                 .when(responses)
-                .append(any(), eq(1L), any(), nullable(String.class), nullable(String.class), nullable(String.class));
+                .append(
+                        any(),
+                        eq(1L),
+                        any(),
+                        nullable(String.class),
+                        nullable(String.class),
+                        nullable(String.class),
+                        anyBoolean());
         when(responses.findByIdAndWorkspaceId(any(), eq(1L))).thenAnswer(call -> Optional.ofNullable(stored.get()));
         when(current.currentDeveloperIdElseThrow()).thenReturn(2L);
     }
@@ -156,7 +165,32 @@ class FeedbackResponseServiceTest {
         var response = service.respond(1, id, 2, FeedbackResolution.DISAGREE, null, null);
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
         assertThat(response.comment()).isNull();
-        verify(responses).append(any(), eq(1L), eq(id), eq("DISAGREE"), isNull(), isNull());
+        verify(responses).append(any(), eq(1L), eq(id), eq("DISAGREE"), isNull(), isNull(), eq(false));
+    }
+
+    @Test
+    void shouldKeepAnEarlierNoteClosedToAdminsWhenANewRatingCarriesIt() {
+        shown(now);
+        when(responses.findCurrent(1, id))
+                .thenReturn(Optional.of(FeedbackResponse.builder()
+                        .usefulness(FeedbackUsefulness.HELPFUL)
+                        .comment("only for me")
+                        .build()));
+
+        service.respond(
+                1,
+                id,
+                2,
+                new FeedbackResponseRequestDTO(FeedbackUsefulness.UNHELPFUL, null, "only for me", null, true));
+        service.respond(
+                1,
+                id,
+                2,
+                new FeedbackResponseRequestDTO(FeedbackUsefulness.UNHELPFUL, null, "admins can read this", null, true));
+
+        verify(responses).append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("only for me"), eq(false));
+        verify(responses)
+                .append(any(), eq(1L), eq(id), isNull(), eq("UNHELPFUL"), eq("admins can read this"), eq(true));
     }
 
     @Test
@@ -167,7 +201,7 @@ class FeedbackResponseServiceTest {
         assertThat(cleared.resolution()).isNull();
         assertThat(cleared.usefulness()).isNull();
         assertThat(cleared.createdAt()).isEqualTo(now);
-        verify(responses).append(any(), eq(1L), eq(id), isNull(), isNull(), isNull());
+        verify(responses).append(any(), eq(1L), eq(id), isNull(), isNull(), isNull(), eq(false));
     }
 
     @Test

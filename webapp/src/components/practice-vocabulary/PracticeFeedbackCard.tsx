@@ -348,7 +348,7 @@ const DisagreeIcon = FEEDBACK_RESOLUTION_DEFS.DISAGREE.icon;
 
 const DISAGREE = {
 	label: "Disagree",
-	description: "Closes this card. Only you can see your disagreement.",
+	description: "Closes this card.",
 } as const;
 
 /**
@@ -982,7 +982,7 @@ function CardResponseForms({
 					name="Why you disagree"
 					label="Why do you disagree?"
 					submitLabel="Save disagreement"
-					placeholder="Private note (optional)"
+					placeholder="Note (optional)"
 					removal={removalChoice(copySummary)}
 					disabled={pending}
 					pending={pendingControl === "send"}

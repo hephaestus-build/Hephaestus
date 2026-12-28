@@ -41,25 +41,19 @@ public class FeedbackResponseService {
             WorkspaceContext workspace, UUID feedbackId, FeedbackResponseRequestDTO request) {
         long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
         if (!Boolean.TRUE.equals(request.removeComment()))
-            return respond(
-                    workspace.id(),
-                    feedbackId,
-                    developerId,
-                    request.resolution(),
-                    request.usefulness(),
-                    request.comment());
+            return respond(workspace.id(), feedbackId, developerId, request);
         if (request.resolution() != FeedbackResolution.DISAGREE)
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Hephaestus removes its comment only when you disagree.");
         requireWritable(developerId);
         requireShown(workspace.id(), feedbackId, developerId, false);
         removal.lock(workspace.id(), feedbackId, developerId);
-        var response = respond(
-                workspace.id(), feedbackId, developerId, request.resolution(), request.usefulness(), request.comment());
+        var response = respond(workspace.id(), feedbackId, developerId, request);
         removal.ask(workspace.id(), feedbackId, developerId);
         return response;
     }
 
+    /** An answer that no page took, so it stays closed to admins. */
     public FeedbackResponseDTO respond(
             long workspaceId,
             UUID feedbackId,
@@ -67,6 +61,18 @@ public class FeedbackResponseService {
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
             @Nullable String comment) {
+        return respond(
+                workspaceId,
+                feedbackId,
+                developerId,
+                new FeedbackResponseRequestDTO(usefulness, resolution, comment, null, null));
+    }
+
+    public FeedbackResponseDTO respond(
+            long workspaceId, UUID feedbackId, long developerId, FeedbackResponseRequestDTO request) {
+        var resolution = request.resolution();
+        var usefulness = request.usefulness();
+        var comment = request.comment();
         validate(resolution, usefulness, comment);
         requireWritable(developerId);
         requireShown(workspaceId, feedbackId, developerId, true);
@@ -84,7 +90,18 @@ public class FeedbackResponseService {
         if (resolution != null && current.map(FeedbackResponse::getResolution).orElse(null) != resolution) {
             TransactionCallbacks.afterCommit(() -> trust.responded(resolution));
         }
-        return append(workspaceId, feedbackId, resolution, usefulness, comment);
+        // A client sends the note that stands along with a new rating, so a note that was closed to admins stays
+        // closed.
+        boolean closedNote = comment != null
+                && current.filter(row -> !row.isAdminsMayRead() && comment.equals(row.getComment()))
+                        .isPresent();
+        return append(
+                workspaceId,
+                feedbackId,
+                resolution,
+                usefulness,
+                comment,
+                Boolean.TRUE.equals(request.adminsMayRead()) && !closedNote);
     }
 
     public FeedbackResponseDTO deleteResponse(WorkspaceContext workspace, UUID feedbackId) {
@@ -97,7 +114,7 @@ public class FeedbackResponseService {
                 .isPresent()) {
             return FeedbackResponses.dto(current.get());
         }
-        return append(workspace.id(), feedbackId, null, null, null);
+        return append(workspace.id(), feedbackId, null, null, null, false);
     }
 
     @Transactional(readOnly = true)
@@ -114,7 +131,8 @@ public class FeedbackResponseService {
             UUID feedbackId,
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
-            @Nullable String comment) {
+            @Nullable String comment,
+            boolean adminsMayRead) {
         var id = UUID.randomUUID();
         responses.append(
                 id,
@@ -122,7 +140,8 @@ public class FeedbackResponseService {
                 feedbackId,
                 resolution == null ? null : resolution.name(),
                 usefulness == null ? null : usefulness.name(),
-                comment);
+                comment,
+                adminsMayRead);
         return FeedbackResponses.dto(
                 responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
     }

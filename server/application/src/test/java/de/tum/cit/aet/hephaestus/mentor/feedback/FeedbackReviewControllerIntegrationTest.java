@@ -263,37 +263,29 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo("This page is past the end of the list. Ask for a lower page.");
     }
 
-    /** ADR 0125 decision 1: a staff feedback read says nothing of the developer's answer, whatever that answer is. */
     @Test
     @WithAdminUser
-    void shouldSayNothingOfADevelopersAnswerOnFeedbackThatNamesThem() {
-        var disagreed = answered(FeedbackResolution.DISAGREE, FeedbackUsefulness.UNHELPFUL, "The rule allows this.");
-        var notApplicable = answered(FeedbackResolution.NOT_APPLICABLE, null, "This file is generated.");
-        var unanswered = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+    void shouldShowOnlyAnAnswerWhosePageSaidThatAdminsReadIt() {
+        var earlier = answered(FeedbackResolution.DISAGREE, FeedbackUsefulness.UNHELPFUL, "The rule allows this.");
+        var open = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        responses.saveAndFlush(FeedbackResponse.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(open.getId())
+                .resolution(FeedbackResolution.NOT_APPLICABLE)
+                .comment("This file is generated.")
+                .adminsMayRead(true)
+                .createdAt(AT)
+                .build());
 
-        for (var parent : List.of(disagreed, notApplicable, unanswered)) {
-            detail(parent)
-                    .jsonPath("$.person")
-                    .exists()
-                    .jsonPath("$.answer")
-                    .doesNotExist()
-                    .jsonPath("$.disagreedAt")
-                    .doesNotExist();
-        }
-        // The removed filter changes nothing, so it selects nobody.
-        for (String query : List.of("?disagreed=true", "?disagreed=false", "")) {
-            client.get()
-                    .uri(route() + query)
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.totalElements")
-                    .isEqualTo(3)
-                    .jsonPath("$.content[0].disagreedAt")
-                    .doesNotExist();
-        }
+        detail(open)
+                .jsonPath("$.person")
+                .isNotEmpty()
+                .jsonPath("$.response.resolution")
+                .isEqualTo("NOT_APPLICABLE")
+                .jsonPath("$.response.comment")
+                .isEqualTo("This file is generated.");
+        detail(earlier).jsonPath("$.response").isEmpty();
     }
 
     /** A developer's answer holds later feedback back, so its reason reads as one with reasons that need no answer. */
@@ -634,16 +626,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     private Feedback answered(
             @Nullable FeedbackResolution resolution, @Nullable FeedbackUsefulness usefulness, String comment) {
-        return answered(resolution, usefulness, comment, AT);
-    }
-
-    private Feedback answered(
-            @Nullable FeedbackResolution resolution,
-            @Nullable FeedbackUsefulness usefulness,
-            String comment,
-            Instant at) {
         var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        respond(parent, resolution, usefulness, comment, at);
+        respond(parent, resolution, usefulness, comment, AT);
         return parent;
     }
 

@@ -10,6 +10,7 @@ import {
 
 import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
 import type { FeedbackResponseControls } from "@/components/practice-vocabulary/feedback-response";
+import { ADMINS_CAN_READ } from "@/components/practice-vocabulary/FeedbackResponseForm";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { detailFeedback, ownFeedback } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
@@ -134,13 +135,13 @@ export const RecordsAResponse = meta.story({
 	},
 });
 
-/** A disagreement's reason is optional and the reader's alone: the field asks for nothing. */
+/** A disagreement's reason is optional, and the field says who reads it. */
 export const DisagreementWithAReason = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).not.toBeRequired();
-		await expect(field).not.toHaveAccessibleDescription(/admin/u);
+		await expect(field).toHaveAccessibleDescription(ADMINS_CAN_READ);
 		await userEvent.click(field);
 		await userEvent.paste("The value is derived, not chosen.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save disagreement" }));
