@@ -158,14 +158,15 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
                 .orElseThrow()
                 .accessToken();
 
-        assertThat(hostAnswer(
-                                new Route(HttpMethod.GET, "/workspaces/{workspaceSlug}/host/practices"),
-                                team.getWorkspaceSlug(),
-                                id,
-                                token)
-                        .status())
-                .as("the admin's editor reads the admin's own workspace")
-                .isEqualTo(200);
+        // The control: the admin's editor reads the admin's own workspace.
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/host/practices", team.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
         for (var route : editorHostRoutes()) {
             Answer unknown = hostAnswer(route, "no-such-workspace", id, token);
             assertThat(unknown.status()).as("%s", route).isEqualTo(404);

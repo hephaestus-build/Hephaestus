@@ -912,6 +912,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** Makes the job's review a board review that {@code requester} asked for; null as an erasure leaves it. */
     private void boardReview(UUID jobId, @Nullable Long requester) {
+        jdbc.update("UPDATE workspace SET board_reviews_enabled = true WHERE id = ?", workspace.getId());
         transactionTemplate.executeWithoutResult(status -> {
             // The audience of a review never changes and only an erasure removes its requester, so the guards refuse
             // this fixture write.

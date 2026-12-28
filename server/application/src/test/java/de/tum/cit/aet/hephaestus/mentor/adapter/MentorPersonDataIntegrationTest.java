@@ -115,8 +115,8 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The export of the person's own rows holds every column but three: the account, which is the person, an attempt's
-     * lease token and the native IDs of its readers. An ordering row's account is its key, so it stays.
+     * The export of the person's own rows holds every column but four: the account, which is the person, the board,
+     * which such a row never has, an attempt's lease token and the native IDs of its readers. An ordering row's account is its key, so it stays.
      */
     @Test
     void shouldExportEveryColumnOfThePersonsOwnRowsButTheAccountTheLeaseTokenAndTheReaders() {
@@ -133,7 +133,8 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                             + " AND table_name = ?",
                     String.class,
                     store));
-            exported.removeAll(List.of("lease_token", "observed_readers"));
+            // A person's row is of no board: the schema refuses a board on it.
+            exported.removeAll(List.of("lease_token", "observed_readers", "board_id"));
             if (!"mentor_owner".equals(store)) exported.remove("account_id");
 
             assertThat(records).as(store).singleElement().satisfies(record -> {

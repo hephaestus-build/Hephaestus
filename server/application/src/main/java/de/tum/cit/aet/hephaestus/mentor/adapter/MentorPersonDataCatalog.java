@@ -23,7 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * The mentor's intake, control and effect rows of a person (ADR 0158): references and metadata, never message text. The
  * rows answer to the owner that the person-data job binds. A list holds every
- * column but a row's account, an attempt's lease token and its readers' native IDs, and an effect's route
+ * column but a row's account and board, an attempt's lease token and its readers' native IDs, and an effect's route
  * fingerprint. An ordering row keeps its account. An effect's route names the person who asked, or the notice's
  * person, so its export names no one else: the schema holds its linked account to the row's account, and the writer
  * routes to that person.
