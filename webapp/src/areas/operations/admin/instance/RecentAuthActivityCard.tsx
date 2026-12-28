@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ScrollText } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { AuthActivity } from "@/api/types.gen";
@@ -27,10 +27,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";
 
 interface RecentAuthActivityCardProps {
+	overview?: ReactElement;
+	unavailable?: boolean;
 	state: PanelState<{ events: AuthActivity[] }>;
 }
 
-export function RecentAuthActivityCard({ state }: RecentAuthActivityCardProps) {
+export function RecentAuthActivityCard({
+	state,
+	overview,
+	unavailable = false,
+}: RecentAuthActivityCardProps) {
 	let body: ReactNode;
 	if (state.status === "error") {
 		body = (
@@ -49,6 +55,8 @@ export function RecentAuthActivityCard({ state }: RecentAuthActivityCardProps) {
 				))}
 			</div>
 		);
+	} else if (unavailable) {
+		body = <p className="text-sm text-muted-foreground">Could not check recent account activity</p>;
 	} else if (state.events.length === 0) {
 		body = <EmptyState variant="plain" icon={<ScrollText aria-hidden />} title="No activity yet" />;
 	} else {
@@ -83,10 +91,12 @@ export function RecentAuthActivityCard({ state }: RecentAuthActivityCardProps) {
 	}
 
 	return (
-		<Card>
+		<Card size="sm">
 			<CardHeader>
-				<CardTitle render={<h2>Recent activity</h2>} />
-				<CardDescription>Sign-ins and account changes</CardDescription>
+				<CardTitle
+					render={<h2>{overview == null ? "Recent activity" : "Server and accounts"}</h2>}
+				/>
+				{overview == null && <CardDescription>Sign-ins and account changes</CardDescription>}
 				<CardAction>
 					<Link
 						to="/admin/settings/audit"
@@ -98,7 +108,19 @@ export function RecentAuthActivityCard({ state }: RecentAuthActivityCardProps) {
 					</Link>
 				</CardAction>
 			</CardHeader>
-			<CardContent>{body}</CardContent>
+			<CardContent className="@container">
+				{overview == null ? (
+					body
+				) : (
+					<div className="grid gap-6 @3xl:grid-cols-2">
+						{overview}
+						<div className="min-w-0 space-y-3">
+							<h3 className="text-sm font-semibold">Sign-ins and account changes</h3>
+							{body}
+						</div>
+					</div>
+				)}
+			</CardContent>
 		</Card>
 	);
 }

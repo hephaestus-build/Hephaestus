@@ -7,7 +7,8 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
 	adminGetServerOperationsQueryKey,
 	adminListWorkspacesQueryKey,
-	adminListWorkspaceOwnerCandidatesQueryKey,
+	getReviewQueueQueryKey,
+	listMembershipsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	AdminWorkspaceHealth,
@@ -16,11 +17,12 @@ import type {
 	ServerOperations,
 	ServerWorkspaceFlow,
 	SilentMode,
-	OffsetPageDtoOwnerCandidate,
+	OffsetPageDtoWorkspaceMembership,
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import { zAppointOwnerRequest } from "@/api/zod.gen";
-import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
+import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
+import { busyReviewQueue, reviewQueueHead } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import type { Wire } from "@/lib/dates";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -102,6 +104,7 @@ function workspaceFlow(
 ): Wire<ServerWorkspaceFlow> {
 	return {
 		workspaceId: workspace.id,
+		reviewModelAssigned: true,
 		name: workspace.displayName,
 		hours: [],
 		days: [],
@@ -138,7 +141,7 @@ function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 				workspaces: [],
 			}),
 		),
-		http.get("*/admin/llm/usage", () => HttpResponse.json({ workspaces: [] })),
+		http.get("*/admin/llm/usage", () => HttpResponse.json(adminUsageReport("2026-11", []))),
 		http.get("*/admin/workspaces/:id", ({ params }) => {
 			const workspace = served.rows.find((row) => row.id === Number(params.id));
 			return workspace === undefined
@@ -208,21 +211,30 @@ function member(
 }
 
 function serveMembers(members: Wire<WorkspaceMembership>[]) {
+	const read = { active: [] as (string | null)[] };
 	server.use(
-		http.get("*/admin/workspaces/3/owner-candidates", () => {
+		http.get("*/workspaces/design-lab/members", ({ request }) => {
+			const query = new URL(request.url).searchParams;
+			read.active.push(query.get("active"));
 			const matching = members
-				.filter((row) => row.leftAt === null && row.account.status === "ACTIVE")
+				.filter(
+					(row) =>
+						query.get("active") !== "true" ||
+						(row.leftAt === null && row.account.status === "ACTIVE"),
+				)
 				.sort((a, b) => (a.account.displayName ?? "").localeCompare(b.account.displayName ?? ""));
-			const size = 20;
+			const page = Number(query.get("page") ?? 0);
+			const size = Number(query.get("size") ?? 50);
 			return HttpResponse.json({
-				content: matching.slice(0, size).map(({ account, role }) => ({ account, role })),
-				page: 0,
+				content: matching.slice(page * size, (page + 1) * size),
+				page,
 				size,
 				totalElements: matching.length,
 				totalPages: Math.ceil(matching.length / size),
-			} satisfies Wire<OffsetPageDtoOwnerCandidate>);
+			} satisfies Wire<OffsetPageDtoWorkspaceMembership>);
 		}),
 	);
+	return read;
 }
 
 describe("instance workspaces route", () => {
@@ -514,6 +526,98 @@ describe("instance workspaces route", () => {
 		expect(screen.queryByRole("link", { name: "Make someone else the owner" })).toBeNull();
 	});
 
+	it("finds a missing review assignment before the first request", async () => {
+		const served = serveWorkspaces([aet, designLab]);
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(aet, {}),
+				workspaceFlow(designLab, { reviewModelAssigned: false }),
+			],
+		};
+		renderRouteAt("/admin/workspaces?reviews=unassigned");
+		await screen.findByRole("link", { name: "Design Lab" }, ROUTE_RENDER_WAIT);
+		screen.getByText("No review model assigned");
+		expect(screen.queryByRole("link", { name: "AET" })).toBeNull();
+	});
+
+	it("finds exhausted shared budgets even when no review is waiting", async () => {
+		serveWorkspaces([aet, designLab]);
+		server.use(
+			http.get("*/admin/llm/usage", () =>
+				HttpResponse.json(
+					adminUsageReport("2026-11", [
+						{
+							...usageReport(),
+							displayName: designLab.displayName,
+							events: 0,
+							instanceTotalCostUsd: 0,
+							workspaceSlug: designLab.workspaceSlug,
+							instanceMonthlyBudgetUsd: 0,
+							instanceBudgetChoice: "LIMIT",
+							instanceBudgetVerdict: "EXHAUSTED",
+							instancePaused: true,
+						},
+					]),
+				),
+			),
+		);
+		renderRouteAt("/admin/workspaces?health=limit");
+		const link = await screen.findByRole("link", { name: "Limit reached" }, ROUTE_RENDER_WAIT);
+		expect(link.getAttribute("href")).toBe("/admin/workspaces/3#budget");
+		expect(screen.queryByRole("link", { name: "AET" })).toBeNull();
+	});
+
+	it("names an unusual run only while its workspace queue returns the same job", async () => {
+		const served = serveWorkspaces([designLab]);
+		const job = reviewQueueHead.runningLong;
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(designLab, {
+					longest: [
+						{
+							kind: "ITEM",
+							stage: "REVIEW",
+							attempt: 3,
+							since: "2026-11-30T11:50:00Z",
+							requestedAt: "2026-11-30T11:48:00Z",
+							queueEntry: { workspaceSlug: "design-lab", jobId: job.jobId },
+						},
+					],
+				}),
+			],
+		};
+		const queue: typeof busyReviewQueue = {
+			...busyReviewQueue,
+			head: [
+				{
+					...job,
+					item: { ...job.item, title: "Repair the test runner", container: "studio/tools" },
+				},
+			],
+		};
+		server.use(
+			http.get("*/workspaces/design-lab/practices/reviews/queue", () => HttpResponse.json(queue)),
+		);
+		const client = renderRouteAt("/admin/workspaces/3");
+		const link = await screen.findByRole(
+			"link",
+			{ name: /studio\/tools.*Repair the test runner/u },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(link.getAttribute("href")).toContain("/w/design-lab/admin/practices/reviews");
+		expect(link.getAttribute("href")).toContain(job.reviewId);
+		queue.head = [reviewQueueHead.runningShort];
+		await act(async () => {
+			await client.invalidateQueries({
+				queryKey: getReviewQueueQueryKey({ path: { workspaceSlug: "design-lab" } }),
+			});
+		});
+		await waitFor(() => expect(screen.queryByText(/Repair the test runner/u)).toBeNull());
+		screen.getByRole("table", { name: "Longest unusual runs" });
+	});
+
 	it("changes the usage month from the workspace detail", async () => {
 		serveWorkspaces([designLab]);
 		const { router } = renderRouteAtWithRouter("/admin/workspaces/3?month=2026-10#usage-details");
@@ -525,7 +629,7 @@ describe("instance workspaces route", () => {
 
 	it("appoints a current member with an active account as the owner, then reads the list again", async () => {
 		const served = serveWorkspaces([aet, ownerlessDesignLab]);
-		serveMembers([
+		const read = serveMembers([
 			member("21", "Grace Hopper", { role: "ADMIN" }),
 			member("22", "Blocked Ben", { status: "BLOCKED" }),
 			member("23", "Left Lena", { leftAt: "2026-06-01T09:00:00Z" }),
@@ -546,6 +650,7 @@ describe("instance workspaces route", () => {
 		expect(screen.queryByRole("button", { name: "Appoint owner of AET" })).toBeNull();
 
 		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
+		expect(read.active).toContain("true");
 		// A blocked account cannot sign in, and a member who left is no member: neither is offered.
 		expect(screen.queryByRole("radio", { name: /Blocked Ben/u })).toBeNull();
 		expect(screen.queryByRole("radio", { name: /Left Lena/u })).toBeNull();
@@ -568,13 +673,13 @@ describe("instance workspaces route", () => {
 		screen.getByRole("button", { name: "Make Grace Hopper the owner" });
 
 		server.use(
-			http.get("*/admin/workspaces/3/owner-candidates", () =>
+			http.get("*/workspaces/design-lab/members", () =>
 				HttpResponse.json({ status: 503, title: "Members unavailable" }, { status: 503 }),
 			),
 		);
 		await act(async () => {
 			await queryClient.invalidateQueries({
-				queryKey: adminListWorkspaceOwnerCandidatesQueryKey({ path: { workspaceId: 3 } }),
+				queryKey: listMembershipsQueryKey({ path: { workspaceSlug: "design-lab" } }),
 			});
 		});
 		await screen.findByText("We could not load the members");
@@ -623,7 +728,7 @@ describe("instance workspaces route", () => {
 		);
 
 		await screen.findByRole("radio", { name: /Zoe Candidate/u });
-		expect(screen.getAllByRole("radio")).toHaveLength(1);
+		expect(within(screen.getByRole("dialog")).getAllByRole("radio")).toHaveLength(1);
 		expect(screen.queryByText("No member can become the owner")).toBeNull();
 		expect(screen.queryByText(/not listed/u)).toBeNull();
 	});
@@ -642,7 +747,7 @@ describe("instance workspaces route", () => {
 		);
 
 		await screen.findByRole("radio", { name: /Member 00/u });
-		expect(screen.getAllByRole("radio")).toHaveLength(20);
+		expect(within(screen.getByRole("dialog")).getAllByRole("radio")).toHaveLength(20);
 		screen.getByText(/3 more members are not listed/u);
 	});
 

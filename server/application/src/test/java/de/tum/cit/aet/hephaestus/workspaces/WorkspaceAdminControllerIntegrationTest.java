@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -153,7 +153,6 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 "/admin/workspaces",
                 "/admin/workspaces/health",
                 "/admin/workspaces/" + workspace.getId(),
-                "/admin/workspaces/" + workspace.getId() + "/owner-candidates",
                 "/admin/workspaces/" + workspace.getId() + "/usage",
                 "/admin/research-disclosures/availability",
                 "/admin/github-installations",
@@ -177,7 +176,8 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                         .headers(h -> h.setBearerAuth(token))
                         .exchange()
                         .expectStatus()
-                        .isForbidden().expectBody(Void.class);
+                        .isForbidden()
+                        .expectBody(Void.class);
             }
             webTestClient
                     .get()
@@ -185,7 +185,8 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                     .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
                     .exchange()
                     .expectStatus()
-                    .isOk().expectBody(Void.class);
+                    .isOk()
+                    .expectBody(Void.class);
         }
         webTestClient
                 .get()
@@ -197,7 +198,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldReconstructOpenReviewsAcrossHoursWithoutPersonalWork() {
+    void shouldReconstructOpenReviewsIncludingOrdinaryItemReviewsWithoutTheirContent() {
         var team = ownedWorkspace("flow");
         var now = Instant.now();
         long item = sourceEvents(team, now.minusSeconds(12_000), 1, "flow");
@@ -205,43 +206,148 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         var end = now.minusSeconds(1_800).atOffset(ZoneOffset.UTC);
         jdbcTemplate.update("""
                 INSERT INTO review (id,workspace_id,item_id,item_kind,kind,origin,status,ordered_at,created_at,
-                    completed_at,version_kind,audience)
+                    completed_at,version_kind,audience,stop_reason)
                 SELECT gen_random_uuid(),?,?, 'scm.pull_request','ITEM','REQUEST',result,?,?,?,
-                       'ITEM_REVISION',visibility
+                       'ITEM_REVISION',visibility,
+                       CASE result WHEN 'FAILED' THEN 'TIMED_OUT' WHEN 'CANCELLED' THEN 'CANCELLED_BY_ADMIN' END
                   FROM (VALUES ('COMPLETE','OPERATIONAL'),('FAILED','OPERATIONAL'),('CANCELLED','OPERATIONAL'),
                                ('COMPLETE','PERSONAL')) AS examples(result,visibility)
-                """,team.getId(),item,start,start,end);
+                """, team.getId(), item, start, start, end);
         String flow = "$.workspaces[?(@.workspaceId == " + team.getId() + ")]";
+        webTestClient
+                .get()
+                .uri("/admin/overview/operations")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath(flow + ".reviewModelAssigned")
+                .isEqualTo(List.of(false))
+                .jsonPath(flow + ".hours[4].arrived")
+                .isEqualTo(List.of(4))
+                .jsonPath(flow + ".hours[4].open")
+                .isEqualTo(List.of(4))
+                .jsonPath(flow + ".hours[5].open")
+                .isEqualTo(List.of(0))
+                .jsonPath(flow + ".hours[5].finished")
+                .isEqualTo(List.of(2))
+                .jsonPath(flow + ".hours[5].failed")
+                .isEqualTo(List.of(1))
+                .jsonPath(flow + ".hours[5].other")
+                .isEqualTo(List.of(1))
+                .jsonPath(flow + ".days[?(@.completed == 2)].medianSeconds")
+                .isEqualTo(List.of(3600.0))
+                .jsonPath(flow + ".days[?(@.completed == 2)].failed")
+                .isEqualTo(List.of(1))
+                .jsonPath(flow + ".item")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldTimeRecentModelCallsWithoutCountingRefusalsBeforeACall() {
+        jdbcTemplate.update("""
+                INSERT INTO llm_usage_event(id,job_type,source_type,source_id,model_kind,model,total_calls,
+                    occurred_at,started_at,ended_at,call_failure,failed_at)
+                SELECT gen_random_uuid(),'PROBE','PROBE',gen_random_uuid(),'CHAT','probe-for-server',calls,
+                    start_at,start_at,start_at + interval '2 seconds',
+                    jsonb_build_object('kind','PROVIDER','status',503),start_at + interval '2 seconds'
+                FROM (VALUES (1,now() - interval '1 minute'),(0,now() - interval '2 minutes'),
+                             (1,now() - interval '7 hours')) AS samples(calls,start_at)
+                """);
+        String model = "$.models[?(@.name == 'probe-for-server')]";
         webTestClient.get().uri("/admin/overview/operations")
                 .headers(h -> h.setBearerAuth(ADMIN_TOKEN)).exchange().expectStatus().isOk().expectBody()
-                .jsonPath(flow + ".hours[4].arrived").isEqualTo(3)
-                .jsonPath(flow + ".hours[4].open").isEqualTo(3)
-                .jsonPath(flow + ".hours[5].open").isEqualTo(0)
-                .jsonPath(flow + ".hours[5].finished").isEqualTo(1)
-                .jsonPath(flow + ".hours[5].failed").isEqualTo(1)
-                .jsonPath(flow + ".hours[5].other").isEqualTo(1)
-                .jsonPath(flow + ".days[?(@.completed == 1)].medianSeconds").isEqualTo(3600.0)
-                .jsonPath(flow + ".days[?(@.completed == 1)].failed").isEqualTo(1)
-                .jsonPath(flow + ".item").doesNotHaveJsonPath();
+                .jsonPath(model + ".calls").isEqualTo(List.of(1))
+                .jsonPath(model + ".failed").isEqualTo(List.of(1))
+                .jsonPath(model + ".medianSeconds").isEqualTo(List.of(2.0));
+    }
+
+    @Test
+    void shouldPointToTheWorkspaceQueueOnlyForItsAdministrators() {
+        var team = ownedWorkspace("queue-access");
+        long item = sourceEvents(team, Instant.now().minusSeconds(120), 1, "queue-access");
+        var job = UUID.randomUUID();
+        jdbcTemplate.update("""
+                WITH open_review AS (
+                    INSERT INTO review (id,workspace_id,item_id,item_kind,kind,origin,status,ordered_at,created_at,
+                        version_kind,audience)
+                    VALUES (gen_random_uuid(),?,?, 'scm.pull_request','ITEM','REQUEST','RUNNING',now(),now(),
+                            'ITEM_REVISION','PERSONAL') RETURNING id
+                ), run AS (
+                    INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,lease_epoch,
+                        leased_until,available_at,created_at,started_at)
+                    VALUES (gen_random_uuid(),?,'REVIEW_COMPOSE','BATCH',?,'LEASED',0,1,
+                        now() + interval '10 minutes',now(),now(),now()) RETURNING id
+                )
+                INSERT INTO review_job(id,review_id,workspace_id,run_id,attempt,submitted_at,status,started_at,
+                    trace_id,input,config_snapshot)
+                SELECT ?,open_review.id,?,run.id,0,now(),'RUNNING',now(),'trace','{}','{}' FROM open_review,run
+                """, team.getId(), item, team.getId(), "review:" + job, job, team.getId());
+        String run = "$.workspaces[?(@.workspaceId == " + team.getId() + ")].longest[0]";
+        webTestClient
+                .get()
+                .uri("/admin/overview/operations")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath(run + ".stage")
+                .isEqualTo(List.of("FEEDBACK"))
+                .jsonPath(run + ".queueEntry")
+                .doesNotHaveJsonPath()
+                .jsonPath(run + ".item")
+                .doesNotHaveJsonPath();
+
+        ensureAdminMembership(team);
+        webTestClient
+                .get()
+                .uri("/admin/overview/operations")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath(run + ".queueEntry.jobId")
+                .isEqualTo(List.of(job.toString()))
+                .jsonPath(run + ".queueEntry.workspaceSlug")
+                .isEqualTo(List.of(team.getWorkspaceSlug()))
+                .jsonPath(run + ".item")
+                .doesNotHaveJsonPath();
     }
 
     @Test
     void shouldUseTheSameNumberOfQueriesForMoreTeamsOnTheServerOverview() {
         ownedWorkspace("one-team");
-        var small = requests.measure(webTestClient, client -> client.get().uri("/admin/overview/operations")
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN)).exchange().expectStatus().isOk().expectBody(Void.class));
-        for (int i=0; i<5; i++) {
+        var small = requests.measure(
+                webTestClient,
+                client -> client.get()
+                        .uri("/admin/overview/operations")
+                        .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(Void.class));
+        for (int i = 0; i < 5; i++) {
             var team = ownedWorkspace("another-team-" + i);
             WorkspaceTestFixtures.connectGitLab(connections, team, "https://gitlab.example.com");
         }
-        var larger = requests.measure(webTestClient, client -> client.get().uri("/admin/overview/operations")
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN)).exchange().expectStatus().isOk().expectBody(Void.class));
+        var larger = requests.measure(
+                webTestClient,
+                client -> client.get()
+                        .uri("/admin/overview/operations")
+                        .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(Void.class));
         assertThat(larger.statements()).isEqualTo(small.statements()).isLessThanOrEqualTo(20);
         assertThat(plans.fullScans(larger.sql())).isEmpty();
     }
 
     @Test
-    void shouldCountSmallTeamsAndExcludePersonalFeedbackAndTheUnfinishedDay() {
+    void shouldCountAllReviewsButOnlyFeedbackOnWorkInCompleteDays() {
         Workspace visible = ownedWorkspace("activity-visible");
         var readers = IntStream.range(0, 5)
                 .mapToObj(i -> persistUser("activity-member-" + i))
@@ -275,7 +381,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .jsonPath("$.current[0].incoming")
                 .isEqualTo(25)
                 .jsonPath("$.current[0].reviews")
-                .isEqualTo(5)
+                .isEqualTo(6)
                 .jsonPath("$.current[0].feedback")
                 .isEqualTo(5)
                 .jsonPath("$.previous[0].incoming")
@@ -326,41 +432,6 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldShowOnlyCandidatesOfTheSelectedWorkspaceWhileAnOwnerCanBeAppointed() {
-        User inactiveOwner = persistUser("inactive-for-appointment");
-        Workspace selected = ownedWorkspace("needs-an-owner", inactiveOwner);
-        Workspace other = ownedWorkspace("another-workspace");
-        User candidate = persistUser("can-be-appointed");
-        User outside = persistUser("outside-workspace");
-        ensureMembership(selected, candidate, WorkspaceRole.MEMBER);
-        ensureMembership(other, outside, WorkspaceRole.MEMBER);
-        jdbcTemplate.update(
-                "UPDATE account SET status = 'ACTIVE' WHERE id IN (?, ?)", accountId(candidate), accountId(outside));
-        jdbcTemplate.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId(inactiveOwner));
-
-        var request = webTestClient
-                .get()
-                .uri("/admin/workspaces/{id}/owner-candidates", selected.getId())
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN));
-        request.exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].account.displayName")
-                .isEqualTo(candidate.getName());
-
-        jdbcTemplate.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", selected.getId());
-        request.exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content")
-                .isEmpty();
-    }
-
-    @Test
     void shouldListTheWorkspaceWithARefusedConnection() {
         Workspace refused = ownedWorkspace("refused-connection");
         Workspace working = ownedWorkspace("working-connection");
@@ -380,6 +451,16 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         sync.setStatus(SyncJobStatus.SUCCEEDED);
         sync.setFinishedAt(Instant.parse("2026-10-25T10:00:00Z"));
         syncJobs.save(sync);
+        webTestClient
+                .get()
+                .uri("/admin/overview/operations")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.inboxes[?(@.workspaceId == %d)].syncedAt".formatted(refused.getId()))
+                .isEqualTo(List.of("2026-10-25T10:00:00Z"));
 
         webTestClient
                 .get()

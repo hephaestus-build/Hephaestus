@@ -36,9 +36,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { toUtcDayParam } from "@/lib/date-range-search";
 
+import { ActivityRow } from "@/components/patterns/metrics/ActivityRow";
 import { isKnownItemKind, itemKindNoun, itemKindIcon } from "@/lib/item-kinds";
 import { exactCount, sumText } from "@/lib/small-counts";
-import { ActivityRow } from "./ActivityRow";
 import { alignReviewDates, type Timeline } from "./review-timeline";
 import { runSlots } from "./run-outcomes";
 import type { WorkspaceReviewActivityProps } from "./WorkspaceReviewActivity";

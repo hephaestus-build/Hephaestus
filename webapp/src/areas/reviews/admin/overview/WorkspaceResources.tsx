@@ -7,13 +7,13 @@ import type {
 	PeriodModelUsage,
 } from "@/api/types.gen";
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
+import { ActivityRow } from "@/components/patterns/metrics/ActivityRow";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Meter } from "@/components/ui/meter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
-import { ActivityRow } from "./ActivityRow";
 import { groupsOf } from "./resource-groups";
 import { byDate, type Timeline } from "./review-timeline";
 

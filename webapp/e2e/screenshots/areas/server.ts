@@ -268,7 +268,7 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 				},
 			} satisfies AdminLlmUsageReport);
 		}),
-		http.get("*/admin/workspaces/:id/owner-candidates", () => HttpResponse.json(emptyPage)),
+
 		http.get("*/admin/users", ({ request }) => {
 			const search = new URL(request.url).searchParams;
 			const q = (search.get("q") ?? "").toLowerCase();

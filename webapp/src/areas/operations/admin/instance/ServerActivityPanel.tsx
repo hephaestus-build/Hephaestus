@@ -1,7 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { CircleAlertIcon, PauseIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
+import {
+	ActivityIcon,
+	ClockIcon,
+	CircleAlertIcon,
+	CircleDollarSignIcon,
+	MessagesSquareIcon,
+	TimerIcon,
+	WorkflowIcon,
+} from "lucide-react";
+import { useState } from "react";
 
 import type {
 	ServerActivity,
@@ -11,17 +18,11 @@ import type {
 	ServerActivityConnectionFault,
 	ServerActivityDay,
 } from "@/api/types.gen";
-import { BucketBars } from "@/components/patterns/metrics/BucketBars";
+import { ActivityRow } from "@/components/patterns/metrics/ActivityRow";
 import { Section } from "@/components/patterns/page/Section";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-	ChartContainer,
-	type ChartConfig,
-	ChartTooltip,
-	ChartTooltipContent,
-} from "@/components/ui/chart";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,31 +42,11 @@ import type { PanelState } from "@/lib/panel-state";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { stageTime } from "@/lib/review-flow";
 
-const SERIES = {
-	incoming: {
-		label: "Work events",
-		color: "var(--color-chart-1)",
-		dash: undefined,
-		mark: "border-solid",
-	},
-	reviews: {
-		label: "Reviews finished",
-		color: "var(--color-chart-2)",
-		dash: "5 2",
-		mark: "border-dashed",
-	},
-	feedback: {
-		label: "Feedback sent",
-		color: "var(--color-chart-3)",
-		dash: "2 2",
-		mark: "border-dotted",
-	},
-} satisfies ChartConfig & Record<string, { dash?: string; mark: string }>;
-
-const series = (["incoming", "reviews", "feedback"] as const).map((key) => ({
-	key,
-	...SERIES[key],
-}));
+const series = [
+	{ key: "incoming", label: "Work events", icon: ActivityIcon },
+	{ key: "reviews", label: "Completed reviews", icon: WorkflowIcon },
+	{ key: "feedback", label: "Feedback sent", icon: MessagesSquareIcon },
+] as const;
 const DAY_MS = 86_400_000;
 
 interface Selected {
@@ -110,30 +91,13 @@ export function ServerActivityPanel({ state, days, releases = emptyHistory }: Ac
 				</div>
 			)}
 			{state.status === "ready" && (
-				<Card>
-					<CardContent className="@container">
-						<div className="grid gap-6 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-							<ActivityTimeline
-								key={period}
-								activity={state.activity}
-								previous={period === "previous"}
-								releases={releases}
-							/>
-							<div className="min-w-0 space-y-4">
-								{days && (
-									<Trends
-										days={days}
-										period={
-											period === "previous" ? state.activity.previous : state.activity.current
-										}
-										releases={releases}
-									/>
-								)}
-								{period === "recent" && <Timing activity={state.activity} />}
-							</div>
-						</div>
-					</CardContent>
-				</Card>
+				<ActivityTimeline
+					key={period}
+					activity={state.activity}
+					previous={period === "previous"}
+					releases={releases}
+					reviewDays={days}
+				/>
 			)}
 		</Section>
 	);
@@ -157,10 +121,12 @@ function faultsDuring(day: number, faults: ServerActivityConnectionFault[]) {
 }
 
 function ActivityTimeline({
+	reviewDays,
 	activity,
 	previous,
 	releases,
 }: {
+	reviewDays?: ServerReviewDay[];
 	activity: ServerActivity;
 	previous: boolean;
 	releases: ReleaseStart[];
@@ -177,12 +143,6 @@ function ActivityTimeline({
 			faults: faultsDuring(date, activity.connectionFaults),
 		};
 	});
-	const ceiling = Math.max(
-		4,
-		...[...activity.current, ...activity.previous].flatMap((day) =>
-			series.map(({ key }) => day[key] ?? 0),
-		),
-	);
 	const selectedDay = buckets.find(({ date }) => date === selected?.day);
 	const today = dateKey(activity.asOf);
 	const openedToday = activity.connectionFaults.filter(
@@ -190,184 +150,223 @@ function ActivityTimeline({
 			dateKey(fault.openedAt) === today ||
 			(fault.closedAt != null && dateKey(fault.closedAt) === today),
 	);
-	const start = buckets[0]?.label;
-	const end = buckets.at(-1)?.label;
-
+	const first = days[0]?.from;
+	const last = days.at(-1)?.from;
+	if (!first || !last) {
+		return null;
+	}
+	const timeline = { from: first, to: new Date(last.getTime() + DAY_MS), bucket: "DAY" as const };
+	const marks = releases.filter((r) => r.startedAt >= first && r.startedAt < timeline.to);
+	const markers = marks.map((m) => (
+		<span
+			key={m.id}
+			aria-hidden
+			className="pointer-events-none absolute top-3 left-(--start) h-13 border-l border-dashed border-foreground"
+			style={{
+				"--start": `${(100 * ((dateKey(m.startedAt) - first.getTime()) / DAY_MS + 0.5)) / days.length}%`,
+			}}
+		/>
+	));
+	const points = buckets.map((b) => ({
+		start: b.date,
+		day: reviewDays?.find((d) => dateKey(d.start) === b.date),
+		summary: marks
+			.filter((r) => dateKey(r.startedAt) === b.date)
+			.map((r) => r.version)
+			.join(", "),
+	}));
+	const trends = [
+		{ label: "Failed reviews", key: "failed", format: formatNumber, icon: CircleAlertIcon },
+		{ label: "Median review time", key: "medianSeconds", format: stageTime, icon: TimerIcon },
+		{ label: "Median wait", key: "waitSeconds", format: stageTime, icon: ClockIcon },
+		{
+			label: "Shared model cost",
+			key: "confirmedUsd",
+			format: formatCostUsd,
+			icon: CircleDollarSignIcon,
+		},
+	] as const;
+	const incidents = buckets.flatMap(({ date, label, faults, stoppedForBudget }) => {
+		const count = faults.length;
+		const budget = stoppedForBudget ?? 0;
+		return [
+			...(count > 0
+				? [
+						{
+							row: "connection" as const,
+							date,
+							label: `${count} connection ${count === 1 ? "fault" : "faults"} on ${label}`,
+						},
+					]
+				: []),
+			...(budget > 0
+				? [
+						{
+							row: "budget" as const,
+							date,
+							label: `${budget} budget ${budget === 1 ? "stop" : "stops"} on ${label}`,
+						},
+					]
+				: []),
+		];
+	});
 	return (
-		<div className="min-w-0 space-y-3">
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<p className="text-sm font-medium">
-					{start} – {end} (UTC)
-				</p>
-			</div>
-			<ul
-				aria-label="Activity series"
-				className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground"
-			>
-				{series.map(({ key, label, mark, color }) => (
-					<li className="flex items-center gap-1.5" key={key}>
-						<span
-							aria-hidden
-							className={`w-4 border-t-2 border-(--line) ${mark}`}
-							style={{ "--line": color }}
-						/>
-						{label}
-					</li>
+		<Card size="sm">
+			<CardHeader>
+				<CardTitle render={<h3>Work and feedback</h3>} />
+				<CardDescription>
+					{dayLabel(first.getTime())} – {dayLabel(last.getTime())} (UTC)
+				</CardDescription>
+				{marks.map((m) => (
+					<p className="text-xs font-medium" key={m.id}>
+						{dayLabel(dateKey(m.startedAt))} · Version {m.version} started
+					</p>
 				))}
-			</ul>
-			<ChartContainer config={SERIES} className="aspect-auto h-44 w-full">
-				<LineChart
-					data={buckets}
-					margin={{ top: 8, right: 0, bottom: 1, left: 0 }}
-					title={
-						previous
-							? "Server activity, previous seven days"
-							: "Server activity, last seven complete days"
-					}
-				>
-					<CartesianGrid vertical={false} />
-					{releases
-						.filter((release) => buckets.some((b) => b.date === dateKey(release.startedAt)))
-						.map((release) => (
-							<ReferenceLine
-								key={release.id}
-								x={dayLabel(dateKey(release.startedAt))}
-								stroke="var(--muted-foreground)"
-								strokeDasharray="3 2"
-							/>
-						))}
-					<XAxis dataKey="label" scale="band" hide />
-					<YAxis
-						width={48}
-						domain={[0, ceiling]}
-						allowDecimals={false}
-						tickLine={false}
-						axisLine={false}
-						tickFormatter={(value: number) => formatNumber(value)}
-					/>
-					<ChartTooltip content={<ChartTooltipContent />} />
-					{series.map(({ key, dash }) => (
-						<Line
-							key={key}
-							type="linear"
-							dataKey={key}
-							stroke={`var(--series-${key})`}
-							strokeDasharray={dash}
-							strokeWidth={2}
-							isAnimationActive={false}
-						/>
-					))}
-				</LineChart>
-			</ChartContainer>
-			<div className="grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] items-center gap-y-2 text-center text-xs">
-				<span aria-hidden />
-				{buckets.map(({ date, label }) => (
-					<time
-						key={date}
-						dateTime={new Date(date).toISOString()}
-						aria-label={label}
-						className="text-muted-foreground tabular-nums"
-					>
-						{new Date(date).getUTCDate()}
-					</time>
-				))}
-				<span className="text-left text-muted-foreground">Budget</span>
-				{buckets.map(({ date, label, stoppedForBudget }) => {
-					const affected = activity.budgetStops.filter((stop) => dateKey(stop.day) === date);
-					const active = selected?.row === "budget" && selected.day === date;
-					return affected.length > 0 ? (
-						<IncidentMarker
-							key={date}
-							label={`${stoppedForBudget ?? "Unknown"} budget stops on ${label}`}
-							active={active}
-							onClick={() => setSelected(active ? undefined : { row: "budget", day: date })}
-						>
-							<PauseIcon className="size-3" aria-hidden />
-							{stoppedForBudget}
-						</IncidentMarker>
-					) : (
-						<span className="text-muted-foreground" key={date}>
-							{stoppedForBudget ?? "–"}
-						</span>
-					);
-				})}
-				<span className="text-left text-muted-foreground">Faults</span>
-				{buckets.map(({ date, label, faults }) => {
-					const active = selected?.row === "connection" && selected.day === date;
-					return faults.length === 0 ? (
-						<span className="text-muted-foreground" key={date}>
-							–
-						</span>
-					) : (
-						<IncidentMarker
-							key={date}
-							label={`${faults.length} connection ${faults.length === 1 ? "fault" : "faults"} on ${label}`}
-							active={active}
-							onClick={() => setSelected(active ? undefined : { row: "connection", day: date })}
-						>
-							<CircleAlertIcon className="size-3" aria-hidden />
-							{faults.length}
-						</IncidentMarker>
-					);
-				})}
-			</div>
-			<div hidden={selectedDay === undefined} className="space-y-2 rounded-md border p-3">
-				{selected && selectedDay && (
-					<>
-						<p className="text-sm font-medium">
-							{selected.row === "budget" ? "Reviews stopped for budget" : "Connection faults"} ·{" "}
-							{selectedDay.label}
-						</p>
-						{selected.row === "budget" ? (
-							<BudgetWorkspaces
-								stops={activity.budgetStops.filter(
-									(stop) => dateKey(stop.day) === selectedDay.date,
-								)}
-							/>
-						) : (
-							<FaultWorkspaces faults={selectedDay.faults} />
-						)}
-					</>
+			</CardHeader>
+			<CardContent className="@container grid min-w-0 gap-4">
+				<div className="divide-y">
+					{series.map(({ key, label, icon }) => {
+						const total = (period: ServerActivityDay[]) =>
+							period.some((d) => d[key] == null)
+								? null
+								: period.reduce((n, d) => n + (d[key] ?? 0), 0);
+						const current = total(days);
+						const prior = previous ? null : total(activity.previous);
+						const rows = points.map(({ start, summary }, index) => ({
+							start,
+							summary,
+							count: days[index]?.[key] ?? null,
+						}));
+						return (
+							<ActivityRow
+								key={key}
+								icon={icon}
+								label={label}
+								value={figure(current)}
+								comparison={
+									current != null && prior != null
+										? { current, prior, period: "the previous 7 days" }
+										: undefined
+								}
+								timeline={timeline}
+								markers={markers}
+								rows={rows}
+								formatValue={formatNumber}
+							>
+								<Peak rows={rows} format={formatNumber} />
+							</ActivityRow>
+						);
+					})}
+					{reviewDays &&
+						trends.map(({ label, key, format, icon }) => {
+							const isSum = key === "failed" || key === "confirmedUsd";
+							const rows = points.map(({ start, day, summary }) => ({
+								start,
+								summary,
+								count: day?.[key] ?? (isSum ? 0 : null),
+							}));
+							const latest = [...rows].reverse().find((r) => r.count != null);
+							if (latest?.count == null) {
+								return null;
+							}
+							const total = rows.reduce((n, row) => n + (row.count ?? 0), 0);
+							return (
+								<ActivityRow
+									key={key}
+									icon={icon}
+									label={label}
+									value={format(isSum ? total : latest.count)}
+									accessory={isSum ? undefined : dayLabel(latest.start)}
+									timeline={timeline}
+									markers={markers}
+									rows={rows}
+									formatValue={format}
+									missingLabel="No samples"
+								>
+									<Peak rows={rows} format={format} />
+									{key === "confirmedUsd" &&
+										points.some(({ day }) => day !== undefined && day.unmeasured > 0) && (
+											<p className="text-xs text-muted-foreground">
+												Some calls have no confirmed price.
+											</p>
+										)}
+								</ActivityRow>
+							);
+						})}
+				</div>
+				{!previous && <Timing activity={activity} />}
+				{incidents.length > 0 && (
+					<div className="flex flex-wrap gap-2 border-t pt-3">
+						{incidents.map(({ row, date, label }) => {
+							const active = selected?.day === date && selected.row === row;
+							return (
+								<Toggle
+									key={row + date}
+									size="sm"
+									variant="outline"
+									pressed={active}
+									onPressedChange={() => setSelected(active ? undefined : { row, day: date })}
+								>
+									{label}
+								</Toggle>
+							);
+						})}
+					</div>
 				)}
-			</div>
-			{!previous && openedToday.length > 0 && (
-				<Collapsible>
-					<CollapsibleSummary>Connection changes today</CollapsibleSummary>
-					<CollapsibleContent>
-						<FaultWorkspaces faults={openedToday} />
-					</CollapsibleContent>
-				</Collapsible>
-			)}
-			<ActivityValues days={days} />
-		</div>
+				<div hidden={selectedDay === undefined} className="space-y-2 rounded-md border p-3">
+					{selected && selectedDay && (
+						<>
+							<p className="text-sm font-medium">
+								{selected.row === "budget" ? "Reviews stopped for budget" : "Connection faults"} ·{" "}
+								{selectedDay.label}
+							</p>
+							{selected.row === "budget" ? (
+								<BudgetWorkspaces
+									stops={activity.budgetStops.filter(
+										(stop) => dateKey(stop.day) === selectedDay.date,
+									)}
+								/>
+							) : (
+								<FaultWorkspaces faults={selectedDay.faults} />
+							)}
+						</>
+					)}
+				</div>
+				{!previous && openedToday.length > 0 && (
+					<Collapsible>
+						<CollapsibleSummary>Connection changes today</CollapsibleSummary>
+						<CollapsibleContent>
+							<FaultWorkspaces faults={openedToday} />
+						</CollapsibleContent>
+					</Collapsible>
+				)}
+				<ActivityValues days={days} />
+			</CardContent>
+		</Card>
 	);
 }
 
-function IncidentMarker({
-	label,
-	active,
-	onClick,
-	children,
+function Peak({
+	rows,
+	format,
 }: {
-	label: string;
-	active: boolean;
-	onClick: () => void;
-	children: ReactNode;
+	rows: { start: number; count: number | null }[];
+	format: (value: number) => string;
 }) {
+	const peak = rows.reduce<(typeof rows)[number] | undefined>(
+		(best, row) => ((row.count ?? 0) > (best?.count ?? 0) ? row : best),
+		undefined,
+	);
+	if (!peak || peak.count == null) {
+		return null;
+	}
 	return (
-		<Toggle
-			variant="quiet"
-			size="icon-sm"
-			className="mx-auto"
-			aria-label={label}
-			pressed={active}
-			onPressedChange={onClick}
-		>
-			<span className="flex items-center gap-0.5 text-destructive">{children}</span>
-		</Toggle>
+		<p className="text-sm text-muted-foreground">
+			Highest on {dayLabel(peak.start)}{" "}
+			<strong className="ms-2 font-medium text-foreground">{format(peak.count)}</strong>
+		</p>
 	);
 }
-
 function BudgetWorkspaces({ stops }: { stops: ServerActivityBudgetStop[] }) {
 	return (
 		<ul className="space-y-1 text-sm">
@@ -497,93 +496,6 @@ function Timing({ activity }: { activity: ServerActivity }) {
 			</dl>
 			{queue.heldForBudget != null && queue.heldForBudget > 0 && (
 				<p>{queue.heldForBudget} waiting for budget now</p>
-			)}
-		</div>
-	);
-}
-
-function Trends({
-	days,
-	period,
-	releases,
-}: {
-	days: ServerReviewDay[];
-	period: ServerActivityDay[];
-	releases: ReleaseStart[];
-}) {
-	const first = period.at(0)?.from;
-	const last = period.at(-1)?.from;
-	if (!first || !last) {
-		return null;
-	}
-	const span = { from: first, to: new Date(last.getTime() + DAY_MS) };
-	const marks = releases.filter((r) => r.startedAt >= first && r.startedAt < span.to);
-	const byDay = period.map(({ from }) => ({
-		start: from.getTime(),
-		day: days.find((d) => dateKey(d.start) === dateKey(from)),
-	}));
-	const metrics = [
-		{ label: "Failed reviews", key: "failed", format: formatNumber },
-		{ label: "Median review time", key: "medianSeconds", format: stageTime },
-		{ label: "Median wait", key: "waitSeconds", format: stageTime },
-		{ label: "Shared model cost", key: "confirmedUsd", format: formatCostUsd },
-	] as const;
-	return (
-		<div className="space-y-2 text-sm tabular-nums">
-			{marks.map((m) => (
-				<p className="text-xs font-medium" key={m.id}>
-					{dayLabel(dateKey(m.startedAt))} · Version {m.version} started
-				</p>
-			))}
-			{metrics.map(({ label, key, format }) => {
-				const amounts = byDay.map(({ start, day }) => ({
-					start,
-					count: day?.[key] ?? (key === "failed" || key === "confirmedUsd" ? 0 : null),
-					summary: marks
-						.filter((r) => dateKey(r.startedAt) === start)
-						.map((r) => r.version)
-						.join(", "),
-				}));
-				if (amounts.every((a) => a.count === null)) {
-					return null;
-				}
-				const total = amounts.reduce((sum, a) => sum + (a.count ?? 0), 0);
-				return (
-					<div key={key} className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3">
-						<div className="text-xs text-muted-foreground">
-							{label}
-							{(key === "failed" || key === "confirmedUsd") && (
-								<strong className="block text-base text-foreground">{format(total)}</strong>
-							)}
-						</div>
-						<div className="relative min-w-0">
-							<BucketBars
-								name={label}
-								rows={amounts}
-								span={span}
-								bucket="DAY"
-								fill={key === "failed" ? "var(--destructive)" : "var(--muted-foreground)"}
-								withheldLabel="No samples"
-								formatValue={format}
-								inspectable
-								showAxis={false}
-							/>
-							{marks.map((m) => (
-								<span
-									key={m.id}
-									aria-hidden
-									className="pointer-events-none absolute top-3 left-(--start) h-13 border-l border-dashed border-foreground"
-									style={{
-										"--start": `${(100 * ((dateKey(m.startedAt) - first.getTime()) / DAY_MS + 0.5)) / period.length}%`,
-									}}
-								/>
-							))}
-						</div>
-					</div>
-				);
-			})}
-			{byDay.some(({ day }) => day !== undefined && day.unmeasured > 0) && (
-				<p className="text-xs text-muted-foreground">Some calls have no confirmed price.</p>
 			)}
 		</div>
 	);

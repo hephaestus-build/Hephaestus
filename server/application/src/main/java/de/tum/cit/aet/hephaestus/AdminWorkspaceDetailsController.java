@@ -11,15 +11,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCatalog;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCatalog.AdminIntegrationHealthDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService.OwnerCandidateDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.YearMonth;
@@ -64,13 +61,6 @@ class AdminWorkspaceDetailsController {
                 models.sharedWithWorkspace(workspaceId),
                 connections.adminHealth(List.of(workspaceId)).getOrDefault(workspaceId, List.of()),
                 syncStatus.latestSuccessfulSyncs(List.of(workspaceId)).get(workspaceId));
-    }
-
-    @GetMapping("/{workspaceId}/owner-candidates")
-    @Operation(summary = "Find candidates to appoint as owner", operationId = "adminListWorkspaceOwnerCandidates")
-    public OffsetPageDTO<OwnerCandidateDTO> ownerCandidates(
-            @PathVariable long workspaceId, @RequestParam(required = false) @Size(max = 200) @Nullable String q) {
-        return workspaces.ownerCandidates(workspaceId, q);
     }
 
     @GetMapping("/{workspaceId}/usage")

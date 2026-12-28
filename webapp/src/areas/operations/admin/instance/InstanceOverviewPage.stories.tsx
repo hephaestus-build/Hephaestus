@@ -25,16 +25,78 @@ const meta = preview.meta({
 	},
 });
 
+const normalStages = (stages: typeof pilotOperations.stages) =>
+	stages.map((stage) => (stage.stage === "WAITING" ? { ...stage, slow: 600 } : stage));
+const healthy = {
+	...pilotOperations,
+	stages: normalStages(pilotOperations.stages),
+	workspaces: pilotOperations.workspaces.map((w) => ({ ...w, stages: normalStages(w.stages) })),
+};
+const healthyActivity = { ...serverActivity, connectionFaults: [] };
 export const AllWell = meta.story({
 	args: {
-		operations: {
-			status: "ready",
-			operations: { ...pilotOperations, workspaces: [], stages: [], inboxes: [], models: [] },
-		},
+		operations: { status: "ready", operations: healthy },
+		activity: (
+			<ServerActivityPanel
+				state={{ status: "ready", activity: healthyActivity }}
+				days={healthy.days}
+			/>
+		),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /turn on silent mode/iu })).toBeNull();
+	},
+});
+
+export const PendingDecision = meta.story({
+	args: {
+		operations: AllWell.input.args.operations,
+		state: {
+			status: "ready",
+			overview: { ...openServer, feedbackToCleanUp: 1 },
+			refreshFailed: false,
+			pending: false,
+			onRetry: fn(),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Nothing needs an admin")).toBeNull();
+		await expect(canvas.getByRole("link", { name: "Open product feedback" })).toHaveAttribute(
+			"href",
+			"/admin/feedback#feedback-needs-action",
+		);
+	},
+});
+export const OneProblem = meta.story({
+	args: {
+		operations: AllWell.input.args.operations,
+		state: {
+			status: "ready",
+			overview: {
+				...openServer,
+				refusedWorkspaces: pilotServer.refusedWorkspaces,
+				refusedConnections: pilotServer.refusedConnections,
+				release: pilotServer.release,
+			},
+			refreshFailed: false,
+			pending: false,
+			onRetry: fn(),
+		},
+		activity: (
+			<ServerActivityPanel
+				state={{ status: "ready", activity: serverActivity }}
+				days={healthy.days}
+				releases={pilotServer.release?.history}
+			/>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Show workspaces" })).toHaveAttribute(
+			"href",
+			"/admin/workspaces?health=refused",
+		);
+		await expect(canvas.queryByText("Nothing needs an admin")).toBeNull();
 	},
 });
 
@@ -113,6 +175,29 @@ export const AtNight = meta.story({
 	globals: { theme: "dark" },
 });
 
+const busyWeek = (week: typeof serverActivity.current) =>
+	week.map(({ from }) => {
+		const day = busyOperations.days.find((d) => d.start.getTime() === from.getTime());
+		return {
+			from,
+			incoming: (day?.requested ?? 0) * 3,
+			reviews: day?.completed ?? 0,
+			feedback: Math.floor((day?.completed ?? 0) * 0.6),
+			stoppedForBudget: 0,
+		};
+	});
+const busyActivity = {
+	...healthyActivity,
+	current: busyWeek(serverActivity.current),
+	previous: busyWeek(serverActivity.previous),
+	timing: {
+		medianSeconds: null,
+		samples: null,
+		queueShare: null,
+		preparationShare: null,
+		executionShare: null,
+	},
+};
 export const FortyWorkspaces = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Show holds" })).toHaveAttribute(
@@ -123,6 +208,13 @@ export const FortyWorkspaces = meta.story({
 	},
 	args: {
 		operations: { status: "ready", operations: busyOperations },
+		activity: (
+			<ServerActivityPanel
+				state={{ status: "ready", activity: busyActivity }}
+				days={busyOperations.days}
+				releases={pilotServer.release?.history}
+			/>
+		),
 		state: {
 			status: "ready",
 			overview: {

@@ -7,7 +7,8 @@ import { BucketBars, type BucketBarsProps } from "@/components/patterns/metrics/
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { Timeline } from "./review-timeline";
+
+type Timeline = NonNullable<BucketBarsProps["span"]> & Pick<BucketBarsProps, "bucket">;
 
 interface ActivityRowProps {
 	icon: LucideIcon;
@@ -22,6 +23,8 @@ interface ActivityRowProps {
 	linkFor?: BucketBarsProps["linkFor"];
 	formatValue?: (n: number) => string;
 	align?: "start" | "center";
+	markers?: ReactNode;
+	missingLabel?: string;
 	children: ReactNode;
 }
 
@@ -39,14 +42,10 @@ export function ActivityRow({
 	linkFor,
 	formatValue,
 	align = "center",
+	markers,
+	missingLabel,
 	children,
 }: ActivityRowProps) {
-	const title = (
-		<>
-			<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-			{label}
-		</>
-	);
 	const change = comparison && comparison.current - comparison.prior;
 	const Direction = change !== undefined && change > 0 ? TrendingUpIcon : TrendingDownIcon;
 	const format = formatValue ?? String;
@@ -55,7 +54,7 @@ export function ActivityRow({
 	return (
 		<div
 			className={cn(
-				"grid min-w-0 gap-x-6 gap-y-3 py-4 text-sm tabular-nums",
+				"grid min-w-0 gap-x-6 gap-y-3 py-4 text-sm tabular-nums first:pt-0 last:pb-0",
 				align === "start" ? "items-start" : "items-center",
 				showTrend
 					? "@4xl:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1.45fr)]"
@@ -63,15 +62,10 @@ export function ActivityRow({
 			)}
 		>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:flex-col @4xl:items-start @4xl:gap-y-1">
-				<h3 className="flex items-center gap-2 font-semibold">
-					{link ? (
-						<InlineLink tone="action" render={link}>
-							{title}
-						</InlineLink>
-					) : (
-						title
-					)}
-				</h3>
+				<h4 className="flex items-center gap-2 font-semibold">
+					<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+					{link ? <InlineLink render={link}>{label}</InlineLink> : label}
+				</h4>
 				<div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
 					<span className="text-xl font-semibold tracking-tight">{value}</span>
 					{comparison &&
@@ -99,7 +93,7 @@ export function ActivityRow({
 				)}
 			</div>
 			{showTrend && (
-				<div className="min-w-0">
+				<div className="relative min-w-0">
 					<BucketBars
 						scaleMax={scaleMax}
 						name={label}
@@ -108,10 +102,11 @@ export function ActivityRow({
 						rows={rows}
 						linkFor={linkFor}
 						fill="var(--color-muted-foreground)"
-						withheldLabel="Unavailable"
+						withheldLabel={missingLabel ?? "Unavailable"}
 						inspectable
 						formatValue={formatValue}
 					/>
+					{markers}
 				</div>
 			)}
 			<div className="@container min-w-0 space-y-2 @4xl:min-h-13">{children}</div>

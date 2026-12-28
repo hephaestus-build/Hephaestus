@@ -55,9 +55,7 @@ class ServerActivityService {
     }
 
     private ServerActivityDTO activity(
-            Instant asOf,
-            Map<Long, String> names,
-            List<ServerActivityDTO.ConnectionFault> connectionFaults) {
+            Instant asOf, Map<Long, String> names, List<ServerActivityDTO.ConnectionFault> connectionFaults) {
         var end = asOf.truncatedTo(ChronoUnit.DAYS);
         var current = end.minus(WINDOW_DAYS, ChronoUnit.DAYS);
         var previous = current.minus(WINDOW_DAYS, ChronoUnit.DAYS);
@@ -86,10 +84,7 @@ class ServerActivityService {
             queue = Objects.requireNonNull(jdbc.queryForObject(QUEUE, params, (row, index) -> {
                 long waiting = row.getLong("waiting");
                 return new ServerActivityDTO.Queue(
-                        waiting,
-                        row.getLong("running"),
-                        row.getLong("held"),
-                        time(row, "oldest"));
+                        waiting, row.getLong("running"), row.getLong("held"), time(row, "oldest"));
             }));
             var timingParams = window(current, end).addValue("cohort", cohort);
             timing = Objects.requireNonNull(jdbc.queryForObject(TIMING, timingParams, (row, index) -> {
@@ -166,14 +161,14 @@ class ServerActivityService {
                        count(*) FILTER (WHERE status IN ('COMPLETE', 'PARTIAL')) AS total,
                        count(*) FILTER (WHERE stop_reason = 'BUDGET') AS budget
                 FROM review
-                WHERE workspace_id IN (:cohort) AND audience IN ('OPERATIONAL', 'TEAM') AND origin <> 'TRIAL'
+                WHERE workspace_id IN (:cohort) AND kind IN ('ITEM','SCAN') AND audience IN ('OPERATIONAL','PERSONAL') AND origin <> 'TRIAL'
                   AND completed_at >= :from AND completed_at < :to GROUP BY 1
             ), delivered AS (
                 SELECT date_trunc('day', f.delivered_at, 'UTC') AS day, count(*) AS total
                 FROM feedback f
                 JOIN review r ON r.workspace_id = f.workspace_id AND r.id = f.review_id
-                WHERE f.workspace_id IN (:cohort) AND f.audience IN ('OPEN', 'TEAM')
-                  AND r.audience IN ('OPERATIONAL', 'TEAM') AND r.origin <> 'TRIAL'
+                WHERE f.workspace_id IN (:cohort) AND f.audience='OPEN'
+                  AND r.kind IN ('ITEM','SCAN') AND r.audience IN ('OPERATIONAL','PERSONAL') AND r.origin <> 'TRIAL'
                   AND f.destination = 'ON_WORK' AND f.state = 'DELIVERED'
                   AND f.delivered_at >= :from AND f.delivered_at < :to GROUP BY 1
             )
@@ -194,7 +189,7 @@ class ServerActivityService {
               FROM review_job j
               JOIN review r ON r.workspace_id = j.workspace_id AND r.id = j.review_id
               JOIN agent_run a ON a.workspace_id = j.workspace_id AND a.id = j.run_id
-             WHERE j.workspace_id IN (:cohort) AND r.audience IN ('OPERATIONAL', 'TEAM') AND r.origin <> 'TRIAL'
+             WHERE j.workspace_id IN (:cohort) AND r.kind IN ('ITEM','SCAN') AND r.audience IN ('OPERATIONAL','PERSONAL') AND r.origin <> 'TRIAL'
                AND j.status IN ('QUEUED', 'RUNNING')
             """;
 
@@ -207,7 +202,7 @@ class ServerActivityService {
                 FROM review_job j
                 JOIN review r ON r.workspace_id = j.workspace_id AND r.id = j.review_id
                 JOIN agent_run a ON a.workspace_id = j.workspace_id AND a.id = j.run_id
-                WHERE j.workspace_id IN (:cohort) AND r.audience IN ('OPERATIONAL', 'TEAM') AND r.origin <> 'TRIAL'
+                WHERE j.workspace_id IN (:cohort) AND r.kind IN ('ITEM','SCAN') AND r.audience IN ('OPERATIONAL','PERSONAL') AND r.origin <> 'TRIAL'
                   AND r.status IN ('COMPLETE', 'PARTIAL') AND r.completed_at >= :from AND r.completed_at < :to
                   AND j.status = 'COMPLETED' AND a.lease_epoch = 1
                   AND j.submitted_at <= j.started_at AND j.started_at <= j.execution_started_at
@@ -225,7 +220,7 @@ class ServerActivityService {
     private static final String BUDGET_STOPS = """
             SELECT DISTINCT date_trunc('day', completed_at, 'UTC') AS day, workspace_id
               FROM review
-             WHERE workspace_id IN (:cohort) AND audience IN ('OPERATIONAL', 'TEAM') AND origin <> 'TRIAL'
+             WHERE workspace_id IN (:cohort) AND kind IN ('ITEM','SCAN') AND audience IN ('OPERATIONAL','PERSONAL') AND origin <> 'TRIAL'
                AND stop_reason = 'BUDGET' AND completed_at >= :from AND completed_at < :to
              ORDER BY day, workspace_id
             """;

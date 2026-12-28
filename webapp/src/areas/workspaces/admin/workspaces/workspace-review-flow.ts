@@ -28,13 +28,16 @@ export function reviewHistory(flow: ServerWorkspaceFlow, asOf: Date) {
 	return { flow, asOf, start: new Date(start), days, requested, failed, outcomes };
 }
 
-export const REVIEW_FILTERS = ["stuck", "model", "budget", "silent"] as const;
+export const REVIEW_FILTERS = ["stuck", "model", "budget", "silent", "unassigned"] as const;
 
 export function matchesReviewFilter(
 	flow: ServerWorkspaceFlow,
 	asOf: Date,
 	filter: (typeof REVIEW_FILTERS)[number],
 ) {
+	if (filter === "unassigned") {
+		return !flow.reviewModelAssigned;
+	}
 	if (filter === "silent") {
 		const last = asDate(flow.lastRequestAt);
 		return flow.lastRequestAt == null || (last != null && last.getTime() < startOfWindow(asOf));

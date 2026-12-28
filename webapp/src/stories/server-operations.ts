@@ -7,7 +7,7 @@ import type {
 	ServerStage,
 	ServerWorkspaceFlow,
 } from "@/api/types.gen";
-import { courses, pilotWorkspaces } from "./server-fixtures";
+import { courses, pilotWorkspaces, orbitDetails } from "./server-fixtures";
 
 const hour = 3_600_000;
 const day = 24 * hour;
@@ -130,6 +130,7 @@ function example(workspace: AdminWorkspaceView, reviews: Example[], busy: boolea
 	const days = daily(reviews);
 	const flow: ServerWorkspaceFlow = {
 		workspaceId: workspace.id,
+		reviewModelAssigned: !(busy && workspace.id === 3),
 		name: workspace.displayName,
 		hours,
 		days,
@@ -190,7 +191,7 @@ function operations(examples: ReturnType<typeof example>[], busy: boolean): Serv
 				pending: 0,
 				medianSeconds: 2,
 				lastEventAt: ago(8),
-				syncedAt: ago(25),
+				syncedAt: orbitDetails.lastSuccessfulSyncAt,
 			},
 			{
 				workspaceId: 1,

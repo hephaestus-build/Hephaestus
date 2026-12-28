@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 
 import {
-	adminListWorkspaceOwnerCandidatesOptions,
+	listMembershipsOptions,
+	adminGetInstanceOverviewQueryKey,
+	adminListWorkspacesQueryKey,
 	appointWorkspaceOwnerMutation,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -29,9 +31,14 @@ export function useAppointOwner(onAppointed: () => void) {
 	const [challenge, setChallenge] = useState<StepUpChallenge | undefined>(undefined);
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 
-	const membersOptions = adminListWorkspaceOwnerCandidatesOptions({
-		path: { workspaceId: target?.id ?? 0 },
-		query: { q: hasText(deferredSearch) ? deferredSearch : undefined },
+	const membersOptions = listMembershipsOptions({
+		path: { workspaceSlug: target?.workspaceSlug ?? "" },
+		query: {
+			active: true,
+			size: 20,
+			sort: ["name,asc"],
+			q: hasText(deferredSearch) ? deferredSearch : undefined,
+		},
 	});
 	const members = useQuery({ ...membersOptions, enabled: target !== null });
 	const candidates: OwnerCandidate[] = (members.data?.content ?? []).map((member) => ({
@@ -48,6 +55,11 @@ export function useAppointOwner(onAppointed: () => void) {
 		appointOwner.reset();
 	};
 
+	const refreshOwner = () => {
+		void queryClient.invalidateQueries({ queryKey: adminListWorkspacesQueryKey() });
+		void queryClient.invalidateQueries({ queryKey: adminGetInstanceOverviewQueryKey() });
+		onAppointed();
+	};
 	const appointOwner = useMutation({
 		...appointWorkspaceOwnerMutation(),
 		onSuccess: async (_data, variables) => {
@@ -59,7 +71,7 @@ export function useAppointOwner(onAppointed: () => void) {
 			// The admin may have appointed themselves, which their own workspace list shows.
 			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 			await queryClient.invalidateQueries({ queryKey: membersOptions.queryKey });
-			onAppointed();
+			refreshOwner();
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -69,7 +81,7 @@ export function useAppointOwner(onAppointed: () => void) {
 				setChallenge(stepUp);
 			} else if (problemStatusOf(error) === 409) {
 				// Someone else appointed an owner: the list then stops offering the appointment.
-				onAppointed();
+				refreshOwner();
 			}
 		},
 	});

@@ -33,3 +33,35 @@ export const Phone = meta.story({
 		await expectNoPageOverflow();
 	},
 });
+
+export const OneQueueGrowing = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			operations: {
+				...pilotOperations,
+				stages: [],
+				workspaces: pilotOperations.workspaces.slice(0, 2).map((flow, index) => ({
+					...flow,
+					stages: [],
+					holds: [],
+					longest: [],
+					hours: flow.hours.map(({ start }, hour) => ({
+						start,
+						failed: 0,
+						other: 0,
+						arrived: index === 0 ? 1 : 0,
+						finished: index === 0 ? 0 : 1,
+						open: index === 0 ? hour + 1 : 5 - hour,
+					})),
+				})),
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/The queue grew in .* in both of the last 2 hours/u),
+		).toBeVisible();
+		await expect(canvas.getByText("Queue growing")).toBeVisible();
+	},
+});

@@ -45,7 +45,7 @@ export const Route = createFileRoute("/_authenticated/admin/workspaces/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-workspaces"]),
 	validateSearch: z.object({
 		q: z.string().max(200).optional().catch(undefined),
-		health: z.enum(["refused", "no-budget", "no-owner"]).optional().catch(undefined),
+		health: z.enum(["refused", "no-budget", "no-owner", "limit"]).optional().catch(undefined),
 		reviews: z.enum(REVIEW_FILTERS).optional().catch(undefined),
 	}),
 	component: AdminWorkspacesPage,
@@ -77,7 +77,7 @@ function AdminWorkspacesPage() {
 			spendUsd,
 			capUsd,
 			unchosen: unchosenState(choice) !== null,
-			unknownCost: verdict === "UNVERIFIABLE",
+			verdict,
 		};
 	});
 	const providersOptions = getProvidersOptions();
@@ -95,6 +95,9 @@ function AdminWorkspacesPage() {
 	const states = [list.state];
 	if (health === "refused" || health === "no-budget") {
 		states.push(healthRead.state);
+	}
+	if (health === "limit") {
+		states.push(usage.state);
 	}
 	if (reviews !== undefined) {
 		states.push(operations.state);
@@ -133,7 +136,11 @@ function AdminWorkspacesPage() {
 
 	const refused = new Set(healthRead.data?.refusedWorkspaceIds);
 	const unchosen = new Set(healthRead.data?.unchosenBudgetWorkspaceIds);
+	const exhausted = new Set(
+		sharedBudgets?.filter((row) => row.verdict === "EXHAUSTED").map((row) => row.workspaceSlug),
+	);
 	const groups = {
+		limit: candidates.filter((ws) => exhausted.has(ws.workspaceSlug)),
 		all: candidates,
 		"no-owner": candidates.filter((ws) => !ws.hasOwner && ws.status !== "PURGED"),
 		refused: candidates.filter((ws) => refused.has(ws.id)),
@@ -143,6 +150,7 @@ function AdminWorkspacesPage() {
 	function labelFor(key: keyof typeof groups, label: string) {
 		if (
 			!list.data ||
+			(key === "limit" && !usage.data) ||
 			(reviews && !flows) ||
 			((key === "refused" || key === "no-budget") && !healthRead.data)
 		) {
@@ -194,6 +202,7 @@ function AdminWorkspacesPage() {
 						{ value: "all", label: labelFor("all", "All") },
 						{ value: "no-owner", label: labelFor("no-owner", "No owner") },
 						{ value: "refused", label: labelFor("refused", "Refused connection") },
+						{ value: "limit", label: labelFor("limit", "Shared limit reached") },
 						{ value: "no-budget", label: labelFor("no-budget", "No budget") },
 					]}
 					onChange={(value) => {
@@ -210,6 +219,7 @@ function AdminWorkspacesPage() {
 						{ value: "all", label: "All reviews" },
 						{ value: "stuck", label: "On hold" },
 						{ value: "model", label: "Model hold" },
+						{ value: "unassigned", label: "No review model" },
 						{ value: "budget", label: "Budget hold" },
 						{ value: "silent", label: "No requests in 30 days" },
 					]}

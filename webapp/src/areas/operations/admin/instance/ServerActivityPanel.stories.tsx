@@ -50,6 +50,8 @@ export const WithIncidents = meta.story({
 
 export const Empty = meta.story({
 	args: {
+		days: [],
+		releases: [],
 		state: {
 			status: "ready",
 			activity: {

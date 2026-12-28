@@ -14,6 +14,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
 import type {
 	AdminWorkspaceView,
+	LlmBudgetVerdict,
 	WorkspaceOperationalStatus,
 	ServerOperations,
 } from "@/api/types.gen";
@@ -69,7 +70,7 @@ interface WorkspaceSharedBudget {
 	spendUsd: number;
 	capUsd?: number;
 	unchosen: boolean;
-	unknownCost: boolean;
+	verdict: LlmBudgetVerdict;
 }
 
 type WorkspaceStatus = AdminWorkspaceView["status"];
@@ -441,7 +442,13 @@ function ReviewCells({
 				)}
 			</TableCell>
 			<TableCell className="max-w-40 min-w-28 whitespace-normal">
-				{jobs === 0 && holds.length === 0 && <span className="text-muted-foreground">None</span>}
+				{!flow.reviewModelAssigned &&
+					!flow.holds.some((hold) => hold.cause === "REVIEW_MODEL_UNBOUND") && (
+						<p className="text-warning">No review model assigned</p>
+					)}
+				{jobs === 0 && holds.length === 0 && flow.reviewModelAssigned && (
+					<span className="text-muted-foreground">—</span>
+				)}
 				{jobs > 0 && (
 					<div>
 						{jobs === 1 ? "1 job" : `${formatNumber(jobs)} jobs`}
@@ -500,7 +507,22 @@ function WorkspaceOperationalCells({
 						getValueLabel={() => `${formatCostUsd(shared.spendUsd)} confirmed ${limit}`}
 					/>
 				)}
-				{shared.unknownCost && <p className="text-xs text-warning">Some cost is unknown</p>}
+				{shared.verdict === "EXHAUSTED" && (
+					<InlineLink
+						render={
+							<Link
+								to="/admin/workspaces/$workspaceId"
+								params={{ workspaceId: String(workspace.id) }}
+								hash="budget"
+							/>
+						}
+					>
+						Limit reached
+					</InlineLink>
+				)}
+				{shared.verdict === "UNVERIFIABLE" && (
+					<p className="text-xs text-warning">Some cost is unknown</p>
+				)}
 			</div>
 		);
 	}
@@ -508,7 +530,7 @@ function WorkspaceOperationalCells({
 		<>
 			<TableCell className="max-w-56 whitespace-normal">
 				{status == null && emptyStatus}
-				{status?.integrations.length === 0 && "None"}
+				{status?.integrations.length === 0 && "—"}
 				{status != null && status.integrations.length > 0 && (
 					<ul className="flex flex-wrap gap-x-3 gap-y-1">
 						{status.integrations.map((connection) => {

@@ -123,7 +123,7 @@ const sharedBudgets = pilotWorkspaces.map(({ id, workspaceSlug }) => {
 		capUsd:
 			id === orbitDetails.workspace.id ? orbitDetails.usage.instanceMonthlyBudgetUsd : undefined,
 		unchosen: serverHealth.unchosenBudgetWorkspaceIds.includes(id),
-		unknownCost: ledger.unpricedEventCount > 0,
+		verdict: ledger.unpricedEventCount > 0 ? ("UNVERIFIABLE" as const) : ("WITHIN" as const),
 	};
 });
 
@@ -179,7 +179,7 @@ export const OperationalStatus = meta.story({
 				spendUsd: orbitDetails.usage.instanceTotalCostUsd,
 				capUsd: orbitDetails.usage.instanceMonthlyBudgetUsd,
 				unchosen: false,
-				unknownCost: false,
+				verdict: orbitDetails.usage.instanceBudgetVerdict,
 			},
 		],
 	},
@@ -300,4 +300,25 @@ export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
+});
+
+export const LimitReached = meta.story({
+	args: {
+		workspaces: [activeWorkspace],
+		sharedBudgets: [
+			{
+				workspaceSlug: activeWorkspace.workspaceSlug,
+				spendUsd: 50,
+				capUsd: 50,
+				unchosen: false,
+				verdict: "EXHAUSTED",
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Limit reached" })).toHaveAttribute(
+			"href",
+			"/admin/workspaces/1#budget",
+		);
+	},
 });

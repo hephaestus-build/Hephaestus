@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,9 +34,11 @@ class InstanceOverviewController {
     }
 
     @GetMapping("/overview/operations")
-    @Operation(summary = "Compare review flow and service delays across team workspaces", operationId = "adminGetServerOperations")
+    @Operation(
+            summary = "Compare review flow and service delays across team workspaces",
+            operationId = "adminGetServerOperations")
     public ServerOperationsDTO operations() {
-        return operations.read();
+        return operations.read(SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @GetMapping("/workspaces/health")

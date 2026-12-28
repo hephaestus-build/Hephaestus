@@ -77,7 +77,11 @@ class InstanceOverviewService {
                         : spaces.stream()
                                 .filter(space -> space.status() == WorkspaceStatus.ACTIVE)
                                 .count(),
-                spaces == null ? null : spaces.stream().mapToLong(AdminWorkspaceViewDTO::memberCount).sum(),
+                spaces == null
+                        ? null
+                        : spaces.stream()
+                                .mapToLong(AdminWorkspaceViewDTO::memberCount)
+                                .sum(),
                 refusals == null
                         ? null
                         : refusals.stream()

@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -51,23 +52,46 @@ class ServerOperationsService {
     private final Clock clock;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ServerOperationsDTO read() {
+    public ServerOperationsDTO read(long reader) {
         var now = clock.instant();
         var teams = workspaces.listAll();
         var params = new MapSqlParameterSource()
+                .addValue("reader", reader)
                 .addValue("now", now.atOffset(ZoneOffset.UTC))
                 .addValue("fresh", now.minus(pools.permitLease()).atOffset(ZoneOffset.UTC))
                 .addValue("start", now.minus(6, ChronoUnit.HOURS).atOffset(ZoneOffset.UTC))
-                .addValue("days", now.truncatedTo(ChronoUnit.DAYS).minus(30, ChronoUnit.DAYS).atOffset(ZoneOffset.UTC))
+                .addValue(
+                        "days",
+                        now.truncatedTo(ChronoUnit.DAYS)
+                                .minus(30, ChronoUnit.DAYS)
+                                .atOffset(ZoneOffset.UTC))
                 .addValue("ids", teams.stream().map(AdminWorkspaceViewDTO::id).toList());
-        var stages = teams.isEmpty() ? Map.<Long,List<ServerOperationsDTO.Stage>>of()
-                : grouped(STAGES, params, (row, index) -> new ServerOperationsDTO.Stage(
-                        row.getString("stage"), row.getLong("active"), time(row, "since"),
-                        row.getObject("typical", Double.class), row.getObject("slow", Double.class)));
-        var days = teams.isEmpty() ? Map.<Long,List<ServerOperationsDTO.ReviewDay>>of() : grouped(DAYS, params, (row, index) -> new ServerOperationsDTO.ReviewDay(
-                Objects.requireNonNull(time(row, "day")), row.getLong("requested"), row.getLong("completed"),
-                row.getLong("failed"), row.getObject("typical", Double.class), row.getObject("wait", Double.class),
-                row.getBigDecimal("cost"), row.getLong("calls"), row.getLong("unmeasured")));
+        var stages = teams.isEmpty()
+                ? Map.<Long, List<ServerOperationsDTO.Stage>>of()
+                : grouped(
+                        STAGES,
+                        params,
+                        (row, index) -> new ServerOperationsDTO.Stage(
+                                row.getString("stage"),
+                                row.getLong("active"),
+                                time(row, "since"),
+                                row.getObject("typical", Double.class),
+                                row.getObject("slow", Double.class)));
+        var days = teams.isEmpty()
+                ? Map.<Long, List<ServerOperationsDTO.ReviewDay>>of()
+                : grouped(
+                        DAYS,
+                        params,
+                        (row, index) -> new ServerOperationsDTO.ReviewDay(
+                                Objects.requireNonNull(time(row, "day")),
+                                row.getLong("requested"),
+                                row.getLong("completed"),
+                                row.getLong("failed"),
+                                row.getObject("typical", Double.class),
+                                row.getObject("wait", Double.class),
+                                row.getBigDecimal("cost"),
+                                row.getLong("calls"),
+                                row.getLong("unmeasured")));
         var runtime = sandboxes.getIfAvailable();
         var limits = capacity.getIfAvailable();
         var backup = backups.getIfAvailable();
@@ -77,49 +101,102 @@ class ServerOperationsService {
                 teams.isEmpty() ? List.of() : flows(teams, stages, days, params),
                 days.getOrDefault(0L, List.of()),
                 stages.getOrDefault(0L, List.of()),
-                jdbc.query(MODELS, params, (row, index) -> new ServerOperationsDTO.Model(
-                        row.getObject("model_id", Long.class), row.getString("name"), row.getLong("calls"),
-                        row.getLong("failed"), row.getObject("typical", Double.class), time(row, "last_failure"))),
-                jdbc.query(POOLS, params, (row, index) -> new ServerOperationsDTO.Pool(
-                        row.getString("display_name"), row.getLong("waiting"), row.getLong("active"), time(row, "oldest"))),
-                teams.isEmpty() ? List.of() : jdbc.query(INBOXES, params, (row, index) -> new ServerOperationsDTO.Inbox(
-                        row.getLong("workspace_id"), IntegrationKind.valueOf(row.getString("kind")),
-                        row.getLong("received"), row.getLong("pending"), row.getLong("failed"),
-                        time(row, "oldest"), row.getObject("typical", Double.class),
-                        time(row, "last_event"), time(row, "synced"))),
-                runtime == null || limits == null ? null : new ServerOperationsDTO.Sandboxes(
-                        runtime.live(AgentSandboxKind.REVIEW), limits.maxConcurrentContainers()),
-                database.sizeBytes(), size == null ? null : size.toBytes(), backup == null ? null : backup.lastSuccess());
+                jdbc.query(
+                        MODELS,
+                        params,
+                        (row, index) -> new ServerOperationsDTO.Model(
+                                row.getObject("model_id", Long.class),
+                                row.getString("name"),
+                                row.getLong("calls"),
+                                row.getLong("failed"),
+                                row.getObject("typical", Double.class),
+                                time(row, "last_failure"))),
+                jdbc.query(
+                        POOLS,
+                        params,
+                        (row, index) -> new ServerOperationsDTO.Pool(
+                                row.getString("display_name"),
+                                row.getLong("waiting"),
+                                row.getLong("active"),
+                                time(row, "oldest"))),
+                teams.isEmpty()
+                        ? List.of()
+                        : jdbc.query(
+                                INBOXES,
+                                params,
+                                (row, index) -> new ServerOperationsDTO.Inbox(
+                                        row.getLong("workspace_id"),
+                                        IntegrationKind.valueOf(row.getString("kind")),
+                                        row.getLong("received"),
+                                        row.getLong("pending"),
+                                        row.getLong("failed"),
+                                        time(row, "oldest"),
+                                        row.getObject("typical", Double.class),
+                                        time(row, "last_event"),
+                                        time(row, "synced"))),
+                runtime == null || limits == null
+                        ? null
+                        : new ServerOperationsDTO.Sandboxes(
+                                runtime.live(AgentSandboxKind.REVIEW), limits.maxConcurrentContainers()),
+                database.sizeBytes(),
+                size == null ? null : size.toBytes(),
+                backup == null ? null : backup.lastSuccess());
     }
 
     private List<ServerOperationsDTO.WorkspaceFlow> flows(
-            List<AdminWorkspaceViewDTO> teams, Map<Long,List<ServerOperationsDTO.Stage>> stages,
-            Map<Long,List<ServerOperationsDTO.ReviewDay>> days, MapSqlParameterSource params) {
-        var hours = grouped(HOURS, params, (row, index) -> new ServerOperationsDTO.Hour(
-                Objects.requireNonNull(time(row, "start_at")), row.getLong("arrived"), row.getLong("finished"),
-                row.getLong("failed"), row.getLong("removed"), row.getLong("open")));
-        var holds = grouped(HOLDS, params, (row, index) -> new ServerOperationsDTO.Hold(
-                row.getString("reason"), row.getLong("amount"), time(row, "oldest")));
+            List<AdminWorkspaceViewDTO> teams,
+            Map<Long, List<ServerOperationsDTO.Stage>> stages,
+            Map<Long, List<ServerOperationsDTO.ReviewDay>> days,
+            MapSqlParameterSource params) {
+        var hours = grouped(
+                HOURS,
+                params,
+                (row, index) -> new ServerOperationsDTO.Hour(
+                        Objects.requireNonNull(time(row, "start_at")),
+                        row.getLong("arrived"),
+                        row.getLong("finished"),
+                        row.getLong("failed"),
+                        row.getLong("removed"),
+                        row.getLong("open")));
+        var holds = grouped(
+                HOLDS,
+                params,
+                (row, index) -> new ServerOperationsDTO.Hold(
+                        row.getString("reason"), row.getLong("amount"), time(row, "oldest")));
         var runs = grouped(RUNS, params, (row, index) -> {
             String hold = row.getString("hold_reason");
-            return new ServerOperationsDTO.Run(ReviewKind.valueOf(row.getString("kind")), row.getString("stage"),
-                    Objects.requireNonNull(time(row, "since")), Objects.requireNonNull(time(row, "created_at")),
-                    hold == null ? null : AgentRunHold.valueOf(hold), row.getInt("attempt"),
-                    row.getBigDecimal("cost"));
+            String slug = row.getString("slug");
+            return new ServerOperationsDTO.Run(
+                    ReviewKind.valueOf(row.getString("kind")),
+                    row.getString("stage"),
+                    Objects.requireNonNull(time(row, "since")),
+                    Objects.requireNonNull(time(row, "created_at")),
+                    hold == null ? null : AgentRunHold.valueOf(hold),
+                    row.getInt("attempt"),
+                    row.getBigDecimal("cost"),
+                    slug == null ? null : new ServerOperationsDTO.QueueEntry(slug, row.getObject("id", UUID.class)));
         });
         var names = new HashMap<Long, String>();
         for (var team : teams) names.put(team.id(), team.displayName());
         return jdbc.query(LATEST, params, (row, index) -> {
             long id = row.getLong("workspace_id");
             return new ServerOperationsDTO.WorkspaceFlow(
-                    id, Objects.requireNonNull(names.get(id)), time(row, "requested"), time(row, "completed"),
-                    time(row, "delivered"), hours.getOrDefault(id, List.of()), days.getOrDefault(id, List.of()),
-                    stages.getOrDefault(id, List.of()), holds.getOrDefault(id, List.of()), runs.getOrDefault(id, List.of()));
+                    id,
+                    Objects.requireNonNull(names.get(id)),
+                    row.getBoolean("assigned"),
+                    time(row, "requested"),
+                    time(row, "completed"),
+                    time(row, "delivered"),
+                    hours.getOrDefault(id, List.of()),
+                    days.getOrDefault(id, List.of()),
+                    stages.getOrDefault(id, List.of()),
+                    holds.getOrDefault(id, List.of()),
+                    runs.getOrDefault(id, List.of()));
         });
     }
 
-    private <T> Map<Long,List<T>> grouped(String sql, MapSqlParameterSource params, RowMapper<T> mapper) {
-        Map<Long,List<T>> rows = new HashMap<>();
+    private <T> Map<Long, List<T>> grouped(String sql, MapSqlParameterSource params, RowMapper<T> mapper) {
+        Map<Long, List<T>> rows = new HashMap<>();
         jdbc.query(sql, params, row -> {
             var group = rows.computeIfAbsent(row.getLong("workspace_id"), ignored -> new ArrayList<>());
             group.add(Objects.requireNonNull(mapper.mapRow(row, row.getRow() - 1)));
@@ -133,8 +210,7 @@ class ServerOperationsService {
     }
 
     private static final String LIVE_REVIEWS = """
-        r.workspace_id IN (:ids) AND r.kind IN ('ITEM','SCAN') AND r.origin <> 'TRIAL'
-        AND r.audience IN ('OPERATIONAL','TEAM')
+        r.workspace_id IN (:ids) AND r.kind IN ('ITEM','SCAN') AND r.audience IN ('OPERATIONAL','PERSONAL') AND r.origin <> 'TRIAL'
         """;
 
     private static final String LATEST = """
@@ -145,10 +221,12 @@ class ServerOperationsService {
         ), sent AS (
             SELECT f.workspace_id, max(f.delivered_at) AS delivered
               FROM feedback f JOIN review r ON r.workspace_id=f.workspace_id AND r.id=f.review_id
-             WHERE %1$s AND f.audience IN ('OPEN','TEAM') AND f.state='DELIVERED'
+             WHERE %1$s AND f.audience='OPEN' AND f.state='DELIVERED'
                AND f.destination='ON_WORK' GROUP BY 1
         )
-        SELECT w.id AS workspace_id, requested, completed, delivered
+        SELECT w.id AS workspace_id, requested, completed, delivered,
+               EXISTS (SELECT FROM workspace_model_assignment m
+                        WHERE m.workspace_id=w.id AND m.purpose='PRACTICE_REVIEW' AND m.enabled) AS assigned
           FROM workspace w LEFT JOIN latest ON latest.workspace_id=w.id LEFT JOIN sent ON sent.workspace_id=w.id
          WHERE w.id IN (:ids) ORDER BY w.display_name,w.id
         """.formatted(LIVE_REVIEWS);
@@ -211,7 +289,7 @@ class ServerOperationsService {
         WITH active AS (%s), ended AS (
             SELECT j.workspace_id,a.kind,j.started_at,a.available_at,j.execution_started_at,j.completed_at
             %s AND j.status='COMPLETED' AND a.lease_epoch=1
-               AND j.completed_at>:now - interval '720 hours' AND j.completed_at<=:now
+               AND j.completed_at>CAST(:now AS timestamptz) - interval '720 hours' AND j.completed_at<=:now
         ), spans AS (
             SELECT workspace_id,stage,since,CAST(NULL AS numeric) AS seconds FROM active
             UNION ALL
@@ -233,6 +311,10 @@ class ServerOperationsService {
             SELECT *,row_number() OVER (PARTITION BY workspace_id,stage ORDER BY since,id) AS position FROM active
         )
         SELECT q.*, (
+            SELECT w.slug FROM workspace w JOIN membership m ON m.workspace_id=w.id
+             WHERE w.id=q.workspace_id AND w.status='ACTIVE' AND m.account_id=:reader
+               AND m.left_at IS NULL AND m.role IN ('OWNER','ADMIN')
+        ) AS slug, (
             SELECT sum(%s) FROM llm_usage_event e WHERE e.workspace_id=q.workspace_id AND e.review_id=q.review_id
         ) AS cost FROM ranked q WHERE position<=5 ORDER BY since,id
         """.formatted(ACTIVE, LlmUsageEventRepository.CONFIRMED);
@@ -264,8 +346,12 @@ class ServerOperationsService {
                coalesce(sum(cost),0) AS cost,coalesce(sum(calls),0) AS calls,coalesce(sum(unmeasured),0) AS unmeasured
           FROM events WHERE event_at>=:days AND event_at<=:now
          GROUP BY GROUPING SETS ((workspace_id,day),(day)) ORDER BY day
-        """.formatted(LIVE_REVIEWS, JOBS, LlmUsageEventRepository.CONFIRMED,
-                LlmUsageEventRepository.BOUNDED, LlmUsageEventRepository.UNKNOWN);
+        """.formatted(
+                    LIVE_REVIEWS,
+                    JOBS,
+                    LlmUsageEventRepository.CONFIRMED,
+                    LlmUsageEventRepository.BOUNDED,
+                    LlmUsageEventRepository.UNKNOWN);
 
     private static final String MODELS = """
         SELECT m.id AS model_id,coalesce(m.display_name,e.model,'Unknown model') AS name,
@@ -275,8 +361,8 @@ class ServerOperationsService {
                   FILTER (WHERE e.call_state='ENDED' AND e.total_calls=1 AND e.ended_at>=e.started_at) AS typical
           FROM llm_usage_event e LEFT JOIN llm_model m ON m.id=e.applied_instance_model_id
          WHERE e.funding_source='INSTANCE' AND e.payer_account_id IS NULL
-           AND e.started_at>:start AND e.started_at<=:now
-         GROUP BY 1,2 HAVING sum(e.total_calls)>0 OR count(e.call_failure)>0 ORDER BY failed DESC,calls DESC,name
+           AND e.occurred_at>:start AND e.occurred_at<=:now AND e.total_calls>0
+         GROUP BY 1,2 ORDER BY failed DESC,calls DESC,name
         """;
 
     private static final String POOLS = """
@@ -295,7 +381,7 @@ class ServerOperationsService {
              WHERE c.workspace_id IN (:ids) GROUP BY 1,2
         ), syncs AS (
             SELECT workspace_id,kind,max(finished_at) AS synced FROM sync_job
-             WHERE workspace_id IN (:ids) AND status='SUCCESSFUL' GROUP BY 1,2
+             WHERE workspace_id IN (:ids) AND status IN ('SUCCEEDED','SUCCEEDED_WITH_WARNINGS') GROUP BY 1,2
         ), events AS (
             SELECT workspace_id,upper(provider) AS kind,count(*) FILTER (WHERE received_at>:start) AS received,
                    count(*) FILTER (WHERE state IN ('QUEUED','LEASED')) AS pending,

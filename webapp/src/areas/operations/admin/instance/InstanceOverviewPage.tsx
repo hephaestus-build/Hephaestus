@@ -3,11 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import type { InstanceOverview, WorkspaceConnectionFault } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import {
-	OverviewAttention,
-	OverviewDecisions,
-	OverviewStatus,
-} from "@/components/patterns/page/AdminOverview";
+import { OverviewAttention, OverviewDecisions } from "@/components/patterns/page/AdminOverview";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -26,8 +22,7 @@ import {
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { reviewHoldReasons } from "@/lib/review-flow";
 import { RecentAuthActivityCard } from "./RecentAuthActivityCard";
-import { ServerNow, type OperationsState } from "./ServerNow";
-import { WorkspaceTotals } from "./WorkspaceTotals";
+import { reviewHealth, ServerNow, type OperationsState } from "./ServerNow";
 
 type OverviewState = PanelState<{
 	overview: InstanceOverview;
@@ -259,10 +254,17 @@ export function InstanceOverviewPage({
 				<OverviewAttention
 					faults={serverFaults(state.overview, operations)}
 					allClear={
+						state.overview.installationsAwaitingApproval === 0 &&
+						state.overview.workspacesWithoutBudget === 0 &&
+						state.overview.feedbackToCleanUp === 0 &&
+						state.overview.feedbackToRetry === 0 &&
+						state.overview.catalogUpdates === 0 &&
 						operations.status === "ready" &&
-						operations.operations.workspaces.every((w) =>
-							w.hours.slice(-2).every((h) => h.failed === 0),
-						) &&
+						!reviewHealth(
+							operations.operations.workspaces,
+							operations.operations.stages,
+							operations.operations.asOf,
+						).issue &&
 						operations.operations.inboxes.every((i) => i.failed === 0) &&
 						operations.operations.models.every((m) => m.failed === 0)
 					}
@@ -273,6 +275,7 @@ export function InstanceOverviewPage({
 					onRetry={state.onRetry}
 				/>
 			)}
+			{state.status === "ready" && <Decisions overview={state.overview} />}
 			<ServerNow state={operations} />
 			{activity}
 			{state.status === "ready" && <OverviewFacts overview={state.overview} />}
@@ -281,7 +284,7 @@ export function InstanceOverviewPage({
 	);
 }
 
-function OverviewFacts({ overview }: { overview: InstanceOverview }) {
+function Decisions({ overview }: { overview: InstanceOverview }) {
 	const reports = (overview.feedbackToCleanUp ?? 0) + (overview.feedbackToRetry ?? 0);
 	const decisions = [
 		overview.installationsAwaitingApproval != null && overview.installationsAwaitingApproval > 0 ? (
@@ -349,6 +352,16 @@ function OverviewFacts({ overview }: { overview: InstanceOverview }) {
 			/>
 		) : null,
 	].filter((decision) => decision !== null);
+	return decisions.length > 0 ? (
+		<OverviewDecisions>
+			<ItemGroup variant="outline" render={<ul />}>
+				{decisions}
+			</ItemGroup>
+		</OverviewDecisions>
+	) : null;
+}
+
+function OverviewFacts({ overview }: { overview: InstanceOverview }) {
 	const signIn = overview.configuration?.find((fact) => fact.id === "auth.login-provider");
 	const { email, models, workspaceCount, activeWorkspaces, visibleMemberships, recentActivity } =
 		overview;
@@ -360,68 +373,71 @@ function OverviewFacts({ overview }: { overview: InstanceOverview }) {
 		signInStatus = "Needs attention";
 	}
 	const emailStatus = email?.configured === true ? "Configured" : "Not configured";
+
 	return (
-		<>
-			{decisions.length > 0 && (
-				<OverviewDecisions>
-					<ItemGroup variant="outline" render={<ul />}>
-						{decisions}
-					</ItemGroup>
-				</OverviewDecisions>
-			)}
-			<OverviewStatus
-				rows={[
-					{
-						id: "sign-in",
-						label: "Sign-in",
-						link: <Link to="/admin/settings/sign-in" />,
-						value: signInStatus,
-					},
-					{
-						id: "models",
-						label: "Shared AI models",
-						link: <Link to="/admin/settings/models" />,
-						value:
-							models == null ? (
-								"Could not check"
-							) : (
-								<>
-									{models.configured === 0
-										? "No shared models"
-										: count(models.configured, "model", "models")}
-									{models.confirmedCostUsd != null && (
-										<> · {formatCostUsd(models.confirmedCostUsd)} confirmed this month</>
-									)}
-									{models.costUnavailable === true && <> · Some cost is unavailable</>}
-									{models.confirmedCostUsd == null && <> · Could not check cost</>}
-								</>
-							),
-					},
-					{
-						id: "email",
-						label: "Email",
-						link: <Link to="/admin/settings" hash="email" />,
-						value: email == null ? unchecked : emailStatus,
-					},
-				]}
-			/>
-			{workspaceCount != null && activeWorkspaces != null && visibleMemberships != null && (
-				<WorkspaceTotals
-					state={{
-						status: "ready",
-						workspaceCount,
-						activeWorkspaces,
-						visibleMemberships,
-					}}
-				/>
-			)}
-			{recentActivity != null && (
-				<RecentAuthActivityCard state={{ status: "ready", events: recentActivity }} />
-			)}
-		</>
+		<RecentAuthActivityCard
+			state={{ status: "ready", events: recentActivity ?? [] }}
+			overview={
+				<dl className="grid content-start gap-3 text-sm tabular-nums">
+					{workspaceCount != null && activeWorkspaces != null && (
+						<div className="flex justify-between gap-3">
+							<dt>
+								<InlineLink render={<Link to="/admin/workspaces" />}>Workspaces</InlineLink>
+							</dt>
+							<dd>
+								{activeWorkspaces} active of {workspaceCount}
+							</dd>
+						</div>
+					)}
+					{visibleMemberships != null && (
+						<div className="flex justify-between gap-3">
+							<dt>Workspace memberships</dt>
+							<dd>{formatNumber(visibleMemberships)}</dd>
+						</div>
+					)}
+					<div className="flex justify-between gap-3">
+						<dt>
+							<InlineLink render={<Link to="/admin/settings/sign-in" />}>Sign-in</InlineLink>
+						</dt>
+						<dd>{signInStatus}</dd>
+					</div>
+					<div className="flex justify-between gap-3">
+						<dt>
+							<InlineLink render={<Link to="/admin/settings" hash="email" />}>Email</InlineLink>
+						</dt>
+						<dd>{email == null ? unchecked : emailStatus}</dd>
+					</div>
+					<div className="flex justify-between gap-3">
+						<dt>
+							<InlineLink render={<Link to="/admin/settings/models" />}>
+								Shared AI models
+							</InlineLink>
+						</dt>
+						<dd>{models == null ? unchecked : formatNumber(models.configured)}</dd>
+					</div>
+					{models && (
+						<div className="flex justify-between gap-3">
+							<dt>
+								<InlineLink render={<Link to="/admin/settings/usage" />}>
+									Confirmed this month
+								</InlineLink>
+							</dt>
+							<dd>
+								{models.confirmedCostUsd == null
+									? unchecked
+									: formatCostUsd(models.confirmedCostUsd)}
+							</dd>
+						</div>
+					)}
+					{models?.costUnavailable === true && (
+						<p className="text-muted-foreground">Some cost is unavailable</p>
+					)}
+				</dl>
+			}
+			unavailable={recentActivity == null}
+		/>
 	);
 }
-
 function Decision({ title, action }: { title: string; action: ReactNode }) {
 	return (
 		<Item render={<li />} variant="row">
