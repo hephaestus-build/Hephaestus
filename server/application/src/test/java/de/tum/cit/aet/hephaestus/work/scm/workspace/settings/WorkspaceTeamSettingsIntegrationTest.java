@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -67,6 +68,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private WorkspaceTeamSettingsRepository teamSettingsRepository;
+
+    @Autowired
+    private WorkspaceTeamSettingsService teamSettingsService;
 
     @Autowired
     private WorkspaceTeamRepositorySettingsRepository repositorySettingsRepository;
@@ -270,6 +274,54 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(listedTeam().hidden()).isFalse();
         assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
                 .hasValueSatisfying(settings -> assertThat(settings.isHidden()).isFalse());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldListASecretTeamForTheMembersWhoAreInItUntilHidden() {
+        String organization = Objects.requireNonNull(team.getOrganizationLogin());
+        Team vault = secretTeam("vault", organization);
+        Team vaultOpen = subteam("vault-open", vault);
+        Team vaultDeeper = secretTeam("vault-deeper", organization);
+        vaultDeeper.setParentId(vault.getId());
+        teamRepository.saveAndFlush(vaultDeeper);
+        Team shut = secretTeam("shut", organization);
+        Team shutInner = subteam("shut-inner", shut);
+        User insider = persistUser("team-list-insider");
+        ensureMembership(workspace, insider, Membership.WorkspaceRole.MEMBER);
+        for (Team joined : List.of(vault, shutInner)) {
+            membershipRepository.save(new TeamMembership(joined, insider, TeamMembership.Role.MEMBER));
+        }
+        User outsider = persistUser("team-list-outsider");
+        ensureMembership(workspace, outsider, Membership.WorkspaceRole.MEMBER);
+        String insiderToken = "mock-jwt-member-" + accountId(insider);
+        String outsiderToken = "mock-jwt-member-" + accountId(outsider);
+        Consumer<HttpHeaders> asInsider = headers -> headers.setBearerAuth(insiderToken);
+        Consumer<HttpHeaders> asOutsider = headers -> headers.setBearerAuth(outsiderToken);
+        List<Long> all = Stream.of(team, vault, vaultOpen, vaultDeeper, shut, shutInner)
+                .map(Team::getId)
+                .toList();
+
+        assertThat(listedTeams(asInsider))
+                .extracting(TeamInfoDTO::id)
+                .containsExactlyInAnyOrder(team.getId(), vault.getId(), vaultOpen.getId(), shutInner.getId());
+        assertThat(listedTeams(asOutsider)).extracting(TeamInfoDTO::id).containsExactly(team.getId());
+        assertThat(listedTeams(TestAuthUtils.withCurrentUser()))
+                .extracting(TeamInfoDTO::id)
+                .containsExactlyInAnyOrderElementsOf(all);
+        // No reader is pinned on this thread, so no team is theirs.
+        assertThat(teamSettingsService.getExcludedTeamIds(
+                        workspace.getId(), Objects.requireNonNull(workspace.getOrganizationId()), true))
+                .containsExactlyInAnyOrder(
+                        vault.getId(), vaultOpen.getId(), vaultDeeper.getId(), shut.getId(), shutInner.getId());
+
+        teamSettingsService.updateTeamVisibility(workspace.getId(), vault.getId(), true);
+        teamSettingsService.updateTeamVisibility(workspace.getId(), shut.getId(), true);
+
+        assertThat(listedTeams(asInsider)).extracting(TeamInfoDTO::id).containsExactly(team.getId());
+        assertThat(listedTeams(TestAuthUtils.withCurrentUser()))
+                .extracting(TeamInfoDTO::id)
+                .containsExactlyInAnyOrderElementsOf(all);
     }
 
     @Test
@@ -570,6 +622,18 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         organization.setHtmlUrl("https://github.com/" + login);
         organization.setProviderId(providerId);
         return organizationRepository.save(organization);
+    }
+
+    private Team secretTeam(String name, String organization) {
+        Team created = createTeam(name, organization);
+        created.setPrivacy(Team.Privacy.SECRET);
+        return teamRepository.saveAndFlush(created);
+    }
+
+    private Team subteam(String name, Team parent) {
+        Team created = createTeam(name, Objects.requireNonNull(parent.getOrganizationLogin()));
+        created.setParentId(parent.getId());
+        return teamRepository.saveAndFlush(created);
     }
 
     private Team createTeam(String name, String organization) {

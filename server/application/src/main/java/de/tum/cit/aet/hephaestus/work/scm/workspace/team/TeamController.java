@@ -39,7 +39,7 @@ public class TeamController {
     @Operation(
             summary = "List teams",
             description = "Workspace admins can list all teams. The team list for members omits hidden teams and their"
-                    + " subteams. Where the code host has secret teams, it omits them and their subteams too.")
+                    + " subteams. Members see a secret team only when they are in it.")
     public ResponseEntity<List<TeamInfoDTO>> getAllTeams(WorkspaceContext workspaceContext) {
         log.debug("Listing teams: workspaceId={}", workspaceContext.id());
         return ResponseEntity.ok(teamService.getAllTeams(workspaceContext.id()));
