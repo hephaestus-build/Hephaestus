@@ -92,6 +92,32 @@ class ReviewStepControllerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheListedChangeAndRefuseTheStateForOtherSources() {
+        when(run.kind()).thenReturn(AgentRunKind.REVIEW);
+        when(run.fence()).thenReturn(fence);
+        var id = UUID.randomUUID();
+        var body = json.readTree("""
+                {"answer":null,"read":{"scm.pull-request.diff":{"state":"LISTED"}}}
+                """);
+        routes.end(run, id, body);
+        var end = ArgumentCaptor.forClass(ReviewSteps.Finish.class);
+        verify(steps).end(eq(fence), eq(id), end.capture());
+        assertThat(end.getValue()
+                        .content()
+                        .path("read")
+                        .path("scm.pull-request.diff")
+                        .path("state")
+                        .asString())
+                .isEqualTo("LISTED");
+        assertThatThrownBy(() -> routes.end(run, id, json.readTree("""
+                {"answer":null,"read":{"docs.document.core":{"state":"LISTED"}}}
+                """)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+    }
+
+    @Test
     void shouldMaskAnswersBeforeTheyReachTheJournal() {
         when(run.kind()).thenReturn(AgentRunKind.REVIEW);
         when(run.fence()).thenReturn(fence);
