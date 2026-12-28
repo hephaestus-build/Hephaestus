@@ -943,9 +943,9 @@ describe("Get started", () => {
 			],
 		});
 		const { router } = renderRouteAtWithRouter("/home");
-		const first = await screen.findByRole("region", { name: "First steps" }, ROUTE_RENDER_WAIT);
+		const steps = await screen.findByRole("region", { name: "First steps" }, ROUTE_RENDER_WAIT);
 		const choice = addressOf(
-			await within(first).findByRole("link", {
+			await within(steps).findByRole("link", {
 				name: "Choose your AI",
 			}),
 		);
@@ -953,7 +953,7 @@ describe("Get started", () => {
 			"/w/acme/onboarding",
 			"/home",
 		]);
-		fireEvent.click(within(first).getByRole("button", { name: "Hide" }));
+		fireEvent.click(within(steps).getByRole("button", { name: "Hide" }));
 		await waitFor(() => expect(screen.queryByRole("region", { name: "First steps" })).toBeNull());
 		expect(kept.hidden).toBe(true);
 		fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
@@ -998,10 +998,12 @@ describe("Get started", () => {
 		server.events.on("request:start", record);
 		try {
 			const { router } = renderRouteAtWithRouter("/home");
-			const first = (
-				await screen.findAllByRole("region", { name: /^First steps/u }, ROUTE_RENDER_WAIT)
-			)[0];
-			assert(first);
+			const [steps] = await screen.findAllByRole(
+				"region",
+				{ name: /^First steps/u },
+				ROUTE_RENDER_WAIT,
+			);
+			assert(steps);
 			const enter = await within(first).findByRole("link", {
 				name: "Follow an example of feedback",
 			});
@@ -1050,9 +1052,11 @@ describe("Get started", () => {
 			screen.getByRole("region", { name: "This is an example, not your work" });
 			fireEvent.click(screen.getByRole("link", { name: "Leave the example" }));
 			await waitFor(() => expect(router.state.location.pathname).toBe("/home"));
-			const again = (
-				await screen.findAllByRole("region", { name: /^First steps/u }, ROUTE_RENDER_WAIT)
-			)[0];
+			const [again] = await screen.findAllByRole(
+				"region",
+				{ name: /^First steps/u },
+				ROUTE_RENDER_WAIT,
+			);
 			assert(again);
 			expect(
 				within(again).getByText("Your first practice review").closest("li")?.textContent,

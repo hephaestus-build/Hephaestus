@@ -247,8 +247,9 @@ function FeedbackCardWithActions({
 				)
 			}
 			onRemoveComments={
-				copyTarget !== null
-					? () => {
+				copyTarget === null
+					? undefined
+					: () => {
 							const target = { workspaceSlug, feedbackId: copyTarget };
 							void removeFromCopy(async () => {
 								await answer.mutateAsync({ path: target, body: { resolution: "DISAGREE" } });
@@ -256,7 +257,6 @@ function FeedbackCardWithActions({
 								await detail.refetch();
 							});
 						}
-					: undefined
 			}
 			{...details}
 			onOpenObservation={
