@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,7 +14,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink;
+import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
@@ -22,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver;
@@ -92,8 +97,12 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 contextResolver,
                 userService,
                 reviewReconciler,
-                eventPublisher,
-                pullRequestItems);
+                new ReviewCommandPublisher(
+                        Optional.of(mock(StoredEvents.class)),
+                        mock(Removals.class),
+                        mock(PullRequestRepository.class),
+                        pullRequestItems,
+                        eventPublisher));
 
         lenient()
                 .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))
@@ -282,6 +291,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
         void workspaceItem() {
             PullRequest pullRequest = new PullRequest();
             pullRequest.setId(77L);
+            pullRequest.setProviderId(1L);
             pullRequest.setNativeId(334047L);
             pullRequest.setNumber(2);
             when(issueCommentProcessor.resolveParent(any(), any())).thenReturn(pullRequest);

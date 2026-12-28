@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
@@ -28,6 +29,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
+import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
@@ -200,6 +203,13 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     @Transactional
     @Nullable
     public IssueComment processFromSync(SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId) {
+        return processFromSync(data, suppliedParent, providerId, scopeId, null);
+    }
+
+    @Transactional
+    @Nullable
+    public IssueComment processFromSync(
+            SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId, @Nullable String discussionId) {
         if (suppliedParent == null) {
             log.warn("Skipped sync note: reason=nullParent, noteId={}", data.id());
             return null;
@@ -210,6 +220,10 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         Issue parent = issueRepository
                 .findById(Objects.requireNonNull(suppliedParent.getId()))
                 .orElseThrow(() -> new IllegalStateException("The comment's reviewed work no longer exists"));
+
+        if (parent instanceof PullRequest) {
+            pullRequestRepository.lockById(parent.getId());
+        }
 
         // The author comes before the row lock, as on the webhook, so both paths take the locks in one order.
         User author = findOrCreateAuthor(authorOf(data), providerId);
@@ -284,6 +298,25 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             EventContext eventCtx = syncContext(parent, scopeId);
             eventPublisher.publishEvent(
                     new ScmDomainEvent.CommentCreated(ScmEventPayload.CommentData.from(saved), issueId, eventCtx));
+            var createdAt = parseGitLabTimestamp(data.createdAt());
+            Long authorId = author == null
+                    ? null
+                    : ReviewCommand.namedHuman(
+                            author.getNativeId(), author.getLogin(), author.getType() == User.Type.BOT);
+            if (parent instanceof PullRequest
+                    && authorId != null
+                    && ReviewCommand.matchesNewlySynced(
+                            data.body(), createdAt, parseGitLabTimestamp(data.updatedAt()))) {
+                eventPublisher.publishEvent(new SyncedReviewCommand(
+                        IntegrationKind.GITLAB,
+                        scopeId,
+                        issueId,
+                        providerId,
+                        authorId,
+                        data.id(),
+                        discussionId,
+                        createdAt));
+            }
             log.debug("Created comment from sync: commentId={}, parentId={}", saved.getId(), issueId);
         } else if (!changedFields.isEmpty()) {
             EventContext eventCtx = syncContext(parent, scopeId);

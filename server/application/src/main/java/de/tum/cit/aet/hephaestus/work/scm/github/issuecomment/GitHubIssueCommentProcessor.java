@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issuecomment;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
@@ -29,6 +31,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCom
 import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
+import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -242,6 +246,10 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             log.debug("Skipped comment: reason=deletedOnGitHub, commentId={}", commentId);
             return null;
         }
+        // A missing comment has no row to lock. Both command writers take the parent lock first.
+        if (issue instanceof PullRequest && ReviewCommand.matches(dto.body())) {
+            pullRequestRepository.lockById(issueId);
+        }
         Optional<IssueComment> existingOpt =
                 commentRepository.findForUpdateByNativeIdAndProviderId(commentId, providerId);
         boolean isNew = existingOpt.isEmpty();
@@ -311,6 +319,27 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         if (isNew) {
             eventPublisher.publishEvent(new ScmDomainEvent.CommentCreated(
                     ScmEventPayload.CommentData.from(saved), issueId, EventContext.from(context)));
+            if (context.source() != DataSource.WEBHOOK
+                    && context.scopeId() != null
+                    && issue instanceof PullRequest
+                    && ReviewCommand.matchesNewlySynced(dto.body(), dto.createdAt(), dto.updatedAt())) {
+                var author = dto.author();
+                Long authorId = author == null
+                        ? null
+                        : ReviewCommand.namedHuman(
+                                author.getDatabaseId(), author.login(), author.type() == User.Type.BOT);
+                if (authorId != null) {
+                    eventPublisher.publishEvent(new SyncedReviewCommand(
+                            IntegrationKind.GITHUB,
+                            context.scopeId(),
+                            issueId,
+                            providerId,
+                            authorId,
+                            commentId,
+                            null,
+                            dto.createdAt()));
+                }
+            }
             log.debug("Created comment: commentId={}, issueId={}", saved.getId(), issueId);
         } else if (!changedFields.isEmpty()) {
             eventPublisher.publishEvent(new ScmDomainEvent.CommentUpdated(
