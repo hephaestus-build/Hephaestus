@@ -29,7 +29,10 @@ export const Empty = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByLabelText("Loading connection notices")).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Connection notices" })).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
 	},
 });
 
@@ -87,7 +90,7 @@ export const Closed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Connection notices" })).toBeVisible();
 		await expect(canvas.getByText("The app is suspended in GitHub")).toBeVisible();
-		await expect(canvas.getByText(/Opened/u)).toHaveTextContent("Opened 3 hours ago");
+		await expect(canvas.getByText(/Opened/u)).toHaveTextContent("Opened about 3 hours ago");
 		await expect(canvas.getByText(/Closed/u)).toHaveTextContent("Closed 5 minutes ago");
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},

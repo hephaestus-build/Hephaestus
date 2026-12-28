@@ -152,7 +152,7 @@ function IntegrationsOverview() {
 			{catalog}
 			<WorkspaceNotices
 				workspaceSlug={slug}
-				state={panelState(noticesQuery, (notices) => ({ status: "ready", notices }))}
+				state={panelState(noticesQuery, (notices) => ({ status: "ready" as const, notices }))}
 			/>
 			<p className="text-sm text-muted-foreground">
 				Looking for the AI provider?{" "}

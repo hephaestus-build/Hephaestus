@@ -39,9 +39,10 @@ export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps
 			id="connection-notices"
 			title="Connection notices"
 			description="The latest notice for each tool and cause."
+			aria-busy={state.status === "loading" || undefined}
 		>
 			{state.status === "loading" ? (
-				<Skeleton className="h-16 w-full" aria-label="Loading connection notices" />
+				<Skeleton className="h-16 w-full" />
 			) : state.status === "error" ? (
 				<QueryErrorAlert
 					title="We could not load connection notices"
