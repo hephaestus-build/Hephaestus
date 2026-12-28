@@ -369,6 +369,22 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepOnlyThreadsWithDiscussionWhenReviewCommandsArePresent() throws Exception {
+        var commandOnly = thread(PullRequestReviewThread.State.UNRESOLVED, "README.md", 1, null);
+        commandOnly.setComments(Set.of(comment("reviewer", "/hephaestus review")));
+        var withDiscussion = thread(PullRequestReviewThread.State.UNRESOLVED, "README.md", 2, null);
+        withDiscussion.setComments(
+                Set.of(comment("reviewer", "/hephaestus review"), comment("reviewer", "/hephaestus review please")));
+        stubThreads(List.of(commandOnly, withDiscussion));
+
+        var captured = provider.capture(request(metadataWithPr()), provider.sourceKinds());
+
+        var threads = objectMapper.readTree(captured.files().get(FILE_KEY)).path("threads");
+        assertThat(threads).hasSize(1);
+        assertThat(threads.get(0).path("line").asInt()).isEqualTo(2);
+    }
+
+    @Test
     void contribute_noThreadsNoReviews_writesCanonicalEmptyState() throws Exception {
         var captured = provider.capture(request(metadataWithPr()), provider.sourceKinds());
 
