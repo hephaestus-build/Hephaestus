@@ -6492,6 +6492,39 @@ export const GuidanceSourceSchema = {
 	enum: ["RULE_BASED"],
 } as const;
 
+export const HiddenContributorSchema = {
+	type: "object",
+	description: "A contributor hidden from workspace activity",
+	properties: {
+		avatarUrl: {
+			type: "string",
+			description: "URL to the user's avatar image",
+		},
+		email: {
+			type: "string",
+			description: "Always empty",
+		},
+		htmlUrl: {
+			type: "string",
+			description: "URL to the user's profile on the git provider",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+			description: "Unique identifier of the user",
+		},
+		login: {
+			type: "string",
+			description: "Login/username of the user",
+		},
+		name: {
+			type: "string",
+			description: "Display name of the user",
+		},
+	},
+	required: ["avatarUrl", "htmlUrl", "id", "login", "name"],
+} as const;
+
 export const HoldRestoreSendsRequestSchema = {
 	type: "object",
 	properties: {
@@ -24290,10 +24323,6 @@ export const UserInfoSchema = {
 		avatarUrl: {
 			type: "string",
 			description: "URL to the user's avatar image",
-		},
-		email: {
-			type: "string",
-			description: "Email address of the user, if public",
 		},
 		htmlUrl: {
 			type: "string",

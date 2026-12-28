@@ -1756,6 +1756,18 @@ export const zGroupRef = z.object({
 
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
 
+/**
+ * A contributor hidden from workspace activity
+ */
+export const zHiddenContributor = z.object({
+	avatarUrl: z.string(),
+	email: z.string().optional(),
+	htmlUrl: z.string(),
+	id: z.int(),
+	login: z.string(),
+	name: z.string(),
+});
+
 export const zHoldRestoreSendsRequest = z.object({
 	heldSince: z.string(),
 	liftedAt: z.string().optional(),
@@ -8665,7 +8677,6 @@ export const zPersonalGoal = z.object({
  */
 export const zUserInfo = z.object({
 	avatarUrl: z.string(),
-	email: z.string().optional(),
 	htmlUrl: z.string(),
 	id: z.int(),
 	login: z.string(),
