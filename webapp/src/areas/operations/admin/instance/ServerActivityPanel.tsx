@@ -38,10 +38,25 @@ import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { REVIEW_FIGURE_WITHHELD } from "@/lib/small-counts";
 
 const SERIES = {
-	incoming: { label: "Work events", color: "var(--color-chart-1)", dash: undefined },
-	reviews: { label: "Reviews finished", color: "var(--color-chart-2)", dash: "5 2" },
-	feedback: { label: "Feedback sent", color: "var(--color-chart-3)", dash: "2 2" },
-} satisfies ChartConfig & Record<string, { dash?: string }>;
+	incoming: {
+		label: "Work events",
+		color: "var(--color-chart-1)",
+		dash: undefined,
+		mark: "border-solid",
+	},
+	reviews: {
+		label: "Reviews finished",
+		color: "var(--color-chart-2)",
+		dash: "5 2",
+		mark: "border-dashed",
+	},
+	feedback: {
+		label: "Feedback sent",
+		color: "var(--color-chart-3)",
+		dash: "2 2",
+		mark: "border-dotted",
+	},
+} satisfies ChartConfig & Record<string, { dash?: string; mark: string }>;
 
 const series = (["incoming", "reviews", "feedback"] as const).map((key) => ({
 	key,
@@ -49,7 +64,10 @@ const series = (["incoming", "reviews", "feedback"] as const).map((key) => ({
 }));
 const DAY_MS = 86_400_000;
 
-type Selected = { row: "budget" | "connection"; day: number };
+interface Selected {
+	row: "budget" | "connection";
+	day: number;
+}
 type ActivityState = PanelState<{ activity: ServerActivity }>;
 
 export function ServerActivityPanel({ state, queue }: { state: ActivityState; queue: ReactNode }) {
@@ -146,16 +164,12 @@ function ActivityTimeline({ activity }: { activity: ServerActivity }) {
 				aria-label="Activity series"
 				className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground"
 			>
-				{series.map(({ key, label, dash }) => (
+				{series.map(({ key, label, mark, color }) => (
 					<li className="flex items-center gap-1.5" key={key}>
 						<span
 							aria-hidden
-							className="w-4 border-t-2 border-(--line)"
-							style={{
-								"--line": SERIES[key].color,
-								borderTopStyle:
-									dash === undefined ? "solid" : key === "reviews" ? "dashed" : "dotted",
-							}}
+							className={`w-4 border-t-2 border-(--line) ${mark}`}
+							style={{ "--line": color }}
 						/>
 						{label}
 					</li>
@@ -305,13 +319,13 @@ function IncidentMarker({
 	return (
 		<Toggle
 			variant="quiet"
-			size="sm"
-			className="mx-auto min-h-8 gap-0.5 px-1 text-destructive"
+			size="icon-sm"
+			className="mx-auto"
 			aria-label={label}
 			pressed={active}
 			onPressedChange={onClick}
 		>
-			{children}
+			<span className="flex items-center gap-0.5 text-destructive">{children}</span>
 		</Toggle>
 	);
 }

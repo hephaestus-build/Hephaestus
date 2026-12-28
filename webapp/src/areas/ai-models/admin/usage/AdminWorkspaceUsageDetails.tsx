@@ -21,7 +21,7 @@ import {
 	projectBudget,
 	pursesOf,
 } from "./usage-utils";
-import { WorkspaceUsageTrend } from "./WorkspaceUsageTrend";
+import WorkspaceUsageTrend from "./WorkspaceUsageTrend";
 
 type UsageDetail = PanelState<{ report: WorkspaceLlmUsageReport }>;
 
