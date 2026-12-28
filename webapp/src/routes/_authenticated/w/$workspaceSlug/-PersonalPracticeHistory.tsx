@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { ResultDetail, ResultList } from "@/api/types.gen";
+import type { PracticeFeedbackView } from "@/areas/mentor/feedback/feedback-search";
 import { ObservationFeedback } from "@/areas/mentor/feedback/ObservationFeedback";
 import { PracticeReviewPair } from "@/areas/reviews/practice-profile/PracticeReviewPair";
 import { PracticeWorkReviewHistory } from "@/areas/reviews/practice-profile/PracticeWorkReviewHistory";
@@ -22,9 +23,6 @@ import { formatShortDay } from "@/lib/dates";
 import type { LoadState } from "@/lib/panel-state";
 
 import { useOwnPracticeResult } from "./-workspace-practices-reads";
-
-export const PRACTICE_FEEDBACK_VIEWS = ["history", "feedback", "observations"] as const;
-export type PracticeFeedbackView = (typeof PRACTICE_FEEDBACK_VIEWS)[number];
 
 export function PersonalPracticeHistory({
 	view,

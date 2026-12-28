@@ -120,7 +120,7 @@ async function openWorkspaceGroup() {
 	await userEvent.click(
 		await screen.findByRole(
 			"link",
-			{ name: `Open group ${packagingGroup.name}` },
+			{ name: `Details for ${packagingGroup.name}` },
 			ROUTE_RENDER_WAIT,
 		),
 	);

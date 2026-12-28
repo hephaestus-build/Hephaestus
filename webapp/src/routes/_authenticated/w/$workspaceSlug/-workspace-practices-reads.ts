@@ -24,6 +24,7 @@ import {
 	listPracticeVersionsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { AcrossWorkspaceWindow } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
+import { useNow } from "@/hooks/use-now";
 import { isProblemType } from "@/lib/problem-detail";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
@@ -100,6 +101,10 @@ export function usePracticePageReads(
 		...getFeedbackModeRollupOptions({ path: { workspaceSlug }, ...inlinePasskey }),
 		enabled: isAdmin,
 	});
+	const guideOptions = useQuery({
+		...getPracticeDefinitionOptionsOptions({ path: { workspaceSlug }, ...inlinePasskey }),
+		enabled: practiceSlug !== undefined && tab === "guide",
+	});
 	const settings = useQuery({
 		...getFeedbackSettingsOptions({ path: { workspaceSlug }, ...inlinePasskey }),
 		enabled: practiceSlug !== undefined,
@@ -129,6 +134,7 @@ export function usePracticePageReads(
 		versions,
 		standings,
 		feedbackMode,
+		guideOptions,
 		settings,
 		files,
 		tests,
@@ -172,26 +178,30 @@ export function useWorkspacePracticeComparison(
 	return { overview, figures };
 }
 
-export function usePracticeReviewPeriods(
-	workspaceSlug: string,
-	windows: readonly [ReviewPeriod, ReviewPeriod],
-) {
-	const [earlier, latest] = windows;
+export function usePracticeReviewPeriods(workspaceSlug: string, days = 7, enabled = true) {
+	const day = 24 * 60 * 60 * 1000;
+	const midnight = Math.floor(useNow() / day) * day;
+	const cut = midnight - days * day;
 	const path = { workspaceSlug };
 	const previous = useQuery({
-		...getReviewOverviewOptions({ path, query: earlier, ...inlinePasskey }),
+		...getReviewOverviewOptions({
+			path,
+			query: { from: new Date(cut - days * day), to: new Date(cut) },
+			...inlinePasskey,
+		}),
+		enabled,
 		staleTime: WORKSPACE_STALE_MS,
 	});
 	const current = useQuery({
-		...getReviewOverviewOptions({ path, query: latest, ...inlinePasskey }),
+		...getReviewOverviewOptions({
+			path,
+			query: { from: new Date(cut), to: new Date(midnight) },
+			...inlinePasskey,
+		}),
+		enabled,
 		staleTime: WORKSPACE_STALE_MS,
 	});
 	return { previous, current };
-}
-
-interface ReviewPeriod {
-	from: Date;
-	to: Date;
 }
 
 export function useOwnPracticeResults(workspaceSlug: string, practiceSlug: string) {

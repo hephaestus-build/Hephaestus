@@ -28,7 +28,9 @@ export const SixSavedCases = meta.story({
 		await expect(rows).toHaveLength(7);
 		await expect(rows[1]).toHaveTextContent("Work 52");
 		await expect(rows[2]).toHaveTextContent("Work 54");
-		await userEvent.click(canvas.getByRole("button", { name: /read version 3.*work 54/iu }));
+		await userEvent.click(
+			canvas.getByRole("button", { name: /read result for version 3.*work 54/iu }),
+		);
 		await expect(args.onRead).toHaveBeenLastCalledWith("later-3");
 	},
 });

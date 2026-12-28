@@ -160,7 +160,15 @@ export function PracticesAcrossTheWorkspacePage({
 		);
 	return embedded ? (
 		<Collapsible id="workspace-comparison">
-			<CollapsibleSummary>Your figures</CollapsibleSummary>
+			<div className="flex flex-wrap items-baseline gap-x-3">
+				<CollapsibleSummary>Your figures</CollapsibleSummary>
+				{windowTiles !== undefined && !stale && (
+					<p className="text-sm text-muted-foreground">
+						{windowTiles.reviewedWork.yours} reviewed · {windowTiles.practicesGoingWell.yours} going
+						well · {windowTiles.practicesNeedingAttention.yours} need attention
+					</p>
+				)}
+			</div>
 			<CollapsibleContent>{content}</CollapsibleContent>
 		</Collapsible>
 	) : (

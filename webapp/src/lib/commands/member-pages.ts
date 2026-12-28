@@ -27,6 +27,11 @@ function sharedAdminPages(workspaceSlug: string) {
 				keywords: ["manage practices", "edit practices"],
 			},
 			{
+				id: "practice-updates",
+				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/releases", params }),
+				keywords: ["catalog changes", "catalog update"],
+			},
+			{
 				id: "create-practice",
 				link: linkOptions({ to: "/w/$workspaceSlug/practices/new", params }),
 				keywords: ["new practice", "add practice", "define a practice"],
@@ -62,6 +67,7 @@ export function memberEntries({
 	const practices = linkOptions({ to: "/w/$workspaceSlug/practices", params });
 	const people = linkOptions({ to: "/w/$workspaceSlug/people", params });
 	const admin = sharedAdminPages(workspaceSlug);
+	const practiceAlias = linkOptions({ to: "/w/$workspaceSlug/admin/practices", params });
 	const entries: NavigationEntry[] = [];
 	if (showConversation) {
 		entries.push({
@@ -108,6 +114,7 @@ export function memberEntries({
 		entries.push({
 			id: "practice-profile",
 			link: practices,
+			aliases: isAdmin ? [practiceAlias] : undefined,
 			pages: [
 				{
 					id: "practice-profile",
@@ -150,6 +157,7 @@ function practiceSetupEntry(workspaceSlug: string): NavigationEntry {
 			search: { view: "workspace" },
 		}),
 		pages: sharedAdminPages(workspaceSlug).practiceSetup,
+		aliases: [linkOptions({ to: "/w/$workspaceSlug/admin/practices", params: { workspaceSlug } })],
 	};
 }
 
