@@ -394,13 +394,11 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             new String[] {"POST", "composition/close", "application/json"},
             new String[] {"GET", "runtime", "application/json"},
             new String[] {"GET", "runtime/workspace", "application/json"},
-            new String[] {"POST", "runtime/result", "application/x-tar"},
             new String[] {"POST", "review/calls", "application/json"},
             new String[] {"PUT", "review/calls/" + STEP + "/start", "application/json"},
             new String[] {"PUT", "review/calls/" + STEP, "application/json"},
             new String[] {"PUT", "review/calls/" + STEP + "/log", "application/json"},
             new String[] {"POST", "review/evidence", "application/json"},
-            new String[] {"POST", "review/results/check", "application/json"},
             new String[] {"PUT", "review/results/" + PRACTICE, "application/json"},
             new String[] {"POST", "review/end", "application/json"},
             new String[] {"POST", "turn/link-result", "application/json"},
@@ -499,7 +497,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     }
 
     private static String body(String[] route) {
-        return route[0].equals("GET") || route[2].equals("application/x-tar") ? "" : "{}";
+        return route[0].equals("GET") ? "" : "{}";
     }
 
     @Test

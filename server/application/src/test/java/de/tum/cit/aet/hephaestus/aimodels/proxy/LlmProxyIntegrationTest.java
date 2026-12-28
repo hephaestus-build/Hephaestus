@@ -1169,17 +1169,13 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isNull();
     }
 
-    @ParameterizedTest
-    @CsvSource({"GET,''", "GET,/workspace", "GET,/frames", "POST,/result"})
-    void shouldAuthorizeRuntimeRoutesOnlyForThePersistedWorkerAndAttempt(String method, String suffix)
-            throws Exception {
+    @Test
+    void shouldRejectTheModelCredentialWhenTheLeaseExpiresOrMoves() throws Exception {
         ReviewJob job = runningJob(true);
         String token = tokenFor(job);
-        String path = "/internal/llm/runtime/" + job.getId() + suffix;
+        String method = "POST";
+        String path = "/internal/llm/chat/completions";
         assertThat(authenticate(method, path, token).status()).isEqualTo(200);
-        assertThat(authenticate(method, "/internal/llm/runtime/" + UUID.randomUUID() + suffix, token)
-                        .status())
-                .isEqualTo(401);
 
         RuntimeJobTestData.leaseUntil(jdbc, job, Instant.now().minusSeconds(1));
         assertThat(authenticate(method, path, token).status()).isEqualTo(409);
@@ -1192,9 +1188,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ValueSource(
             strings = {
                 "/internal/llm/chat/completions",
-                "/internal/llm/practice-script/decision/decisions",
-                "/internal/llm/admit-results",
-                "/internal/llm/stage-result"
+                "/internal/llm/responses",
+                "/internal/llm/v1/messages",
+                "/internal/llm/admit-results"
             })
     void shouldAuthenticateTheJobsOneTokenWhenItCallsAnyModelRouteOrAdmission(String path) throws Exception {
         ReviewJob job = reviewJob("https://models.example.com/v1");

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
@@ -353,8 +354,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(job.getExecutionStartedAt()),
                         context.getBean(RunModelAdmission.class).read(snapshot().toJson(new JsonMapper()))));
 
-        transactions.executeWithoutResult(status ->
-                replacement.end(run, de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind.Outcome.HANDED_ON));
+        transactions.executeWithoutResult(status -> replacement.end(run, SandboxRunKind.Outcome.HANDED_ON));
 
         var queued = jobs.findById(job.getId()).orElseThrow();
         assertThat(queued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);

@@ -382,7 +382,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        var capture = new tools.jackson.databind.ObjectMapper().createObjectNode();
+        var capture = new JsonMapper().createObjectNode();
         capture.putObject("preparationFailure").put("stage", "WORKSPACE");
         job.setCapture(capture);
 
