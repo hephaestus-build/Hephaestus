@@ -20,7 +20,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
@@ -133,7 +132,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             new FileItemDescriptor(),
             new RepositoryItemDescriptor()));
     private final JsonMapper mapper = new JsonMapper();
-    private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ClasspathSourceCatalogRegistry sourceCatalog = new ClasspathSourceCatalogRegistry(mapper, clock);
     private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
