@@ -22,6 +22,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewItem.Id> {
+    /**
+     * Whether an attempt ended a practice, over that practice's items in one review. An attempt binds a practice's
+     * items to its job, and the practice ends when none of them is still listed. The progress of a review and the state
+     * of each practice read this one rule.
+     */
+    String ENDED = "(COUNT(*) FILTER(WHERE state='LISTED')=0 AND COUNT(job_id)>0)";
+
     /** The items of one review by state and recorded reason, which only a withheld item has. */
     @Query(value = """
         SELECT state,reason,COUNT(*) AS items FROM review_item WHERE workspace_id=:ws AND review_id=:id
@@ -44,13 +51,44 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     List<Long> people(long workspaceId, UUID reviewId);
 
-    /** The practices of the item's review that review this person's work, as planning recorded it. */
-    @Query(value = """
-        SELECT practice_id FROM review_item
-        WHERE workspace_id=:workspaceId AND review_id=:reviewId AND item_id=:itemId
-          AND CAST(detail->>'developerId' AS bigint)=:account
-        """, nativeQuery = true)
+    /** A recorded observation also names its person when the original assignment did not. */
+    String OWN_PRACTICES = """
+        FROM (
+          SELECT review_id,item_id,practice_id FROM result WHERE workspace_id=:workspaceId AND person_account_id=:account
+          UNION ALL
+          SELECT review_id,item_id,practice_id FROM review_item WHERE workspace_id=:workspaceId
+            AND detail->>'developerId' IS NOT NULL AND (detail->>'developerId')=CAST(:account AS text)
+        ) links JOIN review q ON q.id=links.review_id AND q.workspace_id=:workspaceId AND q.item_id=links.item_id
+        WHERE q.kind='ITEM' AND\s""" + TeamAudience.REVIEW_Q;
+
+    @Query(
+            value = "SELECT DISTINCT links.practice_id " + OWN_PRACTICES + " AND q.id=:reviewId AND q.item_id=:itemId",
+            nativeQuery = true)
     List<Long> practicesNaming(long workspaceId, UUID reviewId, long itemId, long account);
+
+    @Query(value = "SELECT DISTINCT links.practice_id " + OWN_PRACTICES, nativeQuery = true)
+    List<Long> practicesNamingPerson(long workspaceId, long account);
+
+    /** A request for someone else's work gives a receipt, but does not make the work the requester's. */
+    @Query(
+            value = "SELECT DISTINCT q.id AS reviewId,q.item_id AS itemId,q.status,q.created_at AS createdAt "
+                    + OWN_PRACTICES + """
+                     AND links.practice_id=ANY(CAST(:enabled AS bigint[]))
+                     AND (q.created_at,q.id)<(:before,:beforeId)
+                     ORDER BY q.created_at DESC,q.id DESC LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<OwnItem> ownItems(long workspaceId, long account, Long[] enabled, Instant before, UUID beforeId, int limit);
+
+    interface OwnItem {
+        UUID getReviewId();
+
+        long getItemId();
+
+        String getStatus();
+
+        Instant getCreatedAt();
+    }
 
     interface ItemEndState {
         String getState();
@@ -66,14 +104,16 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         SELECT review_id AS reviewId,practice_id AS practiceId,COUNT(*) AS listed,
           COUNT(*) FILTER(WHERE state IN ('JUDGED','REUSED')) AS reviewed,
           COUNT(*) FILTER(WHERE state='REUSED') AS reused,COUNT(*) FILTER(WHERE state='WITHHELD') AS withheld,
-          COUNT(*) FILTER(WHERE state IN ('LISTED','STAGED')) AS pending FROM review_item
+          COUNT(*) FILTER(WHERE state IN ('LISTED','STAGED')) AS pending,
+        """ + ENDED + """
+          AS ended FROM review_item
         WHERE workspace_id=:ws AND review_id IN (:ids) GROUP BY review_id,practice_id
         """, nativeQuery = true)
     List<ReviewPracticeCounts> practiceCounts(long ws, Collection<UUID> ids);
 
     /**
      * Each item review's practices that its attempts work on, how many of them an attempt ended, and how its items
-     * stand. An attempt binds a practice's items to its job, and the practice ends when none of them is still listed.
+     * stand. {@link #ENDED} says when an attempt ended a practice.
      * A practice decided at creation, such as one withheld for readiness, has no job and is not counted, so a review
      * that has not started ends nothing. A scan lists its items in pages, so its practices are not all known yet, and
      * it has no row here.
@@ -81,7 +121,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     @Query(value = """
         SELECT q.id AS reviewId,
           COUNT(*) FILTER(WHERE p.listed>0 OR p.bound>0) AS practices,
-          COUNT(*) FILTER(WHERE p.listed=0 AND p.bound>0) AS ended,
+          COUNT(*) FILTER(WHERE p.ended) AS ended,
           COALESCE(SUM(p.unsettled),0) AS unsettled,
           COALESCE(SUM(p.checked),0) AS checked,
           COALESCE(SUM(p.withheld),0) AS withheld
@@ -90,7 +130,9 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             COUNT(*) FILTER(WHERE m.job_id IS NOT NULL) AS bound,
             COUNT(*) FILTER(WHERE m.state IN ('LISTED','STAGED')) AS unsettled,
             COUNT(*) FILTER(WHERE m.state IN ('JUDGED','REUSED','TRIED')) AS checked,
-            COUNT(*) FILTER(WHERE m.state='WITHHELD') AS withheld
+            COUNT(*) FILTER(WHERE m.state='WITHHELD') AS withheld,
+        """ + ENDED + """
+            AS ended
           FROM review_item m WHERE m.workspace_id=:ws AND m.review_id IN (:ids)
           GROUP BY m.review_id,m.practice_id) p ON p.review_id=q.id
         WHERE q.workspace_id=:ws AND q.id IN (:ids) AND q.kind IN ('ITEM','TRIAL')
@@ -192,6 +234,9 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         long getWithheld();
 
         long getPending();
+
+        /** Whether an attempt ended the practice ({@link ReviewItemRepository#ENDED}). */
+        boolean getEnded();
     }
 
     boolean existsByWorkspaceIdAndReviewIdAndStateInAndResultIdIsNotNull(

@@ -23,7 +23,7 @@ public record TaskEnvelope(
      * The version of the whole workspace that the image reads. It rises also when only the practice inputs change: the
      * image reads them strictly, and with one version a server and an image that do not fit stop before a model call.
      */
-    public static final int SCHEMA_VERSION = 8;
+    public static final int SCHEMA_VERSION = 9;
 
     private static final Task PRACTICE_REVIEW = new Task("Review each assigned practice against the captured item."
             + " Use the governed tools and return one result for each assigned practice.");

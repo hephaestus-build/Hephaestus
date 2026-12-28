@@ -14,6 +14,9 @@ public record GatewayLimits(int maxRequestBytes, int requestsPerMinute, int sour
     /** The largest update of a turn's partial answer, as UTF-8 JSON; its text may escape characters. */
     public static final int MAX_TURN_UPDATE_BYTES = 1024 * 1024;
 
+    /** The largest call about a step of a review program: at most 128 KiB of output, which JSON can escape. */
+    public static final int MAX_STEP_BYTES = 256 * 1024;
+
     static GatewayLimits of(SandboxGatewayProperties properties) {
         return new GatewayLimits(
                 properties.maxRequestBytes(), properties.requestsPerMinute(), properties.sourceRequestsPerMinute());

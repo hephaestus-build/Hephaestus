@@ -30,7 +30,7 @@ import org.springframework.stereotype.Repository;
  * instance out.
  *
  * <p>Work that someone else authored comes only from {@code :confirmed} repositories, which
- * {@link de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess} confirms that the developer may read. The
+ * {@link de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess} confirms that the developer may read. The
  * developer's own work needs no confirmation: the stored copy cannot prove that their access ended.
  */
 @Repository

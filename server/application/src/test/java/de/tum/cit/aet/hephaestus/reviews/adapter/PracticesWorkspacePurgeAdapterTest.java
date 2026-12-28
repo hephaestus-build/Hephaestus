@@ -37,12 +37,6 @@ class PracticesWorkspacePurgeAdapterTest extends BaseIntegrationTest {
         var mine = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         var other = data.result(data.scenario(), ResultOutcome.MET, Instant.now());
         purge.deleteWorkspaceData(mine.getWorkspaceId());
-        assertThat(jdbc.sql("SELECT workspace_id FROM review_progress WHERE workspace_id IN (:mine,:other)")
-                        .param("mine", mine.getWorkspaceId())
-                        .param("other", other.getWorkspaceId())
-                        .query(Long.class)
-                        .list())
-                .containsExactly(other.getWorkspaceId());
         assertThat(jdbc.sql("SELECT EXISTS(SELECT 1 FROM result WHERE workspace_id=:ws AND id=:id)")
                         .param("ws", mine.getWorkspaceId())
                         .param("id", mine.getId())

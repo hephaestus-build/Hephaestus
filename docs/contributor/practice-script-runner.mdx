@@ -1,93 +1,115 @@
 ---
-title: Practice script runner
-description: How the review runner hosts the program of each practice, what a program can reach, how the attempt budgets and reports it, how the server learns its needs, and how to test it.
+title: Workflow runner
+description: How the review runner hosts the program of a workflow package, what a program can reach, which candidates it accepts, and how to test it.
 ---
 
-A practice script returns one candidate for one assigned practice and item.
+The program of a [workflow package](./practice-catalog.mdx#workflow-packages) gives one candidate for each assigned practice and item.
+A practice without a package uses the built-in review, which starts no program.
 The strict contract is version 3. `SandboxLayout.RUNTIME_CONTRACT_VERSION` has the version of the runtime image contract.
 The host and server validate the same result shape.
 
-## Define a script
-
-Import the author entry point from `@hephaestus/practice-scripts`.
-Domain helpers belong to `@hephaestus/practice-scripts/scm`, `/chat`, `/docs` or `/team`.
-
-```ts
-import { definePracticeScript } from "@hephaestus/practice-scripts";
-
-export default definePracticeScript({
-  meta: {},
-  async run(ctx) {
-    return ctx.review();
-  },
-});
-```
-
-This is the built-in behavior expressed as a custom script.
-A null definition script invokes the built-in script without a custom process.
-An invalid custom script never falls back to it.
-
 ## The public API
 
-The [practice script API](/admin/practice-scripts#the-script-api) lists every public name.
+The [workflow imports](/admin/practice-scripts#the-script-api) list every public name.
 The `exports` map in `docker/agents/practice-scripts/package.json` is the one home of the entry points.
 
 A map alone does not enforce the boundary, because a relative path still reaches any file.
-Thus, `lib/core/script-imports.ts` resolves each import of a script through the map and refuses anything else.
+Thus, `lib/core/script-imports.ts` resolves each import of a package through the map or to its own `lib/<name>.ts`. It refuses anything else.
 This boundary is a contract. It is not a security boundary.
 
-A script can still load a private module, for example through `process.getBuiltinModule`.
+A program can still load a private module, for example through `process.getBuiltinModule`.
 The sandbox container and the host's IPC checks are the boundary.
-The host binds no model slot to a stored script, and it accepts only the reads that it receipts.
+The host accepts only the reads that it receipts.
 
-A new public name needs at least 3 scripts that use it. Until then, the helper stays in its script.
+A new public name needs at least 3 packages that use it. Until then, the helper stays in its package.
 If a second format can hold the same structure, the helper must also pass a test on that format.
 Promoting a helper is additive. Demoting a helper is a breaking change.
 
 ### What can change, and when
 
-The script API's major version is the product's major version. A script carries no version field.
+The API's major version is the product's major version. A package names no API version.
 The contract version and the runtime image contract are facts between the host and the server. Authors do not see them.
 
 | Change | When |
 | --- | --- |
 | New export, optional option, returned field, record field, `UnratedReason`, outcome or higher limit | Any minor release |
 | Which lines a site rule, `isTestPath`, `languageOf` or the mask match, and the text of a helper's direction | Any minor release |
-| Removed or renamed name, new required option, lower limit, changed meaning of null | A major release, with a migration of known bytes and a recorded refusal for the rest |
+| Removed or renamed name, new required option, lower limit, changed meaning of null | A major release, with new versions of the shipped packages and a recorded refusal for the rest |
 
 There is no deprecation period and no second path.
 
 ### Errors and unknown values
 
-A script ends in one of three ways:
+A program can throw `UnratedError` with the reason `no-access`, `too-large` or `unavailable`.
+The host treats any other reason or error that the program makes up as a fault of the program.
+[The program of a workflow package](#the-program-of-a-workflow-package) says which practices then have no result.
 
-1. It returns `ctx.review(...)` or a result that code decided.
-2. It throws `UnratedError`. It has no result, and the reason is recorded. An unknown reason records as `error`.
-3. It throws anything else. It has no result, and the reason is `error`.
-
-A script must not branch on every reason, because the set can grow.
-`ctx.review` ends the script, so a script never reads an outcome. Thus, a new outcome cannot break it.
+A program must not branch on every reason or outcome, because the sets can grow.
 A code-decided result uses a known outcome. The host refuses any other.
 
 Records ignore unknown fields. A string with a closed list of values is open in the type.
-A script reads a value that it does not know as unknown, never as false.
+A program reads a value that it does not know as unknown, never as false.
+
+## The program of a workflow package
+
+See [Write a practice workflow](./write-a-workflow.mdx) for code decisions, child workflows and replay.
+A [workflow package](./practice-catalog.mdx#workflow-packages) has its program in `workflow.ts`.
+`lib/core/workflow-host.ts` runs it in a process of its own, which stays alive during its reviews.
+
+```ts
+import { defineWorkflow } from "@hephaestus/practice-scripts";
+import { scm } from "@hephaestus/practice-scripts/scm";
+
+export default defineWorkflow(async (ctx) => {
+  const linked = await ctx.read("read-linked-issue", (from) =>
+    scm(from, "scm.pull_request").linkedIssues(),
+  );
+  await ctx.each(ctx.assignments, async (assignment) => {
+    await ctx.review("check-practice", assignment, {
+      context: [{ label: "Linked issues", value: linked?.items.map((i) => i.title) ?? null }],
+    });
+  });
+});
+```
+
+An assignment has a key and the key of the practice in the package.
+The program gets the scope, origin and event of the review. The scope includes the version of the work.
+An assignment has no person or workspace ID.
+The captured record of the work can still name a person.
+
+- **Steps.** A program runs one step at a time. It can read the work only inside `ctx.read`. The name and kind of a step must agree with `workflow.json`.
+- **Failures.** A failed step inside `ctx.each` ends the work on that practice. The next round starts.
+  Outside `ctx.each`, a failed step ends the program even if the program catches the error.
+  A failed step affects the practice it names or the practice of its round.
+  This includes a step that the program names twice in one round.
+  Outside `ctx.each`, the practices that the program did not finish stay open.
+  A shared step such as a `ctx.read` outside `ctx.each` names no practice. Its failure applies to all practices that the program did not finish.
+  A step that `workflow.json` does not list, a step limit or a lost gateway stops the [whole run](./agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package).
+  A program can catch an optional file read inside a step. The failure stays in the record.
+- **Results.** The result of a practice is what its last `ctx.decide` returned, or else its last `ctx.review`. A later failed step for the practice leaves it without a result.
+- **Reasons.** The program and the kits can report `no-access`, `too-large` and `unavailable`.
+  Inside `ctx.each`, the reason applies to the practice of the round. The first failure of a practice counts.
+  The host accepts such a reason for the whole program until a practice reports that same reason.
+  If the program then throws that error again, the other practices stay open.
+  `no-access` says that the practice needs an issue of another repository that Hephaestus did not read.
+  It counts only if the practice reads `scm.linked-work-items` and the capture names such an issue.
+  If not, the practice ends with `WORKFLOW_FAILED`.
+- **End.** After a failure or the deadline, only the practices whose round of `ctx.each` had ended normally keep their result. After a cancel, none does.
+- **Imports.** A package can import the script API and its own `lib/<name>.ts`.
 
 ## Context and trust
 
-The core context has practice identity, scope, review metadata and About.
-The host passes each input by name, so a script gets only the inputs that its type declares.
-The inputs hold no earlier result of the practice.
+The context of a program holds the assignments and the scope, origin and event of the review.
+It holds no earlier result of a practice.
 
 The core treats the domain item record as unknown until a domain kit validates it.
 SCM helpers do not belong in the core context.
-Script bigint identifiers are positive decimal strings, not JavaScript numbers.
+Bigint identifiers are positive decimal strings, not JavaScript numbers.
 UUIDs remain UUID strings.
 
-`ctx.review` is callable and also carries the frozen review metadata.
-It can use prepared leads, facts, directions, context and limitations.
-Only the final candidate returned by `run` reaches admission.
+A review can use prepared leads, facts, directions, context and limitations.
 The host attaches item, practice, review, job and attempt identity.
-Custom code cannot choose a different developer or workspace.
+A program cannot choose a different developer or workspace.
 
 A domain kit validates its own record before it supplies domain tools.
 SCM supports changes and repository files. Chat and docs support their own ITEM records.
@@ -95,9 +117,9 @@ SCM supports changes and repository files. Chat and docs support their own ITEM 
 The team kit reads a board from a [file derived for scripts](./practice-review-glossary.mdx#review-terms).
 Its citations name the lines of an element in the snapshot's text.
 A kit holds no meaning of one course or template. The practice holds that meaning.
-[The practice script API](/admin/practice-scripts#keep-the-meaning-of-a-course-in-the-practice) gives the rules for script authors.
+[Interpret the work](/admin/practice-scripts#keep-the-meaning-of-a-course-in-the-practice) gives the rules for authors.
 
-A scan's script scope is one file at the pinned repository version.
+A scan's scope is one file at the pinned repository version.
 Its product review concerns the repository. About is null.
 
 ## Candidate proof
@@ -114,10 +136,6 @@ Every new problem has verified citations and a permitted claim basis.
 An example can appear only on Met or Not met.
 Admission leaves out an example on the lines of a problem and keeps the problem.
 
-A script returns what `ctx.review` returned, or a candidate that its code decided, without coverage.
-The program ends at `ctx.review`.
-The host stops the script's process when the review starts, so the process holds no memory while the model works.
-Code after `ctx.review` does not run, and the review's result is the program's result.
 The [pipeline](./practice-review-pipeline.mdx#admit-results) owns how the host measures coverage.
 
 Host coverage checks the practice's required sources and the sources that its result cites.
@@ -137,7 +155,7 @@ A candidate that code decided stops with the stop reason `unread-evidence` after
 
 - A failed read.
 - A read of a record that was not captured.
-- A kit's capture failure. The host counts it as a failed read of the script.
+- A kit's capture failure. The host counts it as a failed read of the program.
 
 ## Citation verification
 
@@ -185,7 +203,7 @@ Replacing a key validates the new body before changing the draft.
 The final `submit_result` selects ordered `problemKeys` or supplies inline `problems`, never both.
 Both paths use the same candidate and evidence checks.
 Drafts belong to one practice session and create no product records.
-Only the complete candidate returned by the script reaches admission.
+Only the complete candidate reaches admission.
 Removing a draft does not repair or remove a recorded Problem.
 
 ## Ask a practice's questions
@@ -214,7 +232,6 @@ A correction in such a session names no read or search tool.
 The runner reviews by questions only when the brief supplies every relevant source whole.
 Otherwise, the review stops with `too-large`.
 A scan practice has no questions.
-Nor has a practice with its own script, because its questions would replace the review that the script asks for.
 
 A practice that reads a source in `ReviewCapabilities.toolReadSources`, such as `scm.repository.tree`, has no questions either.
 A question session has only the answer tool, and no brief holds such a source.
@@ -269,14 +286,14 @@ It keeps no quoted text.
 A version 1 report has no answers.
 Other reviews keep no answers.
 
-## Compare what scripts send
+## Compare what packages send
 
-`docker/agents/practice-scripts/corpus.test.ts` runs every bundled script on the authored work in `corpus-cases.ts`.
-It records each script's review input in `corpus/snapshots/<slug>.snapshot`, or the reason that the script stopped.
+`docker/agents/practice-scripts/corpus.test.ts` runs every bundled package on the authored work in `corpus-cases.ts`.
+It records each package's review input in `corpus/snapshots/<slug>.snapshot`, or the reason that the package stopped.
 It uses no network and no model.
 
-A library change shows its effect on each script as a snapshot difference.
-No difference means that the scripts send the same input for this work.
+A library change shows its effect on each package as a snapshot difference.
+No difference means that the packages send the same input for this work.
 A difference changes what a review reads, so the [catalog rules](./practice-catalog.mdx#changing-bundled-defaults) apply to it.
 
 To record a change on purpose, run this command and review the difference:
@@ -285,16 +302,12 @@ To record a change on purpose, run this command and review the difference:
 node --test --test-update-snapshots docker/agents/practice-scripts/corpus.test.ts
 ```
 
-A snapshot proves what a script sends, not that a review judges better.
+A snapshot proves what a package sends, not that a review judges better.
 
 ## Review limits
 
-Scripts prepare evidence and call `ctx.review`.
 The workspace configures the review model and its budget.
-The public script context exposes neither model calls nor budget controls.
-Keep `meta` empty.
-
-The host refuses a stored script with any metadata field as an invalid program.
+The public context exposes neither direct model calls nor budget controls.
 The child process has no job token or provider secret.
 A failed or unreported provider call keeps its reservation.
 
@@ -303,18 +316,17 @@ A result has at most 50 problems. A problem has at most 20 citations.
 Open questions have a limit of 20.
 The runtime withholds excessive proof rather than truncating a claim.
 
-The [practice script API](/admin/practice-scripts) lists the public names and the author limits.
+[Practice workflows](/admin/practice-scripts) lists the public names and the author limits.
 [AI models and spending](/user/ai-models) describes the workspace's models and budget.
 
-## Test a script locally
+## Test a package locally
 
 Use a checkout with the repository's pinned Node and Vite+ versions.
-Keep the script under test in an ignored scratch directory.
-Use the toolkit's fixture style to supply strict version 3 inputs.
-Mock models and captured evidence. Do not call live providers.
+`run-bundled.ts` runs a bundled package on authored work, with a mocked model and captured evidence.
+Do not call live providers.
 
-1. Run the toolkit test file that covers the script while you develop it.
-2. Run the agent suite before you deploy the script:
+1. Run the toolkit test file that covers the package while you develop it.
+2. Run the agent suite before you ship the package:
 
    ```bash
    vp run test:agents

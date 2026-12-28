@@ -7,6 +7,7 @@ import {
 	getItemFactsOptions,
 	getItemTraceOptions,
 	getPracticeDefinitionOptionsOptions,
+	getPracticeTrialOptions,
 	getReviewLineageOptions,
 	getReviewOptions,
 	getReviewProblemOptions,
@@ -70,8 +71,10 @@ import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { AlertRegion } from "@/components/ui/alert";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { combineReadFailures, panelState } from "@/lib/panel-state";
+import { combineReadFailures, keepsLastRead, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export interface PracticeReviewDrawerProps {
 	workspaceSlug: string;
@@ -329,6 +332,44 @@ function useRecordedItem(workspaceSlug: string, record: RecordRef) {
 	return { itemId, traced, askChain };
 }
 
+function useTraceReview(
+	workspaceSlug: string,
+	target: ReviewLineageTarget | undefined,
+	reviewId: string | undefined,
+) {
+	const reviewOptions = getReviewOptions({ path: { workspaceSlug, reviewId: reviewId ?? "" } });
+	const reviewQuery = useQuery({
+		...reviewOptions,
+		queryFn: reviewId === undefined ? skipToken : reviewOptions.queryFn,
+		refetchInterval: ({ state }) =>
+			state.data !== undefined && isActiveReview(state.data.status) ? ACTIVE_REVIEW_POLL_MS : false,
+	});
+	useQueryReadRefusal(reviewOptions.queryKey, reviewQuery.isError, reviewQuery.error);
+	const current = reviewQuery.data;
+	const keepsReview = keepsLastRead(reviewQuery);
+	const review = reviewQuery.isError && !keepsReview ? undefined : current;
+	const queryClient = useQueryClient();
+	const lineageOptions = getReviewLineageOptions({
+		path: { workspaceSlug },
+		query: target ?? { kind: "REVIEW" },
+	});
+	const key = hashKey(lineageOptions.queryKey);
+	// Feedback can settle after execution; refresh the same selected chain once when its review ends.
+	const settled = current !== undefined && !isActiveReview(current.status);
+	const previous = useRef<{ key: string; reviewId: string; settled: boolean } | undefined>(
+		undefined,
+	);
+	useEffect(() => {
+		const before = previous.current;
+		previous.current =
+			reviewId === undefined || current === undefined ? undefined : { key, reviewId, settled };
+		if (before?.key === key && before.reviewId === reviewId && !before.settled && settled) {
+			void queryClient.invalidateQueries({ queryKey: lineageOptions.queryKey, exact: true });
+		}
+	});
+	return { reviewQuery, review, keepsReview };
+}
+
 function TraceLevelRead({
 	workspaceSlug,
 	nested,
@@ -392,37 +433,19 @@ function TraceLevelRead({
 
 	const ready = chain.status === "ready" ? chain.lineage : undefined;
 	const reviewId = ready?.nodes.find((node) => node.kind === "REVIEW")?.review?.id;
-	const reviewOptions = getReviewOptions({ path: { workspaceSlug, reviewId: reviewId ?? "" } });
-	const reviewQuery = useQuery({
-		...reviewOptions,
-		queryFn: reviewId === undefined ? skipToken : reviewOptions.queryFn,
-		refetchInterval: ({ state }) =>
-			state.status === "success" && state.data !== undefined && isActiveReview(state.data.status)
-				? ACTIVE_REVIEW_POLL_MS
-				: false,
-	});
-	const current = reviewQuery.data;
-	const review = reviewQuery.isError ? undefined : current;
-	const queryClient = useQueryClient();
-	const lineageOptions = getReviewLineageOptions({
-		path: { workspaceSlug },
-		query: target ?? { kind: "REVIEW" },
-	});
-	const key = hashKey(lineageOptions.queryKey);
-	// Feedback can settle after execution; refresh the same selected chain once when its review ends.
-	const settled = current !== undefined && !isActiveReview(current.status);
-	const previous = useRef<{ key: string; reviewId: string; settled: boolean } | undefined>(
-		undefined,
-	);
-	useEffect(() => {
-		const before = previous.current;
-		previous.current =
-			reviewId === undefined || current === undefined ? undefined : { key, reviewId, settled };
-		if (before?.key === key && before.reviewId === reviewId && !before.settled && settled) {
-			void queryClient.invalidateQueries({ queryKey: lineageOptions.queryKey, exact: true });
+	const { reviewQuery, review, keepsReview } = useTraceReview(workspaceSlug, target, reviewId);
+	let refreshFailure: RefreshFailure | undefined = keepsReview
+		? combineReadFailures([reviewQuery])
+		: undefined;
+	if (lineage?.status === "ready" && lineage.refreshFailure !== undefined) {
+		if (review !== undefined && review.contentState !== "SHOWN") {
+			// The review's content ended after this trace was read.
+			chain = { status: "error", ...lineage.refreshFailure };
+		} else {
+			refreshFailure = lineage.refreshFailure;
 		}
-	});
-	if (chain.status === "ready") {
+	}
+	if (chain.status === "ready" && !keepsReview) {
 		chain = combineReadFailures([reviewQuery]) ?? chain;
 	}
 	const practice = practices?.find((candidate) => candidate.slug === record.id);
@@ -437,6 +460,7 @@ function TraceLevelRead({
 			)}
 			description={traceDescription(record)}
 			chain={chain}
+			refreshFailure={chain.status === "ready" ? refreshFailure : undefined}
 			here={hereOf(record, newest?.id, ready)}
 			onOpen={onOpen}
 			display={display}
@@ -464,7 +488,27 @@ function ReviewLevelRead({
 	const labelEvent = useEventLabel(workspaceSlug);
 	// The sheet shows the work, so a refusal is said on it.
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
-	const item = controller.review.status === "ready" ? controller.review.review.item : undefined;
+	const review = controller.review.status === "ready" ? controller.review.review : undefined;
+	const item = review?.item;
+	const readTrial =
+		review?.id === reviewId &&
+		review.origin === "TRIAL" &&
+		review.contentState === "SHOWN" &&
+		!isActiveReview(review.status);
+	const options = getPracticeTrialOptions({ path: { workspaceSlug, trialId: reviewId } });
+	// The trial read checks the requester and retention. A cached answer cannot stand in for that check.
+	const trial = useQuery({
+		...options,
+		queryFn: readTrial ? options.queryFn : skipToken,
+		staleTime: 0,
+		gcTime: 0,
+		retry: false,
+		refetchOnMount: "always",
+	});
+	const checked =
+		readTrial && trial.isFetchedAfterMount && trial.isSuccess && trial.data.id === reviewId
+			? trial.data
+			: undefined;
 	const requestable = item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind);
 	const activeOptions = listReviewsOptions({
 		path: { workspaceSlug },
@@ -480,6 +524,7 @@ function ReviewLevelRead({
 	const otherActive = (activeQuery.data?.content.length ?? 0) > 0;
 	return (
 		<ReviewLevel
+			trial={checked}
 			{...props}
 			{...controller}
 			workspaceSlug={workspaceSlug}

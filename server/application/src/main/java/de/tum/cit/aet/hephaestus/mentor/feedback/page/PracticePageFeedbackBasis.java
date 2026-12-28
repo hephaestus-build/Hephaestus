@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
@@ -111,25 +112,28 @@ public class PracticePageFeedbackBasis {
     }
 
     public Map<UUID, Instant> practiceChangedAt(Map<UUID, List<ResultFacts>> evidenceByFeedback) {
-        Map<Long, Instant> changedAt = new HashMap<>();
+        Map<Long, Map<VersionAt, Instant>> changedAt = new HashMap<>();
         evidenceByFeedback.values().stream()
                 .flatMap(List::stream)
                 .filter(result -> result.practiceVersionId() != null)
                 .collect(Collectors.groupingBy(
                         ResultFacts::workspaceId,
-                        Collectors.mapping(
-                                result -> Objects.requireNonNull(result.practiceVersionId()), Collectors.toSet())))
-                .forEach((workspaceId, versionIds) ->
-                        changedAt.putAll(practices.questionChangedAt(workspaceId, versionIds)));
+                        Collectors.mapping(PracticePageFeedbackBasis::versionAt, Collectors.toSet())))
+                .forEach((workspaceId, versions) ->
+                        changedAt.put(workspaceId, practices.questionChangedAt(workspaceId, versions)));
         Map<UUID, Instant> changed = new LinkedHashMap<>();
         evidenceByFeedback.forEach((feedbackId, evidence) -> evidence.stream()
-                .map(ResultFacts::practiceVersionId)
-                .filter(Objects::nonNull)
-                .map(changedAt::get)
+                .filter(result -> result.practiceVersionId() != null)
+                .map(result -> Objects.requireNonNull(changedAt.get(result.workspaceId()))
+                        .get(versionAt(result)))
                 .filter(Objects::nonNull)
                 .min(Comparator.naturalOrder())
                 .ifPresent(first -> changed.put(feedbackId, first)));
         return changed;
+    }
+
+    private static VersionAt versionAt(ResultFacts result) {
+        return new VersionAt(Objects.requireNonNull(result.practiceVersionId()), result.recordedAt());
     }
 
     public static @Nullable Instant resolvedByDeveloperAt(@Nullable FeedbackResponseDTO response) {

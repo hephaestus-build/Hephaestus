@@ -7,9 +7,9 @@ import { getOpenWorkResponseTransformer } from "../transformers.gen.js";
 import type { GetOpenWorkData, GetOpenWorkErrors, GetOpenWorkResponses } from "../types.gen.js";
 
 /**
- * List what is open for a member
+ * List your open work in this workspace
  *
- * Review requests, open pull requests and assigned issues, most recently updated first. Pull requests carry their reviewers.
+ * Your review requests, open pull requests and assigned issues, most recently updated first. Pull requests carry their reviewers.
  */
 export const getOpenWork = <ThrowOnError extends boolean = false>(
 	options: Options<GetOpenWorkData, ThrowOnError>,
@@ -23,6 +23,6 @@ export const getOpenWork = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/activity/members/{login}/open-work",
+		url: "/workspaces/{workspaceSlug}/activity/me/open-work",
 		...options,
 	});

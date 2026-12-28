@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewInvocationFence;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -20,7 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
@@ -50,8 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class ResultAdmissionWriter {
     private final ReviewInvocationFence fence;
     private final ReviewPracticeRepository practices;
-    private final ReviewItemRepository items;
-    private final ReviewAssignmentQuery assignments;
+    private final CandidateAssignments assignments;
     private final ResultAdmissionPolicy policy;
     private final ResultClaimWriter claims;
     private final FeedbackModeQuery feedbackModes;
@@ -85,25 +82,7 @@ public class ResultAdmissionWriter {
                 .toList()) {
             var id = new ReviewAssignmentId(reviewId, c.practiceId(), c.itemId());
             if (!seen.add(id)) throw conflict("An assignment occurs twice in this request.");
-            var member = items.lockAssignment(ws, reviewId, c.practiceId(), c.itemId())
-                    .orElseThrow(() -> conflict("The candidate has no frozen assignment."));
-            var assignment = assignments
-                    .find(ws, id)
-                    .orElseThrow(() -> conflict("The assignment has no verifiable pinned facts."));
-            if (!jobId.equals(member.getJobId())
-                    || c.practiceVersionId() != assignment.practice().practiceVersionId()
-                    || !c.itemVersion().equals(assignment.version().value())
-                    || !Objects.equals(c.developerId(), assignment.developerId()))
-                throw conflict("The candidate does not match its frozen assignment.");
-            if (assignment.practice().checksMembers()) {
-                var item = assignment.item();
-                if (review.getKind() != ReviewKind.SCAN
-                        || item.workspaceId() != ws
-                        || item.itemId() != c.itemId()
-                        || !Long.valueOf(review.getItemId()).equals(item.parentId())
-                        || !assignment.practice().scans(item.kind()))
-                    throw conflict("The file is outside the pinned scan.");
-            }
+            var member = assignments.lock(ws, review, jobId, c);
             var currentReason = assessment.reason(c.developerId());
             if (currentReason != null) {
                 if (member.getState() != ReviewItemState.LISTED && member.getState() != ReviewItemState.STAGED)

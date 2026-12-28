@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-The live updates of the integration settings now stop within half a minute when you are no longer an admin of the workspace, or when the workspace is suspended or removed.
+No release note: the live updates that this entry described are gone. `integrations-pages-read-again-by-themselves.md` describes how the pages update now.

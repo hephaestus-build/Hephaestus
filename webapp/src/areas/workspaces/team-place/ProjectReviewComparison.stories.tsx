@@ -3,6 +3,11 @@ import preview from "#.storybook/preview";
 
 import { type ProblemChange, ProjectReviewComparison } from "./ProjectReviewComparison";
 
+const LINKS = {
+	earlierReviewLink: <a href="#earlier" />,
+	currentReviewLink: <a href="#current" />,
+};
+
 const CHANGES: ProblemChange[] = [
 	{
 		id: "p1000000-0000-4000-8000-000000000001",
@@ -28,30 +33,42 @@ const CHANGES: ProblemChange[] = [
 		summary: "The second persona has no name.",
 		state: "ABSENT",
 	},
+	{
+		id: "p1000000-0000-4000-8000-000000000006",
+		practiceName: "Trace the journey",
+		summary: "The journey ends before the follow-up.",
+		state: "WORK_AND_CHECK_CHANGED",
+	},
 ];
 
 const meta = preview.meta({
 	component: ProjectReviewComparison,
-	args: { state: { status: "ready", kind: "changes", changes: CHANGES, partial: false } },
+	args: { state: { status: "ready", kind: "changes", ...LINKS, changes: CHANGES, partial: false } },
 });
 
-/** Problems group by what became of them. The text claims no fix and no agreement. */
+/** Problems group by what became of them. */
 export const Comparable = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("region", { name: "What changed since the last review" }),
 		).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "New in this review (1)" })).toBeVisible();
-		await expect(
-			canvas.getByRole("heading", { name: "Not recorded in this review (1)" }),
-		).toBeVisible();
-		await expect(canvas.queryByText(/fixed|resolved|agreed/iu)).toBeNull();
+		await expect(canvas.getByRole("heading", { name: "No longer present (1)" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Work and check changed (1)" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Earlier review" })).toHaveAttribute(
+			"href",
+			"#earlier",
+		);
+		await expect(canvas.getByRole("link", { name: "This review" })).toHaveAttribute(
+			"href",
+			"#current",
+		);
 	},
 });
 
 /** Only some practices could be compared. */
 export const Partial = meta.story({
-	args: { state: { status: "ready", kind: "changes", changes: CHANGES, partial: true } },
+	args: { state: { status: "ready", kind: "changes", ...LINKS, changes: CHANGES, partial: true } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("Only some practices can be compared with the last review."),
@@ -60,11 +77,9 @@ export const Partial = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { state: { status: "ready", kind: "changes", changes: [], partial: false } },
+	args: { state: { status: "ready", kind: "changes", ...LINKS, changes: [], partial: false } },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("This review and the last review recorded no problems."),
-		).toBeVisible();
+		await expect(canvas.getByText("There are no problem changes to show.")).toBeVisible();
 	},
 });
 

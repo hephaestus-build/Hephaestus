@@ -13,10 +13,6 @@ import {
 	type PracticeDefinitionSubmission,
 } from "./PracticeDefinitionForm";
 
-vi.mock("@/areas/practices/admin/practice-editor/CodeEditor", () => ({
-	CodeEditor: () => <div />,
-}));
-
 type Submit = (value: PracticeDefinitionSubmission) => void | Promise<void>;
 
 async function renderCreateForm(onSubmit: Submit) {
@@ -132,13 +128,13 @@ describe("the definition an edit submits", () => {
 });
 
 describe("Reviewed by", () => {
-	it("keeps the read sources, script and scan with Nobody, so choosing Hephaestus again restores them", async () => {
+	it("keeps the read sources and scan with Nobody and leaves the old script out of the save", async () => {
 		const onSubmit = vi.fn<Submit>();
 		const value = practiceValueOf({ script: "export default 1;", scan: mockScan });
 		await renderEditForm(onSubmit, value);
 		fireEvent.click(screen.getByRole("radio", { name: /^Nobody/u }));
 		screen.getByText(
-			"Hephaestus keeps the read sources, the practice script and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
+			"Hephaestus keeps the read sources and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
@@ -146,7 +142,7 @@ describe("Reviewed by", () => {
 		expect(saved).toMatchObject({
 			reviewedBy: { by: "NOBODY", humanReason: null },
 			reads: value.definition.reads,
-			script: "export default 1;",
+			script: null,
 			scan: mockScan,
 		});
 	});
@@ -499,47 +495,10 @@ describe("a change that is undone", () => {
 	});
 });
 
-describe("the practice script section", () => {
-	it("waits closed as the built-in review, and links its guide", async () => {
-		await renderCreateForm(vi.fn());
-		const section = screen.getByRole("button", { name: /^Script/u });
-		expect(section.getAttribute("aria-expanded")).toBe("false");
-		screen.getByText(/^Built-in\./u);
-		fireEvent.click(section);
-
-		const guide = await screen.findByRole("link", { name: /^Write a practice script/u });
-		// A test build is not a release, so it reads the docs of the next release.
-		expect(guide.getAttribute("href")).toBe(
-			"https://docs.hephaestus.build/next/admin/practice-scripts",
-		);
-	});
-
-	it("opens with the script a practice already has", async () => {
-		await renderEditForm(vi.fn(), practiceValueOf({ script: "export default 1;" }));
-		const section = screen.getByRole("button", { name: /^Script/u });
-		expect(section.getAttribute("aria-expanded")).toBe("true");
-	});
-
-	it("refuses a script that is too long, with the error where the summary links", async () => {
-		const onSubmit = vi.fn();
-		await renderEditForm(onSubmit, practiceValueOf({ script: "x".repeat(100_001) }));
-		const message = "Shorten the practice script to at most 100,000 characters.";
-		expect(screen.queryByText(message)).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-
-		const link = screen.getByRole("link", { name: message });
-		const error = screen
-			.getAllByRole("alert")
-			.find((alert) => `#${alert.id}` === link.getAttribute("href"));
-		expect(error?.textContent).toBe(message);
-		expect(onSubmit).not.toHaveBeenCalled();
-	});
-
-	it("is not offered while people review the practice", async () => {
-		await renderEditForm(vi.fn());
-		fireEvent.click(screen.getByRole("radio", { name: /^People/u }));
-		expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
-	});
+it("offers no script editor when creating a practice", async () => {
+	await renderCreateForm(vi.fn());
+	expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
+	expect(screen.queryByRole("link", { name: /Write a practice script/u })).toBeNull();
 });
 
 describe("the long text fields of the practice", () => {

@@ -202,7 +202,13 @@ public class ScanExportService {
             }
             if (last) break;
         }
-        var method = filePractices.stream().findFirst().orElseThrow().method();
+        // The practices of a scan share the one review model, and a practice that names no model adds none to the
+        // report.
+        var method = filePractices.stream()
+                .map(p -> p.method())
+                .filter(used -> !used.models().isEmpty())
+                .findFirst()
+                .orElseGet(() -> filePractices.getFirst().method());
         var counts = reports.currentCounts(review);
         var recordedCount = frozen.recordedCounts();
         var marked = reports.markedCounts(review);

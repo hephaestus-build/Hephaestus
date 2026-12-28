@@ -8,6 +8,7 @@ import {
 	DISCUSSION,
 	LATER_REVIEW_THREAD,
 	REVIEW_THREAD,
+	RUNNING_REVIEW_THREAD,
 	UNAVAILABLE_REVIEW_THREAD,
 } from "./fixtures";
 import {
@@ -109,6 +110,8 @@ const READY: ProjectReviewState = {
 	comparison: {
 		status: "ready",
 		kind: "changes",
+		earlierReviewLink: <a href="#earlier" />,
+		currentReviewLink: <a href="#current" />,
 		partial: false,
 		changes: [
 			{
@@ -330,7 +333,7 @@ export const Empty = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This review recorded no observations.")).toBeVisible();
+		await expect(canvas.getByText("There are no observations to show.")).toBeVisible();
 	},
 });
 
@@ -420,6 +423,81 @@ export const UnavailableHasNoWithdraw = meta.story({
 		await expect(
 			canvas.getByText(/Evidence no longer available\. The observations/u),
 		).toBeVisible();
-		await expect(canvas.queryByText("This review recorded no observations.")).toBeNull();
+		await expect(canvas.queryByText("There are no observations to show.")).toBeNull();
+	},
+});
+
+export const Running = meta.story({
+	args: {
+		state: { ...READY, review: RUNNING_REVIEW_THREAD },
+		reviews: { status: "ready", threads: [RUNNING_REVIEW_THREAD, REVIEW_THREAD] },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The review is running.")).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Observations" })).not.toBeInTheDocument();
+	},
+});
+export const Waiting = meta.story({
+	args: {
+		state: { ...READY, review: { ...RUNNING_REVIEW_THREAD, status: "QUEUED", live: undefined } },
+	},
+});
+/** The connection or the server fails, and the page keeps what it read last. */
+export const NotUpdating = meta.story({
+	args: { stale: true, state: { ...READY, review: RUNNING_REVIEW_THREAD } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Reviews are not updating/u)).toBeVisible();
+		await expect(canvas.getByText("The review is running.")).toBeVisible();
+	},
+});
+export const Stopping = meta.story({
+	args: {
+		state: {
+			...READY,
+			review: {
+				...RUNNING_REVIEW_THREAD,
+				live: { status: "RUNNING", stopping: true, practices: [] },
+			},
+		},
+	},
+});
+
+export const EndedWithoutObservations = meta.story({
+	args: {
+		state: { ...READY, review: { contentState: "ENDED", reviewId: "ended", versionNumber: 3 } },
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("The review ended. There are no observations to show."),
+		).toBeVisible();
+	},
+});
+export const AllPracticesHidden = meta.story({
+	args: {
+		state: {
+			...READY,
+			observations: { status: "ready", observations: [] },
+			comparison: { status: "ready", kind: "unavailable" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("There are no observations to show.")).toBeVisible();
+	},
+});
+export const RunningWithoutContent = meta.story({
+	args: {
+		state: {
+			...READY,
+			review: {
+				...RUNNING_REVIEW_THREAD,
+				itemTitle: undefined,
+				live: { status: "RUNNING", stopping: false, practices: [] },
+			},
+		},
+		reviews: { status: "ready", threads: [] },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The review is running.")).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Observations" })).toBeNull();
 	},
 });

@@ -29,7 +29,6 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
 vi.mock(import("@/lib/toast"), async (importOriginal) => {
 	const actual = await importOriginal();
 	return { ...actual, toast: { ...actual.toast, success: vi.fn(), error: vi.fn() } };
@@ -86,6 +85,7 @@ beforeEach(() => {
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug", () => HttpResponse.json(workspaceListItem("acme"))),
 	);
 	return () => vi.unstubAllGlobals();
 });
@@ -212,6 +212,39 @@ describe("workspace failed events route", () => {
 		await replayButton(4907);
 		await replayButton(4821);
 		expect(served.reads).toStrictEqual(["size=50", "size=50&cursor=4821"]);
+	});
+
+	it("reads the integrations and the workspace that the app shows around it once a minute", async () => {
+		vi.useFakeTimers();
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		serveEvents(WORKSPACE_API, { first: { content: [event] } });
+		const reads: string[] = [];
+		server.use(
+			http.get("*/workspaces/acme/connections/catalog", () => {
+				reads.push("catalog");
+				return HttpResponse.json([]);
+			}),
+			http.get("*/workspaces/acme", () => {
+				reads.push("workspace");
+				return HttpResponse.json(workspaceListItem("acme"));
+			}),
+		);
+		renderRouteAt(WORKSPACE_PAGE);
+		// Unlike Testing Library's queries, this wait also advances the fake timers.
+		await vi.waitFor(
+			() => screen.getByRole("button", { name: "Replay event 4821" }),
+			ROUTE_RENDER_WAIT,
+		);
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(new Set(reads)).toStrictEqual(new Set(["catalog", "workspace"]));
+
+		reads.length = 0;
+		await act(async () => vi.advanceTimersByTimeAsync(50_000));
+		expect(reads).toStrictEqual([]);
+		await act(async () => vi.advanceTimersByTimeAsync(10_000));
+		expect(reads.sort()).toStrictEqual(["catalog", "workspace"]);
 	});
 
 	it("does not claim why an event is gone when the server no longer finds it", async () => {

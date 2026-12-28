@@ -25,9 +25,9 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDT
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO.PublicActivityWorkSummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
-import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;

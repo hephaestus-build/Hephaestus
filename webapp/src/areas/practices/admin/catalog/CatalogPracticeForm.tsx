@@ -7,6 +7,7 @@ import {
 	type PracticeDefinitionSubmission,
 } from "@/areas/practices/admin/practice-editor/PracticeDefinitionForm";
 import { UnsavedPracticeDraft } from "@/areas/practices/admin/practice-editor/unsaved-practice-draft";
+import { PracticeDefinitionFieldValue } from "@/areas/practices/admin/practices/PracticeDefinitionFieldValue";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog } from "@/components/ui/alert-dialog";
@@ -74,6 +75,15 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 	const banners = (
 		<>
 			{refreshAlert}
+			{mode === "edit" && practice.definition.script !== null && (
+				<div className="space-y-2">
+					<Alert variant="warning">
+						<AlertTitle>Saving removes the old practice script from this entry.</AlertTitle>
+						<AlertDescription>Copy it first if you still need it.</AlertDescription>
+					</Alert>
+					<PracticeDefinitionFieldValue field="SCRIPT" definition={practice.definition} />
+				</div>
+			)}
 			{mode === "edit" && practice.state === "UPDATE_WAITING" && releaseReview}
 			{mode === "edit" && practice.state !== "UPDATE_WAITING" && (
 				<HephaestusVersionPanel
@@ -82,7 +92,12 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 					shipped={
 						practice.shipped === null
 							? undefined
-							: practiceVersionFields(practice.shipped, practice.kind, definitionOptions)
+							: practiceVersionFields(
+									practice.shipped,
+									practice.kind,
+									definitionOptions,
+									practice.shippedWorkflowPackage,
+								)
 					}
 					pending={pending}
 					disabled={conflict ?? false}
@@ -127,7 +142,7 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 			<AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
 				<ConfirmDialogContent
 					title={`${resetLabel}?`}
-					description="This replaces the customization and discards unsaved changes. It does not change whether workspace admins can add the practice. Existing workspace copies remain unchanged. Future updates apply automatically until the practice is customized again."
+					description="This replaces the customization and discards unsaved changes. It keeps your choice to include or exclude this practice. Existing workspace copies remain unchanged. Future updates apply automatically until the practice is customized again."
 					confirmVariant="default"
 					confirmLabel={pending === "restore" ? "Restoring default…" : resetLabel}
 					pending={pending === "restore"}
@@ -149,6 +164,7 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 			) : (
 				<PracticeDefinitionForm
 					mode="edit"
+					workflowPackage={practice.workflowPackage}
 					beforeFields={banners}
 					initialData={{
 						slug: practice.slug,

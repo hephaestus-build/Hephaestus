@@ -53,12 +53,8 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
             "operations.productfeedback",
             "operations.usage");
 
-    /**
-     * The conversation runtime and the Slack adapter live with the Mentor. Their jobs serve a run or a provider. The
-     * streams of a review only keep their own open requests alive.
-     */
-    private static final Pattern NOT_DOMAIN =
-            Pattern.compile("(?:mentor\\.(?:conversation\\.(?:turn|web)|slack)|reviews\\.review\\.live)\\..*");
+    /** The conversation runtime and the Slack adapter live with the Mentor. Their jobs serve a run or a provider. */
+    private static final Pattern NOT_DOMAIN = Pattern.compile("mentor\\.(?:conversation\\.(?:turn|web)|slack)\\..*");
 
     @Test
     void shouldAddNoNewEntryPointOrScheduler() {

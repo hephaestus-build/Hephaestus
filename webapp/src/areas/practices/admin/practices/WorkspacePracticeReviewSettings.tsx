@@ -78,7 +78,6 @@ function ReviewStatusSection({
 	workspace,
 }: Pick<WorkspacePracticeReviewSettingsProps, "workspaceSlug" | "model" | "workspace">) {
 	const modelRunnable = reviewModelRunnable(model);
-	const modelUnavailable = model.status !== "ready" || !modelRunnable;
 
 	return (
 		<section className="space-y-4" aria-labelledby="review-status-heading">
@@ -95,14 +94,12 @@ function ReviewStatusSection({
 				<FieldContent>
 					<FieldLabel>Start practice reviews</FieldLabel>
 					<FieldDescription>
-						{!workspace.enabled && modelUnavailable
-							? "A review model must be ready before you can turn on reviews."
-							: "Turn this off to stop new reviews and end reviews in progress."}
+						Turn this off to stop new reviews and end reviews in progress.
 					</FieldDescription>
 				</FieldContent>
 				<Switch
 					checked={workspace.enabled}
-					disabled={workspace.pending || (!workspace.enabled && modelUnavailable)}
+					disabled={workspace.pending}
 					data-agent-confirm="Starts or stops practice reviews of new work in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
@@ -160,11 +157,7 @@ function ModelReadiness({
 				{model.binding ? "The review model is unavailable" : "No review model selected"}
 			</AlertTitle>
 			<AlertDescription>
-				<p>
-					{model.binding
-						? "The selected model is turned off or was removed, so reviews cannot run."
-						: "Reviews cannot run until a model is chosen."}
-				</p>
+				<p>Only practices that need no model can run until a review model is ready.</p>
 				<InlineLink render={modelLink}>Choose a review model</InlineLink>
 			</AlertDescription>
 		</Alert>

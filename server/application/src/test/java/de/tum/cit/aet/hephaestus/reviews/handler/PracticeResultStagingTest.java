@@ -36,6 +36,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -62,6 +65,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
     private final ReviewCompositionBasisRepository bases = mock(ReviewCompositionBasisRepository.class);
+    private final ReviewStepQuery steps = mock(ReviewStepQuery.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final AdmissionIdentity identity = new AdmissionIdentity(job.getId(), 1, 0, job.getRunId());
     private final PracticeResultStaging staging = new PracticeResultStaging(
@@ -75,7 +79,8 @@ class PracticeResultStagingTest extends BaseUnitTest {
             mapper,
             new PracticeCatalogInjector(mapper),
             mock(ReviewJobRepository.class),
-            ResultAdmissionServiceTest.legacyProducer(mock(ApplicationEventPublisher.class)));
+            ResultAdmissionServiceTest.legacyProducer(mock(ApplicationEventPublisher.class)),
+            steps);
 
     /** The pinned practice asks two questions, so a stage request can carry answers to them. */
     private static final ReviewAssignmentSnapshot ASKING = RuntimeReviewTestData.asking(
@@ -99,7 +104,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
     }
 
     private SubmittedResultDTO result() {
-        return new SubmittedResultDTO(SLUG, "2", "docs:one", mapper.createObjectNode(), List.of());
+        return new SubmittedResultDTO(SLUG, "2", "docs:one", mapper.createObjectNode(), List.of(), null);
     }
 
     private String digest(AdmissionRequestDTO request) {
@@ -110,7 +115,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(store.receipt(1, job.getReviewId(), job.getId(), assignment.id()))
                 .thenReturn(Optional.of(new PracticeStagingStore.StagedPractice(
-                        assignment.id(), 0, digest, null, mapper.createObjectNode(), null)));
+                        assignment.id(), 0, digest, null, mapper.createObjectNode(), null, null)));
     }
 
     private StageResponseDTO stage(AdmissionRequestDTO request) {
@@ -248,6 +253,31 @@ class PracticeResultStagingTest extends BaseUnitTest {
         assertThat(staged.getValue().attempt()).isZero();
         assertThat(staged.getValue().digest()).isEqualTo(digest(request));
         assertThat(receipt).isEqualTo(new StageResponseDTO(SLUG, digest(request)));
+    }
+
+    @Test
+    void shouldStageAResultOnlyWithTheStepThatItsPackageRanForIt() {
+        var run = new WorkflowInvocation(7, List.of(ASKING.practice().practiceId()));
+        long version = ASKING.practice().practiceVersionId();
+        var alone = RuntimeReviewTestData.review(ReviewKind.ITEM, ASKING);
+        var packaged = RuntimeReviewTestData.packaged(alone, run);
+        when(steps.checked(job, run, "run/judge", version)).thenReturn(true);
+        when(output.prepareStage(eq(job), any(), any())).thenReturn(mock(PreparedResults.class));
+
+        when(assignments.review(job)).thenReturn(packaged);
+        assertThat(stage(resultOf("run/judge")).practiceSlug()).isEqualTo(SLUG);
+        assertThatThrownBy(() -> stage(resultOf(null))).isInstanceOf(AdmissionConflictException.class);
+        assertThatThrownBy(() -> stage(resultOf("run/other"))).isInstanceOf(AdmissionConflictException.class);
+
+        when(assignments.review(job)).thenReturn(alone);
+        assertThat(stage(resultOf(null)).practiceSlug()).isEqualTo(SLUG);
+        assertThatThrownBy(() -> stage(resultOf("run/judge"))).isInstanceOf(AdmissionConflictException.class);
+    }
+
+    private AdmissionRequestDTO resultOf(@Nullable String stepPath) {
+        return request(
+                List.of(new SubmittedResultDTO(SLUG, "2", "docs:one", mapper.createObjectNode(), List.of(), stepPath)),
+                List.of());
     }
 
     private static QuestionAnswersDTO answers(String slug) {

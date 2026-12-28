@@ -21,6 +21,11 @@ The tool runs on the request thread, so the workspace context and the authentica
    Its tool is a read: declare `savesNothing = true` and put the same `@AuditExempt` on `call`.
    Name the tool's one scope in the same annotation, with `scope = McpScope.…`. There is no default.
    - A tool that reads practices takes `PRACTICES_READ`, and a tool that changes them takes `PRACTICES_WRITE`.
+   - A tool that publishes a practice version or selects a published version for reviews takes `PRACTICES_PUBLISH`.
+     It requires separate consent. `PRACTICES_WRITE` does not include it.
+     The tools `adopt_catalog_practice`, `adopt_catalog_group`, `accept_practice_release`, `decline_practice_release` and `reset_practice` require `practices:publish`.
+     An earlier grant no longer permits adoption or reset. A workspace admin must connect the client again and allow publishing.
+     The catalog preview tools require only `practices:read`.
    - A read whose result only `practices:write` may read, such as trial output, takes `PRACTICES_WRITE` too.
      It still uses `McpTools.readTool` and carries no audit annotation.
    - A tool for plans takes `PLANS_READ` or `PLANS_DRAFT`. No scope and no tool publishes a plan.
@@ -30,7 +35,8 @@ The tool runs on the request thread, so the workspace context and the authentica
 2. **Put the tool in the module of the handler**, in its `mcp` package, such as `practices.practice.mcp`.
    The module allows `core::mcp-spi` in its `package-info.java`.
 3. **Put `@RequireAtLeastWorkspaceAdmin` on the `call` method.** Every tool needs the admin role, even if its handler lets any member read.
-   A handler that requires more than admin, such as the owner role, cannot have a tool.
+   If the handler has `@RequireWorkspaceAdminMembership`, put that annotation on `call` instead.
+   A handler that requires more than that, such as the owner role, cannot have a tool.
    `McpToolHandlerParityArchTest` checks both rules.
 4. **Write the input and output JSON Schemas by hand** as text blocks, and build the definition with `McpTools.readTool`.
    A write tool uses `McpTools.writeTool` with the `Effect` that names what it does.
@@ -80,6 +86,7 @@ A server error gives the client only "The tool failed. Try again later." and cou
 Never map a request to a different effect.
 
 Each refusal and each server error also carries its [problem](./api-error-handling.mdx) in the `_meta` of the result, under the key `build.hephaestus/problem`.
+The problem of a practice conflict names only the slug and the two version IDs. The web API also says who saved the version and what changed.
 The problem has `type`, `status`, `title` and `detail`, and the members that the HTTP handler adds, such as `currentVersionId`.
 A program branches on `type`, and on `status` when the type is `about:blank`. It never reads the text for that.
 To let a client tell a refusal apart, give the refusal a `ProblemType` where the service or the advice makes it. Then the web API and the tool both send it.
@@ -132,6 +139,8 @@ Their reasons can come from the load on a review pool that other workspaces shar
 | `get_review_health` | `ReviewOverviewController.getPracticeReviewHealth` | None. Each health problem names a tool for more detail. |
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | None. The queue head has up to five jobs. |
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | `days` is 7, 30, or 90. The default is 7. |
+| `list_review_steps` | `ReviewTraceController.listSteps` | `reviewId`, and `page` with 12 steps on each page. |
+| `get_review_step` | `ReviewTraceController.getStep` | `reviewId` and `stepId`. The result has no loop key, output or error, because they can quote the work. |
 
 ### Team project tools
 

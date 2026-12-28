@@ -105,8 +105,7 @@ export async function installPinnedBinary(options: {
 		);
 		return binary;
 	} catch {
-		// A derived executable or archive that no longer matches is never run.
-		await rm(directory, { recursive: true, force: true });
+		// Install below. Do not remove here: another process can have installed the tool since this check.
 	}
 
 	const allowDownload = options.allowDownload ?? process.env[PUSH_CHECK_ENV] !== "true";
@@ -141,11 +140,14 @@ export async function installPinnedBinary(options: {
 		// A nonempty directory cannot be replaced. No staging executable is run.
 		try {
 			await rename(temporary, directory);
-		} catch (error) {
+		} catch {
+			// Another process installed first, and may run its copy now. Keep it when it matches the pin.
 			try {
 				await verifyInstallation();
 			} catch {
-				throw error;
+				// A derived executable or archive that no longer matches is never run.
+				await rm(directory, { recursive: true, force: true });
+				await rename(temporary, directory);
 			}
 		}
 	} finally {

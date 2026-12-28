@@ -18,7 +18,7 @@ import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
-import { isNotFound, isUuid } from "./reviews/-team-review-reads";
+import { isAccessLost, isUuid } from "./reviews/-team-review-reads";
 import { useWithdrawListedVersion } from "./reviews/-withdraw-version";
 import { useSubmittedVersions } from "./versions/-team-version-reads";
 
@@ -43,11 +43,13 @@ function TeamProjectRoute() {
 		...getTeamProjectOptions({ path: { workspaceSlug, teamId: teamProjectId } }),
 		enabled: valid,
 	});
-	const { state: versions, reviewsFailure } = useSubmittedVersions(
-		workspaceSlug,
-		teamProjectId,
-		valid,
-	);
+	const {
+		state: versions,
+		reviewsFailure,
+		stale,
+		accessLost,
+		onRequested,
+	} = useSubmittedVersions(workspaceSlug, teamProjectId, valid);
 
 	const leaveTeamPages = async () => {
 		// The person may have opened another page since. First off the team's pages, so that none of them reads again
@@ -72,11 +74,7 @@ function TeamProjectRoute() {
 		leaveTeamPages,
 	);
 
-	if (
-		!valid ||
-		isNotFound(team.error) ||
-		(versions.status === "error" && isNotFound(versions.error))
-	) {
+	if (!valid || isAccessLost(team.error) || accessLost) {
 		return <PageError cause="not-found" />;
 	}
 	return (
@@ -90,6 +88,7 @@ function TeamProjectRoute() {
 				<SubmittedVersions
 					state={versions}
 					reviewsFailure={reviewsFailure}
+					stale={stale}
 					versionLink={(versionId) => (
 						<Link
 							to="/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId"
@@ -103,7 +102,12 @@ function TeamProjectRoute() {
 						/>
 					)}
 					requestReview={(version, headingId) => (
-						<RequestListedVersionReview {...params} version={version} headingId={headingId} />
+						<RequestListedVersionReview
+							{...params}
+							version={version}
+							headingId={headingId}
+							onRequested={onRequested}
+						/>
 					)}
 					withdraw={(version, headingId) => (
 						<WithdrawListedVersion {...params} version={version} headingId={headingId} />
@@ -137,11 +141,15 @@ function RequestListedVersionReview({
 	teamProjectId,
 	version,
 	headingId,
-}: ListedVersionProps) {
+	onRequested,
+}: ListedVersionProps & { onRequested: (versionId: string) => void }) {
 	const queryClient = useQueryClient();
 	const request = useMutation({
 		...requestTeamReviewMutation(),
-		onSuccess: async () => invalidateWorkspaceReads(queryClient, workspaceSlug, REVIEW_LISTS),
+		onSuccess: async (_requested, { body }) => {
+			onRequested(body.versionId);
+			await invalidateWorkspaceReads(queryClient, workspaceSlug, REVIEW_LISTS);
+		},
 	});
 	return (
 		<RequestVersionReview

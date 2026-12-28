@@ -243,7 +243,6 @@ public class ReviewOccasionWorker {
             case PRACTICES_CHANGED, ERASURE_RUNNING -> throw refusal;
             case SCAN_ACTIVE, REF_UNSUPPORTED, VERSION_CHANGED ->
                 throw new IllegalStateException("An item review cannot compete with a scan", refusal);
-            case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
             case SETUP_UNAVAILABLE, SETUP_UNSUPPORTED ->
                 throw new IllegalStateException("An event review has no review setup", refusal);
             case REQUESTER_QUOTA_EXHAUSTED ->

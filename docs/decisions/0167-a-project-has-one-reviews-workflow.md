@@ -88,6 +88,7 @@ Course staff support a team, so they read its work and feedback. Students are to
    - `setup`: same, or changed. The setup changes when the selector or review digest of a practice changes, or its method. An edit that keeps the review digest, such as a new guide image, keeps the setup the same.
    - Two reviews of one commit with different pinned evidence read "Same commit, evidence changed", never "Code changed".
    - A problem is Absent only by today's rule. The practice is comparable, and the baseline's listing was complete. The newer review judged its pair of a changed version from a complete, trusted read with a decided outcome. Neither observation is marked, and the reader may read both. When the newer review did not review a pair, the pair is Not reviewed. Missing coverage is never improvement.
+   - For an item review, **No longer present** needs proof that the cited text is gone from the changed work. This does not prove a repair. If the check also changed, the comparison says **Work and check changed** and gives no credit.
 7. **At seal, the audience chooses one producer** (ADR 0160 decision 1).
    - `OPERATIONAL`: `OBSERVATIONS`. No composer runs, and no feedback goes out. The report is its view.
    - `TEAM`: `TEAM` for a `REQUEST` review when the conditions of ADR 0165 hold, and `OBSERVATIONS` otherwise. A `SCHEDULE` review never composes.
@@ -284,6 +285,20 @@ The last change of [#5464](https://github.com/hephaestus-build/Hephaestus/issues
 The recurring check and a request review one commit. Both judge it alike and share one history.
 When the budget ends one review early, the next review starts with the files that it did not reach.
 The same test reads a `TEAM` review of a repository as a member, as an admin outside the team and as a member of no team.
+
+## Amendment of 2026-12-27: a corrected check changes the setup
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-27).
+
+An admin can publish a corrected check that expects the same as before ([ADR 0118, amendment of 2026-12-27](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-27-an-admin-saves-publishes-and-uses-a-version)).
+This makes decision 6 more exact:
+
+- **Problems** are compared when both versions of the practice have the same meaning key.
+- **`setup`** reads changed when the version and the review digest of a practice both differ, also if its problems are compared.
+  The digest alone does not count: an upgrade can give the digest of a stored version another form.
+- A change of the workflow package alone does not show in `setup` yet. Reviews do not run packages yet.
+
+`FrozenScanReportTest#shouldSayThatTheSetupChangedWhenACheckWasCorrected` checks the second rule.
 
 ## Update — 2026-12-23: a migration test goes with the upgrade floor
 

@@ -20,6 +20,7 @@ import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/p
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { precedes } from "@/test/dom";
 import { ObserverStub } from "@/test/observers";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
@@ -551,9 +552,9 @@ describe("practice review list routes", () => {
 
 	/**
 	 * A running review changes after the list loaded, also under a status filter: the list follows
-	 * the active reviews it shows until they stop, reads itself again, and then stops asking.
+	 * the active reviews it shows until they stop, reads itself again, and then asks only now and then.
 	 */
-	it("follows a running review until it stops, then stops asking", async () => {
+	it("follows a running review until it stops, then only looks for new reviews", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		try {
 			recordRequests();
@@ -579,6 +580,10 @@ describe("practice review list routes", () => {
 			const settled = polls.length;
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS * 2);
 			expect(polls).toHaveLength(settled);
+
+			review = { ...review, status: "RUNNING" };
+			await vi.advanceTimersByTimeAsync(BACKGROUND_POLL_MS);
+			await within(table).findAllByText("Running", undefined, ROUTE_RENDER_WAIT);
 		} finally {
 			vi.useRealTimers();
 		}

@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeRes
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.QuestionChanges;
-import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -79,12 +77,6 @@ class PracticeContractAdapter implements PracticeVersions {
         return versions.scanKinds(workspaceId, versionIds).stream()
                 .collect(toUnmodifiableMap(
                         PracticeVersionRepository.ScanKind::getId, row -> Optional.ofNullable(row.getItemKind())));
-    }
-
-    @Override
-    public Map<Long, Instant> questionChangedAt(long workspaceId, Set<Long> versionIds) {
-        if (versionIds.isEmpty()) return Map.of();
-        return QuestionChanges.first(versionIds, versions.questionsOfOwners(workspaceId, versionIds));
     }
 
     @Override

@@ -58,7 +58,7 @@ class SetPracticeStateTool implements McpTool {
                                 + " not started. The practice keeps its definition, results, feedback mode and group. A"
                                 + " resume starts nothing by itself: a review queued before the stop leaves the practice"
                                 + " out, and feedback that waited stays unsent. Undo it with this tool and"
-                                + " the other state. A repeated call changes nothing. put_practice_in_use puts a draft"
+                                + " the other state. A repeated call changes nothing. use_practice_version puts a draft"
                                 + " practice in use."),
                 INPUT_SCHEMA,
                 McpProjections.PRACTICE_SCHEMA,

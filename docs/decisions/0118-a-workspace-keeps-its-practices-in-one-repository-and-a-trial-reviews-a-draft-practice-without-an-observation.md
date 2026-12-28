@@ -100,7 +100,7 @@ However, standing still counts observations of practices in feedback mode Off.
 
 - No event, schedule, scan or request selects a draft practice, and members do not see it.
 - The entity carries a framework filter on the state. An architecture test fails on a native query that reads practices without the state.
-- A tried definition of an existing practice is a version that is not current. History views list only versions that were current.
+- A tried definition of an existing practice is a version that is not current. History views list the versions that were current. Since the [amendment of 2026-12-27](#amendment-of-2026-12-27-an-admin-saves-publishes-and-uses-a-version), they also list a published version that waits for its first use.
 - The sync activates a draft practice that has the same slug. An admin can delete a draft practice at any time, because it has no observations.
 
 8\. **A trial is a review with origin `TRIAL`.**
@@ -316,7 +316,7 @@ This amends decisions 7 and 10 and the write tools in ADR 0110.
   These fields decide which evidence counts and what judgement to make.
   The tool returns the current definition and a `proposedVersionId` to try.
   The agent receives the name and `guidance.whyItMatters` as context. The review digest includes both (ADR 0085 decision 3).
-  Other guidance, timing, line notes, reviewer choice and feedback mode can change directly.
+  Other guidance, timing, line notes and feedback mode can change directly. The reviewer choice could too, until the update of 2026-12-27 in ADR 0110.
 - A workspace admin can create, edit or put a practice in use directly in the web app.
   Show whether the version finished a trial. Only its requester can read the outcome.
   Approval of a proposed definition appends a new current version. The immutable trial version stays out of history.
@@ -447,6 +447,31 @@ The upgrade converts existing trials and keeps their reports.
 This changes the storage rule of the amendment of 2026-12-09.
 The server supports trials on one item.
 A future trial on a saved case must distinguish its target separately from the review kind.
+
+## Amendment of 2026-12-27: an admin saves, publishes and uses a version
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-27).
+
+An admin could only make a saved definition current. No record said if a changed check still expects the same.
+This amends decision 7 and the approval in the amendment of 2026-12-15.
+
+- **Three steps.** Save stores a version. Publish records that it is ready. Use makes it current. Each step changes all the practices that it names, or none.
+- **Use points at the stored version.** It appends no copy. A version that was in use before can come into use again.
+  This replaces "Approval of a proposed definition appends a new current version" and "The immutable trial version stays out of history".
+- **A changed check needs an answer.** The admin says if it expects the same or something new, and writes a reason. An admin who is unsure chooses new. An answer of "the same" keeps the results current.
+- **No trial is mandatory.** An untested version needs a separate confirmation, and the record says that it was not tested.
+- **The record stays.** `practice_version_publication` keeps the answer. An erasure removes only the person.
+
+The MCP tools of these steps are in [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md#update--2026-12-27-a-client-publishes-and-uses-a-practice-version).
+
+`PracticeChangesIntegrationTest` checks the steps, the refusals and the database guard.
+
+## Update — 2026-12-27: other trials wait in the queue
+
+This changes decision 9 and the update of 2026-11-17.
+At most `hephaestus.practices.trials.max-active` trials of a workspace run at once.
+Another trial is no longer refused. It waits in the queue until one ends.
+A comparison of two versions queues both trials in one transaction.
 
 ## Revisit trigger
 

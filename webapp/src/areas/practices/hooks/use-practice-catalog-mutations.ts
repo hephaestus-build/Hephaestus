@@ -9,6 +9,8 @@ import {
 	getPracticeGuidanceQueryKey,
 	getPracticeQueryKey,
 	getPracticeReleaseQueryKey,
+	getPracticeWorkflowQueryKey,
+	listPracticeProposalsQueryKey,
 	listAdoptablePracticesQueryKey,
 	listPracticeGroupsQueryKey,
 	listPracticeReleasesQueryKey,
@@ -235,6 +237,10 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			const path = { workspaceSlug, practiceSlug: reset.slug };
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: listPracticeVersionsQueryKey({ path }) }),
+				queryClient.invalidateQueries({ queryKey: getPracticeWorkflowQueryKey({ path }) }),
+				queryClient.invalidateQueries({
+					queryKey: listPracticeProposalsQueryKey({ path: { workspaceSlug } }),
+				}),
 				queryClient.invalidateQueries({
 					queryKey: getPracticeReleaseQueryKey({ path: { workspaceSlug, slug: reset.slug } }),
 				}),

@@ -97,6 +97,11 @@ public abstract class BaseIntegrationTest {
     }
 
     @BeforeEach
+    void deployRolesAgain() {
+        databaseTestUtils.deployRolesAgain();
+    }
+
+    @BeforeEach
     void forgetEarlierAuditedRequests() {
         AuditedRequestCheck.reset();
         HttpInTransactionCheck.reset();

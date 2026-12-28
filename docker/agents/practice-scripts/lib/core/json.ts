@@ -36,6 +36,15 @@ export function recordArrayEntries(source: string, field: string) {
 	return entries.every((entry) => isJsonObject(entry.value)) ? entries : null;
 }
 
+/** The same value gives the same text, whatever the order of its keys. */
+export function canonicalJson(value: unknown): string {
+	return JSON.stringify(value ?? null, (_key, each: unknown) =>
+		isJsonObject(each)
+			? Object.fromEntries(Object.entries(each).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+			: each,
+	);
+}
+
 export function jsonArray(value: unknown): unknown[] {
 	return Array.isArray(value) ? value : [];
 }

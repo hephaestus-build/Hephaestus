@@ -1,6 +1,6 @@
 # ADR 0102: Sync-status hints use PostgreSQL notifications
 
-**Status:** Accepted
+**Status:** Deprecated
 **Date:** 2026-11-13
 **Authors:** Felix T.J. Dietrich
 **Amends:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md) and [ADR 0025](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0025-agent-job-queue-on-postgresql.md).
@@ -26,7 +26,7 @@ Keep those failure boundaries and count the fifth connection in the existing cha
 ## Consequences
 
 An operator runs no broker and keeps no broker credential, volume or port for sync hints.
-A notification missed during reconnect is not replayed. The browser refreshes this section's REST queries every 60 seconds while visible, even when SSE stays connected.
+A notification missed during reconnect is not replayed. The browser used a 60-second REST refresh to recover from missed hints while the section was visible.
 Publishing uses the application pool briefly; one additional connection per server waits outside that pool.
 No schema, SSE routing, provider adapter, or REST contract changes.
 
@@ -45,3 +45,16 @@ The chart render tests reject retired values, render no broker objects for any p
 ## Revisit trigger
 
 Measured connection pressure justifies a shared listener transport with independent, bounded dispatch and resync for each channel.
+
+## Update — 2026-12-27: the hints are gone, and the page polls
+
+The server sends no sync-status hints, and the web app opens no stream for them.
+Polling already kept the Integrations pages correct, because a hint could be lost. The hints only made a change visible sooner.
+That did not justify a listener connection on each server, an event stream, a metric and an alert.
+
+The Integrations layout reads the catalog and workspace every 60 seconds.
+The integration pages read sync status every 60 seconds when idle and every 5 seconds during a sync.
+When the status names a new finished sync, the page reads the affected data again.
+`use-connection-sync.test.tsx` checks these sync reads.
+No broker returns.
+The connection budget of the chart stays, because a lower `max_connections` stops the WAL replay of a backup from an older chart.

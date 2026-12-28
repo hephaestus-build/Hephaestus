@@ -19,7 +19,15 @@ const second = releaseProposal({
 	base: renamed,
 	current: renamed,
 	offered: { ...renamed, name: "Small commits" },
-	fields: [{ field: "NAME", changedLocally: false, offeredChanged: true, conflict: false }],
+	fields: [
+		{
+			field: "NAME",
+			changedLocally: false,
+			suggestion: "OFFERED",
+			offeredChanged: true,
+			conflict: false,
+		},
+	],
 });
 
 const meta = preview.meta({
@@ -31,7 +39,10 @@ const meta = preview.meta({
 		workspaceSlug: "acme",
 		state: { status: "ready", proposals: [proposal, second] },
 		pending: null,
-		onDecide: fn(),
+		decision: { onAccept: fn(), onPreview: fn() },
+		includeDeclined: false,
+		onShowAgain: fn(),
+		onDecline: fn(),
 	},
 });
 
@@ -49,7 +60,7 @@ async function expectHeaderAndWayBack(canvas: StoryContext["canvas"]) {
 export const Waiting = meta.story({
 	play: async ({ canvas, args }) => {
 		await expectHeaderAndWayBack(canvas);
-		const list = within(canvas.getByRole("navigation", { name: "Pending catalog updates" }));
+		const list = within(canvas.getByRole("navigation", { name: "Catalog updates" }));
 		const first = list.getByRole("radio", { name: /Explain the change/u, checked: true });
 		await userEvent.click(first);
 		await userEvent.keyboard("{ArrowDown}");
@@ -60,11 +71,7 @@ export const Waiting = meta.story({
 		await expect(next).toHaveFocus();
 		await expect(first).not.toBeChecked();
 		await userEvent.click(canvas.getByRole("button", { name: "Decline this update" }));
-		await expect(args.onDecide).toHaveBeenCalledWith({
-			action: "decline",
-			practiceSlug: second.practiceSlug,
-			etag: second.etag,
-		});
+		await expect(args.onDecline).toHaveBeenCalledWith(second);
 	},
 });
 
@@ -107,7 +114,7 @@ export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expectHeaderAndWayBack(canvas);
 		await expect(canvas.getByText("No updates to review")).toBeVisible();
-		await expect(canvas.queryByRole("navigation", { name: "Pending catalog updates" })).toBeNull();
+		await expect(canvas.queryByRole("navigation", { name: "Catalog updates" })).toBeNull();
 	},
 });
 
@@ -115,7 +122,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expectHeaderAndWayBack(canvas);
-		await expect(canvas.queryByRole("navigation", { name: "Pending catalog updates" })).toBeNull();
+		await expect(canvas.queryByRole("navigation", { name: "Catalog updates" })).toBeNull();
 		await expect(canvas.queryByText("No updates to review")).toBeNull();
 	},
 });
@@ -137,6 +144,19 @@ export const LoadFailed = meta.story({
 		await expect(alert.getByText("We could not load catalog updates")).toBeVisible();
 		await userEvent.click(alert.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
+	},
+});
+
+export const AvailableAgain = meta.story({
+	args: {
+		state: { status: "ready", proposals: [releaseProposal({ pending: false })] },
+		includeDeclined: true,
+	},
+	play: async ({ canvas, args }) => {
+		await expect(canvas.getByText("Available again")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Decline this update" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Show pending updates" }));
+		await expect(args.onShowAgain).toHaveBeenCalledWith(false);
 	},
 });
 

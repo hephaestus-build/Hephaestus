@@ -53,7 +53,9 @@ export const WithheldAndIncomplete = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Withheld", { selector: "span" })).toBeVisible();
-		await expect(canvas.getByText("The assigned AI model was unavailable.")).toBeVisible();
+		await expect(
+			canvas.getByText("This practice could not run because no review model was available."),
+		).toBeVisible();
 		await expect(canvas.getByText(/Listing incomplete/u)).toBeVisible();
 	},
 });

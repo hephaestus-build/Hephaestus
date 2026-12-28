@@ -1,0 +1,111 @@
+---
+title: Write a practice workflow
+description: How to make a repeatable decision from captured work, run a child workflow and resume after an interruption.
+---
+
+Put the entry point in `workflow.ts` of the [workflow package](./practice-catalog.mdx#workflow-packages).
+In `workflow.json`, give each step a unique `name`, a short `label` and a `kind`.
+Include the steps of child workflows.
+The server checks the names and kinds before the steps run.
+
+## Run a child workflow
+
+A child workflow is another file of the package. This example checks each open assignment in one.
+In `workflow.json`, list `child` as `WORKFLOW` with `"file": "lib/child.ts"`, and `check-practice` as `AGENT`.
+Only a `WORKFLOW` step has a `file`. It names a file in `lib/`.
+Include `review-agent` in the `modelPurposes` of each practice.
+
+The file `child.ts` in `lib/` checks the practice:
+
+```ts
+import { defineWorkflow } from "@hephaestus/practice-scripts";
+
+export default defineWorkflow(async (ctx) => {
+  const { part } = ctx.input as { part: string };
+  const context = [{ label: "Part of the work", value: part }];
+  await ctx.review("check-practice", ctx.assignments[0], { context });
+});
+```
+
+`workflow.ts` calls it:
+
+```ts
+import { defineWorkflow } from "@hephaestus/practice-scripts";
+
+export default defineWorkflow(async (ctx) => {
+  await ctx.each(ctx.assignments, async () => {
+    await ctx.workflow("child", "lib/child.ts", { part: "server" });
+  });
+});
+```
+
+- The child reads the third argument as `ctx.input`. `ctx.workflow` returns what the child returns. Both are JSON.
+- In a round of `ctx.each`, the child gets the assignment of the round. Outside a round, it gets all of them.
+- A `ctx.review` or `ctx.decide` of the child counts for its practice like one of the caller. The returned value is only data.
+- The child uses the model purposes, the budget and the deadline of its caller.
+- A failed child is a failed step of its caller.
+- To call one file two times in a round, list two steps with that file, such as `server-part` and `webapp-part`.
+- Only `workflow.ts` can start a child workflow.
+
+All workflows and review sessions of one review run in one sandbox, as one system user.
+A child workflow has its own process, and gets only its input and the captured work.
+Each review session has its own conversation and its own folder for temporary files.
+It is no protection against a session that looks for the files of another one.
+
+The result of a practice is what its last `ctx.decide` returned, or else its last `ctx.review`.
+It counts only if the program finished the practice: its round of `ctx.each` ended without a failed step or an error.
+A result from outside `ctx.each` counts only if the whole program ends normally.
+To add instructions, put them in a package file and set the option `prompt` to its path, for example `"prompts/check.md"`.
+
+## Decide from the captured work
+
+For a practice that uses only code, set `modelPurposes` to `[]`.
+Use the following steps inside `ctx.each` to keep the reads and failures of each assignment separate.
+Outside `ctx.each`, a failed step ends the program even if you catch the error.
+This rule also applies in a child workflow.
+
+A failed step affects the assignment it names or the assignment of its round.
+This includes a step that the program names twice in one round.
+A failed shared step affects all assignments that the program did not finish.
+A step that `workflow.json` does not list, a step limit or a lost gateway stops the [whole run](./agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package).
+
+1. Read the work in `ctx.read("read-record", async (from) => …)`, a `READ` step.
+   Use the [domain kits](./practice-script-runner.mdx) with `from`.
+   Wait for each read before the callback returns. If a reply is still pending, the step fails.
+   Read shared files outside `ctx.each`. These reads count for all assignments.
+   Never use a read from one round as proof in another round.
+   If you catch a file error, treat the file as unknown. The host records the failure.
+   A failed or incomplete search or listing fails the step even if you catch the error.
+2. Give `await ctx.decide("decide", assignment, value)` the outcome, explanation and evidence.
+   This `CODE` step takes a [candidate](./practice-script-runner.mdx#candidate-proof).
+   The host measures coverage. Read the required and cited sources in full. A citation alone does not count as a read.
+
+To edit a review, pass the edited candidate through `ctx.decide`. An edit without it changes nothing.
+Keep the coverage field unchanged. If you change the outcome or any citation, the host measures coverage from the program's own reads.
+A change to the summary alone keeps the review's coverage.
+
+Each change to the text needs the records that the program asked for. If one was not captured or a read failed, the practice has no result.
+
+If the program cannot decide, throw an error inside `ctx.each`. That practice then ends without a result.
+Use `UnratedError` with one of the [accepted reasons](./practice-script-runner.mdx#the-program-of-a-workflow-package) if the cause is the captured work. Any other error reads as a fault of the workflow.
+Do not turn a missing capture into a judgment about the work.
+
+## Write for replay
+
+An attempt can start the program again from the beginning, also in the same sandbox after a technical failure.
+Keep no value, file, process or connection that the parent must recover from memory or the sandbox.
+Rebuild values from the captured work and the [stored steps](./agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package).
+
+Use stable step names. An attempt can have fewer open assignments.
+Use the assignment itself in the loop. Its position can change.
+
+Keep the clock, random values, addresses, tokens and attempt numbers out of the options of `ctx.review`.
+In a later attempt, a review with other options runs again and is paid again.
+In the retry in the same sandbox, its practice ends with `WORKFLOW_FAILED` instead.
+Put no side effect outside a step.
+
+On replay, each read, each decision and each child workflow runs again against the captured copy.
+Only a finished `ctx.review` with the same options returns its stored candidate.
+
+If a session stops before the server stores its answer, all its calls can run again.
+After a server failure, even a call that reached the provider can repeat if its answer is unknown.

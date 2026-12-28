@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-	isPracticeScriptDefinition,
-	readRecordJson,
-	reasonOf,
-	UnratedError,
-	type Evidence,
-} from "./practice-script.ts";
+import { readRecordJson, reasonOf, UnratedError, type Evidence } from "./practice-script.ts";
 
 void describe("the context helpers", () => {
 	void test("an absent record is null, and malformed JSON or a failed read stops the program", async () => {
@@ -43,15 +37,5 @@ void describe("the context helpers", () => {
 		assert.equal(reasonOf(new DOMException("stopped", "AbortError")), "deadline");
 		assert.equal(reasonOf(new Error("the read failed")), "error");
 		assert.equal(reasonOf("thrown text"), "error");
-	});
-
-	void test("a definition is a meta object and a run function; anything else is not", () => {
-		assert.equal(isPracticeScriptDefinition({ meta: {}, run: async () => ({}) }), true);
-		assert.equal(
-			isPracticeScriptDefinition(async () => ({})),
-			false,
-		);
-		assert.equal(isPracticeScriptDefinition({ meta: {}, run: "review" }), false);
-		assert.equal(isPracticeScriptDefinition({ run: async () => ({}) }), false);
 	});
 });

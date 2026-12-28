@@ -112,18 +112,24 @@ function AdminCatalogPage() {
 			queryClient.setQueryData(detailKey("practice", practice.slug), updated);
 			invalidateCatalog();
 			if (offered) {
-				toast.success(
-					availabilityMessage(
-						practice,
-						queryClient.getQueryData<Catalog>(getInstanceCatalogQueryKey())?.groups ?? [],
-					) ?? "Practice included for workspaces",
-				);
+				if (updated.offered) {
+					toast.success("Practice included for workspaces");
+				} else {
+					toast.warning(
+						updated.blockedReason ??
+							availabilityMessage(
+								updated,
+								queryClient.getQueryData<Catalog>(getInstanceCatalogQueryKey())?.groups ?? [],
+							) ??
+							"Workspaces still cannot add this practice.",
+					);
+				}
 				return;
 			}
 			toast.success("Practice excluded from workspaces", {
 				description: practice.offered
 					? "Workspace admins can no longer add it. Existing workspace copies do not change."
-					: "It stays excluded when its group is included again. Existing workspace copies do not change.",
+					: "It stays excluded until you include it again. Existing workspace copies do not change.",
 				duration: Number.POSITIVE_INFINITY,
 				action: { label: "Undo", onAction: async () => setPracticeStatus(updated, true) },
 			});

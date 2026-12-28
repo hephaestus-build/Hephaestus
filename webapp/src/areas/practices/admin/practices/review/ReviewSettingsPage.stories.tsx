@@ -196,7 +196,7 @@ export const NoModelIsReady = meta.story({
 	args: unavailable,
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("note", { name: "Practice review readiness" })).toHaveTextContent(
-			"Reviews cannot start",
+			"No review model is ready",
 		);
 		await userEvent.click(canvas.getByRole("tab", { name: "Automated review" }));
 		await expect(await canvas.findByText("No review model selected")).toBeVisible();

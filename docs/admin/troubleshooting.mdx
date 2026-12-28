@@ -413,17 +413,17 @@ No row keeps the text of a reply.
 
 **Check:** The next seal of the team's work gets a post, or the reasons show which check refuses it.
 
-## A practice script stopped without a candidate observation: `it ran out of time`
+## A workflow ran out of time
 
-**Cause:** The model provider is slow or limits the rate of calls, or the script itself is slow.
+**Cause:** The model provider is slow or limits the rate of calls, or the workflow itself is slow.
 
 **Fix:**
 
-1. Read the stop reasons, as [Why practice scripts stop early](./practice-review-operations#the-trace-line) describes.
-2. Raise the provider limits, or use a faster model.
+1. Read the stop reasons, as [Why a workflow stopped](./practice-review-operations#the-trace-line) describes.
+2. If a model call took too long, check the provider limits or use a faster model.
 3. Raise the timeout of the **Practice reviews** assignment only after steps 1 and 2.
 
-**Check:** New script runs end with a result.
+**Check:** The next run finishes within the time limit.
 
 ## Email does not arrive
 

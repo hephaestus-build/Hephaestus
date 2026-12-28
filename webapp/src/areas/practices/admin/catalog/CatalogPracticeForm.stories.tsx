@@ -18,7 +18,7 @@ import { Stateful } from "@/stories/stateful";
 import { catalogPracticeLevel, GUARDED_CATALOG_LEVEL_KINDS } from "./catalog-search";
 import { CatalogFormLevel } from "./CatalogFormLevel";
 import { CatalogPracticeForm, type CatalogPracticeFormProps } from "./CatalogPracticeForm";
-import { catalogPractice, catalogPracticeDefinition } from "./fixtures";
+import { catalogPractice, catalogPracticeDefinition, handOffWorkflow } from "./fixtures";
 
 const groups = [
 	{ slug: "communication", name: "Communication" },
@@ -140,7 +140,7 @@ export const ReviewedByPeople = meta.story({
 	},
 });
 
-export const CustomScriptWithScan = meta.story({
+export const EarlierScriptWithScan = meta.story({
 	args: {
 		mode: "edit",
 		practice: catalogPractice({
@@ -160,6 +160,14 @@ export const CustomScriptWithScan = meta.story({
 	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
+		await expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
+		await expect(
+			screen.getByText("Saving removes the old practice script from this entry."),
+		).toBeVisible();
+		await expect(screen.getByText("Copy it first if you still need it.")).toBeVisible();
+		await expect(screen.getByText(/export default function practiceScript/u)).toBeVisible();
+		await expect(screen.getByRole("button", { name: "Copy practice script" })).toBeEnabled();
+		await expect(screen.queryByText(/The old version keeps it/u)).toBeNull();
 	},
 });
 
@@ -301,5 +309,16 @@ export const RefreshFailed = meta.story({
 		await expect(screen.getByRole("textbox", { name: "Name *" })).toHaveValue(
 			practice.definition.name,
 		);
+	},
+});
+
+export const CurrentWorkflow = meta.story({
+	args: { mode: "edit", practice: catalogPractice({ workflowPackage: handOffWorkflow }) },
+	play: async () => {
+		await settledDrawerPanel();
+		await expect(
+			screen.getByText(/Issue handoff · Read the description → Check the issue link/u),
+		).toBeVisible();
+		await expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
 	},
 });

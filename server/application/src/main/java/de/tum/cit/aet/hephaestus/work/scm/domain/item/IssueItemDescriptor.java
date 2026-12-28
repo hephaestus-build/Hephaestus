@@ -85,6 +85,7 @@ public class IssueItemDescriptor implements ItemDescriptor {
                 "contracts/items/scm/issue.schema.json",
                 IssueContentSource.CORE,
                 Set.of(IssueContentSource.COMMENTS),
+                Set.of(),
                 Map.of(IssueContentSource.COMMENTS, ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE));
     }
 

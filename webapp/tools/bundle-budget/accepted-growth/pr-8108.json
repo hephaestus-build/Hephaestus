@@ -1,0 +1,70 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"growthBytes": 2687,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "The date transformers of the API client cover the new practice and review responses. The shared review status texts have more states, and the member pages have a new route, My reviews. No page component moved into the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx",
+			"growthBytes": 28960,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "Review drafts now shows the workflow of a draft with its versions, its test and its release. It loads when an admin opens Review drafts."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
+			"growthBytes": 4949,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "Practice setup can import a practice folder, and the reset to the catalog shows what the reset changes. The workflow panel and calibration load when an admin opens a practice."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/releases.tsx?tsr-split=component",
+			"growthBytes": 22419,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "Catalog updates asks for a decision on each release: it shows the changes of the workflow package and asks whether the expectation of the practice is the same. The form fields and the checkbox are new on this page."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
+			"growthBytes": 2536,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "The review sheet shows the steps of a workflow, the changes of a practice package and the result of a practice test."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"growthBytes": 2552,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "The review sheet shows the steps of a workflow, the changes of a practice package and the result of a practice test."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 1100,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "The generated schemas that check the events of a conversation are larger. No component was added."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
+			"growthBytes": 20478,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "A new page: a member sees which practices Hephaestus checked in a review and where the feedback went."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/index.tsx?tsr-split=component",
+			"growthBytes": 1297,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "The page forgets reads that the member may no longer see, and reads the reviews of a version again while one runs."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
+			"growthBytes": 2167,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "The page shows the state of a review, forgets reads that the member may no longer see, and reads the review again while it runs."
+		},
+		{
+			"load": "src/routes/-GlobalConversationPanel.tsx",
+			"growthBytes": 1104,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8108",
+			"reason": "The generated schemas that check the events of a conversation are larger. No component was added."
+		}
+	]
+}

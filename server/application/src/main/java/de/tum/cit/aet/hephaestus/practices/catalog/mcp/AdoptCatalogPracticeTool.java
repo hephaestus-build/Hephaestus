@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** {@code adopt_catalog_practice}: adds a catalog practice exactly as previewed, as {@code CatalogAdoptionController.adopt} does. */
 @Component
-@McpToolFor(controller = CatalogAdoptionController.class, method = "adopt", scope = McpScope.PRACTICES_WRITE)
+@McpToolFor(controller = CatalogAdoptionController.class, method = "adopt", scope = McpScope.PRACTICES_PUBLISH)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class AdoptCatalogPracticeTool implements McpTool {
@@ -45,10 +45,9 @@ class AdoptCatalogPracticeTool implements McpTool {
                 new McpTools.Text(
                         "adopt_catalog_practice",
                         "Add a catalog practice",
-                        "Adds a catalog practice to this workspace exactly as preview_catalog_practice showed it. If the"
-                                + " catalog or the workspace changed since the preview, it changes nothing: preview again."
-                                + " Undo it with remove_practice; a practice with review history is set to reviewed by"
-                                + " nobody with update_practice instead."),
+                        "Requires practices:publish. Adds the practice as preview_catalog_practice showed it."
+                                + " If the catalog or workspace changed, preview again. Use remove_practice to undo this action."
+                                + " If the practice has review history, use set_practice_state with STOPPED instead."),
                 INPUT_SCHEMA,
                 McpProjections.PRACTICE_SCHEMA,
                 McpTools.Effect.ADDS);
@@ -66,6 +65,6 @@ class AdoptCatalogPracticeTool implements McpTool {
         WorkspaceContext context = WorkspaceContextHolder.getContext();
         var adopted = adoption.adopt(
                 context, McpTools.requiredString(arguments, "slug"), McpTools.requiredString(arguments, "previewEtag"));
-        return McpTools.result(McpProjections.Practice.of(presenter.present(context.id(), adopted)));
+        return McpTools.result(McpProjections.Practice.afterPublication(presenter.present(context.id(), adopted)));
     }
 }

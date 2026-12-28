@@ -3,8 +3,11 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -37,6 +40,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -52,6 +56,7 @@ class StoppedPracticesTest extends BaseUnitTest {
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
     private final ReviewModelBindings models = mock(ReviewModelBindings.class);
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor()));
+    private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final StoppedPractices stopped = new StoppedPractices(
             WorkspacePortFixtures.queries(workspaces),
             new ReviewGate(
@@ -60,7 +65,8 @@ class StoppedPracticesTest extends BaseUnitTest {
                     new JsonMapper(),
                     new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC())),
             items,
-            models);
+            models,
+            workflows);
     private final Workspace workspace = new Workspace();
 
     @BeforeEach
@@ -84,9 +90,15 @@ class StoppedPracticesTest extends BaseUnitTest {
     void shouldNameThePracticesThatAMissingModelStops() {
         model(null);
 
-        assertThat(stopped.problems(
-                        WORKSPACE, List.of(practice(1, "first", REVIEWED), practice(2, "second", REVIEWED))))
-                .containsExactly(problem(Code.NO_MODEL, Severity.CRITICAL, "first", "second"));
+        var first = practice(1, "first", REVIEWED);
+        var second = practice(2, "second", REVIEWED);
+        var workflow = new PinnedWorkflow.Workflow(
+                1, "check", 1, "Check", "a".repeat(64), true, List.of(), Map.of("check", List.of()));
+        when(workflows.pinned(
+                        WORKSPACE, Set.of(first.current().id(), second.current().id())))
+                .thenReturn(Map.of(first.current().id(), new PinnedWorkflow("check", workflow)));
+        assertThat(stopped.problems(WORKSPACE, List.of(first, second)))
+                .containsExactly(problem(Code.NO_MODEL, Severity.CRITICAL, "second"));
     }
 
     @Test

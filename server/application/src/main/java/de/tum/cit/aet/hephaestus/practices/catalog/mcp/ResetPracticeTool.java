@@ -9,36 +9,52 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.catalog.PracticeReleaseService;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseTargetDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeCatalogController;
+import de.tum.cit.aet.hephaestus.practices.practice.mcp.McpPracticeChanges;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.McpProjections;
+import de.tum.cit.aet.hephaestus.practices.version.PracticePublication.Channel;
+import de.tum.cit.aet.hephaestus.practices.version.Publication.Expectation;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
+import jakarta.validation.Validator;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /** {@code reset_practice}: returns a catalog practice to its catalog version, as {@code PracticeCatalogController.reset} does. */
 @Component
-@McpToolFor(controller = PracticeCatalogController.class, method = "reset", scope = McpScope.PRACTICES_WRITE)
+@McpToolFor(controller = PracticeCatalogController.class, method = "reset", scope = McpScope.PRACTICES_PUBLISH)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ResetPracticeTool implements McpTool {
 
     private static final String INPUT_SCHEMA = """
-            {"type": "object", "required": ["slug", "resetEtag"], "additionalProperties": false,
+            {"type": "object", "required": ["slug", "expectedVersionId", "resetEtag"], "additionalProperties": false,
              "properties": {"slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
+                            "expectedVersionId": {"type":"string","pattern":"^[1-9][0-9]{0,17}$"},
+                            "expectation":{"type":"string","enum":["SAME","NEW"]}, "reason":{"type":"string","maxLength":1000},
                             "resetEtag": {"type": "string", "description": "The resetEtag that preview_practice_reset returned"}}}
             """;
 
     private final PracticeReleaseService releases;
+    private final Validator validator;
+    private final JsonMapper mapper;
     private final CatalogOriginPresenter presenter;
     private final McpSchema.Tool definition;
 
-    ResetPracticeTool(PracticeReleaseService releases, CatalogOriginPresenter presenter, JsonMapper jsonMapper) {
+    ResetPracticeTool(
+            PracticeReleaseService releases,
+            CatalogOriginPresenter presenter,
+            JsonMapper jsonMapper,
+            Validator validator) {
+        this.validator = validator;
+        this.mapper = McpTools.withNulls(jsonMapper);
         this.releases = releases;
         this.presenter = presenter;
         this.definition = McpTools.writeTool(
@@ -49,13 +65,20 @@ class ResetPracticeTool implements McpTool {
                         "Returns a practice that came from the catalog to the catalog version that preview_practice_reset"
                                 + " showed, and drops the workspace's changes to it. If the practice or the catalog changed"
                                 + " since the preview, it changes nothing. It also moves the practice back into its"
-                                + " catalog group. Before you reset, keep what get_practice returns: undo the reset with"
-                                + " update_practice and that definition, and with move_practice_to_group and that"
-                                + " groupSlug. A proposed version applies only when an admin approves it in Practice setup in the web app."),
+                                + " catalog group. When needsExpectation is true, ask whether the expectation is the same"
+                                + " and why. Restore the previous version and its package from version history."
+                                + " Use move_practice_to_group to restore the previous group."),
                 INPUT_SCHEMA,
                 McpProjections.PRACTICE_SCHEMA,
                 McpTools.Effect.REPLACES);
     }
+
+    record Reset(
+            String slug,
+            String expectedVersionId,
+            String resetEtag,
+            @Nullable Expectation expectation,
+            @Nullable String reason) {}
 
     @Override
     public McpSchema.Tool definition() {
@@ -67,10 +90,16 @@ class ResetPracticeTool implements McpTool {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         WorkspaceContext context = WorkspaceContextHolder.getContext();
-        var reset = releases.reset(
+        var answer = McpTools.input(mapper, validator, arguments, Reset.class);
+        var reset = McpPracticeChanges.withoutContentOfConflicts(() -> releases.reset(
                 context,
-                McpTools.requiredString(arguments, "slug"),
-                EntityTagPrecondition.parse(McpTools.requiredString(arguments, "resetEtag")));
-        return McpTools.result(McpProjections.Practice.of(presenter.present(context.id(), reset)));
+                new PracticeReleaseTargetDTO(
+                        McpTools.requiredString(arguments, "slug"),
+                        McpTools.requiredString(arguments, "expectedVersionId"),
+                        answer.expectation(),
+                        answer.reason()),
+                EntityTagPrecondition.parse(McpTools.requiredString(arguments, "resetEtag")),
+                Channel.MCP));
+        return McpTools.result(McpProjections.Practice.afterPublication(presenter.present(context.id(), reset)));
     }
 }

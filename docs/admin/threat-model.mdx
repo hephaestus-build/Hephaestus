@@ -39,7 +39,7 @@ Hephaestus must meet these security objectives:
 ```mermaid
 flowchart LR
 accTitle: Hephaestus security data flow
-accDescr: The diagram separates independently controlled systems, the operator edge, the Hephaestus application and data plane, and untrusted sandbox execution. Users and providers cross the edge into the application server, whose receiver verifies webhook events. Admitted events enter PostgreSQL, PostgreSQL carries sync push notifications, services access PostgreSQL, sandboxes exchange inputs, results and model requests with the server's sandbox gateway, and the server fetches repository mirrors from the SCM provider in-process.
+accDescr: The diagram separates independently controlled systems, the operator edge, the Hephaestus application and data plane, and untrusted sandbox execution. Users and providers cross the edge into the application server, whose receiver verifies webhook events. Admitted events enter PostgreSQL, PostgreSQL carries change notifications to the servers, services access PostgreSQL, sandboxes exchange inputs, results and model requests with the server's sandbox gateway, and the server fetches repository mirrors from the SCM provider in-process.
 
   subgraph INTERNET[Independently controlled systems]
     U[Browser / member]
@@ -70,7 +70,7 @@ accDescr: The diagram separates independently controlled systems, the operator e
   P -->|webhook routes only| W
   W -->|verified route and ACTIVE admission| DB
   DB -->|fenced inbox claim| I
-  DB -->|sync status notifications| A
+  DB -->|change notifications| A
   I -->|workspace-aware SQL| DB
   A -->|workspace-aware SQL / agent jobs| DB
   S -->|job, turn, or session credential| L

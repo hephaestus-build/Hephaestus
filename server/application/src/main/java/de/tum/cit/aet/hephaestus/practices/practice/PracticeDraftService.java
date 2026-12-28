@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -13,10 +14,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeProposalDTO;
-import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.SavePracticeDraftRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeFolderInvalidException;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -24,13 +23,13 @@ import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -43,19 +42,20 @@ import tools.jackson.databind.json.JsonMapper;
  * use keeps its current version, and the folder becomes a version beside it to try.
  */
 @Service
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeDraftService {
+    private final OwnerScope owners;
     private final PracticeDeletionTags tags;
     private final WorkspaceQueries workspaces;
-    private final PracticeFiles files;
     private final PracticeVersionRepository versionRows;
     private final JsonMapper mapper;
     private final PracticeService practices;
     private final PracticeVersionService versions;
     private final SourceContractPins pins;
-    private final PracticeDrafts drafts;
-    private final PracticeGroupRepository groups;
+    private final PracticeDraftRequests requests;
+    private final PracticeChanges changes;
     private final AuditLog audit;
     private final PracticeTrials trials;
 
@@ -65,47 +65,49 @@ public class PracticeDraftService {
         return view(practice, practice.getCurrentVersion(), List.of());
     }
 
-    @Transactional
-    public PracticeDraftDTO save(WorkspaceContext ctx, String slug, Map<String, String> folder) {
-        var read = files.read(slug, folder);
-        var document = read.document();
-        if (document == null) throw new PracticeFolderInvalidException(read.problems());
-        var warnings = new ArrayList<PracticeFileProblemDTO>();
-        var groupSlug = document.groupSlug();
-        if (groupSlug != null
-                && groups.findByWorkspaceIdAndSlug(ctx.id(), groupSlug).isEmpty()) {
-            warnings.add(new PracticeFileProblemDTO(
-                    PracticeFiles.PRACTICE,
-                    null,
-                    null,
-                    PracticeFileProblemDTO.UNKNOWN_GROUP,
-                    "This workspace has no group " + groupSlug + ". The practice stays ungrouped."));
-            document = new CatalogPracticeDocument(document.kind(), null, document.definition());
-        }
-        // Decide whether this is still a draft under the same lock as activation.
-        if (workspaces.findByIdForUpdate(ctx.id()).isEmpty())
-            throw new EntityNotFoundException("Workspace", ctx.slug());
-        var existing = drafts.find(ctx.id(), slug).orElse(null);
-        if (existing == null) {
-            var created = practices.createDraft(ctx, slug, document);
-            return view(created, created.getCurrentVersion(), warnings);
-        }
-        if (!existing.getKind().equals(document.kind()))
-            throw new InvalidInputException("A practice keeps the kind of work that it reviews.");
-        if (existing.getState() == PracticeState.DRAFT) {
-            var version = practices.updateDraft(ctx, existing, document);
-            return view(existing, version, warnings);
-        }
-        var proposed = versions.propose(
-                existing,
-                document.definition(),
-                SecurityUtils.getCurrentAccountId().orElse(null));
-        practices.recordUnchanged(ctx, existing);
-        return view(existing, proposed, warnings);
+    /** Saves a folder. Not in a transaction: {@link PracticeChanges} reads the practice under its own lock. */
+    public PracticeDraftDTO save(
+            WorkspaceContext ctx, String slug, Map<String, String> folder, @Nullable Long expectedVersionId) {
+        return save(ctx, requests.folder(ctx, slug, folder, expectedVersionId, List.of()))
+                .getFirst();
+    }
+
+    /** Saves a folder or an edit, and the same workflow package for the shared practices: all of them or none. */
+    public List<PracticeDraftDTO> save(WorkspaceContext ctx, String slug, SavePracticeDraftRequestDTO request) {
+        var folder = request.files();
+        if (folder == null) return save(ctx, requests.edit(ctx, slug, request));
+        if (request.definition() != null
+                || request.instructions() != null
+                || request.workflow() != null
+                || request.baseVersionId() != null)
+            throw new InvalidInputException("Send the files of a folder or an edit of a version, not both.");
+        var expected = request.expectedVersionId();
+        return save(
+                ctx,
+                requests.folder(
+                        ctx,
+                        slug,
+                        folder,
+                        expected == null ? null : Long.valueOf(expected),
+                        request.shared() == null ? List.of() : request.shared()));
+    }
+
+    /** Refuses a slug that this workspace has neither in use nor as a draft. */
+    public void requirePractice(WorkspaceContext ctx, String slug) {
+        requests.find(ctx, slug);
+    }
+
+    private List<PracticeDraftDTO> save(WorkspaceContext ctx, PracticeDraftRequests.Read read) {
+        var saved = changes.save(ctx, read.drafts());
+        return IntStream.range(0, saved.size())
+                .mapToObj(i ->
+                        view(saved.get(i).practice(), saved.get(i).version(), i == 0 ? read.warnings() : List.of()))
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
+        owners.ofWorkspaceJob(ctx.id());
         var proposals = versionRows.proposals(ctx.id());
         var histories = tags.histories(
                 ctx.id(),
@@ -136,8 +138,8 @@ public class PracticeDraftService {
     }
 
     /**
-     * A proposal of a practice in use has the pins that publishing it saves. Empty when publishing it would save the
-     * current version again: nothing is left to decide.
+     * An admin publishes and uses the stored version itself, with its package. Empty when it differs from the current
+     * version only in accepted pins: nothing is left to decide.
      */
     private Optional<PracticeProposalDTO> proposal(
             PracticeVersionRepository.Proposal row, PracticeTrials.Tried tried, Map<Long, String> histories) {
@@ -145,8 +147,8 @@ public class PracticeDraftService {
         var definition = mapper.readValue(row.getDefinition(), PracticeDefinition.class);
         if (state != PracticeState.DRAFT) {
             var current = mapper.readTree(row.getCurrentDefinition());
-            definition = pins.forEdit(mapper.treeToValue(current, PracticeDefinition.class), definition);
-            if (current.equals(mapper.valueToTree(definition))) return Optional.empty();
+            var edited = pins.forEdit(mapper.treeToValue(current, PracticeDefinition.class), definition);
+            if (row.getSameWorkflow() && current.equals(mapper.valueToTree(edited))) return Optional.empty();
         }
         return Optional.of(new PracticeProposalDTO(
                 EntityTagPrecondition.format(
@@ -175,7 +177,8 @@ public class PracticeDraftService {
         var version = versionRows
                 .findByIdAndWorkspaceId(versionId, ctx.id())
                 .orElseThrow(() -> new EntityNotFoundException("Proposal", String.valueOf(versionId)));
-        if (!version.isProposed())
+        if (!version.isProposed()
+                || !versionRows.findUsed(ctx.id(), Set.of(versionId)).isEmpty())
             throw new InvalidInputException("Only a proposal for a practice in use can be dismissed.");
         boolean dismissedBefore = versionRows.dismissProposal(ctx.id(), versionId) == 0;
         audit.record(ConfigAuditEntry.updated(

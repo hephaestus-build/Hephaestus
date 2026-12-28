@@ -128,6 +128,8 @@ class McpTrialCodesTest extends BaseUnitTest {
     void shouldTakeTheNextStepFromTheWithheldReasonBeforeTheStopReasonAndGiveNoneWithAnOutcome() {
         assertThat(McpTrialCodes.nextStep(false, ReviewWithholdings.CHECKS_PENDING, ReviewStopReason.TIMED_OUT))
                 .isEqualTo("WAIT_FOR_CHECKS");
+        assertThat(McpTrialCodes.nextStep(false, "WORKFLOW_FAILED", ReviewStopReason.EXECUTION_FAILED))
+                .isEqualTo("FIX_WORKFLOW");
         assertThat(McpTrialCodes.nextStep(false, null, ReviewStopReason.CANCELLED))
                 .isEqualTo("CANCELLED");
         assertThat(McpTrialCodes.nextStep(true, ReviewWithholdings.CHECKS_PENDING, ReviewStopReason.TIMED_OUT))

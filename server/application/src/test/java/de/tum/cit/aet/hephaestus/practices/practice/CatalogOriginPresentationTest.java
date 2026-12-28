@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeSource;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticePublications;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -63,7 +64,10 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
                         mock(SourceContractPins.class),
                         defaults,
                         mock(PracticeVersionRepository.class),
-                        mock(AccountReferenceService.class))
+                        mock(AccountReferenceService.class),
+                        mock(),
+                        mock(PracticeVersionStatuses.class),
+                        mock(PracticePublications.class))
                 .present(10L, group);
 
         assertThat(dto.catalogOrigin().state()).isEqualTo(CatalogEntryState.FROM_HEPHAESTUS);
@@ -92,8 +96,10 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
                 null,
                 List.of(),
                 false,
+                null,
+                null,
                 null);
-        when(versions.view(version, null, null)).thenReturn(current);
+        when(versions.view(version, null, null, null)).thenReturn(current);
         when(defaults.forWorkspace(10L)).thenReturn(WorkspaceReviewDefaults.UNSET);
         var dto = new CatalogOriginPresenter(
                         new PracticeDeletionTags(mock(PracticeRepository.class), defaults, mock()),
@@ -103,7 +109,10 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
                         mock(SourceContractPins.class),
                         defaults,
                         mock(PracticeVersionRepository.class),
-                        mock(AccountReferenceService.class))
+                        mock(AccountReferenceService.class),
+                        mock(),
+                        mock(PracticeVersionStatuses.class),
+                        mock(PracticePublications.class))
                 .present(10L, practice);
         assertThat(dto.id()).isEqualTo("9007199254740993");
         assertThat(dto.currentVersion()).isEqualTo(current);

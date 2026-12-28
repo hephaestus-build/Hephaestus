@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,7 +20,6 @@ public class SyncRequests {
     private final SyncJobRepository jobs;
     private final SyncConnections connections;
     private final WorkspaceSummaryQuery workspaces;
-    private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
 
     /**
@@ -54,17 +52,13 @@ public class SyncRequests {
                 if (active.isPresent()) {
                     throw new SyncJobConflictException(active.get());
                 }
-                SyncJob created = jobs.saveAndFlush(new SyncJob(
+                return jobs.saveAndFlush(new SyncJob(
                         workspaceId,
                         connectionId,
                         connection.kind(),
                         request.type(),
                         request.trigger(),
                         request.triggeredByAccountId()));
-                // Must be published in-transaction for the AFTER_COMMIT listener.
-                events.publishEvent(new SyncStateChangedEvent(
-                        workspaceId, connectionId, created.getKind(), SyncStateChangedEvent.Scope.JOB));
-                return created;
             }));
         } catch (DataIntegrityViolationException e) {
             // Re-read the partial-index race winner in a fresh transaction; the insert transaction aborted.

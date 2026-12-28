@@ -49,6 +49,9 @@ function allowedWords(scopes: string[]) {
 	} else if (scopes.includes("practices:read")) {
 		words.push("Reads the practice configuration");
 	}
+	if (scopes.includes("practices:publish")) {
+		words.push("Publishes and uses practice versions");
+	}
 	if (scopes.includes("plans:read")) {
 		words.push("Reads plans");
 	}
@@ -70,7 +73,7 @@ export function WorkspaceMcpClientGrantsSection({
 		<Section
 			size="lg"
 			title="Connected MCP clients"
-			description="An admin connected these clients to the workspace. Disconnect a client to end its access immediately."
+			description="An admin connected these clients to the workspace. Disconnect a client to end its access immediately. To change its permissions, disconnect it and connect it again."
 		>
 			{state.status === "loading" && (
 				<ItemGroup variant="outline" render={<ul />} aria-busy="true" aria-hidden="true">

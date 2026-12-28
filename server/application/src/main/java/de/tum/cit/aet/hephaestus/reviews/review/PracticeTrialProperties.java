@@ -12,8 +12,8 @@ import org.springframework.validation.annotation.Validated;
  *
  * @param retention how long a trial keeps its report after the trial ends. The report holds text cited from
  *     someone's work, so it is cleared then.
- * @param maxActive how many trials of one workspace can be queued or running at once. A trial runs in the same batch
- *     band as a requested review, so this bounds how much of the workspace's share trials take.
+ * @param maxActive how many trials of one workspace can run at once. The others wait in the queue. A trial runs in the same
+ *     batch band as a requested review, so this bounds how much of the workspace's share trials take.
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.practices.trials")

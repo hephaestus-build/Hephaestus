@@ -68,6 +68,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
@@ -310,8 +311,15 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         assertThat(kept.id()).isEqualTo(copy);
         assertThat(b.inputs.captured(next)).contains(CAPTURED);
         try (var reused = b.files
-                .reuse(next, kept, Map.of(TASK, bytes("attempt 1"), "practices/open.json", bytes("{}")), REPORT, null)
+                .reuse(
+                        next,
+                        kept,
+                        Map.of(TASK, bytes("attempt 1"), "practices/open.json", bytes("{}")),
+                        b.inputs.captured(next).orElseThrow().unreadIssues(),
+                        REPORT,
+                        null)
                 .orElseThrow()) {
+            assertThat(reused.unreadIssues()).isEqualTo(CAPTURED.unreadIssues());
             assertThat(b.folder(next).resolve("repos/reviewed/src/App.java")).hasContent(SOURCE);
             assertThat(b.folder(next).resolve("context/item.json")).hasContent(RECORD);
             assertThat(b.folder(next).resolve(TASK)).hasContent("attempt 1");
@@ -440,7 +448,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
         assertThat(jdbc.update(damage, job.getId())).isOne();
 
-        assertThat(b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), REPORT, null))
+        assertThat(b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), null, REPORT, null))
                 .as("the attempt captures the work again")
                 .isEmpty();
 
@@ -462,7 +470,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
         var receipt = receipts(job);
 
-        assertThat(b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), REPORT, null))
+        assertThat(b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), null, REPORT, null))
                 .as("the attempt captures the work again")
                 .isEmpty();
 
@@ -485,7 +493,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         var receipt = receipts(job);
         var files = b.inputs.list(next);
 
-        assertThatThrownBy(() -> b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), REPORT, null))
+        assertThatThrownBy(() -> b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), null, REPORT, null))
                 .isInstanceOf(StaleRunException.class);
 
         assertThat(receipts(job))
@@ -545,7 +553,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         var next = jobs.findById(job.getId()).orElseThrow();
         var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
 
-        assertThatThrownBy(() -> b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), REPORT, null))
+        assertThatThrownBy(() -> b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), null, REPORT, null))
                 .isInstanceOf(EvidenceReceipts.CopyUnavailableException.class);
 
         assertThat(b.folder(next)).doesNotExist();
@@ -608,7 +616,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             JsonNodeFactory.instance.objectNode().put("title", "Captured"),
             Map.of(31L, List.of("context/item.json")),
             Instant.parse("2026-10-14T10:00:00Z"),
-            REPORT);
+            REPORT,
+            List.of(new UnreadIssue("team/docs#7", UnreadIssue.Reason.NOT_OPENED)));
 
     private static byte[] bytes(String text) {
         return text.getBytes(StandardCharsets.UTF_8);

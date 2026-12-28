@@ -3,11 +3,16 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import {
+	compareTeamReviewQueryKey,
+	getTeamDiscussionInfiniteQueryKey,
+	getTeamReviewQueryKey,
+	listTeamReviewResultsInfiniteQueryKey,
 	compareTeamReviewOptions,
 	getTeamReviewOptions,
 	listTeamReviewResultsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReviewDetail } from "@/api/types.gen";
+import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import {
 	ProjectReviewPage,
 	type ProjectObservationsState,
@@ -17,20 +22,23 @@ import {
 import { capturedElementKey } from "@/areas/workspaces/team-place/team-place-entries";
 import { WithdrawTeamVersion } from "@/areas/workspaces/team-place/WithdrawTeamVersion";
 import { PageError } from "@/components/patterns/status/PageError";
+import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { pageHead } from "@/lib/page-title";
-import { panelState } from "@/lib/panel-state";
+import { keepsLastRead, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
+import { useForgetReads } from "@/runtime/tanstack-query/use-forget-reads";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import {
-	isNotFound,
+	isAccessLost,
 	isUuid,
 	projectComparison,
 	projectObservation,
 	teamReviewListState,
 	TEAM_REVIEW_PAGE_SIZE,
-	teamThread,
+	selectedTeamReview,
 	useTeamDiscussion,
 	useTeamMentorGate,
 	useTeamReviewHistory,
@@ -53,8 +61,17 @@ function ProjectReviewRoute() {
 	const enabled = valid && gate.status === "on";
 	const path = { workspaceSlug, reviewId };
 	const history = useTeamReviewHistory(workspaceSlug, teamProjectId, enabled);
-	const detail = useQuery({ ...getTeamReviewOptions({ path }), enabled });
-	const thread = detail.data === undefined ? undefined : teamThread(detail.data);
+	const detailOptions = getTeamReviewOptions({ path });
+	const detail = useQuery({
+		...detailOptions,
+		enabled,
+		refetchInterval: reviewRefetchInterval(
+			({ status }: ReviewDetail) => isActiveReview(status),
+			false,
+		),
+	});
+	useQueryReadRefusal(detailOptions.queryKey, detail.isError, detail.error);
+	const thread = detail.data === undefined ? undefined : selectedTeamReview(detail.data);
 	// The review read is not scoped to the team project, so the address must name the review's own team.
 	const ofThisTeam = detail.data?.audience.teamProjectId === teamProjectId.toLowerCase();
 	const shown = enabled && ofThisTeam && thread?.contentState === "SHOWN";
@@ -93,12 +110,20 @@ function ProjectReviewRoute() {
 							),
 						},
 			);
+	const accessLost =
+		(history.status === "error" && isAccessLost(history.error)) ||
+		[detail, results].some((query) => query.isError && isAccessLost(query.error));
+	useForgetReads(accessLost, [
+		getTeamReviewQueryKey({ path }),
+		listTeamReviewResultsInfiniteQueryKey({ path }),
+		compareTeamReviewQueryKey({ path }),
+		getTeamDiscussionInfiniteQueryKey({ path }),
+	]);
 	const refused =
+		accessLost ||
 		withdrawal.refused ||
-		(history.status === "error" && isNotFound(history.error)) ||
-		[detail, results].some((query) => query.isError && isNotFound(query.error)) ||
 		// A disabled query keeps its last error, so a review that has become unavailable ignores an old 404.
-		(shown && discussion.status === "error" && isNotFound(discussion.error));
+		(shown && discussion.status === "error" && isAccessLost(discussion.error));
 	const hasObservationAnchors = shown && !refused && observations.status === "ready";
 	useEffect(() => {
 		// The router's first scroll can run before the observation's page arrives.
@@ -114,6 +139,12 @@ function ProjectReviewRoute() {
 		return <PageError cause="failed" onRetry={gate.onRetry} />;
 	}
 
+	const reviewLink = (id: string) => (
+		<Link
+			to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId"
+			params={{ workspaceSlug, teamProjectId, reviewId: id }}
+		/>
+	);
 	const state: ProjectReviewState =
 		thread === undefined
 			? panelState(detail, () => ({ status: "loading" as const }))
@@ -128,12 +159,13 @@ function ProjectReviewRoute() {
 							params={params}
 						/>
 					),
-					comparison: projectComparison(comparison),
+					comparison: projectComparison(comparison, reviewLink),
 				};
 
 	return (
 		<ProjectReviewPage
 			state={state}
+			stale={keepsLastRead(detail) || (history.status === "ready" && history.stale)}
 			anchorLink={(anchor) => (
 				<Link
 					to="/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId"
@@ -153,12 +185,7 @@ function ProjectReviewRoute() {
 				/>
 			}
 			reviews={teamReviewListState(history)}
-			reviewLink={(review) => (
-				<Link
-					to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId"
-					params={{ workspaceSlug, teamProjectId, reviewId: review.reviewId }}
-				/>
-			)}
+			reviewLink={(review) => reviewLink(review.reviewId)}
 		/>
 	);
 }

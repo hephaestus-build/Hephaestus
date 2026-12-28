@@ -101,6 +101,7 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         verify(runs).requeue(fence, AgentRuns.Charge.FREE, Duration.ofHours(1), AgentRunHold.SOURCE);
         verify(jobs).deleteCapturedWork(job.getWorkspaceId(), job.getId());
+        verify(jobs).clearStepsWithoutResult(job.getWorkspaceId(), job.getId());
         verify(starts, never()).start(anyLong(), any());
         verify(starts, never()).compose(anyLong(), any());
     }
@@ -136,6 +137,7 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         verify(runs).requeue(fence, AgentRuns.Charge.FREE, Duration.ofHours(1), AgentRunHold.SOURCE_PAUSED);
         verify(jobs, never()).deleteCapturedWork(anyLong(), any());
+        verify(jobs, never()).clearStepsWithoutResult(anyLong(), any());
         verify(starts, never()).start(anyLong(), any());
     }
 

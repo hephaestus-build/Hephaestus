@@ -74,6 +74,7 @@ public class ThreadItemDescriptor implements ItemDescriptor {
                 "contracts/items/chat.thread.schema.json",
                 RECORD_SOURCE,
                 Set.of(),
+                Set.of(),
                 Map.of(RECORD_SOURCE, THREAD_NOT_STORED_WHOLE));
     }
 

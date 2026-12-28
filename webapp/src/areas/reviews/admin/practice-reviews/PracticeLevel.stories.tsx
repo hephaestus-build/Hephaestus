@@ -12,6 +12,7 @@ import {
 	expectSectionsFold,
 } from "@/stories/section-lines";
 
+import { removedPackage } from "@/components/practice-vocabulary/practice-package-fixtures";
 import { practiceVersions, workspacePractices } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
 import { PracticeLevel } from "./PracticeLevel";
@@ -111,6 +112,25 @@ export const Versions = meta.story({
 		// Only the version that changed what a review checks says so.
 		await expect(history.getAllByText(/What a review checks changed/u)).toHaveLength(1);
 		panel.getByText("Current version");
+	},
+});
+
+export const PackageHistory = meta.story({
+	args: {
+		versions: {
+			status: "ready",
+			versions: practiceVersions.map((version) =>
+				version.number === 3
+					? { ...version, changed: [], packageChanges: removedPackage }
+					: version,
+			),
+		},
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const history = within(panel.getByRole("list", { name: "History" }));
+		await expect(history.getByText("The workflow package changed.")).toBeVisible();
+		await expect(history.getByText("prompts/check.md")).toBeVisible();
 	},
 });
 

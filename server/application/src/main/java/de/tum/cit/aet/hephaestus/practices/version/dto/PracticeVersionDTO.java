@@ -37,8 +37,35 @@ public record PracticeVersionDTO(
                 description = "The commit that this version was read at when it came from a repository; null for"
                         + " every other version and for every new one")
         @Nullable
-        String sourceCommit) {
+        String sourceCommit,
+
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) @Nullable
+        PracticePackageChangesDTO packageChanges,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+                description = "Where the version stands. The history and the workflow of a practice have it; a list of"
+                        + " practices leaves it out")
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Nullable
+        PracticeVersionStatusDTO status) {
     public PracticeVersionDTO {
         changed = List.copyOf(changed);
+    }
+
+    public PracticeVersionDTO withStatus(PracticeVersionStatusDTO known) {
+        return new PracticeVersionDTO(
+                id,
+                number,
+                name,
+                definition,
+                reviewDigest,
+                createdAt,
+                createdBy,
+                changed,
+                reviewChanged,
+                sourceCommit,
+                packageChanges,
+                known);
     }
 }

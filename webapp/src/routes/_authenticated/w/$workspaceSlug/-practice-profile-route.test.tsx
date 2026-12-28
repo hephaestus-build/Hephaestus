@@ -301,6 +301,24 @@ describe("practice profile route", () => {
 		expect(practicePage).not.toHaveBeenCalled();
 	});
 
+	it("opens an unassigned practice directly from all practice groups", async () => {
+		server.use(
+			http.get(STANDINGS, () =>
+				HttpResponse.json([{ ...practice, groupSlug: null, groupName: null }]),
+			),
+		);
+		const { router } = await renderProfile();
+		fireEvent.click(
+			await screen.findByRole("link", { name: "See all practice groups" }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByText("Unassigned", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("No practices set up yet")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: practice.name }));
+		await waitFor(() =>
+			expect(stack(router)).toStrictEqual(["practice-groups:all", practiceEntry]),
+		);
+	});
+
 	it("opens the groups, a group, a practice and its observations, one history step for each level", async () => {
 		const olderId = "00000000-0000-4000-8000-00000000abcd";
 		const olderSummary = "The older observation waits for expansion";

@@ -18,10 +18,8 @@ public final class SyncJobHandle implements SyncExecutionHandle {
      * executor saturated). Runners deliberately call {@link #progress} far more often than this; the
      * throttle here is what makes that free, and is the reason the SPI tells runners not to self-throttle.
      *
-     * <p>Two seconds rather than five because the end-to-end budget stacks: this write, then the hub's
-     * 1s coalesce, then the client's 300ms debounce and refetch — ~3.6s worst case to a visible move,
-     * which is inside the band where a long-running job still reads as alive. Going sub-second buys
-     * nothing perceptually for a job measured in minutes and triples the DB and SSE traffic.
+     * <p>Two seconds rather than five because the delay adds to the web app's 5 s poll of a running sync.
+     * Going sub-second buys nothing perceptually for a job measured in minutes and multiplies the DB writes.
      */
     static final long MIN_WRITE_INTERVAL_SECONDS = 2;
 

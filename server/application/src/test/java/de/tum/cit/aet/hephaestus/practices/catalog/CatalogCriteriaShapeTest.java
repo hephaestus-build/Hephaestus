@@ -77,7 +77,6 @@ class CatalogCriteriaShapeTest extends BaseUnitTest {
         assertThat(Objects.requireNonNull(definition.guidance().guide()).markdown())
                 .contains("`DispatchQueue`")
                 .doesNotContain("delivery queue");
-        assertThat(definition.script()).contains("DispatchQueue").doesNotContain("delivery queue");
     }
 
     private static String sectionOf(String criteria, String heading) {

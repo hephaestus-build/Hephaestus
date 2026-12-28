@@ -18,7 +18,7 @@ export type BulkReviewer = { by: "HEPHAESTUS" | "NOBODY" } | { by: "PEOPLE"; rea
 /**
  * The definition with only its reviewer changed, sent with the current source contract, as the editor sends it. The
  * server keeps the pin of the current version while the sources stay the same. The definition keeps the review limits,
- * reads, script and scan, so choosing Hephaestus again restores how it was reviewed.
+ * reads and scan, so choosing Hephaestus again restores how it was reviewed.
  */
 export function withReviewer(
 	definition: PracticeDefinition,

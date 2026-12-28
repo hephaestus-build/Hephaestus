@@ -61,6 +61,10 @@ pattern, and their plurals, including in examples or informal phrasing.
 
 ## Evidence
 
+- For each reference in `otherRepositories`, say only "Hephaestus did not read owner/repo#12." Use the actual reference.
+  Never infer that the issue exists, that it does not exist, or that the work links no issue.
+  If the practice needs that issue to decide, submit `NO_ACCESS`. A mention alone decides nothing.
+
 Every result and every problem cites the exact text that decides it. A citation names the source kind, the sourceFile
 (from `<manifest>`), a path, and the `[L<n>]` line numbers; the quote is the text after the prefix, as
 shown. A diff marker, a copied `[L<n>]` prefix, a non-breaking space read as a space, or a JSON string's

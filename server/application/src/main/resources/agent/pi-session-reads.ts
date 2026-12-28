@@ -26,6 +26,7 @@ import {
 } from "./work/practice-scripts/lib/core/evidence-reader.ts";
 import { isJsonObject as isRecord } from "./work/practice-scripts/lib/core/json.ts";
 import { ReadRanges } from "./work/practice-scripts/lib/core/read-ranges.ts";
+import { recordFiles } from "./work/practice-scripts/lib/core/record-files.ts";
 
 import { checkoutMatches, type SearchClaim, type SearchProof } from "./pi-search-worker.ts";
 
@@ -107,16 +108,12 @@ export class SessionReads {
 		this.#lineCount = lineCount;
 		this.#tree = tree;
 		const byContent = new Map<string, Set<string>>();
-		const byPath = new Map<string, Set<string>>();
+		const records = recordFiles(texts);
 		for (const text of texts) {
-			for (const [index, key] of [
-				[byContent, `${text.source}:${text.sha256}`],
-				[byPath, `${text.source}:${text.path}`],
-			] as const) {
-				const paths = index.get(key) ?? new Set<string>();
-				paths.add(this.#key(text.stagedPath));
-				index.set(key, paths);
-			}
+			const key = `${text.source}:${text.sha256}`;
+			const paths = byContent.get(key) ?? new Set<string>();
+			paths.add(this.#key(text.stagedPath));
+			byContent.set(key, paths);
 		}
 		for (const text of texts) {
 			const key = this.#key(text.stagedPath);
@@ -124,14 +121,9 @@ export class SessionReads {
 			for (const copy of byContent.get(`${text.source}:${text.sha256}`) ?? []) {
 				copies.add(copy);
 			}
-			// Extracted strings add citation coordinates, not new source content.
-			const separator = text.path.indexOf("#/");
-			if (separator !== -1 && text.stagedPath.startsWith("context/citable-records/")) {
-				const parent = text.path.slice(0, separator);
-				copies.add(this.#key(parent));
-				for (const record of byPath.get(`${text.source}:${parent}`) ?? []) {
-					copies.add(record);
-				}
+			const record = records(text.source, text.path);
+			if (record !== undefined && record.recordPath !== text.stagedPath) {
+				copies.add(this.#key(record.recordPath));
 			}
 			this.#coveredBy.set(key, copies);
 		}
@@ -348,6 +340,11 @@ export class SessionReads {
 		return (
 			key === "" || above === "" || (!path.isAbsolute(above) && above.split(path.sep)[0] !== "..")
 		);
+	}
+
+	/** The files that this session got text of, relative to its root: from the brief, or from a read of its own. */
+	get files(): string[] {
+		return [...new Set([...this.#supplied, ...this.#opened])];
 	}
 
 	/**

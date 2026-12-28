@@ -8,7 +8,7 @@ import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
 import type { CatalogEntryStatus } from "./catalog-entry-state";
-import { catalogPracticeDefinition } from "./fixtures";
+import { catalogPracticeDefinition, handOffWorkflow } from "./fixtures";
 import { groupVersionFields, practiceVersionFields } from "./hephaestus-version-fields";
 import { HephaestusVersionPanel } from "./HephaestusVersionPanel";
 
@@ -94,14 +94,14 @@ export const UpdateChangesReviewRules = meta.story({
 	},
 });
 
-export const BuiltInScript = meta.story({
+export const StandardWorkflow = meta.story({
 	args: {
 		status: status({ state: "EDITED_HERE" }),
 		shipped: shippedPractice(),
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "View Hephaestus default" }));
-		await expect(await canvas.findByText("Built-in")).toBeVisible();
+		await expect(await canvas.findByText("Standard")).toBeVisible();
 		await expect(canvas.getByText("Not used in repository reviews")).toBeVisible();
 	},
 });
@@ -249,5 +249,23 @@ export const KeepByKeyboard = meta.story({
 			expect(canvas.getByRole("heading", { name: "Customized on this instance" })).toHaveFocus(),
 		);
 		await expect(canvas.queryByRole("button", { name: "Keep saved version" })).toBeNull();
+	},
+});
+
+export const ShippedWorkflow = meta.story({
+	args: {
+		status: status({ state: "EDITED_HERE" }),
+		shipped: practiceVersionFields(
+			catalogPracticeDefinition(),
+			"scm.pull_request",
+			mockPracticeDefinitionOptions,
+			handOffWorkflow,
+		),
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "View Hephaestus default" }));
+		await expect(
+			await canvas.findByText(/Issue handoff · Read the description → Check the issue link/u),
+		).toBeVisible();
 	},
 });

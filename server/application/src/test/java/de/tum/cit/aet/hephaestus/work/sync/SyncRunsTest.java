@@ -13,7 +13,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -36,7 +35,6 @@ class SyncRunsTest extends BaseUnitTest {
                 mock(SyncJobRepository.class),
                 mock(SyncConnections.class),
                 mock(SyncRequests.class),
-                mock(ApplicationEventPublisher.class),
                 mock(TransactionTemplate.class),
                 mock(AsyncTaskExecutor.class),
                 List.of(runner),

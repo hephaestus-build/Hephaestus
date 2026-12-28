@@ -2,11 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.List;
@@ -16,7 +17,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Publishes the method's one review slot; credentials and prices stay in runtime admission. */
+/**
+ * Publishes the one model that a review freezes, that of {@link PracticeModelPurpose#REVIEW_AGENT}. Credentials and
+ * prices stay in runtime admission.
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -28,7 +32,7 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings {
     @Override
     @Transactional(readOnly = true)
     public List<BoundModelSlot> models(long workspaceId, List<@Nullable Long> developerIds) {
-        if (developerIds.isEmpty()) return List.of(new BoundModelSlot("review", ModelKind.CHAT, null));
+        if (developerIds.isEmpty()) return List.of(slot(null));
         return slots(ReviewModelScope.of(null, developerIds).route(routing, workspaceId));
     }
 
@@ -50,8 +54,12 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings {
     }
 
     private List<BoundModelSlot> slots(Optional<ModelRoute> review) {
-        return List.of(new BoundModelSlot(
-                "review", ModelKind.CHAT, review.map(methods::freezeIfAvailable).orElse(null)));
+        return List.of(slot(review.map(methods::freezeIfAvailable).orElse(null)));
+    }
+
+    private static BoundModelSlot slot(@Nullable FrozenModel model) {
+        var purpose = PracticeModelPurpose.REVIEW_AGENT;
+        return new BoundModelSlot(purpose.slot(), purpose.kind(), model);
     }
 
     @Override

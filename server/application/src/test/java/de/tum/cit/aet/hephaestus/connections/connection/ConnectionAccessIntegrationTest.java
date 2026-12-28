@@ -78,7 +78,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(CONNECTION + "/sync/jobs"),
             write(HttpMethod.POST, CONNECTION + "/sync/jobs", "{\"type\": \"RECONCILIATION\"}"),
             write(HttpMethod.PATCH, CONNECTION + "/sync/jobs/{jobId}", "{\"cancelRequested\": true}"),
-            read(WORKSPACE + "/sync/events"),
             read(CONNECTION + "/provider-resource-cleanup"),
             read(WORKSPACE + "/failed-events"),
             write(HttpMethod.POST, WORKSPACE + "/failed-events/{id}/replays", null),
@@ -281,7 +280,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldAdmitAWorkspaceAdminToEveryOperationOfTheWorkspace() {
         // These need no connection. Most others answer 404 or a conflict, because the workspace has none.
-        assertThat(List.of("/connections", "/connections/catalog", "/failed-events", "/sync/events"))
+        assertThat(List.of("/connections", "/connections/catalog", "/failed-events"))
                 .allSatisfy(path -> assertThat(status(bearer(workspaceAdminToken), read(WORKSPACE + path)))
                         .isEqualTo(200));
         assertAdmitted(workspaceAdminToken, WORKSPACE_ADMIN);
@@ -353,7 +352,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .bodyValue(body)
                         .exchange();
         var answer = response.returnResult(DataBuffer.class);
-        // The event stream of an admitted caller does not end, so no body is read to its end.
+        // Only the status counts, so the body is released unread.
         answer.getResponseBody().subscribe(DataBufferUtils.releaseConsumer()).dispose();
         return answer.getStatus().value();
     }

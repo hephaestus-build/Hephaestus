@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
@@ -139,11 +141,11 @@ class AttemptCallGuardTest extends BaseUnitTest {
     void shouldStopWaitingForTheAttemptsPreviousCallAtTheWorkDeadlineWithoutTakingItsLease() throws Exception {
         byte[] body = "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8);
         var executor = Executors.newSingleThreadExecutor();
-        try (var held = guard.acquire(route(), body).orElseThrow()) {
+        try (var held = acquire(route(), body).orElseThrow()) {
             assertThat(held).isNotNull();
             // The waiting call runs on a thread of its own, as a call that reached another replica would.
             Future<?> waiting =
-                    executor.submit(() -> guard.acquire(route(Instant.now().plusSeconds(1)), body));
+                    executor.submit(() -> acquire(route(Instant.now().plusSeconds(1)), body));
 
             assertThatThrownBy(() -> waiting.get(10, TimeUnit.SECONDS))
                     .hasCauseInstanceOf(ResponseStatusException.class)
@@ -161,7 +163,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
         var next = Executors.newSingleThreadExecutor();
         try {
             assertThat(next.submit(() -> {
-                                try (var lease = guard.acquire(route(), body).orElseThrow()) {
+                                try (var lease = acquire(route(), body).orElseThrow()) {
                                     return lease != null;
                                 }
                             })
@@ -176,13 +178,13 @@ class AttemptCallGuardTest extends BaseUnitTest {
     void shouldRefuseAWaitingCallThatIsInterruptedAndKeepItsInterrupt() throws Exception {
         byte[] body = "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8);
         var executor = Executors.newSingleThreadExecutor();
-        try (var held = guard.acquire(route(), body).orElseThrow()) {
+        try (var held = acquire(route(), body).orElseThrow()) {
             assertThat(held).isNotNull();
             var interrupted = new CompletableFuture<Boolean>();
             Future<?> waiting = executor.submit(() -> {
                 Thread.currentThread().interrupt();
                 try {
-                    guard.acquire(route(), body);
+                    acquire(route(), body);
                     interrupted.complete(false);
                 } catch (ResponseStatusException refusal) {
                     interrupted.complete(refusal.getStatusCode() == HttpStatus.FORBIDDEN
@@ -265,8 +267,13 @@ class AttemptCallGuardTest extends BaseUnitTest {
                 .thenAnswer(invocation -> new AttemptWork(calls, inputTokens, outputTokens));
     }
 
+    /** A call that names no practice. */
+    private Optional<AttemptCallLimits.Hold> acquire(ProxyRouting route, byte[] body) {
+        return guard.acquire(route, body, null);
+    }
+
     private void refused(String json) {
-        assertThatThrownBy(() -> guard.acquire(route(), json.getBytes(StandardCharsets.UTF_8)))
+        assertThatThrownBy(() -> acquire(route(), json.getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.PAYMENT_REQUIRED));
@@ -274,11 +281,11 @@ class AttemptCallGuardTest extends BaseUnitTest {
 
     @Test
     void permitsBoundedTextAndReleasesItsLease() {
-        try (var lease = guard.acquire(route(), "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8))
+        try (var lease = acquire(route(), "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8))
                 .orElseThrow()) {
             assertThat(lease).isNotNull();
         }
-        try (var lease = guard.acquire(route(), "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8))
+        try (var lease = acquire(route(), "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8))
                 .orElseThrow()) {
             assertThat(lease).isNotNull();
         }
@@ -289,7 +296,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
     void permitsTheNextCallWithinTheCapWhenEarlierCallsCountAtTheirUpperBound() {
         byte[] body = "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8);
         when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewSpend(new BigDecimal("0.999000"), true));
-        try (var lease = guard.acquire(route(), body).orElseThrow()) {
+        try (var lease = acquire(route(), body).orElseThrow()) {
             assertThat(lease).isNotNull();
         }
 
@@ -317,7 +324,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
         refused("{\"max_tokens\":10}");
 
         calls = 35;
-        assertThat(guard.acquire(route(), "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8)))
+        assertThat(acquire(route(), "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8)))
                 .isPresent()
                 .get()
                 .satisfies(AttemptCallLimits.Hold::close);
@@ -329,7 +336,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
         byte[] body = "{\"max_tokens\":16384}".getBytes(StandardCharsets.UTF_8);
         // 20 bytes and 100 output tokens at $1 per 1M: 0.000120.
         when(budget.spent(1, job.getReviewId())).thenReturn(new ReviewSpend(new BigDecimal("0.999880"), true));
-        try (var lease = guard.acquire(route(), body).orElseThrow()) {
+        try (var lease = acquire(route(), body).orElseThrow()) {
             assertThat(lease).isNotNull();
         }
 
@@ -371,8 +378,70 @@ class AttemptCallGuardTest extends BaseUnitTest {
                         scan.origin(),
                         scan.rolloutRevision(),
                         scan.practices(),
+                        scan.invocations(),
                         scan.eventId(),
                         scan.evidenceExpiresAt())));
+    }
+
+    @Test
+    void shouldRefuseOnlyTheCallThatNamesAPracticeWithoutAModel() {
+        byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+        var practice = scan.practices().getFirst();
+        ordinaryReview();
+        assertThat(guard.acquire(route(), body, practice.practiceId()))
+                .as("its method has the review model")
+                .containsSame(AttemptCallLimits.Hold.NONE);
+
+        practices(withoutModel(practice, practice.practiceId()));
+        ordinaryReview();
+
+        assertThatThrownBy(() -> guard.acquire(route(), body, practice.practiceId()))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
+                    assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(failure.getReason()).isEqualTo(AttemptCallGuard.PRACTICE_WITHOUT_MODEL);
+                });
+        // The composer names no practice, and a name that the review does not have refuses nothing.
+        assertThat(acquire(route(), body)).containsSame(AttemptCallLimits.Hold.NONE);
+        assertThat(guard.acquire(route(), body, practice.practiceId() + 1)).containsSame(AttemptCallLimits.Hold.NONE);
+    }
+
+    @Test
+    void shouldBoundAScanCallByThePinnedModelWhenItsFirstPracticeHasNone() {
+        var practice = scan.practices().getFirst();
+        var first = withoutModel(practice, practice.practiceId() - 1);
+        practices(first, practice);
+        when(reviews.find(1, job.getReviewId())).thenReturn(Optional.of(scan));
+        var assigned = job.getInput().assignments().getFirst();
+        job.setInput(new ReviewJobInput(
+                assigned.itemId(),
+                List.of(new ReviewAssignmentId(assigned.reviewId(), first.practiceId(), assigned.itemId()), assigned)));
+
+        assertThat(acquire(route(), "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8)))
+                .get()
+                .satisfies(AttemptCallLimits.Hold::close);
+        verify(budget).callCap(1);
+    }
+
+    private static PinnedPractice withoutModel(PinnedPractice practice, long id) {
+        return new PinnedPractice(
+                id,
+                practice.practiceVersionId(),
+                practice.definition(),
+                practice.reviewDigest(),
+                new ReviewMethod(1, "b".repeat(64), List.of()),
+                practice.level());
+    }
+
+    private void practices(PinnedPractice... practices) {
+        scan = new ReviewSnapshot(
+                scan.id(),
+                scan.workspaceId(),
+                scan.item(),
+                scan.kind(),
+                scan.version(),
+                scan.origin(),
+                scan.rolloutRevision(),
+                List.of(practices));
     }
 
     private long loopCalls() {
@@ -388,7 +457,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
     }
 
     private void refusedForWork(ProxyRouting route) {
-        assertThatThrownBy(() -> guard.acquire(route, "{}".getBytes(StandardCharsets.UTF_8)))
+        assertThatThrownBy(() -> acquire(route, "{}".getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
                     assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
                     assertThat(failure.getReason()).isEqualTo(AttemptCallGuard.ATTEMPT_WORK_SPENT);
@@ -402,8 +471,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
         outputTokens = ReviewCallFixtures.WORK_MARGIN * loopOutputTokens() - 1;
         inputTokens = ReviewCallFixtures.WORK_MARGIN * loopInputTokens() - 1;
 
-        assertThat(guard.acquire(route(), "{}".getBytes(StandardCharsets.UTF_8)))
-                .containsSame(AttemptCallLimits.Hold.NONE);
+        assertThat(acquire(route(), "{}".getBytes(StandardCharsets.UTF_8))).containsSame(AttemptCallLimits.Hold.NONE);
     }
 
     @Test
@@ -425,8 +493,10 @@ class AttemptCallGuardTest extends BaseUnitTest {
     void shouldCountOneBudgetForEachPracticeOfATeamsWork() {
         ordinaryReview(new ItemRef(1, 7, new ItemKind("team.board"), 9L, null, null));
         calls = ReviewCallFixtures.WORK_MARGIN * loopCalls() - 1;
-        assertThat(guard.acquire(route(), "{}".getBytes(StandardCharsets.UTF_8)))
-                .containsSame(AttemptCallLimits.Hold.NONE);
+        outputTokens = ReviewCallFixtures.WORK_MARGIN * loopOutputTokens() - 1;
+        inputTokens = ReviewCallFixtures.WORK_MARGIN * loopInputTokens() - 1;
+
+        assertThat(acquire(route(), "{}".getBytes(StandardCharsets.UTF_8))).containsSame(AttemptCallLimits.Hold.NONE);
 
         calls++;
         refusedForWork(route());
@@ -457,7 +527,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
     }
 
     private void mentorRefused(HttpStatus status) {
-        assertThatThrownBy(() -> guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+        assertThatThrownBy(() -> acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(status));
@@ -472,7 +542,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
         ordinaryReview();
         mentorAnswers(1L, MentorCallFixtures.TEAM_CALLS_PER_EPOCH - 1);
 
-        assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+        assertThat(acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .containsSame(AttemptCallLimits.Hold.NONE);
         verify(jobs, never()).findCall(any(), anyLong());
     }
@@ -496,7 +566,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
     @Test
     void shouldLeaveALapsedMentorAttemptToTheRefusalThatNamesIt() {
         when(mentorCalls.source(MENTOR_ATTEMPT, 2)).thenReturn(Optional.empty());
-        assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+        assertThat(acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .containsSame(AttemptCallLimits.Hold.NONE);
         verify(jobs, never()).findCall(any(), anyLong());
     }
@@ -507,7 +577,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
         ordinaryReview();
         int bound = MentorCallFixtures.WORK_MARGIN * MentorCallFixtures.TEAM_CALLS_PER_EPOCH;
         mentorAnswers(1L, bound - 1);
-        assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+        assertThat(acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .containsSame(AttemptCallLimits.Hold.NONE);
 
         mentorAnswers(1L, bound);

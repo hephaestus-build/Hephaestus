@@ -396,6 +396,7 @@ public class ScanReportService implements ScanReferenceErasure {
 
     public static ReviewMethodDTO method(ReviewMethod method) {
         return new ReviewMethodDTO(
+                method.engineBuild(),
                 method.epoch(),
                 method.modelDigest(),
                 method.models().stream()

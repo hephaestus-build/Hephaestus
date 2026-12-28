@@ -127,7 +127,11 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
         var sources = new HashSet<>(ScmDiscussionSource.PULL_REQUEST);
         sources.add(PullRequestContentSource.DIFF);
         return new ItemEvidence(
-                "contracts/items/scm/pull_request.schema.json", PullRequestContentSource.CORE, sources, ORDINARY_GAPS);
+                "contracts/items/scm/pull_request.schema.json",
+                PullRequestContentSource.CORE,
+                sources,
+                Set.of(LinkedWorkItemContentSource.KIND),
+                ORDINARY_GAPS);
     }
 
     @Override

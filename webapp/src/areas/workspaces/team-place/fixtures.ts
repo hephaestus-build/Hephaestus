@@ -85,3 +85,17 @@ export const UNAVAILABLE_REVIEW_THREAD: TeamThreadData = {
 	contentState: "UNAVAILABLE",
 	sealedAt: minutesBefore(110),
 };
+
+export const RUNNING_REVIEW_THREAD = {
+	reviewId: "9e000000-0000-4000-8000-000000000003",
+	versionNumber: 3,
+	contentState: "OPEN",
+	createdAt: minutesBefore(1),
+	itemTitle: "Journey map",
+	status: "RUNNING",
+	live: {
+		status: "RUNNING",
+		stopping: false,
+		practices: [{ name: "Name the people the journey serves", slug: "people", status: "RUNNING" }],
+	},
+} satisfies TeamThreadData;

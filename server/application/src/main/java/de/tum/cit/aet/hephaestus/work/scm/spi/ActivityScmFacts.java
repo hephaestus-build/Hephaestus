@@ -22,5 +22,8 @@ public interface ActivityScmFacts {
     /** A member of the workspace by login, including one hidden from workspace activity. */
     Optional<User> member(long workspaceId, String login, long providerId);
 
+    /** The verified workspace actor and their mirrored team memberships. */
+    Optional<User> userWithTeams(long userId);
+
     List<Team> organizationTeams(long organizationId);
 }

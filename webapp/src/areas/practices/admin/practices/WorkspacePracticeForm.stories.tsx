@@ -14,7 +14,7 @@ import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/f
 import { definitionOf, mockPracticeOf } from "@/mocks/fixtures/practice";
 
 import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
-import { mockGroups, mockScriptedPractice, practiceScript } from "./fixtures";
+import { mockGroups, mockScriptedPractice } from "./fixtures";
 import { GUARDED_LEVEL_KINDS } from "./practice-search";
 import { WorkspacePracticeForm } from "./WorkspacePracticeForm";
 import { WorkspacePracticeFormLevel } from "./WorkspacePracticeFormLevel";
@@ -96,6 +96,7 @@ export const Edit = meta.story({
 	args: { mode: "edit", initialData: mockScriptedPractice, onSubmit: editSubmit },
 	play: async () => {
 		await settledDrawerPanel();
+		await expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
 		await expect(screen.getByText(/the change becomes version 2/u)).toBeVisible();
 		await expect(
 			screen.getByRole("link", { name: "See review outcomes" }).getAttribute("href"),
@@ -131,7 +132,6 @@ export const EditAtDesktop = meta.story({
 			slug: "keep-the-change-reviewable",
 			definition: definitionOf({
 				criteria: SHIPPED_CRITERIA,
-				script: `${practiceScript()}\n// ${"A long comment line that a code editor must scroll rather than widen the panel for. ".repeat(4)}`,
 			}),
 		}),
 	},

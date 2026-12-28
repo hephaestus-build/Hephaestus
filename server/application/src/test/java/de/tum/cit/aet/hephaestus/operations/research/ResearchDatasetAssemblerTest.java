@@ -346,9 +346,11 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         new ResearchPractice(11L, "small-pull-requests"),
                                         new ResearchPractice(12L, "private-custom")),
                                 List.of(
-                                        new ResearchVersion(31L, 11L, BUNDLED_DIGEST),
-                                        new ResearchVersion(32L, 12L, CUSTOM_DIGEST)),
-                                Map.of("small-pull-requests", new ShippedDefinition(BUNDLED_DIGEST, PUBLIC_CRITERIA))))
+                                        new ResearchVersion(31L, 11L, BUNDLED_DIGEST, null),
+                                        new ResearchVersion(32L, 12L, CUSTOM_DIGEST, null)),
+                                Map.of(
+                                        "small-pull-requests",
+                                        new ShippedDefinition(BUNDLED_DIGEST, PUBLIC_CRITERIA, null))))
                         .withFeedback(List.of(
                                 new FeedbackRow(
                                         complete, review, 21L, PARTICIPANT, "ON_WORK", "DELIVERED", null, AT, AT, null),
@@ -394,6 +396,41 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         .withDecisions(List.of(
                                 new DecisionRow(complete, "WITHDRAW", AT), new DecisionRow(complete, "RESTORE", AT)))
                         .withResponses(responses));
+    }
+
+    @Test
+    void shouldNotTakeAVersionWithAPackageForTheShippedPractice() {
+        var bundle = new BundleMatch(
+                List.of(),
+                List.of(),
+                Map.of("small-pull-requests", new ShippedDefinition(BUNDLED_DIGEST, "Criteria", null)));
+        assertThat(bundle.sameCriteria(new ResearchVersion(31L, 11L, BUNDLED_DIGEST, null), "small-pull-requests"))
+                .isTrue();
+        assertThat(bundle.sameCriteria(
+                        new ResearchVersion(31L, 11L, BUNDLED_DIGEST, new BundleMatch.Workflow("small", "files")),
+                        "small-pull-requests"))
+                .isFalse();
+    }
+
+    @Test
+    void shouldMatchTheSameFilesAndPracticeKeyOnly() {
+        var shipped = new BundleMatch.Workflow("small", "files");
+        var bundle = new BundleMatch(
+                List.of(), List.of(), Map.of("small", new ShippedDefinition(BUNDLED_DIGEST, "Criteria", shipped)));
+        assertThat(bundle.sameCriteria(
+                        new ResearchVersion(31L, 11L, BUNDLED_DIGEST, new BundleMatch.Workflow("small", "files")),
+                        "small"))
+                .isTrue();
+        assertThat(bundle.sameCriteria(
+                        new ResearchVersion(31L, 11L, BUNDLED_DIGEST, new BundleMatch.Workflow("small", "changed")),
+                        "small"))
+                .isFalse();
+        assertThat(bundle.sameCriteria(
+                        new ResearchVersion(31L, 11L, BUNDLED_DIGEST, new BundleMatch.Workflow("another", "files")),
+                        "small"))
+                .isFalse();
+        assertThat(bundle.sameCriteria(new ResearchVersion(31L, 11L, BUNDLED_DIGEST, null), "small"))
+                .isFalse();
     }
 
     private static ResearchDatasetAssembler.Assembled assemble(ResearchPseudonyms keys, ResearchSnapshot snapshot) {
@@ -605,7 +642,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                 current.rows().bundle().versions(),
                                 Map.of(
                                         "small-pull-requests",
-                                        new ShippedDefinition("v6:" + "d".repeat(64), PUBLIC_CRITERIA)))));
+                                        new ShippedDefinition("v6:" + "d".repeat(64), PUBLIC_CRITERIA, null)))));
         var drifted = ResearchDatasetAssembler.assemble(
                 olderBundle,
                 UUID.randomUUID(),

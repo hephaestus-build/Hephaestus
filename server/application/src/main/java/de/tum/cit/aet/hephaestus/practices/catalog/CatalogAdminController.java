@@ -8,15 +8,16 @@ import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import de.tum.cit.aet.hephaestus.practices.catalog.dto.AcceptPracticeReleaseRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.AcceptCatalogPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupInputDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupUpdateDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogOfferPreviewDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeInputDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeReleaseDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeUpdateDTO;
-import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.SetCatalogStatusRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.MovePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.ReorderRequestDTO;
@@ -86,6 +87,17 @@ public class CatalogAdminController {
                 .body(catalog.practiceView(customization.createPractice(input)));
     }
 
+    @PostMapping("/practices/{slug}/preview")
+    @AuditExempt(reason = "A preview saves no changes.")
+    @Operation(operationId = "previewCatalogPracticeUpdate")
+    public ResponseEntity<CatalogOfferPreviewDTO> preview(
+            @PathVariable String slug, @RequestBody @Valid CatalogPracticeUpdateDTO input) {
+        var preview = customization.preview(slug, input);
+        return ResponseEntity.ok()
+                .eTag(EntityTagPrecondition.format(preview.etag()))
+                .body(preview);
+    }
+
     @PutMapping("/practices/{slug}")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "CATALOG_PRACTICE")
     @Operation(operationId = "updateCatalogPractice")
@@ -117,7 +129,7 @@ public class CatalogAdminController {
 
     @GetMapping("/practices/{slug}/release")
     @Operation(operationId = "getCatalogPracticeRelease")
-    public PracticeReleaseProposalDTO release(@PathVariable String slug) {
+    public CatalogPracticeReleaseDTO release(@PathVariable String slug) {
         return catalog.proposal(slug);
     }
 
@@ -126,9 +138,10 @@ public class CatalogAdminController {
     @Operation(operationId = "acceptCatalogPracticeRelease")
     public CatalogPracticeDTO accept(
             @PathVariable String slug,
-            @RequestBody @Valid AcceptPracticeReleaseRequestDTO input,
+            @RequestBody @Valid AcceptCatalogPracticeReleaseRequestDTO input,
             @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch) {
-        return catalog.practiceView(customization.applyRelease(slug, input.choices(), precondition(ifMatch)));
+        return catalog.practiceView(
+                customization.applyRelease(slug, input.choices(), input.workflowChoice(), precondition(ifMatch)));
     }
 
     @PatchMapping("/practices/{slug}/status")

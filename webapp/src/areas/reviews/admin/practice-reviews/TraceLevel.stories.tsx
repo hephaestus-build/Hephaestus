@@ -258,6 +258,7 @@ const scanManyJobs = lineageStateCase("scan-many-jobs");
 const retriedScan = scanManyJobs.review && {
 	...scanManyJobs.review,
 	runtime: {
+		firstStartedAt: null,
 		jobs: (scanManyJobs.review.runtime?.jobs ?? []).map((job, index) =>
 			index === 0 ? { ...job, attempt: 1 } : job,
 		),
@@ -334,6 +335,20 @@ export const Empty = meta.story({
 		panel.getByText("No trace listed");
 		panel.getByText(/Personal reviews stay off this trace/u);
 		await expect(panel.queryByText(/nothing was recorded/iu)).toBeNull();
+	},
+});
+
+/** The connection is gone. The trace stays, and one note says that it is not current. */
+export const RefreshFailed = meta.story({
+	args: {
+		refreshFailure: { error: new TypeError("Failed to fetch"), pending: false, onRetry: fn() },
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(
+			panel.getByText("We could not refresh this trace. It shows the last known state."),
+		).toBeVisible();
+		await expect(panel.getByRole("group", { name: "How this came about" })).toBeVisible();
 	},
 });
 

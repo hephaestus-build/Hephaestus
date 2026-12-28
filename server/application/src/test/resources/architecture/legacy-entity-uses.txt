@@ -9,7 +9,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService 
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x20
 de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
 de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.practices.practice.Practice -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
 de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
 de.tum.cit.aet.hephaestus.practices.version.PracticeVersion -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1

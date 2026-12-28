@@ -1,21 +1,26 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { acceptPracticeRelease, declinePracticeRelease } from "@/api/sdk.gen";
-import type { ReleaseDecision } from "@/areas/practices/admin/practices/PracticeReleaseReview";
-import { toast } from "@/lib/toast";
-
+import { useState } from "react";
+import { listPracticeReleasesOptions } from "@/api/@tanstack/react-query.gen";
 import {
-	getPracticeQueryKey,
-	listPracticeReleasesOptions,
-	listPracticeReleasesQueryKey,
-	listPracticesQueryKey,
-	listPracticeVersionsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+	acceptPracticeRelease,
+	declinePracticeRelease,
+	previewPracticeRelease,
+} from "@/api/sdk.gen";
+import type {
+	AcceptPracticeReleaseRequest,
+	PracticeReleaseProposal,
+	PreviewPracticeReleaseRequest,
+} from "@/api/types.gen";
 import { WorkspaceCatalogUpdatesPage } from "@/areas/practices/admin/practices/WorkspaceCatalogUpdatesPage";
-import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
+import type { WorkspaceReleaseActions } from "@/areas/practices/admin/practices/WorkspaceReleaseDecision";
+import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { useRefreshPractices } from "./-refresh-practices";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/releases")({
 	remountDeps: ({ params }) => params.workspaceSlug,
@@ -23,58 +28,144 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 	component: CatalogUpdatesRoute,
 });
 
+type Decision = { proposal: PracticeReleaseProposal } & (
+	| { action: "accept"; previewTag: string; body: AcceptPracticeReleaseRequest }
+	| { action: "decline" }
+);
+
 function CatalogUpdatesRoute() {
 	const { workspaceSlug } = Route.useParams();
-	const queryClient = useQueryClient();
-	const query = useQuery(listPracticeReleasesOptions({ path: { workspaceSlug } }));
-	const refresh = async (practiceSlug: string) => {
-		const path = { workspaceSlug, practiceSlug };
-		await Promise.all([
-			queryClient.invalidateQueries({ queryKey: getPracticeQueryKey({ path }) }),
-			queryClient.invalidateQueries({ queryKey: listPracticeVersionsQueryKey({ path }) }),
-			queryClient.invalidateQueries({
-				queryKey: listPracticeReleasesQueryKey({ path: { workspaceSlug } }),
-			}),
-			queryClient.invalidateQueries({
-				queryKey: listPracticesQueryKey({ path: { workspaceSlug } }),
-			}),
-		]);
+	const [revision, bump] = useState(0);
+	const [includeDeclined, showAgain] = useState(false);
+	const options = listPracticeReleasesOptions({
+		path: { workspaceSlug },
+		query: { includeDeclined },
+	});
+	const query = useQuery(options);
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const refresh = useRefreshPractices(workspaceSlug);
+	const scope = practiceCatalogStructureScope(workspaceSlug);
+	const read = useMutation({
+		gcTime: 0,
+		mutationFn: async ({
+			slug,
+			body,
+		}: {
+			slug: string;
+			body: PreviewPracticeReleaseRequest;
+			key: string;
+		}) => {
+			const { data } = await previewPracticeRelease({
+				path: { workspaceSlug, slug },
+				body,
+				throwOnError: true,
+			});
+			return data;
+		},
+	});
+	const reload = async () => {
+		read.reset();
+		await refresh();
+		bump((n) => n + 1);
 	};
-	const decision = useMutation({
-		mutationFn: async (change: ReleaseDecision) => {
-			const path = { workspaceSlug, slug: change.practiceSlug };
-			const headers = { "If-Match": `"${change.etag}"` };
+	const refreshIfChanged = async (error: unknown) => {
+		const status = problemStatusOf(error);
+		if (status === 412 || status === 409) {
+			await reload();
+		}
+	};
+	const decide = useMutation({
+		scope,
+		mutationFn: async (change: Decision) => {
+			const { practiceSlug, etag } = change.proposal;
+			const path = { workspaceSlug, slug: practiceSlug };
 			if (change.action === "accept") {
 				await acceptPracticeRelease({
 					path,
-					headers,
-					body: { choices: change.choices },
+					headers: { "If-Match": `"${change.previewTag}"` },
+					body: change.body,
 					throwOnError: true,
 				});
 			} else {
-				await declinePracticeRelease({ path, headers, throwOnError: true });
+				await declinePracticeRelease({
+					path,
+					query: { expectedVersionId: change.proposal.currentVersionId },
+					headers: { "If-Match": `"${etag}"` },
+					throwOnError: true,
+				});
 			}
 		},
-		onSuccess: async (_data, { action, practiceSlug }) => {
-			await Promise.all([
-				refresh(practiceSlug),
-				action === "accept" && refreshPracticeGuidance(queryClient, workspaceSlug, practiceSlug),
-			]);
+		onSuccess: async (_data, { action }) => {
+			await refresh();
 			toast.success(action === "accept" ? "Practice update accepted" : "Practice update declined");
 		},
-		onError: (error, { action, practiceSlug }) => {
-			if (problemStatusOf(error) === 412) {
-				void refresh(practiceSlug);
-			}
+		onError: async (error, { action }) => {
+			await refreshIfChanged(error);
 			toast.error(`We could not ${action} the update`, { description: problemDetailOf(error) });
 		},
 	});
+	let preview: WorkspaceReleaseActions["preview"];
+	if (!read.isIdle) {
+		const request = read.variables;
+		preview = { key: request.key, state: { status: "loading" } };
+		if (read.isSuccess) {
+			const offer = query.data?.find((item) => item.practiceSlug === request.slug);
+			const proposal = read.data;
+			if (
+				offer &&
+				(proposal.offeredDigest !== offer.offeredDigest ||
+					proposal.currentVersionId !== offer.currentVersionId)
+			) {
+				preview.state = {
+					status: "error",
+					error: "The practice or catalog update changed. Review the latest version.",
+					pending: query.isFetching,
+					onRetry: () => {
+						void reload();
+					},
+				};
+			} else {
+				preview.state = { status: "ready", proposal };
+			}
+		}
+		if (read.isError) {
+			const status = problemStatusOf(read.error);
+			preview.state = {
+				status: "error",
+				error: read.error,
+				pending: query.isFetching,
+				onRetry: () => {
+					if (status === 412 || status === 409) {
+						void reload();
+					} else {
+						read.mutate(request);
+					}
+				},
+			};
+		}
+	}
+	const pending = decide.isPending
+		? {
+				action: decide.variables.action,
+				practiceSlug: decide.variables.proposal.practiceSlug,
+				etag: decide.variables.proposal.etag,
+			}
+		: null;
 	return (
 		<WorkspaceCatalogUpdatesPage
 			workspaceSlug={workspaceSlug}
 			state={panelState(query, (proposals) => ({ status: "ready" as const, proposals }))}
-			pending={decision.isPending ? decision.variables : null}
-			onDecide={decision.mutate}
+			pending={pending}
+			includeDeclined={includeDeclined}
+			onShowAgain={showAgain}
+			decision={{
+				revision,
+				preview,
+				onPreview: (key, slug, body) => read.mutate({ key, slug, body }),
+				onAccept: (proposal, { etag }, body) =>
+					decide.mutate({ action: "accept", proposal, previewTag: etag, body }),
+			}}
+			onDecline={(proposal) => decide.mutate({ action: "decline", proposal })}
 		/>
 	);
 }

@@ -2,7 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { ReviewDetail } from "@/api/types.gen";
 
-import { reviewDetailCompleted, reviewTraceOf } from "./fixtures";
+import { personalReview, reviewDetailCompleted, reviewTraceOf } from "./fixtures";
 import { reviewHistory, reviewNow } from "./ReviewLevel";
 
 const ASKED = new Date("2026-07-28T09:00:00Z");
@@ -19,6 +19,7 @@ const reviewAt = (startedMinutes: number): ReviewDetail => ({
 	completedAt: after(60),
 	startedBy: { ...startedBy, occurredAt: after(-2) },
 	runtime: {
+		firstStartedAt: null,
 		jobs: [{ ...job, attempt: 0, startedAt: after(startedMinutes), completedAt: after(60) }],
 	},
 });
@@ -86,14 +87,21 @@ describe("the history of a review", () => {
 			...reviewAt(5),
 			status: "QUEUED",
 			completedAt: null,
-			runtime: { jobs: [{ ...job, status: "QUEUED", startedAt: null, completedAt: null }] },
+			runtime: {
+				firstStartedAt: null,
+				jobs: [{ ...job, status: "QUEUED", startedAt: null, completedAt: null }],
+			},
 		};
 		expect(reviewNow(queued, after(12))).toBe("It has waited 12 min in the queue so far.");
 		expect(reviewNow(queued, after(45))).toBe(
 			"It has waited 45 min in the queue so far, a long wait.",
 		);
 		expect(reviewNow({ ...queued, contentState: "HIDDEN" }, after(45))).toBeUndefined();
-		const retry = { ...queued, runtime: { jobs: [{ ...job, attempt: 1, startedAt: null }] } };
+		const retry = {
+			...queued,
+			runtime: { firstStartedAt: null, jobs: [{ ...job, attempt: 1, startedAt: null }] },
+		};
 		expect(reviewNow(retry, after(45))).toBeUndefined();
+		expect(reviewNow(personalReview(queued), after(45))).toBeUndefined();
 	});
 });

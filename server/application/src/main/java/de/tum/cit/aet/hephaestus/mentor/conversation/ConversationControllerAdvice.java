@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentProblems;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurns;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationRoute;

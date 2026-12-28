@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -58,17 +59,31 @@ public record FrozenScanReport(
 
     /**
      * How this report's scan differs from {@code baseline}, the report of the review that {@link #baselineScanId}
-     * names (ADR 0167 decision 6). The setup changed when the practices differ, or when a practice's selector, meaning
-     * key or method differs, as {@code ProblemComparison.comparability} recorded it for each practice at the
-     * freeze.
+     * names (ADR 0167 decision 6). The setup changed when the practices differ, when a practice's selector, meaning
+     * key or method differs, as {@code ProblemComparison.comparability} recorded it for each practice at the freeze, or
+     * when its check was corrected: another version with another review digest. A corrected check with the same meaning
+     * still compares its problems.
      */
     public ReviewChangeDTO changeSince(UUID baselineId, boolean sameVersion, FrozenScanReport baseline) {
+        var earlier = baseline.practices.stream()
+                .collect(Collectors.toUnmodifiableMap(ScanPracticeReportDTO::practiceId, Function.identity()));
         boolean sameSetup = practiceIds().equals(baseline.practiceIds())
-                && practices.stream().noneMatch(p -> STANDARD_CHANGES.contains(p.comparison()));
+                && practices.stream()
+                        .noneMatch(p -> STANDARD_CHANGES.contains(p.comparison())
+                                || corrected(Objects.requireNonNull(earlier.get(p.practiceId())), p));
         return new ReviewChangeDTO(
                 baselineId,
                 sameVersion ? ReviewDifference.SAME : ReviewDifference.CHANGED,
                 sameSetup ? ReviewDifference.SAME : ReviewDifference.CHANGED);
+    }
+
+    /**
+     * One version keeps its check, also when an upgrade gave it another form of the digest. The report of a practice
+     * with questions can hold the older form. Then a later version with the same check reads as corrected too.
+     */
+    private static boolean corrected(ScanPracticeReportDTO before, ScanPracticeReportDTO after) {
+        return !before.practiceVersionId().equals(after.practiceVersionId())
+                && !before.reviewDigest().equals(after.reviewDigest());
     }
 
     private Set<String> practiceIds() {

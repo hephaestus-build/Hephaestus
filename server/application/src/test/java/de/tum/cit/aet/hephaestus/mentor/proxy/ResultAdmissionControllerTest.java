@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.JobTokens;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
@@ -53,8 +52,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 mock(CompositionAdmissions.class),
                 mock(AttemptCaptureFailures.class),
                 mock(AttemptServerErrors.class),
-                mock(AgentRunAuthority.class),
-                mock(ResultCorrections.class));
+                mock(AgentRunAuthority.class));
         var request = new SealResultsRequestDTO(3, UUID.randomUUID(), UUID.randomUUID(), 0);
         assertThatThrownBy(
                         () -> controller.admitResults(request, new TestingAuthenticationToken("mentor", "credential")))
@@ -86,11 +84,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 .when(authority)
                 .require(new AgentRunFence(LEASE, 1L, 1), AuthorityBoundary.CONTEXT_READ);
         var controller = new ResultAdmissionController(
-                answers,
-                mock(AttemptCaptureFailures.class),
-                mock(AttemptServerErrors.class),
-                authority,
-                mock(ResultCorrections.class));
+                answers, mock(AttemptCaptureFailures.class), mock(AttemptServerErrors.class), authority);
 
         assertThatThrownBy(() -> controller.admitResults(
                         new SealResultsRequestDTO(3, UUID.randomUUID(), id, 0), JobTokens.signedIn(jwt)))
@@ -111,8 +105,8 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 .doThrow(new AuthorityRefusedException(refusal))
                 .when(authority)
                 .require(new AgentRunFence(LEASE, 1L, 1), AuthorityBoundary.CONTEXT_READ);
-        var controller = new ResultAdmissionController(
-                answers, mock(AttemptCaptureFailures.class), serverErrors, authority, mock(ResultCorrections.class));
+        var controller =
+                new ResultAdmissionController(answers, mock(AttemptCaptureFailures.class), serverErrors, authority);
 
         assertThatThrownBy(() -> controller.admitResults(
                         new SealResultsRequestDTO(3, UUID.randomUUID(), jwt.id(), 0), JobTokens.signedIn(jwt)))
@@ -123,17 +117,13 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
 
     @Test
     void shouldRecordNoServerErrorWhenACheckFails() {
-        var corrections = mock(ResultCorrections.class);
+        var answers = mock(CompositionAdmissions.class);
         var serverErrors = mock(AttemptServerErrors.class);
         var jwt = reviewToken(UUID.randomUUID());
         var failure = new IllegalStateException("The check failed");
-        when(corrections.check(any(), any())).thenThrow(failure);
+        when(answers.check(any(), any())).thenThrow(failure);
         var controller = new ResultAdmissionController(
-                mock(CompositionAdmissions.class),
-                mock(AttemptCaptureFailures.class),
-                serverErrors,
-                mock(AgentRunAuthority.class),
-                corrections);
+                answers, mock(AttemptCaptureFailures.class), serverErrors, mock(AgentRunAuthority.class));
 
         // The runner keeps its result when a check fails, so the failure is no terminal error of the attempt.
         assertThatThrownBy(() -> controller.checkResult(
@@ -153,8 +143,8 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
         var refused = new AuthorityRefusedException(new AuthorityRefusal(
                 AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED));
         when(answers.admit(any(), any(), any())).thenThrow(refused);
-        var controller = new ResultAdmissionController(
-                answers, mock(AttemptCaptureFailures.class), serverErrors, authority, mock(ResultCorrections.class));
+        var controller =
+                new ResultAdmissionController(answers, mock(AttemptCaptureFailures.class), serverErrors, authority);
 
         assertThatThrownBy(() -> controller.admitResults(
                         new SealResultsRequestDTO(3, UUID.randomUUID(), jwt.id(), 0), JobTokens.signedIn(jwt)))
@@ -203,8 +193,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                                 answers,
                                 mock(AttemptCaptureFailures.class),
                                 mock(AttemptServerErrors.class),
-                                mock(AgentRunAuthority.class),
-                                mock(ResultCorrections.class))
+                                mock(AgentRunAuthority.class))
                         .admitResults(request, authentication))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
@@ -233,11 +222,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                 .thenThrow(new UncheckedIOException(new IOException("disk temporarily unavailable")));
         var authentication = JobTokens.signedIn(jwt);
         assertThatThrownBy(() -> new ResultAdmissionController(
-                                answers,
-                                failures,
-                                mock(AttemptServerErrors.class),
-                                mock(AgentRunAuthority.class),
-                                mock(ResultCorrections.class))
+                                answers, failures, mock(AttemptServerErrors.class), mock(AgentRunAuthority.class))
                         .admitResults(request, authentication))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,

@@ -53,7 +53,6 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
             Map.entry("PersonEvidenceCopy.state", "core: evidence custody"),
             Map.entry("ProductFeedbackFiling.state", "productfeedback: filing service"),
             Map.entry("ProviderResourceOperation.state", "integration: repair worker"),
-            Map.entry("ScriptRun.status", "agent: script runs"),
             Map.entry("SyncJob.status", "integration: sync jobs"));
 
     /** The provider owns these values; the mirror copies what it reports, so they have no transitions of ours. */

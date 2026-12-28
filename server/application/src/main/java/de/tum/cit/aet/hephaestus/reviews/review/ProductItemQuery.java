@@ -120,6 +120,15 @@ public class ProductItemQuery {
         return source(item).pinOccasion(item, version, eventId);
     }
 
+    /** The event that a review answers, when it recorded the version that the review pins. */
+    WorkItems.Event requireEvent(long workspaceId, long itemId, UUID eventId, ItemVersion version) {
+        var fact = rows.event(workspaceId, itemId, eventId);
+        if (!version.value().equals(fact.itemVersion()))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The event version does not match the review.");
+        return fact;
+    }
+
     /** {@link ItemHoldSource#hold}: the first reason that holds the item. */
     public Optional<ReviewRequestReason> hold(ItemSnapshot pinned, @Nullable UUID eventId) {
         return holds.stream()
@@ -142,7 +151,7 @@ public class ProductItemQuery {
         return pauses.stream().anyMatch(pause -> pause.paused(item));
     }
 
-    private ItemSource source(ItemRef item) {
+    ItemSource source(ItemRef item) {
         var matched = sources.stream().filter(s -> s.supports(item)).toList();
         if (matched.size() != 1) throw new InvalidInputException("The item has no unambiguous source.");
         return matched.getFirst();

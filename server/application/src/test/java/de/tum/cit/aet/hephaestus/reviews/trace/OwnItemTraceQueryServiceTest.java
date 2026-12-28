@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -49,6 +50,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     private static final long ITEM = 21;
     private static final long DEVELOPER = 31;
     private static final Instant OCCURRED_AT = Instant.parse("2026-10-23T08:00:00Z");
+    private final ReviewLiveQueryService live = mock(ReviewLiveQueryService.class);
     private final UUID reviewId = UUID.randomUUID();
     private final ItemTraceQueryService query = mock(ItemTraceQueryService.class);
     private final ReviewSummaryQueryService reviews = mock(ReviewSummaryQueryService.class);
@@ -66,7 +68,23 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
             developer,
             authorization,
             new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())),
-            mock(ReviewLiveQueryService.class));
+            live);
+
+    @Test
+    void shouldShowProgressWithoutReadingAnswersOfAnOpenReview() {
+        var ref = givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(result(DEVELOPER, ITEM)));
+        when(reviews.ownRef(any(Review.class))).thenReturn(ref);
+        when(live.requireOwn(WORKSPACE, ITEM, reviewId, DEVELOPER))
+                .thenReturn(new ReviewLiveQueryService.OwnState(
+                        new ReviewLiveDTO(ReviewStatus.RUNNING, false, null, List.of()), Set.of(1L)));
+
+        var trace = service.followed(WORKSPACE, ITEM, reviewId);
+
+        assertThat(trace.results()).isEmpty();
+        assertThat(trace.events()).isEmpty();
+        verifyNoInteractions(results);
+        verifyNoInteractions(views, presentation, authorization);
+    }
 
     @ParameterizedTest
     @CsvSource({

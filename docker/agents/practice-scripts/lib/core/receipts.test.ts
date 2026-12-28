@@ -4,12 +4,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { requested, scan } from "../../run-bundled.ts";
-import { stagePracticeScripts } from "../../stage.ts";
-import { parseCandidate, validateCitationCapabilities, practiceInputsSchema } from "./contract.ts";
+import { scan } from "../../run-bundled.ts";
+import { validateCitationCapabilities, practiceInputsSchema } from "./contract.ts";
 import { EvidenceReader, noReceipts } from "./evidence-reader.ts";
-import { runPracticeProgram } from "./program-host.ts";
-import { forkedProgram } from "./script-run.ts";
+import { checkProgramAnswer } from "./program-host.ts";
 
 const DEFAULT_FILES = { "a.ts": "first\nsecond\nthird" };
 async function fixture(t: TestContext, files: Record<string, string> = DEFAULT_FILES) {
@@ -129,47 +127,13 @@ void test("code that only quotes the assigned scan file gets no MET", async (t) 
 		],
 		evidence: {},
 	};
-	const parsed = parseCandidate({
-		...met,
-		coverage: {
-			source: "host",
-			reads: 0,
-			truncatedReads: 0,
-			failedReads: 0,
-			receipts: [],
-			complete: true,
-		},
-	});
-	assert.ok(parsed.ok);
-	const inputs = practiceInputsSchema.parse({
-		...scan("a.ts"),
-		practice: { ...requested().practice, slug: "fixture" },
-	});
-	const staged = await stagePracticeScripts(
-		{ fixture: `export default {meta:{},run:async()=>(${JSON.stringify(met)})};` },
-		{ inputs },
+	const outcome = checkProgramAnswer(
+		met,
+		practiceInputsSchema.parse(scan("a.ts")).scope,
+		{ head: { commit: "a".repeat(40) }, change: null },
+		{ reader, receipts: counters, requiredSources: [] },
+		[],
 	);
-	t.after(async () => rm(staged.root, { recursive: true, force: true }));
-	const source = Buffer.from(`export default {meta:{},run:async()=>(${JSON.stringify(met)})};`);
-	const outcome = await runPracticeProgram(
-		{ script: { path: path.join(staged.practices, "fixture.ts"), source } },
-		{
-			slug: "fixture",
-			inputs,
-			files: { head: { commit: "a".repeat(40) }, change: null },
-			now: inputs.review.startedAt,
-			deadline: Date.now() + 10_000,
-		},
-		{
-			reader,
-			receipts: counters,
-			requiredSources: [],
-			start: forkedProgram,
-			review: async () => parsed.candidate,
-			signal: new AbortController().signal,
-			log: () => undefined,
-		},
-	);
-	assert.equal(outcome.candidate, undefined);
-	assert.match(outcome.error ?? "", /^met_coverage_incomplete:/u);
+	assert.ok("error" in outcome);
+	assert.match(outcome.error, /^met_coverage_incomplete:/u);
 });

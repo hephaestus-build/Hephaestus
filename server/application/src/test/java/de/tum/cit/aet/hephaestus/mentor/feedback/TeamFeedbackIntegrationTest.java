@@ -120,7 +120,7 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
     void shouldEndAnOpenRecordOnceAndKeepItsEndWhenTheReviewsEndIsToldAgain() {
         UUID review = review("TEAM");
         var end = new ReviewEnded.End(
-                workspace, review, true, null, ReviewStatus.COMPLETE, null, new TreeSet<>(), Set.of());
+                workspace, review, true, null, ReviewStatus.COMPLETE, null, true, new TreeSet<>(), Set.of());
 
         transactions.executeWithoutResult(status -> ended.reviewEnded(end));
         assertThat(recorded(review)).containsExactly("OPEN:null");

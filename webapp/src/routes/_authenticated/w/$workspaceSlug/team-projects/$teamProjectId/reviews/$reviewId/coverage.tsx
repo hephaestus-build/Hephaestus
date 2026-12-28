@@ -46,6 +46,7 @@ function ProjectReviewCoverageRoute() {
 	const namesReview =
 		detail.data !== undefined &&
 		detail.data.audience.teamProjectId === teamProjectId.toLowerCase() &&
+		detail.data.sealedAt !== null &&
 		teamThread(detail.data) !== undefined;
 	const canReadCoverage = enabled && detail.isSuccess && namesReview;
 	const coverage = useQuery({

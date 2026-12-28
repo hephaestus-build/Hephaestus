@@ -44,6 +44,20 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
+    void shouldReadFileDigestsOnlyForAPackageInTheRequestedWorkspace(
+            @Autowired WorkflowVersionService packages, @Autowired WorkflowVersionRepository rows) {
+        var owner = persistUser("package-owner");
+        var own = createWorkspace("package-own", "Own", "package-own-org", AccountType.ORG, owner);
+        var other = createWorkspace("package-other", "Other", "package-other-org", AccountType.ORG, owner);
+        var files = DefinitionTestFixtures.workflowFiles("Read once.", "scm.pull_request");
+        long foreign = packages.save(other.getId(), "hand-off", files, null);
+        assertThat(rows.fileDigests(other.getId(), new Long[] {foreign}))
+                .extracting(WorkflowVersionRepository.FileDigest::getPath)
+                .containsExactlyInAnyOrderElementsOf(files.keySet());
+        assertThat(rows.fileDigests(own.getId(), new Long[] {foreign})).isEmpty();
+    }
+
+    @Test
     void shouldKeepPinnedHistoryButChangeTheDigestWhenOnlyTheNameChanges() {
         Practice practice = create("name");
         var first = practice.getCurrentVersion();

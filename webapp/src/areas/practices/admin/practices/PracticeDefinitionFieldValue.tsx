@@ -1,4 +1,4 @@
-import type { PracticeDefinition } from "@/api/types.gen";
+import type { PracticeDefinition, PracticeItemTypeOption } from "@/api/types.gen";
 import {
 	PracticeGuideVersion,
 	PracticeVisualVersion,
@@ -11,10 +11,12 @@ import type { PracticeDefinitionField } from "@/lib/practice-definition";
 export interface PracticeDefinitionFieldValueProps {
 	definition: PracticeDefinition;
 	field: PracticeDefinitionField;
+	itemType?: PracticeItemTypeOption;
 }
 
 /** Render a definition as reviewers read it. Only a practice script needs line numbers and a copy action. */
 export function PracticeDefinitionFieldValue({
+	itemType,
 	definition,
 	field,
 }: PracticeDefinitionFieldValueProps) {
@@ -25,7 +27,7 @@ export function PracticeDefinitionFieldValue({
 		<div className="flex flex-col gap-2">
 			{script === null ? (
 				<p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
-					{definitionFieldText(definition, field)}
+					{definitionFieldText(definition, field, itemType)}
 				</p>
 			) : (
 				<CodeBlock size="sm">

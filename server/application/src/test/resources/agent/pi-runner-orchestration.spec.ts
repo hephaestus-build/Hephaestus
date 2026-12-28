@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { type ChildProcess, type SpawnOptions, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
 	appendFileSync,
 	existsSync,
@@ -14,7 +14,6 @@ import {
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { after, mock, test } from "node:test";
-import { setTimeout as startFixtureGuard } from "node:timers";
 import { Worker } from "node:worker_threads";
 
 import { isDiagnosticLine } from "../../../main/resources/agent/pi-diagnostics.ts";
@@ -38,7 +37,15 @@ import { GOLDEN_INPUTS, PRACTICES_DIR } from "./golden-review-workspace.ts";
 
 // Each child process mocks the SDK and drives one isolated review through runReviewJob.
 
-import { emptyModelStream, mockChange, mockPiCodingAgent } from "./program-host-runner.ts";
+import {
+	emptyModelStream,
+	mockChange,
+	mockPiCodingAgent,
+	preparingProgram,
+	stagePackage,
+	UNKEPT_STEPS_URL,
+	unkeptStep,
+} from "./program-host-runner.ts";
 
 const LIB = nodePath.resolve(
 	import.meta.dirname,
@@ -168,30 +175,10 @@ const WORK_RECORD = {
 	assignees: [],
 };
 
-const LEADS_PROGRAM = `import { definePracticeScript } from "@hephaestus/practice-scripts";
-export default definePracticeScript({
-	meta: {},
-	async run(ctx) {
-		return ctx.review({
-			leads: [{ at: { change: "src/Auth.java", line: 10 }, label: "An added insecure call." }],
-		});
-	},
-});
-`;
-
-const SEARCH_PROGRAM = `import { definePracticeScript } from "@hephaestus/practice-scripts";
-import { scm } from "@hephaestus/practice-scripts/scm";
-export default definePracticeScript({
-	meta: {},
-	async run(ctx) {
-		const head = scm(ctx, "scm.pull_request").head;
-		if (!head) throw new Error("No captured tree");
-		await head.grep("fixture-match", { maxResults: 1 });
-		await head.grep("fixture-quiet");
-		return ctx.review({});
-	},
-});
-`;
+const LEADS_PROGRAM = preparingProgram(`
+	return {
+		leads: [{ at: { change: "src/Auth.java", line: 10 }, label: "An added insecure call." }],
+	};`);
 
 function recordOf(value: unknown): Record<string, unknown> {
 	assert.ok(isRecord(value), JSON.stringify(value));
@@ -413,7 +400,7 @@ const RUNS: readonly Run[] = [
 	{
 		stages: [
 			"scope-cut-off",
-			"scope-recording-guard",
+			"scope-schema-refusal",
 			"scope-repeat",
 			"scope-ownership",
 			"scope-budget",
@@ -455,17 +442,10 @@ const RUNS: readonly Run[] = [
 	},
 	{
 		// No two stalled sessions in a row: the runner would start no later session.
-		stages: [
-			"stall",
-			"provider-reply-stored-stall",
-			"provider-reply-stored-error",
-			"practice-program-stall",
-		],
+		stages: ["stall", "provider-reply-stored-stall", "provider-reply-stored-error"],
 		status: 78,
 		timeoutMs: 25_000,
 	},
-	{ stages: ["practice-program-alone-stall"], status: 76, timeoutMs: 25_000 },
-	{ stages: ["search-signal-stall"], status: 76, timeoutMs: 25_000 },
 	{
 		// One reply among these would end the run as a failure instead.
 		stages: [
@@ -491,12 +471,8 @@ const RUNS: readonly Run[] = [
 ];
 
 function practiceCount(stage: string): number {
-	const several = new Map([
-		["scope-repeat", 6],
-		["practice-program-stall", 3],
-	]).get(stage);
-	if (several !== undefined) {
-		return several;
+	if (stage === "scope-repeat") {
+		return 6;
 	}
 	return /^(?:scope-|verification-)/u.test(stage) ||
 		[
@@ -528,6 +504,9 @@ function practicesIn(run: Run): Map<string, string[]> {
 	);
 }
 
+/** Whether a package prepares the review of the case's first practice. */
+const isPrepared = (stage: string) => stage === "batch" || stage.startsWith("measure-context-");
+
 const isNative = (run: Run) => run.stages.some((stage) => stage.startsWith("scope-native-"));
 
 const criteriaOf = (stage: string): string => {
@@ -545,9 +524,6 @@ const criteriaOf = (stage: string): string => {
 const sourcesOf = (stage: string, position: number): string[] | undefined => {
 	if (stage.startsWith("verification-")) {
 		return ["scm.pull-request.core", "scm.pull-request.diff", "scm.repository.tree"];
-	}
-	if (stage === "search-signal-stall") {
-		return ["scm.pull-request.core", "scm.repository.tree"];
 	}
 	return stage === "comment-undecided" && position === 1 ? ["scm.pull-request.core"] : undefined;
 };
@@ -621,122 +597,6 @@ if (run !== undefined) {
 	const recordIn = (stage: string, event: string) =>
 		appendFileSync(nodePath.join(cwd, "cases", stage, "events"), `${event}\n`);
 	const recordPlaying = (event: string) => recordIn(playing, event);
-	if (plays("search-signal-stall")) {
-		const processes = await import("node:child_process");
-		const searches = new Set<ChildProcess>();
-		// oxlint-disable-next-line typescript/unbound-method -- the fallback receives its original child.
-		const realKill = processes.ChildProcess.prototype.kill;
-		mock.method(
-			processes.ChildProcess.prototype,
-			"kill",
-			function (this: ChildProcess, signal?: NodeJS.Signals | number) {
-				if (!searches.has(this)) {
-					return realKill.call(this, signal);
-				}
-				recordPlaying("search:denied");
-				this.emit(
-					"error",
-					Object.assign(new Error("kill EPERM"), { code: "EPERM", syscall: "kill" }),
-				);
-				return false;
-			},
-		);
-		mock.module("node:child_process", {
-			exports: {
-				...processes,
-				spawn(file: string, args: readonly string[], options: SpawnOptions) {
-					if (file !== "grep") {
-						return processes.spawn(file, args, options);
-					}
-					recordPlaying("search:opened");
-					const quiet = args.includes("fixture-quiet");
-					const child = quiet
-						? processes.spawn(process.execPath, ["-e", "setTimeout(() => {}, 6000)"], options)
-						: processes.spawn(file, args, options);
-					searches.add(child);
-					if (quiet) {
-						now += 301_000;
-					} else {
-						// The old helper can block the producer at its cap. Drive the watchdog if it does.
-						const guard = startFixtureGuard(() => {
-							now += 301_000;
-						}, 500);
-						child.once("close", () => clearTimeout(guard));
-					}
-					return child;
-				},
-			},
-		});
-	}
-	// Drive the same watchdog as the session-stall scenario, at the child program boundary.
-	if (run.stages.some((stage) => stage.startsWith("practice-program-"))) {
-		const file = new URL(
-			"../../../main/resources/agent/work/practice-scripts/lib/core/script-run.ts",
-			import.meta.url,
-		);
-		const programs =
-			await import("../../../main/resources/agent/work/practice-scripts/lib/core/script-run.ts");
-		mock.module(file.href, {
-			exports: {
-				...programs,
-				forkedProgram(): ReturnType<typeof programs.forkedProgram> {
-					let connected = true;
-					let closed: (signal: string | null) => void;
-					let message: (value: unknown) => void;
-					let guard: ReturnType<typeof startFixtureGuard> | undefined;
-					const close = () => {
-						if (!connected) {
-							return;
-						}
-						connected = false;
-						clearTimeout(guard);
-						recordPlaying("program:closed");
-						queueMicrotask(() => closed(null));
-					};
-					return {
-						get connected() {
-							return connected;
-						},
-						send(value) {
-							if (!isRecord(value)) {
-								return;
-							}
-							if (value.kind === "job") {
-								now += 301_000;
-								recordPlaying("program:started");
-								queueMicrotask(() => {
-									message(JSON.stringify({ kind: "meta", meta: {} }));
-									message(JSON.stringify({ kind: "log", text: "sk-orchestration-secret" }));
-								});
-								// Bound the negative control when the watchdog cannot stop the host.
-								guard = startFixtureGuard(() => {
-									recordPlaying("program:no-abort");
-									close();
-								}, 8000);
-								guard.unref();
-							}
-							if (value.kind === "abort") {
-								recordPlaying("program:abort");
-							}
-							if (value.kind === "exit") {
-								close();
-							}
-						},
-						onMessage(listener) {
-							message = listener;
-						},
-						onClose(listener) {
-							closed = listener;
-						},
-						onOutput: () => undefined,
-						onError: () => undefined,
-						disconnect: close,
-						kill: close,
-					};
-				},
-			},
-		});
-	}
 	await mockChange({ writeChangeView: () => undefined });
 	/** The cases whose host cannot read its pinned Git objects yet. */
 	const unreadable = new Set(["verification-host-read", "verification-host-read-reformat"]);
@@ -810,6 +670,10 @@ if (run !== undefined) {
 	/** What the case about drafts still tries once measurement has closed. */
 	let afterMeasurement: (() => Promise<void>) | undefined;
 	mock.method(globalThis, "fetch", async (input: unknown, init?: RequestInit) => {
+		const step = unkeptStep(String(input));
+		if (step !== undefined) {
+			return step;
+		}
 		if (String(input).endsWith("/start-practice")) {
 			assert.ok(typeof init?.body === "string");
 			const request = recordOf(JSON.parse(init.body));
@@ -1846,7 +1710,7 @@ if (run !== undefined) {
 						}
 						if (scenario === "cut-off" && prompts === 1) {
 							// A runaway call: the model writes until its output limit, twice, and each call reaches
-							// its tool incomplete. The first is explained; the second ends the turn.
+							// its tool incomplete. Each is explained, and the second spends the turn's output budget.
 							for (let call = 1; call <= 2; call += 1) {
 								emit({
 									type: "message_end",
@@ -2056,48 +1920,46 @@ if (run !== undefined) {
 							}
 							return;
 						}
-						if (scenario === "verification-git" || scenario === "verification-worker") {
-							const result =
-								scenario === "verification-git"
-									? quotedProblem(
-											"Unsafe authentication call",
-											{
-												sourceKind: "scm.repository.tree",
-												sourcePath: "repos/primary/.git/HEAD",
-												path: "src/Auth.java",
-												commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
-												startLine: 2,
-												quote: "insecure();",
-											},
-											ownCriterion,
-										)
-									: notMet("Unsafe authentication call");
+						if (scenario === "verification-worker") {
+							emit({
+								type: "tool_execution_start",
+								toolCallId: "search",
+								toolName: "grep",
+								args: { pattern: "missingHelper", path: "repos/primary" },
+							});
+							emit({
+								type: "tool_execution_end",
+								toolCallId: "search",
+								toolName: "grep",
+								isError: false,
+								result: {
+									content: [{ type: "text", text: "No matches found" }],
+									details: {},
+								},
+							});
+							await report.execute("submission", notMet("Unsafe authentication call"));
+							return;
+						}
+						if (scenario === "verification-git") {
+							const result = quotedProblem(
+								"Unsafe authentication call",
+								{
+									sourceKind: "scm.repository.tree",
+									sourcePath: "repos/primary/.git/HEAD",
+									path: "src/Auth.java",
+									commit: readFileSync(nodePath.join(cwd, "history-sha"), "utf8"),
+									startLine: 2,
+									quote: "insecure();",
+								},
+								ownCriterion,
+							);
 							if (currentSlug === two) {
 								await report.execute("next-practice", result);
 								return;
 							}
 							if (prompts === 1) {
-								if (scenario === "verification-worker") {
-									emit({
-										type: "tool_execution_start",
-										toolCallId: "search",
-										toolName: "grep",
-										args: { pattern: "missingHelper", path: "repos/primary" },
-									});
-									emit({
-										type: "tool_execution_end",
-										toolCallId: "search",
-										toolName: "grep",
-										isError: false,
-										result: {
-											content: [{ type: "text", text: "No matches found" }],
-											details: {},
-										},
-									});
-								}
-								const step = scenario === "verification-git" ? "verify_citation" : "prove_searches";
 								await assert.rejects(report.execute("stuck-submission", result), {
-									message: `${one}: refused — verification_timeout (${step}). Result verification did not finish in time.`,
+									message: `${one}: refused — verification_timeout (verify_citation). Result verification did not finish in time.`,
 								});
 								record("verification:refused");
 							}
@@ -2204,30 +2066,28 @@ if (run !== undefined) {
 								},
 							});
 						}
-						if (scenario === "scope-recording-guard" && currentSlug === two) {
-							for (let attempt = 0; attempt < 24; attempt += 1) {
-								emit({
-									type: "tool_execution_start",
-									toolCallId: `invalid-${attempt}`,
-									toolName: "submit_result",
-									args: { invalidShape: attempt },
-								});
-								emit({
-									type: "tool_execution_end",
-									toolCallId: `invalid-${attempt}`,
-									toolName: "submit_result",
-									isError: true,
-									// A tool's result can quote what it read; the runtime's stderr never does.
-									result: {
-										content: [
-											{
-												type: "text",
-												text: "Invalid native schema: API_KEY=sk-orchestration-secret",
-											},
-										],
-									},
-								});
-							}
+						if (scenario === "scope-schema-refusal" && currentSlug === two) {
+							emit({
+								type: "tool_execution_start",
+								toolCallId: "invalid",
+								toolName: "submit_result",
+								args: { invalidShape: true },
+							});
+							emit({
+								type: "tool_execution_end",
+								toolCallId: "invalid",
+								toolName: "submit_result",
+								isError: true,
+								// A tool's result can quote what it read; the runtime's stderr never does.
+								result: {
+									content: [
+										{
+											type: "text",
+											text: "Invalid native schema: API_KEY=sk-orchestration-secret",
+										},
+									],
+								},
+							});
 							return;
 						}
 						if (scenario === "scope-repeat") {
@@ -2419,6 +2279,16 @@ if (run !== undefined) {
 									parentToolCallId: "c-1",
 									toolName: "read",
 									args: { path: "work/change/diff.patch" },
+								});
+							}
+							// The same recording, six times: the runner nudges at the second and ends the turn at
+							// the sixth, as for any other call.
+							for (let call = 1; call <= 6; call += 1) {
+								emit({
+									type: "tool_execution_start",
+									toolCallId: `s-${call}`,
+									toolName: "submit_result",
+									args: { outcome: "MET" },
 								});
 							}
 							// The same bash call, six times: the SDK emits each start with its arguments, and
@@ -2888,12 +2758,6 @@ if (run !== undefined) {
 if (run === undefined) {
 	/** What each case shows, for the name of its test. */
 	const TITLES: Readonly<Record<string, string>> = {
-		"practice-program-stall":
-			"stalled practice programs end alone, and a later practice still reaches its result",
-		"practice-program-alone-stall":
-			"a stalled practice program that called no model leaves the review to be queued again",
-		"search-signal-stall":
-			"a stalled repository search is stopped, tried once more and leaves the review to be queued again",
 		"start-replaced":
 			"a serial practice replaced before start opens no model session and stages no result",
 		"start-replaced-paced":
@@ -2951,8 +2815,8 @@ if (run === undefined) {
 		"scope-native-evidence-cap": "native evidence refusals still stop at the per-practice limit",
 		"scope-cut-off":
 			"a truncated response in a prior practice does not consume the next session's correction chance",
-		"scope-recording-guard":
-			"a prior practice's submitted result does not disable another session's schema-refusal loop guard",
+		"scope-schema-refusal":
+			"the record keeps the text of a tool's refusal only in the turns of the practice that called it",
 		"scope-repeat":
 			"identical evidence reads in fresh practice sessions do not become a repeated-call loop",
 		"scope-ownership":
@@ -2985,7 +2849,7 @@ if (run === undefined) {
 		"work-budget":
 			"nudges a turn four calls before its work budget, tells each later request the calls left, and ends it after the call that spends it",
 		"cut-off":
-			"tells the model a call was cut off at the output limit, and ends a review that does it twice without a second session",
+			"tells the model that a call was cut off at the output limit, and its output budget ends a review whose calls keep being cut",
 		stall:
 			"aborts a turn that shows no sign of life, ends its compaction and waits before the next turn",
 		"settle-safety": "does not start a measuring turn once settling reaches the safety line",
@@ -3028,7 +2892,7 @@ if (run === undefined) {
 			"accepts the same MET after its missing source content is read completely",
 		"tree-citation": "verifies a HEAD repository citation against the checkout and finalizes out/",
 		"verification-worker":
-			"refuses a submission when its search worker never stops and measures the next practice",
+			"keeps a result whose search worker never stops, without the receipt of the search",
 		"verification-git":
 			"refuses a submission when its Git read never returns and lets the next practice read history",
 		"verification-host-read":
@@ -3039,24 +2903,6 @@ if (run === undefined) {
 			"restores the exact criterion before illustrations and leads when native turn preparation compacts",
 		"measure-context-missing":
 			"keeps a missing criterion explicit without changing the recording contract",
-	};
-
-	/** The practice script of the practice at `position` of a case, when it has one. */
-	const programOf = (stage: string, position: number): string | undefined => {
-		if (stage.startsWith("practice-program-") && position < 2) {
-			return `import { definePracticeScript } from "@hephaestus/practice-scripts";
-export default definePracticeScript({
-	meta: {},
-	async run() { return await new Promise(() => {}); },
-});`;
-		}
-		if (position > 0) {
-			return undefined;
-		}
-		if (stage === "batch" || stage.startsWith("measure-context-")) {
-			return LEADS_PROGRAM;
-		}
-		return stage === "search-signal-stall" ? SEARCH_PROGRAM : undefined;
 	};
 
 	/** Stages the workspace of a run. */
@@ -3085,14 +2931,7 @@ export default definePracticeScript({
 			nodePath.join(cwd, "work/change/diff.patch"),
 			`diff --git a/src/Auth.java b/src/Auth.java\n--- a/src/Auth.java\n+++ b/src/Auth.java\n@@ -10,0 +10,1 @@\n[L10] + insecure();\n${review.change ?? ""}`,
 		);
-		if (plays("search-signal-stall")) {
-			mkdirSync(nodePath.join(cwd, "repos/primary"), { recursive: true });
-			writeFileSync(
-				nodePath.join(cwd, "repos/primary/probe.txt"),
-				"fixture-match\n".repeat(200_000),
-			);
-		}
-		if (verification || plays("search-signal-stall") || plays("tree-citation")) {
+		if (verification || plays("tree-citation")) {
 			checkOut(cwd);
 		}
 		writeFileSync(nodePath.join(cwd, "package.json"), '{"type":"module"}\n');
@@ -3155,9 +2994,8 @@ export default definePracticeScript({
 					nodePath.join(cwd, PRACTICES_DIR, `${slug}.inputs.json`),
 					JSON.stringify({ ...GOLDEN_INPUTS, practice: { ...GOLDEN_INPUTS.practice, slug } }),
 				);
-				const program = programOf(stage, position);
-				if (program !== undefined) {
-					writeFileSync(nodePath.join(cwd, PRACTICES_DIR, `${slug}.ts`), program);
+				if (position === 0 && isPrepared(stage)) {
+					stagePackage(cwd, index.length, slug, LEADS_PROGRAM);
 				}
 				if (stage !== "measure-context-missing") {
 					writeFileSync(
@@ -3187,7 +3025,7 @@ export default definePracticeScript({
 		writeFileSync(
 			nodePath.join(cwd, "task.json"),
 			JSON.stringify({
-				schemaVersion: 8,
+				schemaVersion: 9,
 				reviewId: "11111111-1111-4111-8111-111111111111",
 				jobId: "22222222-2222-4222-8222-222222222222",
 				attempt: 1,
@@ -3229,6 +3067,7 @@ export default definePracticeScript({
 					PI_SESSION_LIMIT: "64",
 					LLM_PROXY_URL: "https://unused.invalid",
 					LLM_PROXY_CLAIM: '{"x-agent-run":"run-1","x-agent-epoch":"1"}',
+					SANDBOX_STEPS_URL: UNKEPT_STEPS_URL,
 				},
 				// The runner takes its credential on standard input.
 				input: "test-token",
@@ -3296,7 +3135,7 @@ export default definePracticeScript({
 		});
 
 		for (const [stage, own] of practices) {
-			const [one = "", two = "", three = ""] = own;
+			const [one = "", two = ""] = own;
 			const isOwn = (entry: Record<string, unknown>) => own.includes(String(entry.practiceSlug));
 			void test(TITLES[stage] ?? stage, () => {
 				const at = slugs.indexOf(one);
@@ -3853,9 +3692,7 @@ export default definePracticeScript({
 						ran({ [two]: "ok", [one]: "ok" });
 						break;
 					}
-					case "scope-recording-guard": {
-						assert.match(log, /turn\.stopped .*stopped_by=loop/u);
-						assert.equal(events.filter((event) => event.startsWith("create:")).length, 2);
+					case "scope-schema-refusal": {
 						assert.deepEqual([...results().keys()], [one]);
 						// The record keeps what a tool answered, but only in the turns of the practice that called it.
 						const debug = readOutput("runner-debug.json");
@@ -4026,7 +3863,8 @@ export default definePracticeScript({
 					}
 					case "cut-off": {
 						assert.match(log, /\[pi-runner\] turn\.output_limit /u);
-						assert.match(log, /turn\.stopped .*stopped_by=loop/u);
+						assert.match(log, /turn\.stopped .*stopped_by=budget/u);
+						assert.doesNotMatch(log, /stopped_by=loop/u);
 						const order = events.filter((event) => ["steer", "abort"].includes(event));
 						assert.ok(order.indexOf("steer") < order.indexOf("abort"));
 						assert.deepEqual(
@@ -4035,7 +3873,7 @@ export default definePracticeScript({
 						);
 						assert.equal(events.filter((event) => event.startsWith("create:session")).length, 1);
 						reached({ [one]: "NOT_REACHED" });
-						ran({ [one]: "failed (off-format)" });
+						ran({ [one]: "failed (budget)" });
 						break;
 					}
 					case "work-budget": {
@@ -4120,63 +3958,6 @@ export default definePracticeScript({
 						assert.match(child.stderr, /review\.unreachable unanswered_calls=4(?: |$)/mu);
 						reached({ [one]: "NOT_REACHED" });
 						ran({ [one]: "failed (unavailable)" });
-						break;
-					}
-					case "practice-program-alone-stall": {
-						// No model was called and nothing was staged. The server requeues exit 76 and ends the
-						// job failed, with no retry, on exit 1 (docs/contributor/agent-runs.mdx, The runner's exit).
-						assert.match(child.stderr, /review\.unreachable unanswered_calls=0 reason=stalled/u);
-						break;
-					}
-					case "search-signal-stall": {
-						assert.doesNotMatch(child.stderr, /review\.fatal/u);
-						assert.deepEqual(
-							events.filter((event) => event.startsWith("search:")),
-							["search:opened", "search:denied", "search:opened", "search:denied"],
-							log,
-						);
-						assert.match(child.stderr, /review\.unreachable unanswered_calls=0 reason=stalled/u);
-						reached({ [one]: "NOT_REACHED" });
-						ran({ [one]: "failed (unavailable)" });
-						break;
-					}
-					case "practice-program-stall": {
-						assert.deepEqual(
-							events.filter((event) => event.startsWith("program:")),
-							[
-								"program:started",
-								"program:abort",
-								"program:closed",
-								"program:started",
-								"program:abort",
-								"program:closed",
-							],
-						);
-						assert.equal(
-							log.match(
-								/turn\.stopped .*stopped_by=stall step=practice_program program_step=run_child/gu,
-							)?.length,
-							2,
-						);
-						assert.equal(
-							log.match(/turn\.finished .*stopped_by=stall program_step=run_child/gu)?.length,
-							2,
-						);
-						assert.equal(
-							log.match(/practice\.program_step .*program_step=drain_requests/gu)?.length,
-							2,
-						);
-						assert.deepEqual([...results().keys()], [three]);
-						reached({
-							[one]: "NOT_REACHED",
-							[two]: "NOT_REACHED",
-							[three]: "EVALUATED",
-						});
-						ran({
-							[one]: "failed (unavailable)",
-							[two]: "failed (unavailable)",
-							[three]: "ok",
-						});
 						break;
 					}
 					case "stall": {
@@ -4439,7 +4220,7 @@ for (const item of nullableCases) {
 							stage === "measure-context-missing" ? "(criteria file missing)" : criteriaOf(stage);
 						const criterionAt = turn.indexOf(criterion);
 						const illustrationsAt = turn.indexOf("## How submit_result takes a result");
-						const leadsAt = turn.indexOf("#### Leads from the practice script");
+						const leadsAt = turn.indexOf("#### Leads from the workflow");
 						const submitAt = turn.lastIndexOf(`Submit one result for ${one}`);
 						assert.ok(criterionAt !== -1 && turn.includes("### `evidence/metadata.json`"), turn);
 						assert.ok(criterionAt > turn.indexOf("### `evidence/metadata.json`"), turn);
@@ -4517,7 +4298,7 @@ for (const item of nullableCases) {
 						);
 						assert.ok(
 							first.indexOf("## How submit_result takes a result") <
-								first.indexOf("#### Leads from the practice script"),
+								first.indexOf("#### Leads from the workflow"),
 						);
 						for (const turn of [first, second]) {
 							assert.equal(turn.split("## How submit_result takes a result").length, 2);
@@ -4525,11 +4306,11 @@ for (const item of nullableCases) {
 						assert.match(
 							first,
 							new RegExp(
-								`#### Leads from the practice script for \`${one}\` — starting points to check against the criteria, not verdicts\\n[\\s\\S]*An added insecure call\\.`,
+								`#### Leads from the workflow for \`${one}\` — starting points to check against the criteria, not verdicts\\n[\\s\\S]*An added insecure call\\.`,
 								"u",
 							),
 						);
-						assert.doesNotMatch(second, /#### Leads from the practice script/u);
+						assert.doesNotMatch(second, /#### Leads from the workflow/u);
 						assert.match(
 							events.find((event) => event.startsWith("corrected-kind:")) ?? "",
 							/recorded as scm\.pull-request\.diff/u,
@@ -4573,10 +4354,17 @@ for (const item of nullableCases) {
 						);
 						assert.match(
 							log,
-							/turn\.stopped phase=review turn=\d+ (?:practice=\d+ )?stopped_by=loop/u,
+							/turn\.repeated_call phase=review turn=\d+ (?:practice=\d+ )?tool=submit_result repeats=2/u,
+						);
+						// One stop at the sixth recording and one at the sixth bash call, and none before.
+						assert.equal(
+							log.match(/turn\.stopped phase=review turn=\d+ (?:practice=\d+ )?stopped_by=loop/gu)
+								?.length,
+							2,
+							log,
 						);
 						assert.match(log, /tool\.called phase=review practice=\d+ tool=read codemode=true/u);
-						assert.equal(events.filter((event) => event === "steer").length, 1, events.join("\n"));
+						assert.equal(events.filter((event) => event === "steer").length, 2, events.join("\n"));
 						assert.match(
 							readFileSync(nodePath.join(directory, "steered"), "utf8"),
 							new RegExp(
@@ -4598,8 +4386,7 @@ for (const item of nullableCases) {
 							refusals[1] ?? "",
 							/identical to a result this turn already refused, so the answer is the same: citation does not match/u,
 						);
-						// The third identical send is a loop, and the circuit breaker ends the turn.
-						assert.match(log, /turn\.stopped .*stopped_by=loop/u);
+						assert.doesNotMatch(log, /turn\.stopped/u);
 						assert.match(refusals[7] ?? "", /refused/u);
 						const afterCap = events.slice(
 							events.findIndex((event) => event.startsWith("refusal-9:")),
@@ -4715,18 +4502,28 @@ for (const item of nullableCases) {
 						reached({ [one]: "EVALUATED" });
 						break;
 					}
-					case "verification-worker":
+					case "verification-worker": {
+						assert.ok(events.includes("verification:worker-terminate-started"), events.join("\n"));
+						assert.match(
+							log,
+							/practice\.verification_step practice=\d+ verification_step=prove_searches duration_ms=\d+ failed=true/u,
+						);
+						assert.doesNotMatch(log, /practice\.result_refused/u);
+						assert.equal(results().get(one)?.outcome, "NOT_MET");
+						assert.doesNotMatch(JSON.stringify([...results()]), /"SEARCHED"/u);
+						ran({ [two]: "ok", [one]: "ok" });
+						reached({ [one]: "EVALUATED", [two]: "EVALUATED" });
+						break;
+					}
 					case "verification-git": {
-						const git = stage === "verification-git";
 						// A check that timed out on the host blames neither the result nor its format. The practice
 						// ends unavailable and stays open for another attempt, so the review ends partial.
-						const step = git ? "verify_citation" : "prove_searches";
 						assert.deepEqual(
 							events.filter(
 								(event) => event.startsWith("verification:") || event.startsWith(`stage:${two}`),
 							),
 							[
-								git ? "verification:git-read-started" : "verification:worker-terminate-started",
+								"verification:git-read-started",
 								"verification:refused",
 								"verification:repair-turn",
 								`stage:${two}`,
@@ -4736,14 +4533,14 @@ for (const item of nullableCases) {
 						assert.match(
 							log,
 							new RegExp(
-								`practice\\.verification_step practice=${at} verification_step=${step} duration_ms=\\d+`,
+								`practice\\.verification_step practice=${at} verification_step=verify_citation duration_ms=\\d+`,
 								"u",
 							),
 						);
 						assert.match(
 							log,
 							new RegExp(
-								`practice\\.result_refused practice=${at} reason_chars=\\d+ reason=verification_timeout verification_step=${step}`,
+								`practice\\.result_refused practice=${at} reason_chars=\\d+ reason=verification_timeout verification_step=verify_citation`,
 								"u",
 							),
 						);

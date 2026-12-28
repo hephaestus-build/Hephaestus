@@ -269,7 +269,7 @@ const COURSE_DAY: ReviewOverview = {
 };
 
 /**
- * Reviews cannot run, so the page says so first; the route passes the banner only while something
+ * The review model is unavailable, so the page says so first; the route passes the banner only while something
  * stops them, so a working workspace is not told so on every visit.
  */
 export const NeedsAttention = meta.story({
@@ -296,7 +296,7 @@ export const NeedsAttention = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const banner = canvas.getByText("Reviews cannot start");
+		const banner = canvas.getByText("No review model is ready");
 		await expect(precedes(banner, canvas.getByRole("heading", { name: "Queue" }))).toBe(true);
 		canvas.getByText("Mostly does not apply");
 	},

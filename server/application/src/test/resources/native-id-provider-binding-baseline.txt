@@ -8,9 +8,6 @@ src/main/java/de/tum/cit/aet/hephaestus/connections/provider/github/installation
 # src/main/java/de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java:140 m.native_id=r.native_id
 src/main/java/de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java | m.native_id=r.native_id | e8f53ce4709a46dbc51ae7d9d2b08e4e9560744b2e483368d17fcb8e4d916c33
 
-# src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java:237 i.subject=k.subject
-src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java | i.subject=k.subject | 698fb984b833ab807329864b689566b8a2cd9294366397d5cc0a2410eca417d8
-
 # src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java:100 p.subject =
 src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java | p.subject = | 0f932495754b2b4c78cf91cf0f4cd77f601a9074c7b3d4df3f28d8e6b369e301
 

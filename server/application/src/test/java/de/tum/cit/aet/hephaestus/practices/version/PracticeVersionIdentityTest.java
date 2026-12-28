@@ -39,7 +39,9 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
                 default -> null;
             }),
             new PracticeIdentities(ShippedCatalogFixture.LOADER),
-            digests);
+            digests,
+            mock(StoredWorkflows.class),
+            mock(PracticeFiles.class));
 
     @Test
     void shouldGiveAnEditThatChangesTheJudgementANewClassUnderTheSameKey() {

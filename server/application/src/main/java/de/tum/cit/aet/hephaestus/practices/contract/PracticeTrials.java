@@ -8,8 +8,8 @@ import org.jspecify.annotations.Nullable;
 /** What Practices needs to know about the trials of its versions. Only the server role has an implementation. */
 public interface PracticeTrials {
     /**
-     * @param ownTrialId the reader's newest trial in this state; null when no trial is, or when only other admins
-     *     started one
+     * @param ownTrialId the reader's newest standalone trial in this state, or null. A comparison links to its own
+     *     trials while the reader has access to the case.
      */
     record Tried(PracticeTrialState state, @Nullable UUID ownTrialId) {}
 

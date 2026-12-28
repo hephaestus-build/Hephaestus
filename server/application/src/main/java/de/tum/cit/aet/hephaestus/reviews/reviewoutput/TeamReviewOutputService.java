@@ -5,9 +5,11 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewQueryService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.TeamReviewOutputRepository.Change;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.TeamReviewOutputRepository.PairResult;
@@ -46,11 +48,13 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class TeamReviewOutputService {
     private final TeamReviewQueryService teamReviews;
+    private final ReviewLiveQueryService live;
     private final TeamReviewOutputRepository output;
     private final ResultRepository results;
     private final ReviewResultQueryService presentation;
     private final ReviewContentStates contentStates;
     private final PracticeMeanings meanings;
+    private final PracticeVersions versions;
 
     /**
      * One page of the review's observations, newest first. Once the reviewed version ended, or while a restriction
@@ -91,9 +95,13 @@ public class TeamReviewOutputService {
             return Optional.of(
                     new MemberPage(team, review.getItemVersion(), review.getStatus(), false, List.of(), null));
         var after = TimeUuidCursor.decode(cursor);
+        if (!review.getStatus().isTerminal())
+            return Optional.of(
+                    new MemberPage(team, review.getItemVersion(), review.getStatus(), true, List.of(), null));
+        var enabled = live.enabledForTeam(workspaceId, reviewId).toArray(Long[]::new);
         var rows = after == null
-                ? output.findFirst(workspaceId, reviewId, size + 1)
-                : output.findAfter(workspaceId, reviewId, after.at(), after.id(), size + 1);
+                ? output.findVisible(workspaceId, reviewId, enabled, size + 1)
+                : output.findAfter(workspaceId, reviewId, enabled, after.at(), after.id(), size + 1);
         var page = rows.subList(0, Math.min(size, rows.size()));
         var ids = page.stream().map(PairResult::getResultId).toList();
         var loaded = results.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
@@ -163,13 +171,26 @@ public class TeamReviewOutputService {
         var problems = presentation.memberProblems(
                 workspaceId,
                 changes.stream().map(TeamReviewOutputService::problemOf).collect(Collectors.toUnmodifiableSet()));
+        var sameCheck = versions.sameQuestion(
+                workspaceId,
+                changes.stream()
+                        .filter(change -> ProblemBaselineState.ABSENT.name().equals(change.getComparison()))
+                        .filter(change -> change.getCurrentVersion() != change.getPriorVersion())
+                        .map(Change::getCurrentVersion)
+                        .collect(Collectors.toSet()));
         var shown = new ArrayList<ReviewProblemChangeDTO>();
         for (var change : changes) {
             var problem = problems.get(problemOf(change));
             if (problem == null) continue;
             var state = ProblemBaselineState.valueOf(change.getComparison());
+            boolean checkChanged = state == ProblemBaselineState.ABSENT
+                    && (change.getMethodChanged()
+                            || (change.getCurrentVersion() != change.getPriorVersion()
+                                    && !sameCheck
+                                            .getOrDefault(change.getCurrentVersion(), Set.of())
+                                            .contains(change.getPriorVersion())));
             shown.add(new ReviewProblemChangeDTO(
-                    state, problem, state == ProblemBaselineState.ABSENT ? null : change.getPriorProblemId()));
+                    state, problem, change.getProblemId() == null ? null : change.getPriorProblemId(), checkChanged));
         }
         // Read again after the rows, as the page does: a version that ended or work withheld during this read shows
         // no problem change.
@@ -183,12 +204,20 @@ public class TeamReviewOutputService {
 
     /** The problem that a change names: the baseline's for an absent problem, else the newer review's. */
     private static UUID problemOf(Change change) {
-        return Objects.requireNonNull(
-                change.getProblemId() != null ? change.getProblemId() : change.getPriorProblemId());
+        return switch (ProblemBaselineState.valueOf(change.getComparison())) {
+            case ABSENT -> Objects.requireNonNull(change.getPriorProblemId());
+            case NEW, UNCHANGED, UPDATED -> Objects.requireNonNull(change.getProblemId());
+        };
     }
 
     private Set<UUID> observations(long workspaceId, UUID reviewId) {
-        return output.findFirst(workspaceId, reviewId, Integer.MAX_VALUE).stream()
+        return output
+                .findVisible(
+                        workspaceId,
+                        reviewId,
+                        live.enabledForTeam(workspaceId, reviewId).toArray(Long[]::new),
+                        Integer.MAX_VALUE)
+                .stream()
                 .map(PairResult::getResultId)
                 .collect(Collectors.toUnmodifiableSet());
     }

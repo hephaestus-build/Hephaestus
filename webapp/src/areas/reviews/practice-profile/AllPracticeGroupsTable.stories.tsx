@@ -10,6 +10,7 @@ import {
 	groupStandings,
 	OVERVIEW_FIXTURE,
 	packagingGroup,
+	practiceStandings,
 	practicesByGroup,
 	SHARED_TRANSITION_OVERVIEW,
 } from "@/stories/practice-profile-story-mock-data";
@@ -442,5 +443,24 @@ export const EmptyGroupFolded = meta.story({
 		await expect(args.onOpenGroup).toHaveBeenCalledWith(
 			expect.objectContaining({ slug: "release-hygiene" }),
 		);
+	},
+});
+
+export const Unassigned = meta.story({
+	args: {
+		groups: [],
+		unassigned: practiceStandings.map((practice) => ({
+			...practice,
+			groupSlug: null,
+			groupName: null,
+		})),
+	},
+	play: async ({ args, canvas, userEvent: user }) => {
+		await expect(canvas.getByText("Unassigned")).toBeVisible();
+		await expect(canvas.queryByText("No practices set up yet")).not.toBeInTheDocument();
+		for (const practice of practiceStandings) {
+			await user.click(canvas.getByRole("button", { name: practice.name }));
+			await expect(args.onOpenPractice).toHaveBeenLastCalledWith(practice.slug);
+		}
 	},
 });

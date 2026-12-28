@@ -48,9 +48,10 @@ A private review of a board that a member captured never uses a **Not declared**
 Hephaestus does not review the work of a member who chose **No AI**.
 A pull request with a commit whose author is not linked to a GitHub or GitLab account waits [until Hephaestus knows that person](./ai-code-review.mdx#an-email-address-in-the-commits).
 
-A member who chose **In-house** gets a review only from the **In-house** assignment.
-If it is not ready, their work gets no review, and their Practice profile tells them why.
-Practices about them on another person's work do not run either. The other practices still do.
+For a member who chose **In-house**, only an **In-house** model can read their work.
+If the workspace has an **In-house** assignment but no review model is ready, only practices that need no model can run.
+If the workspace has no **In-house** assignment or only another model is ready, their work gets no review.
+In that case, practices about them on another person's work do not run either. The other practices still do.
 Hephaestus does not tell you which members this affects.
 
 **Ask Hephaestus** follows each member’s choice:

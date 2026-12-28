@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseRetention;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -144,7 +145,8 @@ class ReviewBatchScopeIntegrationTest extends BaseIntegrationTest {
                 Clock.fixed(now, ZoneOffset.UTC),
                 reviews,
                 spend,
-                ScanScopesFixtures.repositories());
+                ScanScopesFixtures.repositories(),
+                mock(CaseRetention.class));
 
         driver.advance(stopped);
 

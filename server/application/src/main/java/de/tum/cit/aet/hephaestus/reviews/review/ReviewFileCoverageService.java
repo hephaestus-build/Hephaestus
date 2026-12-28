@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewExcludedFileDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFileCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
@@ -69,16 +70,28 @@ public class ReviewFileCoverageService {
     private final ItemIndexService items;
     private final ScanReportService scanReports;
     private final TeamReviewQueryService teamReviews;
+    private final ReviewLiveQueryService live;
     private final ResultFactsQuery results;
 
     public ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId) {
+        return coverage(workspaceId, reviewId, readerAccountId, false);
+    }
+
+    private ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId, boolean member) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .filter(found -> readable(found, readerAccountId))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
-        var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId);
+        if (member && !review.getStatus().isTerminal())
+            throw new EntityNotFoundException("Review", reviewId.toString());
+        var visible = member ? live.enabledForTeam(workspaceId, reviewId) : Set.<Long>of();
+        var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
+                .filter(row -> !member || visible.contains(row.getPracticeId()))
+                .toList();
         var counts = members.practiceCounts(workspaceId, List.of(reviewId)).stream()
                 .collect(Collectors.toMap(ReviewItemRepository.PracticeCounts::getPracticeId, Function.identity()));
-        var pairs = members.coveragePairs(workspaceId, reviewId);
+        var pairs = members.coveragePairs(workspaceId, reviewId).stream()
+                .filter(pair -> !member || visible.contains(pair.getPracticeId()))
+                .toList();
         var paths = items.paths(
                 workspaceId,
                 pairs.stream()
@@ -104,9 +117,17 @@ public class ReviewFileCoverageService {
         Map<Long, ReviewPairDTO> itemPairs = new HashMap<>();
         // Path order, the same on every read, so the cap always keeps the same files.
         Map<String, List<ReviewPairDTO>> files = new TreeMap<>();
+        var pending = rows.stream()
+                .filter(row -> ReviewPracticeSummaries.stage(review, row, counts.get(row.getPracticeId()))
+                        == ReviewPracticeStage.RESULT_PENDING)
+                .map(ReviewPractice::getPracticeId)
+                .collect(Collectors.toSet());
         for (var row : pairs) {
             var slug = Objects.requireNonNull(slugs.get(row.getPracticeId()));
-            var pair = pair(review, row, slug, readable);
+            // As its counts, a pair says nothing before the review accepts the practice's result.
+            var pair = pending.contains(row.getPracticeId())
+                    ? new ReviewPairDTO(slug, ReviewPairStatus.LISTED, null, null)
+                    : pair(review, row, slug, readable, member);
             if (row.getOnReviewedItem()) itemPairs.put(row.getPracticeId(), pair);
             else
                 files.computeIfAbsent(Objects.requireNonNull(paths.get(row.getItemId())), path -> new ArrayList<>())
@@ -153,7 +174,7 @@ public class ReviewFileCoverageService {
         var review = teamReviews.readable(workspaceId, reviewId, readerAccountId);
         if (!teamId.equals(review.getAudienceTeamId()))
             throw new EntityNotFoundException("Review", reviewId.toString());
-        return coverage(workspaceId, reviewId, readerAccountId);
+        return coverage(workspaceId, reviewId, readerAccountId, true);
     }
 
     /**
@@ -161,15 +182,16 @@ public class ReviewFileCoverageService {
      * and a trial only for the admin who started it.
      */
     private boolean readable(Review review, long readerAccountId) {
-        if (review.isTrialOfAnother(readerAccountId) || PrivateReviews.is(review)) return false;
+        if (review.hiddenFromReviewHistory(readerAccountId) || PrivateReviews.is(review)) return false;
         return review.getAudience() != ReviewAudience.TEAM
                 || audience.mayReadReview(review.getWorkspaceId(), review.getId(), readerAccountId);
     }
 
-    private static ReviewPairDTO pair(Review review, CoveragePair row, String slug, Set<UUID> readable) {
+    private static ReviewPairDTO pair(
+            Review review, CoveragePair row, String slug, Set<UUID> readable, boolean member) {
         var status = ReviewPairStatus.of(
                 ReviewItemState.valueOf(row.getState()), review.getStatus().isTerminal());
-        var stop = review.getStopReason();
+        var stop = member ? null : review.getStopReason();
         var stopReason = stop == null ? null : stop.name();
         var stored = ReviewWithholdings.shownToStaff(review.getAudience(), row.getReason());
         var reason = switch (status) {
@@ -203,9 +225,12 @@ public class ReviewFileCoverageService {
                     var level = row.getLevel();
                     return new ReviewCoveragePracticeDTO(
                             slug,
-                            ReviewSummaryQueryService.practiceName(version),
+                            ReviewPracticeSummaries.practiceName(version),
                             level,
-                            ReviewSummaryQueryService.itemCounts(review, counts.get(row.getPracticeId())),
+                            ReviewPracticeSummaries.itemCounts(
+                                    review,
+                                    ReviewPracticeSummaries.stage(review, row, counts.get(row.getPracticeId())),
+                                    counts.get(row.getPracticeId())),
                             level == PracticeLevel.ITEM ? itemPairs.get(row.getPracticeId()) : null);
                 })
                 .sorted(Comparator.comparing(ReviewCoveragePracticeDTO::practiceSlug))

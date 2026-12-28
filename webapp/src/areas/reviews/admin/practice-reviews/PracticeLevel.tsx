@@ -12,6 +12,7 @@ import { FEEDBACK_MODE_DEFS } from "@/components/practice-vocabulary/feedback-mo
 import { FeedbackModeSourceNote } from "@/components/practice-vocabulary/FeedbackModeSourceNote";
 import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
+import { PracticePackageChanges } from "@/components/practice-vocabulary/PracticePackageChanges";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { PanelState } from "@/lib/panel-state";
@@ -212,6 +213,8 @@ function versionEvent(version: PracticeVersion): SheetEvent {
 	let detail: string | undefined;
 	if (version.number === 1) {
 		detail = "The first version of the definition.";
+	} else if (changed.length === 0 && version.packageChanges) {
+		detail = "The workflow package changed.";
 	} else if (changed.length === 0) {
 		detail = "Recorded again without a change to the definition.";
 	} else {
@@ -224,6 +227,7 @@ function versionEvent(version: PracticeVersion): SheetEvent {
 		detail: (
 			<>
 				<span className="block">{detail}</span>
+				{version.packageChanges && <PracticePackageChanges changes={version.packageChanges} />}
 				{version.reviewChanged && (
 					<span className="block">
 						What a review checks changed, so earlier observations no longer reflect it.

@@ -9,7 +9,7 @@ import { HIT_AREA_24 } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
+import { EVIDENCE_GONE, newestFirst, type TeamThreadData, threadTitle } from "./team-threads";
 
 export type TeamThreadListState =
 	| { status: "loading"; rows: number }
@@ -24,7 +24,7 @@ export interface TeamThreadListProps {
 	threadLink: (thread: TeamThreadData) => ReactElement;
 }
 
-/** A team project's sealed reviews, each with its review discussion, the latest seal first. */
+/** A team project's reviews, with active reviews first. */
 export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThreadListProps) {
 	switch (state.status) {
 		case "loading": {
@@ -55,13 +55,11 @@ export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThre
 						icon={<MessagesSquareIcon />}
 						title="No reviews yet"
 						headingLevel={2}
-						description="When a review finishes, your team can discuss it here."
+						description="A review of your team’s work appears here when it starts."
 					/>
 				);
 			}
-			const threads = [...state.threads].sort(
-				(a, b) => b.sealedAt.getTime() - a.sealedAt.getTime(),
-			);
+			const threads = [...state.threads].sort(newestFirst);
 			return (
 				<CurrentList
 					currentId={selectedReviewId}
@@ -80,7 +78,14 @@ export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThre
 							</InlineLink>
 							<span className="flex flex-wrap gap-x-2 text-muted-foreground">
 								{thread.contentState === "UNAVAILABLE" && <span>{EVIDENCE_GONE}</span>}
-								<RelativeTime value={thread.sealedAt} />
+								{thread.contentState === "OPEN" ? (
+									<>
+										{thread.status === "QUEUED" ? "Waiting" : "Running"} ·{" "}
+										<RelativeTime value={thread.createdAt} />
+									</>
+								) : (
+									<RelativeTime value={thread.sealedAt} />
+								)}
 							</span>
 						</CurrentListItem>
 					))}

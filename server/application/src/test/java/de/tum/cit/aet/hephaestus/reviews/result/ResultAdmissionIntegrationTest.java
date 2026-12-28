@@ -117,6 +117,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -372,6 +373,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         "a".repeat(64),
                         candidate,
                         json.createObjectNode(),
+                        null,
                         null));
 
         assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
@@ -1377,6 +1379,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         "a".repeat(64),
                         candidate,
                         evidence,
+                        null,
                         null));
     }
 
@@ -2627,11 +2630,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .version(new ItemVersion("a".repeat(40), null))
                 .build();
         doReturn(pinned).when(productItems).pin(eq(ref), isNull());
-        when(budget.canRequest(workspace, ReviewKind.SCAN, null)).thenReturn(true);
+        when(budget.canRequest(workspace, ReviewKind.SCAN, BigDecimal.ONE)).thenReturn(true);
         var request = ReviewRequest.builder()
                 .workspaceId(workspace)
                 .itemId(itemId)
                 .kind(ReviewKind.SCAN)
+                .budgetUsd(BigDecimal.ONE)
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(scenarioAccountId)
                 .requestKey(UUID.randomUUID())
@@ -3457,6 +3461,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         "REPLACED, REPLACED",
         "SOURCES_MOVED, SOURCES_MOVED",
         "REPLACED;SOURCES_MOVED, SOURCES_MOVED",
+        "LINKED_WORK_NOT_ACCESSIBLE, EXECUTION_INCOMPLETE",
+        "LINKED_WORK_NOT_ACCESSIBLE;CHECKS_PENDING, EXECUTION_INCOMPLETE",
         "NOT_RUN, EXECUTION_INCOMPLETE",
         "NOT_RUN;REPLACED, EXECUTION_INCOMPLETE",
         "CHECKS_PENDING, READINESS_REFUSED",
@@ -3490,6 +3496,19 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .orElseThrow();
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(review.getStopReason()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldStoreEveryReviewStopReason() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        for (var reason : ReviewStopReason.values()) {
+            assertThat(jdbcTemplate.update(
+                            "UPDATE review SET status='PARTIAL', stop_reason=?, completed_at=now() WHERE id=? AND workspace_id=?",
+                            reason.name(),
+                            pending.review().getId(),
+                            scenario.workspace().getId()))
+                    .isOne();
+        }
     }
 
     private void settle(ReviewAdmissionData.Pending pending) {

@@ -122,6 +122,8 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
     fi
 
 COPY --from=gateway /opt/pi-sdk/dist/ /opt/pi-sdk/
+ARG REVIEW_ENGINE=development
+ENV HEPHAESTUS_REVIEW_ENGINE=${REVIEW_ENGINE}
 
 # A SandboxTemplate's container runs the image's entrypoint; every other user of the image names its own command.
 RUN node --input-type=module -e 'await import("/opt/pi-sdk/driver.js")'

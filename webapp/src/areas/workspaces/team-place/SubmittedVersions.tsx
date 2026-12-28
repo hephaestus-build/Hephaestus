@@ -51,6 +51,8 @@ export interface SubmittedVersionsProps {
 	state: SubmittedVersionsState;
 	/** The team's reviews could not load, so the versions show no review state. */
 	reviewsFailure?: { error: unknown; pending: boolean; onRetry: () => void };
+	/** The last read of the reviews failed, and the versions show what the read before it answered. */
+	stale?: boolean;
 	/** Opens one version as it was captured, such as a router `Link`. */
 	versionLink: (versionId: string) => ReactElement;
 	/** Opens one review, such as a router `Link`. */
@@ -102,6 +104,7 @@ function canRequestReview({ available, review }: SubmittedVersionData): boolean 
 export function SubmittedVersions({
 	state,
 	reviewsFailure,
+	stale = false,
 	versionLink,
 	reviewLink,
 	requestReview,
@@ -115,6 +118,7 @@ export function SubmittedVersions({
 			{reviewsFailure !== undefined && (
 				<QueryErrorAlert {...reviewsFailure} title="The reviews of these versions could not load" />
 			)}
+			{stale && <p role="status">Reviews are not updating. Showing the last update.</p>}
 			<VersionList
 				state={state}
 				versionLink={versionLink}
@@ -132,7 +136,7 @@ function VersionList({
 	reviewLink,
 	requestReview,
 	withdraw,
-}: Omit<SubmittedVersionsProps, "reviewsFailure">) {
+}: Omit<SubmittedVersionsProps, "reviewsFailure" | "stale">) {
 	switch (state.status) {
 		case "loading": {
 			return (

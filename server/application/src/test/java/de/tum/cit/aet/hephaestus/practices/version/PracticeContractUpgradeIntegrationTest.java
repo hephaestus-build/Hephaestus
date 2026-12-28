@@ -41,6 +41,8 @@ class PracticeContractUpgradeIntegrationTest extends AbstractWorkspaceIntegratio
         var recorded = (ObjectNode) mapper.valueToTree(authored);
         ((ObjectNode) recorded.path("reads")).put("contract", "1.3.0");
         var legacy = history.saveAndFlush(TestEntities.version(practice, 2, recorded, null));
+        practice.setCurrentVersion(legacy);
+        practices.saveAndFlush(practice);
         var previousBytes = legacy.getDefinition();
         var previousId = Objects.requireNonNull(legacy.getId());
         assertThatThrownBy(() -> versions.append(practice, versions.definitionOf(legacy), null))

@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
@@ -13,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -56,7 +60,7 @@ public class LlmUsageRecorder {
      * @param workspaceId the workspace, or null for instance report drafts and instance model probes
      * @param leaseEpoch the claim of the run that makes the call, or null for instance work
      * @param sourceAttempt the job attempt or the turn attempt of the claim
-     * @param practiceId the practice whose review session makes the call; {@code null} for every other call
+     * @param session the verified practices of a review session; {@code null} for every other call
      * @param model the upstream model id that the call's configuration froze; {@code null} when none is readable
      * @param costBoundUsd the most that the call can cost at {@code price} ({@link LlmPriceSnapshot#upperBound});
      *     {@code null} when no bound is known
@@ -71,7 +75,7 @@ public class LlmUsageRecorder {
             int sourceAttempt,
             @Nullable UUID reviewId,
             ModelKind modelKind,
-            @Nullable Long practiceId,
+            @Nullable PracticeSession session,
             @Nullable String model,
             LlmPriceSnapshot price,
             @Nullable BigDecimal costBoundUsd,
@@ -88,7 +92,7 @@ public class LlmUsageRecorder {
                 int sourceAttempt,
                 @Nullable UUID reviewId,
                 ModelKind modelKind,
-                @Nullable Long practiceId,
+                @Nullable PracticeSession session,
                 @Nullable String model,
                 LlmPriceSnapshot price,
                 @Nullable BigDecimal costBoundUsd,
@@ -104,7 +108,7 @@ public class LlmUsageRecorder {
                     sourceAttempt,
                     reviewId,
                     modelKind,
-                    practiceId,
+                    session,
                     model,
                     price,
                     costBoundUsd,
@@ -123,7 +127,7 @@ public class LlmUsageRecorder {
                 int sourceAttempt,
                 @Nullable UUID reviewId,
                 ModelKind modelKind,
-                @Nullable Long practiceId,
+                @Nullable PracticeSession session,
                 @Nullable String model,
                 LlmPriceSnapshot price,
                 @Nullable BigDecimal costBoundUsd) {
@@ -137,13 +141,42 @@ public class LlmUsageRecorder {
                     sourceAttempt,
                     reviewId,
                     modelKind,
-                    practiceId,
+                    session,
                     model,
                     price,
                     costBoundUsd,
                     null,
                     null);
         }
+    }
+
+    public enum PracticeRoom {
+        FITS,
+        SPENT,
+        CHANGED
+    }
+
+    /**
+     * After the shared locks on the run and step, before the purse. The job lock ends at the insert's commit, before
+     * the provider call. At READ COMMITTED the next reservation then sees this call even if it is still open.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PracticeRoom practiceRoom(OpenCall call, AttemptWork limit) {
+        long workspaceId = Objects.requireNonNull(call.workspaceId());
+        var session = Objects.requireNonNull(call.session());
+        usageRepository.lockPracticeCalls(workspaceId, call.sourceId());
+        var work = usageRepository.practiceWork(
+                workspaceId,
+                Objects.requireNonNull(call.reviewId()),
+                call.sourceId(),
+                call.sourceAttempt(),
+                Objects.requireNonNull(session.stepId()),
+                session.practiceId());
+        if (work.getChanged()) return PracticeRoom.CHANGED;
+        if (work.getCalls() >= limit.calls()
+                || work.getInputTokens() >= limit.inputTokens()
+                || work.getOutputTokens() >= limit.outputTokens()) return PracticeRoom.SPENT;
+        return PracticeRoom.FITS;
     }
 
     /**
@@ -368,6 +401,13 @@ public class LlmUsageRecorder {
         if (count == 0) return;
         meterRegistry.counter(AgentMetrics.LLM_USAGE_UNVERIFIABLE).increment(count);
         meterRegistry.counter(AgentMetrics.LLM_USAGE_UNCOSTED).increment(count);
+    }
+
+    /** Keeps a refused step as the claim's latest failure without opening a call or charging a budget. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordStepRefusal(
+            AgentRunFence fence, UUID jobId, int attempt, UsageFundingSource purse, ModelCallFailure failure) {
+        usageRepository.recordStepRefusal(TimeOrderedIds.next(), fence, jobId, attempt, purse, failure);
     }
 
     /** Reads the failed call on any replica, scoped to the exact run claim that ends. */

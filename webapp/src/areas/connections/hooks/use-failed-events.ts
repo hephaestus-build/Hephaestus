@@ -5,6 +5,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 
 import {
 	listFailedEventsInfiniteOptions,
@@ -47,7 +48,7 @@ export function useWorkspaceFailedEvents(workspaceSlug: string): FailedEventsPro
 		path: workspace,
 		query: { size: PAGE_SIZE },
 	});
-	const replays = useReplays();
+	const replays = useReplays(syncPollInterval(false));
 	const query = useInfiniteQuery({
 		...options,
 		initialPageParam: { path: workspace, query: { cursor: undefined } },
@@ -72,7 +73,7 @@ export function useInstallationFailedEvents() {
 	const queryClient = useQueryClient();
 	const [challenge, setChallenge] = useState<StepUpChallenge | undefined>(undefined);
 	const options = listInstanceFailedEventsInfiniteOptions({ query: { size: PAGE_SIZE } });
-	const replays = useReplays();
+	const replays = useReplays(false);
 	const query = useInfiniteQuery({
 		...options,
 		initialPageParam: { query: { cursor: undefined } },
@@ -99,14 +100,17 @@ export function useInstallationFailedEvents() {
 	return { failedEvents, challenge, closeChallenge: () => setChallenge(undefined) };
 }
 
-function useReplays() {
+/** @param idlePoll how often the list is read again when nobody replayed an event here. */
+function useReplays(idlePoll: number | false) {
 	const [replayed, setReplayed] = useState<readonly FailedEvent[]>([]);
 	return {
 		replayed,
-		pollIntervalAfter: (error: unknown) =>
-			replayed.length > 0 && (error === null || problemIsRetryable(error))
-				? AFTER_REPLAY_POLL_MS
-				: false,
+		pollIntervalAfter: (error: unknown) => {
+			if (error !== null && !problemIsRetryable(error)) {
+				return false;
+			}
+			return replayed.length > 0 ? AFTER_REPLAY_POLL_MS : idlePoll;
+		},
 		onSuccess: (event: FailedEvent) => {
 			setReplayed((current) => [...current.filter(({ id }) => id !== event.id), event]);
 			toast.success(`Event ${event.id} waits to be handled again`, {

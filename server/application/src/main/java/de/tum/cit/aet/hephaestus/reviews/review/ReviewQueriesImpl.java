@@ -78,11 +78,10 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     private Selection selection(
             long ws, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, TeamContent content) {
-        var where = new StringBuilder(" WHERE q.workspace_id=:ws AND (q." + ReviewRepository.REVIEWED_WORK
-                + " OR q.requested_by_id=:trialRequester)");
+        var where = new StringBuilder(" WHERE q.workspace_id=:ws AND " + ReviewRepository.IN_REVIEW_HISTORY);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
-        params.put("trialRequester", trialRequesterId);
+        params.put("reader", trialRequesterId);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
         add(where, params, "q.setup_id=:setup", "setup", setupId);

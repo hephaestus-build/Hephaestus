@@ -70,7 +70,6 @@ export function asShown(draft: PracticeDefinitionDraft): PracticeDefinitionDraft
 			})),
 		},
 		criteria: inTextArea(draft.criteria),
-		script: inTextArea(draft.script),
 		whyItMatters: inTextArea(draft.whyItMatters),
 		whatGoodLooksLike: inTextArea(draft.whatGoodLooksLike),
 		goingWell: inTextArea(draft.goingWell),
@@ -88,16 +87,14 @@ export function restoreSaved(
 	draft: PracticeDefinitionDraft,
 	saved: PracticeDefinitionDraft,
 ): PracticeDefinitionDraft {
-	const area = (
-		field: "criteria" | "script" | "whyItMatters" | "whatGoodLooksLike" | "goingWell",
-	) => restoreText(draft[field], saved[field], inTextArea);
+	const area = (field: "criteria" | "whyItMatters" | "whatGoodLooksLike" | "goingWell") =>
+		restoreText(draft[field], saved[field], inTextArea);
 	return {
 		...draft,
 		name: restoreText(draft.name, saved.name, inInput),
 		appliesWhen: restoreAppliesWhen(draft.appliesWhen, saved.appliesWhen),
 		reviewedBy: restoreReviewedBy(draft.reviewedBy, saved.reviewedBy),
 		criteria: area("criteria"),
-		script: area("script"),
 		whyItMatters: area("whyItMatters"),
 		whatGoodLooksLike: area("whatGoodLooksLike"),
 		goingWell: area("goingWell"),

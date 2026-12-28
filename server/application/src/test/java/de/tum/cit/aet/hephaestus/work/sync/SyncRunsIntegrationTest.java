@@ -47,7 +47,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.data.domain.Pageable;
@@ -85,9 +84,6 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
-    private ApplicationEventPublisher events;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -115,7 +111,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private final class Server {
         final List<String> reads = new ArrayList<>();
         final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-        final SyncJobService jobs = new SyncJobService(jobRows, rows, connections, requests, events, transactions);
+        final SyncJobService jobs = new SyncJobService(jobRows, rows, connections, requests, transactions);
         final SyncRuns runs;
         boolean sourcesWait;
         boolean busy;
@@ -135,7 +131,6 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     jobRows,
                     connections,
                     admission,
-                    events,
                     transactions,
                     executor,
                     List.of(new Runner(this, body)),

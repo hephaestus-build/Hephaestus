@@ -159,8 +159,8 @@ export function traceSpans(
 	if (review === undefined) {
 		return [];
 	}
-	// Once an attempt continued, its first pickup is gone, so the queue and run are not measured.
-	const pickedUp = firstStartedAt(detail?.runtime?.jobs ?? []);
+	// Without the first pickup, the queue and the run are not measured.
+	const pickedUp = firstStartedAt(detail?.runtime);
 	const [delivered] = feedbackOnPath(records, review, here)
 		.map((entry) => entry.deliveredAt)
 		.filter((deliveredAt) => deliveredAt !== null)

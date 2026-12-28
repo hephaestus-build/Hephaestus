@@ -62,6 +62,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
@@ -82,6 +83,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     final SourceUsePurpose purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
     final ItemRef item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 3L, null, null);
     final UUID job = UUID.randomUUID();
+    private static final UUID REVIEW = UUID.randomUUID();
     final Result result =
             Result.builder().id(UUID.randomUUID()).workspaceId(1).itemId(2).build();
     final ResultRepository results = mock(ResultRepository.class);
@@ -258,6 +260,88 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         assertThat(ResultWorkRefusals.couldReadPart(source, withSourceKinds(result.facts(), kinds), reads))
                 .as(reason)
                 .isEqualTo(couldRead);
+    }
+
+    /** What the record of one job says or names that keeps the text of that job, and not of another one. */
+    enum JobRefusal {
+        NO_RECORD,
+        INCOMPLETE,
+        REFUSED,
+        HELD_JOB,
+        REMOVED_PERSON,
+        DELETED_ACCOUNT,
+        MAKER_WITHOUT_AI,
+        REPOSITORY_NOT_MONITORED,
+        ERASED_AUTHOR
+    }
+
+    @ParameterizedTest
+    @EnumSource(JobRefusal.class)
+    void shouldKeepTheStoredTextOfOnlyTheJobWhoseRecordRefuses(JobRefusal refusal) {
+        var other = UUID.randomUUID();
+        var allowed = quotedPerson(20).withMadeChange(true);
+        account(20, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var refusing = quotedPerson(7).withMadeChange(refusal == JobRefusal.MAKER_WITHOUT_AI);
+        account(
+                7,
+                refusal == JobRefusal.DELETED_ACCOUNT ? Account.Status.DELETED : Account.Status.ACTIVE,
+                refusal == JobRefusal.MAKER_WITHOUT_AI ? AiChoice.NO_AI : AiChoice.CLOUD);
+        var people = switch (refusal) {
+            case REMOVED_PERSON, DELETED_ACCOUNT, MAKER_WITHOUT_AI -> List.of(refusing);
+            case ERASED_AUTHOR -> List.<PersonCopyIdentity>of();
+            default -> List.of(allowed);
+        };
+        Mockito.lenient()
+                .when(removals.isRemoved(8, "native-7", null))
+                .thenReturn(refusal == JobRefusal.REMOVED_PERSON);
+        Mockito.lenient()
+                .when(removals.held(Removals.Held.REVIEW_JOB, Set.of(other)))
+                .thenReturn(refusal == JobRefusal.HELD_JOB ? Set.of(other) : Set.of());
+        Mockito.lenient()
+                .when(source.partlyErased(any()))
+                .thenReturn(refusal == JobRefusal.ERASED_AUTHOR ? Set.of(item) : Set.of());
+        var records = new HashMap<UUID, HistoryCustody>();
+        records.put(job, receipt(List.of(allowed)));
+        if (refusal != JobRefusal.NO_RECORD)
+            records.put(
+                    other,
+                    new HistoryCustody(
+                            refusal != JobRefusal.INCOMPLETE,
+                            refusal == JobRefusal.REFUSED,
+                            people,
+                            refusal == JobRefusal.REPOSITORY_NOT_MONITORED ? List.of(9L) : List.of(),
+                            List.of(other)));
+        when(custody.findEach(eq(1L), any())).thenReturn(records);
+
+        assertThat(authorization.permitsJobs(1, REVIEW, 2, List.of(job, other), purpose))
+                .containsExactly(job);
+    }
+
+    /** What keeps the text of every job of a review. */
+    enum ReviewRefusal {
+        NOBODY,
+        SOURCE,
+        PART_WITHHELD,
+        DEVELOPER_WITHOUT_AI,
+        BLOCKED_DEVELOPER
+    }
+
+    @ParameterizedTest
+    @EnumSource(ReviewRefusal.class)
+    void shouldKeepTheStoredTextOfEachJobWhenTheWorkOrADeveloperRefuses(ReviewRefusal refusal) {
+        account(
+                5,
+                refusal == ReviewRefusal.BLOCKED_DEVELOPER ? Account.Status.BLOCKED : Account.Status.ACTIVE,
+                refusal == ReviewRefusal.DEVELOPER_WITHOUT_AI ? AiChoice.NO_AI : AiChoice.CLOUD);
+        Mockito.lenient().when(assignments.people(1, REVIEW)).thenReturn(List.of(5L));
+        Mockito.lenient().when(source.permits(item, purpose)).thenReturn(refusal != ReviewRefusal.SOURCE);
+        Mockito.lenient()
+                .when(source.partlyWithheld(any(), eq(SourceReadAudience.PROCESSING)))
+                .thenReturn(refusal == ReviewRefusal.PART_WITHHELD ? Set.of(item) : Set.of());
+        Mockito.lenient().when(custody.findEach(eq(1L), any())).thenReturn(Map.of(job, receipt(List.of())));
+
+        assertThat(authorization.permitsJobs(1, REVIEW, 2, List.of(job), purpose))
+                .isEqualTo(refusal == ReviewRefusal.NOBODY ? Set.of(job) : Set.of());
     }
 
     /** What a record says of its people, and whether an erased author of the change refuses the result. */

@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
@@ -26,7 +28,11 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
@@ -34,17 +40,27 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
+import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
+import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -139,6 +155,89 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(file -> assertThat(file.path()).isEqualTo("INDEX.json"));
         assertThat(inputs.content(resumed, "INDEX.json")).isEqualTo(Files.readAllBytes(source));
+    }
+
+    @Test
+    void shouldStageAnUnreadIssueAfterLosingTheAttemptThatCapturedIt() {
+        var d = DefinitionTestFixtures.definition();
+        var definition = new PracticeDefinition(
+                d.name(),
+                d.reviewOn(),
+                d.appliesWhen(),
+                d.about(),
+                new PracticeReads(
+                        "3.2.0", List.of(new PracticeReadSource(LinkedWorkItemContentSource.KIND, ReadNeed.REQUIRED))),
+                d.reviewedBy(),
+                d.criteria(),
+                d.script(),
+                d.scan(),
+                d.lineNotes(),
+                d.guidance(),
+                null);
+        var scenario = context.getBean(ReviewIntegrationData.class).scenario(definition);
+        String slug = scenario.practice().getSlug();
+        var pending = context.getBean(ReviewAdmissionData.class)
+                .pending(scenario, Instant.now(), scenario.account().getId());
+        var job = jobs.findById(pending.jobId()).orElseThrow();
+        job.setConfigSnapshot(snapshot().toJson(new JsonMapper()));
+        jobs.saveAndFlush(job);
+        var files = context.getBean(JobEvidenceFiles.class);
+        var mapper = new JsonMapper();
+        var capture = EvidenceSnapshotFixtures.snapshot(mapper);
+        var source = EvidenceSnapshotFixtures.availableSource(capture, LinkedWorkItemContentSource.KIND.value(), null);
+        String path = SandboxLayout.CONTEXT_PREFIX + "linked_work_items.json";
+        var links = """
+                {"workItems":[],"otherRepositories":[{"reference":"org/docs#7","closing":true}]}
+                """.getBytes(StandardCharsets.UTF_8);
+        EvidenceSnapshotFixtures.file(capture, source, path, ProvenanceDigest.sha256Hex(links))
+                .put("bytes", links.length);
+        var evidence = new PreparedEvidence(
+                Map.of(path, links, SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(capture.path("manifest"))),
+                null);
+        var report = RuntimeJobTestData.readyReport("scm.pull_request", Instant.now(), slug);
+        var captured = new CapturedInputs(
+                null,
+                Map.of(),
+                Instant.now(),
+                report,
+                List.of(new UnreadIssue("org/docs#7", UnreadIssue.Reason.NO_ACCESS)));
+        files.beginPersonCapture(job);
+        files.prepare(job, evidence, report, new JobEvidenceFiles.Captured(captured, Set.of()), null)
+                .close();
+
+        // The server died before the provenance stamp. Only the kept copy has the decision.
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        var kept = context.getBean(EvidenceReceipts.class).currentCopy(next).orElseThrow();
+        var copy = inputs.captured(next).orElseThrow();
+        try (var reused = files.reuse(next, kept, Map.of(), copy.unreadIssues(), copy.readiness(), null)
+                .orElseThrow()) {
+            var admission = context.getBean(ResultAdmissionService.class);
+            var preparation = preparation(
+                    mock(DefaultReviewExecutionHandler.class),
+                    admission,
+                    mock(PracticePiAdapter.class),
+                    new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP));
+            preparation.persistPreparedEvidence(
+                    next.getId(),
+                    RuntimeJobTestData.fence(jdbc, next),
+                    next.getWorkspaceId(),
+                    next.getAttempt(),
+                    reused);
+            var identity = new ResultAdmissionService.AdmissionIdentity(
+                    next.getId(), next.getWorkspaceId(), next.getAttempt(), next.getRunId());
+            var receipt = admission.stage(
+                    identity,
+                    new AdmissionRequestDTO(
+                            SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                            next.getReviewId(),
+                            next.getId(),
+                            next.getAttempt(),
+                            List.of(),
+                            List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE)),
+                            null));
+            assertThat(receipt.practiceSlug()).isEqualTo(slug);
+        }
     }
 
     /** The server died while it captured, so no row and no current copy exists. */
@@ -462,14 +561,14 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         return jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job, List.of(practice)));
     }
 
-    private ReviewSandboxRuns replacement(
-            DefaultReviewExecutionHandler handler, ResultAdmissionService admission, AgentResult parsedResult) {
+    private ReviewAttemptPreparation preparation(
+            DefaultReviewExecutionHandler handler,
+            ResultAdmissionService admission,
+            PracticePiAdapter agent,
+            ReviewJobTelemetry telemetry) {
         var mapper = new JsonMapper();
         var files = context.getBean(JobEvidenceFiles.class);
-        var agent = mock(PracticePiAdapter.class);
-        when(agent.parseResult(any())).thenReturn(parsedResult);
-        var telemetry = new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP);
-        var preparation = new ReviewAttemptPreparation(
+        return new ReviewAttemptPreparation(
                 jobs,
                 handler,
                 admission,
@@ -482,6 +581,16 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 files,
                 context.getBean(AgentRunAuthority.class),
                 context.getBean(RunModelAdmission.class));
+    }
+
+    private ReviewSandboxRuns replacement(
+            DefaultReviewExecutionHandler handler, ResultAdmissionService admission, AgentResult parsedResult) {
+        var mapper = new JsonMapper();
+        var files = context.getBean(JobEvidenceFiles.class);
+        var agent = mock(PracticePiAdapter.class);
+        when(agent.parseResult(any())).thenReturn(parsedResult);
+        var telemetry = new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP);
+        var preparation = preparation(handler, admission, agent, telemetry);
         var reviewRuns = context.getBean(ReviewRunKind.class);
         var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), context);
         var meters = new SimpleMeterRegistry();
@@ -493,15 +602,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 terminal,
                 reviewRuns,
                 context.getBean(ProviderOutages.class),
-                new ReviewAttemptOutputs(
-                        jobs,
-                        terminal,
-                        reviewRuns,
-                        mock(PracticeScriptRunRecorder.class),
-                        transactions,
-                        mapper,
-                        meters,
-                        modelUsage),
+                new ReviewAttemptOutputs(jobs, terminal, reviewRuns, transactions, mapper, meters, modelUsage),
                 transactions,
                 mapper,
                 meters,

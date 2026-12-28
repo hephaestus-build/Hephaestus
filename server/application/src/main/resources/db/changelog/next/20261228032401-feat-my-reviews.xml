@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798365532932-1" author="hephaestus" runInTransaction="false">
+        <comment>Find the reviews of one person's work in a workspace. Remove an incomplete index before a retry.</comment>
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS public.idx_review_item_person; CREATE INDEX CONCURRENTLY idx_review_item_person ON public.review_item (workspace_id, (detail->>'developerId'), practice_id, review_id, item_id) WHERE detail->>'developerId' IS NOT NULL</sql>
+        <rollback>
+            <sql>DROP INDEX CONCURRENTLY IF EXISTS public.idx_review_item_person</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

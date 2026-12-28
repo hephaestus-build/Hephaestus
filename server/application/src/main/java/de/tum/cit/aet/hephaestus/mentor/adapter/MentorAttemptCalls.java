@@ -77,9 +77,9 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
 
     /** The copy fence makes an erasure wait for the ledger write. */
     @Override
-    public Optional<Bill> bill(CallAttempt attempt, @Nullable Long practiceId) {
+    public Optional<Bill> bill(CallAttempt attempt, @Nullable PracticeSession session) {
         if (!sources.holdForCall(attempt.id(), attempt.number())) return Optional.empty();
-        return Optional.ofNullable(sourceOf(attempt)).map(source -> new Bill(source.reviewId(), null, null));
+        return Optional.ofNullable(sourceOf(attempt)).map(source -> new Bill(source.reviewId(), null, null, null));
     }
 
     /** Sends only a call that names the session of the review that it sends, whose read the fence checks again. */

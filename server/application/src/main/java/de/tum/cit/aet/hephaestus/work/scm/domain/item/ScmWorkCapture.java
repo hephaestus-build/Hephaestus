@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -192,6 +193,7 @@ public class ScmWorkCapture {
             for (var participant : occasion.participants())
                 (occasion.subject(participant) ? retained : retainedOthers).add(participant.contributor());
         var stored = occasion != null ? occasion.work() : ScmCapturedWork.of(work, review);
+        CapturedReferences.repository(stored.repositoryId());
         var captured = occasion == null ? null : occasion.captured();
         var capturedAt = clock.instant();
         var commitPeople = commitPeople(

@@ -98,7 +98,6 @@ import org.springframework.boot.web.server.GracefulShutdownCallback;
 import org.springframework.boot.web.server.GracefulShutdownResult;
 import org.springframework.boot.web.server.WebServer;
 import org.springframework.boot.web.server.context.WebServerGracefulShutdownLifecycle;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
@@ -150,9 +149,6 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
     private WorkspaceSummaryQuery workspaceQueries;
 
     @Autowired
-    private ApplicationEventPublisher events;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     private final CountDownLatch gateReached = new CountDownLatch(1);
@@ -175,8 +171,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 jobRepository,
                 mock(SyncRunRepository.class),
                 syncConnections,
-                new SyncRequests(jobRepository, syncConnections, workspaceQueries, events, transactions),
-                events,
+                new SyncRequests(jobRepository, syncConnections, workspaceQueries, transactions),
                 transactions);
         otherReplica = new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
                 .withJdbcTemplate(jdbc)

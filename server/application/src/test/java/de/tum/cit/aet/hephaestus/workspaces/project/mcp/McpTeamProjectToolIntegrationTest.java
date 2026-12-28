@@ -4,6 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
@@ -13,14 +21,23 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewedBy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.CaptureRoute;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -40,6 +57,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The team project tools over real HTTP (ADR 0110, update of 2026-12-17). {@code list_team_projects} gives each team
@@ -661,6 +679,175 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(audit(team)).isEmpty();
     }
 
+    @Test
+    void shouldRefuseInvalidPageSizesAndCursorsForSavedCases() {
+        for (var arguments : List.of(
+                "{\"size\":0}",
+                "{\"size\":51}",
+                "{\"size\":1.5}",
+                "{\"size\":\"2\"}",
+                "{\"cursor\":\"\"}",
+                "{\"cursor\":\"   \"}",
+                "{\"cursor\":2}")) {
+            var result = call(writeToken, "list_practice_cases", arguments);
+            assertThat(result.path("isError").asBoolean()).as(arguments).isTrue();
+            assertThat(result.path("_meta")
+                            .path("build.hephaestus/problem")
+                            .path("status")
+                            .asInt())
+                    .as(arguments)
+                    .isEqualTo(400);
+        }
+        for (var size : List.of(1, 50)) {
+            var page = privateResult("list_practice_cases", "{\"size\":" + size + "}");
+            assertThat(page.path("cases").size()).isZero();
+        }
+    }
+
+    @Test
+    void shouldPlanBeforeStartingAndKeepSavedWorkPrivateEvenFromAnotherAdmin(
+            @Autowired LlmConnectionRepository connections,
+            @Autowired LlmModelRepository models,
+            @Autowired WorkspaceModelAssignmentRepository bindings,
+            @Autowired LlmModelResolver resolver,
+            @Autowired JsonMapper mapper,
+            @Autowired LlmModelPriceRepository prices,
+            @Autowired TeamSubmissions submissions) {
+        AdmittedReviewJobFixtures.snapshot(course.workspace(), connections, models, bindings, resolver, mapper);
+        var binding = bindings.findByWorkspaceIdAndPurposeAndDataHandlingTier(
+                        workspace(course), ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.UNDECLARED)
+                .orElseThrow();
+        var price = new LlmModelPrice();
+        price.setModel(Objects.requireNonNull(binding.getInstanceModel()));
+        price.setPricingMode(PricingMode.NO_CHARGE);
+        price.setNote("No charge for the test model.");
+        price.setEffectiveFrom(Instant.now());
+        prices.saveAndFlush(price);
+        var team = team(course, "Cups");
+        member(course, team);
+        var other = anotherAdmin(team);
+        var practice = practice(course, PracticeState.DRAFT);
+        var version = jdbc.sql("SELECT current_version_id FROM practice WHERE workspace_id=:ws AND id=:id")
+                .param("ws", workspace(course))
+                .param("id", practice)
+                .query(Long.class)
+                .single()
+                .toString();
+        String board = """
+                {"normalizer":"figma-selection/1","elements":[\
+                {"id":"1:1","kind":"sticky","parent":null,"text":"Return the cup at counter 19"}],"limitations":[]}\
+                """;
+        var submitted = submissions.submit(
+                new Sender(workspace(course), team, accountId),
+                CaptureRoute.PLUGIN_CAPTURE,
+                new Draft(
+                        null,
+                        new ItemKind(BOARD),
+                        "figma-selection/1",
+                        board.getBytes(StandardCharsets.UTF_8),
+                        "Cups",
+                        null,
+                        null,
+                        null),
+                UUID.randomUUID());
+        long item = itemIndex
+                .findSource(workspace(course), BOARD, submitted.itemId())
+                .orElseThrow()
+                .itemId();
+        var save = mapper.writeValueAsString(Map.of(
+                "practiceSlug",
+                slug(practice),
+                "itemId",
+                Long.toString(item),
+                "submittedVersionId",
+                submitted.versionId().toString(),
+                "note",
+                "private-note"));
+        flow.callTool(accessToken, course.workspace().getWorkspaceSlug(), request("save_practice_case", save))
+                .expectStatus()
+                .isForbidden();
+        var saved = privateResult("save_practice_case", save);
+        var ref = saved.path("caseRef").asString();
+        flow.callTool(accessToken, course.workspace().getWorkspaceSlug(), request("list_practice_cases", "{}"))
+                .expectStatus()
+                .isForbidden();
+        var listed = privateResult("list_practice_cases", "{}");
+        assertThat(listed.path("nextCursor").isNull()).isTrue();
+        var found = listed.path("cases").path(0);
+        assertThat(found.path("caseRef").asString()).isEqualTo(ref);
+        assertThat(found.path("itemId").asString()).isEqualTo(Long.toString(item));
+        assertThat(structured(call(other, "list_practice_cases", "{}"))
+                        .path("cases")
+                        .size())
+                .isZero();
+        var planRequest = mapper.writeValueAsString(Map.of("caseRef", ref, "practiceVersionIds", List.of(version)));
+        var plan = privateResult("plan_practice_comparison", planRequest);
+        assertThat(plan.has("estimatedCost")).isTrue();
+        assertThat(plan.path("currency").asString()).isEqualTo("USD");
+        assertThat(plan.path("versions").path(0).path("practiceVersionId").asString())
+                .isEqualTo(version);
+        assertThat(savedTrials()).isZero();
+
+        var start = mapper.writeValueAsString(
+                Map.of("caseRef", ref, "practiceVersionIds", List.of(version), "requestKey", UUID.randomUUID()));
+        var started = privateResult("start_practice_comparison", start);
+        assertThat(privateResult("start_practice_comparison", start)).isEqualTo(started);
+        assertThat(savedTrials()).isOne();
+        assertThat(started.path("trialIds").size()).isOne();
+        var read = mapper.writeValueAsString(
+                Map.of("comparisonId", started.path("comparisonId").asString()));
+        assertThat(privateResult("get_practice_comparison", read)).isEqualTo(started);
+
+        var delete = mapper.writeValueAsString(Map.of("caseRef", ref));
+        unknownTo(other, "plan_practice_comparison", planRequest);
+        unknownTo(other, "start_practice_comparison", start);
+        unknownTo(other, "get_practice_comparison", read);
+        unknownTo(other, "delete_practice_case", delete);
+        assertThat(privateResult("delete_practice_case", delete).path("deleted").asBoolean())
+                .isTrue();
+        assertThat(privateResult("list_practice_cases", "{}").path("cases").size())
+                .isZero();
+        unknownTo(writeToken, "get_practice_comparison", read);
+        unknownTo(writeToken, "delete_practice_case", delete);
+        assertThat(savedTrials()).isZero();
+    }
+
+    private long savedTrials() {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT count(saved_case_id) FROM review WHERE workspace_id=? AND requested_by_id=?",
+                        Long.class,
+                        workspace(course),
+                        accountId));
+    }
+
+    private JsonNode privateResult(String tool, String arguments) {
+        var result = call(writeToken, tool, arguments);
+        assertThat(result.toString()).doesNotContain("private-expected-answer", "Return the cup");
+        return structured(result);
+    }
+
+    private void unknownTo(String token, String tool, String arguments) {
+        var result = call(token, tool, arguments);
+        var problem = result.path("_meta").path("build.hephaestus/problem");
+        assertThat(problem.path("type").asString()).as(result.toString()).isEqualTo("about:blank");
+        assertThat(problem.path("status").asInt()).as(result.toString()).isEqualTo(404);
+        assertThat(result.toString()).doesNotContain("private-expected-answer", "Return the cup");
+    }
+
+    private String anotherAdmin(UUID team) {
+        var login = flow.signIn("mcp-other-" + UUID.randomUUID().toString().substring(0, 8));
+        long otherId = McpAuthorizationFlow.accountId(login);
+        var membership = new Membership();
+        membership.setWorkspace(course.workspace());
+        membership.setId(new Membership.Id(workspace(course), otherId));
+        membership.setRole(Membership.WorkspaceRole.ADMIN);
+        memberships.save(membership);
+        member(course, team, otherId);
+        return flow.connect(login, course.workspace().getWorkspaceSlug(), "practices:read practices:write")
+                .accessToken();
+    }
+
     /** The team's row, from whichever page holds it. */
     private JsonNode row(UUID team) {
         return allTeams().stream()
@@ -869,11 +1056,15 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
 
     /** The admin as a member of the team: only a member of an item's team submits a version of it. */
     private void member(Scenario s, UUID team) {
+        member(s, team, accountId);
+    }
+
+    private void member(Scenario s, UUID team, long account) {
         jdbc.sql("INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
                         + " VALUES (gen_random_uuid(), :workspace, :team, :account, now())")
                 .param("workspace", workspace(s))
                 .param("team", team)
-                .param("account", accountId)
+                .param("account", account)
                 .update();
     }
 

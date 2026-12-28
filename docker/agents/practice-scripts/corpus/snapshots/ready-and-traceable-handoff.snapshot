@@ -9,7 +9,7 @@
 				"checklistUnticked": 1
 			},
 			"directions": [
-				"Issue-mention syntax candidates: #12, #13, #9 (branch '12-cart-total' encodes #12).",
+				"Issue-mention syntax candidates: #12, #13, team/other#9 (branch '12-cart-total' encodes #12).",
 				"Inspect each mention in context before treating it as the author's motivating issue: templates, examples and branch numbers may be unrelated. A genuine reference need not contain a closing keyword.",
 				"Checklist fact: the description carries 1 ticked and 1 unticked checkbox line(s). These counts say neither whose lines they are nor what was done.",
 				"Where work/change/description.authored.md exists, it separates the form's lines from the author's; otherwise compare description.md with the form.",
@@ -27,7 +27,7 @@
 				"checklistUnticked": 1
 			},
 			"directions": [
-				"Issue-mention syntax candidates: #12, #13, #9 (branch '12-cart-total' encodes #12).",
+				"Issue-mention syntax candidates: #12, #13, team/other#9 (branch '12-cart-total' encodes #12).",
 				"Inspect each mention in context before treating it as the author's motivating issue: templates, examples and branch numbers may be unrelated. A genuine reference need not contain a closing keyword.",
 				"Checklist fact: the description carries 1 ticked and 1 unticked checkbox line(s). These counts say neither whose lines they are nor what was done.",
 				"Where work/change/description.authored.md exists, it separates the form's lines from the author's; otherwise compare description.md with the form.",
@@ -45,7 +45,7 @@
 				"checklistUnticked": 1
 			},
 			"directions": [
-				"Issue-mention syntax candidates: #12, #13, #9 (branch '12-cart-total' encodes #12).",
+				"Issue-mention syntax candidates: #12, #13, team/other#9 (branch '12-cart-total' encodes #12).",
 				"Inspect each mention in context before treating it as the author's motivating issue: templates, examples and branch numbers may be unrelated. A genuine reference need not contain a closing keyword.",
 				"Checklist fact: the description carries 1 ticked and 1 unticked checkbox line(s). These counts say neither whose lines they are nor what was done.",
 				"Where work/change/description.authored.md exists, it separates the form's lines from the author's; otherwise compare description.md with the form.",
@@ -63,7 +63,7 @@
 				"checklistUnticked": 1
 			},
 			"directions": [
-				"Issue-mention syntax candidates: #12, #13, #9 (branch '12-cart-total' encodes #12).",
+				"Issue-mention syntax candidates: #12, #13, team/other#9 (branch '12-cart-total' encodes #12).",
 				"Inspect each mention in context before treating it as the author's motivating issue: templates, examples and branch numbers may be unrelated. A genuine reference need not contain a closing keyword.",
 				"Checklist fact: the description carries 1 ticked and 1 unticked checkbox line(s). These counts say neither whose lines they are nor what was done.",
 				"Where work/change/description.authored.md exists, it separates the form's lines from the author's; otherwise compare description.md with the form.",
@@ -81,7 +81,7 @@
 				"checklistUnticked": 1
 			},
 			"directions": [
-				"Issue-mention syntax candidates: #12, #13, #9 (branch '12-cart-total' encodes #12).",
+				"Issue-mention syntax candidates: #12, #13, team/other#9 (branch '12-cart-total' encodes #12).",
 				"Inspect each mention in context before treating it as the author's motivating issue: templates, examples and branch numbers may be unrelated. A genuine reference need not contain a closing keyword.",
 				"Checklist fact: the description carries 1 ticked and 1 unticked checkbox line(s). These counts say neither whose lines they are nor what was done.",
 				"Where work/change/description.authored.md exists, it separates the form's lines from the author's; otherwise compare description.md with the form.",
@@ -113,7 +113,7 @@
 				"checklistUnticked": 1
 			},
 			"directions": [
-				"Issue-mention syntax candidates: #12, #13, #9 (branch '12-cart-total' encodes #12).",
+				"Issue-mention syntax candidates: #12, #13, team/other#9 (branch '12-cart-total' encodes #12).",
 				"Inspect each mention in context before treating it as the author's motivating issue: templates, examples and branch numbers may be unrelated. A genuine reference need not contain a closing keyword.",
 				"Checklist fact: the description carries 1 ticked and 1 unticked checkbox line(s). These counts say neither whose lines they are nor what was done.",
 				"Where work/change/description.authored.md exists, it separates the form's lines from the author's; otherwise compare description.md with the form.",

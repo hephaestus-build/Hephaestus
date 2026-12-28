@@ -1,18 +1,20 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.snakeyaml.engine.v2.api.LoadSettings;
 import org.springframework.stereotype.Component;
@@ -32,9 +34,10 @@ import tools.jackson.dataformat.yaml.YAMLWriteFeature;
 
 /**
  * A practice as a folder of files: {@code practice.md} holds YAML front matter and the criteria as its body, and
- * {@code guide.md}, {@code figures/<name>.svg}, {@code visual.svg} and {@code script.ts} hold the rest. The files are a
- * serialization of {@link PracticeDefinition}, not a second model: reading checks a folder with the validator of a
- * save in the web app (ADR 0118 decision 1).
+ * {@code guide.md}, {@code figures/<name>.svg} and {@code visual.svg} hold the rest. A workflow package lies in
+ * {@code workflow/}. The export of a version from before workflows can hold a {@code script.ts}, which no save takes
+ * back. The files are a serialization of {@link PracticeDefinition}, not a second model: reading checks a folder with
+ * the validator of a save in the web app (ADR 0118 decision 1).
  */
 @Component
 public class PracticeFiles {
@@ -44,8 +47,14 @@ public class PracticeFiles {
     public static final String VISUAL = "visual.svg";
     public static final String SCRIPT = "script.ts";
     private static final String FIGURES = "figures/";
-    private static final int MAX_FILE_BYTES = 128 * 1024;
-    private static final int MAX_FOLDER_BYTES = 256 * 1024;
+    /** The one limit for a whole practice: the bytes of its folder as {@link #write} gives it, with its package. */
+    public static final int MAX_BYTES = 768 * 1024;
+
+    static final String WORKFLOW = "workflow/";
+    private static final Set<String> WORKFLOW_KEYS = Set.of("key", "practice");
+    /** A move to another group saves no version, so the longest group and keys always count. YAML quotes digits. */
+    private static final String LONGEST_KEY = "1".repeat(DefinitionSlugs.MAX_LENGTH);
+
     private static final Pattern FIGURE = PracticeGuidanceRules.FIGURE_SOURCE;
     private static final Set<String> KEYS = Set.of(
             "format",
@@ -60,7 +69,20 @@ public class PracticeFiles {
             "lineNotes",
             "scan",
             "questions",
+            "workflow",
             "guidance");
+    private static final Map<String, String> FIELD_LABELS = Map.of(
+            "name", "Name",
+            "criteria", "Criteria",
+            "appliesWhen", "Applies when",
+            "reviewedBy", "Reviewed by",
+            "questions", "the questions",
+            "whyItMatters", "Why it matters",
+            "whatGoodLooksLike", "What good looks like",
+            "goingWell", "Going well",
+            "visual", "the description of the visual");
+    private static final Map<String, String> FILE_LABELS =
+            Map.of(GUIDE, "the guide", VISUAL, "the visual", SCRIPT, "the script");
     private static final String UNKNOWN_FIELD = "Unknown field: ";
     private static final Set<String> REQUIRED_KEYS =
             Set.of("format", "name", "kind", "reviewOn", "about", "reads", "reviewedBy");
@@ -69,15 +91,17 @@ public class PracticeFiles {
 
     private final JsonMapper json;
     private final PracticeDefinitionValidator validator;
+    private final WorkflowFiles packages;
     private final YAMLMapper yaml;
 
     public PracticeFiles(JsonMapper json, PracticeDefinitionValidator validator) {
         this.json = json;
         this.validator = validator;
+        this.packages = new WorkflowFiles(json);
         // The tree reader refuses a duplicate key, and the location pass refuses an alias.
         var settings = LoadSettings.builder()
                 .setAllowDuplicateKeys(false)
-                .setCodePointLimit(MAX_FILE_BYTES)
+                .setCodePointLimit(MAX_BYTES)
                 .build();
         this.yaml = YAMLMapper.builder(YAMLFactory.builder()
                         .loadSettings(settings)
@@ -91,7 +115,14 @@ public class PracticeFiles {
     }
 
     /** A folder that parsed and passed validation, or the problems that stop it. Exactly one is present. */
-    public record Read(@Nullable CatalogPracticeDocument document, List<PracticeFileProblemDTO> problems) {
+    public record Read(
+            @Nullable CatalogPracticeDocument document,
+            @Nullable FolderWorkflow workflow,
+            List<PracticeFileProblemDTO> problems) {
+        Read(List<PracticeFileProblemDTO> problems) {
+            this(null, null, problems);
+        }
+
         public Read {
             problems = List.copyOf(problems);
             if ((document == null) == problems.isEmpty())
@@ -101,6 +132,11 @@ public class PracticeFiles {
 
     /** The files of one practice folder, by path relative to the folder. */
     public Map<String, String> write(CatalogPracticeDocument document) {
+        return write(document, null);
+    }
+
+    /** As {@link #write(CatalogPracticeDocument)}, with the package that checks the practice. */
+    public Map<String, String> write(CatalogPracticeDocument document, @Nullable FolderWorkflow workflow) {
         var definition = document.definition();
         ObjectNode tree = json.valueToTree(definition);
         var front = json.createObjectNode();
@@ -121,6 +157,8 @@ public class PracticeFiles {
         if (definition.lineNotes()) front.put("lineNotes", true);
         if (definition.scan() != null) front.set("scan", tree.get("scan"));
         if (definition.questions() != null) front.set("questions", tree.get("questions"));
+        if (workflow != null)
+            front.putObject("workflow").put("key", workflow.key()).put("practice", workflow.practice());
         var guidance = definition.guidance();
         var guidanceNode = json.createObjectNode();
         if (guidance.whyItMatters() != null) guidanceNode.put("whyItMatters", guidance.whyItMatters());
@@ -138,7 +176,91 @@ public class PracticeFiles {
             guidance.guide().figures().forEach((name, svg) -> files.put(FIGURES + name + ".svg", svg));
         }
         if (definition.script() != null) files.put(SCRIPT, definition.script());
+        if (workflow != null) workflow.files().forEach((path, text) -> files.put(WORKFLOW + path, text));
         return files;
+    }
+
+    /**
+     * Refuses a practice that could be saved but not exported and imported again. Every save of a text from outside
+     * calls it. A use, an adoption or a reset of a saved practice does not, so a larger one from before stays usable.
+     *
+     * @param packaged the files of its workflow package; empty without one
+     */
+    public void requireSavable(CatalogPracticeDocument document, Map<String, String> packaged) {
+        var refusal = refusal(document, packaged);
+        if (refusal != null) throw refusal;
+    }
+
+    /** What {@link #requireSavable} throws, or null for a practice that can be saved. */
+    @Nullable
+    InvalidInputException refusal(CatalogPracticeDocument document, Map<String, String> packaged) {
+        var folder = folder(document, packaged);
+        long total = PracticeFolderSize.of(folder);
+        if (total > MAX_BYTES) return PracticeFolderSize.tooLarge(folder, total);
+        var problem = unstorable(document, folder);
+        return problem == null ? null : new InvalidInputException(problem.message());
+    }
+
+    /** Refuses the files of a folder that are larger than a practice may be. */
+    public static void requireSize(Map<String, String> files) {
+        long total = PracticeFolderSize.of(files);
+        if (total > MAX_BYTES) throw PracticeFolderSize.tooLarge(files, total);
+    }
+
+    private @Nullable PracticeFileProblemDTO unstorable(CatalogPracticeDocument document, Map<String, String> folder) {
+        var definition = document.definition();
+        // YAML writes such a character of the front matter as an escape, so the text of practice.md does not show it.
+        var fields = json.<ObjectNode>valueToTree(definition);
+        fields.remove("script");
+        if (fields.remove("guidance") instanceof ObjectNode guidance) {
+            guidance.remove("guide");
+            if (guidance.get("visual") instanceof ObjectNode visual) visual.remove("svg");
+            fields.setAll(guidance);
+        }
+        for (var field : fields.properties())
+            if (!isStorable(strings(field.getValue())))
+                return controlCharacters(PRACTICE, FIELD_LABELS.getOrDefault(field.getKey(), field.getKey()));
+        for (var file : folder.entrySet())
+            if (!file.getKey().equals(PRACTICE) && !isStorable(file.getValue()))
+                return controlCharacters(file.getKey(), FILE_LABELS.getOrDefault(file.getKey(), file.getKey()));
+        return null;
+    }
+
+    /** The bytes of the practice as files, if they are more than a save permits; empty otherwise. */
+    public OptionalLong excess(CatalogPracticeDocument document, Map<String, String> packaged) {
+        long total = PracticeFolderSize.of(folder(document, packaged));
+        return total > MAX_BYTES ? OptionalLong.of(total) : OptionalLong.empty();
+    }
+
+    private Map<String, String> folder(CatalogPracticeDocument document, Map<String, String> packaged) {
+        return write(
+                new CatalogPracticeDocument(document.kind(), LONGEST_KEY, document.definition()),
+                packaged.isEmpty() ? null : new FolderWorkflow(LONGEST_KEY, LONGEST_KEY, packaged));
+    }
+
+    private static boolean isStorable(String text) {
+        return WorkflowFiles.storable(text.replace('\r', '\n'));
+    }
+
+    /** The practice editor shows fields and no files, so the message names the place as the editor does. */
+    private static PracticeFileProblemDTO controlCharacters(String file, String place) {
+        return problem(
+                file,
+                PracticeFileProblemDTO.FILE_INVALID,
+                "Remove the control characters and the invalid Unicode characters from " + place + ".");
+    }
+
+    /** The separator keeps two halves of a character in two texts apart. */
+    private static String strings(JsonNode node) {
+        if (node.isString()) return node.asString();
+        return node.valueStream().map(PracticeFiles::strings).collect(Collectors.joining("\n"));
+    }
+
+    private static PracticeFileProblemDTO sizeProblem(Map<String, String> folder, long total) {
+        return problem(
+                PRACTICE,
+                PracticeFileProblemDTO.FOLDER_TOO_LARGE,
+                Objects.toString(PracticeFolderSize.tooLarge(folder, total).getMessage(), ""));
     }
 
     /** Parses and validates one folder. {@code slug} is the folder's name. */
@@ -153,36 +275,27 @@ public class PracticeFiles {
         var normalized = new HashMap<String, String>();
         for (var file : files.entrySet()) {
             var path = file.getKey();
-            int bytes = file.getValue().getBytes(StandardCharsets.UTF_8).length;
-            total += bytes;
+            var text = file.getValue().replace("\r\n", "\n");
+            normalized.put(path, text);
+            total += PracticeFolderSize.bytes(text);
             if (!isKnown(path))
                 problems.add(problem(
                         path,
                         PracticeFileProblemDTO.UNKNOWN_FILE,
-                        "A practice folder holds only " + PRACTICE + ", " + GUIDE + ", " + VISUAL + ", " + SCRIPT
-                                + " and figures/<name>.svg."));
-            else if (bytes > MAX_FILE_BYTES)
-                problems.add(problem(
-                        path,
-                        PracticeFileProblemDTO.FILE_TOO_LARGE,
-                        "Keep each file under " + MAX_FILE_BYTES / 1024 + " KiB."));
-            else normalized.put(path, file.getValue().replace("\r\n", "\n"));
+                        "A practice folder holds only " + PRACTICE + ", " + GUIDE + ", " + VISUAL
+                                + ", figures/<name>.svg and the files of a workflow package in " + WORKFLOW + "."));
+            else if (SCRIPT.equals(path))
+                problems.add(
+                        problem(path, PracticeFileProblemDTO.FILE_INVALID, PracticeDefinitionValidator.SCRIPT_REFUSED));
         }
-        if (total > MAX_FOLDER_BYTES)
-            problems.add(problem(
-                    PRACTICE,
-                    PracticeFileProblemDTO.FOLDER_TOO_LARGE,
-                    "Keep a practice folder under " + MAX_FOLDER_BYTES / 1024 + " KiB."));
+        if (total > MAX_BYTES) problems.add(sizeProblem(normalized, total));
         var source = normalized.get(PRACTICE);
         if (source == null) {
-            if (!files.containsKey(PRACTICE))
-                problems.add(problem(
-                        PRACTICE,
-                        PracticeFileProblemDTO.PRACTICE_MISSING,
-                        "A practice folder needs " + PRACTICE + "."));
-            return new Read(null, problems);
+            problems.add(problem(
+                    PRACTICE, PracticeFileProblemDTO.PRACTICE_MISSING, "A practice folder needs " + PRACTICE + "."));
+            return new Read(problems);
         }
-        if (!problems.isEmpty()) return new Read(null, problems);
+        if (!problems.isEmpty()) return new Read(problems);
         return parse(source, normalized);
     }
 
@@ -219,12 +332,10 @@ public class PracticeFiles {
         }
         var locations = new Locations(header);
         if (locations.alias() != null)
-            return new Read(
-                    null,
-                    List.of(locations.at(
-                            Objects.requireNonNull(locations.alias()),
-                            PracticeFileProblemDTO.YAML_INVALID,
-                            "Write the value out. A practice file uses no YAML alias.")));
+            return new Read(List.of(locations.at(
+                    Objects.requireNonNull(locations.alias()),
+                    PracticeFileProblemDTO.YAML_INVALID,
+                    "Write the value out. A practice file uses no YAML alias.")));
         if (!(parsed instanceof ObjectNode front))
             return refused(
                     PRACTICE,
@@ -272,6 +383,30 @@ public class PracticeFiles {
         if (front.has("group") && (group == null || !group.matches(DefinitionSlugs.DEFINITION_PATTERN)))
             problems.add(locations.at(
                     "/group", PracticeFileProblemDTO.FIELD_INVALID, "Set group to the slug of a practice group."));
+        var packaged = packaged(files);
+        var workflowKey = text(front.path("workflow").path("key"));
+        var workflowPractice = text(front.path("workflow").path("practice"));
+        if (front.has("workflow")
+                && (!(front.get("workflow") instanceof ObjectNode named)
+                        || !Set.copyOf(named.propertyNames()).equals(WORKFLOW_KEYS)
+                        || !WorkflowFiles.isKey(workflowKey)
+                        || !WorkflowFiles.isKey(workflowPractice)))
+            problems.add(locations.at(
+                    "/workflow",
+                    PracticeFileProblemDTO.FIELD_INVALID,
+                    "Set workflow.key to the key of the package, and workflow.practice to the key of this practice in"
+                            + " it. Use lowercase letters, digits and single hyphens."));
+        if (front.has("workflow") == packaged.isEmpty())
+            problems.add(
+                    packaged.isEmpty()
+                            ? locations.at(
+                                    "/workflow",
+                                    PracticeFileProblemDTO.WORKFLOW_MISSING,
+                                    "Add the files of the package in " + WORKFLOW + ", or remove workflow.")
+                            : problem(
+                                    WORKFLOW + WorkflowFiles.MANIFEST,
+                                    PracticeFileProblemDTO.WORKFLOW_MISSING,
+                                    "Name the package in the front matter of " + PRACTICE + ", under workflow."));
         boolean hasVisual = files.containsKey(VISUAL);
         boolean hasAlt = front.path("guidance").has("visualAlt");
         if (hasVisual != hasAlt)
@@ -285,7 +420,7 @@ public class PracticeFiles {
                                     "/guidance/visualAlt",
                                     PracticeFileProblemDTO.VISUAL_MISSING,
                                     "Add " + VISUAL + " or remove visualAlt."));
-        if (!problems.isEmpty()) return new Read(null, problems);
+        if (!problems.isEmpty()) return new Read(problems);
 
         var definition = definitionNode(front, criteria, files);
         PracticeDefinition authored;
@@ -301,28 +436,24 @@ public class PracticeFiles {
                     : pointer.substring(1).replace('/', '.');
             var cause = exception.getCause();
             if (exception instanceof UnrecognizedPropertyException unknown)
-                return new Read(
-                        null,
-                        List.of(locations.at(
-                                pointer,
-                                PracticeFileProblemDTO.UNKNOWN_KEY,
-                                "Remove the key " + unknown.getPropertyName() + ".")));
+                return new Read(List.of(locations.at(
+                        pointer,
+                        PracticeFileProblemDTO.UNKNOWN_KEY,
+                        "Remove the key " + unknown.getPropertyName() + ".")));
             // ClosedPracticeInput refuses an unknown nested key from its any-setter, with the key in its message.
             var reason = cause instanceof IllegalArgumentException invalid ? invalid.getMessage() : null;
             if (reason != null && reason.startsWith(UNKNOWN_FIELD))
-                return new Read(
-                        null,
-                        List.of(locations.at(
-                                pointer,
-                                PracticeFileProblemDTO.UNKNOWN_KEY,
-                                "Remove the key " + reason.substring(UNKNOWN_FIELD.length()) + ".")));
+                return new Read(List.of(locations.at(
+                        pointer,
+                        PracticeFileProblemDTO.UNKNOWN_KEY,
+                        "Remove the key " + reason.substring(UNKNOWN_FIELD.length()) + ".")));
             var message = reason != null
                     ? reason
                     : "Check the value of " + name + ". It does not have the form that the practice editor saves.";
-            return new Read(null, List.of(locations.at(pointer, PracticeFileProblemDTO.FIELD_INVALID, message)));
+            return new Read(List.of(locations.at(pointer, PracticeFileProblemDTO.FIELD_INVALID, message)));
         }
         var guidanceProblem = guidanceProblem(authored.guidance());
-        if (guidanceProblem != null) return new Read(null, List.of(guidanceProblem));
+        if (guidanceProblem != null) return new Read(List.of(guidanceProblem));
         try {
             // A folder written before the current contract reads while its sources are unchanged.
             validator.validateBundled(Objects.requireNonNull(kind), authored);
@@ -341,8 +472,30 @@ public class PracticeFiles {
                 .map(path -> problem(
                         path, PracticeFileProblemDTO.FIGURE_UNUSED, "Show this figure in " + GUIDE + ", or remove it."))
                 .toList();
-        if (!unused.isEmpty()) return new Read(null, unused);
-        return new Read(new CatalogPracticeDocument(Objects.requireNonNull(kind), group, authored), List.of());
+        if (!unused.isEmpty()) return new Read(unused);
+        var document = new CatalogPracticeDocument(Objects.requireNonNull(kind), group, authored);
+        FolderWorkflow workflow = null;
+        if (workflowKey != null && workflowPractice != null) {
+            try {
+                workflow = new FolderWorkflow(
+                        workflowKey, workflowPractice, packages.check(packaged).files());
+            } catch (InvalidInputException invalid) {
+                return new Read(List.of(workflowProblem(Objects.toString(invalid.getMessage(), ""))));
+            }
+        }
+        // The files can be shorter than the ones that an export writes for the same practice.
+        var exported = folder(document, workflow == null ? Map.of() : workflow.files());
+        long size = PracticeFolderSize.of(exported);
+        if (size > MAX_BYTES) return new Read(List.of(sizeProblem(exported, size)));
+        var unstorable = unstorable(document, exported);
+        if (unstorable != null) return new Read(List.of(unstorable));
+        return new Read(document, workflow, List.of());
+    }
+
+    private static Map<String, String> packaged(Map<String, String> files) {
+        return files.entrySet().stream()
+                .filter(file -> file.getKey().startsWith(WORKFLOW))
+                .collect(Collectors.toMap(file -> file.getKey().substring(WORKFLOW.length()), Map.Entry::getValue));
     }
 
     /** A visual or a guide that the validator would refuse, placed on its own file. */
@@ -389,7 +542,7 @@ public class PracticeFiles {
         }
         definition.set("reviewedBy", reviewedBy);
         definition.put("criteria", criteria);
-        definition.put("script", files.get(SCRIPT));
+        definition.putNull("script");
         definition.set("scan", front.has("scan") ? front.get("scan") : JsonNodeFactory.instance.nullNode());
         definition.set(
                 "lineNotes",
@@ -425,6 +578,7 @@ public class PracticeFiles {
                 || GUIDE.equals(path)
                 || VISUAL.equals(path)
                 || SCRIPT.equals(path)
+                || path.startsWith(WORKFLOW)
                 || FIGURE.matcher(path).matches();
     }
 
@@ -443,13 +597,18 @@ public class PracticeFiles {
         return pointer.toString();
     }
 
+    /** A problem of the package in the folder, placed on its manifest. */
+    public static PracticeFileProblemDTO workflowProblem(String message) {
+        return problem(WORKFLOW + WorkflowFiles.MANIFEST, PracticeFileProblemDTO.FILE_INVALID, message);
+    }
+
     private static PracticeFileProblemDTO problem(String file, String code, String message) {
         return new PracticeFileProblemDTO(file, null, null, code, message);
     }
 
     private static Read refused(
             String file, @Nullable Integer line, @Nullable Integer column, String code, String message) {
-        return new Read(null, List.of(new PracticeFileProblemDTO(file, line, column, code, message)));
+        return new Read(List.of(new PracticeFileProblemDTO(file, line, column, code, message)));
     }
 
     /** Where each JSON pointer of the front matter starts in {@code practice.md}, to place a problem on its line. */

@@ -25,11 +25,15 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
     /** Each opens one {@code LISTEN} session of its own, outside the pool. */
     private static final Set<String> LISTENERS = Set.of(
             "de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications",
-            "de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressNotifications",
             "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolNotifications",
             "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
-            "de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService");
+            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
+
+    /**
+     * The chart keeps two slots that no listener uses: a lower {@code max_connections} stops the WAL replay of a backup
+     * from an older chart. A new listener takes one of them.
+     */
+    private static final int FREE_LISTENER_SLOTS = 2;
 
     /** Each holds a pooled connection as a session for its session lock. */
     private static final Set<String> POOLED_SESSIONS = Set.of(
@@ -78,11 +82,11 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void theChartBudgetsOneSessionForEachListener() throws IOException {
+    void theChartBudgetsASessionForEachListenerAndTheFreeSlots() throws IOException {
         var budget = Pattern.compile("\\$listeners := mul (\\d+) \\$servers").matcher(Files.readString(CHART_HELPERS));
 
         assertThat(budget.find()).isTrue();
-        assertThat(Integer.parseInt(budget.group(1))).isEqualTo(LISTENERS.size());
+        assertThat(Integer.parseInt(budget.group(1))).isEqualTo(LISTENERS.size() + FREE_LISTENER_SLOTS);
     }
 
     /** Classes that call or reference {@code getConnection} of {@code owner}, by the class that declares the code. */

@@ -22,7 +22,8 @@ import org.jspecify.annotations.Nullable;
  * {@code TEAM_AI_NOT_PERMITTED}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
  * open or staged assignment, and the cleanup of that version for each that is still staged. Capture writes
  * {@code CONSENT_WITHHELD} for each open practice when a person whose work the capture reads has not allowed it, and
- * {@code PRACTICE_STOPPED} for a practice that an admin stopped after the review was asked for.
+ * {@code PRACTICE_STOPPED} for a practice that an admin stopped after the review was asked for. Selection writes
+ * {@code MODEL_PURPOSE_UNKNOWN}.
  *
  * <p>Every other membership reason is a failure of a run or of admission: a {@link ReviewStopReason} of an attempt
  * that failed or stopped, a candidate refusal, {@code COPY_AUTHORITY_UNAVAILABLE}, or a reason that only history
@@ -58,6 +59,12 @@ public final class ReviewWithholdings {
      * resume replays no review: a later event or request reviews the practice again.
      */
     public static final String PRACTICE_STOPPED = "PRACTICE_STOPPED";
+
+    /**
+     * The practice names a model purpose that this server does not know. Nothing carries it: only a new version of the
+     * practice, or of Hephaestus, changes it.
+     */
+    public static final String MODEL_PURPOSE_UNKNOWN = "MODEL_PURPOSE_UNKNOWN";
 
     /** A pinned practice whose reads the current source catalog cannot capture for the reviewed item. */
     public static final String SOURCE_CONTRACT_UNSUPPORTED = "source_contract_unsupported";
@@ -120,7 +127,9 @@ public final class ReviewWithholdings {
                             ITEM_CAPABILITY_UNSUPPORTED,
                             CONSENT_WITHHELD,
                             PRACTICE_STOPPED,
+                            MODEL_PURPOSE_UNKNOWN,
                             ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(),
+                            ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name(),
                             VERSION_UNAVAILABLE))
             .toList());
 

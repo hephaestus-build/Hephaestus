@@ -209,7 +209,12 @@ function reviewModelRow(fact: ReviewModelFact): WorkspaceSetupRow {
 				"done",
 				"Ready. No AI excludes a member’s work from reviews. In-house limits reviews to in-house models.",
 			)
-		: row("reviewModel", title, "to-do", "Set up a review model before starting reviews.");
+		: row(
+				"reviewModel",
+				title,
+				"to-do",
+				"Only practices that need no model can run until a review model is ready.",
+			);
 }
 
 function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {

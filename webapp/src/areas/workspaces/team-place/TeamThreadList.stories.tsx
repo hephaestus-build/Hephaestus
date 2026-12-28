@@ -2,8 +2,14 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow, expectReachableControls } from "@/stories/reflow";
+import { minutesBefore } from "@/stories/story-clock";
 
-import { LATER_REVIEW_THREAD, REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
+import {
+	RUNNING_REVIEW_THREAD,
+	LATER_REVIEW_THREAD,
+	REVIEW_THREAD,
+	UNAVAILABLE_REVIEW_THREAD,
+} from "./fixtures";
 import { TeamThreadList } from "./TeamThreadList";
 
 const meta = preview.meta({
@@ -80,8 +86,10 @@ export const Reflow = meta.story({
 			status: "ready",
 			threads: [
 				{
-					...LATER_REVIEW_THREAD,
+					reviewId: LATER_REVIEW_THREAD.reviewId,
+					versionNumber: 2,
 					contentState: "SHOWN",
+					sealedAt: minutesBefore(20),
 					itemTitle: "HospitalWayfindingUserJourneyMapForVisitorsAndStaff",
 				},
 				REVIEW_THREAD,
@@ -98,5 +106,12 @@ export const Reflow = meta.story({
 				name: "\u2068HospitalWayfindingUserJourneyMapForVisitorsAndStaff\u2069, version 2",
 			}),
 		]);
+	},
+});
+
+export const InProgress = meta.story({
+	args: { state: { status: "ready", threads: [REVIEW_THREAD, RUNNING_REVIEW_THREAD] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("listitem")[0]).toHaveTextContent(/Running/u);
 	},
 });

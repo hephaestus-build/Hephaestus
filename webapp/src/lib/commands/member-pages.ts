@@ -25,6 +25,12 @@ export function memberPages({
 			loadWrites: true,
 		},
 		{
+			id: "my-reviews",
+			link: linkOptions({ to: "/w/$workspaceSlug/my-reviews", params }),
+			visible: true,
+			keywords: [],
+		},
+		{
 			id: "activity",
 			link: linkOptions({ to: "/w/$workspaceSlug/activity", params }),
 			visible: true,

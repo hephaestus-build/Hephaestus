@@ -260,7 +260,10 @@ function PracticeDetails({ entry }: { entry: TreePractice }) {
 			<ItemDescription className="flex flex-wrap items-center gap-1.5">
 				<span>{itemKindLabel(practice.kind)}</span>
 				{reviewedBy !== undefined && <Badge variant="outline">{reviewedBy}</Badge>}
-				{parentUnavailable && (
+				{hasText(practice.blockedReason) && (
+					<span className="wrap-anywhere">{practice.blockedReason}</span>
+				)}
+				{!hasText(practice.blockedReason) && parentUnavailable && (
 					<Badge variant="outline">
 						{hasText(entry.missingGroupSlug)
 							? "Group no longer exists"
@@ -310,19 +313,21 @@ function PracticeActions({
 	return (
 		<>
 			<SavingStatus name={entry.name} pending={pending} />
-			<Switch
-				className="hidden sm:inline-flex"
-				checked={practice.offered}
-				// The switch shows the saved choice, as the group's does.
-				onCheckedChange={(offered, details) => {
-					details.cancel();
-					onStatusChange(practice, offered);
-				}}
-				disabled={disabled || parentUnavailable}
-				aria-busy={pending}
-				aria-label={switchLabel}
-				data-agent-confirm={`Includes or excludes ${entry.name} in the catalog of every workspace.`}
-			/>
+			{!hasText(practice.blockedReason) && (
+				<Switch
+					className="hidden sm:inline-flex"
+					checked={practice.offered}
+					// The switch shows the saved choice, as the group's does.
+					onCheckedChange={(offered, details) => {
+						details.cancel();
+						onStatusChange(practice, offered);
+					}}
+					disabled={disabled || parentUnavailable}
+					aria-busy={pending}
+					aria-label={switchLabel}
+					data-agent-confirm={`Includes or excludes ${entry.name} in the catalog of every workspace.`}
+				/>
+			)}
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					render={
@@ -391,7 +396,7 @@ function PracticeActions({
 							disabled={missingGroup}
 							onSelect={() => onStatusChange(practice, true)}
 						>
-							{includeLabel}
+							{hasText(practice.blockedReason) ? "Remove exclusion" : includeLabel}
 						</DropdownMenuItem>
 					) : (
 						<DropdownMenuItem

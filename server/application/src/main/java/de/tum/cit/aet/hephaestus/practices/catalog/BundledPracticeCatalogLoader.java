@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.BundledWorkflowCheck;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
+import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import java.util.ArrayList;
@@ -19,10 +21,31 @@ public class BundledPracticeCatalogLoader {
     private final JsonNode index = ShippedPractices.index();
 
     public BundledPracticeCatalogLoader(JsonMapper mapper, PracticeDefinitionValidator validator) {
-        catalog = load(new PracticeFiles(mapper, validator), index, ShippedPractices.folders());
+        var workflows = ShippedPractices.workflows();
+        catalog = load(new PracticeFiles(mapper, validator), index, ShippedPractices.folders(), workflows);
+        checkWorkflows(catalog, new BundledWorkflowCheck(mapper), workflows);
     }
 
-    static BundledPracticeCatalog load(PracticeFiles reader, JsonNode root, Map<String, Map<String, String>> folders) {
+    static void checkWorkflows(
+            BundledPracticeCatalog catalog, BundledWorkflowCheck check, Map<String, Map<String, String>> workflows) {
+        var remaining = new HashSet<>(workflows.keySet());
+        for (var entry : catalog.practices()) {
+            var slug = entry.slug();
+            if (!remaining.remove(slug)) continue;
+            try {
+                check.check(slug, entry.definition(), workflows.getOrDefault(slug, Map.of()));
+            } catch (IllegalArgumentException failure) {
+                throw new IllegalArgumentException("workflows/bundled/" + slug + ": " + failure.getMessage(), failure);
+            }
+        }
+        if (!remaining.isEmpty()) throw new IllegalArgumentException("Unexpected bundled workflows: " + remaining);
+    }
+
+    static BundledPracticeCatalog load(
+            PracticeFiles reader,
+            JsonNode root,
+            Map<String, Map<String, String>> folders,
+            Map<String, Map<String, String>> workflows) {
         var remaining = new HashSet<>(folders.keySet());
         var groups = new ArrayList<BundledPracticeCatalog.BundledEntry<GroupDefinition>>();
         var practices = new ArrayList<BundledPracticeCatalog.BundledEntry<CatalogPracticeDocument>>();
@@ -59,6 +82,13 @@ public class BundledPracticeCatalogLoader {
                 }
                 if (!groupSlug.equals(document.groupSlug()))
                     throw new IllegalArgumentException("practices/" + path + "/practice.md: wrong group");
+                var workflow = workflows.get(slug);
+                if (workflow != null)
+                    document = new CatalogPracticeDocument(
+                            document.kind(),
+                            document.groupSlug(),
+                            document.definition(),
+                            new FolderWorkflow(slug, slug, workflow));
                 practices.add(new BundledPracticeCatalog.BundledEntry<>(slug, document, position++));
             }
         }

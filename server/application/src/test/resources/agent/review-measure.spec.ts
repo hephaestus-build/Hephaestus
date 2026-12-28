@@ -73,6 +73,7 @@ void test("each program of the measurement reaches the gateway with the run's cl
 		env.SANDBOX_RUNTIME_URL,
 		`http://10.43.0.12:8081/internal/agent/runs/${RUN}/runtime`,
 	);
+	assert.equal(env.SANDBOX_STEPS_URL, `http://10.43.0.12:8081/internal/agent/runs/${RUN}/steps`);
 	assert.equal(env.SANDBOX_WORK_DEADLINE_MS, "1000");
 	assert.equal(env.SANDBOX_UPLOAD_DEADLINE_MS, "2000");
 });

@@ -17,6 +17,9 @@ public interface ReviewEnded {
      */
     void reviewEnded(End end);
 
+    /** A change of engine stopped any remaining composition. The caller bound its workspace. */
+    void compositionStopped(long workspaceId, UUID reviewId);
+
     /** No review exists for this comment. The answer to a comment whose review ran follows from {@link #reviewEnded}. */
     void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason);
 
@@ -24,6 +27,7 @@ public interface ReviewEnded {
      * How the review ended.
      *
      * @param itemKind the kind of the reviewed item, or null when the item cannot be read any more
+     * @param completedAndSealed the job completed normally and sealed its results, even if some practices had none
      * @param people the accounts that its practices are about, without the practices that name nobody or several people
      *     and those that selection left out
      * @param notMet the accounts whose results in this review say that a practice was not met
@@ -35,6 +39,7 @@ public interface ReviewEnded {
             @Nullable ItemKind itemKind,
             ReviewStatus status,
             @Nullable ReviewStopReason stopReason,
+            boolean completedAndSealed,
             SortedSet<Long> people,
             Set<Long> notMet) {}
 

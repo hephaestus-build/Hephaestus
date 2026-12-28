@@ -173,39 +173,6 @@ for (const version of contractVersions) {
 }
 
 const practices = shippedPractices.groups.flatMap((group) => group.practices);
-/**
- * Practices that left the bundled catalog. A workspace from before 1.0 can still hold a copy of such a script in its
- * database, so the script tests keep running each one against the current toolkit.
- */
-const RETIRED_PRACTICES = [
-	"avoids-crash-prone-swift-shortcuts",
-	"covers-complex-views-with-previews",
-	"describes-the-change-beyond-the-template",
-	"gives-swiftui-state-one-clear-owner",
-	"issue-closed-with-unmet-outcome",
-	"keeps-credentials-out-of-source",
-	"keeps-io-and-domain-logic-out-of-views",
-	"keeps-swiftui-view-bodies-small",
-	"labels-images-and-taps-for-assistive-technology",
-	"names-swift-identifiers-by-convention",
-	"removes-debug-output-and-leftover-code",
-	"shows-loading-and-error-states-for-fetched-data",
-	"surfaces-failures-instead-of-silencing-them",
-	"titles-commits-and-requests-by-their-change",
-	"triages-the-issue-with-labels-and-ownership",
-];
-
-const retired = await readdir(
-	path.join(root, "server/application/src/main/resources/practices/scripts"),
-);
-if (
-	retired.toSorted().join(",") !==
-	RETIRED_PRACTICES.map((slug) => `${slug}.ts`)
-		.toSorted()
-		.join(",")
-) {
-	throw new Error("The retired practice scripts differ from their list.");
-}
 console.log(
 	`Source-use contracts: ${contractVersions.length} version(s) validated (${contractVersions.join(", ")}); ${practices.length} bundled practices.`,
 );

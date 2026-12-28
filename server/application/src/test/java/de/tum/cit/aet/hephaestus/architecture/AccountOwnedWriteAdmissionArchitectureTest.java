@@ -46,6 +46,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -109,6 +110,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .containsExactlyInAnyOrder(
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
+                        "calibration_capture",
+                        "calibration_file",
                         "captured_work",
                         "captured_version",
                         "mentor_check_in",
@@ -130,6 +133,35 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                                 type.getAnnotationOfType(PersonDataStores.class).value())))
                 .contains(EXPORT_TABLE)
                 .doesNotContain(PERSONAL_GOAL_TABLE);
+    }
+
+    @Test
+    void shouldBindCaseWritesToTheAccountAndCopyFence() {
+        var holds = classes.get("de.tum.cit.aet.hephaestus.reviews.review.CaseHold");
+        var hold = holds.getMethods().stream()
+                .filter(method -> method.getName().equals("hold"))
+                .findFirst()
+                .orElseThrow();
+        var workspace = holds.getMethod("holdWorkspace", long.class, long.class);
+        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(workspace));
+        assertThat(workspace.getMethodCallsFromSelf())
+                .extracting(call -> call.getName())
+                .contains("tryShareContext");
+        assertThat(hold.getMethodCallsFromSelf())
+                .extracting(call -> call.getName())
+                .contains("fromPrincipal", "holdForCapture", "holdWorkspace");
+        Map.of(
+                        "SavedCasesService",
+                        List.of("save", "editNote", "delete"),
+                        "TrialComparisonsService",
+                        List.of("start", "cancelTrial"))
+                .forEach((type, writes) -> writes.forEach(write -> assertThat(
+                                classes.get("de.tum.cit.aet.hephaestus.reviews.review." + type).getMethods().stream()
+                                        .filter(m -> m.getName().equals(write))
+                                        .flatMap(m -> m.getMethodCallsFromSelf().stream()))
+                        .as("%s.%s", type, write)
+                        .anyMatch(call -> call.getTargetOwner().equals(holds)
+                                && call.getName().equals("hold"))));
     }
 
     /** A capture binds its owner from the principal and locks the account's record before it stores or deletes. */

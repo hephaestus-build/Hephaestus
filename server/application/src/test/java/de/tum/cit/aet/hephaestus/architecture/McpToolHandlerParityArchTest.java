@@ -30,12 +30,16 @@ import org.springframework.web.bind.annotation.PutMapping;
 /**
  * A workspace MCP tool calls the service of one HTTP handler, so it is at least as strict as that handler
  * (ADR 0110 decision 15). Every tool is admin-only, because only an admin can connect a client and a demoted
- * admin's grant outlives the demotion; so its handler may require at most admin. The effective
+ * admin's grant outlives the demotion. A handler that asks for an own admin membership, without the elevation of an
+ * instance admin, gives its tool that same rule. No other handler may require more than admin. The effective
  * {@code @PreAuthorize} is resolved as the admin passkey advisor resolves it: on the method, else on the class.
  */
 class McpToolHandlerParityArchTest extends HephaestusArchitectureTest {
 
     private static final String ADMIN = "@workspaceSecure.isAdmin()";
+
+    /** Stricter than {@link #ADMIN}. */
+    private static final String ADMIN_MEMBERSHIP = "@workspaceSecure.isAdminWithoutElevation()";
 
     /** A handler with one of these mappings changes the workspace, whatever its role or audit decision. */
     private static final List<Class<? extends Annotation>> MUTATIONS =
@@ -73,11 +77,12 @@ class McpToolHandlerParityArchTest extends HephaestusArchitectureTest {
             Method call = type.getMethod("call", Map.class);
             Optional<String> handlerRule = authorization(handler, target.controller());
             Optional<String> toolRule = authorization(call, type);
-            if (!toolRule.equals(Optional.of(ADMIN))) {
+            String expected = handlerRule.equals(Optional.of(ADMIN_MEMBERSHIP)) ? ADMIN_MEMBERSHIP : ADMIN;
+            if (!toolRule.equals(Optional.of(expected))) {
                 problems.add(
-                        type.getSimpleName() + " carries " + toolRule.orElse("no authorization") + ", not " + ADMIN);
+                        type.getSimpleName() + " carries " + toolRule.orElse("no authorization") + ", not " + expected);
             }
-            if (handlerRule.isPresent() && !AT_MOST_ADMIN.contains(handlerRule.get())) {
+            if (expected.equals(ADMIN) && handlerRule.isPresent() && !AT_MOST_ADMIN.contains(handlerRule.get())) {
                 problems.add(type.getSimpleName() + " stands for "
                         + target.controller().getSimpleName() + "." + target.method() + ", which requires "
                         + handlerRule.get() + ", more than " + ADMIN);

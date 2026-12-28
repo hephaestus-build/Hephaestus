@@ -9,7 +9,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,7 +22,6 @@ class SyncJobOutcomes {
 
     private final SyncJobRepository jobs;
     private final SyncRunRepository runs;
-    private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
 
     /**
@@ -40,9 +38,7 @@ class SyncJobOutcomes {
         SyncJob job = started.job();
         UUID hold = Objects.requireNonNull(started.handle().hold());
         try {
-            transactions.executeWithoutResult(status -> {
-                if (runs.release(job.getId(), hold) == 1) publish(job, SyncStateChangedEvent.Scope.JOB);
-            });
+            transactions.executeWithoutResult(status -> runs.release(job.getId(), hold));
         } catch (DataAccessException | TransactionException e) {
             log.warn("Sync job {} not released: {}", job.getId(), e.getClass().getName());
         }
@@ -101,20 +97,8 @@ class SyncJobOutcomes {
                     SyncJobStatus.ACTIVE);
             if (updated == 0) {
                 log.warn("Sync job {} was no longer active at completion (attempted {})", jobId, status);
-                return;
             }
-            SyncJob job = jobs.findById(jobId).orElse(null);
-            if (job == null) {
-                return;
-            }
-            publish(job, SyncStateChangedEvent.Scope.JOB);
-            publish(job, SyncStateChangedEvent.Scope.RESOURCES);
         });
-    }
-
-    private void publish(SyncJob job, SyncStateChangedEvent.Scope scope) {
-        events.publishEvent(
-                new SyncStateChangedEvent(job.getWorkspaceId(), job.getConnectionId(), job.getKind(), scope));
     }
 
     /**

@@ -254,29 +254,35 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @ParameterizedTest
     @CsvSource({
-        "LEGACY,       COMPLETE,  ,                    SILENT:NOTHING_TO_SAY,      SILENT:NO_FEEDBACK",
-        "LEGACY,       PARTIAL,   EXECUTION_INCOMPLETE, SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
-        "OBSERVATIONS, COMPLETE,  ,                    SILENT:OBSERVATIONS_ONLY,   SILENT:OBSERVATIONS_ONLY",
-        "LEGACY,       FAILED,    EXECUTION_FAILED,     SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
-        ",             CANCELLED, REPLACED,             SILENT:NEWER_REVIEW,        SILENT:NEWER_REVIEW",
-        ",             CANCELLED, SOURCES_MOVED,        SILENT:WORK_CHANGED,        SILENT:WORK_CHANGED",
-        ",             CANCELLED, CANCELLED,            SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
-        ",             PARTIAL,   READINESS_REFUSED,    SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
-        "LEGACY,       PARTIAL,   COMPOSITION_UNCONFIRMED, SILENT:NO_FEEDBACK,     SILENT:NO_FEEDBACK",
-        ",             CANCELLED, TEAM_AI_NOT_PERMITTED, SILENT:NO_FEEDBACK,    SILENT:NO_FEEDBACK",
-        ",             CANCELLED, STALE_ROLLOUT_REVISION, SILENT:NO_FEEDBACK,   SILENT:NO_FEEDBACK",
-        ",             CANCELLED, PRACTICES_DISABLED,   SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
-        ",             CANCELLED, PERSON_DATA_ERASED,   SILENT:NO_FEEDBACK,     SILENT:NO_FEEDBACK"
+        "true,  LEGACY,       COMPLETE,  ,                    SILENT:NOTHING_TO_SAY,      SILENT:NO_FEEDBACK",
+        "true,  LEGACY,       PARTIAL,   EXECUTION_INCOMPLETE, SILENT:NO_FEEDBACK, SILENT:NO_FEEDBACK",
+        "false, LEGACY,       PARTIAL,   EXECUTION_INCOMPLETE, SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
+        "true,  LEGACY,       PARTIAL,   EVIDENCE_TOO_LARGE, SILENT:NO_FEEDBACK, SILENT:NO_FEEDBACK",
+        "false, LEGACY,       PARTIAL,   EVIDENCE_TOO_LARGE, SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
+        "true,  LEGACY,       PARTIAL,   REPLACED,             SILENT:NEWER_REVIEW, SILENT:NEWER_REVIEW",
+        "true,  LEGACY,       PARTIAL,   SOURCES_MOVED,        SILENT:WORK_CHANGED, SILENT:WORK_CHANGED",
+        "true,  OBSERVATIONS, COMPLETE,  ,                    SILENT:OBSERVATIONS_ONLY,   SILENT:OBSERVATIONS_ONLY",
+        "false, LEGACY,       FAILED,    EXECUTION_FAILED,     SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
+        "false, ,             CANCELLED, REPLACED,             SILENT:NEWER_REVIEW,        SILENT:NEWER_REVIEW",
+        "false, ,             CANCELLED, SOURCES_MOVED,        SILENT:WORK_CHANGED,        SILENT:WORK_CHANGED",
+        "false, ,             CANCELLED, CANCELLED,            SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
+        "false, ,             PARTIAL,   READINESS_REFUSED,    SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
+        "false, LEGACY,       PARTIAL,   COMPOSITION_UNCONFIRMED, SILENT:NO_FEEDBACK,     SILENT:NO_FEEDBACK",
+        "false, ,             CANCELLED, TEAM_AI_NOT_PERMITTED, SILENT:NO_FEEDBACK,    SILENT:NO_FEEDBACK",
+        "false, ,             CANCELLED, STALE_ROLLOUT_REVISION, SILENT:NO_FEEDBACK,   SILENT:NO_FEEDBACK",
+        "false, ,             CANCELLED, PRACTICES_DISABLED,   SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
+        "false, ,             CANCELLED, PERSON_DATA_ERASED,   SILENT:NO_FEEDBACK,     SILENT:NO_FEEDBACK"
     })
     void shouldRecordOnceHowAReviewWithoutFeedbackEnded(
+            boolean completedAndSealed,
             @Nullable FeedbackProducer producer,
             ReviewStatus status,
             @Nullable ReviewStopReason reason,
             String person,
             String work) {
-        tell(end(producer, status, reason, Set.of(), developerId));
+        tell(end(producer, status, reason, completedAndSealed, Set.of(), developerId));
         var first = changes();
-        tell(end(producer, status, reason, Set.of(), developerId));
+        tell(end(producer, status, reason, completedAndSealed, Set.of(), developerId));
 
         assertThat(ofPerson(developerId)).containsExactly(person);
         assertThat(ofWork()).containsExactly(work);
@@ -364,10 +370,34 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 new ItemKind("scm.issue"),
                 ReviewStatus.PARTIAL,
                 ReviewStopReason.COMPOSITION_UNCONFIRMED,
+                false,
                 new TreeSet<>(List.of(developerId)),
                 Set.of(developerId)));
 
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NOT_WRITTEN");
+        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
+    }
+
+    @Test
+    void shouldKeepInstanceSilencePrivateWhenASealedReviewHasMissingResults() {
+        aboutTheDeveloper(FeedbackProducer.LEGACY);
+        store.prepareAll(
+                workspace.getId(),
+                reviewId,
+                List.of(withheld(
+                        FeedbackDestination.ON_WORK, supportingResult.getId(), FeedbackStopReason.INSTANCE_SILENCED)));
+        var now = Instant.now();
+        inTransaction(() -> reviews.complete(
+                workspace.getId(),
+                reviewId,
+                new ReviewCompletion(ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_INCOMPLETE, now, now, true)));
+
+        assertThat(jdbc.queryForList(
+                        "SELECT destination || ':' || state || ':' || stop_reason FROM feedback WHERE review_id = ?",
+                        String.class,
+                        reviewId))
+                .containsExactly("ON_WORK:WITHHELD:INSTANCE_SILENCED");
+        assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
@@ -427,6 +457,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 new ItemKind("scm.pull_request"),
                 ReviewStatus.COMPLETE,
                 null,
+                true,
                 new TreeSet<>(List.of(developerId)),
                 Set.of())));
 
@@ -532,6 +563,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 new ItemKind("scm.pull_request"),
                 ReviewStatus.COMPLETE,
                 null,
+                true,
                 new TreeSet<>(List.of(developerId, erased)),
                 Set.of())));
         assertThat(owner.queryForList(
@@ -838,6 +870,16 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             @Nullable ReviewStopReason reason,
             Set<Long> notMet,
             Long... people) {
+        return end(producer, status, reason, status == ReviewStatus.COMPLETE, notMet, people);
+    }
+
+    private ReviewEnded.End end(
+            @Nullable FeedbackProducer producer,
+            ReviewStatus status,
+            @Nullable ReviewStopReason reason,
+            boolean completedAndSealed,
+            Set<Long> notMet,
+            Long... people) {
         pin(reviewId, producer);
         return new ReviewEnded.End(
                 workspace.getId(),
@@ -846,6 +888,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 new ItemKind("scm.pull_request"),
                 status,
                 reason,
+                completedAndSealed,
                 new TreeSet<>(List.of(people)),
                 notMet);
     }

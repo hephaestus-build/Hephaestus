@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
@@ -149,6 +150,11 @@ public class CompositionAdmissions {
     /** Starts a practice of the attempt. Reviews decides the start; the admission controller reaches it here. */
     public PracticeStartResponseDTO start(AdmissionIdentity identity, PracticeStartRequestDTO request) {
         return admission.start(identity, request);
+    }
+
+    /** Checks one result before staging. Reviews checks it; the admission controller reaches it here. */
+    public ResultCheckResponseDTO check(AdmissionIdentity identity, AdmissionRequestDTO request) {
+        return admission.check(identity, request);
     }
 
     /** Stages one completed practice. Reviews verifies and stages it; the admission controller reaches it here. */

@@ -2,20 +2,30 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { expect, it, vi } from "vitest";
-import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import {
 	listConnectionSyncJobsQueryKey,
 	listConnectionSyncResourcesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { ConnectionSyncStatus, SyncJob, SyncResourceState } from "@/api/types.gen";
+import type {
+	ConnectionSyncStatus,
+	IntegrationCatalogEntry,
+	SyncJob,
+	SyncResourceState,
+} from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
+import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { deferred } from "@/test/async";
 
 import { useConnectionSync } from "./use-connection-sync";
+import { useWorkspaceFailedEvents } from "./use-failed-events";
+import { useFailedEventsCheck } from "./use-failed-events-check";
+import { useOutlineIntegration } from "./use-outline-integration";
+import { useScmIntegration } from "./use-scm-integration";
+import { useSlackIntegration } from "./use-slack-integration";
 
 const toasts = vi.hoisted(() => ({ info: vi.fn<(message: string) => void>() }));
 vi.mock("@/lib/toast", () => ({
@@ -270,3 +280,193 @@ it("keeps the resources and jobs through an outage, and withdraws them for good 
 		client.clear();
 	}
 });
+
+const STATUS = "/connections/7/sync";
+const SYNC_LISTS = ["/connections/7/sync/resources", "/connections/7/sync/jobs"];
+const CATALOG = "/connections/catalog";
+
+/** One workspace with one connection. `reads` holds each read below the workspace, in order. */
+function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
+	const page = {
+		activeJob: undefined as Wire<SyncJob> | undefined,
+		lastJob: undefined as Wire<SyncJob> | undefined,
+		reads: [] as string[],
+		/** What the answer to a status read waits for. */
+		statusGate: Promise.resolve(),
+	};
+	const connection = { id: 7, kind, state: "ACTIVE", displayName: kind };
+	const answers: Record<string, () => unknown> = {
+		"": () => ({ workspaceSlug: "acme", kind }),
+		"/connections": () => [connection],
+		"/connections/7": () => connection,
+		[CATALOG]: () => [
+			{
+				kind,
+				displayName: kind,
+				nextAction: "SYNC",
+				managedAtProvider: false,
+				credentialsStored: true,
+				connectionId: 7,
+				connectionState: "ACTIVE",
+			} satisfies IntegrationCatalogEntry,
+		],
+		"/connections/outline/api-key": () => ({ accepted: true }),
+		// No sync reads a paused collection, so it must not keep the page at 5 seconds.
+		"/outline/collections": () => [
+			{ collectionId: "handbook", state: "PAUSED", syncStatus: "PENDING" },
+		],
+		[STATUS]: () =>
+			({
+				connectionId: 7,
+				connectionState: "ACTIVE",
+				kind,
+				health: "HEALTHY",
+				resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
+				backfillSupported: true,
+				freshness: "NEVER",
+				activeJob: page.activeJob,
+				lastJob: page.lastJob,
+			}) satisfies Wire<ConnectionSyncStatus>,
+		"/connections/7/sync/jobs": () => ({ content: [], totalPages: 1 }),
+		"/failed-events": () => ({ content: [] }),
+		"/repositories/selection": () => ({ repositorySelection: "ALL" }),
+		"/slack/scopes": () => ({ missingScopes: [] }),
+	};
+	server.use(
+		http.get(/\/workspaces\/acme(?:\/|$)/u, async ({ request }) => {
+			const { pathname, searchParams } = new URL(request.url);
+			const path = pathname.slice(pathname.indexOf("/acme") + "/acme".length);
+			page.reads.push(
+				path === "/failed-events" ? `${path}?size=${searchParams.get("size") ?? ""}` : path,
+			);
+			if (path === STATUS) {
+				await page.statusGate;
+			}
+			return HttpResponse.json(answers[path]?.() ?? []);
+		}),
+	);
+	return page;
+}
+
+const later = async (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+
+/** Mounts what a page of the section reads, on fake timers, and waits for its first reads. */
+async function openPage<T>(usePage: () => T) {
+	vi.useFakeTimers();
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const { result, unmount } = renderHook(usePage, {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+	});
+	onTestFinished(() => {
+		unmount();
+		client.clear();
+		vi.useRealTimers();
+	});
+	await later(500);
+	return result;
+}
+
+const once = (paths: readonly string[]) => new Map(paths.map((path) => [path, 1]));
+
+const FAILED_EVENTS = ["/failed-events?size=1", "/failed-events?size=50"];
+
+// The section's layout route reads the catalog and the workspace every minute, so these pages read them
+// only when a sync ends. The route test of the failed events covers the layout.
+it.each([
+	{
+		kind: "GITLAB",
+		usePage: useScmIntegration,
+		syncing: [...SYNC_LISTS, "/repositories", "/repositories/stopped"],
+		idle: ["/connections/7"],
+		layout: ["", CATALOG],
+	},
+	{
+		kind: "SLACK",
+		usePage: useSlackIntegration,
+		syncing: [...SYNC_LISTS, "/slack/channels"],
+		idle: ["/slack/scopes", "/slack/channels/candidates"],
+		layout: [CATALOG],
+	},
+	{
+		kind: "OUTLINE",
+		usePage: useOutlineIntegration,
+		syncing: [...SYNC_LISTS, "/outline/collections"],
+		idle: ["/connections", "/connections/outline/api-key"],
+		layout: [CATALOG],
+	},
+] as const)(
+	"reads the $kind page once a minute, once per 5 seconds during a sync, and again when the sync ends",
+	async ({ kind, usePage, syncing, idle, layout }) => {
+		const page = serveIntegrationPage(kind);
+		const result = await openPage(() => {
+			useFailedEventsCheck("acme");
+			useWorkspaceFailedEvents("acme");
+			return usePage("acme").syncStatusHeaderProps.status?.activeJob?.id;
+		});
+		const counted = () =>
+			new Map(page.reads.map((path) => [path, page.reads.filter((read) => read === path).length]));
+
+		// Somebody else starts a sync.
+		page.activeJob = { ...stoppingBackfill, cancelRequested: false };
+		page.reads = [];
+		await later(59_000);
+		expect(page.reads).toStrictEqual([]);
+		expect(result.current).toBeUndefined();
+		await later(1500);
+		expect(counted()).toStrictEqual(once([STATUS, ...syncing, ...idle, ...FAILED_EVENTS]));
+		expect(result.current).toBe(stoppingBackfill.id);
+
+		page.reads = [];
+		await later(3500);
+		expect(page.reads).toStrictEqual([]);
+		await later(1500);
+		expect(counted()).toStrictEqual(once([STATUS, ...syncing]));
+
+		page.activeJob = undefined;
+		page.lastJob = { ...stoppingBackfill, status: "SUCCEEDED" };
+		await later(3500);
+		page.reads = [];
+		await later(1500);
+		expect(result.current).toBeUndefined();
+		const readsAfterEnd = page.reads.slice(page.reads.lastIndexOf(STATUS) + 1);
+		expect(readsAfterEnd).toStrictEqual(
+			expect.arrayContaining([
+				...syncing,
+				...layout,
+				...FAILED_EVENTS,
+				...idle.filter((path) => path !== "/connections/7"),
+			]),
+		);
+
+		page.reads = [];
+		await later(40_000);
+		expect(page.reads).toStrictEqual([]);
+	},
+);
+
+it.each([
+	{ before: "no sync", lastJob: undefined },
+	{ before: "an earlier sync", lastJob: { ...stoppingBackfill, id: 3, status: "SUCCEEDED" } },
+] satisfies { before: string; lastJob: Wire<SyncJob> | undefined }[])(
+	"reads the results again after a sync that started and ended between two reads, after $before",
+	async ({ lastJob }) => {
+		const page = serveIntegrationPage("GITLAB");
+		page.lastJob = lastJob;
+		await openPage(() => useScmIntegration("acme"));
+		const statusAnswer = deferred();
+		page.statusGate = statusAnswer.promise;
+
+		// The lists of this minute are read before the sync ends, and the status says so only afterwards.
+		await later(60_000);
+		page.reads = [];
+		page.lastJob = { ...stoppingBackfill, id: 8, status: "FAILED" };
+		statusAnswer.resolve();
+		await later(500);
+
+		expect(new Set(page.reads)).toStrictEqual(
+			new Set([...SYNC_LISTS, "/repositories", "/repositories/stopped", "", CATALOG]),
+		);
+	},
+);

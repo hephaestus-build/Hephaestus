@@ -107,7 +107,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.ReviewSourceHoldMigrationTest": 3.9,
 		"de.tum.cit.aet.hephaestus.platform.persistence.SchemaFingerprintDatabaseTest": 0,
 		"de.tum.cit.aet.hephaestus.platform.persistence.SchemaVocabularyTest": 0.6,
-		"de.tum.cit.aet.hephaestus.platform.persistence.ScriptRunUnreadEvidenceMigrationTest": 5.5,
 		"de.tum.cit.aet.hephaestus.platform.persistence.SettingsOwnersMigrationTest": 39.8,
 		"de.tum.cit.aet.hephaestus.platform.persistence.SlackAnswerMigrationTest": 3.4,
 		"de.tum.cit.aet.hephaestus.platform.persistence.SlackReplyRemovalMigrationTest": 9.6,

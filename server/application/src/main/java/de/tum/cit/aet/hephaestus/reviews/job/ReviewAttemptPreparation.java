@@ -125,7 +125,7 @@ public class ReviewAttemptPreparation {
             UUID jobId,
             ReviewJob job,
             AgentRunFence fence,
-            FrozenRunModel model,
+            @Nullable FrozenRunModel model,
             AtomicReference<PreparationFailure.Stage> stage) {
         // The route's recheck can be minutes old once the preparation lock is held: every case rechecks before it
         // captures or restores anything.
@@ -139,7 +139,7 @@ public class ReviewAttemptPreparation {
             boolean staged = completeWithoutExecution(owned(jobId, fence));
             return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), staged);
         }
-        int sessionLimit = sessionLimit(job);
+        int sessionLimit = model == null ? 0 : sessionLimit(job);
         var capture = jobTelemetry.stage(ReviewStageTelemetry.Stage.CAPTURE);
         PreparedJobInputs preparedInputs;
         try {
@@ -185,16 +185,18 @@ public class ReviewAttemptPreparation {
             String jobToken = attemptTokenIssuer.issueForReview(
                     jobId, job.getWorkspaceId(), fence.epoch(), fence.runId(), workDeadline, tokenExpiry);
             stage.set(PreparationFailure.Stage.SPEC);
-            PracticeAgentRequest adapterRequest = new PracticeAgentRequest(
-                    model.protocol(),
-                    model.upstreamModelId(),
-                    model.contextWindow(),
-                    model.maxOutputTokens(),
-                    model.reasoningEffort(),
-                    jobToken,
-                    model.timeoutSeconds(),
-                    model.forcedToolChoice(),
-                    sessionLimit);
+            PracticeAgentRequest adapterRequest = model == null
+                    ? new PracticeAgentRequest(null, null, null, null, null, jobToken, timeoutSeconds(null), false, 0)
+                    : new PracticeAgentRequest(
+                            model.protocol(),
+                            model.upstreamModelId(),
+                            model.contextWindow(),
+                            model.maxOutputTokens(),
+                            model.reasoningEffort(),
+                            jobToken,
+                            model.timeoutSeconds(),
+                            model.forcedToolChoice(),
+                            sessionLimit);
 
             JsonNode previous = job.getCapture();
             Program published = null;
@@ -264,8 +266,16 @@ public class ReviewAttemptPreparation {
         }
     }
 
-    static Instant workDeadline(Instant started, FrozenRunModel model) {
-        return started.plusSeconds(model.timeoutSeconds()).truncatedTo(ChronoUnit.SECONDS);
+    public static @Nullable FrozenRunModel measurementModel(JsonNode snapshot, RunModelAdmission models) {
+        return ReviewJob.withoutModel(snapshot) ? null : models.read(snapshot);
+    }
+
+    public static int timeoutSeconds(@Nullable FrozenRunModel model) {
+        return model == null ? Math.toIntExact(ResourceLimits.MAX_RUNTIME.toSeconds()) : model.timeoutSeconds();
+    }
+
+    static Instant workDeadline(Instant started, @Nullable FrozenRunModel model) {
+        return started.plusSeconds(timeoutSeconds(model)).truncatedTo(ChronoUnit.SECONDS);
     }
 
     /**
@@ -366,6 +376,8 @@ public class ReviewAttemptPreparation {
         var stamp = capture instanceof ObjectNode object ? object : objectMapper.createObjectNode();
         ReviewJob current = owned(jobId, fence);
         keepAbsent(stamp, current.getCapture());
+        if (inputs.unreadIssues() != null && !inputs.unreadIssues().isEmpty())
+            stamp.set("unreadIssues", objectMapper.valueToTree(inputs.unreadIssues()));
         int baseline = admission.endedPractices(current);
         stamp.put("attempt", attempt);
         stamp.put("runId", fence.runId().toString());
@@ -462,10 +474,10 @@ public class ReviewAttemptPreparation {
             Map<String, Path> handlerFilesOnDisk,
             List<EvidenceDirectory> handlerDirectories,
             PracticeSandboxSpec agentSpec,
-            FrozenRunModel model,
+            @Nullable FrozenRunModel model,
             Instant workDeadline,
             int attempt) {
-        ResourceLimits limits = sandboxDefaults.forAttempt(Duration.ofSeconds(model.timeoutSeconds()));
+        ResourceLimits limits = sandboxDefaults.forAttempt(Duration.ofSeconds(timeoutSeconds(model)));
 
         return new SandboxSpec(
                 jobId,

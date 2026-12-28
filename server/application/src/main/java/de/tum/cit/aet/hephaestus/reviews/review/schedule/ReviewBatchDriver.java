@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseRetention;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
@@ -42,6 +43,7 @@ public class ReviewBatchDriver {
     private final ReviewRepository reviews;
     private final ReviewBatchSpend spend;
     private final ScanScopes scanScopes;
+    private final CaseRetention cases;
 
     @Scheduled(fixedDelay = 120000, initialDelay = 120000)
     @SchedulerLock(name = "review-batch-driver", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
@@ -60,6 +62,12 @@ public class ReviewBatchDriver {
                         batch.getWorkspaceId(),
                         failure);
             }
+        }
+        // Saved cases need a pass even when no batch runs, because their access ends with time.
+        try {
+            cases.purge();
+        } catch (RuntimeException failure) {
+            log.warn("case.retention: the pass over the saved cases failed", failure);
         }
     }
 

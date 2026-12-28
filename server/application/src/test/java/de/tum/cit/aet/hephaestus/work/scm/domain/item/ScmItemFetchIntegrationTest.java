@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
@@ -104,6 +105,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -179,6 +181,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private RepositoryMonitorQuery workspaceMonitors;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -320,7 +325,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var preparer =
                 new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
-        var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent);
+        var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent, workspaceMonitors);
         var workLookup = new ScmWorkLookup(
                 issues,
                 pulls,
@@ -1049,6 +1054,34 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(captured.stateOverrides().get(LinkedWorkItemContentSource.KIND))
                 .isEqualTo(new SourceCaptureState.Unavailable(SourceAbsenceReason.REPOSITORY_FETCH_FAILED));
         assertThat(transactionAtProvider).containsExactly(false, false);
+    }
+
+    @Test
+    void shouldNotCountAMonitorOfAnotherWorkspace() {
+        mirrorHolds(true);
+        var owner = fixture();
+        var other = fixture();
+        var pullRef = pullRequestItem(owner);
+        var path = other.repository().getNameWithOwner();
+        jdbc.update("UPDATE issue SET body=? WHERE id=?", "Closes " + path + "#12", pullRef.sourceId());
+        var kind = LinkedWorkItemContentSource.KIND;
+        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.2.0", 3);
+        var capture = sources.capture(sources.pin(pullRef, null), request);
+        assertThat(capture.stateFor(kind, Instant.EPOCH))
+                .isInstanceOfSatisfying(
+                        SourceCaptureState.Available.class,
+                        available -> assertThat(available.facts().unreadIssues())
+                                .containsExactly(new UnreadIssue(path + "#12", UnreadIssue.Reason.NO_ACCESS)));
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspaces.findById(owner.workspaceId()).orElseThrow(),
+                path,
+                other.repository().getNativeId()));
+        var connected = sources.capture(sources.pin(pullRef, null), request);
+        assertThat(connected.stateFor(kind, Instant.EPOCH))
+                .isInstanceOfSatisfying(
+                        SourceCaptureState.Available.class,
+                        available -> assertThat(available.facts().unreadIssues())
+                                .containsExactly(new UnreadIssue(path + "#12", UnreadIssue.Reason.NOT_OPENED)));
     }
 
     @Test

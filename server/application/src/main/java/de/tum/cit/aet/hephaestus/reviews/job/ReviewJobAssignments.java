@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialStarts;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -15,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery.KindAndOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -39,6 +42,30 @@ public class ReviewJobAssignments {
     private final EndedVersionAssignments endedVersions;
     private final PracticeVersions practices;
     private final StoppedPractices stoppedPractices;
+    private final SavedTrialInputs savedTrials;
+    private final TrialStarts trialStarts;
+
+    /** {@link TrialStarts#mustWait} for the review of the job. */
+    boolean trialWaits(ReviewJob job) {
+        return trialStarts.mustWait(job.getWorkspaceId(), job.getReviewId());
+    }
+
+    public boolean savedTrial(ReviewJob job) {
+        return savedTrials.saved(job.getWorkspaceId(), job.getReviewId());
+    }
+
+    /** {@link SavedTrialInputs#check} for the review of the job. */
+    public Instant checkSavedTrial(ReviewJob job) {
+        return savedTrials.check(job.getWorkspaceId(), job.getReviewId());
+    }
+
+    public SavedTrialInputs.Prepared prepareSavedTrial(ReviewJob job) {
+        return savedTrials.prepare(job.getWorkspaceId(), job.getReviewId());
+    }
+
+    SavedTrialInputs.State caseState(long workspaceId, UUID reviewId) {
+        return savedTrials.state(workspaceId, reviewId);
+    }
 
     public ReviewSnapshot review(ReviewJob job) {
         return reviews.find(job.getWorkspaceId(), job.getReviewId())
@@ -61,12 +88,6 @@ public class ReviewJobAssignments {
         return frozen.stream()
                 .filter(id -> slugs.containsKey(id.practiceId()))
                 .collect(Collectors.toMap(id -> slugs.get(id.practiceId()), Function.identity()));
-    }
-
-    /** Only a command on this job's own work can request a reply. */
-    public boolean requestedByComment(ReviewJob job) {
-        return reviews.requestedByComment(
-                job.getWorkspaceId(), job.getReviewId(), job.getInput().itemId());
     }
 
     public List<ReviewAssignmentSnapshot> load(ReviewJob job) {

@@ -12,11 +12,10 @@ import {
 import { isJsonObject } from "../../../../../../docker/agents/practice-scripts/lib/core/json.ts";
 import { z } from "../../../../../../docker/agents/practice-scripts/lib/core/practice-script.ts";
 import { ReadRanges } from "../../../../../../docker/agents/practice-scripts/lib/core/read-ranges.ts";
-import {
-	folderCitationIndex,
-	citableTextIndex,
-} from "../../../main/resources/agent/pi-folder-index.ts";
+import { folderCitationIndex } from "../../../main/resources/agent/pi-folder-index.ts";
 import { SessionReads } from "../../../main/resources/agent/pi-session-reads.ts";
+
+import { contextCaptures, recordCapture } from "./record-capture.ts";
 
 function read(
 	reads: SessionReads,
@@ -25,12 +24,13 @@ function read(
 	outputLines = limit,
 	truncated = false,
 	text = "file contents",
+	file = "file.ts",
 ) {
 	reads.note({
 		type: "tool_execution_start",
 		toolCallId: "read",
 		toolName: "read",
-		args: { path: "file.ts", offset, limit },
+		args: { path: file, offset, limit },
 	});
 	reads.note({
 		type: "tool_execution_end",
@@ -244,14 +244,28 @@ void test("native SDK pagination settles coverage only after the missing pages a
 	assert.equal(reads.coverage().complete, true);
 });
 
-void test("Java-captured record aliases and extracted strings share complete parent coverage", () => {
-	const fixture = z
-		.object({ contents: z.record(z.string(), z.string()), manifest: z.unknown() })
-		.parse(
-			JSON.parse(readFileSync(new URL("record-coverage-capture.json", import.meta.url), "utf8")),
+for (const { name, capture, record, other } of contextCaptures) {
+	void test(`${name} session covers the extracted text by reading its record`, () => {
+		const required = [...folderCitationIndex(capture.manifest).sourceFileSources.keys()];
+		const reads = new SessionReads(
+			"/workspace",
+			{ required },
+			(file) => capture.contents[file]?.split("\n").length ?? assert.fail(file),
+			capture.texts,
 		);
+		for (const file of other) {
+			read(reads, 1, 1, 1, false, capture.contents[file], file);
+		}
+		assert.equal(reads.coverage().complete, false);
+		read(reads, 1, 1, 1, false, capture.contents[record.stagedPath], record.stagedPath);
+		assert.equal(reads.coverage().complete, true);
+	});
+}
+
+void test("Java-captured record aliases and extracted strings share complete parent coverage", () => {
+	const fixture = recordCapture("record");
 	const { sourceFileSources } = folderCitationIndex(fixture.manifest);
-	const texts = citableTextIndex(fixture.manifest);
+	const { texts } = fixture;
 	const required = [...sourceFileSources.keys()];
 	const supplied = new SessionReads(
 		"/workspace",

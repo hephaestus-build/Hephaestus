@@ -104,6 +104,7 @@ ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops TEAM review
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated results and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
 PracticesPersonDataCatalog#conversationCopies ALL_ROWS NEVER_SERVED the person-data stores find the conversation entries that hold the person's feedback copies; workspace and entry ids only
 PracticesPersonDataCatalog$4#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
+PracticesPrivacyRepository#clearStepsOfOpenJobs ALL_ROWS NEVER_SERVED a deletion at the tool clears the steps of the open jobs of that work, every audience; a count only
 PracticesPrivacyRepository#hasAccountResults ALL_ROWS NEVER_SERVED account absorption checks that no result still names the absorbed account
 PracticesPrivacyRepository#lockAccountResults ALL_ROWS NEVER_SERVED account absorption locks both accounts' results
 PracticesPrivacyRepository#lockAccountReviews ALL_ROWS NEVER_SERVED account absorption locks both accounts' reviews
@@ -137,7 +138,6 @@ ResultHistoryRepository#forItem CHECKED_IN_JAVA its own SQL applies TeamAudience
 ResultRepository#countMatching CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#countProblems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#deliveredGuidance CHECKED_IN_JAVA PracticeStandingService passes ids from forDevelopersSince, whose SQL applies TeamAudience.RESULT
-ResultRepository#existsByWorkspaceIdAndReviewIdAndItemIdAndDeveloperId CHECKED_IN_JAVA ReviewLiveQueryService.own refuses a review that TeamAudience.shown does not admit before it asks; a yes or no
 ResultRepository#expiredUnreferencedIds ALL_ROWS NEVER_SERVED the retention job finds expired results to delete; it serves no row to a reader
 ResultRepository#findBasisOfFeedback CHECKED_IN_JAVA the feedback thread reads the basis of feedback that its caller already let the reader read; the text_source trigger keeps a basis on its feedback's side of a team boundary
 ResultRepository#findById ALL_ROWS NEVER_SERVED ThreadEvidence.owner gives FeedbackThreadResolver the work of a result id it already holds; it serves no row
@@ -203,6 +203,8 @@ ReviewItemRepository#pending ALL_ROWS NEVER_SERVED the scan store reads the revi
 ReviewItemRepository#pendingReuse ALL_ROWS NEVER_SERVED listed reuse reads the review's pairs that wait for reuse
 ReviewItemRepository#people ALL_ROWS NEVER_SERVED the mentor's authority check reads whose No AI choice stops a call about the review; account ids only
 ReviewItemRepository#practiceCounts ONE_REVIEW per-practice counts of reviews whose summary the caller shows; R3-1b-i withholds per-practice counts of a TEAM review the reader may not read
+ReviewItemRepository#ownItems CHECKED_IN_JAVA its SQL applies TeamAudience.REVIEW_Q on the review of the member's work before the limit
+ReviewItemRepository#practicesNamingPerson CHECKED_IN_JAVA its SQL applies TeamAudience.REVIEW_Q before it lists practice ids to resolve the member's feedback modes
 ReviewItemRepository#practicesNaming CHECKED_IN_JAVA ReviewLiveQueryService.own refuses a review that TeamAudience.shown does not admit before it asks; ids of the reader's own practices
 ReviewItemRepository#practicesReusedInFull ALL_ROWS NEVER_SERVED closure reads which practices of the scan it ends reused every pair, to set their status; ids only
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
@@ -234,7 +236,8 @@ ScanReportRepository#reasons CHECKED_IN_JAVA reason counts of one scan, shown on
 TeamResultRepository#candidates ALL_ROWS NEVER_SERVED the writer checks the submitted version and indexed item before linking a result to the team that owns the review. No content leaves the writer.
 TeamReviewOutputRepository#findAfter ONE_REVIEW the member routes' observations page, after ContentAudienceGuard admitted the reader to the review
 TeamReviewOutputRepository#findChanges ONE_REVIEW the member comparison, after the guard admitted the reader to the review and its baseline
-TeamReviewOutputRepository#findFirst ONE_REVIEW the member routes' first observations page, after ContentAudienceGuard admitted the reader to the review
+TeamReviewOutputRepository#findFirst ONE_REVIEW the private review after the reader check
+TeamReviewOutputRepository#findVisible ONE_REVIEW the team observations after ContentAudienceGuard admitted the reader to the review
 UsageReleaseRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage totals count reviews and results; no review content
 ProblemResultRepository#findIn ALL_ROWS AGGREGATE_NO_TEXT problem and result ids only, for the sources of a discussion that the content audience guard admitted
 AnswerSourceRepository#hasErasedEntry ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content

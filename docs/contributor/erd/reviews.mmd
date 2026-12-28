@@ -9,6 +9,31 @@ erDiagram
 
     direction LR
 
+    CalibrationCapture {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT item_id FK "NOT NULL"
+        VARCHAR(1024) item_version "NOT NULL"
+        TIMESTAMPTZ captured_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        VARCHAR(64) digest "NOT NULL"
+        JSONB dependencies "NOT NULL"
+        VARCHAR(4000) note
+        TIMESTAMPTZ note_edited_at
+    }
+
+    CalibrationFile {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        UUID capture_id FK,UK "NOT NULL"
+        VARCHAR(1024) path UK "NOT NULL"
+        VARCHAR(64) sha256 "NOT NULL"
+        VARCHAR(9) permissions "NOT NULL"
+        BYTEA content "NOT NULL"
+    }
+
     GrowthPoint {
         UUID id PK
         BIGINT account_id FK,UK "NOT NULL"
@@ -135,6 +160,8 @@ erDiagram
         TIMESTAMPTZ sealed_at
         UUID lineage_setup_id
         VARCHAR(64) item_kind "NOT NULL"
+        VARCHAR(64) engine_build
+        UUID saved_case_id FK
     }
 
     ReviewAttemptInput {
@@ -266,22 +293,6 @@ erDiagram
         UUID evidence_copy_id
     }
 
-    ReviewJobScriptRun {
-        UUID job_id PK,FK
-        INTEGER attempt PK
-        BIGINT practice_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT practice_version_id FK "NOT NULL"
-        VARCHAR(16) status "NOT NULL"
-        VARCHAR(16) script_kind "NOT NULL"
-        VARCHAR(32) stop_reason
-        JSONB calls
-        TIMESTAMPTZ finished_at "NOT NULL"
-        VARCHAR(500) error
-        INTEGER duration_ms
-        TIMESTAMPTZ started_at
-    }
-
     ReviewOccasion {
         UUID id PK
         BIGINT workspace_id FK "NOT NULL"
@@ -318,12 +329,6 @@ erDiagram
         VARCHAR(8) level "NOT NULL"
     }
 
-    ReviewProgress {
-        UUID review_id PK,FK
-        BIGINT workspace_id PK,FK
-        BIGINT revision "NOT NULL"
-    }
-
     ReviewSchedule {
         UUID id PK,UK
         BIGINT version "NOT NULL"
@@ -345,6 +350,27 @@ erDiagram
         VARCHAR(24) review_scope_people "NOT NULL"
         VARCHAR(24) review_scope_repositories "NOT NULL"
         BIGINT version "NOT NULL"
+    }
+
+    ReviewStep {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID job_id FK,UK "NOT NULL"
+        VARCHAR(512) path UK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        UUID evidence_copy_id "NOT NULL"
+        INTEGER job_attempt "NOT NULL"
+        UUID run_id "NOT NULL"
+        INTEGER lease_epoch "NOT NULL"
+        VARCHAR(64) workflow_digest "NOT NULL"
+        VARCHAR(64) input_digest "NOT NULL"
+        INTEGER lost_calls "NOT NULL"
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(32) reason
+        TIMESTAMPTZ started_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+        JSONB content
+        INTEGER content_bytes "NOT NULL"
     }
 
     TeamResult {
@@ -369,11 +395,14 @@ erDiagram
     ReviewJob ||--|| ReviewCompositionBasi : reviewed
     AgentRun ||--|| ReviewJob : handed_off_run_id
     AgentRun ||--|| ReviewJob : run_id
-    Review ||--|| ReviewProgress : reviewed
     Workspace ||--|| ReviewSetting : reviewed
     Result ||--|| TeamResult : has
 
     %% One-to-Many relationships
+    Account ||--o{ CalibrationCapture : has
+    Item ||--o{ CalibrationCapture : has
+    Workspace ||--o{ CalibrationCapture : has
+    CalibrationCapture ||--o{ CalibrationFile : has
     Account ||--o{ GrowthPoint : has
     Item ||--o{ GrowthPoint : references
     Workspace ||--o{ GrowthPoint : has
@@ -396,6 +425,7 @@ erDiagram
     ItemEvent ||--o{ Review : reviewed
     Item ||--o{ Review : reviewed
     Account ||--o{ Review : reviewed
+    CalibrationCapture ||--o{ Review : reviewed
     ReviewSetup ||--o{ Review : reviewed
     Workspace ||--o{ Review : reviewed
     PersonEvidenceCopy ||--o{ ReviewAttemptInput : reviewed
@@ -415,9 +445,6 @@ erDiagram
     ReviewItem ||--o{ ReviewItemCopiedIdentity : reviewed
     Review ||--o{ ReviewJob : reviewed
     Workspace ||--o{ ReviewJob : reviewed
-    ReviewJob ||--o{ ReviewJobScriptRun : reviewed
-    PracticeVersion ||--o{ ReviewJobScriptRun : reviewed
-    Workspace ||--o{ ReviewJobScriptRun : reviewed
     Item ||--o{ ReviewOccasion : reviewed
     Practice ||--o{ ReviewPractice : reviewed
     Review ||--o{ ReviewPractice : reviewed
@@ -425,6 +452,7 @@ erDiagram
     Workspace ||--o{ ReviewPractice : reviewed
     Account ||--o{ ReviewSchedule : reviewed
     Workspace ||--o{ ReviewSchedule : reviewed
+    ReviewJob ||--o{ ReviewStep : reviewed
 
     %% Many-to-Many relationships
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed

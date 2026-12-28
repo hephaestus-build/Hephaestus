@@ -55,7 +55,7 @@ public class PracticeTrialController {
             content = @Content(schema = @Schema(implementation = TrialDTO.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The workspace is inactive, has too many active trials or is busy with an update or erasure."
+            description = "The workspace is inactive or is busy with an update or erasure."
                     + " The work may also have changed, or the practice may now need another source.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
@@ -65,7 +65,7 @@ public class PracticeTrialController {
     @ApiResponse(
             responseCode = "422",
             description = "Hephaestus cannot try this version on this item. The problem type and the label code name"
-                    + " the cause. trial-refused: trial.refused.request-conflict, trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus,"
+                    + " the cause. trial-refused: trial.refused.request-conflict, trial.refused.cannot-run, trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus,"
                     + " trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused:"
                     + " review.refused.address-unknown, review.refused.trial-kind-unreadable,"
                     + " review.refused.version-not-nameable, review.refused.no-readable-version,"

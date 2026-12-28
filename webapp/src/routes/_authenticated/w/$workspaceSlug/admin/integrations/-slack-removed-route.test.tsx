@@ -15,8 +15,6 @@ const PAGE = "/w/acme/admin/integrations/slack";
 
 beforeAll(async () => loadRouteCode(PAGE), ROUTE_RENDER_WAIT.timeout);
 
-vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
-
 const removed: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
 	displayName: "Slack",

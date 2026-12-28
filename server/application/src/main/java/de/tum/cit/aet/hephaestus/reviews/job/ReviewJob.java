@@ -36,6 +36,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 @Entity
 @RawObservationAccess
@@ -170,6 +171,29 @@ public class ReviewJob {
     @ToString.Exclude
     @Column(name = "config_snapshot", nullable = false, columnDefinition = "jsonb")
     private JsonNode configSnapshot;
+
+    public static JsonNode programConfig(@Nullable JsonNode feedback) {
+        var config = JsonNodeFactory.instance
+                .objectNode()
+                .put("programsOnly", true)
+                .put(ReviewPoolAdmission.SESSION_LIMIT, 0)
+                .put("timeoutSeconds", ReviewAttemptPreparation.timeoutSeconds(null));
+        if (feedback != null) config.set("feedback", feedback);
+        return config;
+    }
+
+    /** The feedback model stays out of dispatch and proxy routing until the measuring run ends. */
+    public static @Nullable JsonNode feedbackConfig(JsonNode snapshot) {
+        return withoutModel(snapshot) ? snapshot.get("feedback") : snapshot;
+    }
+
+    /** Only the explicit marker counts. A damaged or older model snapshot still needs model admission. */
+    public static boolean withoutModel(JsonNode snapshot) {
+        return snapshot != null
+                && !snapshot.has("model")
+                && snapshot.path("programsOnly").isBoolean()
+                && snapshot.path("programsOnly").asBoolean();
+    }
 
     @JdbcTypeCode(SqlTypes.JSON)
     @ToString.Exclude

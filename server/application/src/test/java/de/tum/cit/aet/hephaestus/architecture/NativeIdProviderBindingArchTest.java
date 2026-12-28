@@ -52,7 +52,9 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
                     + "order|group|values)\\b|(?<![:.$\\w])(?:(?<native>" + PATH + ID + ")"
                     + "(?<operation>" + EQUALITY + ")(?<other>(?:cast\\(\\s*)?" + PATH + ID + "\\b)?"
                     + "|(?<provider>" + PATH + PROVIDER + ")" + EQUALITY
-                    + "(?<value>[:?$a-z_0-9][a-z0-9_.$]*|''))");
+                    + "(?<value>[:?$a-z_0-9][a-z0-9_.$]*|'')"
+                    + "|(?<identity>" + PATH + "provider_?(?<part>type|origin))\\s*=\\s*"
+                    + "(?<same>" + PATH + "provider_?\\k<part>)(?![\\w.$]))");
     private static final Pattern DERIVED =
             Pattern.compile("(?:find|read|get|query|search|stream|count|exists|delete|remove)\\w*?By(.+)");
     private static final Pattern DERIVED_ID =
@@ -71,7 +73,8 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
             fingerprint(MONITOR_SCOPE).equals("fd72d5a711244f787abbd4ba1362462dc02877280640bfc7d478aa9d2663a526");
 
     // The one predicate that compares a copied identity's subject binds its provider by type and origin, which
-    // identity_provider holds unique together. Pin its text so a change to it needs a review of this test.
+    // identity_provider holds unique together. It reads them from JSON keys, which the normalization blanks, so the
+    // rule for type and origin cannot see them. Pin its text so a change to it needs a review of this test.
     private static final String COPIED_IDENTITY = normalized(CopiedIdentityMatch.PERSON);
     private static final boolean REVIEWED_COPIED_IDENTITY = fingerprint(CopiedIdentityMatch.PERSON)
             .equals("db29d77dff2751abdf8f70804e13c02c6605966663916fe3fb478f779feb24e3");
@@ -142,6 +145,35 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     void shouldRequireProviderBindingForTheMatchedRelation(String query, int expected) {
         List<Violation> violations = new ArrayList<>();
         scan(Path.of("fixture"), 1, query, violations);
+        assertThat(violations).hasSize(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            value = {
+                "k.\"providerType\"=i.\"providerType\" AND k.\"providerOrigin\"=i.\"providerOrigin\" AND k.subject=i.subject | 0",
+                "i.subject = k.subject AND k.provider_type = i.provider_type AND i.provider_origin = k.provider_origin | 0",
+                "k.provider_origin=i.provider_origin AND k.subject=i.subject | 1",
+                "k.provider_type=i.provider_type AND k.subject=i.subject | 1",
+                "k.provider_type=i.provider_type AND k.provider_type=i.provider_type AND k.subject=i.subject | 1",
+                "k.provider_origin=i.provider_origin AND k.subject=i.subject OR k.provider_type=i.provider_type | 1",
+                "k.provider_type=i.provider_type AND k.subject=i.subject OR k.provider_origin=i.provider_origin | 1",
+                "(k.provider_type=i.provider_type OR k.open) AND k.provider_origin=i.provider_origin AND k.subject=i.subject | 1",
+                "k.provider_type=i.provider_type AND (k.provider_origin=i.provider_origin OR k.open) AND k.subject=i.subject | 1",
+                "k.provider_type=o.provider_type AND k.provider_origin=i.provider_origin AND k.subject=i.subject | 1",
+                "k.provider_type=i.provider_type AND k.provider_origin=o.provider_origin AND k.subject=i.subject | 1",
+                "k.provider_type=k.provider_type AND k.provider_origin=i.provider_origin AND k.subject=i.subject | 1",
+                "k.provider_type=i.provider_type AND i.provider_origin=i.provider_origin AND k.subject=i.subject | 1",
+                "k.provider_type=i.provider_origin AND k.provider_origin=i.provider_type AND k.subject=i.subject | 1",
+                "k.provider_type=i.provider_type AND NOT k.provider_origin=i.provider_origin AND k.subject=i.subject | 1",
+                "k.provider_type=i.provider_type AND k.provider_origin<>i.provider_origin AND k.subject=i.subject | 1",
+                "k.provider_type=k.provider_type AND k.provider_origin=k.provider_origin AND k.subject=k.subject | 1",
+                "k.provider_type=i.provider_type AND k.provider_origin=i.provider_origin AND k.subject=:subject | 1"
+            },
+            delimiter = '|')
+    void shouldAcceptProviderTypeAndOriginOnlyTogetherBetweenTheSameRelations(String condition, int expected) {
+        List<Violation> violations = new ArrayList<>();
+        scan(Path.of("fixture"), 1, "SELECT 1 FROM copied k JOIN requested i ON " + condition, violations);
         assertThat(violations).hasSize(expected);
     }
 
@@ -312,6 +344,13 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         }
     }
 
+    /** Two relations that agree on one part of the provider, its type or its origin. */
+    private record SamePart(String part, String left, String right, Position at) {
+        boolean relates(String one, String other) {
+            return (left.equals(one) && right.equals(other)) || (left.equals(other) && right.equals(one));
+        }
+    }
+
     private record Match(
             String predicate, String left, @Nullable String right, Position at) {}
 
@@ -325,6 +364,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         scopes.push(new Position(new Scope(null, false), 0, null));
         var matches = new ArrayList<Match>();
         var bindings = new ArrayList<Binding>();
+        var sameParts = new ArrayList<SamePart>();
         var tokens = TOKEN.matcher(predicates);
         boolean not = false;
         while (tokens.find()) {
@@ -350,6 +390,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
                     if (!scope.predicate) continue;
                     String nativeId = tokens.group("native");
                     String provider = tokens.group("provider");
+                    String identity = tokens.group("identity");
                     if (nativeId != null) {
                         String other = tokens.group("other");
                         matches.add(new Match(
@@ -361,13 +402,20 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
                         String stem = provider.replaceFirst(PROVIDER + "$", "");
                         String value = Objects.requireNonNull(tokens.group("value"));
                         if (!value.equals(provider)) bindings.add(new Binding(stem, value, at));
+                    } else if (identity != null && !scope.negated && !not) {
+                        sameParts.add(new SamePart(
+                                Objects.requireNonNull(tokens.group("part")),
+                                qualifier(identity),
+                                qualifier(Objects.requireNonNull(tokens.group("same"))),
+                                at));
                     }
                 }
             }
             not = tokens.group().equals("not");
         }
         for (Match match : matches) {
-            if (!isBound(match, bindings)) violations.add(new Violation(file, line, match.predicate(), sql));
+            if (!isBound(match, bindings) && !isBoundByTypeAndOrigin(match, sameParts))
+                violations.add(new Violation(file, line, match.predicate(), sql));
         }
     }
 
@@ -380,6 +428,19 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
                     return (binding.covers(match.left()) && sameProvider(binding.value(), other))
                             || (binding.covers(other) && sameProvider(binding.value(), match.left()));
                 });
+    }
+
+    /** {@code identity_provider} holds the type and the origin unique together, so both name one provider. */
+    private static boolean isBoundByTypeAndOrigin(Match match, List<SamePart> sameParts) {
+        String left = match.left();
+        String right = match.right();
+        if (right == null || left.isEmpty() || right.isEmpty() || left.equals(right)) return false;
+        return sameParts.stream()
+                        .filter(same -> same.relates(left, right) && same.at().providesFor(match.at()))
+                        .map(SamePart::part)
+                        .distinct()
+                        .count()
+                == 2;
     }
 
     private static boolean sameProvider(String value, String qualifier) {

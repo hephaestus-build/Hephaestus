@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -25,7 +24,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +42,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionStatus;
@@ -67,9 +64,6 @@ class SyncJobServiceTest extends BaseUnitTest {
 
     @Mock
     private WorkspaceSummaryQuery workspaceQueries;
-
-    @Mock
-    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private TransactionTemplate transactionTemplate;
@@ -208,9 +202,7 @@ class SyncJobServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 syncRunRepository,
                 syncConnections,
-                new SyncRequests(
-                        syncJobRepository, syncConnections, workspaceQueries, eventPublisher, transactionTemplate),
-                eventPublisher,
+                new SyncRequests(syncJobRepository, syncConnections, workspaceQueries, transactionTemplate),
                 transactionTemplate,
                 clock);
     }
@@ -341,9 +333,6 @@ class SyncJobServiceTest extends BaseUnitTest {
         assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertThat(started.job().getFinishedAt()).isNotNull();
         verify(syncJobRepository).pruneOldJobs(WORKSPACE_ID, CONNECTION_ID, 50);
-        verify(eventPublisher)
-                .publishEvent(new SyncStateChangedEvent(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, SyncStateChangedEvent.Scope.RESOURCES));
     }
 
     @Test
@@ -699,38 +688,6 @@ class SyncJobServiceTest extends BaseUnitTest {
     // #terminalTransition_isCompareAndSet_andPersistsProgressJson.
 
     /**
-     * Mid-flight progress must refresh the resources pane too. Publishing RESOURCES only at terminal is
-     * what made repo/issue/PR counts sit still for the whole run and then teleport to their final
-     * numbers — the "updated all at once" the counts pane showed.
-     */
-    @Test
-    void progressWrite_publishesResourcesScopeMidFlightAndNotOnlyAtCompletion() {
-        SyncJobService.Started started = beginTestJob();
-        List<SyncStateChangedEvent> published = new ArrayList<>();
-        doAnswer(inv -> {
-                    if (inv.getArgument(0) instanceof SyncStateChangedEvent e) {
-                        published.add(e);
-                    }
-                    return null;
-                })
-                .when(eventPublisher)
-                .publishEvent(any(Object.class));
-
-        List<SyncStateChangedEvent.Scope> seenWhileTheJobWasStillRunning = new ArrayList<>();
-        service.executeBody(started, handle -> {
-            handle.progress(1, 10, SyncProgress.of(SyncPhase.ISSUES, "syncing issues"));
-            // Snapshot INSIDE the body. completeJob publishes RESOURCES too, so asserting after
-            // executeBody returns would pass even if a progress write published nothing — which is
-            // precisely the bug: counts frozen for the whole run, then teleporting at the end.
-            published.forEach(e -> seenWhileTheJobWasStillRunning.add(e.scope()));
-        });
-
-        assertThat(seenWhileTheJobWasStillRunning)
-                .contains(SyncStateChangedEvent.Scope.RESOURCES)
-                .contains(SyncStateChangedEvent.Scope.JOB);
-    }
-
-    /**
      * The trailing flush, end to end. A runner that reports a phase boundary and then goes quiet for
      * minutes must not leave the row showing the state before it — the sweep is what lands that last
      * suppressed update while the runner is still busy.
@@ -784,7 +741,6 @@ class SyncJobServiceTest extends BaseUnitTest {
         assertThat(reaped).isEqualTo(1);
         verify(syncJobRepository)
                 .markAbandoned(8L, "Abandoned. The job sent no heartbeat, probably because the pod restarted.", 900);
-        verify(eventPublisher).publishEvent(any(SyncStateChangedEvent.class));
         verify(syncJobRepository, never()).save(any());
     }
 
@@ -796,7 +752,7 @@ class SyncJobServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void reapAbandonedJobs_heartbeatRefreshedAfterCandidateRead_doesNotReapOrPublish() {
+    void reapAbandonedJobs_heartbeatRefreshedAfterCandidateRead_doesNotReap() {
         SyncJob candidate = newJob(8L, SyncJobStatus.RUNNING);
         when(syncJobRepository.findAbandoned(List.of("GITHUB"), 900)).thenReturn(List.of(candidate));
         when(syncJobRepository.markAbandoned(
@@ -804,8 +760,6 @@ class SyncJobServiceTest extends BaseUnitTest {
                 .thenReturn(0);
 
         assertThat(service.reapAbandonedJobs(Set.of(IntegrationKind.GITHUB))).isZero();
-
-        verify(eventPublisher, never()).publishEvent(any(SyncStateChangedEvent.class));
     }
 
     @Test

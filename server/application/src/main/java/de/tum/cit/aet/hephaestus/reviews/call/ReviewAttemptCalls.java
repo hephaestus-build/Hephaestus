@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepCalls;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
@@ -68,6 +70,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     private final ReviewJobLifecycleService lifecycle;
     private final AttemptCopyReceipts receipts;
     private final ReviewRunKind reviewRuns;
+    private final ReviewStepCalls stepCalls;
     private final TransactionTemplate transactions;
     private final TransactionTemplate sends;
 
@@ -80,6 +83,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
             ReviewJobLifecycleService lifecycle,
             AttemptCopyReceipts receipts,
             ReviewRunKind reviewRuns,
+            ReviewStepCalls stepCalls,
             PlatformTransactionManager manager) {
         this.jobs = jobs;
         this.runs = runs;
@@ -89,6 +93,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
         this.lifecycle = lifecycle;
         this.receipts = receipts;
         this.reviewRuns = reviewRuns;
+        this.stepCalls = stepCalls;
         this.transactions = new TransactionTemplate(manager);
         this.sends = new TransactionTemplate(manager);
         this.sends.setTimeout((int) SEND_TIMEOUT.toSeconds());
@@ -103,7 +108,8 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     public Claim claim(ProxyAttempt caller) {
         var job = jobs.findCall(caller.id(), caller.workspaceId()).orElse(null);
         if (job == null) return new Missing();
-        if (!job.runId().equals(caller.runId())
+        if (ReviewJob.withoutModel(job.configSnapshot())
+                || !job.runId().equals(caller.runId())
                 || !runs.isCurrent(new AgentRunRef(caller.runId(), caller.workspaceId()), caller.epoch()))
             return new Ended();
         return new Held(
@@ -162,7 +168,10 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     }
 
     private boolean serves(Set<DataHandlingTier> models, ReviewJobCall job, ModelTarget model) {
-        return routes.kindOf(job.workspaceId(), model).filter(models::contains).isPresent();
+        return !ReviewJob.withoutModel(job.configSnapshot())
+                && routes.kindOf(job.workspaceId(), model)
+                        .filter(models::contains)
+                        .isPresent();
     }
 
     private boolean writerRefusesAi(ReviewJobCall job) {
@@ -251,16 +260,10 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
 
     /** Empty when the job moved to another run than the one that made the call. */
     @Override
-    public Optional<Bill> bill(CallAttempt attempt, @Nullable Long practiceId) {
+    public Optional<Bill> bill(CallAttempt attempt, @Nullable PracticeSession session) {
         return job(attempt)
                 .filter(found -> found.runId().equals(attempt.runId()))
-                .map(job -> new Bill(
-                        job.reviewId(),
-                        job.configSnapshot(),
-                        // The sandbox names the practice, so only a practice of the job's own assignments is kept.
-                        practiceId == null || rankIn(job.input().assignments(), practiceId) == null
-                                ? null
-                                : practiceId));
+                .flatMap(job -> stepCalls.bill(job, attempt.number(), session));
     }
 
     @Override

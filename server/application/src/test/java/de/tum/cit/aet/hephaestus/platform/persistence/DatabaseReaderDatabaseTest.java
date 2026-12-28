@@ -101,14 +101,6 @@ class DatabaseReaderDatabaseTest {
                         '2026-01-01 10:01+00', '2026-01-01 10:02+00', repeat('a', 64)
                     FROM public.review_job WHERE id = '%s'
                     """.formatted(JOB_ID));
-            statement.execute("""
-                    INSERT INTO public.review_job_script_run (job_id, attempt, practice_id, workspace_id,
-                        practice_version_id, status, script_kind, stop_reason, calls, finished_at, error, duration_ms)
-                    VALUES ('%s', 1, %d, %d, %d, 'FAILED', 'BUILTIN', 'ERROR',
-                        '{"model": 3, "note": "LEARNER note",
-                          "reviewSessions": {"modelCalls": 2, "evidenceRefusals": 1, "why": "LEARNER why"}}',
-                        now(), 'LEARNER error', 10)
-                    """.formatted(JOB_ID, ITEM_ID, ITEM_ID, ITEM_ID));
             // Model calls of the review job and of its practice script, which pass, and of a private conversation, a
             // workspace conversation and a mentor attempt, which never pass.
             statement.execute("""
@@ -164,6 +156,13 @@ class DatabaseReaderDatabaseTest {
                             'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now()),
                            (917003, 'reader-probe-no-host', 'Probe', 'https://sk-reader-user@/v1',
                             'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now())""");
+            statement.execute("""
+                    INSERT INTO public.practice (id, workspace_id, slug, kind, current_version_id)
+                    VALUES (11, %d, 'first', 'github.issue', 111), (22, %d, 'second', 'github.issue', 222)
+                    """.formatted(ITEM_ID, ITEM_ID));
+            statement.execute(
+                    "UPDATE public.llm_usage_event SET practice_id=11 WHERE source_type='REVIEW_JOB' AND source_id='"
+                            + JOB_ID + "'");
             connection.commit();
         } catch (SQLException failure) {
             throw new IllegalStateException("Failed to set up the reader's database", failure);
@@ -325,43 +324,27 @@ class DatabaseReaderDatabaseTest {
         }
     }
 
-    /** A script run's calls: the counts by kind pass, and its text and error stay closed. */
-    @Test
-    void shouldReturnOnlyTheCountsOfAScriptRunsCalls() throws SQLException {
-        try (Connection connection = connect(asReader())) {
-            var asReader = jdbc(connection);
-            assertThat(asReader.queryForObject(
-                            "SELECT calls = '{\"model\": 3, \"reviewSessions\": {\"modelCalls\": 2,"
-                                    + " \"evidenceRefusals\": 1}}'::jsonb"
-                                    + " FROM diagnosis.review_job_script_run_calls() WHERE job_id = ?",
-                            Boolean.class,
-                            JOB_ID))
-                    .isTrue();
-            assertThat(asReader.queryForObject(
-                            "SELECT stop_reason FROM public.review_job_script_run WHERE job_id = ?",
-                            String.class,
-                            JOB_ID))
-                    .isEqualTo("ERROR");
-            assertRefused(asReader, "SELECT error FROM public.review_job_script_run", "42501");
-            assertRefused(asReader, "SELECT calls FROM public.review_job_script_run", "42501");
-        }
-    }
-
     /**
      * The model calls of review jobs and their practice scripts: the reader gets their token counts and closed failure
      * codes. The calls of conversations and mentor attempts never pass, and the table itself stays closed.
      */
     @Test
     void shouldReturnOnlyTheModelCallsOfReviewJobs() throws SQLException {
+        // With foreign keys active, deleting a practice must leave its id on the call.
+        try (Connection owner = connect(INSTALLED)) {
+            assertThat(jdbc(owner).update("DELETE FROM public.practice WHERE workspace_id = ? AND id = 11", ITEM_ID))
+                    .isOne();
+        }
         try (Connection connection = connect(asReader())) {
             var asReader = jdbc(connection);
             var call = asReader.queryForMap("""
                     SELECT job_attempt, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens,
-                           failure_kind, failure_status
+                           failure_kind, failure_status, practice_id
                     FROM diagnosis.review_job_llm_calls() WHERE job_id = ? AND source_type = 'REVIEW_JOB'
                     """, JOB_ID);
             assertThat(call)
                     .containsEntry("job_attempt", 1)
+                    .containsEntry("practice_id", 11L)
                     .containsEntry("input_tokens", 61000L)
                     .containsEntry("cache_write_tokens", 5000L)
                     .containsEntry("cache_read_tokens", 40000L)
@@ -395,7 +378,6 @@ class DatabaseReaderDatabaseTest {
             strings = {
                 "SELECT * FROM diagnosis.review_job_runner_timing()",
                 "SELECT * FROM diagnosis.review_job_limits()",
-                "SELECT * FROM diagnosis.review_job_script_run_calls()",
                 "SELECT * FROM diagnosis.review_job_llm_calls()",
                 "SELECT * FROM diagnosis.review_composition_basis_sizes()",
                 "SELECT * FROM diagnosis.review_occasions()",
@@ -433,7 +415,6 @@ class DatabaseReaderDatabaseTest {
                             "review_job_limits",
                             "review_job_llm_calls",
                             "review_job_runner_timing",
-                            "review_job_script_run_calls",
                             "review_occasions",
                             "review_settings");
             assertThat(asSuperuser.queryForList("""

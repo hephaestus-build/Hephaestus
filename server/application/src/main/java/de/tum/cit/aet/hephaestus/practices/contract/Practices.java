@@ -15,7 +15,12 @@ public interface Practices {
     /** Matches both slugs when supplied, also for drafts. No filter gives no matches. */
     Set<Long> bySlug(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug);
 
-    Map<Long, Instant> questionChangedAt(long workspaceId, Set<Long> versionIds);
+    /**
+     * When a version with another meaning key first came into use after each version was in use at that time. A version
+     * can come into use again, so the time says which use counts. A version that was never in use counts from its
+     * number. A version after which no other meaning key came into use is missing from the answer.
+     */
+    Map<VersionAt, Instant> questionChangedAt(long workspaceId, Set<VersionAt> versions);
 
     FeedbackMode workspaceFeedbackMode(long workspaceId);
 

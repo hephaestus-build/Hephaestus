@@ -19,7 +19,7 @@ blockExoticSubdeps: true
 
 # Pi pins these transitive packages at older versions in its own package manifest.
 overrides:
-  "undici@>=8.0.0 <8.13.0": 8.13.0
+  "undici@>=8.0.0 <8.13.0": 8.14.1
   "minimatch@>=11.0.0 <11.0.12": 11.0.23
   # minimatch 11.0.22 and later require 5.1.6 and the Pi SDK pins 5.0.12: one version for both.
   "brace-expansion@>=5.0.0 <5.1.6": 5.1.6

@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { executionReportSchema } from "../../../../../../docker/agents/practice-scripts/lib/core/contract.ts";
 import {
 	capturedLines,
-	publicProgram,
+	recordProgram,
 	SESSION_CANDIDATE,
 	type SessionBehaviour,
 	field,
@@ -196,7 +196,7 @@ void test("three isolated model sessions overlap, retain each candidate and rece
 
 type Ownership = "opening" | "native-read" | "sibling-only" | "claimed-only";
 
-const CHANGE_SIBLING = publicProgram(`await ctx.evidence.record("change.json");`).replace(
+const CHANGE_SIBLING = recordProgram(`await from.evidence.record("change.json");`).replace(
 	'consulted: ["scm.pull-request.core"]',
 	'consulted: ["scm.pull-request.core", "scm.pull-request.diff"]',
 );
@@ -221,7 +221,7 @@ function undecided(ownership: Ownership) {
 	};
 }
 
-// A change that the opening shows, and a change too long for it. One sibling program reads the change in both.
+// A change that the opening shows, and a change too long for it. One sibling package reads the change in both.
 const CHANGE_OWNERS: readonly Ownership[][] = [
 	["opening"],
 	["native-read", "sibling-only", "claimed-only"],
@@ -257,11 +257,9 @@ for (const natives of CHANGE_OWNERS) {
 				const captured = (name: string, slug: string) =>
 					capturedLines(cwd, name).filter((row) => field(row, "slug") === slug);
 				const practices = practiceIndexOf(cwd);
-				const doneAt = (slug: string, program: string) => {
-					const at = exit.stderr.indexOf(
-						`practice.program_finished practice=${practices.indexOf(slug)} program=${program}`,
-					);
-					assert.ok(at !== -1, `${slug} finished`);
+				const loggedAt = (line: string) => {
+					const at = exit.stderr.indexOf(line);
+					assert.ok(at !== -1, `${line} is logged`);
 					return at;
 				};
 				for (const ownership of natives) {
@@ -272,7 +270,7 @@ for (const natives of CHANGE_OWNERS) {
 						assert.ok(Array.isArray(nonResults));
 						assert.deepEqual(
 							nonResults.filter((row: unknown) => field(row, "practiceSlug") === ownership),
-							accepted ? [] : [{ practiceSlug: ownership, reason: "EXECUTION_FAILED" }],
+							accepted ? [] : [{ practiceSlug: ownership, reason: "EVIDENCE_NOT_READ" }],
 						);
 						assert.deepEqual(captured("reads", ownership), [
 							{
@@ -286,7 +284,10 @@ for (const natives of CHANGE_OWNERS) {
 							ownership === "opening",
 						);
 						assert.equal(
-							doneAt("z-sibling", "custom") < doneAt(ownership, "built_in"),
+							loggedAt("workflow.finished practices=1") <
+								loggedAt(
+									`practice.program_finished practice=${practices.indexOf(ownership)} program=built_in`,
+								),
 							earlier === "sibling",
 						);
 					});

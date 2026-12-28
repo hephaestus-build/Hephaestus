@@ -85,6 +85,7 @@ export interface PracticeLibrary {
 }
 
 export interface WorkspacePracticeCatalogProps {
+	waiting?: ReadonlySet<string>;
 	workspaceSlug: string;
 	groups: PracticeGroup[];
 	practices: Practice[];
@@ -107,6 +108,8 @@ export interface WorkspacePracticeCatalogProps {
 	/** Asks before the practice is stopped; see `WorkspaceStopPracticeDialog`. */
 	onStopPractice: (practice: Practice) => void;
 	onResumePractice: (practice: Practice) => void;
+	/** Asks before the catalog's version replaces the practice; see `WorkspaceResetToCatalogDialog`. */
+	onResetPractice: (practice: Practice) => void;
 	/** Saves the practice as a ZIP archive of its folder of files. */
 	onDownloadPractice: (practice: Practice) => void;
 	onMovePractice: (practiceSlug: string, groupSlug: string | null, position: number) => void;
@@ -114,6 +117,7 @@ export interface WorkspacePracticeCatalogProps {
 }
 
 export function WorkspacePracticeCatalog({
+	waiting,
 	workspaceSlug,
 	groups,
 	practices,
@@ -131,6 +135,7 @@ export function WorkspacePracticeCatalog({
 	onDeletePractice,
 	onStopPractice,
 	onResumePractice,
+	onResetPractice,
 	onDownloadPractice,
 	onMovePractice,
 	library,
@@ -260,6 +265,7 @@ export function WorkspacePracticeCatalog({
 				)}
 				renderEntryContent={(row) => (
 					<PracticeRowDetails
+						waiting={waiting?.has(row.slug)}
 						practice={row.practice}
 						inheritedFrom={inheritedFromFor(row.practice)}
 						title={
@@ -283,6 +289,7 @@ export function WorkspacePracticeCatalog({
 						onDelete={onDeletePractice}
 						onStop={onStopPractice}
 						onResume={onResumePractice}
+						onReset={onResetPractice}
 						onDownload={onDownloadPractice}
 					/>
 				)}
@@ -500,6 +507,7 @@ function PracticeActions({
 	onDelete,
 	onStop,
 	onResume,
+	onReset,
 	onDownload,
 }: {
 	practice: Practice;
@@ -511,8 +519,11 @@ function PracticeActions({
 	onDelete: (practice: Practice) => void;
 	onStop: (practice: Practice) => void;
 	onResume: (practice: Practice) => void;
+	onReset: (practice: Practice) => void;
 	onDownload: (practice: Practice) => void;
 }) {
+	// The server resumes no practice whose current version still has a script.
+	const hasScript = currentDefinition(practice).script !== null;
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
@@ -584,8 +595,13 @@ function PracticeActions({
 					</DropdownMenuRadioGroup>
 				</DropdownMenuGroup>
 				<DropdownMenuSeparator />
+				{canResetToCatalog(practice.catalogOrigin) && (
+					<DropdownMenuItem disabled={pending} onSelect={() => onReset(practice)}>
+						Reset to catalog
+					</DropdownMenuItem>
+				)}
 				{practice.state === "STOPPED" ? (
-					<DropdownMenuItem disabled={pending} onSelect={() => onResume(practice)}>
+					<DropdownMenuItem disabled={pending || hasScript} onSelect={() => onResume(practice)}>
 						Resume practice
 					</DropdownMenuItem>
 				) : (
@@ -606,15 +622,20 @@ function PracticeActions({
 }
 
 function PracticeRowDetails({
+	waiting,
 	practice,
 	title,
 	inheritedFrom,
 }: {
 	practice: Practice;
 	title: ReactNode;
+	waiting?: boolean;
 	inheritedFrom: string | null;
 }) {
-	const { by } = currentDefinition(practice).reviewedBy;
+	const {
+		reviewedBy: { by },
+		script,
+	} = currentDefinition(practice);
 	return (
 		<ItemContent className="min-w-0">
 			<ItemTitle className="w-full min-w-0">{title}</ItemTitle>
@@ -622,6 +643,10 @@ function PracticeRowDetails({
 				<MetaRow
 					captions={[
 						<WorkTypeLabel key="work" itemKind={practice.kind} />,
+						...(practice.state === "STOPPED" && script !== null
+							? [<span key="script">Its script needs to become a workflow</span>]
+							: []),
+						...(waiting === true ? [<span key="waiting">Version waiting for review</span>] : []),
 						<FeedbackModeSourceNote
 							key="source"
 							source={feedbackModeSourceOf(practice.feedbackMode, "PRACTICE", inheritedFrom)}

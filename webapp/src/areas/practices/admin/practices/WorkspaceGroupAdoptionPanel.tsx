@@ -8,6 +8,7 @@ import {
 	CATALOG_GROUP_ACTION_DEFS,
 	CATALOG_GROUP_CHANGE_ACTIONS,
 } from "@/areas/practices/vocabulary/catalog-group-action-defs";
+import { describeCatalogWorkflow } from "@/areas/practices/vocabulary/catalog-workflow";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -134,6 +135,13 @@ export function WorkspaceGroupAdoptionPanel({
 											<ItemContent className="min-w-0 text-left">
 												<ItemTitle className="break-words">{practice.definition.name}</ItemTitle>
 												<ItemDescription>{def.description}</ItemDescription>
+												<span className="text-sm wrap-anywhere text-muted-foreground">
+													Catalog workflow ·{" "}
+													{describeCatalogWorkflow(
+														practice.workflowPackage,
+														practice.definition.reviewedBy.by,
+													)}
+												</span>
 											</ItemContent>
 											<ItemActions>
 												<StatusBadge def={def} />

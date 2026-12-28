@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** {@code adopt_catalog_group}: adopts a catalog group exactly as previewed, as {@code CatalogAdoptionController.adoptGroup} does. */
 @Component
-@McpToolFor(controller = CatalogAdoptionController.class, method = "adoptGroup", scope = McpScope.PRACTICES_WRITE)
+@McpToolFor(controller = CatalogAdoptionController.class, method = "adoptGroup", scope = McpScope.PRACTICES_PUBLISH)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 public class AdoptCatalogGroupTool implements McpTool {
@@ -51,12 +51,11 @@ public class AdoptCatalogGroupTool implements McpTool {
                 new McpTools.Text(
                         "adopt_catalog_group",
                         "Add a catalog group",
-                        "Adds every available practice of a catalog group to this workspace and moves the group's practices"
-                                + " that the workspace already has into it, exactly as preview_catalog_group showed it. If the"
-                                + " catalog or the workspace changed since the preview, it changes nothing: preview again."
-                                + " Before you adopt, keep what list_practices returns. Undo it with remove_practice for each"
-                                + " added practice and with move_practice_to_group for each moved practice and its earlier"
-                                + " group. A group that the adoption created stays, without practices."),
+                        "Requires practices:publish. Adds the available practices and moves existing practices into the group"
+                                + " as preview_catalog_group showed. If the catalog or workspace changed, preview again."
+                                + " Before you adopt, keep the group of each practice from list_practices."
+                                + " Use remove_practice for each added practice and move_practice_to_group to restore earlier groups."
+                                + " A group that the adoption created stays."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
                 McpTools.Effect.ADDS);
@@ -76,10 +75,12 @@ public class AdoptCatalogGroupTool implements McpTool {
                 context, McpTools.requiredString(arguments, "slug"), McpTools.requiredString(arguments, "previewEtag"));
         return McpTools.result(new Result(
                 result.added().stream()
-                        .map(practice -> McpProjections.Practice.of(presenter.present(context.id(), practice)))
+                        .map(practice ->
+                                McpProjections.Practice.afterPublication(presenter.present(context.id(), practice)))
                         .toList(),
                 result.moved().stream()
-                        .map(practice -> McpProjections.Practice.of(presenter.present(context.id(), practice)))
+                        .map(practice ->
+                                McpProjections.Practice.afterPublication(presenter.present(context.id(), practice)))
                         .toList()));
     }
 

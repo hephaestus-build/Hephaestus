@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
@@ -30,10 +31,18 @@ import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
 import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -115,6 +124,9 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     private final ModelAssignmentService bindings;
     private final AgentRuns agentRuns;
     private final ObjectMapper mapper;
+    private final PracticeRepository practices;
+    private final PracticeVersionService practiceVersions;
+    private final WorkflowVersionService packages;
     private final ReviewComposeSandboxKind composeKind;
     private final CompositionClosing compositionClosing;
     private final CompositionSessions sessions;
@@ -189,6 +201,66 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                 .addHeader("Content-Type", "application/json")
                 .body(body)
                 .build();
+    }
+
+    PracticeDefinition currentDefinition(long workspace, Practice practice) {
+        return practiceVersions.definitionOf(practices
+                .findWithDraftsByIdAndWorkspaceId(practice.getId(), workspace)
+                .orElseThrow()
+                .getCurrentVersion());
+    }
+
+    void useProgram(long workspace, Practice practice) {
+        useProgram(workspace, practice, "export {};\n", List.of(), List.of(step("title", "CODE")));
+    }
+
+    /** A package that reads, asks the review model and decides in code. Another {@code program} is another version. */
+    PracticeVersion useModelProgram(long workspace, Practice practice, String program) {
+        return useProgram(
+                workspace,
+                practice,
+                program,
+                List.of("review-agent"),
+                List.of(step("work", "READ"), step("judge", "AGENT"), step("title", "CODE")));
+    }
+
+    private static Map<String, String> step(String name, String kind) {
+        return Map.of("name", name, "label", "Check " + name, "kind", kind);
+    }
+
+    private PracticeVersion useProgram(
+            long workspace,
+            Practice practice,
+            String program,
+            List<String> modelPurposes,
+            List<Map<String, String>> steps) {
+        var definition = currentDefinition(workspace, practice);
+        var check = mapper.createObjectNode().put("itemKind", practice.getKind().value());
+        modelPurposes.forEach(check.putArray("modelPurposes")::add);
+        var manifest = mapper.writeValueAsString(Map.of(
+                "format",
+                "hephaestus.workflow/1",
+                "name",
+                "Check title",
+                "runsTogether",
+                true,
+                "steps",
+                steps,
+                "practices",
+                Map.of("title", check)));
+        long workflow = packages.save(
+                workspace, "check-title", Map.of("workflow.json", manifest, "workflow.ts", program), null);
+        return practiceVersions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, "title"), null);
+    }
+
+    void spendTheBudget(long workspace) {
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace,
+                bound -> assertThat(bound.update(
+                                "UPDATE llm_budget SET monthly_usd = 0, origin = NULL WHERE workspace_id = ?",
+                                workspace))
+                        .isEqualTo(2));
     }
 
     /** The requests that reached the stub model provider so far. */

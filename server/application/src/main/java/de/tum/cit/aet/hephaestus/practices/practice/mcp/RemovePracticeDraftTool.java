@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftController;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRemoval;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -35,11 +35,11 @@ class RemovePracticeDraftTool implements McpTool {
              "properties": {"removed": {"type": "string", "description": "The slug of the removed draft practice"}}}
             """;
 
-    private final PracticeService practices;
+    private final PracticeRemoval removal;
     private final McpSchema.Tool definition;
 
-    RemovePracticeDraftTool(PracticeService practices, JsonMapper jsonMapper) {
-        this.practices = practices;
+    RemovePracticeDraftTool(PracticeRemoval removal, JsonMapper jsonMapper) {
+        this.removal = removal;
         this.definition = McpTools.writeTool(
                 jsonMapper,
                 new McpTools.Text(
@@ -65,7 +65,7 @@ class RemovePracticeDraftTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         String slug = McpTools.requiredString(arguments, "slug");
         try {
-            practices.deleteDraft(WorkspaceContextHolder.getContext(), slug, McpProjections.deletionTag(arguments));
+            removal.deleteDraft(WorkspaceContextHolder.getContext(), slug, McpProjections.deletionTag(arguments));
         } catch (PreconditionFailedException changed) {
             changed.getBody()
                     .setDetail(

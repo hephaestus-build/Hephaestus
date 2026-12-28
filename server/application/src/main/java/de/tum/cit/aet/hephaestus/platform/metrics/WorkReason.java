@@ -74,7 +74,7 @@ public enum WorkReason {
     TEAM_NOT_ADMITTED(Conclusion.WITHHELD),
     FEATURE_OFF(Conclusion.WITHHELD),
 
-    // Reviews and scripts
+    // Reviews
     DRAIN_GRACEFUL(Conclusion.CANCELLED),
     DRAIN_IMMEDIATE(Conclusion.CANCELLED),
     BUDGET_EXHAUSTED(Conclusion.WITHHELD),
@@ -96,6 +96,10 @@ public enum WorkReason {
     PREPARATION_FAILED(Conclusion.FAILED),
     PROCESSING_FAILED(Conclusion.FAILED),
     EXECUTION_INCOMPLETE(Conclusion.FAILED),
+    WORKFLOW_FAILED(Conclusion.FAILED),
+    EVIDENCE_NOT_READ(Conclusion.FAILED),
+    LINKED_WORK_NOT_ACCESSIBLE(Conclusion.WITHHELD),
+    CALL_UNKNOWN(Conclusion.FAILED),
     RESULT_WITHHELD(Conclusion.WITHHELD),
     READINESS_REFUSED(Conclusion.WITHHELD),
     SUSPECT_LISTING(Conclusion.FAILED),
@@ -104,19 +108,12 @@ public enum WorkReason {
     ENUMERATION_FAILED(Conclusion.FAILED),
     ENUMERATION_LIMIT(Conclusion.FAILED),
     NO_SCAN_PRACTICES(Conclusion.NOTHING_TO_DO),
+    ENGINE_CHANGED(Conclusion.CANCELLED),
     MODEL_CHANGED(Conclusion.CANCELLED),
     ERROR(Conclusion.FAILED),
     COMPOSITION_UNCONFIRMED(Conclusion.UNKNOWN),
     EVIDENCE_TOO_LARGE(Conclusion.WITHHELD),
     NOT_RUN(Conclusion.FAILED),
-    UNAVAILABLE(Conclusion.FAILED),
-    TOO_LARGE(Conclusion.FAILED),
-    OFF_FORMAT(Conclusion.FAILED),
-    REFUSED(Conclusion.WITHHELD),
-    INVALID_SCRIPT(Conclusion.FAILED),
-    INVALID_CANDIDATE(Conclusion.FAILED),
-    UNREAD_EVIDENCE(Conclusion.FAILED),
-    UNCHECKED_ANSWER(Conclusion.FAILED),
 
     // Feedback and delivery
     VOLUME_CAPPED(Conclusion.WITHHELD),
@@ -189,6 +186,7 @@ public enum WorkReason {
     VERSION_UNAVAILABLE(Conclusion.WITHHELD),
     SOURCE_CONTRACT_UNSUPPORTED(Conclusion.WITHHELD),
     ITEM_CAPABILITY_UNSUPPORTED(Conclusion.WITHHELD),
+    MODEL_PURPOSE_UNKNOWN(Conclusion.WITHHELD),
     COPY_AUTHORITY_UNAVAILABLE(Conclusion.FAILED),
 
     // Result admission

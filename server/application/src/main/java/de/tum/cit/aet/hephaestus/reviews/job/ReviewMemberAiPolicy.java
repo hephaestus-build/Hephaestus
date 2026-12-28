@@ -30,7 +30,6 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -136,11 +135,15 @@ public class ReviewMemberAiPolicy {
     }
 
     /**
-     * Whether the person's AI choice keeps the job's own model from their work. A model that no longer serves anybody is
-     * an outage and no refusal.
+     * Whether the person's current AI choice excludes the job's frozen model. Without a feedback model, ask
+     * whether the choice excludes the workspace's review assignments, as the planner does.
      */
     public boolean choiceExcludesModel(ReviewJob job, long accountId) {
-        var model = models.read(job.getConfigSnapshot()).target();
+        var feedback = ReviewJob.feedbackConfig(job.getConfigSnapshot());
+        if (feedback == null)
+            return ReviewModelScope.of(null, List.of(accountId))
+                    .choiceExcludesEveryReadyModel(routing, job.getWorkspaceId());
+        var model = models.read(feedback).target();
         return routing.allowsInReview(job.getWorkspaceId(), null, model)
                 && !routing.allowsInReview(job.getWorkspaceId(), accountId, model);
     }
@@ -224,7 +227,9 @@ public class ReviewMemberAiPolicy {
      * accepts every kind.
      */
     public Set<DataHandlingTier> modelsOfPlace(JsonNode configSnapshot) {
-        var place = models.read(configSnapshot).tier();
+        var feedback = ReviewJob.feedbackConfig(configSnapshot);
+        if (feedback == null) return EnumSet.allOf(DataHandlingTier.class);
+        var place = models.read(feedback).tier();
         var kinds = EnumSet.allOf(DataHandlingTier.class);
         if (place != null && place != DataHandlingTier.UNDECLARED) kinds.removeIf(kind -> !kind.isWithin(place));
         return kinds;
@@ -276,27 +281,6 @@ public class ReviewMemberAiPolicy {
         return people.stream()
                 .allMatch(person ->
                         person == null || preferences.forDeveloper(person).permitsAi());
-    }
-
-    public boolean allowsResult(ReviewJob job) {
-        return permitsReview(job)
-                && people(assignments.load(job)).stream().allMatch(person -> allowsPerson(job, person));
-    }
-
-    public boolean allowsPerson(ReviewJob job, @Nullable Long accountId) {
-        if (accountId != null && removals.removedAccounts(Set.of(accountId)).contains(accountId)) return false;
-        if (accountId != null && !preferences.forDeveloper(accountId).permitsAi()) return false;
-        try {
-            var requester = requesters.requesterOf(job.getWorkspaceId(), job.getReviewId());
-            return permitsRequester(requester)
-                    && ReviewModelScope.of(accountOf(requester), Collections.singletonList(accountId))
-                            .allows(
-                                    routing,
-                                    job.getWorkspaceId(),
-                                    models.read(job.getConfigSnapshot()).target());
-        } catch (IllegalArgumentException | IllegalStateException | JacksonException invalid) {
-            return false;
-        }
     }
 
     private ReviewModelScope scope(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {

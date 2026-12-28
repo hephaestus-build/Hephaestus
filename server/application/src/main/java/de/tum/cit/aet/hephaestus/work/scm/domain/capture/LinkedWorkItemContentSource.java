@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContex
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
@@ -20,9 +21,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -79,12 +82,8 @@ public class LinkedWorkItemContentSource {
             "The body below is the issue's text as mirrored when this was captured; these dates are the issue's, not"
                     + " when any line of it was written.";
 
-    // Unqualified #N references belong to this repository; qualified names, colors, and versions must not match.
     private static final Pattern NUMBER_REF = Pattern.compile("(?<![\\w/.-])#(\\d+)(?![\\w]|\\.[0-9])");
-
     private static final Pattern BRANCH_REF = Pattern.compile("(?:^|/)(\\d{1,7})-");
-
-    private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
 
     private final ObjectMapper objectMapper;
     private final PullRequestRepository pullRequestRepository;
@@ -92,6 +91,7 @@ public class LinkedWorkItemContentSource {
     private final GitRepositoryManager gitRepositoryManager;
     private final ReviewRepositoryPreparer repositoryPreparer;
     private final ScmCaptureConsent consent;
+    private final RepositoryMonitorQuery monitors;
 
     public LinkedWorkItemContentSource(
             ObjectMapper objectMapper,
@@ -99,7 +99,9 @@ public class LinkedWorkItemContentSource {
             IssueRepository issueRepository,
             GitRepositoryManager gitRepositoryManager,
             ReviewRepositoryPreparer repositoryPreparer,
-            ScmCaptureConsent consent) {
+            ScmCaptureConsent consent,
+            RepositoryMonitorQuery monitors) {
+        this.monitors = monitors;
         this.objectMapper = objectMapper;
         this.pullRequestRepository = pullRequestRepository;
         this.issueRepository = issueRepository;
@@ -157,8 +159,14 @@ public class LinkedWorkItemContentSource {
                                     .orElse(null)))
                 return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE);
             Set<Integer> numbers = new LinkedHashSet<>(closing.keySet());
+            var references = new IssueReferences(capture);
             collect(NUMBER_REF, title, numbers);
-            collect(NUMBER_REF, withoutHtmlComments(body), numbers);
+            String visibleBody = body == null
+                    ? null
+                    : IssueReferences.HTML_COMMENT.matcher(body).replaceAll("");
+            collect(NUMBER_REF, visibleBody, numbers);
+            references.collect(title, numbers);
+            references.collect(body, numbers);
             collect(
                     BRANCH_REF,
                     firstNonBlank(m.sourceBranch(), pullRequest == null ? null : pullRequest.getHeadRefName()),
@@ -166,10 +174,10 @@ public class LinkedWorkItemContentSource {
             // A review on an older commit attests none of the commits up to the occasion's head.
             if (prepared != null && (occasion == null || occasion.pairAttested())) {
                 gitRepositoryManager.forEachCommitSignature(
-                        prepared.key(),
-                        prepared.target(),
-                        prepared.head(),
-                        commit -> collect(NUMBER_REF, commit.message(), numbers));
+                        prepared.key(), prepared.target(), prepared.head(), commit -> {
+                            collect(NUMBER_REF, commit.message(), numbers);
+                            references.collect(commit.message(), numbers);
+                        });
             }
 
             ArrayNode items = objectMapper.createArrayNode();
@@ -194,6 +202,10 @@ public class LinkedWorkItemContentSource {
                     .toList());
             boolean wordsLeftOut = false;
             for (Issue issue : linked) {
+                if (CapturedReferences.recording()) {
+                    CapturedReferences.include(Kind.LINKED_ISSUE, issue.getId());
+                    CapturedReferences.repository(issue.requireRepository().getId());
+                }
                 int number = issue.getNumber();
                 // A linked issue's author is no subject of this review: their refusal leaves out its text only.
                 boolean leftOut = issue.getAuthor() != null && !consent.admits(contributor.apply(issue.getAuthor()));
@@ -209,19 +221,30 @@ public class LinkedWorkItemContentSource {
             ArrayNode unresolvedRefs = root.putArray("unresolvedReferences");
             unresolved.forEach(unresolvedRefs::add);
             root.put("truncated", false);
+            var unread = references.record(root, monitors, capture.workspaceId());
 
             files.put(OUTPUT_FILE, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
             List<String> missing = new ArrayList<>(List.of(NOT_PROVEN_COMPLETE));
             if (wordsLeftOut) missing.add(LeftOutWords.LIMITATION);
             log.debug("Linked work items: wrote {} item(s), unresolved={}", items.size(), unresolved.size());
+            var content = items.isEmpty() && unread.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY;
+            Map<SourceKind, SourceCaptureState> states = unread.isEmpty()
+                    ? Map.of()
+                    : Map.of(
+                            KIND,
+                            new SourceCaptureState.Available(
+                                    content,
+                                    SourceCompleteness.PARTIAL,
+                                    new SourceCaptureFacts(capture.capturedAt(), null, null, null, unread),
+                                    missing));
             return new CaptureContribution(
                     files,
                     Map.of(KIND, SourceCompleteness.PARTIAL),
                     Map.of(),
                     Map.of(),
                     Map.of(),
-                    Map.of(KIND, items.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY),
-                    Map.of(),
+                    Map.of(KIND, content),
+                    states,
                     Map.of(),
                     null,
                     Map.of(KIND, missing),
@@ -329,10 +352,6 @@ public class LinkedWorkItemContentSource {
             node.put("subIssuesSource", progress.source());
         }
         return node;
-    }
-
-    private static @Nullable String withoutHtmlComments(@Nullable String text) {
-        return text == null ? null : HTML_COMMENT.matcher(text).replaceAll("");
     }
 
     private static void collect(Pattern pattern, @Nullable String text, Set<Integer> numbers) {

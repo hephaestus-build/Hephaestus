@@ -2,9 +2,17 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeChangeRefusedException;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupSlugConflictException;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeSlugConflictException;
+import de.tum.cit.aet.hephaestus.practices.practice.StalePracticesException;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeTooLargeException;
 import de.tum.cit.aet.hephaestus.practices.version.StalePracticeVersionException;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.core.Ordered;
@@ -15,7 +23,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 // Practices exception handling stays in this module to avoid a dependency cycle with core.
-@RestControllerAdvice
+@RestControllerAdvice(basePackages = "de.tum.cit.aet.hephaestus.practices")
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class PracticesControllerAdvice {
 
@@ -27,6 +35,53 @@ public class PracticesControllerAdvice {
                 Objects.toString(exception.getMessage(), "The practice version changed."));
         detail.setType(ProblemType.PRACTICE_VERSION_CHANGED.uri());
         detail.setProperty("currentVersionId", exception.currentVersionId());
+        return detail;
+    }
+
+    @ExceptionHandler(StalePracticesException.class)
+    ProblemDetail handleStalePractices(StalePracticesException exception) {
+        var detail = ProblemType.PRACTICE_VERSION_CHANGED.problem(
+                HttpStatus.CONFLICT, "Practice version changed", exception.getMessage());
+        detail.setProperty("conflicts", exception.conflicts());
+        if (exception.conflicts().size() == 1)
+            detail.setProperty(
+                    "currentVersionId", exception.conflicts().getFirst().currentVersionId());
+        return detail;
+    }
+
+    /** A field that the admin left out is a 400 with its name; a choice that this version does not permit is a 422. */
+    @ExceptionHandler(PracticeChangeRefusedException.class)
+    ProblemDetail handleRefusedChange(PracticeChangeRefusedException exception) {
+        var field = switch (exception.reason()) {
+            case EXPECTED_VERSION_MISSING -> "expectedVersionId";
+            case EXPECTATION_MISSING -> "expectation";
+            case REASON_MISSING, REASON_INVALID -> "reason";
+            case NOTHING_CHANGED,
+                    NOT_TESTED,
+                    NOT_PUBLISHED,
+                    NOT_THE_NEWEST_DRAFT,
+                    MIXED_NOT_CONFIRMED,
+                    INCOMPATIBLE_WORKFLOW,
+                    CHECK_IN_USE,
+                    CANNOT_RUN -> null;
+        };
+        var code = exception.reason().name().toLowerCase(Locale.ROOT).replace('_', '-');
+        var detail = ProblemType.PRACTICE_CHANGE_REFUSED.labelledProblem(
+                field == null ? HttpStatus.UNPROCESSABLE_CONTENT : HttpStatus.BAD_REQUEST,
+                "Practice change refused",
+                new LabelDTO("practice-change.refused." + code, null, exception.getMessage()));
+        detail.setProperty("practiceSlug", exception.practiceSlug());
+        if (field != null) detail.setProperty("errors", Map.of(field, List.of(exception.getMessage())));
+        return detail;
+    }
+
+    @ExceptionHandler(PracticeTooLargeException.class)
+    ProblemDetail handleTooLarge(PracticeTooLargeException exception) {
+        var detail = ProblemType.PRACTICE_TOO_LARGE.problem(
+                HttpStatus.CONTENT_TOO_LARGE, "Practice too large", exception.getMessage());
+        detail.setProperty("sizeBytes", exception.sizeBytes());
+        detail.setProperty("limitBytes", (long) PracticeFiles.MAX_BYTES);
+        detail.setProperty("largestFiles", exception.largestFiles());
         return detail;
     }
 

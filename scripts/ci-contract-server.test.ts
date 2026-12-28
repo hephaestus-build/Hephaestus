@@ -1289,7 +1289,8 @@ void describe("ci-contract: server", () => {
 		assert.doesNotMatch(pathFilter(detection, "server"), /- 'docs\/\*\*'/u);
 		assert.match(pathFilter(detection, "postgres-image"), /- 'docker\/postgres\/\*\*'/u);
 		assert.match(pathFilter(detection, "server-image"), /- 'patches\/\*\*'/u);
-		assert.match(pathFilter(detection, "server-image"), /- 'docker\/agents\/pi\/patches\/\*\*'/u);
+		// The server image packages the hash of the review engine, and that hash reads all of docker/agents.
+		assert.match(pathFilter(detection, "server-image"), /- 'docker\/agents\/\*\*'/u);
 	});
 
 	void test("generates verified Gradle snapshots without giving pull request code write access", async () => {

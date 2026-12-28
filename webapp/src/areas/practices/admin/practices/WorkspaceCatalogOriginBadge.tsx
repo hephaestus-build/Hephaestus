@@ -38,7 +38,7 @@ function describeOrigin({ origin, kind }: CatalogOriginProps) {
 		case "NO_LONGER_SHIPPED": {
 			return {
 				label: "No longer in the catalog",
-				explanation: `New workspaces no longer receive this ${noun}. Yours keeps working exactly as it is.`,
+				explanation: `New workspaces no longer receive this ${noun}. Yours stays in this workspace.`,
 			};
 		}
 	}

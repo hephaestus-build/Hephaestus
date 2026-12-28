@@ -25,6 +25,7 @@ public enum ReviewStopReason {
     ENUMERATION_FAILED,
     ENUMERATION_LIMIT,
     NO_SCAN_PRACTICES,
+    ENGINE_CHANGED,
     MODEL_CHANGED,
     MODEL_UNAVAILABLE,
     ERROR,
@@ -75,5 +76,13 @@ public enum ReviewStopReason {
      * No owner attributes the kind of a source that the review reads, so nobody could prove that it holds no restricted
      * person's data, and no model read it. Nothing was erased, and it says nothing about the work.
      */
-    PERSON_ATTRIBUTION_UNKNOWN;
+    PERSON_ATTRIBUTION_UNKNOWN,
+    /** The workflow package gave no result for the practice: it does not start, it threw an error, or it ended without one. */
+    WORKFLOW_FAILED,
+    /** The last answer for the practice was refused because the review had not read a source that the practice needs. */
+    EVIDENCE_NOT_READ,
+    /** The practice needs an issue of another repository that the review did not read. */
+    LINKED_WORK_NOT_ACCESSIBLE,
+    /** Two claims in turn lost the same step with a model call still unconfirmed. */
+    CALL_UNKNOWN;
 }

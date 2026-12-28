@@ -79,12 +79,12 @@ class TurnAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCall
 
     /** A turn always bills: a call that its provider served costs, also when the turn's admission cannot be read. */
     @Override
-    public Optional<Bill> bill(CallAttempt attempt, @Nullable Long practiceId) {
+    public Optional<Bill> bill(CallAttempt attempt, @Nullable PracticeSession session) {
         @Nullable
         JsonNode admission = turns.find(attempt.workspaceId(), attempt.id())
                 .map(ConversationTurnAccess.TurnState::admission)
                 .orElse(null);
-        return Optional.of(new Bill(null, admission, null));
+        return Optional.of(new Bill(null, admission, null, null));
     }
 
     @Override

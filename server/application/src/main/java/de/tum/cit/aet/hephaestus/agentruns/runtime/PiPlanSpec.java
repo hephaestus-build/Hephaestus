@@ -17,8 +17,8 @@ import org.springframework.modulith.NamedInterface;
  */
 @NamedInterface(name = "sandbox", propagate = false)
 public record PiPlanSpec(
-        String apiProtocol,
-        String upstreamModelId,
+        @Nullable String apiProtocol,
+        @Nullable String upstreamModelId,
         @Nullable Integer contextWindow,
         @Nullable Integer maxOutputTokens,
         @Nullable ReasoningEffort reasoningEffort,
@@ -27,10 +27,11 @@ public record PiPlanSpec(
         PiRunnerProfile runnerProfile,
         boolean forcedToolChoice) {
     public PiPlanSpec {
-        if (apiProtocol == null || apiProtocol.isBlank()) {
+        if ((apiProtocol == null && upstreamModelId != null) || (apiProtocol != null && apiProtocol.isBlank())) {
             throw new IllegalArgumentException("apiProtocol must not be blank");
         }
-        if (upstreamModelId == null || upstreamModelId.isBlank()) {
+        if ((upstreamModelId == null && apiProtocol != null)
+                || (upstreamModelId != null && upstreamModelId.isBlank())) {
             throw new IllegalArgumentException("upstreamModelId must not be blank");
         }
         Objects.requireNonNull(runnerProfile, "runnerProfile");

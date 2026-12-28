@@ -9,9 +9,25 @@ groups:
       - slug: scope-one-reviewable-change
       - slug: describe-what-and-why
       - slug: states-how-to-verify-the-change
+        identity:
+          classes:
+            - - v7:1113e1529732098a3c487690e7ca40671edf9718e71934c6f66b7215b72b81ed
+              - v0:f45af5218276254b919267feb8b62dc44b1246854769422db0cd6b2d9d933c21
       - slug: ready-and-traceable-handoff
+        identity:
+          classes:
+            - - v7:6e50e81ed44152b338a490e95ca60b908ab1702ac50e240b6661890a4948c3f5
+              - v0:da644e843700a2e91e8d3203204ecd16f4e747d501aff297ac7b3b6d66a0343e
       - slug: commit-subjects-explain-each-change
+        identity:
+          classes:
+            - - v7:7755350f5af27abd9b64f28280662292dbcc143f8ebdcb5987ff05bb5ac10d7c
+              - v0:1842d7e06e893586eff3d430a058e3382bffc052c84b31cb605878ebc2f383fd
       - slug: honours-linked-issue-acceptance-criteria
+        identity:
+          classes:
+            - - v7:46daf51c6df52b21ef098b9338d76d33d1add37fe835f28c70d8b5a695532e1e
+              - v0:fb28a19758994ba90ad8e619916b0cffc3165410f0c93a1f09d409e8908680e9
   - slug: acting-on-review-feedback
     name: Acting on review feedback
     description: Close the review loop. When a reviewer leaves a substantive comment on a line, answer it with a reply that names what changed or a follow-up commit that addresses it, and resolve the thread before merging. Feedback only improves the work once someone acts on it.
@@ -19,7 +35,15 @@ groups:
     color: cyan
     practices:
       - slug: engaging-with-inline-review-comments
+        identity:
+          classes:
+            - - v7:4f30f37787c5ca5a6381ada057a835287c731db985a1a21ad5cafeb021ffcb15
+              - v0:32ec659dac309ee8f74126ca19c55648cb3290bef432a66c5d5903ee985ea01a
       - slug: merged-past-unresolved-review-threads
+        identity:
+          classes:
+            - - v7:1702a4932d88f5032f22fced7119c7cfed8d3c1bec7368ae96cac5f6d7f313ad
+              - v0:2639e7dc6c9381dc09a886603072acdd330417f6b2cbeb770dcedd142f806100
   - slug: actionable-issue-authoring
     name: Writing issues a maintainer can act on
     description: Write issues someone can pick up without coming back to ask what you meant. State the problem clearly, what you saw versus expected plus steps to reproduce for a bug, or the who and why for a request, keep each issue to one concern, say how to tell when it is done, and link the design or decision the work depends on.
@@ -27,8 +51,20 @@ groups:
     color: violet
     practices:
       - slug: issue-states-an-actionable-problem
+        identity:
+          classes:
+            - - v7:30293502e913b0a52d162f13e51691f95f1a0478d96042057343c4c40af94d79
+              - v0:e86ebbd8d3a1dc241ec8ec08b7592df7eee2c593d761890a8424dbb01671614e
       - slug: issue-scoped-to-single-concern
+        identity:
+          classes:
+            - - v7:990aee0cd562f581b1d4d3b7b2fc40a74e279b7587d0577a27cf165c9f42a57c
+              - v0:ccd9883c38e6183d5a48ced761a79f6adc9902ebd9d9cbd5bb9b732d2fe24b47
       - slug: issue-has-checkable-outcome
+        identity:
+          classes:
+            - - v7:2f5a1ea3e263242360bd1fbdd7abb1728683d3b27a9c05ab4388b8e945bc129e
+              - v0:e0a581690cb1c4c186a468ce019c4b289f8cbf63d590a546a213a92e4dd38406
       - slug: issue-points-to-relevant-context
   - slug: constructive-code-review
     name: Reviewing a teammate's work constructively
@@ -46,6 +82,11 @@ groups:
     color: amber
     practices:
       - slug: ships-tests-with-the-change
+        identity:
+          classes:
+            - - v7:61c258e8c4e1596afe50fffa465ab6c66c5ecbc87c0abef2869c168fb9d5705c
+              - v0:e7df290f3b500223154748af6c01e04681e76f6c9ba578fd0b396df093f1b2eb
+              - v0:dac258e41832512953138353e80aeec972caaeaeb98ef48b7443b86747ee1cc8
       - slug: keeps-the-test-suite-honest
   - slug: code-craftsmanship
     name: Writing maintainable code
@@ -54,9 +95,21 @@ groups:
     color: emerald
     practices:
       - slug: removes-duplication-instead-of-copy-pasting
+        identity:
+          classes:
+            - - v7:465b9451c9f23f8fb2a0c6809d9f43b479dc0968413c0ff7e970e849dc63433a
+              - v0:1d46034e757fca974b50c092bd617e0bd2a737c8512b9122d61110f7b4ec33f6
       - slug: keeps-functions-small-and-single-purpose
       - slug: leaves-the-code-clean-with-intent-revealing-comments
+        identity:
+          classes:
+            - - v7:1be74583c813344aafe2e05cf076cefdbc6ee85e2592420bf87c7c235a0b05b1
+              - v0:becd5059caede1924a2318454e19cdf9bbaa8f17ab0189a21af33b2243f6b5db
       - slug: logs-through-the-platform-logger
+        identity:
+          classes:
+            - - v7:8cb54fa41eed5a2ae288bf290789c3ff00bce5412fff51a9081137731a0f4381
+              - v0:323d1abb6dc11b4a9ba10d8ff42fc1d7aabe0a993eda47c318d8750f14088fb7
   - slug: robust-error-handling
     name: Handling failure well
     description: Fail safely when things go wrong. Handle errors instead of swallowing them, check inputs and edge cases where data enters, and do not crash on a problem the code could recover from.
@@ -64,8 +117,20 @@ groups:
     color: rose
     practices:
       - slug: handles-errors-instead-of-swallowing-them
+        identity:
+          classes:
+            - - v7:5811b195f5daa732d4de3af3571911a2955ec4077eb8d2b511e1b8f907ae9bf1
+              - v0:58a9177e398073bb25be634216fc38ae0c24f21783a0295126c795d448294564
       - slug: validates-inputs-and-edge-cases-at-the-boundary
+        identity:
+          classes:
+            - - v7:fff1c0d9aac6dd557c7858febdc476caaff8ae4b20a527226373367a07bbb6af
+              - v0:34b92a235c95c0a2aa136ae4a828fb464602af18f9c99a8a64d433aa24e3c661
       - slug: avoids-unsafe-panics-and-chosen-crashes
+        identity:
+          classes:
+            - - v7:af2380e46aab9f3d8042ff8d055e60228efeafea69bea6d77150470e9a65bd28
+              - v0:a07cdf7cffbb510fb500d9ffc8dc0220d05fe41a1dc97b0f55b5653436d139cc
   - slug: secure-by-default-changes
     name: Making changes secure by default
     description: Make each change secure by default. Validate and escape untrusted input before it reaches a dangerous sink, avoid insecure defaults and over-broad permissions, and change dependencies deliberately.
@@ -73,8 +138,20 @@ groups:
     color: red
     practices:
       - slug: validates-and-escapes-untrusted-input
+        identity:
+          classes:
+            - - v7:102c11dea8f487aeb2c0edc6272928d0244985892a1d1eb402d674beb76be73b
+              - v0:845944b7a45547bf9577f540d1fbfbd5f23174f5461dd0908652356fc12d2e28
       - slug: avoids-insecure-defaults-and-over-broad-permissions
+        identity:
+          classes:
+            - - v7:2f934aa3fb78829e50c858072890519f57b505bbb4045794b676e32b6c3d2bfb
+              - v0:58d56ab7e426106ba92acd7b96f5cc025dc089424e3d35ca6c93aa23921e8bea
       - slug: changes-dependencies-deliberately
+        identity:
+          classes:
+            - - v7:929b601366326143290df9c01869a830cd3355807bab36a234d649ae6f517880
+              - v0:ddc46d09b891cbd8cc5cb678f349273e8e2357ca91a1ae91646e267c1f6efc3f
   - slug: decisions-and-documentation
     name: Recording decisions and documenting changes
     description: Capture the why. Record the rationale behind significant design decisions, and document changes to public APIs and shared behaviour, so the people who maintain or build on the code later can understand it.
@@ -83,6 +160,11 @@ groups:
     practices:
       - slug: records-significant-decisions-with-rationale
       - slug: documents-public-api-and-behaviour-changes
+        identity:
+          classes:
+            - - v7:7b4a30c122074bbf594951e7f3794dca50a342e38cb2b178b3ba1a026e19a76e
+              - v0:f4b6576fe9969e5cc9eb9270f2fd88f5406e6a0ab5d0dd900996c156a2b8b9e4
+              - v0:d7f92587fcc2c3952a0a4fbecc65f723dbc9c73aa7929e2d83a9063913e126ec
       - slug: change-keeps-linked-docs-consistent
       - slug: published-decisions-name-the-alternatives
   - slug: delivery-and-version-control-discipline
@@ -92,6 +174,10 @@ groups:
     color: fuchsia
     practices:
       - slug: commits-are-atomic-and-cohesive
+        identity:
+          classes:
+            - - v7:0a7e5257632a5aae90b3a615ee85d63b5851b9f9988d0f516fbc26ab1f3def0f
+              - v0:3e5ea2bcd0163d3112808ffe614686b19f985a7c703e7b1c83b6653798351af7
       - slug: excludes-generated-and-build-artifacts
   - slug: issue-traceability-and-lifecycle
     name: Tracking work from issue to merge
@@ -100,14 +186,38 @@ groups:
     color: indigo
     practices:
       - slug: breaks-large-work-into-trackable-subtasks
+        identity:
+          classes:
+            - - v7:e45e030b23c75d70926af9c9007b56fc49bff117c9a2894493b973cdc15332d1
+              - v0:af96b529e2fab0c84185d96b2f535aadbe2f0c53e0579009baa9cc224b094e06
       - slug: triages-the-issue-with-labels-and-ownership
       - slug: issue-closed-with-unmet-outcome
       - slug: closed-issue-outcome-recorded
       - slug: links-the-change-to-its-issue
+        identity:
+          classes:
+            - - v7:3a10a99195d4e4cc4399a59a3bb54741c79c1d373f8ba20af79b2af53869d331
+              - v0:cf192ba186c4c9e6967b1032c391bb78ef898fd1b10aef47f6e28b7b10440fb4
       - slug: merge-confirms-the-linked-issue-outcome
+        identity:
+          classes:
+            - - v7:b0979f383108e8b4e421eeae6505cc19ead89d42987af8d4402096bc7db18805
+              - v0:13dd4e178a3d6391fc037e8e71d8372a89df8a7b007bd9fe7eb05002b33e386d
       - slug: defers-review-asks-into-tracked-work
+        identity:
+          classes:
+            - - v7:57cb56f031424357f6cfb107adc83f6037d7ad8e141e7622d554d096e4bbbf10
+              - v0:a6ca3d4c648e2335f3483b5f725329cfb85870a5f6779cc8310b2dbf8cc8c6de
       - slug: merges-only-after-approval
+        identity:
+          classes:
+            - - v7:afab8cea1debab524437fa4b90f26004dcded0705b596cb1401eedb5edf689a2
+              - v0:de9342cbfbf0bf04385a798d71712486418941c89a6b462bd81ef394fa00ca5f
       - slug: plans-the-work-in-an-issue-first
+        identity:
+          classes:
+            - - v7:492c635d5e6a693f5c6bef09a9270e0d31a12f0c4afdd7423a24aef2e2371f7b
+              - v0:93fff70c59543bfdee36952fec94f97914c4684881f11b688117911737141fb5
   - slug: ios-app-craft
     name: Building iOS apps well
     description: "Write SwiftUI the way it is designed to be written: views that describe the screen from state they are handed, state owned where it belongs, concurrency that is structured, an interface everyone can use, a preview for every screen, and permissions declared truthfully. These practices run only on changes that touch Swift code."
@@ -115,12 +225,40 @@ groups:
     color: orange
     practices:
       - slug: keeps-views-free-of-networking-and-persistence
+        identity:
+          classes:
+            - - v7:06603322b6c45614012fecd554ef9b070bd4bfd3cfc232eb082b67d3823d0029
+              - v0:f4abbe4646d58f56aab67b749ec2f7e458cf9e4ab0d0aa7bd5f1e31647689f11
       - slug: owns-state-at-the-right-level
+        identity:
+          classes:
+            - - v7:e8bd3f5491a55a523eef0cdd74271ab7a2e946a610694835e8b20ccaeb56098a
+              - v0:4d0f0849ed7a1c667e82cb89155dbb0ce360b4c1a331fc94b18773a9a84c87f5
       - slug: makes-ui-accessible-by-default
+        identity:
+          classes:
+            - - v7:6cca83dafdb0d164eab9ad204881e95764fff8e81833e7e22f588ac7c4fcaa68
+              - v0:0be1968210d5782dac3b828617d26767d8532ab6cea9351318ba7f72023a5d4d
       - slug: uses-structured-concurrency-safely
+        identity:
+          classes:
+            - - v7:c7206854f0e3b8753b651fa211b76ddf1cd80cdad0615ce50ed2539dce2412e1
+              - v0:06abbdca9396df49e5ceea2f21aa66a6380acdcbb13ba5bec847e4e905d334dd
       - slug: ships-a-preview-with-each-new-view
+        identity:
+          classes:
+            - - v7:76b07c4cd2d907a07032013a4b27ef2ba98c816d7b99541e611f797d5c279036
+              - v0:58372d5802eb45fad4e0184c681c509ceb8a3e26ced70ff99e3ddbadd57b864e
       - slug: declares-permissions-truthfully-at-point-of-use
+        identity:
+          classes:
+            - - v7:c83ac6e2f923934fea7d7d08d7c3793edbc8ace1f31cf653ffd004d887347976
+              - v0:d318c6f23fdcbb03c525fdf0c5df9afcd11a47858d8201f54f11ee2220ecc46c
       - slug: uses-adaptive-colors-for-every-appearance
+        identity:
+          classes:
+            - - v7:5a6be113b3c62012b7031ab925457f7cedd7931c88ae5c81636f36f5189b18af
+              - v0:aaf043f262197222ae1029ee295a4e8077a47c239cde4ce5de446f06bea8f120
   - slug: communication
     name: Communicating in the open
     description: "How you talk to teammates in shared channels: ask questions someone can actually answer, give answers people can act on, and keep others informed about where the work stands and what is blocking it. This is about the clarity of the exchange, not the correctness of the code being discussed."

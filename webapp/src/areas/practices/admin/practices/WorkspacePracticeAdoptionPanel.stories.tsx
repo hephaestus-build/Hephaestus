@@ -10,6 +10,7 @@ import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
+import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
 import { practiceScript } from "./fixtures";
 import {
 	WorkspacePracticeAdoptionPanel,
@@ -219,4 +220,22 @@ export const NarrowViewport = meta.story({
 
 export const DarkMode = meta.story({
 	globals: { theme: "dark" },
+});
+
+export const WorkflowPackage = meta.story({
+	args: {
+		state: ready({
+			preview: {
+				...preview,
+				definition: { ...preview.definition, script: null },
+				workflowPackage: handOffWorkflow,
+			},
+		}),
+	},
+	play: async () => {
+		await expectSettledVisible(
+			await screen.findByText(/Issue handoff · Read the description → Check the issue link/u),
+		);
+		await expect(screen.queryByText("Built-in")).toBeNull();
+	},
 });

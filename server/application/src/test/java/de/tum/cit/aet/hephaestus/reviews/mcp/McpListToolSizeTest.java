@@ -7,7 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
 import de.tum.cit.aet.hephaestus.practices.catalog.mcp.ListCatalogPracticesTool;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeProposalsTool;
+import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeVersionsTool;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticesTool;
+import de.tum.cit.aet.hephaestus.practices.practice.mcp.McpVersionStatus;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -23,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
@@ -34,9 +37,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepReason;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepContents;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepPracticeDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepsDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
@@ -173,10 +182,10 @@ class McpListToolSizeTest {
     @Test
     void shouldCountTheReviewsPracticesByStatusInsteadOfListingThem() {
         var practices = List.of(
-                practice(ReviewPracticeStatus.DONE),
-                practice(ReviewPracticeStatus.WITHHELD),
-                practice(ReviewPracticeStatus.DONE),
-                practice(ReviewPracticeStatus.FAILED));
+                practice(ReviewPracticeStage.DONE),
+                practice(ReviewPracticeStage.WITHHELD),
+                practice(ReviewPracticeStage.DONE),
+                practice(ReviewPracticeStage.FAILED));
 
         assertThat(ListReviewsTool.row(summary(practices)).practiceCounts())
                 .containsExactly(Map.entry("DONE", 2), Map.entry("WITHHELD", 1), Map.entry("FAILED", 1));
@@ -229,6 +238,42 @@ class McpListToolSizeTest {
     }
 
     @Test
+    void shouldFitAPageOfStepsInTheBudgetAndPageThem() {
+        // A path has at most 512 characters and a name 64.
+        var rows = IntStream.range(0, ListReviewStepsTool.PAGE_SIZE + 3)
+                .mapToObj(index -> new ReviewStepDTO(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        Integer.MAX_VALUE,
+                        "p".repeat(512),
+                        "p".repeat(512),
+                        "n".repeat(64),
+                        "l".repeat(80),
+                        ReviewStepKind.WORKFLOW,
+                        new ReviewStepPracticeDTO("s".repeat(64), "n".repeat(255)),
+                        ReviewStepView.State.INTERRUPTED,
+                        ReviewStepReason.SOURCE_UNAVAILABLE,
+                        AT,
+                        AT,
+                        ReviewStepContents.UNAVAILABLE))
+                .toList();
+        var found = new ReviewStepsDTO(UUID.randomUUID(), ReviewContentState.UNAVAILABLE, rows);
+
+        var first = ListReviewStepsTool.page(found, 0);
+        var last = ListReviewStepsTool.page(found, 1);
+
+        assertThat(first.steps()).hasSize(ListReviewStepsTool.PAGE_SIZE).allSatisfy(step -> {
+            assertThat(step.practiceSlug()).isEqualTo("s".repeat(64));
+            assertThat(step.practiceName()).isEqualTo("n".repeat(255));
+        });
+        assertThat(first.hasMore()).isTrue();
+        assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
+        assertThat(last.steps()).hasSize(3);
+        assertThat(last.hasMore()).isFalse();
+        assertThat(ListReviewStepsTool.page(found, Integer.MAX_VALUE).steps()).isEmpty();
+    }
+
+    @Test
     void shouldFitAPageOfProposalsInTheBudgetAndPageThem() {
         var rows = IntStream.range(0, ListPracticeProposalsTool.PAGE_SIZE + 3)
                 .mapToObj(index -> new ListPracticeProposalsTool.Proposal(
@@ -256,6 +301,36 @@ class McpListToolSizeTest {
         assertThat(ListPracticeProposalsTool.page(rows, 7).proposals()).isEmpty();
     }
 
+    @Test
+    void shouldFitAPageOfPracticeVersionsInTheBudgetAndPageThem() {
+        var status = new McpVersionStatus(
+                "PUBLISHED",
+                "NOT_TESTED",
+                UUID.randomUUID().toString(),
+                new McpVersionStatus.Workflow(
+                        "PACKAGE", new McpVersionStatus.WorkflowPackage("k".repeat(64), Integer.MAX_VALUE)),
+                "Hephaestus cannot check work with this version any more. Save its text as a new version.");
+        var rows = IntStream.range(0, ListPracticeVersionsTool.PAGE_SIZE + 3)
+                .mapToObj(index -> new ListPracticeVersionsTool.Version(
+                        Long.toString(Long.MAX_VALUE),
+                        Integer.MAX_VALUE,
+                        "A practice name that is as long as the longest catalog name gets",
+                        "2026-12-27T13:33:09.123456Z",
+                        false,
+                        status))
+                .toList();
+
+        var first = ListPracticeVersionsTool.page(rows, 0);
+        var last = ListPracticeVersionsTool.page(rows, 1);
+
+        assertThat(first.versions()).hasSize(ListPracticeVersionsTool.PAGE_SIZE);
+        assertThat(first.hasMore()).isTrue();
+        assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
+        assertThat(last.versions()).hasSize(3);
+        assertThat(last.hasMore()).isFalse();
+        assertThat(ListPracticeVersionsTool.page(rows, 7).versions()).isEmpty();
+    }
+
     private static List<ListPracticesTool.Practice> practiceRows(int count) {
         return IntStream.range(0, count)
                 .mapToObj(index -> new ListPracticesTool.Practice(
@@ -273,23 +348,22 @@ class McpListToolSizeTest {
     }
 
     private static List<ReviewPracticeDTO> practices(int count) {
-        var statuses = ReviewPracticeStatus.values();
+        var statuses = ReviewPracticeStage.values();
         return IntStream.range(0, count)
                 .mapToObj(index -> practice(statuses[index % statuses.length]))
                 .toList();
     }
 
-    private static ReviewPracticeDTO practice(ReviewPracticeStatus status) {
+    private static ReviewPracticeDTO practice(ReviewPracticeStage status) {
         return new ReviewPracticeDTO(
                 SLUG,
                 SLUG,
                 "1",
                 1,
                 status,
-                status == ReviewPracticeStatus.WITHHELD ? "A_REASON_CODE_THAT_IS_RATHER_LONG" : null,
+                status == ReviewPracticeStage.WITHHELD ? "A_REASON_CODE_THAT_IS_RATHER_LONG" : null,
                 new ReviewItemCountsDTO(1, 1, 0, 0, 0),
                 new ReviewResultCountsDTO(1, 0, 0, 0),
-                null,
                 PracticeLevel.ITEM);
     }
 

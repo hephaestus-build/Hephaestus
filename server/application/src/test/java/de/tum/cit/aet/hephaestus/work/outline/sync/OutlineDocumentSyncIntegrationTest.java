@@ -116,7 +116,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -171,9 +170,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SyncRequests syncRequests;
-
-    @Autowired
-    private ApplicationEventPublisher events;
 
     @Autowired
     private OutlineIntegrationSyncRunner runner;
@@ -1450,8 +1446,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldContinueTheJobOfAStoppedServerWithTheCollectionsThatItDidNotRead() {
         registerSecondCollection();
-        var first = new SyncJobService(
-                syncJobRepository, syncRunRepository, syncConnections, syncRequests, events, transactions);
+        var first =
+                new SyncJobService(syncJobRepository, syncRunRepository, syncConnections, syncRequests, transactions);
         var readFirst = new AtomicReference<@Nullable String>();
         when(outlineApiClient.listDocuments(any(), any(), any())).thenAnswer(call -> {
             if (!readFirst.compareAndSet(null, call.getArgument(1))) first.stop();
@@ -1463,7 +1459,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         syncJobRepository,
                         syncConnections,
                         syncRequests,
-                        events,
                         transactions,
                         new TaskExecutorAdapter(Runnable::run),
                         List.of(runner),

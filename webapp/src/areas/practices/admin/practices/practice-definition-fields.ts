@@ -1,6 +1,7 @@
 import type {
 	AppliesWhen,
 	PracticeDefinition,
+	PracticeItemTypeOption,
 	PracticeReadSource,
 	PracticeReads,
 	ReviewedBy,
@@ -12,7 +13,7 @@ import {
 	REVIEWED_BY_LABELS,
 } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { equalDraftValues } from "@/lib/equal-draft-values";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import { ITEM_KIND, isKnownItemKind, itemKindLabel } from "@/lib/item-kinds";
 import {
 	PRACTICE_DEFINITION_FIELDS,
 	type PracticeDefinitionField,
@@ -61,10 +62,15 @@ export function reviewedByLines(reviewedBy: ReviewedBy): string[] {
 	];
 }
 
-export function appliesWhenLines(appliesWhen: AppliesWhen | null): string[] {
+export function appliesWhenLines(
+	appliesWhen: AppliesWhen | null,
+	itemType?: PracticeItemTypeOption,
+): string[] {
 	if (appliesWhen === null) {
 		return ["Always"];
 	}
+	const sourceLabel = (source: string) =>
+		itemType?.applicabilitySources.find((option) => option.source === source)?.label ?? source;
 	return [
 		...appliesWhen.anyOf.flatMap((clause) => [
 			...(clause.changedPath ? [`Changes a path matching ${clause.changedPath.join(", ")}`] : []),
@@ -72,10 +78,34 @@ export function appliesWhenLines(appliesWhen: AppliesWhen | null): string[] {
 			...(clause.merged === undefined
 				? []
 				: [clause.merged ? "The work has merged" : "The work has not merged"]),
-			...(hasText(clause.hasItems) ? [`Has ${clause.hasItems}`] : []),
+			...(hasText(clause.hasItems) ? [`Has items in “${sourceLabel(clause.hasItems)}”`] : []),
 		]),
 		`Otherwise: ${appliesWhen.otherwise}`,
 	];
+}
+
+export function readSourceLabel(source: string, itemType?: PracticeItemTypeOption) {
+	return itemType?.readSources.find((option) => option.source === source)?.label ?? source;
+}
+
+export function reviewOnLines(
+	reviewOn: PracticeDefinition["reviewOn"],
+	itemType?: PracticeItemTypeOption,
+) {
+	const eventLabel = (name: string) =>
+		itemType?.events.find((event) => event.name === name)?.label ?? name;
+	const stateLines = Object.entries(reviewOn.state).map(([name, values]) => {
+		const dimension = itemType?.reviewOnStateDimensions.find(
+			(candidate) => candidate.name === name,
+		);
+		const valueLabel = (value: string) =>
+			dimension?.values.find((candidate) => candidate.value === value)?.label ?? value;
+		return `${dimension?.label ?? name}: ${values.map(valueLabel).join(", ")}`;
+	});
+
+	return reviewOn.events.length === 0 && stateLines.length === 0
+		? ["Only when someone asks"]
+		: [...reviewOn.events.map(eventLabel), ...stateLines];
 }
 
 export function readLines(
@@ -113,13 +143,16 @@ export function scanComparisonLines(
 	if (scan === null) {
 		return scanLines(scan, itemKind);
 	}
-	return [`Item kind: ${scan.itemKind}`, ...readLines(scan.reads, sourceLabel), ...scanLines(scan)];
+	const kind = isKnownItemKind(scan.itemKind) ? itemKindLabel(scan.itemKind) : scan.itemKind;
+	return [`Item kind: ${kind}`, ...readLines(scan.reads, sourceLabel), ...scanLines(scan)];
 }
 
 export function definitionFieldText(
 	definition: PracticeDefinition,
 	field: PracticeDefinitionField,
+	itemType?: PracticeItemTypeOption,
 ): string {
+	const sourceLabel = (source: string) => readSourceLabel(source, itemType);
 	switch (field) {
 		case "NAME": {
 			return definition.name;
@@ -148,21 +181,16 @@ export function definitionFieldText(
 			return reviewedByLines(definition.reviewedBy).join("\n");
 		}
 		case "APPLIES_WHEN": {
-			return appliesWhenLines(definition.appliesWhen).join("\n");
+			return appliesWhenLines(definition.appliesWhen, itemType).join("\n");
 		}
 		case "SCAN": {
-			return scanComparisonLines(definition.scan).join("\n");
+			return scanComparisonLines(definition.scan, itemType?.kind, sourceLabel).join("\n");
 		}
 		case "READS": {
-			return readLines(definition.reads).join("\n");
+			return readLines(definition.reads, sourceLabel).join("\n");
 		}
 		case "REVIEW_ON": {
-			return [
-				...definition.reviewOn.events,
-				...Object.entries(definition.reviewOn.state).map(
-					([dimension, values]) => `${dimension}: ${values.join(", ")}`,
-				),
-			].join("\n");
+			return reviewOnLines(definition.reviewOn, itemType).join("\n");
 		}
 		case "GUIDANCE": {
 			const { whyItMatters, whatGoodLooksLike, goingWell } = definition.guidance;

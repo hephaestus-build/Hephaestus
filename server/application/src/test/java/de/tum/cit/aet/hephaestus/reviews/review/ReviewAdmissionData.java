@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -10,11 +13,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -131,6 +132,22 @@ public class ReviewAdmissionData {
         return pending(scenario, Instant.now(), null, itemVersion, origin, null, null, versionKind, audience, team);
     }
 
+    /** As above, about the work of {@code developerId}, so that the review may read it. */
+    @Transactional
+    public Pending about(ReviewIntegrationData.Scenario scenario, @Nullable Long developerId, ReviewAudience audience) {
+        return pending(
+                scenario,
+                Instant.now(),
+                developerId,
+                "item-version-" + UUID.randomUUID(),
+                ReviewOrigin.SCHEDULE,
+                null,
+                null,
+                ReviewVersionKind.ITEM_REVISION,
+                audience,
+                null);
+    }
+
     private Pending pending(
             ReviewIntegrationData.Scenario scenario,
             Instant orderedAt,
@@ -161,14 +178,6 @@ public class ReviewAdmissionData {
                 .createdAt(now)
                 .orderedAt(orderedAt)
                 .build());
-        var slots = List.of(new BoundModelSlot(
-                "review",
-                ModelKind.CHAT,
-                new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of())));
-        var digest = jdbc.sql("SELECT review_model_digest(CAST(:models AS jsonb))")
-                .param("models", json.writeValueAsString(slots))
-                .query(String.class)
-                .single();
         practices.saveAndFlush(ReviewPractice.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(review.getId())
@@ -179,7 +188,7 @@ public class ReviewAdmissionData {
                 .captureDecision(resultData.capturedSources(scenario))
                 .itemsListed(1)
                 .listingComplete(true)
-                .method(new ReviewMethod(1, digest, slots))
+                .method(resultData.method())
                 .build());
         var job = UUID.randomUUID();
         var input = Map.of(
@@ -217,6 +226,33 @@ public class ReviewAdmissionData {
                 .detail(detail)
                 .build());
         return new Pending(scenario, review, job, developerId);
+    }
+
+    /** Freezes a cloud model of the workspace on the job, so that the rule about models has one to judge. */
+    @Transactional
+    public Pending onCloudModel(Pending pending) {
+        var snapshot = new ConfigSnapshot(
+                ConfigSnapshot.SCHEMA_VERSION,
+                new FrozenModel(
+                        LlmApiProtocol.OPENAI_RESPONSES,
+                        "https://models.example/v1",
+                        "model-1",
+                        UsageFundingSource.WORKSPACE,
+                        1L,
+                        2L,
+                        pending.review().getWorkspaceId(),
+                        DataHandlingTier.CLOUD,
+                        null,
+                        null,
+                        false),
+                16000,
+                1000,
+                600);
+        jdbc.sql("UPDATE review_job SET config_snapshot=CAST(:snapshot AS jsonb) WHERE id=:id")
+                .param("snapshot", json.writeValueAsString(snapshot.toJson(json)))
+                .param("id", pending.jobId())
+                .update();
+        return pending;
     }
 
     /** Adds another practice to the pending review, withheld for {@code reason} without running. */

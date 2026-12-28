@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -41,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -111,7 +111,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         if (!facts.complete()) return false;
         if (!ResultWorkRefusals.developerPermits(result, audience, lookups)) return false;
         if (!sourceAuthorized(result, facts, purpose, audience, lookups)) return false;
-        return custodyAuthorized(result, facts, purpose, audience, lookups);
+        return custodyAuthorized(
+                result.workspaceId(), ResultWorkRefusals.developers(result), facts, purpose, audience, lookups);
     }
 
     /**
@@ -258,11 +259,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     // The holder is static, so a read joins only the scope this instance opened for the same workspace.
     private boolean joins(@Nullable OneRead open, long workspaceId) {
         return open != null && equals(open.owner()) && open.workspaceId() == workspaceId;
-    }
-
-    // Only processing by or for AI honours the AI choice; every source owner reads the same audience.
-    static boolean refusesAi(SourceReadAudience audience, @Nullable AiChoice choice) {
-        return audience == SourceReadAudience.PROCESSING && choice == AiChoice.NO_AI;
     }
 
     /**
@@ -686,8 +682,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private record PersonKey(
             long providerId, String subject, @Nullable String teamId) {}
 
+    /** @param developers the people whom the reader's text is about */
     private boolean custodyAuthorized(
-            ResultFacts result,
+            long workspaceId,
+            Set<Long> developers,
             HistoryCustody facts,
             SourceUsePurpose purpose,
             SourceReadAudience audience,
@@ -713,16 +711,17 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                         || lookups.accountSuppressed(copied.id())) return false;
                 // The developer's own account is asked for every result. Only the identity in this copy leads to their
                 // account at another address of the team, and there only the AI choice counts.
-                if (Objects.equals(result.developerId(), copied.id())
+                if (developers.contains(copied.id())
                         && lookups.accountsAtOtherAddresses(person).stream()
-                                .anyMatch(other -> refusesAi(audience, other.aiChoice()))) return false;
+                                .anyMatch(other -> ResultWorkRefusals.refusesAi(audience, other.aiChoice())))
+                    return false;
             }
         }
         for (var repositoryId : facts.repositoryIds()) {
-            var repositories = lookups.repositoryItems(result.workspaceId(), repositoryId);
+            var repositories = lookups.repositoryItems(workspaceId, repositoryId);
             if (repositories.size() != 1) return false;
             long repositoryItem = repositories.getFirst();
-            var repository = lookups.item(result.workspaceId(), repositoryItem)
+            var repository = lookups.item(workspaceId, repositoryItem)
                     .orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(repositoryItem)));
             if (!source(repository, purpose, audience, lookups)) return false;
         }
@@ -758,7 +757,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         if (!ResultWorkRefusals.developerPermits(result, audience, lookups)) return false;
         return visibleSource(result, purpose, audience, lookups)
                 && !refusals.readsWithheldPart(result, result.sourceKinds(), facts, audience, lookups)
-                && custodyAuthorized(result, facts, purpose, audience, lookups);
+                && custodyAuthorized(
+                        result.workspaceId(), ResultWorkRefusals.developers(result), facts, purpose, audience, lookups);
     }
 
     private boolean sourceAuthorized(
@@ -799,6 +799,36 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         var lookups = lookups(workspaceId);
         var item = lookups.item(workspaceId, itemId);
         return item.isPresent() && source(item.orElseThrow(), purpose, SourceReadAudience.PROCESSING, lookups);
+    }
+
+    /**
+     * The jobs among {@code jobs}, each of the review {@code reviewId} of {@code itemId}, whose stored text
+     * {@code purpose} may read. The fences are those of {@link #permitsAll}, for text that names neither its sources nor
+     * the person it is about, such as the output of a step. So it counts as text that read the change, and as text about
+     * each person whose practices the review took up. Each job has its own record of what it copied.
+     */
+    @Transactional(readOnly = true)
+    public Set<UUID> permitsJobs(
+            long workspaceId, UUID reviewId, long itemId, Collection<UUID> jobs, SourceUsePurpose purpose) {
+        if (jobs.isEmpty()) return Set.of();
+        var audience = SourceReadAudience.PROCESSING;
+        var lookups = lookups(workspaceId);
+        var found = lookups.item(workspaceId, itemId);
+        if (found.isEmpty() || !source(found.orElseThrow(), purpose, audience, lookups)) return Set.of();
+        var item = found.orElseThrow();
+        var developers = Set.copyOf(assignments.people(workspaceId, reviewId));
+        if (!developers.stream().allMatch(id -> ResultWorkRefusals.accountPermits(id, audience, lookups)))
+            return Set.of();
+        var records = custody.findEach(workspaceId, jobs);
+        return jobs.stream()
+                .filter(job -> {
+                    var facts = records.get(job);
+                    return facts != null
+                            && facts.complete()
+                            && !refusals.withholdsPart(item, facts, audience, lookups)
+                            && custodyAuthorized(workspaceId, developers, facts, purpose, audience, lookups);
+                })
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Transactional(readOnly = true)

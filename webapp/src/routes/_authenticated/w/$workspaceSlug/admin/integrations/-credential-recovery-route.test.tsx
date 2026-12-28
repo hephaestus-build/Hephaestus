@@ -45,9 +45,6 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-// This route test owns credential HTTP requests; the SSE transport has its own hook suite.
-vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
-
 const acme = { path: { workspaceSlug: "acme" } };
 const catalogKey = getIntegrationCatalogQueryKey(acme);
 

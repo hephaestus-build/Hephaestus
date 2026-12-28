@@ -11,6 +11,7 @@ import { requested } from "../../../../../../docker/agents/practice-scripts/run-
 import { PRACTICES_DIR } from "./golden-review-workspace.ts";
 import {
 	capturedLines,
+	decidingProgram,
 	field,
 	runRunner,
 	type StagedPractice,
@@ -215,6 +216,7 @@ const REFUSED = (
 }));
 
 // One practice for each case: the runner judges each result and each script alone.
+const SCM_KIT = 'import { scm } from "@hephaestus/practice-scripts/scm";';
 const PRACTICES: StagedPractice[] = [
 	reviewing("met", MET, README),
 	reviewing("not-met", notMet(cite(WORKFLOW), STATE), WORKFLOW),
@@ -239,52 +241,32 @@ const PRACTICES: StagedPractice[] = [
 	),
 	...REFUSED.map(({ practice }) => practice),
 	{
-		slug: "script",
-		program: `
-import { definePracticeScript } from "@hephaestus/practice-scripts";
-import { scm } from "@hephaestus/practice-scripts/scm";
-export default definePracticeScript({
-	meta: {},
-	async run(input) {
+		slug: "package",
+		program: decidingProgram(
+			`
 		const assert = process.getBuiltinModule("node:assert/strict");
-		const work = scm(input, "scm.repository");
+		const work = scm(from, "scm.repository");
 		assert.ok(work.head);
 		assert.equal(work.head.commit, work.item.commitId);
 		assert.equal(work.change, null);
 		const file = await work.head.read(${JSON.stringify(README.path)});
 		assert.deepEqual(file, { status: "FOUND", text: ${JSON.stringify(README.text)}, truncated: false });
-
 		return {
 			outcome: "MET",
 			summary: "The repository states its merge rule",
 			explanation: "The README names the check that a merge needs.",
 			citations: [await work.head.cite(${JSON.stringify(README.path)}, 1)],
 			evidence: {},
-		};
-	},
-});
-`,
+		};`,
+			SCM_KIT,
+		),
 	},
 	{
-		slug: "script-outside",
-		program: `
-import { definePracticeScript } from "@hephaestus/practice-scripts";
-import { scm } from "@hephaestus/practice-scripts/scm";
-export default definePracticeScript({
-	meta: {},
-	async run(input) {
-		const work = scm(input, "scm.repository");
-		await work.head?.read("../../task.json");
-		return {
-			outcome: "MET",
-			summary: "The repository states its merge rule",
-			explanation: "The README names the check that a merge needs.",
-			citations: [],
-			evidence: {},
-		};
-	},
-});
-`,
+		slug: "package-outside",
+		program: decidingProgram(
+			'await scm(from, "scm.repository").head.read("../../task.json"); return null;',
+			SCM_KIT,
+		),
 	},
 ];
 const cwd = stageRepository(PRACTICES);
@@ -380,8 +362,8 @@ void test("a repository's record holds its identity alone, not a file of it", ()
 	assert.equal(repositoryRecordSchema.safeParse({ ...ITEM, path: README.path }).success, false);
 });
 
-void test("a repository script reads the pinned tree and cites it", () => {
-	const result = staged("script");
+void test("a package reads the pinned tree of a repository and cites it", () => {
+	const result = staged("package");
 	assert.ok(result !== undefined, exit.stderr);
 	assert.partialDeepStrictEqual(field(result, "candidate"), {
 		outcome: "MET",
@@ -390,11 +372,12 @@ void test("a repository script reads the pinned tree and cites it", () => {
 	});
 });
 
-void test("a repository script that reads outside the captured tree stops without a result", () => {
-	const index = PRACTICES.findIndex(({ slug }) => slug === "script-outside");
-	assert.ok(
-		exit.stderr.includes(`program_finished practice=${index} program=custom status=failed`),
-		exit.stderr,
-	);
-	assert.equal(staged("script-outside"), undefined);
+void test("a package that reads outside the captured tree stops without a result", () => {
+	assert.equal(staged("package-outside"), undefined);
+	const reasons = capturedLines(cwd, "staging")
+		.map((entry) => field(entry, "body"))
+		.flatMap((body) => field(body, "nonResults"))
+		.filter((outcome) => field(outcome, "practiceSlug") === "package-outside")
+		.map((outcome) => field(outcome, "reason"));
+	assert.deepEqual(reasons, ["EVIDENCE_NOT_READ"]);
 });

@@ -1,4 +1,4 @@
-import { definePracticeScript } from "@hephaestus/practice-scripts";
+import { defineWorkflow } from "@hephaestus/practice-scripts";
 // @ts-expect-error The chat record schema is private.
 import { threadRecordSchema } from "@hephaestus/practice-scripts/chat";
 // @ts-expect-error The document record schema is private.
@@ -9,22 +9,17 @@ import * as models from "@hephaestus/practice-scripts/models";
 import { boardRecordSchema } from "@hephaestus/practice-scripts/team";
 
 /** What the public API does not offer. `tsc` fails if one of these starts to compile. */
-export default definePracticeScript({
-	meta: {},
-	async run(ctx) {
-		// @ts-expect-error A direct model is not part of the public API.
-		void ctx.models;
-		// @ts-expect-error The attempt's budget is not part of the public API.
-		void ctx.budget;
-		// @ts-expect-error An earlier result is not part of the public API.
-		void ctx.previous;
+export default defineWorkflow(async (ctx) => {
+	// @ts-expect-error A direct model is not part of the public API.
+	void ctx.models;
+	// @ts-expect-error The attempt's budget is not part of the public API.
+	void ctx.budget;
+	// @ts-expect-error The time is not part of the public API.
+	void ctx.now;
+	await ctx.read("read-item", async (from) => {
 		// @ts-expect-error Evidence tools are not part of the public API.
-		void ctx.evidence.tools;
-		const reviewed = await ctx.review();
-		// @ts-expect-error A review ends the script, so its result can never be read.
-		void reviewed.summary;
-		return reviewed;
-	},
+		void from.evidence.tools;
+	});
 });
 
 void [models, threadRecordSchema, documentRecordSchema, boardRecordSchema];

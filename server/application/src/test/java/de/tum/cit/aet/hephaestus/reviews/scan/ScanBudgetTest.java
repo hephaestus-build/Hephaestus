@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
@@ -23,13 +25,18 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
+import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -39,6 +46,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -60,20 +68,102 @@ class ScanBudgetTest extends BaseUnitTest {
             monthly,
             new PracticeReviewProperties(5, null, 12, 16000, 342_000, Duration.ofMinutes(10)));
     private final ReviewAssignmentSnapshot assignment = RuntimeReviewTestData.assignment(null, null);
-    private final ScanExecutionSnapshot scan = new ScanExecutionSnapshot(
-            RuntimeReviewTestData.review(ReviewKind.SCAN, assignment),
-            ReviewStatus.RUNNING,
-            BigDecimal.TEN,
-            Instant.now(),
-            false,
-            false,
-            true,
-            true,
-            Set.of(31L),
-            2,
-            0,
-            0,
-            0);
+    private final ScanExecutionSnapshot scan = scanFor(assignment);
+
+    private static ScanExecutionSnapshot scanFor(ReviewAssignmentSnapshot selected) {
+        return new ScanExecutionSnapshot(
+                RuntimeReviewTestData.review(ReviewKind.SCAN, selected),
+                ReviewStatus.RUNNING,
+                BigDecimal.TEN,
+                Instant.now(),
+                false,
+                false,
+                true,
+                true,
+                Set.of(selected.id().practiceId()),
+                2,
+                0,
+                0,
+                0);
+    }
+
+    private ReviewAssignmentSnapshot program() {
+        var practice = assignment.practice();
+        return new ReviewAssignmentSnapshot(
+                new ReviewAssignmentId(
+                        assignment.id().reviewId(), 41, assignment.id().itemId()),
+                assignment.item(),
+                assignment.version(),
+                null,
+                "program",
+                new PinnedPractice(
+                        41,
+                        42,
+                        practice.definition(),
+                        practice.reviewDigest(),
+                        new ReviewMethod(1, "c".repeat(64), List.of()),
+                        practice.level()));
+    }
+
+    @Test
+    void shouldCheckPermissionWithoutPricingOrRoutingPrograms() {
+        var program = program();
+        var state = scanFor(program);
+        var selected = List.of(program);
+        when(policy.permitsTeamWork(1L, state.review().id())).thenReturn(true);
+        when(policy.permitsAi(1L, state.review().id(), selected)).thenReturn(true);
+        assertThat(budget.permits(state, selected)).isTrue();
+        verify(policy).suppressedAssignment(1L, state.review().id(), selected);
+        verify(policy, never()).route(any(Long.class), any(), any());
+        verifyNoInteractions(methods, modelUsage, admission, monthly);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true, false, , AUTHORITY_CHANGED",
+        "true, true, PERSON_DATA_ERASED, AUTHORITY_CHANGED",
+        "true, true, PERSON_ATTRIBUTION_UNKNOWN, PERSON_ATTRIBUTION_UNKNOWN",
+        "false, true, , TEAM_AI_NOT_PERMITTED"
+    })
+    void shouldRefuseProgramsForTheRecordedReason(
+            boolean team, boolean permitsAi, @Nullable ReviewJobCancellationReason cause, ReviewStopReason expected) {
+        var program = program();
+        var state = scanFor(program);
+        var selected = List.of(program);
+        var id = state.review().id();
+        when(policy.permitsTeamWork(1L, id)).thenReturn(team);
+        if (team) when(policy.suppressedAssignment(1L, id, selected)).thenReturn(cause);
+        // Earlier refusals short-circuit this check. A permitted choice must not mask a restricted source.
+        lenient().when(policy.permitsAi(1L, id, selected)).thenReturn(permitsAi);
+        var refusal = assertThatThrownBy(() -> budget.permits(state, selected));
+        if (expected == ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN)
+            refusal.isInstanceOf(ScanAttributionUnknownException.class)
+                    .hasCauseInstanceOf(ReviewMemberAiPolicy.SourceAttributionUnknown.class);
+        else
+            refusal.isInstanceOfSatisfying(
+                    ScanBudget.PermissionLost.class,
+                    denied -> assertThat(denied.reason).isEqualTo(expected));
+        verifyNoInteractions(methods, modelUsage, admission, monthly);
+    }
+
+    @Test
+    void shouldStopAMixedScanWhenTheRouteDisappearsBeforeAProgramFile() {
+        var program = program();
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
+        when(policy.route(1L, scan.review().id(), List.of(program.id()))).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> budget.permits(scan, List.of(program)))
+                .isInstanceOf(ScanModelUnavailableException.class);
+    }
+
+    @Test
+    void shouldPriceOnlyTheModelPracticeOfAMixedFile() {
+        var program = program();
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(new BigDecimal("9.97"), true));
+        admitPricedModel(
+                LlmBudgetDecision.ALLOWED, UsageFundingSource.INSTANCE, List.of(program.id(), assignment.id()));
+        assertThat(budget.permits(scan, List.of(program, assignment))).isTrue();
+        verify(admission).cost(any(), eq(12000L), eq(12000L));
+    }
 
     private void admitPricedModel(LlmBudgetDecision monthlyDecision) {
         admitPricedModel(monthlyDecision, UsageFundingSource.INSTANCE);
@@ -81,10 +171,15 @@ class ScanBudgetTest extends BaseUnitTest {
 
     /** One file of one practice, 1,000 tokens each way at one dollar per million, priced by AI Models. */
     private void admitPricedModel(LlmBudgetDecision monthlyDecision, UsageFundingSource funding) {
+        admitPricedModel(monthlyDecision, funding, List.of(assignment.id()));
+    }
+
+    private void admitPricedModel(
+            LlmBudgetDecision monthlyDecision, UsageFundingSource funding, List<ReviewAssignmentId> ids) {
         var target = new ModelTarget(funding, 1L, 2L, 1L);
         var route = new ModelRoute(1L, 3L, funding, DataHandlingTier.UNDECLARED, target);
         var price = JsonNodeFactory.instance.objectNode().put("price", "frozen");
-        when(policy.route(1L, scan.review().id(), List.of(assignment.id()))).thenReturn(Optional.of(route));
+        when(policy.route(1L, scan.review().id(), ids)).thenReturn(Optional.of(route));
         when(admission.admit(route))
                 .thenReturn(new AdmittedRunModel(
                         LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
@@ -201,7 +296,7 @@ class ScanBudgetTest extends BaseUnitTest {
         admitPricedModel(LlmBudgetDecision.ALLOWED);
         var changed = new ReviewJobStateConflictException(
                 "The configured model or judgment options changed after the review was pinned");
-        doThrow(changed).when(methods).require(eq(assignment.practice().method()), eq("review"), any());
+        doThrow(changed).when(methods).requireReviewModel(eq(List.of(assignment)), any());
 
         assertThatThrownBy(() -> budget.permits(scan, List.of(assignment))).isSameAs(changed);
         verify(admission, never()).admit(any());

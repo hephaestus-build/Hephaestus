@@ -29,6 +29,9 @@ export function withheldContentWords(state: ReviewContentState): string | undefi
  */
 export const PERSONAL_OUTCOMES = "Observations from personal reviews stay private.";
 
+/** What stands for the steps of a personal review: which steps ran can show what the review found. */
+export const PERSONAL_STEPS = "The steps of a personal review stay private.";
+
 /**
  * Whether a read carries the review's times as they are. A HIDDEN read carries each time as the start
  * of its UTC day, and lists sort and filter it by that day (ADR 0125 decision 14): it names the day

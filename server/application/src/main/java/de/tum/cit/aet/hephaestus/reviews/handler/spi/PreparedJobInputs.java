@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.handler.spi;
 
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import java.nio.file.Path;
@@ -28,7 +29,8 @@ public record PreparedJobInputs(
         List<AutoCloseable> cleanups,
         @Nullable JobFolderIndex folderIndex,
         @Nullable AutomatedReviewReadinessReport automatedReviewReadinessReport,
-        @Nullable Instant copiesExpireAt)
+        @Nullable Instant copiesExpireAt,
+        @Nullable List<UnreadIssue> unreadIssues)
         implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(PreparedJobInputs.class);
 
@@ -36,6 +38,7 @@ public record PreparedJobInputs(
         filesOnDisk = Collections.unmodifiableMap(new LinkedHashMap<>(filesOnDisk));
         directories = List.copyOf(directories);
         cleanups = List.copyOf(cleanups);
+        if (unreadIssues != null) unreadIssues = List.copyOf(unreadIssues);
     }
 
     public PreparedJobInputs(
@@ -44,7 +47,7 @@ public record PreparedJobInputs(
             List<AutoCloseable> cleanups,
             @Nullable JobFolderIndex folderIndex,
             @Nullable AutomatedReviewReadinessReport automatedReviewReadinessReport) {
-        this(filesOnDisk, directories, cleanups, folderIndex, automatedReviewReadinessReport, null);
+        this(filesOnDisk, directories, cleanups, folderIndex, automatedReviewReadinessReport, null, null);
     }
 
     @Override

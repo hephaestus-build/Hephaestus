@@ -20,7 +20,8 @@ import org.springframework.data.jpa.repository.Query;
  * must not hide them: while one is enabled in a session, Hibernate keeps no query plan and translates each JPQL query
  * again on every call.
  */
-@WorkspaceAgnostic("Reads carry workspaceId; primary-key locks and writes run after tenant validation")
+@WorkspaceAgnostic("Reads carry workspaceId; primary-key locks and writes run after tenant validation;"
+        + " one count for the instance catalog spans workspaces and returns only a number")
 public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
@@ -45,6 +46,9 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         """)
     List<Practice> findByWorkspaceIdAndIdIn(Long workspaceId, Collection<Long> ids);
+
+    @EntityGraph(attributePaths = {"currentVersion"})
+    List<Practice> findWithDraftsByWorkspaceIdOrderBySlugAsc(Long workspaceId);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     List<Practice> findWithDraftsByWorkspaceIdAndIdInOrderBySlugAsc(Long workspaceId, Collection<Long> ids);
@@ -149,4 +153,17 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     boolean existsByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
     boolean existsWithDraftsByWorkspaceIdAndSlug(Long workspaceId, String slug);
+
+    /**
+     * How many active team workspaces use a practice of the instance catalog. Only the instance preview reads this
+     * count across workspaces. No workspace name, ID or local definition leaves the query.
+     */
+    @Query("""
+        SELECT COUNT(DISTINCT p.workspace.id) FROM Practice p
+        WHERE p.catalogSlug = :catalogSlug
+          AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
+          AND p.workspace.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
+          AND p.workspace.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
+        """)
+    long countWorkspacesByCatalogSlug(String catalogSlug);
 }

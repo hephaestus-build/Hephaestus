@@ -6,7 +6,7 @@ import {
 	SEVERITY_DESCRIPTIONS,
 	describeVocabulary,
 } from "./pi-result-normalize.ts";
-import { NO_RESULT } from "./pi-review-turns.ts";
+import { NO_ACCESS, NO_RESULT } from "./pi-review-turns.ts";
 import {
 	CANDIDATE_LIMITS,
 	OUTCOMES,
@@ -261,8 +261,8 @@ export function resultToolSchemas(availableSourceKindValues: readonly string[]) 
 		properties: {
 			outcome: {
 				type: "string",
-				enum: [...OUTCOMES, NO_RESULT],
-				description: `${describeVocabulary(OUTCOMES, OUTCOME_DESCRIPTIONS)} ${NO_RESULT} is no outcome: send it only when the host asks you to record and you cannot, with the reason in summary and explanation, citations [] and evidence {}. Use these exact values. Case variants, NOT_APPLICABLE for DOES_NOT_APPLY, and UNDETERMINED for COULD_NOT_DETERMINE are accepted.`,
+				enum: [...OUTCOMES, NO_RESULT, NO_ACCESS],
+				description: `${describeVocabulary(OUTCOMES, OUTCOME_DESCRIPTIONS)} ${NO_ACCESS} ends the practice without a result only when it needs an unread issue in otherRepositories. ${NO_RESULT} is no outcome: send it only when the host asks you to record and you cannot, with the reason in summary and explanation, citations [] and evidence {}. Use these exact values. Case variants, NOT_APPLICABLE for DOES_NOT_APPLY, and UNDETERMINED for COULD_NOT_DETERMINE are accepted.`,
 			},
 			summary: {
 				type: "string",

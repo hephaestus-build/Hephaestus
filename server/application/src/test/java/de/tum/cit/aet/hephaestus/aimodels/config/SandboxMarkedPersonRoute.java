@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.config;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**

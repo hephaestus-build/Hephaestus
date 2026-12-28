@@ -234,7 +234,7 @@ export function PracticeFeedbackModeSection({
 						<AlertDialogDescription>
 							No automated review runs for {peopleReason?.slugs.length ?? 0}{" "}
 							{peopleReason?.slugs.length === 1 ? "practice" : "practices"}. Each keeps its read
-							sources and practice script, unused, so Hephaestus can review it again later.
+							sources so Hephaestus can review it again later.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<form

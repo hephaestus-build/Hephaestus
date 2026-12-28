@@ -31,7 +31,14 @@ import {
 // Run each golden capture in its own process; runner paths and state are module-local.
 
 import { SUPPORTED_SCHEMA_VERSION } from "../../../main/resources/agent/pi-task-paths.ts";
-import { mockChange, mockPiCodingAgent } from "./program-host-runner.ts";
+import {
+	mockChange,
+	mockPiCodingAgent,
+	preparingProgram,
+	stagePackage,
+	UNKEPT_STEPS_URL,
+	unkeptStep,
+} from "./program-host-runner.ts";
 
 const GOLDEN = nodePath.join(import.meta.dirname, "golden-prompts");
 
@@ -57,19 +64,18 @@ const recordCitation = {
 	quote: JSON.stringify(GOLDEN_RECORD),
 };
 
-function preparingProgram(many: boolean): string {
+function leadsProgram(many: boolean): string {
 	const leads = goldenLeads(many).map(({ kind, ...lead }) => ({
 		...lead,
 		label: LEAD_LABELS[kind],
 	}));
-	return `import { definePracticeScript } from "@hephaestus/practice-scripts";
-export default definePracticeScript({
-meta: {},
-async run(ctx) {
-	return ctx.review(${JSON.stringify({ leads, facts: GOLDEN_FACTS, directions: GOLDEN_DIRECTIONS, limitations: GOLDEN_UNRATED })});
-},
-});
-`;
+	const options = {
+		leads,
+		facts: GOLDEN_FACTS,
+		directions: GOLDEN_DIRECTIONS,
+		limitations: GOLDEN_UNRATED,
+	};
+	return preparingProgram(`return ${JSON.stringify(options)};`);
 }
 
 function runScenario(name: string): Map<string, string> {
@@ -210,10 +216,7 @@ function runScenario(name: string): Map<string, string> {
 		if (name.startsWith("leads")) {
 			writeFileSync(nodePath.join(cwd, "package.json"), '{"type":"module"}\n');
 			symlinkSync(LIB, nodePath.join(cwd, nodePath.dirname(PRACTICES_DIR), "lib"));
-			writeFileSync(
-				nodePath.join(cwd, PRACTICES_DIR, "test-practice.ts"),
-				preparingProgram(name === "leads-truncated"),
-			);
+			stagePackage(cwd, 0, "test-practice", leadsProgram(name === "leads-truncated"));
 		}
 		const child = spawnSync(
 			process.execPath,
@@ -231,6 +234,7 @@ function runScenario(name: string): Map<string, string> {
 					PI_SESSION_LIMIT: "64",
 					LLM_PROXY_URL: "https://unused.invalid",
 					LLM_PROXY_CLAIM: '{"x-agent-run":"run-1","x-agent-epoch":"1"}',
+					SANDBOX_STEPS_URL: UNKEPT_STEPS_URL,
 				},
 				// The runner takes its credential on standard input.
 				input: "test-token",
@@ -261,6 +265,10 @@ if (scenario !== undefined && scenario !== "") {
 	mkdirSync(nodePath.join(cwd, "captured"), { recursive: true });
 	await mockChange({ writeChangeView: () => undefined });
 	mock.method(globalThis, "fetch", async (input: unknown, init?: RequestInit) => {
+		const step = unkeptStep(String(input));
+		if (step !== undefined) {
+			return step;
+		}
 		assert.ok(typeof init?.body === "string");
 		const posted: unknown = JSON.parse(init.body);
 		assert.ok(typeof posted === "object" && posted !== null);

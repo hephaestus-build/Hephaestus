@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CaptureExpiryRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConnectionErasureRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SavedCaseExpiryRuns;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
@@ -19,11 +20,12 @@ import org.springframework.stereotype.Component;
  */
 @ConditionalOnServerRole
 @Component
-public class PrivacyJobMetrics implements ConnectionErasureRuns, CaptureExpiryRuns {
+public class PrivacyJobMetrics implements ConnectionErasureRuns, CaptureExpiryRuns, SavedCaseExpiryRuns {
 
     public enum Job {
         ACCOUNT_ERASURE("account_erasure"),
         AUTH_EVENT_RETENTION("auth_event_retention"),
+        SAVED_CASE_RETENTION("saved_case_retention"),
         CAPTURED_WORK_EXPIRY("captured_work_expiry"),
         CONNECTION_ERASURE("connection_erasure"),
         CONVERSATION_RETENTION("conversation_retention"),
@@ -83,6 +85,18 @@ public class PrivacyJobMetrics implements ConnectionErasureRuns, CaptureExpiryRu
     public void captureExpiryFailed(long deleted) {
         recordAffected(Job.CAPTURED_WORK_EXPIRY, deleted);
         record(Job.CAPTURED_WORK_EXPIRY, Outcome.FAILURE);
+    }
+
+    @Override
+    public void savedCaseExpiryEnded(long deleted, boolean complete) {
+        recordAffected(Job.SAVED_CASE_RETENTION, deleted);
+        record(Job.SAVED_CASE_RETENTION, complete ? Outcome.SUCCESS : Outcome.INCOMPLETE);
+    }
+
+    @Override
+    public void savedCaseExpiryFailed(long deleted) {
+        recordAffected(Job.SAVED_CASE_RETENTION, deleted);
+        record(Job.SAVED_CASE_RETENTION, Outcome.FAILURE);
     }
 
     public void record(Job job, Outcome outcome) {

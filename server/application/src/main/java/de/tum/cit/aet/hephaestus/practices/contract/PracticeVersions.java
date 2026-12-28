@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.contract;
 
-import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -40,14 +39,8 @@ public interface PracticeVersions {
     Map<Long, Optional<String>> scannedKinds(long workspaceId, Set<Long> versionIds);
 
     /**
-     * When the practice of each version first got a later version with another meaning key. A proposed version does not
-     * count as a later one. A version whose practice still expects the same is missing from the answer.
-     */
-    Map<Long, Instant> questionChangedAt(long workspaceId, Set<Long> versionIds);
-
-    /**
-     * For each version, the versions of its practice that ask the model the same question, proposed ones and itself
-     * included. Two accepted pins of the same sources ask the same. A version that the workspace lacks is absent.
+     * For each version, the versions of its practice that ask the model the same question with the same workflow package,
+     * proposed ones and itself included. Two accepted pins of the same sources ask the same. A version that the workspace lacks is absent.
      */
     Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds);
 }

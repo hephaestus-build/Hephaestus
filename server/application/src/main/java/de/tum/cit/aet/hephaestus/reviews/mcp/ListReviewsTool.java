@@ -10,10 +10,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryController;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -169,7 +169,7 @@ class ListReviewsTool implements McpTool {
 
     /** The practices of one review by status, in the order of the status enum. */
     static Map<String, Integer> counts(List<ReviewPracticeDTO> practices) {
-        var counts = new EnumMap<ReviewPracticeStatus, Integer>(ReviewPracticeStatus.class);
+        var counts = new EnumMap<ReviewPracticeStage, Integer>(ReviewPracticeStage.class);
         for (var practice : practices) {
             counts.merge(practice.status(), 1, Integer::sum);
         }

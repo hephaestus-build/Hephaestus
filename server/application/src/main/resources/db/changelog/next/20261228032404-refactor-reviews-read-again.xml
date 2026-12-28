@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798384200000-1" author="hephaestus">
+        <comment>A page reads a running review again, so no change of a review raises a revision or wakes a server.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DROP TRIGGER review_progress_start ON public.review;
+DROP TRIGGER review_progress_update ON public.review;
+DROP TRIGGER review_progress_insert ON public.review_practice;
+DROP TRIGGER review_progress_update ON public.review_practice;
+DROP TRIGGER review_progress_delete ON public.review_practice;
+DROP TRIGGER review_progress_insert ON public.review_item;
+DROP TRIGGER review_progress_update ON public.review_item;
+DROP TRIGGER review_progress_delete ON public.review_item;
+DROP FUNCTION public.review_progress_start(), public.review_progress_of_review(), public.review_progress_of_practice(),
+ public.review_progress_of_item(), public.review_progress_of_rows(), public.review_progress_raise(uuid[]);
+DROP TABLE public.review_progress;
+        ]]></sql>
+        <rollback changeSetId="1798333172000-1" changeSetAuthor="hephaestus"
+                  changeSetPath="db/changelog/next/20261227093657-feat-reviews-follow-progress.xml"/>
+    </changeSet>
+</databaseChangeLog>

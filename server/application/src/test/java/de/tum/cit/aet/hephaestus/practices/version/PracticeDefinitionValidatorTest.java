@@ -8,6 +8,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -199,7 +201,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheScriptAndReadsWhenPeopleReviewThePractice() {
+    void shouldKeepTheReadsWhenPeopleReviewThePractice() {
         var original = DefinitionTestFixtures.definition();
         var people = new PracticeDefinition(
                 original.name(),
@@ -212,12 +214,12 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         new ReviewLimit("HUMAN_JUDGMENT", "People need to judge this work."),
                         List.of()),
                 original.criteria(),
-                "export default {};",
+                null,
                 null,
                 false,
                 original.guidance(),
                 null);
-        // Every reviewer keeps the script and reads, so choosing Hephaestus again restores them.
+        // Every reviewer keeps the reads, so choosing Hephaestus again restores them.
         assertThatNoException().isThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), people));
     }
 
@@ -356,18 +358,15 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseQuestionsOnAPracticeThatHasItsOwnScript() {
-        var definition = DefinitionTestFixtures.withQuestions(
-                DefinitionTestFixtures.definition(
-                        new ItemKind("scm.pull_request"),
-                        "Describe the change",
-                        "Explain the change and its purpose.",
-                        "export default {};"),
-                List.of(new PracticeQuestion("names-change", "Does the description name the change?")));
-        assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(
-                        "A practice that has its own script cannot have questions. Remove the script or the questions.");
+    void shouldRefuseAScriptOnEveryDefinition() {
+        var kind = new ItemKind("scm.pull_request");
+        var scripted = DefinitionTestFixtures.withScript(DefinitionTestFixtures.definition(), "export default {};");
+        for (ThrowingCallable save : List.<ThrowingCallable>of(
+                () -> validator.validate(kind, scripted), () -> validator.validateBundled(kind, scripted)))
+            assertThatThrownBy(save)
+                    .isInstanceOf(InvalidInputException.class)
+                    .hasMessage("Practice scripts are now workflows. Save a workflow folder with this practice."
+                            + " The guide \"Practice files\" has two examples.");
     }
 
     private void enableScan(boolean supportsComplete) {

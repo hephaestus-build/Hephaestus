@@ -86,7 +86,9 @@ export function CatalogPracticeCreateLevel({
 					)
 				}
 				onSubmit={({ slug, kind, groupSlug, definition }) =>
-					createPractice.mutate({ body: { slug, kind, groupSlug, definition, position: null } })
+					createPractice.mutate({
+						body: { slug, kind, groupSlug, definition, workflow: null, position: null },
+					})
 				}
 			/>
 		);

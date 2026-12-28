@@ -504,7 +504,8 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                                 main.itemId(),
                                 main.itemVersion(),
                                 notMetCandidate("Cover the failure branch in the test."),
-                                List.of())),
+                                List.of(),
+                                null)),
                         List.of(),
                         null));
         var admitted = seal(review);
@@ -1126,7 +1127,8 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
                         Long.toString(review.item().itemId()),
                         review.itemVersion(),
                         candidate,
-                        List.of())),
+                        List.of(),
+                        null)),
                 List.of(),
                 null);
     }

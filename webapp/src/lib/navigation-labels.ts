@@ -5,6 +5,7 @@ const audit = "Audit log";
 /** Names shared by navigation, page headings and search. Keys are stable command IDs. */
 export const PAGE_LABELS = {
 	"practice-profile": "Practice profile",
+	"my-reviews": "My reviews",
 	activity: "Your activity",
 	"your-mentoring-plans": "Mentoring plans",
 	"ask-hephaestus": "Ask Hephaestus",

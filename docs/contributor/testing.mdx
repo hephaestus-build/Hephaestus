@@ -786,10 +786,10 @@ The glob in the command above finds each case file, so no list of cases needs an
 
 To compare another prompt, set `HEPHAESTUS_LIVE_CONVERSATION_SYSTEM_PROMPT_FILE` to a file with the whole system prompt. It replaces `system.md` and the writing guide.
 
-### Live practice script review
+### Live review through the proxy
 
-`PracticeScriptLiveLlmTest` runs a stored script behind the real LLM proxy on the sandbox gateway, with the job token.
-It proves that the script opens one review, makes no direct model call, and adds no usage row of its own.
+`PracticeReviewProxyLiveLlmTest` runs a review behind the real LLM proxy on the sandbox gateway, with the job token.
+It proves that the review opens one session and that the proxy accepts the job token.
 It carries `@LiveLlmTest` and needs `HEPHAESTUS_LIVE_LLM_BASE_URL`, `HEPHAESTUS_LIVE_LLM_API_KEY` and `HEPHAESTUS_LIVE_LLM_MODEL`.
 Without them, it skips itself.
 It asserts what the host guarantees, never the wording of a model.
@@ -797,7 +797,7 @@ It asserts what the host guarantees, never the wording of a model.
 To run it, from `server/`:
 
 ```bash
-./gradlew :application:liveTest --tests PracticeScriptLiveLlmTest
+./gradlew :application:liveTest --tests PracticeReviewProxyLiveLlmTest
 ```
 
 ### GitHub live API tests

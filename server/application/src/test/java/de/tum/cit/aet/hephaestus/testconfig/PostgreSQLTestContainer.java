@@ -9,9 +9,11 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -83,6 +85,7 @@ public final class PostgreSQLTestContainer {
 
     private static @Nullable PostgreSQLContainer container;
     private static boolean migratedTemplateReady;
+    private static final Set<String> DEPLOYED_AGAIN = new HashSet<>();
 
     private PostgreSQLTestContainer() {}
 
@@ -147,6 +150,18 @@ public final class PostgreSQLTestContainer {
         if (result.getExitCode() != 0) {
             throw new IllegalStateException("database-roles.sql failed: " + result.getStderr());
         }
+    }
+
+    /**
+     * Runs the roles once more in the migrated database of a test context, as each later deployment does. Its grants
+     * must not give back a right that a migration took.
+     */
+    static synchronized void deployRolesAgain(String jdbcUrl) {
+        String path = jdbcUrl.split("\\?", 2)[0];
+        String database = path.substring(path.lastIndexOf('/') + 1);
+        if (DEPLOYED_AGAIN.contains(database)) return;
+        applyDatabaseRoles(database);
+        DEPLOYED_AGAIN.add(database);
     }
 
     /**

@@ -182,7 +182,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
         return BASE_PACKAGE + "." + fixture;
     }
 
-    private static Set<Use> uses(Stream<JavaClass> types) {
+    static Set<Use> uses(Stream<JavaClass> types) {
         return types.flatMap(type -> type.getDirectDependenciesFromSelf().stream()
                         .map(dependency -> new Use(
                                 outer(type).getName(),

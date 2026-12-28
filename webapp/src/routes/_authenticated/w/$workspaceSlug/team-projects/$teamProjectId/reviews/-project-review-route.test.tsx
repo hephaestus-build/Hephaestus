@@ -2,7 +2,7 @@ import { focusManager, type QueryClient, type QueryKey } from "@tanstack/react-q
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
 	compareTeamReviewQueryKey,
@@ -24,10 +24,11 @@ import type {
 	TeamEntry,
 	Workspace,
 } from "@/api/types.gen";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
+import { BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
 import { deferred, nextFrame } from "@/test/async";
 import {
 	ROUTE_RENDER_WAIT,
@@ -35,7 +36,7 @@ import {
 	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
-import { type Answer, failed, ok, serve } from "@/test/serve";
+import { type Answer, failed, never, ok, serve } from "@/test/serve";
 
 const TEAM = "7a000000-0000-4000-8000-000000000001";
 const OTHER_TEAM = "7a000000-0000-4000-8000-000000000002";
@@ -102,18 +103,12 @@ function summary(
 function detail(review: Wire<ReviewSummary>): Wire<ReviewDetail> {
 	return {
 		...review,
-		live: { cursor: "cursor", status: review.status, stopping: false, practices: [] },
+		live: { status: review.status, stopping: false, practices: [] },
 		generatedPaths: null,
+		linkedIssueNotes: [],
 		runtime: null,
-		usage: {
-			attempts: [],
-			calls: 0,
-			costUsd: null,
-			includesUpperBound: false,
-			inputTokens: 0,
-			outputTokens: 0,
-			priced: false,
-		},
+		cost: { costUsd: null, priced: false, includesUpperBound: false },
+		usage: { attempts: [], calls: 0, inputTokens: 0, outputTokens: 0 },
 	};
 }
 
@@ -373,9 +368,9 @@ function expectNothingOfTheReview() {
 
 const PROBLEM_SUMMARY = "The caregiver has no lane.";
 describe("the list of the team's reviews", () => {
-	it("opens the newest sealed review once every page is read, and drops the open one", async () => {
-		const page = servePage();
-		page.reviews.answer = ok({ content: [open] });
+	it("opens the running review before finished reviews once every page is read", async () => {
+		const page = servePage(open);
+		page.reviews.answer = ok({ content: [] });
 		const { queryClient, router } = renderRouteAtWithRouter(PAGE);
 		await screen.findByRole("heading", { name: "No reviews yet" }, ROUTE_RENDER_WAIT);
 		expect(screen.getByRole("link", { name: "Back to the team" }).getAttribute("href")).toBe(
@@ -395,13 +390,17 @@ describe("the list of the team's reviews", () => {
 		expect(screen.queryByRole("heading", { name: "No reviews yet" })).toBeNull();
 
 		nextPage.resolve();
-		await findTitle(title(2));
-		expect(router.state.location.pathname).toBe(`${PAGE}/${SECOND}`);
+		await findTitle(title(3));
+		expect(router.state.location.pathname).toBe(`${PAGE}/${OPEN}`);
+		await screen.findByText("The review is running.");
+		expect(page.results.requests).toHaveLength(0);
+		expect(page.discussion.requests).toHaveLength(0);
+		expect(page.comparison.requests).toHaveLength(0);
 		expect(
 			within(screen.getByRole("list", { name: "Reviews" }))
 				.getAllByRole("link")
 				.map((link) => link.textContent),
-		).toStrictEqual([title(2), title(1)]);
+		).toStrictEqual([title(3), title(2), title(1)]);
 	});
 });
 
@@ -412,6 +411,119 @@ const anchor = {
 	versionId: "v-2",
 	versionNumber: 2,
 } satisfies Wire<ReviewAnchor>;
+
+describe("the page of a running project review", () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("hides the running review and stops when the read refuses a former member", async () => {
+		const page = servePage(open);
+		renderRouteAtWithRouter(`${PAGE}/${OPEN}`);
+		await findTitle(title(3));
+		page.review.answer = forbidden;
+		await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+		await waitFor(() => expect(document.body.textContent).not.toMatch(/caregiver|is running/u));
+		expect(screen.queryByRole("heading", { level: 1, name: title(3) })).toBeNull();
+		const refused = page.review.requests.length;
+		await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
+		expect(page.review.requests).toHaveLength(refused);
+		expect(page.results.requests).toHaveLength(0);
+	});
+
+	it("keeps the last state of the review and of the list with a note while the reads fail", async () => {
+		const page = servePage(open);
+		renderRouteAtWithRouter(`${PAGE}/${OPEN}`);
+		await findTitle(title(3));
+		page.review.answer = serverError;
+		page.reviews.answer = serverError;
+		await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+		await screen.findByText(/Reviews are not updating/u, undefined, ROUTE_RENDER_WAIT);
+		screen.getByText("The review is running.");
+		expect(within(screen.getByRole("list", { name: "Reviews" })).getAllByRole("link")).toHaveLength(
+			3,
+		);
+
+		page.review.answer = ok(detail(open));
+		page.reviews.answer = ok({ content: [open] });
+		await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+		await waitFor(() => expect(screen.queryByText(/Reviews are not updating/u)).toBeNull());
+	});
+
+	it("keeps the link when the review ends without a seal and leaves it out of history", async () => {
+		const page = servePage(open);
+		renderRouteAtWithRouter(`${PAGE}/${OPEN}`);
+		await findTitle(title(3));
+		const ended = {
+			...open,
+			status: "FAILED",
+			stopReason: "SOURCES_MOVED",
+			completedAt: "2026-12-03T10:00:00Z",
+		};
+		page.review.answer = ok(detail(ended));
+		page.reviews.answer = ok({ content: [ended, second] });
+		await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+		await screen.findByText("The review ended. There are no observations to show.");
+		await waitFor(() =>
+			expect(
+				within(screen.getByRole("list", { name: "Reviews" })).getAllByRole("link"),
+			).toHaveLength(1),
+		);
+		expect(document.body.textContent).not.toContain("SOURCES_MOVED");
+		expect(page.results.requests).toHaveLength(0);
+		expect(page.discussion.requests).toHaveLength(0);
+	});
+
+	it("loads observations when the review has ended, and reads neither again", async () => {
+		const page = servePage(open);
+		renderRouteAtWithRouter(`${PAGE}/${OPEN}`);
+		await findTitle(title(3));
+		expect(page.results.requests).toHaveLength(0);
+		const finished = summary(OPEN, 3, "2026-12-03T10:00:00Z");
+		page.review.answer = ok(detail(finished));
+		page.reviews.answer = ok({ content: [finished] });
+		await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+		await waitFor(() => expect(page.results.requests).toHaveLength(1));
+		const settled = [page.review.requests.length, page.reviews.requests.length];
+		await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
+		expect([page.review.requests.length, page.reviews.requests.length]).toStrictEqual(settled);
+	});
+
+	it.each([
+		["the team", notFound],
+		["the workspace", forbidden],
+	])(
+		"hides a finished review for good once the list refuses a person who left %s",
+		async (_left, refusal) => {
+			const page = servePage();
+			page.reviews.answer = ok({ content: [second, first] });
+			const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+			await screen.findByText(observation.summary, undefined, ROUTE_RENDER_WAIT);
+
+			page.reviews.answer = refusal;
+			await vi.advanceTimersByTimeAsync(BACKGROUND_POLL_MS);
+			await findNotFound();
+			const refused = page.reviews.requests.length;
+			for (const key of [KEYS.review, KEYS.results, KEYS.comparison, KEYS.discussion]) {
+				expect(stateOf(queryClient, key)?.data).toBeUndefined();
+			}
+
+			await vi.advanceTimersByTimeAsync(2 * BACKGROUND_POLL_MS);
+			expect(page.reviews.requests).toHaveLength(refused);
+			expect(notFoundShown()).not.toBeNull();
+
+			// A person who returns to the tab reads again, and the page shows nothing of the review meanwhile.
+			page.reviews.answer = never;
+			page.review.answer = never;
+			void queryClient.invalidateQueries({ queryKey: KEYS.reviews });
+			await waitFor(() => expect(page.reviews.requests).toHaveLength(refused + 1));
+			expectNothingOfTheReview();
+		},
+	);
+});
 
 describe("the project review page", () => {
 	it("opens the observation that a link names, with the places it cites, and says what changed since the last review", async ({
@@ -484,7 +596,7 @@ describe("the project review page", () => {
 		await changes.findByText("This is the first review of this work.");
 		const compared = ok(
 			comparison("COMPARABLE", [
-				{ priorProblemId: null, problem: NEW_PROBLEM, state: "NEW" },
+				{ priorProblemId: null, problem: NEW_PROBLEM, state: "NEW", checkChanged: false },
 				{
 					priorProblemId: "0c000000-0000-4000-8000-000000000009",
 					problem: {
@@ -493,6 +605,17 @@ describe("the project review page", () => {
 						summary: "The second persona has no name.",
 					},
 					state: "ABSENT",
+					checkChanged: false,
+				},
+				{
+					priorProblemId: null,
+					problem: {
+						...NEW_PROBLEM,
+						id: "0c000000-0000-4000-8000-000000000005",
+						summary: "Missing step.",
+					},
+					state: "ABSENT",
+					checkChanged: true,
 				},
 				{
 					priorProblemId: null,
@@ -503,6 +626,7 @@ describe("the project review page", () => {
 						summary: "Evidence hidden",
 					},
 					state: "NEW",
+					checkChanged: false,
 				},
 			]),
 		);
@@ -515,7 +639,15 @@ describe("the project review page", () => {
 			await reread(queryClient, KEYS.comparison);
 			await changes.findByRole("heading", { name: "New in this review (2)" });
 			changes.getByText(PROBLEM_SUMMARY, { exact: false });
-			changes.getByRole("heading", { name: "Not recorded in this review (1)" });
+			changes.getByRole("heading", { name: "No longer present (1)" });
+			expect(changes.queryByText(/Work improved/u)).toBeNull();
+			changes.getByRole("heading", { name: "Work and check changed (1)" });
+			expect(changes.getByRole("link", { name: "Earlier review" }).getAttribute("href")).toBe(
+				`/w/acme/team-projects/${TEAM}/reviews/${FIRST}`,
+			);
+			expect(changes.getByRole("link", { name: "This review" }).getAttribute("href")).toBe(
+				`/w/acme/team-projects/${TEAM}/reviews/${SECOND}`,
+			);
 			changes.getByText("The second persona has no name.", { exact: false });
 			changes.getByText("Details hidden", { exact: false });
 			expect(changes.queryByText("Evidence hidden", { exact: false })).toBeNull();
@@ -789,7 +921,6 @@ const NOT_FOUND: Record<string, NotFoundCase> = {
 		review: elsewhere,
 		reads: ["review", "reviews"],
 	},
-	"the review is open": { path: `${PAGE}/${OPEN}`, review: open, reads: ["review", "reviews"] },
 	"the reader may not read the discussion": {
 		path: `${PAGE}/${SECOND}`,
 		setup: (page) => {
@@ -971,7 +1102,9 @@ describe("withdrawing the reviewed version", () => {
 		expect(screen.queryByRole("button", WITHDRAW)).toBeNull();
 		expect(document.body.textContent).not.toContain("The map names one persona of two.");
 		expect(
-			texts.filter((text) => /recorded no observations|We could not find this page/u.test(text)),
+			texts.filter((text) =>
+				/There are no observations to show|We could not find this page/u.test(text),
+			),
 		).toStrictEqual([]);
 		expect(withdrawals.requests).toHaveLength(4);
 	});

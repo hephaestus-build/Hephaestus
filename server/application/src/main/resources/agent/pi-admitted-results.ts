@@ -51,6 +51,9 @@ type Admission = ReturnType<typeof parseAdmission>;
 // A timeout can leave verification active; retry only interrupted transport or retryable HTTP responses.
 const ADMISSION_ATTEMPT_TIMEOUT_MS = 10 * 60_000;
 const ADMISSION_ATTEMPTS = 4;
+export function isAdmissionRefusal(error: unknown): boolean {
+	return error instanceof Error && error.name === "AdmissionRefusedError";
+}
 export class AdmissionUnreachableError extends Error {
 	name = "AdmissionUnreachableError";
 }
@@ -141,9 +144,13 @@ async function postAdmission(
 	if (!response.ok) {
 		// The server has decided, and it said why. Asking again puts the same question, so the run ends
 		// here — with the reason in the transcript, which is the only place a reader can find it.
-		throw new Error(
+		const error = new Error(
 			`result admission was refused: HTTP ${response.status} — ${await answerText(response)}`,
 		);
+		if (response.status === 422) {
+			error.name = "AdmissionRefusedError";
+		}
+		throw error;
 	}
 	try {
 		return await response.json();
@@ -216,18 +223,16 @@ export async function startPractice(
 
 const resultCheckSchema = z.object({
 	practiceSlug: z.string(),
-	correctable: z.boolean(),
 	refusals: z.array(z.object({ reason: z.string().min(1), message: z.string() })),
 });
 
-/** What admission would refuse of a result that one correction can answer, and whether this check grants it. */
+/** What admission would refuse of a result that a correction can answer. */
 export type ResultCheck = z.infer<typeof resultCheckSchema>;
 
 /**
  * Asks admission, read-only, what it would refuse of one result before the runner keeps it. A check that gets no answer,
- * from a transport failure or its timeout, is sent once more: the server answers a repeat of the same result as it
- * answered the first, so a grant that a lost answer recorded is not lost. An answer that is not ok is final. A check
- * that does not answer leaves the result to staging, which admits or withholds it as before.
+ * from a transport failure or its timeout, is sent once more. An answer that is not ok is final. A check that does not
+ * answer leaves the result to staging, which admits or withholds it.
  */
 export async function checkPractice(
 	practiceSlug: string,

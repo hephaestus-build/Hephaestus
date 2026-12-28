@@ -28,10 +28,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import type { PanelState } from "@/lib/panel-state";
+import { WorkspacePracticeWorkflow, type WorkflowSetup } from "./WorkspacePracticeWorkflow";
 
 export type WorkspacePracticeState = PanelState<{
 	practice: Practice;
 	definitionOptions: PracticeDefinitionOptions;
+	workflow?: PanelState<WorkflowSetup>;
 	/** The group's display name, for the inheritance sentence. Absent when unassigned. */
 	groupName?: string;
 }>;
@@ -114,6 +116,7 @@ export function WorkspacePracticePanel({
 							</ItemContent>
 						</Item>
 					)}
+					{state.workflow && <WorkspacePracticeWorkflow state={state.workflow} />}
 					<ItemGroup className="gap-2">
 						<CatalogOriginNote
 							origin={practice.catalogOrigin}
@@ -186,6 +189,11 @@ export function WorkspacePracticePanel({
 					variant="outline"
 					className="w-full sm:w-auto"
 					pending={statePending}
+					disabled={
+						stopped &&
+						state.workflow?.status === "ready" &&
+						state.workflow.current?.blockedReason !== undefined
+					}
 					onClick={() => (stopped ? onResume(practice) : onStop(practice))}
 				>
 					{stopped ? <Play /> : <CircleStop />}

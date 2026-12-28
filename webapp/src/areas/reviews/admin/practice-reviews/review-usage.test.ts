@@ -98,16 +98,24 @@ it.each([
 	],
 ] as const)("says the cost of %s", (_, attempts, fields, sentence) => {
 	expect(
-		costText({
-			calls: 0,
-			inputTokens: 0,
-			outputTokens: 0,
-			costUsd: "0.0425",
-			priced: true,
-			includesUpperBound: false,
-			...fields,
-			attempts: [...attempts],
-		}),
+		costText(
+			{ costUsd: "0.0425", priced: true, includesUpperBound: false, ...fields },
+			{ calls: 0, inputTokens: 0, outputTokens: 0, attempts: [...attempts] },
+		),
+	).toBe(sentence);
+});
+
+it.each([
+	["a priced one", {}, "$0.04"],
+	["one with a call that was not measured", { includesUpperBound: true }, "Up to $0.04"],
+	[
+		"one with a call without a price",
+		{ priced: false, costUsd: null },
+		"Not known: some usage has no price",
+	],
+] as const)("names no attempts in the cost of a personal review: %s", (_, fields, sentence) => {
+	expect(
+		costText({ costUsd: "0.0425", priced: true, includesUpperBound: false, ...fields }, null),
 	).toBe(sentence);
 });
 

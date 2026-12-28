@@ -12,6 +12,7 @@ import { bundledGuidance, bundledPractice } from "@/stories/practice-guidance-st
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 
+import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
 import { practiceScript } from "./fixtures";
 import { WorkspacePracticeDefinitionPreview } from "./WorkspacePracticeDefinitionPreview";
 
@@ -92,10 +93,14 @@ export const NotRunnable = meta.story({
 	},
 });
 
-export const BuiltInScript = meta.story({
-	args: { kind: "scm.pull_request", definition: { ...definition, script: null } },
+export const StandardWorkflow = meta.story({
+	args: {
+		kind: "scm.pull_request",
+		definition: { ...definition, script: null },
+		workflowPackage: null,
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Built-in")).toBeVisible();
+		await expect(canvas.getByText("Standard")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Practice script" })).not.toBeInTheDocument();
 	},
 });
@@ -386,5 +391,22 @@ export const UnderASheetSection = meta.story({
 		await expect(
 			await canvas.findByRole("heading", { name: "The standard", level: 5 }),
 		).toBeVisible();
+	},
+});
+
+export const WorkflowPackage = meta.story({
+	args: { definition: { ...definition, script: null }, workflowPackage: handOffWorkflow },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/Issue handoff · Read the description → Check the issue link/u),
+		).toBeVisible();
+		await expect(canvas.queryByText("Built-in")).toBeNull();
+	},
+});
+
+export const WorkflowNotSupplied = meta.story({
+	args: { kind: "scm.pull_request", definition: { ...definition, script: null } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Standard")).toBeNull();
 	},
 });
