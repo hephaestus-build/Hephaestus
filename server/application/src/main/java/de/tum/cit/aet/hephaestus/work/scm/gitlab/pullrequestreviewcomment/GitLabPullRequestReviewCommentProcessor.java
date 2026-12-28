@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -122,11 +121,12 @@ public class GitLabPullRequestReviewCommentProcessor {
     @Transactional
     @Nullable
     public PullRequestReviewComment findOrCreateComment(DiffNoteData data, CommentContext context) {
-        return findOrCreateComment(data,context,new CommentRead(null,false));
+        return findOrCreateComment(data, context, new CommentRead(null, false));
     }
 
     @Transactional
-    public @Nullable PullRequestReviewComment findOrCreateComment(DiffNoteData data, CommentContext context, CommentRead read) {
+    public @Nullable PullRequestReviewComment findOrCreateComment(
+            DiffNoteData data, CommentContext context, CommentRead read) {
         long nativeId;
         try {
             nativeId = GitLabSyncConstants.extractNumericId(data.noteGlobalId());
@@ -162,7 +162,7 @@ public class GitLabPullRequestReviewCommentProcessor {
         }
         CommentContext managed = managedContext(context);
         return existing.map(comment -> updateComment(comment, data, managed))
-                .orElseGet(() -> createComment(nativeId, data, managed));
+                .orElseGet(() -> createComment(nativeId, data, managed, read));
     }
 
     /**
@@ -308,7 +308,8 @@ public class GitLabPullRequestReviewCommentProcessor {
         return saved;
     }
 
-    private PullRequestReviewComment createComment(long nativeId, DiffNoteData data, CommentContext context) {
+    private PullRequestReviewComment createComment(
+            long nativeId, DiffNoteData data, CommentContext context, CommentRead read) {
         PullRequestReviewComment comment = new PullRequestReviewComment();
         comment.setNativeId(nativeId);
         comment.setProviderId(Objects.requireNonNull(context.providerId()));
@@ -381,7 +382,12 @@ public class GitLabPullRequestReviewCommentProcessor {
         Long authorId = author == null ? null : author.getNativeId();
         if (context.authoritative()
                 && authorId != null
-                && ReviewCommand.matchesNewlySynced(data.body(), data.createdAt(), data.updatedAt())) {
+                && read.canRecover(
+                        nativeId,
+                        data.body(),
+                        data.createdAt(),
+                        data.updatedAt(),
+                        context.pr().getHeadRefOid())) {
             eventPublisher.publishEvent(new SyncedReviewCommand(
                     IntegrationKind.GITLAB,
                     context.scopeId(),

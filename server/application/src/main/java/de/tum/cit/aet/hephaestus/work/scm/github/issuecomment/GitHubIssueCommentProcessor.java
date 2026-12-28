@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issuecomment;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCom
 import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import java.time.Instant;
 import java.util.HashSet;
@@ -114,7 +113,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     }
 
     @Transactional
-    public @Nullable IssueComment process(@Nullable GitHubCommentDTO dto, int issueNumber, ProcessingContext context, CommentRead read) {
+    public @Nullable IssueComment process(
+            @Nullable GitHubCommentDTO dto, int issueNumber, ProcessingContext context, CommentRead read) {
         if (dto == null || dto.id() == null) {
             log.warn("Skipped comment processing: reason=nullOrMissingId");
             return null;
@@ -135,7 +135,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             return null;
         }
 
-        return processCommentInternal(dto, issue, context);
+        return processCommentInternal(dto, issue, context, read);
     }
 
     /**
@@ -223,7 +223,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             }
         }
 
-        return processCommentInternal(dto, issue, context);
+        return processCommentInternal(dto, issue, context, new CommentRead(null, true));
     }
 
     /**
@@ -243,7 +243,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
      * Internal method that processes a comment given a resolved parent Issue/PR.
      */
     private @Nullable IssueComment processCommentInternal(
-            GitHubCommentDTO dto, Issue issue, ProcessingContext context) {
+            GitHubCommentDTO dto, Issue issue, ProcessingContext context, CommentRead read) {
         Long issueId = issue.getId();
         Long commentId = Objects.requireNonNull(dto.id());
         Long providerId = Objects.requireNonNull(context.providerId());
@@ -323,8 +323,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                     ScmEventPayload.CommentData.from(saved), issueId, EventContext.from(context)));
             if (context.source() != DataSource.WEBHOOK
                     && context.scopeId() != null
-                    && issue instanceof PullRequest
-                    && ReviewCommand.matchesNewlySynced(dto.body(), dto.createdAt(), dto.updatedAt())) {
+                    && issue instanceof PullRequest pull
+                    && read.canRecover(commentId, dto.body(), dto.createdAt(), dto.updatedAt(), pull.getHeadRefOid())) {
                 var author = dto.author();
                 Long authorId = author == null || author.bot() ? null : author.getDatabaseId();
                 if (authorId != null) {

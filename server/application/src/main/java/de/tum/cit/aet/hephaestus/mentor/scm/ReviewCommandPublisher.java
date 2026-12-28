@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.mentor.scm;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
-import java.time.Instant;
+import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -24,8 +26,20 @@ public class ReviewCommandPublisher {
     private final PullRequestItems items;
     private final ApplicationEventPublisher events;
 
-    public boolean isTooLateToRespond(@Nullable Instant createdAt) {
-        return inbox.isEmpty() || inbox.get().isTooLateToRespond(createdAt);
+    private final ConnectedRepositories repositories;
+
+    public boolean canRecover(SyncedReviewCommand command) {
+        String reason;
+        if (inbox.isEmpty() || inbox.get().isTooLateToRespond(command.createdAt())) reason = "tooLate";
+        else if (!repositories.workspacesFollowing(command.repositoryPath()).equals(List.of(command.workspaceId())))
+            reason = "sharedRepository";
+        else return true;
+        log.info(
+                "Review command skipped: reason={}, workspaceId={}, commentId={}",
+                reason,
+                command.workspaceId(),
+                command.commentId());
+        return false;
     }
 
     public record Command(

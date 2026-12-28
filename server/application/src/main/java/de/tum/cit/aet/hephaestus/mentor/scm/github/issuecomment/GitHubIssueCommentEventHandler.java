@@ -72,7 +72,7 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
     // The pull request can be indexed in this transaction. Register the command before the comment commits.
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onSyncedCommand(SyncedReviewCommand command) {
-        if (command.kind() != IntegrationKind.GITHUB || commands.isTooLateToRespond(command.createdAt())) return;
+        if (command.kind() != IntegrationKind.GITHUB || !commands.canRecover(command)) return;
         commands.publish(new Command(
                 command.kind(),
                 command.workspaceId(),

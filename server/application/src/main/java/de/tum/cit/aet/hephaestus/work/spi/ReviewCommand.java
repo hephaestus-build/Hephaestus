@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 public interface ReviewCommand {
     static boolean matchesNewlySynced(
             @Nullable String comment, @Nullable Instant createdAt, @Nullable Instant updatedAt) {
-        return matches(comment) && (updatedAt == null || updatedAt.equals(createdAt));
+        return matches(comment) && updatedAt != null && updatedAt.equals(createdAt);
     }
 
     static boolean matches(@Nullable String comment) {

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -89,7 +90,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 var issue =
                         issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
                 if (issue == null || !target.equals(Target.of(issue))) return Outcome.NOT_ADMITTED;
-                if (!storeComments(workspaceId, issue, messages)) return Outcome.NOTE_NOT_STORED;
+                if (!storeComments(workspaceId, issue, messages, null)) return Outcome.NOTE_NOT_STORED;
                 return issue.getCommentsCount() != null
                                 || issues.supplyCommentCount(workspaceId, target.id(), messages.totalCount()) == 1
                         ? Outcome.WHOLE
@@ -122,7 +123,13 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
             var work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
             if (!(work instanceof PullRequest current) || !target.equals(Target.of(current)))
                 return Outcome.NOT_ADMITTED;
-            var outcome = storeDiscussion(workspaceId, current, messages, submitted, inline);
+            var outcome = storeDiscussion(
+                    workspaceId,
+                    current,
+                    messages,
+                    submitted,
+                    inline,
+                    response.field(root + ".headRefOid").getValue() instanceof String head ? head : null);
             return pulls.recordCapturedDiscussionRead(workspaceId, target.id(), outcome == Outcome.WHOLE) == 1
                     ? outcome
                     : Outcome.NOT_ADMITTED;
@@ -142,8 +149,9 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
             PullRequest current,
             EmbeddedCommentsDTO messages,
             EmbeddedReviewsDTO submitted,
-            EmbeddedReviewThreadsDTO inline) {
-        if (!storeComments(workspaceId, current, messages)) return Outcome.NOTE_NOT_STORED;
+            EmbeddedReviewThreadsDTO inline,
+            @Nullable String head) {
+        if (!storeComments(workspaceId, current, messages, head)) return Outcome.NOTE_NOT_STORED;
         var context = ProcessingContext.forSync(workspaceId, current.requireRepository(), IdentityProviderType.GITHUB);
         for (var review : submitted.reviews()) {
             if (reviews.process(review, current.getId(), context) == null) return Outcome.NOTE_NOT_STORED;
@@ -157,10 +165,10 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         return Outcome.WHOLE;
     }
 
-    private boolean storeComments(long workspaceId, Issue work, EmbeddedCommentsDTO messages) {
+    private boolean storeComments(long workspaceId, Issue work, EmbeddedCommentsDTO messages, @Nullable String head) {
         var context = ProcessingContext.forSync(workspaceId, work.requireRepository(), IdentityProviderType.GITHUB);
         for (var message : messages.comments()) {
-            if (comments.process(message, work.getNumber(), context) == null) return false;
+            if (comments.process(message, work.getNumber(), context, new CommentRead(head, true)) == null) return false;
         }
         return true;
     }

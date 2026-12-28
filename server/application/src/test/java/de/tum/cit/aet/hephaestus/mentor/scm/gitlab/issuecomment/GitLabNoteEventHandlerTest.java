@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -104,7 +105,11 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 userService,
                 reviewReconciler,
                 new ReviewCommandPublisher(
-                        Optional.of(mock(StoredEvents.class)), mock(Removals.class), pullRequestItems, eventPublisher));
+                        Optional.of(mock(StoredEvents.class)),
+                        mock(Removals.class),
+                        pullRequestItems,
+                        eventPublisher,
+                        mock(ConnectedRepositories.class)));
 
         lenient()
                 .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))

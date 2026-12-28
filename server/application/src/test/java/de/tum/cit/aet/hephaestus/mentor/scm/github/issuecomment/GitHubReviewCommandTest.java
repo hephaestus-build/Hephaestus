@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -61,12 +62,18 @@ class GitHubReviewCommandTest extends BaseUnitTest {
             mock(GitHubIssueProcessor.class),
             comments,
             pullRequests,
-            new ReviewCommandPublisher(Optional.of(mock(StoredEvents.class)), mock(Removals.class), items, events),
+            new ReviewCommandPublisher(
+                    Optional.of(mock(StoredEvents.class)),
+                    mock(Removals.class),
+                    items,
+                    events,
+                    mock(ConnectedRepositories.class)),
             mock(GitHubWaitingEvents.class));
 
     @Test
     void shouldRequireBothTimesWhenSyncFindsACommand() {
-        assertThat(ReviewCommand.matchesNewlySynced("/hephaestus review", Instant.now(), null)).isFalse();
+        assertThat(ReviewCommand.matchesNewlySynced("/hephaestus review", Instant.now(), null))
+                .isFalse();
     }
 
     @BeforeEach

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullReq
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO.GitHubReviewDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
@@ -128,7 +130,11 @@ public class GitHubPullRequestSyncService {
      * PRs needing additional conversation comment pagination. Stores PR ID rather than an entity
      * reference to survive transaction rollbacks.
      */
-    private record PullRequestWithCommentCursor(Long pullRequestId, String commentCursor) {}
+    private record PullRequestWithCommentCursor(
+            Long pullRequestId,
+            String commentCursor,
+            @Nullable String head,
+            List<GitHubCommentDTO> commands) {}
 
     public GitHubPullRequestSyncService(
             RepositoryRepository repositoryRepository,
@@ -577,7 +583,7 @@ public class GitHubPullRequestSyncService {
                     safeNameWithOwner,
                     prsNeedingCommentPagination.size());
             for (PullRequestWithCommentCursor prWithCursor : prsNeedingCommentPagination) {
-                if (discussionReads.rateLimited()) break;
+                if (discussionReads.rateLimited() && prWithCursor.commands().isEmpty()) continue;
                 // Pagination runs in a new transaction, so reload the repository eagerly.
                 PullRequest pr = pullRequestRepository
                         .findByIdWithRepository(prWithCursor.pullRequestId())
@@ -588,8 +594,12 @@ public class GitHubPullRequestSyncService {
                             prWithCursor.pullRequestId());
                     continue;
                 }
-                SyncResult read =
-                        issueCommentSyncService.syncRemainingComments(scopeId, pr, prWithCursor.commentCursor());
+                SyncResult read = issueCommentSyncService.syncRemainingComments(
+                        scopeId,
+                        pr,
+                        discussionReads.rateLimited() ? null : prWithCursor.commentCursor(),
+                        prWithCursor.head(),
+                        prWithCursor.commands());
                 totalCommentsSynced += read.count();
                 discussionReads.record(prWithCursor.pullRequestId(), read);
             }
@@ -760,15 +770,26 @@ public class GitHubPullRequestSyncService {
             // same entity, same table as issue comments. Keyed by PR number, which the processor
             // resolves against the PullRequest rows the IssueRepository lookup skips.
             EmbeddedCommentsDTO embeddedComments = prWithReviews.embeddedComments();
+            var branch = prWithReviews.pullRequest().head();
+            var commentRead = new CommentRead(branch == null ? null : branch.sha(), true);
+            List<GitHubCommentDTO> commands = new ArrayList<>();
             for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
-                if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context) != null) {
+                // A later page can invalidate the head of the embedded page.
+                if (embeddedComments.needsPagination() && ReviewCommand.matches(commentDTO.body())) {
+                    commands.add(commentDTO);
+                    continue;
+                }
+                if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context, commentRead) != null) {
                     commentsSynced++;
                 }
             }
 
             if (embeddedComments.needsPagination()) {
                 prsNeedingCommentPagination.add(new PullRequestWithCommentCursor(
-                        entity.getId(), Objects.requireNonNull(embeddedComments.endCursor())));
+                        entity.getId(),
+                        Objects.requireNonNull(embeddedComments.endCursor()),
+                        commentRead.head(),
+                        commands));
             }
 
             // context enables activity event creation for inline reviews

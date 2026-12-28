@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -154,6 +153,7 @@ import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -5743,46 +5743,65 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @ParameterizedTest
-    @CsvSource({"GITHUB,moved", "GITLAB,moved", "GITHUB,missing","GITLAB,missing","GITLAB,visibility","GITHUB,time","GITLAB,time"})
-    void shouldStoreWithoutAnswerWhenSyncCannotVerifyTheCommand(IdentityProviderType type,String reason) {
-        var prepared = prepare(type,false);
+    @CsvSource({
+        "GITHUB,moved",
+        "GITLAB,moved",
+        "GITHUB,missing",
+        "GITLAB,missing",
+        "GITLAB,visibility",
+        "GITHUB,time",
+        "GITLAB,time"
+    })
+    void shouldStoreWithoutAnswerWhenSyncCannotVerifyTheCommand(IdentityProviderType type, String reason) {
+        var prepared = prepare(type, false);
         var pull = commandPull(prepared);
         long noteId = nativeId();
         Instant at = Instant.now();
-        var head = switch(reason) {
+        var head = switch (reason) {
             case "moved" -> "c".repeat(40);
             case "missing" -> null;
             default -> pull.getHeadRefOid();
         };
-        syncCommand(prepared,pull,commandAuthor(pull),type,noteId,at,reason.equals("time") ? null : at,new CommentRead(head,!reason.equals("visibility")));
-        assertThat(commandEvents(prepared,noteId)).isEmpty();
+        syncCommand(
+                prepared,
+                pull,
+                commandAuthor(pull),
+                type,
+                noteId,
+                at,
+                reason.equals("time") ? null : at,
+                new CommentRead(head, !reason.equals("visibility")));
+        assertThat(commandEvents(prepared, noteId)).isEmpty();
         assertThat(itemReviews(prepared)).isEmpty();
         assertThat(commandReplies(prepared)).isZero();
     }
 
     @ParameterizedTest
-    @EnumSource(value=IdentityProviderType.class,names={"GITHUB","GITLAB"})
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
     void shouldLeaveSharedRepositoryCommandsToTheWebhook(IdentityProviderType type) {
         var prepared = prepareWebhookCommand(type);
         var pull = commandPull(prepared);
         var author = commandAuthor(pull);
         var repository = repositories.findById(pull.requireRepository().getId()).orElseThrow();
         var other = fixture(type).workspace();
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(other,repository.getNameWithOwner(),repository.getNativeId()));
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                other, repository.getNameWithOwner(), repository.getNativeId()));
         other.suspend();
         workspaces.saveAndFlush(other);
         long noteId = nativeId();
         Instant at = Instant.now();
-        syncCommand(prepared,pull,author,type,noteId,at,at);
-        assertThat(commandEvents(prepared,noteId)).isEmpty();
+        syncCommand(prepared, pull, author, type, noteId, at, at);
+        assertThat(commandEvents(prepared, noteId)).isEmpty();
         assertThat(itemReviews(prepared)).isEmpty();
         assertThat(commandReplies(prepared)).isZero();
-        webhookCommand(prepared,pull,author,type,noteId,at).run();
+        webhookCommand(prepared, pull, author, type, noteId, at).run();
         assertThat(itemReviews(prepared)).hasSize(1);
     }
 
     @ParameterizedTest
-    @CsvSource({"true","false"})
+    @CsvSource({"true", "false"})
     void shouldOnlyRecoverAGitLabDiffCommandWithKnownVisibility(boolean visible) {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         var pull = commandPull(prepared);
@@ -5811,9 +5830,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var comment = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                 thread, pull, author, pull.getProviderId(), null, null, workspaceId, true, author.getNativeId());
 
-        assertThat(gitLabDiffComments.findOrCreateComment(note, comment,new CommentRead(pull.getHeadRefOid(),visible))).isNotNull();
-        if(!visible) {
-            assertThat(commandEvents(prepared,noteId)).isEmpty();
+        assertThat(gitLabDiffComments.findOrCreateComment(
+                        note, comment, new CommentRead(pull.getHeadRefOid(), visible)))
+                .isNotNull();
+        if (!visible) {
+            assertThat(commandEvents(prepared, noteId)).isEmpty();
             assertThat(itemReviews(prepared)).isEmpty();
             assertThat(commandReplies(prepared)).isZero();
             return;
@@ -5822,7 +5843,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .singleElement()
                 .satisfies(review ->
                         assertThat(review.command().orElseThrow().commentId()).isEqualTo(noteId));
-        assertThat(gitLabDiffComments.findOrCreateComment(note, comment,new CommentRead(pull.getHeadRefOid(),true))).isNotNull();
+        assertThat(gitLabDiffComments.findOrCreateComment(note, comment, new CommentRead(pull.getHeadRefOid(), true)))
+                .isNotNull();
         assertThat(commandEvents(prepared, noteId)).hasSize(1);
     }
 
@@ -5924,10 +5946,26 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             long noteId,
             @Nullable Instant createdAt,
             @Nullable Instant updatedAt) {
-        syncCommand(prepared,pull,author,type,noteId,createdAt,updatedAt,new CommentRead(pull.getHeadRefOid(),true));
+        syncCommand(
+                prepared,
+                pull,
+                author,
+                type,
+                noteId,
+                createdAt,
+                updatedAt,
+                new CommentRead(pull.getHeadRefOid(), true));
     }
 
-    private void syncCommand(Prepared prepared, PullRequest pull, User author, IdentityProviderType type, long noteId, @Nullable Instant createdAt, @Nullable Instant updatedAt, CommentRead read) {
+    private void syncCommand(
+            Prepared prepared,
+            PullRequest pull,
+            User author,
+            IdentityProviderType type,
+            long noteId,
+            @Nullable Instant createdAt,
+            @Nullable Instant updatedAt,
+            CommentRead read) {
         long workspaceId = prepared.item().workspaceId();
         if (type == IdentityProviderType.GITHUB) {
             var repository = repositories
@@ -5937,7 +5975,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var dto = new GitHubCommentDTO(
                     noteId, "comment-" + noteId, null, "/hephaestus review", actor, null, createdAt, updatedAt);
             assertThat(gitHubCommandComments.process(
-                            dto, pull.getNumber(), ProcessingContext.forSync(workspaceId, repository, type),read))
+                            dto, pull.getNumber(), ProcessingContext.forSync(workspaceId, repository, type), read))
                     .isNotNull();
         } else {
             var dto = new SyncNoteData(
@@ -5953,7 +5991,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     createdAt == null ? null : createdAt.toString(),
                     updatedAt == null ? null : updatedAt.toString());
             assertThat(gitLabCommandComments.processFromSync(
-                            dto, pull, pull.getProviderId(), workspaceId, "gid://gitlab/Discussion/abc123",read))
+                            dto, pull, pull.getProviderId(), workspaceId, "gid://gitlab/Discussion/abc123", read))
                     .isNotNull();
         }
     }

@@ -24,6 +24,7 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -208,7 +209,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isZero();
 
-        verify(issueCommentProcessor, never()).processFromSync(any(), any(), any(), any(), any());
+        verify(issueCommentProcessor, never()).processFromSync(any(), any(), any(), any(), any(), any());
         verify(threadProcessor, never()).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 
@@ -218,7 +219,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), true));
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a2", "602")), false));
         var conflict = new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary");
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), any()))
                 .thenThrow(conflict);
 
         assertThatThrownBy(() -> pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
@@ -307,7 +308,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         GitLabDiscussionSyncService pages = pageDrivenService();
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), true));
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a2", "602")), false));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("ordinary failure"));
 
         assertThat(pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
@@ -317,9 +318,38 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStoreBothKindsOfNoteWithoutRecoveryWhenVisibilityIsUnknown() {
+        var pages = pageDrivenService();
+        var general = note("601", null);
+        var diff = note("602", diffPosition());
+        for (var note : List.of(general, diff)) {
+            note.remove("internal");
+            note.put("body", "/hephaestus review");
+        }
+        scriptedResponses.add(discussionPage(List.of(discussion("a1", general), discussion("a2", diff)), false));
+        when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+        var unknown = new CommentRead("b".repeat(40), false);
+        verify(issueCommentProcessor).processFromSync(any(), any(), any(), any(), any(), eq(unknown));
+        verify(reviewCommentProcessor).findOrCreateComment(any(), any(), eq(unknown));
+    }
+
+    @Test
+    void shouldWithholdEarlierCommandsWhenTheLastPageNamesAnotherHead() {
+        var pages = pageDrivenService();
+        var general = note("601", null);
+        general.put("body", "/hephaestus review");
+        scriptedResponses.add(discussionPage(List.of(discussion("a1", general)), true));
+        scriptedResponses.add(discussionPage(List.of(), false, "c".repeat(40)));
+        pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
+        verify(issueCommentProcessor)
+                .processFromSync(any(), any(), any(), any(), any(), eq(new CommentRead(null, true)));
+    }
+
+    @Test
     void shouldRecordTheDiscussionAsReadWholeWhenEveryPageAndNoteArrived() {
         GitLabDiscussionSyncService pages = pageDrivenService();
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), any()))
                 .thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), false));
 
@@ -333,7 +363,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         var pages = pageDrivenService();
         scriptedResponses.add(discussionPage(List.of(diffDiscussion("a1", "601")), false));
         when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
-        when(reviewCommentProcessor.findOrCreateComment(any(), any())).thenReturn(null);
+        when(reviewCommentProcessor.findOrCreateComment(any(), any(), any())).thenReturn(null);
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
@@ -351,7 +381,8 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(discussionPage(List.of(diffDiscussion("a1", "601")), true));
         scriptedResponses.add(discussionPage(List.of(diffDiscussion("a2", "602")), false));
         when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
-        when(reviewCommentProcessor.findOrCreateComment(any(), any())).thenReturn(new PullRequestReviewComment());
+        when(reviewCommentProcessor.findOrCreateComment(any(), any(), any()))
+                .thenReturn(new PullRequestReviewComment());
         when(reviewReconciler.findOrCreateCommentedReview(any(), any(), any(), any(), any()))
                 .thenThrow(new DataIntegrityViolationException(
                         "insert", new SQLException("ERROR: A GitLab review requires a resolved author", "23514")))
@@ -362,7 +393,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 .isInstanceOf(RefusedReviewRetry.Failed.class);
 
         assertThat(scriptedResponses).isEmpty();
-        verify(reviewCommentProcessor).findOrCreateComment(any(), any());
+        verify(reviewCommentProcessor).findOrCreateComment(any(), any(), any());
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
         verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
@@ -389,7 +420,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), threads.capture(), any());
         assertThat(threads.getValue().get()).isEmpty();
         verify(reviewCommentProcessor).isStored("gid://gitlab/Note/601", PROVIDER_ID);
-        verify(reviewCommentProcessor, never()).findOrCreateComment(any(), any());
+        verify(reviewCommentProcessor, never()).findOrCreateComment(any(), any(), any());
         verifyNoInteractions(reviewReconciler);
         verify(issueCommentProcessor, never()).findOrCreateUser(any(), any());
         verify(issueCommentProcessor, never()).findOrCreateAuthor(any(), any());
@@ -405,7 +436,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
         verify(issueCommentProcessor)
-                .processFromSync(any(), any(), eq(PROVIDER_ID), eq(SCOPE_ID), eq("gid://gitlab/Discussion/a2"));
+                .processFromSync(any(), any(), eq(PROVIDER_ID), eq(SCOPE_ID), eq("gid://gitlab/Discussion/a2"), any());
         verify(issueCommentProcessor).isErasedAuthor(any(), eq(PROVIDER_ID));
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
     }
@@ -430,7 +461,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
         ArgumentCaptor<GitLabPullRequestReviewCommentProcessor.CommentContext> context = ArgumentCaptor.captor();
-        verify(reviewCommentProcessor).findOrCreateComment(any(), context.capture());
+        verify(reviewCommentProcessor).findOrCreateComment(any(), context.capture(), any());
         assertThat(context.getValue().author()).isNull();
         assertThat(context.getValue().authorId()).isEqualTo(90002L);
         // The thread was created before the erasure committed, and no note of it is stored.
@@ -453,7 +484,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(reviewCommentProcessor, times(2)).findOrCreateComment(any(), any());
+        verify(reviewCommentProcessor, times(2)).findOrCreateComment(any(), any(), any());
         verify(threadProcessor, never()).deleteIfEmpty(any(), any());
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
     }
@@ -488,12 +519,13 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 .thenAnswer(call -> isTheErasedPerson(call.getArgument(0)));
         when(issueCommentProcessor.isErased(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
                 .thenAnswer(call -> isTheErasedPerson(call.getArgument(0)));
-        when(reviewCommentProcessor.findOrCreateComment(any(), any())).thenReturn(new PullRequestReviewComment());
+        when(reviewCommentProcessor.findOrCreateComment(any(), any(), any()))
+                .thenReturn(new PullRequestReviewComment());
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
         ArgumentCaptor<GitLabPullRequestReviewCommentProcessor.DiffNoteData> stored = ArgumentCaptor.captor();
-        verify(reviewCommentProcessor).findOrCreateComment(stored.capture(), any());
+        verify(reviewCommentProcessor).findOrCreateComment(stored.capture(), any(), any());
         assertThat(stored.getValue().noteGlobalId()).isEqualTo("gid://gitlab/Note/602");
         verify(reviewReconciler)
                 .findOrCreateCommentedReview(
@@ -534,13 +566,13 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         when(reviewCommentProcessor.isStored("gid://gitlab/Note/601", PROVIDER_ID))
                 .thenReturn(true);
         var withheldRoot = new PullRequestReviewComment();
-        when(reviewCommentProcessor.findOrCreateComment(any(), any()))
+        when(reviewCommentProcessor.findOrCreateComment(any(), any(), any()))
                 .thenReturn(withheldRoot, new PullRequestReviewComment());
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
         ArgumentCaptor<GitLabPullRequestReviewCommentProcessor.CommentContext> contexts = ArgumentCaptor.captor();
-        verify(reviewCommentProcessor, times(2)).findOrCreateComment(any(), contexts.capture());
+        verify(reviewCommentProcessor, times(2)).findOrCreateComment(any(), contexts.capture(), any());
         assertThat(contexts.getAllValues().getFirst().authorId()).isEqualTo(90001L);
         assertThat(contexts.getAllValues().getFirst().author()).isNull();
         assertThat(contexts.getAllValues().getLast().inReplyTo()).isSameAs(withheldRoot);
@@ -570,7 +602,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldRecordTheDiscussionAsNotReadWholeWhenAPageNeverArrives() {
         GitLabDiscussionSyncService pages = pageDrivenService();
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), any()))
                 .thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), true));
 
@@ -589,7 +621,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 false,
                 "notes",
                 Map.of("pageInfo", Map.of("hasNextPage", true), "nodes", List.of(note("601", null))));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), any()))
                 .thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(cut), false));
 
@@ -715,6 +747,11 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
     /** One page of merge request !3's discussions. */
     private static ClientGraphQlResponse discussionPage(List<Map<String, Object>> nodes, boolean hasNextPage) {
+        return discussionPage(nodes, hasNextPage, "b".repeat(40));
+    }
+
+    private static ClientGraphQlResponse discussionPage(
+            List<Map<String, Object>> nodes, boolean hasNextPage, String head) {
         assertVendorCouldReturn(GITLAB, DOCUMENT, "project.mergeRequest.discussions.nodes", nodes);
         Map<String, @Nullable Object> pageInfo = new HashMap<>();
         pageInfo.put("hasNextPage", hasNextPage);
@@ -727,6 +764,8 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                                 Map.of(
                                         "id",
                                         "gid://gitlab/MergeRequest/343218",
+                                        "diffHeadSha",
+                                        head,
                                         "discussions",
                                         Map.of("nodes", nodes, "pageInfo", pageInfo)))),
                 List.of());

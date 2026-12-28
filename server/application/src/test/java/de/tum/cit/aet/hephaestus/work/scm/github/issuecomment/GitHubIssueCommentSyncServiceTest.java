@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -37,6 +38,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -136,7 +139,8 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
     /**
      * Stubs one terminal page of comments returned at {@code fieldPath}.
      */
-    private void stubSingleCommentPage(String documentName, String fieldPath, List<GHIssueComment> comments) {
+    private ClientGraphQlResponse stubSingleCommentPage(
+            String documentName, String fieldPath, List<GHIssueComment> comments) {
         GHIssueCommentConnection connection = new GHIssueCommentConnection();
         connection.setNodes(comments);
         connection.setTotalCount(comments.size());
@@ -154,6 +158,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
         when(response.field(fieldPath)).thenReturn(field);
         when(field.toEntity(GHIssueCommentConnection.class)).thenReturn(connection);
         when(requestSpec.execute()).thenReturn(Mono.just(response));
+        return response;
     }
 
     @Test
@@ -172,13 +177,44 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
     @Nested
     class SyncRemainingComments {
 
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldRequireTheSameHeadForEmbeddedAndRemainingCommands(boolean same) {
+            var pr = new PullRequest();
+            pr.setId(500L);
+            pr.setNumber(NUMBER);
+            pr.setRepository(createRepository());
+            var response = stubSingleCommentPage(
+                    "GetPullRequestComments",
+                    "repository.pullRequest.comments",
+                    List.of(createGHComment(1002L, "/hephaestus review")));
+            var field = mock(ClientResponseField.class);
+            when(response.field("repository.pullRequest.headRefOid")).thenReturn(field);
+            var more = mock(ClientResponseField.class);
+            lenient()
+                    .when(response.field("repository.pullRequest.comments.pageInfo.hasNextPage"))
+                    .thenReturn(more);
+            lenient().when(more.getValue()).thenReturn(false);
+            String first = "b".repeat(40);
+            when(field.getValue()).thenReturn(same ? first : "c".repeat(40));
+            var embedded = new GitHubCommentDTO(1001L, "first", null, "/hephaestus review", null, null, null, null);
+            var expected = new CommentRead(same ? first : null, true);
+            when(commentProcessor.process(any(), eq(NUMBER), any(), eq(expected)))
+                    .thenReturn(new IssueComment());
+
+            assertThat(service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1", first, List.of(embedded))
+                            .count())
+                    .isEqualTo(2);
+            verify(commentProcessor).process(eq(embedded), eq(NUMBER), any(), eq(expected));
+        }
+
         @Test
         void shouldQueryPullRequestRootWhenParentIsPullRequest() {
             PullRequest pr = new PullRequest();
             pr.setId(500L);
             pr.setNumber(NUMBER);
             pr.setRepository(createRepository());
-            when(commentProcessor.process(any(), eq(NUMBER), any())).thenReturn(new IssueComment());
+            when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
             stubSingleCommentPage(
                     "GetPullRequestComments",
                     "repository.pullRequest.comments",
@@ -194,7 +230,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
             verify(requestSpec).variable("after", "cursor-page-1");
 
             ArgumentCaptor<GitHubCommentDTO> captor = ArgumentCaptor.forClass(GitHubCommentDTO.class);
-            verify(commentProcessor).process(captor.capture(), eq(NUMBER), any());
+            verify(commentProcessor).process(captor.capture(), eq(NUMBER), any(), any());
             assertThat(captor.getValue().id()).isEqualTo(1001L);
         }
 
@@ -204,7 +240,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
             issue.setId(500L);
             issue.setNumber(NUMBER);
             issue.setRepository(createRepository());
-            when(commentProcessor.process(any(), eq(NUMBER), any())).thenReturn(new IssueComment());
+            when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
             stubSingleCommentPage(
                     "GetIssueComments",
                     "repository.issue.comments",

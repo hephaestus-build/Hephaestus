@@ -926,6 +926,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(true);
         var parentId = mock(ClientResponseField.class);
         when(response.field("project.mergeRequest.id")).thenReturn(parentId);
+        when(response.field("project.mergeRequest.diffHeadSha")).thenReturn(mock(ClientResponseField.class));
         when(parentId.getValue()).thenReturn("gid://gitlab/MergeRequest/1");
         when(response.field("project.mergeRequest.discussions.nodes")).thenReturn(nodes);
         when(nodes.toEntityList(Map.class)).thenReturn(List.of(discussion));
