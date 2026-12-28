@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.longThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
@@ -1405,14 +1405,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var withdrawn = new AtomicBoolean();
         doAnswer(call -> {
                     var work = call.callRealMethod();
-                    // Whichever work the read checks first, the other is checked after the withdrawal commits.
+                    // Finish the withdrawal while this snapshot is still checking the works.
                     if (withdrawn.compareAndSet(false, true))
                         CompletableFuture.runAsync(() -> monitors.deleteById(monitorId))
                                 .join();
                     return work;
                 })
                 .when(itemAccess)
-                .work(eq(ScmItemEvents.ISSUE), longThat(id -> id == first || id == next));
+                .workIdentities(eq(ScmItemEvents.ISSUE), argThat(ids -> ids.containsAll(List.of(first, next))));
         String slug = scenario.practice().getSlug();
         var developer = Jwt.withTokenValue("one-snapshot")
                 .header("alg", "none")

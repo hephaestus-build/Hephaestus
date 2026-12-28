@@ -5,6 +5,10 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -83,6 +87,12 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountRepository accounts;
 
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository identityProviders;
+
     private Scenario scm;
     private Scenario teamWork;
     private TeamReviewRows rows;
@@ -102,7 +112,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scm = data.scenario();
         ws = scm.workspace().getId();
-        developer = Objects.requireNonNull(scm.account().getId());
+        developer = identify(scm.account());
         rows = new TeamReviewRows(jdbc);
         rows.teamMentoring(ws, true);
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
@@ -332,7 +342,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepConversationDeliveryOutOfReviewCountsAndLineageForEveryRole() {
-        long admin = Objects.requireNonNull(data.member(ws).getId());
+        long admin = identify(data.member(ws));
         role(admin, "ADMIN");
         var staff = List.of(ReviewIntegrationData.memberToken(scm), "mock-jwt-member-" + admin);
         var before = staff.stream().map(this::reviewAnswers).toList();
@@ -355,7 +365,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
-        var member = "mock-jwt-member-" + data.member(ws).getId();
+        var member = "mock-jwt-member-" + identify(data.member(ws));
         get("/practices/reviews/feedback/" + delivered, member)
                 .expectStatus()
                 .isForbidden()
@@ -667,6 +677,17 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     private WebTestClient.ResponseSpec answer(UUID id, String token) {
         return send(HttpMethod.PUT, "/practices/feedback/" + id + "/answer", Map.of("resolution", "ADDRESSED"), token);
+    }
+
+    private long identify(Account account) {
+        long id = Objects.requireNonNull(account.getId());
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(identityProviders).getId()));
+        identity.setProviderUserKey(Long.toString(id));
+        identities.saveAndFlush(identity);
+        return id;
     }
 
     private WebTestClient.ResponseSpec get(String path) {
